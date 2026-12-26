@@ -2422,11 +2422,11 @@ theorem sim_read {le : Bool} {m₀ : Mem} {R : Zig.Ptr → Prop} {x : MemM Value
 
 theorem FrOk.setCell {R : Zig.Ptr → Prop} {fr : Frame} (h : FrOk R fr) (k : InstId)
     (v : Option Value) (hv : ∀ w, v = some w → w.PtrsIn R) : FrOk R (fr.setCell k v) := by
-  refine ⟨h.1, fun j w hj => ?_⟩
+  intro j w hj
   simp only [Frame.setCell_cells] at hj
   split at hj
   · exact hv w hj
-  · exact h.2 j w hj
+  · exact h j w hj
 
 /-- The instruction `id` is not viewed unless it is an `arg`. -/
 theorem roInst_view {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId}
@@ -2500,7 +2500,7 @@ theorem cellRead_ok {R : Zig.Ptr → Prop} {fr : Frame} (h : FrOk R fr) (t : Ty)
     split at hv
     · rename_i w hw
       split at hv
-      · cases hv; exact part_ptrsIn path (h.2 k _ hc) hw
+      · cases hv; exact part_ptrsIn path (h k _ hc) hw
       · split at hv <;> cases hv
     · cases hv
   · cases hv
@@ -2751,7 +2751,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     exact sim_bind (sim_modify _ fun fr h => h.setCell _ _ (by simp)) fun _ _ =>
       ih hrest (henv.set _ _ _ trivial (roInst_view hri (by simp)))
   case case15 =>
-    intro i rest env hop hreg _ _ _ _ _ _ hro
+    intro i rest env hop hreg _ _ _ hro
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hri := Walk.everyInst_self hro
     simp only at hreg
@@ -2996,7 +2996,6 @@ theorem execFunc_viewCalls (le : Bool) (prog : Prog) {m₀ m : Mem} (f : Func) (
     simp only [Prod.mk.injEq] at h1
     obtain ⟨rfl, rfl⟩ := h1
     dsimp only
-    simp only [Cert.free_nil, StateT.run_pure, pure_bind]
     cases e with
     | ret v => exact relLe_pure ⟨rfl, hm, rfl⟩
     | _ => exact .inr relR_stuck
@@ -3565,7 +3564,7 @@ theorem RelLe.view_step {α : Type} {m₀ : Mem} {x : Result α} {enc : α → V
 theorem execFuncV_le {o₁ o₂ : Oracle} (h : o₁ ⊑ o₂) (prog : Prog) (view : InstId → Option (Array Value))
     (f : Func) (args : List Value) : execFuncV prog o₁ view f args ⊑ execFuncV prog o₂ view f args := by
   have hrun : monotone (fun o : Oracle =>
-      (execBody ⟨prog, f, args, o, view, slots⟩ f.body.toList (fun _ => none)).run {}) :=
+      (execBody ⟨prog, f, args, o, view, []⟩ f.body.toList (fun _ => none)).run {}) :=
     monotone_stateTRun _ (execBody_mono prog f args view _ _) _
   have hmono : monotone (fun o : Oracle => execFuncV prog o view f args) := by
     unfold execFuncV

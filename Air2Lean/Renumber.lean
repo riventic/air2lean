@@ -658,7 +658,7 @@ theorem lookup_renSlot {α : Type} {ρ : InstId → InstId} (hρ : Inj ρ) (a : 
   | [] => rfl
   | (b, x) :: l => by
     simp only [List.map_cons, renSlot, List.lookup_cons, beq_ren hρ]
-    rw [← lookup_renSlot hρ a l]; rfl
+    rw [← lookup_renSlot hρ a l]
 
 /-! ## Operands -/
 
@@ -3108,7 +3108,6 @@ theorem allocSlots_ren (ρ : InstId → InstId) : ∀ ss,
   | [] => by simp only [List.map_nil, allocSlots, map_pure]
   | (a, size, align) :: ss => by
     simp only [List.map_cons, renSlot, allocSlots]
-    rw [show (fun s : InstId × Nat × Nat => (ρ s.1, s.2)) = renSlot ρ from rfl]
     simp only [allocSlots_ren ρ ss, map_bind, bind_map_left, map_pure, List.map_cons, renSlot]
 
 theorem frees_renSlot (ρ : InstId → InstId) : ∀ ps : List (InstId × Zig.Ptr),
@@ -3156,11 +3155,11 @@ theorem execFunc_rename {ρ : InstId → InstId} (hρ : Inj ρ) (prog : Prog) {o
           (slots.map (renSlot ρ)).reverse.forM fun s => BodyMonad.mem (Zig.free s.2)
           if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
           match p.1 with | .ret v => pure v | _ => BodyMonad.mem (StateT.lift stuck) : M Value) =
-        (execBody ⟨prog, f, args, o, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {} >>=
-          fun (p : Exit × Frame) => do
+        ((execBody ⟨prog, f, args, o, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {} >>=
+            fun (p : Exit × Frame) => do
           slots.reverse.forM fun s => BodyMonad.mem (Zig.free s.2)
           if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
-          match p.1 with | .ret v => pure v | _ => BodyMonad.mem (StateT.lift stuck) := by
+          match p.1 with | .ret v => pure v | _ => BodyMonad.mem (StateT.lift stuck)) := by
       intro slots
       have hs := execBody_sim hρ (c := ⟨prog, f, args, o, fun _ => none, slots⟩) ho hargs (fun _ => rfl)
         f.body.toList (fun _ => none) (fun _ _ _ h => by cases h) (fun _ ha => ha) {}

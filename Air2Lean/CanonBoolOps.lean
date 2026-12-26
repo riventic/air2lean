@@ -139,10 +139,10 @@ theorem allocsBody_boolHead (f : Func) (l : List Inst) : allocsBody (boolHead f 
   · rfl
   · simp only [boolHead, allocsBody]
     congr 1
-    unfold allocsInst boolOp
+    unfold boolOp
     split
-    · split <;> rfl
-    · split <;> rfl
+    · split <;> (unfold allocsInst; rfl)
+    · split <;> (unfold allocsInst; rfl)
     · rfl
 
 /-- **Renaming `bit_and`/`bit_or` of `bool` or `bool` vector type keeps a function's execution**

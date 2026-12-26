@@ -208,7 +208,7 @@ theorem Typed.vec {m : Nat} {dec : Value → α} (ht : f.types[t]? = some (.vect
     Typed f (m + 1) t (Value.ofVec ea : Vec α n → Value) (Value.toVec n dec) where
   ok a := by
     simp only [valOkIn, ht, hl, Value.hasCount, Value.ofVec, Value.items?_ofList]
-    simpa using fun x _ => hc.ok x
+    simpa using fun i _ => hc.ok _
   inv v h := by
     simp only [valOkIn, ht, Bool.and_eq_true] at h
     obtain ⟨⟨_, hn⟩, hl⟩ := h
@@ -227,7 +227,7 @@ theorem Typed.vec {m : Nat} {dec : Value → α} (ht : f.types[t]? = some (.vect
       · simp
       · intro i h₁ h₂
         have := hc.inv ws[i] (by simpa using List.all_eq_true.1 hl _ (List.getElem_mem h₁))
-        simp [List.getD, h₁, ← this]
+        simp [List.getD, ← this]
   noCell a := noCell_ofList fun v hv => by
     obtain ⟨x, _, rfl⟩ := List.mem_map.1 hv
     exact hc.noCell x

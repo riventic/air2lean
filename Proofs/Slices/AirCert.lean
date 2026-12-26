@@ -37337,9 +37337,9 @@ def enc_sumZ : Slices.sumZExit → Exit
   | .br5 => .br 5 .void
   | .rep6 => .rep 6
 
-theorem sumZ_loop6_body (call : Oracle) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+theorem sumZ_loop6_body (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1)) (h3 : env 3 = some (6, .cell 3)) (s : Slices.sumZLocals) (m : Zig.Mem) :
-    ((execIteration ⟨program, air_sumZ, args, call, (fun _ => none)⟩ (Array.toList #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
+    ((execIteration ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
     ⟨9, 10, (.ptrElemVal (.inst 0) (.inst 8))⟩,
@@ -37371,9 +37371,9 @@ theorem sumZ_loop6_body (call : Oracle) (args : List Value) (env : Env) (st : Fr
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1)) (h3 : env 3 = some (6, .cell 3)) (s : Slices.sumZLocals) :
-    (execLoop ⟨program, air_sumZ, args, call, (fun _ => none)⟩ 6 #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
+    (execLoop ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ 6 #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
     ⟨9, 10, (.ptrElemVal (.inst 0) (.inst 8))⟩,
@@ -37399,7 +37399,7 @@ theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (env : Env) (st : Fr
       mapRes enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))) <$> (Zig.loop (Slices.sumZ.loop6 x0) Slices.sumZ.again6).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 6) Slices.sumZ.again6 enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))))
-    (fun s => by funext m; exact sumZ_loop6_body call args env st x0 h0 h1 h3 s m)
+    (fun s => by funext m; exact sumZ_loop6_body call args slots env st x0 h0 h1 h3 s m)
     (by intro e; cases e <;> rfl) s
 
 theorem sumZ_loop6_exits (x0 : Zig.Ptr) (s : Slices.sumZLocals) (m : Zig.Mem) (r : (Slices.sumZExit × Slices.sumZLocals) × Zig.Mem)
@@ -37407,10 +37407,10 @@ theorem sumZ_loop6_exits (x0 : Zig.Ptr) (s : Slices.sumZLocals) (m : Zig.Mem) (r
     Exit.again 6 (enc_sumZ r.1.1) = false ∧ exitOk [5] [] (enc_sumZ r.1.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 5 (.cell 1)) 3 6 (.cell 3))
   exact ok_transfer (F := fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))))
-    (sumZ_loop6_comm (fun _ _ => StateT.lift stuck) [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (sumZ_loop6_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
     (execLoop_ok _ 6 _ env [5] [] (by simp [wfBody, wfInst, wfCases])) m r hr
 
-theorem sumZ_loop6 (call : Oracle) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem sumZ_loop6 (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
@@ -37436,7 +37436,7 @@ theorem sumZ_loop6 (call : Oracle) (args : List Value) (env : Env) (st : Frame) 
     ⟨23, 8, (.repeat 6)⟩])
     (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (5, .cell 1)) (h3 : env 3 = some (6, .cell 3))
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
-    (execLoop ⟨program, air_sumZ, args, call, (fun _ => none)⟩ 6 B env).run st =
+    (execLoop ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ 6 B env).run st =
       mapRes enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))) <$>
         (Zig.loop (Slices.sumZ.loop6 (Value.toPtr (env.val 0))) Slices.sumZ.again6).run { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) } := by
   subst hB
@@ -37444,7 +37444,7 @@ theorem sumZ_loop6 (call : Oracle) (args : List Value) (env : Env) (st : Frame) 
     dsimp only
     rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
   conv => lhs; rw [← e]
-  exact sumZ_loop6_comm call args env st (Value.toPtr (env.val 0)) h0 h1 h3 { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) }
+  exact sumZ_loop6_comm call args slots env st (Value.toPtr (env.val 0)) h0 h1 h3 { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) }
 
 /-- `slices.sumZ`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem sumZ_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
@@ -37644,9 +37644,9 @@ def enc_sumSlice : Slices.sumSliceExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
-theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (env : Env) (st : Frame) (x5 : BitVec 64)
+theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
-    ((execIteration ⟨program, air_sumSlice, args, call, (view_sumSlice a0)⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
+    ((execIteration ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
     ⟨12, 8, (.cmp .lt (.inst 10) (.inst 11))⟩,
@@ -37672,9 +37672,9 @@ theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (env : Env) (st : Frame) (x5 : BitVec 64)
+theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
-    ((execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0)⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
+    ((execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
     ⟨12, 8, (.cmp .lt (.inst 10) (.inst 11))⟩,
@@ -37694,7 +37694,7 @@ theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
       (fun r => (mapRes enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))) r, m)) <$> (Zig.loop (Slices.sumSlice.loop7 a0 x5) Slices.sumSlice.again7).run s := by
   unfold execLoop
   exact loop_comm_pure _ _ (Exit.again 7) Slices.sumSlice.again7 enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3))))
-    (fun s m => sumSlice_loop7_body call a0 p0 hs0 args env st x5 h0 h5 h1 h3 s m)
+    (fun s m => sumSlice_loop7_body call a0 p0 hs0 args slots env st x5 h0 h5 h1 h3 s m)
     (by intro e; cases e <;> rfl) s m
 
 theorem sumSlice_loop7_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (x5 : BitVec 64) (s : Slices.sumSliceLocals) (r : Slices.sumSliceExit × Slices.sumSliceLocals)
@@ -37702,10 +37702,10 @@ theorem sumSlice_loop7_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0
     Exit.again 7 (enc_sumSlice r.1) = false ∧ exitOk [6] [] (enc_sumSlice r.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 5 (Value.int false 64 x5)) 1 3 (.cell 1)) 3 4 (.cell 3))
   exact ok_transfer_pure (F := fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3))))
-    (fun m => sumSlice_loop7_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (fun m => sumSlice_loop7_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
     (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
 
-theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
@@ -37725,7 +37725,7 @@ theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Val
     ⟨22, 6, (.repeat 7)⟩])
     (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat)
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
-    (execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0)⟩ 7 B env).run st =
+    (execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ 7 B env).run st =
       StateT.lift (mapRes enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))) <$>
         (Zig.loop (Slices.sumSlice.loop7 a0 (Value.toBV 64 (env.val 5))) Slices.sumSlice.again7).run { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }) := by
   subst hB
@@ -37735,7 +37735,7 @@ theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Val
   conv => lhs; rw [← e]
   apply StateT.ext; intro m
   rw [lift_map_run]
-  exact sumSlice_loop7_comm call a0 (Value.toSlice (env.val 0)) hs0 args env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
+  exact sumSlice_loop7_comm call a0 (Value.toSlice (env.val 0)) hs0 args slots env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
 
 /-- `slices.sumSlice` run with the items of its slices as a view equals the generated definition. -/
 theorem sumSlice_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (hs0 : a0.size = p0.len.toNat) (m : Zig.Mem) :

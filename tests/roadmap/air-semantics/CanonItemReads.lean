@@ -69,6 +69,10 @@ theorem bind {α β : Type} {x : MemM α} {k : α → MemM β} (hx : Keeps x) (h
   · cases hr
   · exact ((hk a).run m₁ b m' hr).trans (hx.run m a m₁ h)⟩
 
+theorem map {α β : Type} (g : α → β) {x : MemM α} (hx : Keeps x) : Keeps (g <$> x) := by
+  rw [← bind_pure_comp]
+  exact hx.bind fun _ => .pure _
+
 theorem ite {α : Type} {c : Prop} [Decidable c] {x y : MemM α} (hx : Keeps x) (hy : Keeps y) :
     Keeps (if c then x else y) := by split <;> assumption
 
@@ -126,7 +130,7 @@ theorem ptrFromAddr (n : Nat) : Keeps (Zig.ptrFromAddr n) := by
   all_goals exact .pure _
 
 /-- A cast reads the memory at most: the address of a block. -/
-theorem bitcast (f : Func) (env : Env) (id : InstId) (ty : TyId) (s : Bool) (a : Val) :
+theorem bitcast (f : Func) (env : Sem.Env) (id : InstId) (ty : TyId) (s : Bool) (a : Val) :
     Keeps (evalMem f env ⟨id, ty, .bitcast s a⟩) := by
   simp only [evalMem]
   repeat' first
@@ -136,6 +140,7 @@ theorem bitcast (f : Func) (env : Env) (id : InstId) (ty : TyId) (s : Bool) (a :
     | exact ptrAddr _
     | exact checkAlign _ _
     | exact ptrFromAddr _
+    | exact .map _ (ptrFromAddr _)
     | exact .still (.of_silent (ptrRequireNonNull_silent _))
     | exact .still (ptrIsNull_still _)
     | with_reducible refine .bind ?_ fun _ => ?_
@@ -143,6 +148,8 @@ theorem bitcast (f : Func) (env : Env) (id : InstId) (ty : TyId) (s : Bool) (a :
     | split
     | unfold nullCast | unfold nullConv | unfold nullPtrOfAddr | unfold ptrOfAddr | unfold castPtr
     | unfold alignTo | unfold addrOf | unfold Zig.ptrAddrOf | unfold Zig.ptrFromAddrNullable
+    | unfold Zig.optPtrAddr | unfold Zig.optPtrAddrOf | unfold optPtrOfAddr
+    | unfold Zig.optPtrFromAddr | unfold sliceCast
     | unfold Zig.ptrToOptional | unfold Zig.checkAddr | unfold Option.forM
 
 end Keeps
@@ -153,7 +160,7 @@ def readsOnly : Op → Bool
   | .bitcast .. | .load .. | .ptrElemVal .. | .sliceElemVal .. => true
   | op => DupCheck.stillOp op
 
-theorem evalMem_keeps (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+theorem evalMem_keeps (f : Func) (env : Sem.Env) (id : InstId) (ty : TyId) {op : Op}
     (h : readsOnly op = true) : Keeps (evalMem f env ⟨id, ty, op⟩) := by
   cases op
   case bitcast s a => exact .bitcast ..
@@ -364,7 +371,7 @@ theorem call_between (prog : Prog) (hf : prog.framed "canon.f" = false) :
       result prog fill (itemAfter true true callG) 0 = some (.ok (.int false 8 5)) := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
     simp only [result, List.append_toArray, List.cons_append, List.nil_append, ↓reduceIte, Bool.false_eq_true,
-      outcome, execFunc, itemAfter, callG, fill, fn, argsOk, ht, hf, air_sem, types, layouts,
+      outcome, execFunc, itemAfter, callG, fill, callValue_memM, fn, argsOk, ht, hf, air_sem, types, layouts,
       ptrLayout, tVoid, tNoret, tU8, tPU8, tU64, tArr1, tPArr1] <;>
     decide +kernel
 

@@ -6208,10 +6208,11 @@ theorem run_throwMem {α : Type} (e : Zig.Error) (s : Zig.Mem) :
 theorem map_throw {α β : Type} (e : Zig.Error) (f : α → β) :
     f <$> (throw e : Result α) = throw e := rfl
 
-theorem free_nil : List.forM ([] : List Zig.Ptr) Zig.free = pure () := rfl
+/-- The frees of a function's stack blocks at its return, in `MemM` or `ConcM`. -/
+theorem free_nil {m : Type → Type} [Monad m] {α : Type} (f : α → m PUnit) : List.forM [] f = pure () := rfl
 
-theorem free_cons (p : Zig.Ptr) (ps : List Zig.Ptr) :
-    List.forM (p :: ps) Zig.free = Zig.free p >>= fun _ => List.forM ps Zig.free := rfl
+theorem free_cons {m : Type → Type} [Monad m] {α : Type} (f : α → m PUnit) (p : α) (ps : List α) :
+    List.forM (p :: ps) f = f p >>= fun _ => List.forM ps f := rfl
 
 theorem bind_ite {m : Type → Type} [Monad m] {α β : Type} (c : Prop) [Decidable c]
     (a b : m α) (f : α → m β) : (if c then a else b) >>= f = if c then a >>= f else b >>= f := by

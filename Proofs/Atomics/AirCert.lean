@@ -14,11 +14,11 @@ open Air2Lean Air2Lean.Sem
 Outside the certificate fragment:
 
 * `atomic.Value(u32).init`: inst 4: an instruction outside the fragment
-* `atomics.mpRelAcq`: an escaping local allocated after an instruction with effects
-* `atomics.mpRelaxed`: an escaping local allocated after an instruction with effects
-* `atomics.sbRelaxed`: an escaping local allocated after an instruction with effects
-* `atomics.stackPush`: an escaping local allocated after an instruction with effects
-* `atomics.twoPlusTwoW`: an escaping local allocated after an instruction with effects
+* `atomics.mpRelAcq`: calls `atomic.Value(u32).init`, which is outside the fragment
+* `atomics.mpRelaxed`: calls `atomic.Value(u32).init`, which is outside the fragment
+* `atomics.sbRelaxed`: calls `atomic.Value(u32).init`, which is outside the fragment
+* `atomics.stackPush`: calls `atomic.Value(u32).init`, which is outside the fragment
+* `atomics.twoPlusTwoW`: calls `atomic.Value(u32).init`, which is outside the fragment
 
 Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurrent
 functions are over it, as the generated spawns are.
@@ -962,7 +962,11 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -2920,7 +2924,43 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 34)
+(@_root_.instOfNatNat
+(nat_lit 34))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -6426,7 +6466,11 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -8384,7 +8428,43 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 34)
+(@_root_.instOfNatNat
+(nat_lit 34))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -11890,7 +11970,11 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -13979,7 +14063,11 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -16068,7 +16156,11 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -20398,7 +20490,11 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -23127,7 +23223,11 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -25573,7 +25673,43 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 27)
+(@_root_.instOfNatNat
+(nat_lit 27))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 28)
+(@_root_.instOfNatNat
+(nat_lit 28))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -28708,7 +28844,11 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -32334,7 +32474,43 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 37)
+(@_root_.instOfNatNat
+(nat_lit 37))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 38)
+(@_root_.instOfNatNat
+(nat_lit 38))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -36190,7 +36366,11 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -38894,7 +39074,43 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 30)
+(@_root_.instOfNatNat
+(nat_lit 30))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 31)
+(@_root_.instOfNatNat
+(nat_lit 31))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -42246,7 +42462,11 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -44461,7 +44681,11 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
-@_root_.Air2Lean.AllocatorModel.std
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -44818,9 +45042,9 @@ def enc_push : Atomics.pushExit → Exit
   | .br11 => .br 11 .void
   | .rep12 => .rep 12
 
-theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1)) (s : Atomics.pushLocals) :
-    (execIteration ⟨program, air_push, args, call, (fun _ => none)⟩ (Array.toList #[⟨57, 1, (.line 3)⟩,
+    (execIteration ⟨program, air_push, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨57, 1, (.line 3)⟩,
     ⟨58, 1, (.line 4)⟩,
     ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
     ⟨59, 1, (.line 4)⟩,
@@ -44875,9 +45099,9 @@ theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem push_loop12_comm (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+theorem push_loop12_comm (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1)) (s : Atomics.pushLocals) :
-    (execLoop ⟨program, air_push, args, call, (fun _ => none)⟩ 12 #[⟨57, 1, (.line 3)⟩,
+    (execLoop ⟨program, air_push, args, call, (fun _ => none), slots⟩ 12 #[⟨57, 1, (.line 3)⟩,
     ⟨58, 1, (.line 4)⟩,
     ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
     ⟨59, 1, (.line 4)⟩,
@@ -44926,17 +45150,17 @@ theorem push_loop12_comm (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
       mapRes enc_push (fun s : Atomics.pushLocals => (Frame.setCell st 1 (some (Value.int false 32 s.h)))) <$> (Zig.loop (Atomics.push.loop12 x0) Atomics.push.again12).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 12) Atomics.push.again12 enc_push (fun s : Atomics.pushLocals => (Frame.setCell st 1 (some (Value.int false 32 s.h))))
-    (fun s => push_loop12_body call args env st x0 h0 h1 s)
+    (fun s => push_loop12_body call args slots env st x0 h0 h1 s)
     (by intro e; cases e <;> rfl) s
 
 theorem push_loop12_exits (x0 : Zig.Ptr) (s : Atomics.pushLocals) :
     Returns (fun r => Exit.again 12 (enc_push r.1) = false ∧ exitOk [11] [] (enc_push r.1) = true) ((Zig.loop (Atomics.push.loop12 x0) Atomics.push.again12).run s) := by
   let env : Env := (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 4 (.cell 1))
   exact returns_transfer (P := fun e => Exit.again 12 e = false ∧ exitOk [11] [] e = true) (F := fun s : Atomics.pushLocals => (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.h))))
-    (push_loop12_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (push_loop12_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
     (execLoop_ok _ 12 _ env [11] [] (by simp [wfBody, wfInst, wfCases]))
 
-theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨57, 1, (.line 3)⟩,
     ⟨58, 1, (.line 4)⟩,
     ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
@@ -44985,7 +45209,7 @@ theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) 
     ⟨45, 14, (.repeat 12)⟩])
     (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (4, .cell 1))
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) :
-    (execLoop ⟨program, air_push, args, call, (fun _ => none)⟩ 12 B env).run st =
+    (execLoop ⟨program, air_push, args, call, (fun _ => none), slots⟩ 12 B env).run st =
       mapRes enc_push (fun s : Atomics.pushLocals => (Frame.setCell st 1 (some (Value.int false 32 s.h)))) <$>
         (Zig.loop (Atomics.push.loop12 (Value.toPtr (env.val 0))) Atomics.push.again12).run { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) } := by
   subst hB
@@ -44993,7 +45217,7 @@ theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) 
     dsimp only
     rw [Frame.setCell_eq _ _ _ hc1]
   conv => lhs; rw [← e]
-  exact push_loop12_comm call args env st (Value.toPtr (env.val 0)) h0 h1 { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) }
+  exact push_loop12_comm call args slots env st (Value.toPtr (env.val 0)) h0 h1 { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) }
 
 /-- `atomics.push`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem push_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
