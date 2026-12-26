@@ -36,7 +36,20 @@ pub fn paint(i: usize) Color {
     const t = [_]Color{ .blue, .red, .green };
     return t[i];
 }
-/// An array of the arguments, with and without a sentinel.
+/// An array of the arguments, with and without a sentinel, as the argument of a call.
+pub fn third(a: [3]i16, i: usize) i16 {
+    return a[i];
+}
+pub fn oneOf(a: i16, b: i16, i: usize) i16 {
+    return third(.{ a, b, -1 }, i);
+}
+pub fn codeZ(a: [2:9]u8, i: usize) u8 {
+    return a[i];
+}
+pub fn oneOfZ(a: u8, b: u8, i: usize) u8 {
+    return codeZ(.{ a, b }, i);
+}
+/// The same as a result, which is written through a pointer to it.
 pub fn pack(a: i16, b: i16) [3]i16 {
     return .{ a, b, -1 };
 }
@@ -139,11 +152,12 @@ pub fn sides(s: []const Side) u32 {
     };
     return n;
 }
-/// An array of a type without a law of its values.
+/// An array of optional pointers.
 pub fn handles(a: [2]?*const fn () void, i: usize) bool {
     return a[i] == null;
 }
-/// Without a check in the code: the bounds are illegal behaviour that only the generated code sees.
+/// Without runtime safety: the code has no check of the bounds, so an illegal slicing is one only in the
+/// generated code. The counts of a copy are still compared, with an unreachable branch.
 pub fn trusting(s: []const u32, a: usize, b: usize) []const u32 {
     @setRuntimeSafety(false);
     return s[a..b];
@@ -162,6 +176,10 @@ comptime {
     _ = &cellAt;
     _ = &prime;
     _ = &paint;
+    _ = &third;
+    _ = &oneOf;
+    _ = &codeZ;
+    _ = &oneOfZ;
     _ = &pack;
     _ = &packZ;
     _ = &get;

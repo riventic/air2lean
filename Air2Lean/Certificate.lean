@@ -2113,10 +2113,10 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
   if fs.isEmpty then s!"(default : {localsTy})"
   else "{ (default : " ++ localsTy ++ ") with " ++ ", ".intercalate fs.toList ++ " }"
 
-/-- The options of the `simp` that normalizes a step of `f`. A structure's term repeats in every state
-after it, so a loop body over structures can exceed the default step limit (100000) in one call. -/
+/-- The options of the `simp` that normalizes a step of `f`. The term of a structure or an array repeats in every
+state after it, so a body with such values can exceed the default step limit (100000) in one call. -/
 def stepOpt (f : Func) (opt : String := "") : String :=
-  opt ++ if (structTys f).isEmpty then "" else " (maxSteps := 2000000)"
+  opt ++ if (structTys f).isEmpty && (arrayTys f).isEmpty then "" else " (maxSteps := 2000000)"
 
 /-- The budget of the step of `f`. Every state after the entry has the frees of all stack blocks at its
 returns, so the cost of a normalization grows with their number: Lean's default for each block and for the
@@ -2138,8 +2138,10 @@ def boundsStep (f : Func) : Array String :=
   if !checksBounds f then #[] else
   let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
   let at_ := s!"simp (config := \{ failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, {nums}] at h"
-  #[s!"    | (rw [checkSliceEnd_of (by simp only [{nums}]; omega)]; simp only [StateT.run_pure, pure_bind])",
-    "    | (rw [checkCopyLen_of (by omega)]; simp only [StateT.run_pure, pure_bind])",
+  -- The bound is a goal of its own: only the rewrite knows its numbers.
+  let drop (rule : String) :=
+    s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [StateT.run_pure, pure_bind])"
+  #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
     "    | (refine (memcpy_count (by omega) ..).trans ?_)",
     s!"    | (refine bind_congr_result fun _ h => ?_; first | (replace h := add_ok h; {at_}) | (replace h := sub_ok h; {at_}) | clear h)",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
@@ -2378,7 +2380,10 @@ def arrayFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
       s!"    (do pure (.arrOf {n} {sc.encF} {sc.decF} ((← List.mapM (operand {air} env) {list printVal elems}) ++ [{sentinel}]))) :=\n" ++
       s!"  evalPure_arrayInit {n} {sc.encF} {sc.decF} [{sentinel}] rfl rfl"
   if names.isEmpty then return #[]
-  return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
+  -- `simp` may first see the operation at the function as a projection of the context (`c.func`), where no fact
+  -- about `{air}` applies; `high`: after the arguments the fact goes before the unfolding.
+  let all := " ".intercalate names
+  return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
 
 /-- What every proof about the AIR `air` of a `folded` function `f` rewrites by: its fields, and the facts
 of its structs, arrays, floats and vectors. Nothing for another function. -/
