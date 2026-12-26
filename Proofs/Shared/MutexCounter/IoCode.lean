@@ -87,7 +87,7 @@ def tailOf (work : Ptr → ConcM Tgt Unit) (ret : Except ErrName (BitVec 32) →
 end IoMutexCounterCode
 
 /-- The `std.Io` `mutexCounter`'s code in a program's generated code (module doc). -/
-structure IoMutexCounterCode (Tgt : Type) (ι : Type := Io) [Enc ι] [LawfulEnc ι] where
+structure IoMutexCounterCode (Tgt : Type) (ι : Type := Io) [Enc ι] [LawfulEnc ι] [Inhabited ι] where
   /-- `io` fills the `Counter` up to the mutex. -/
   ι_size : Enc.size ι = 16 := by rfl
   /-- The mutex the code calls; its contended value is the layout's. -/
@@ -119,7 +119,8 @@ namespace IoMutexCounterCode
 
 attribute [instance] IoMutexCounterCode.enc
 
-variable {Tgt ι : Type} [Enc ι] [LawfulEnc ι] (K : IoMutexCounterCode Tgt ι) (b : BlockId) (io : ι)
+variable {Tgt ι : Type} [Enc ι] [LawfulEnc ι] [Inhabited ι] (K : IoMutexCounterCode Tgt ι)
+  (b : BlockId) (io : ι)
 
 /-- The layout of the instance's run at `io` whose `Counter` is block `b`. -/
 abbrev lo : Layout := ioLo b io (K.M.env io)
@@ -227,7 +228,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     wp_join (Lo := K.lo gs.length io) (workOf := K.workOf),
     WP.liftMem_pure (StructLo.proj (S := (K.lo gs.length io).st) _ _) rfl,
     StructLo.BlkOk.of_fowned, StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
-    joinedAll_of_threads, K.hsw, K.Mn.c_init, K.zM_bytes, K.Mn.fin_ret, tailOf, hb]
+    allConsumed_of_threads, K.hsw, K.Mn.c_init, K.zM_bytes, K.Mn.fin_ret, tailOf, hb]
 
 /-! ## The results, for every instance -/
 

@@ -4395,9 +4395,6 @@ def evalBound (T : SpawnTargets Tgt) (f : Func) (env : Env) (fn : ThreadFn) (wor
   | .futexWake, [i, p, n] => do
     Zig.futexWakeC (← io i) (← ptr p) (← Zig.callRC (do (← operand f env n).asInt 32))
     pure .void
-  | .osLock, [p] => do Zig.osUnfairLockC (← ptr p); pure .void
-  | .osUnlock, [p] => do Zig.osUnfairUnlockC (← ptr p); pure .void
-  | .osTryLock, [p] => do pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))
   | .groupConcurrent, [g, i, capture] => do
     let t ← Zig.callRC (spawnTarget T worker (← val capture))
     pure (.ofExcept (fun _ => .void) (← Zig.groupConcurrentWithPolicyC T.policy (← ptr g) (← io i) t))
@@ -4634,6 +4631,8 @@ def outside? : Op → Option String
   | .floatRound .. | .neg .. | .abs .. => none
   | .libm .. =>
     some "float transcendental functions: `Zig.Float.libmCall` picks an opaque function, premise MTH-02 (stage 5)"
+  | .fastBin .. | .fastUn .. =>
+    some "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
   -- Vectors (stage 5): the lane-wise operations are their scalar arms' (`evalLanes`).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. => none
   | .vectorStoreElem .. =>
@@ -4717,9 +4716,9 @@ def kindReason (f : Func) : Nat → TyId → Option String
         else none
     -- A thread's handle and `std.Io` (`Value.handle`): results and arguments of the bound calls.
     | some .thread | some .io => none
-    | some .allocator => some "`std.mem.Allocator` handles (stage 6)"
     | some .ioGroup => some "`std.Io.Group` values (stage 6)"
     | some (.future _) => some "`std.Io.Future` values (stage 6)"
+    | some (.floatExpr _) => some "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
 /-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or

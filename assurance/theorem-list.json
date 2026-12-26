@@ -571,7 +571,7 @@
       "module": "Proofs.Iogroup.Counter",
       "example": "iogroup",
       "scope": "all-schedules",
-      "domain": "`groupCounter` with `Io.Group` and `Io.Mutex` (0.16.0), for every `io`: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), a completed run ends with every task joined (`joinedAll 0`) and the three read shares of `io` returned before its free (`Reclaimed`); partial correctness, no termination or fairness"
+      "domain": "`groupCounter` with `Io.Group` and `Io.Mutex` (0.16.0), for every `io`: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), a completed run ends with every task joined (`allConsumed`) and the three read shares of `io` returned before its free (`Reclaimed`); partial correctness, no termination or fairness"
     },
     {
       "name": "Threadsync.MutexCounter.mutexCounter_spec",

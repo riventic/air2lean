@@ -96,11 +96,13 @@ def premises_of(theorem: dict, claims) -> list[str] | None:
 
 def instruction_model_premises(theorem: dict) -> list[str]:
     """ASM-07 for each architecture (`ASM-07/aarch64`) whose instruction model the theorem's
-    closure reaches (assurance/premises.json `runtime_modules`): the value and the fault set of a
-    defined asm block are the model's, which no hypothesis in the theorem's type shows."""
-    mapped = premise_config()['runtime_modules']
-    return sorted({p for m in theorem.get('runtime_modules') or () for p in mapped.get(m, ())
-                   if p != PREMISES.base_id(p)})
+    closure reaches (assurance/premises.json `runtime_modules`), and what it implies (ASM-08, the
+    assembler): the value and the fault set of a defined asm block are the model's, which no
+    hypothesis in the theorem's type shows."""
+    config = premise_config()
+    halves = {p for m in theorem.get('runtime_modules') or () for p in config['runtime_modules'].get(m, ())
+              if p != PREMISES.base_id(p)}
+    return sorted(PREMISES.close(config, {p: [] for p in halves}))
 
 
 def memory_model_premises(theorem: dict) -> list[str] | None:
@@ -517,8 +519,8 @@ def audited_theorems(report: dict, companions: bool = True) -> dict:
 
 
 def caller_obligations(report: dict) -> dict:
-    """W1: a theorem over a function with a caller-supplied Allocator/Io parameter is about
-    callers that pass the model one (docs/premises.md ALC-09, IOM-01); the claim names that
+    """W1: a theorem over a function with a caller-supplied Io parameter is about
+    callers that pass the model one (docs/premises.md IOM-01); the claim names that
     premise. Theorem name -> premise IDs."""
     nodes = report.get('nodes')
     # A trimmed fixture report has no dependency graph; every extractor report has one.
@@ -673,6 +675,7 @@ OUTCOMES = _sibling('outcomes')
 MARKERS = _sibling('premise_markers')
 PREMISES = _sibling('premises')
 ASSUMPTIONS = _sibling('assumptions')
+ASSURANCE_REPORT = _sibling('assurance_report')
 REPO = ROOT
 
 
@@ -756,7 +759,7 @@ def check(manifest_path: Path, report: dict, diffs=()) -> dict:
                      'capped at safety. The conclusion must be about the root '
                      'definition; hypotheses may not mention generated definitions or claim heads; a scoped derived '
                      'domain needs a domain declared `scoped: ...`. caller_obligations lists the premises '
-                     '(ALC-09, IOM-01) under which a claim about a function with an Allocator or Io parameter '
+                     '(IOM-01) under which a claim about a function with an Io parameter '
                      'holds: the caller passes the model one. premises lists what an accepted goal rests on '
                      'beyond its type: an inline-asm opaque in the closure carries ASM-01, and ASM-04 (allowlist '
                      'fault conditions) for a no-panic or guaranteed-return claim; a closure that reaches the '
@@ -797,7 +800,7 @@ def main(argv=None) -> int:
         cmd.add_argument('--output', type=Path)
     args = parser.parse_args(argv)
     try:
-        report = json.loads(args.assurance.read_text())
+        report = ASSURANCE_REPORT.load(args.assurance)
         if args.command == 'report':
             result = classify(report)
         elif args.command == 'heads':

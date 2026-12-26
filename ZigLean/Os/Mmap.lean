@@ -1,13 +1,13 @@
-import ZigLean.Mem.Alloc
+import ZigLean.Os.Errno
 
 /-!
 # OS page mappings: `posix.mmap`, `posix.munmap`, `posix.mremap` (premise OSM-01)
 
-The trusted base of the allocator proofs (`docs/os-mmap.md`). Under `--allocator-model
-translated` (`docs/allocator-model.md`) the translator cuts the call graph at these three
-`std.posix` functions and emits a call of the matching definition below (`Air2Lean/Check.lean`'s
-`checkOsCall`, `Air2Lean/Emit.lean`'s `FCtx.osCall`). Every allocator above them
-(`std.heap.PageAllocator`, arenas, user allocators) is translated from its Zig code. The
+The trusted base of the allocator proofs (`docs/os-mmap.md`). The translator
+(`docs/allocator-model.md`) cuts the call graph at these three `std.posix` functions and emits a
+call of the matching definition below (`Air2Lean/Check.lean`'s `checkOsCall`,
+`Air2Lean/Emit.lean`'s `FCtx.osCall`). Every allocator above them (`std.heap.PageAllocator`,
+arenas, user allocators) is translated from its Zig code. The
 signatures are Zig 0.16.0's (`lib/std/posix.zig`):
 
 * `mmap(ptr: ?[*]align(page_size_min) u8, length: usize, prot: PROT, flags: MAP, fd: fd_t,
@@ -190,8 +190,8 @@ theorem Mem.mappingRoom_le {m : Mem} {L : Nat} {b : BlockId} {blk : Block} {lo l
 
 namespace Os
 
-/-- `posix.mmap` (module doc). -/
-def mmap (os : Target) (_hint : Option Ptr) (len : BitVec 64) (prot flags fd : BitVec 32)
+/-- What `mmap` does to the mappings (module doc). -/
+def mapPages (os : Target) (_hint : Option Ptr) (len : BitVec 64) (prot flags fd : BitVec 32)
     (offset : BitVec 64) : MemM (Except ErrName Slice) := do
   if prot ≠ os.protReadWrite ∨ flags ≠ os.mapPrivateAnonymous ∨ fd ≠ noFd ∨ offset ≠ 0 then
     throw .unspecified
@@ -203,6 +203,12 @@ def mmap (os : Target) (_hint : Option Ptr) (len : BitVec 64) (prot flags fd : B
   let m₁ ← get
   set (m₁.afterMmap os.pageSize len.toNat)
   return .ok ⟨⟨some m₁.blocks.size, 0⟩, len⟩
+
+/-- `posix.mmap` (module doc). -/
+def mmap (os : Target) (hint : Option Ptr) (len : BitVec 64) (prot flags fd : BitVec 32)
+    (offset : BitVec 64) : MemM (Except ErrName Slice) := do
+  let r ← mapPages os hint len prot flags fd offset
+  errnoReturn fun _ => r
 
 /-- How `munmap` of `[off, off + n)` changes a mapping with live offsets `[lo, hi)`, or `none`
 (illegal). -/
@@ -311,8 +317,8 @@ def mremapLive (os : Target) (p : Ptr) (b : BlockId) (blk : Block) (lo : Nat) (n
   modify fun m => m.mremapGrown P b blk lo N
   return .ok ⟨p, newLen⟩
 
-/-- `posix.mremap` (module doc). -/
-def mremap (os : Target) (oldAddress : Option Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
+/-- What `mremap` does to the mappings (module doc). -/
+def remapPages (os : Target) (oldAddress : Option Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
     (newAddress : Option Ptr) : MemM (Except ErrName Slice) := do
   if os.hasMremap = false ∨ newAddress ≠ none ∨ (flags ≠ 0 ∧ flags ≠ mremapMayMove) then
     throw .unspecified
@@ -324,6 +330,20 @@ def mremap (os : Target) (oldAddress : Option Ptr) (oldLen newLen : BitVec 64) (
       alignUp oldLen.toNat os.pageSize ≠ alignUp (blk.bytes.size - lo) os.pageSize then
     throw .illegal
   mremapLive os p b blk lo newLen flags
+
+/-- The error of a failed `mremap` to `newLen` bytes: `e`, or for a length whose pages reach the
+end of the address space the one that `OsPolicy.mremapInvalid` picks. -/
+def remapError (os : Target) (m : Mem) (newLen : BitVec 64) (e : ErrName) : ErrName :=
+  if os.addrLimit ≤ alignUp newLen.toNat os.pageSize ∧
+      m.allocPolicy.os.mremapInvalid m.allocs newLen.toNat then
+    "InvalidSyscallParameters"
+  else e
+
+/-- `posix.mremap` (module doc). -/
+def mremap (os : Target) (oldAddress : Option Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
+    (newAddress : Option Ptr) : MemM (Except ErrName Slice) := do
+  let r ← remapPages os oldAddress oldLen newLen flags newAddress
+  errnoReturn fun m => r.mapError (remapError os m newLen)
 
 end Os
 

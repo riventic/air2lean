@@ -403,7 +403,7 @@ the AIR, not from the translator).
 **In a certificate** (`Air2Lean/SemFloat.lean`). Both sides call the same `Zig.Float` function, so a proof
 is a normalization. What differs is when a selection is made: the emitter evaluates a test on the dialect
 (`Sem.floatRt`, `floatRules`, `Dialect.severalRoutes`, …) when it writes the code, the interpreter when it
-runs. `Certificate.floatFacts` states the value of each such test once per function, by evaluation (`rfl`), and
+runs. `Certificate.floatFacts` states the value of each such test once per function, by `decide +kernel`, and
 the proofs rewrite with it.
 
 Outside: the transcendental functions (`sin` … `log10`): the generated call
@@ -625,8 +625,8 @@ is the scheduler's part, outside the function's meaning.
   `Air2Lean/StdModels.lean` binds to the thread model (`threadFn?`) is the third kind of callee, next to
   the panic handlers and the program's functions. The interpreter runs the operation of the row: the one
   the emitted code runs, so its meaning is ZigLean's and its premises are the row's (STD-02, STD-03,
-  STD-05, STD-06, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
-  and the wake of `std.Io`, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`. `Io.async` and
+  STD-05, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
+  and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
   `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
   opaque values (`Value.handle`) without bytes: a load or store of one is stuck.
 * **Spawned functions** (`SpawnTargets`). A spawn holds its child as data: a target `t : Tgt` of the
@@ -692,8 +692,9 @@ decode (R r) = c  →  decode r = d  →  (execFunc o d args).run m  ≈  (execF
 ```
 
 where `decode` is `normalizeCanonical`, which reads every function through `Raw.decodeRaw`:
-parameter ranking (`argRanks`) and the tag vocabulary (`versionTags`' renames of a Zig 0.17.1
-function, `Raw.renameTags017`) are decoding, not rewriting. Every canonical function decodes as
+parameter ranking (`argRanks`), the tag vocabulary (`versionTags`' renames of a Zig 0.17.1
+function, `Raw.renameTags017`) and the operations of error return tracing (`errTraces`) are
+decoding, not rewriting. Every canonical function decodes as
 itself (`Raw.decodesAsItself`; `Raw.canonicalizeTraced` rejects one that does not), so decoding
 the final function changes nothing. `≈` is:
 
@@ -703,6 +704,7 @@ the final function changes nothing. `≈` is:
 | 0 `boolOps` | equality, for a `bool` or `bool` vector result type, every oracle, argument list and full memory: `Sem`'s `bit` on `bool` computes `&&`/`\|\|` as `boolAnd`/`boolOr` do, and a vector operation runs lane by lane at the lane type (`Sem.evalLanes`) | one generic kernel theorem (`BoolOps.execFunc_boolOps`, over `Walk.execFunc_walk` in `=`, `Air2Lean/CanonBoolOps.lean`) plus the native binding `CanonCertificate.boolOpsBound` |
 | 0 `laneElemPtrs` | none yet: it may append the `usize` type, and both sides are lane pointers, which `Sem` does not model (bit-pointers), so any of the three relations would be vacuous | stays trusted |
 | 4 `argRanks` | part of `decode`: the function before the ranks decodes as the function after them (an `arg`'s source index counts `comptime` parameters, `Sem`'s `.arg` reads runtime slots, and decoding ranks) | the identity renaming, natively checked (`CanonCertificate.renumberBound`); a fired `argRanks` leaves the `trusted-Canon` line where the two decode alike. A ranked function ranks to itself (its sorted distinct indices are the slots), which `Raw.decodesAsItself` checks natively of every canonical function; `argViolations` rejects an `arg` that ranks to no slot or to a slot of another type ([CanonTags](../tests/roadmap/air-semantics/CanonTags.lean)) |
+| 9 `errTraces` | part of `decode`: the function before the pass decodes as the function after it. The four operations of error return tracing and the hidden trace parameter have the meaning of a [table](air-json.md#error-return-trace) of ordinary AIR ([below](#error-return-tracing)) | the identity renaming, natively checked (`CanonCertificate.renumberBound`). The table is trusted (SEM-06). The data flow is not: the pass writes the trace as a read-only copy, and rewrite 1 forwards it under its own theorem |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` after its `add`, with `x`'s static type unsigned at the `add`'s type: equality. `x <= x + y` with `x` signed and a duplicate of two pointers past an instruction that may change the memory: no theorem; the first is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate and `x <= x + y`, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; for a function that loses checks of both kinds, their composition in `⊑` (`DupCheck.execFunc_trueChecks`, `CanonCertificate.trueChecksBound`); every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
@@ -716,7 +718,7 @@ the final function changes nothing. `≈` is:
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
 that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs),
-`versionTags` and `argRanks` (decoding), `boolOps`, `forwardReadOnlyCopies` for the copies read
+`versionTags`, `argRanks` and `errTraces` (decoding), `boolOps`, `forwardReadOnlyCopies` for the copies read
 by whole `load`s, and the `0 <= x` checks, the duplicates with only still instructions between and
 the duplicates with an integer constant of `dropTrueChecks`, and up to `≼` the item reads
 (`itemReads`), the unread pointer formations of a plain pointer type (`dropDeadRuntimeLanePtrs`)
@@ -737,11 +739,9 @@ functions that `Raw.canonicalizeTraced` normalizes, each bound or not by `boundR
 | `dropDeadAllocPlaceholders` | 110 | 0 | the theorem is vacuous: `Sem` is stuck at the placeholder |
 | `itemReads` | 57 | 1,096 | the third pattern, a whole-array or vector `load` then `array_elem_val` |
 | `dropDeadRuntimeLanePtrs` | 26 | 0 | the theorem is vacuous for a bit-pointer |
-| `errTraces` | 24 | 0 | the input does not decode (no trace register in `Sem`) |
-| `versionTags` | 5 | 3,512 | the input does not decode |
 
-`argRanks` (842), `boolOps` (120), `dropTrueChecks` (529), `renumber` (17,123) and `sinkPastChecks`
-(20) are bound wherever they fire.
+`versionTags` (3,517), `errTraces` (24), `argRanks` (842), `boolOps` (120), `dropTrueChecks` (529),
+`renumber` (17,123) and `sinkPastChecks` (20) are bound wherever they fire.
 
 Each certificate's report names, for every function of the program, the rewrites that fired on
 it, as a line ``* `<fn>` trusted-Canon: <passes>`` (or `none`), in pipeline order. `Raw.canonicalizeTraced`
@@ -1222,6 +1222,29 @@ equality: an oracle returns a value of another type, and the `store` is stuck), 
 `location_not_ub`, `freed_not_ub`, `escaped_not_ub` and `early_not_ub` for four rewrites that would
 do more: read the source place again after a write or after a call that frees it, forward a copy that
 is written through an escaped address, and move a read *through* the copied pointer up to the copy.
+
+#### Error return tracing
+
+The first form of `errTraces` was a data-flow pass: it followed the current trace through the body,
+substituted values for resolved instructions, wrote `undefined` for a return address, and had no
+theorem, since its input had no meaning in `Sem`. Two designs give that input a meaning:
+
+* **A trace register in `Sem`**: a frame component with an arm for each operation, a trace argument
+  of `execFunc` and of a traced call, and a theorem that the data-flow pass keeps the execution
+  (a substitution simulation, fresh instruction IDs, and a relation of programs, since every traced
+  callee gets a parameter). The arms are trusted.
+* **Decoding to a local** (chosen): the table of `Raw.errTraces` states each operation in AIR that
+  `Sem` interprets already. The table is trusted, and it is as large as the arms would be. There is
+  no data-flow pass left that needs a theorem: the constant local is a read-only copy (`Sem.copyAlloc`),
+  so `Copies.execFunc_forward_le` proves the forwarding that the old pass did by itself, and the
+  generated code is the same. `Sem`, its simulation theorems and the program theorems do not change.
+  The hidden parameter is a parameter on both sides of every theorem, as in the native calling
+  convention, so no statement relates programs with different signatures.
+
+The register of a backend is set while it generates code, in body order, not while the program runs.
+The two agree for a `set_err_return_trace` in the top-level body before every use, the only one that
+Sema writes; `errTraces` rejects every other. The evidence for the table is the native comparison of
+`tests/roadmap/error-tracing` (all four Zig versions), which reads the recorded index.
 
 #### Dropping a check that is true
 

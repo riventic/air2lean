@@ -300,7 +300,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     inv_spawn (Lo := K.lo gs.length) (workOf := K.workOf), K.work_wp gs.length,
     inv_end (Lo := K.lo gs.length) (workOf := K.workOf),
     wp_join (Lo := K.lo gs.length) (workOf := K.workOf), K.wp_counter gs.length,
-    StructLo.BlkOk.freeable, joinedAll_of_threads, K.hsw, K.b_init, K.zC_bytes, K.fin_ret, hb]
+    StructLo.BlkOk.freeable, allConsumed_of_threads, K.hsw, K.b_init, K.zC_bytes, K.fin_ret, hb]
 
 /-! ## The results, for every instance -/
 

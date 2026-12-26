@@ -143,6 +143,23 @@ theorem bounded_spec (p : Ptr) (v w : BitVec 64) (b c : Bool) :
   unfold bounded
   fsym
 
+/-- Each conditional reads the item at an index and moves the index: the item in a path's state is named by a
+proof that the index is in range, from what the context knows of the index before this conditional. The
+joined statement takes that fact as an argument, for each path at its own index. -/
+def items (p : Ptr) (n : BitVec 64) : Nat → BitVec 64 → BitVec 8 → MemM (BitVec 8)
+  | 0, _, a => pure a
+  | k + 1, i, a => do
+    let (i, a) ← (if i < n then (do
+        let v ← Zig.load (BitVec 8) 1 (p.elem 1 i)
+        pure (i + 1, a ^^^ v)) else pure (i, a) : MemM (BitVec 64 × BitVec 8))
+    items p n k i a
+
+theorem items_3 (p : Ptr) (n i : BitVec 64) (a : BitVec 8) (bs : List (BitVec 8)) (h : n.toNat = bs.length)
+    (hi : i.toNat ≤ n.toNat) :
+    FTotalTriple (up (arr p bs)) (items p n 3 i a) (fun _ => up (arr p bs)) := by
+  repeat unfold items
+  fsym
+
 /-! ## What only one path knows -/
 
 /-- The value says which branch ran. -/
@@ -195,6 +212,22 @@ theorem elsewhere (p q : Ptr) (b c : Bool) (x y : MemM Unit) (C : FAssn)
     FTotalTriple C (do (if b then x else y); if c then pure () else pure ())
       (fun _ => if b then up (pts p 8 (1 : BitVec 64)) else up (pts q 8 (1 : BitVec 64))) := by
   fsym [hx, hy]
+
+/-- One path has a region in one piece, the other in two (a call grew it): an atom has no partner, and the
+rest is walked for each. `W` is the atom that says the size. -/
+theorem pieces (W : Nat → Nat → FAssn) (p q : Ptr) (A S A' S' : Nat) (K : BlockKind) (t u : MemM Unit) (b c : Bool)
+    (a d : Array Byte)
+    (ht : ∀ a, FTotalTriple (W 0 a.size ⋆ up (regionIn p A S K 1 a)) t (fun _ => FAssn.ex fun x : Array Byte =>
+      ⟪x.size = 8⟫ ⋆ (W 0 (a.size + 8) ⋆ (up (regionIn p A S K 1 a) ⋆ up (regionIn (p.add a.size) A S K 1 x)))))
+    (hu : ∀ a, FTotalTriple (W 1 a.size ⋆ up (regionIn q A' S' K 1 a)) u (fun _ => FAssn.ex fun x : Array Byte =>
+      ⟪x.size = 8⟫ ⋆ (W 1 (a.size + 8) ⋆ (up (regionIn q A' S' K 1 a) ⋆ up (regionIn (q.add a.size) A' S' K 1 x))))) :
+    FTotalTriple ((W 0 a.size ⋆ up (regionIn p A S K 1 a)) ⋆ (W 1 d.size ⋆ up (regionIn q A' S' K 1 d)))
+      (do if b then t
+          if c then u)
+      (fun _ => FAssn.ex fun n : Nat => FAssn.ex fun a : Array Byte => FAssn.ex fun m : Nat =>
+        FAssn.ex fun d : Array Byte => ⟪a.size = n ∧ d.size = m⟫ ⋆
+          ((W 0 n ⋆ up (regionIn p A S K 1 a)) ⋆ (W 1 m ⋆ up (regionIn q A' S' K 1 d)))) := by
+  fsym [ht, hu]
 
 /-! ## Wrong programs -/
 

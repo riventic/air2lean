@@ -1,0 +1,58 @@
+[
+  {
+    "name": "branch-other-term",
+    "def": "digits.loop7.inv",
+    "old": "s0.local3.toNat s.local3.toNat fun u => p0[u]!.toNat - 48",
+    "new": "s0.local3.toNat s.local3.toNat fun u => p0[u]!.toNat - 47",
+    "in": ["digits_total"]
+  },
+  {
+    "name": "branch-other-error",
+    "def": "digits.loop7.post",
+    "old": "NotDigit",
+    "new": "Separator",
+    "in": ["digits_total"]
+  },
+  {
+    "name": "branch-untied",
+    "def": "lenient.loop7.inv",
+    "old": "(s.total.toNat = s0.total.toNat",
+    "new": "(s.total.toNat ≤ s.total.toNat",
+    "in": ["lenient_total"]
+  },
+  {
+    "name": "branch-other-leaf",
+    "def": "halves.loop9.inv",
+    "old": "s.local5.toNat fun u => if p0[u]!.toNat < 32768 then p0[u]!.toNat else 0)",
+    "new": "s.local5.toNat fun u => if p0[u]!.toNat < 32768 then 0 else p0[u]!.toNat)",
+    "in": ["halves_total"]
+  },
+  {
+    "name": "branch-measure-stays",
+    "def": "halves.loop9.meas",
+    "old": "i7.toNat - s.local5.toNat",
+    "new": "i7.toNat",
+    "in": ["halves_total"]
+  },
+  {
+    "name": "branch-exit-past-prefix",
+    "def": "budget.loop8.post",
+    "old": "(r.snd.local4.toNat = prefixLen",
+    "new": "(r.snd.local4.toNat = 1 + prefixLen",
+    "in": ["budget_total"]
+  },
+  {
+    "name": "branch-sum-narrow",
+    "def": "budget.loop8.inv",
+    "old": "< 2 ^ 32",
+    "new": "< 2 ^ 31",
+    "in": ["budget_total"]
+  },
+  {
+    "name": "branch-product-narrow",
+    "def": "invoice.loop10.inv",
+    "old": "u < i8.toNat → p0[u].count.toNat * p0[u].price.toNat < 2 ^ 32",
+    "new": "u < i8.toNat → p0[u].count.toNat * p0[u].price.toNat < 2 ^ 31",
+    "in": ["invoice_total"]
+  }
+]

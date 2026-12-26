@@ -22,9 +22,11 @@ x86_64's):
 1. The statements come from the one statement scanner (`asmTemplateStmts`,
    `Air2Lean/AsmFeatures.lean`). A prefix (`rep`, `lock`) is not modelled, except `rep` before
    the one string instruction of an entry with memory regions (`asmIsaStrBlock`).
-2. Each operand of the block gets a location from its constraint (`asmIsaLocs`): a `{reg}` pin is
-   that register, a register class `r` is the operand's own register (`vreg k`), `m` is the
-   operand's memory (`mem k`), a digit is the location of the output it ties to.
+2. Each operand of the block gets a location from its constraint (`asmIsaLocsOf`): a `{reg}` pin is
+   that register, a register class `r` is the operand's own general register (`vreg k`), the
+   target's vector class (`x`; `w` on aarch64) its own vector register (`vec k`), `m` is the
+   operand's memory (`mem k`), a digit is the location of the output it ties to. A vector register
+   holds a 128-bit operand and nothing else does (`asmIsaFileWidths`).
 3. Each instruction operand is `%[name]` (that operand's location, at the width of the
    operand's type: the register name the compiler prints), `%%reg` (a named register at the
    width of the name) or `$n` (an immediate that the instruction can encode). A modifier
@@ -74,9 +76,19 @@ def x86Gpr? (name : String) : Option (Fin 16 × Width) :=
   let found := (legacy.findSome? fun (names, w) => (names.idxOf? name).map (·, w)) <|> extended
   found.bind fun (n, w) => if h : n < 16 then some (⟨n, h⟩, w) else none
 
-/-- The operand locations of an x86_64 block. -/
-def asmIsaLocs (outputs inputs : Array AsmOperand) : Except AsmIsaError (Array (Loc Reg)) :=
-  asmIsaLocsOf (fun name _ => (x86Gpr? name).map (·.1)) outputs inputs #[]
+/-- The number of a vector register name: `xmm0` to `xmm15`. -/
+def x86Xmm? (name : String) : Option (Fin 16) :=
+  (List.finRange 16).find? fun n => name == s!"xmm{n.val}"
+
+/-- The register of a pin's name: a general register, or for a 128-bit operand an `xmm` one. -/
+def x86Pin? (name : String) (w : Width) : Option Reg :=
+  if w == .w128 then (x86Xmm? name).map .xmm else (x86Gpr? name).map (.gpr ·.1)
+
+/-- The register of a clobber's name. A clobbered `ymm` or `zmm` register contains the `xmm` one. -/
+def x86Clobber? (name : String) : Option Reg :=
+  (x86Gpr? name).map (.gpr ·.1) <|>
+    (x86Xmm? (if name.startsWith "ymm" || name.startsWith "zmm" then "x" ++ (name.drop 1).toString
+      else name)).map .xmm
 
 /-- One operand of an instruction. -/
 inductive AsmIsaArg where
@@ -98,9 +110,10 @@ def asmIsaArg (names : Array String) (locs : Array (Loc Reg)) (widths : Array Wi
         | some l, some w => pure (.loc l w !l.isMem)
         | _, _ => throw (.uncovered s!"operand '{text}' has no location")
   | '%' :: '%' :: rest =>
-    match x86Gpr? (String.ofList rest) with
-    | some (r, w) => pure (.loc (.reg r) w true)
-    | none => throw (.uncovered s!"operand '{text}' is not a general register of the model")
+    match x86Gpr? (String.ofList rest), x86Xmm? (String.ofList rest) with
+    | some (r, w), _ => pure (.loc (.reg (.gpr r)) w true)
+    | none, some r => pure (.loc (.reg (.xmm r)) .w128 true)
+    | none, none => throw (.uncovered s!"operand '{text}' is not a register of the model")
   | '$' :: rest =>
     match asmIsaInt? (String.ofList rest) with
     | some v => pure (.imm v)
@@ -108,13 +121,15 @@ def asmIsaArg (names : Array String) (locs : Array (Loc Reg)) (widths : Array Wi
   | _ => throw (.uncovered s!"operand '{text}' (an address, a symbol or another form)")
 
 /-- Can the instruction encode the immediate `v` at width `w`? 8 and 16 bits: any value of the
-width, signed or unsigned; 32 bits likewise; 64 bits: a sign-extended 32-bit immediate. -/
+width, signed or unsigned; 32 bits likewise; 64 bits: a sign-extended 32-bit immediate;
+128 bits: none. -/
 def asmIsaImmFits (w : Width) (v : Int) : Bool :=
   match w with
   | .w8 => -128 ≤ v && v < 256
   | .w16 => -32768 ≤ v && v < 65536
   | .w32 => -2147483648 ≤ v && v < 4294967296
   | .w64 => -2147483648 ≤ v && v < 2147483648
+  | .w128 => false
 
 /-- The mnemonics (without size suffix) of the modelled instructions (`Zig.Isa.X86.Instr`). -/
 def asmIsaStems : List String :=
@@ -155,6 +170,10 @@ def asmIsaStrStmt (stmts : List AsmStmt) : Except AsmIsaError (StrOp × Width) :
 def asmIsaInstr (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width)
     (stmt : AsmStmt) : Except AsmIsaError Instr := do
   let args ← stmt.operands.mapM (asmIsaArg names locs widths)
+  -- `movq`, `movd` and the rest of the vector file's instructions are not the general ones.
+  if args.any fun | .loc l _ _ => !isGeneral l | .imm _ => false then
+    throw (.uncovered s!"'{stmt.mnemonic} {", ".intercalate stmt.operands}' has an operand in a \
+      vector register: the general-register instruction of that name is another one")
   let suffix? ← asmIsaSuffix stmt
   -- The operand size: the suffix, else the register operands'. Every register operand has it
   -- (the assembler rejects a mismatch); a memory operand is checked by `Block.check`.
@@ -213,8 +232,13 @@ def asmIsaInstr (names : Array String) (locs : Array (Loc Reg)) (widths : Array 
     | _ => throw (.uncovered s!"'{stmt.mnemonic}' with operands {stmt.operands}")
   | _ => throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
 
-def x86RegName (r : Reg) : String :=
-  (["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"][r.val]?).getD s!"r{r.val}"
+def x86RegName : Reg → String
+  | .gpr r => (["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"][r.val]?).getD s!"r{r.val}"
+  | .xmm r => s!"xmm{r.val}"
+
+def asmIsaX86RenderReg : Reg → String
+  | .gpr r => s!"(.gpr {r.val})"
+  | .xmm r => s!"(.xmm {r.val})"
 
 def asmIsaX86RenderInstr : Instr → String
   | .bin op w src dst =>
@@ -237,7 +261,7 @@ def asmIsaX86RenderInstr : Instr → String
   | .xchg w a b => s!".xchg {asmIsaRenderWidth w} {loc a} {loc b}"
   | .div w src => s!".div {asmIsaRenderWidth w} {loc src}"
 where
-  loc : Loc Reg → String := asmIsaRenderLoc (toString ·.val)
+  loc : Loc Reg → String := asmIsaRenderLoc asmIsaX86RenderReg
 
 /-- The operand size of an instruction. -/
 def isaInstrWidth : Instr → Width
@@ -251,9 +275,9 @@ def asmIsaX86Kind (names : Array String) (locs : Array (Loc Reg)) (text : String
     let k ← asmOperandIndex names (String.ofList (rest.takeWhile (· != ']')))
     let some l := locs[k]? | throw s!"operand '{text}' has no location"
     pure (.ofLoc l)
-  | '%' :: '%' :: rest => match x86Gpr? (String.ofList rest) with
-    | some (r, _) => pure (if locs.contains (.reg r) then .lit else .clob)
-    | none => throw s!"operand '{text}' is not a general register"
+  | '%' :: '%' :: rest => match x86Clobber? (String.ofList rest) with
+    | some r => pure (if locs.contains (.reg r) then .lit else .clob)
+    | none => throw s!"operand '{text}' is not a register of the model"
   | '$' :: _ => pure .imm
   | _ => throw s!"operand '{text}'"
 
@@ -262,8 +286,10 @@ def asmIsaX86 : AsmIsaModel Instr Reg where
   -- The model reserves `rsp` only. That the compiler keeps a clobbered frame or base register
   -- (`rbp`, `rbx`) in every function is not probed, so the model alone does not accept a block.
   reviewed := true
-  pin? name _ := (x86Gpr? name).map (·.1)
-  clobber? name := (x86Gpr? name).map (·.1)
+  pin? := x86Pin?
+  clobber? := x86Clobber?
+  vecClass := "x"
+  isVec | .xmm _ => true | .gpr _ => false
   regName := x86RegName
   covers _ stmts := do
     for stmt in stmts do
@@ -274,8 +300,12 @@ def asmIsaX86 : AsmIsaModel Instr Reg where
   decode := asmIsaInstr
   width := isaInstrWidth
   kind := asmIsaX86Kind
-  renderReg r := toString r.val
+  renderReg := asmIsaX86RenderReg
   renderInstr := asmIsaX86RenderInstr
+
+/-- The operand locations of an x86_64 block. -/
+def asmIsaLocs (outputs inputs : Array AsmOperand) : Except AsmIsaError (Array (Loc Reg)) :=
+  asmIsaLocsOf asmIsaX86 outputs inputs none
 
 /-! ## Every architecture -/
 
@@ -339,7 +369,7 @@ def asmIsaCovers (arch source : String) (outputs inputs : Array AsmOperand) :
   if stmts.isEmpty then throw (.uncovered "the template has no instruction")
   let operands := outputs ++ inputs
   let widths := operands.map fun _ => Width.w64
-  let locs ← asmIsaLocsOf (fun name _ => a.model.pin? name .w32) outputs inputs widths
+  let locs ← asmIsaLocsOf a.model outputs inputs none
   for stmt in stmts do
     discard <| a.model.decode (operands.map (·.name)) locs widths stmt
 
@@ -362,12 +392,74 @@ def asmIsaEntry? (arch source : String) (outputs inputs : Array AsmOperand)
     reason := "every instruction and operand is one of the instruction model"
     reviewerNote := "derived (Air2Lean/AsmIsa.lean asmIsaEntry?), not a reviewed entry" }
 
+/-! ## aarch64 environment reads
+
+`mrs %[x], REG` of a reviewed register (`asmA64EnvRegs`) is an environment read (ASM-05), as `rdtsc` is
+on x86_64: every output is a fresh oracle value, never a value of the instruction model and never a
+constant. -/
+
+/-- The registers that a block of environment reads reads: only `mrs` into the block's outputs, and
+hints (`a64Hint?`); no input; every output a register of its own that some `mrs` writes. -/
+def asmEnvBlock (arch source : String) (outputs inputs : Array AsmOperand) (clobbers : List String) :
+    Except AsmIsaError (List AsmEnvReg) := do
+  unless asmTargetArch arch == "aarch64" do
+    throw (.uncovered "an environment read by system register is an aarch64 block")
+  let stmts ← (asmTemplateStmts arch source).mapError .uncovered
+  if source.contains ';' then
+    throw (.uncovered "a template with ';' (write one instruction per line)")
+  let names := (outputs ++ inputs).map (·.name)
+  let widths := outputs.map fun _ => Width.w64
+  let locs ← asmIsaLocsOf asmIsaA64 outputs #[] widths
+  if !inputs.isEmpty || outputs.any (·.isReadWrite) then
+    throw (.uncovered "an environment read with an input")
+  unless distinct locs.toList && !clobbers.contains "memory" &&
+      clobbers.all (fun c => !(a64Reg? c).any fun r => locs.contains (.reg r)) do
+    throw (.violation "an output's register is another output's or a clobber, or the block clobbers \
+      \"memory\"")
+  let mut regs : List AsmEnvReg := []
+  let mut written : List (Loc A64.Reg) := []
+  for stmt in stmts do
+    if (← a64Hint? stmt).isSome then continue
+    let ("mrs", [out, name]) := (stmt.mnemonic, stmt.operands)
+      | throw (.uncovered s!"'{stmt.mnemonic}' in a block of environment reads (only 'mrs' and hints)")
+    let some reg := asmA64EnvRegs.find? (·.name == name.toLower)
+      | throw (.uncovered s!"'mrs' of the system register '{name}'")
+    match out.startsWith "%[", ← a64Arg names locs widths out with
+    | true, .reg (.loc l) .x =>
+      if l.isMem then throw (.uncovered s!"operand '{out}' is a memory operand")
+      written := l :: written
+    | _, _ => throw (.uncovered s!"'mrs {out}, {name}' writes no output of the block")
+    regs := regs ++ [reg]
+  if regs.isEmpty then throw (.uncovered "no 'mrs' in the block")
+  unless locs.all written.contains do throw (.violation "an output is not written by the block")
+  return regs
+
+/-- The derived entry of a block of environment reads. -/
+def asmEnvEntry? (arch source : String) (outputs inputs : Array AsmOperand) (clobbers : List String) :
+    Option AsmAllowEntry := do
+  let regs ← (asmEnvBlock arch source outputs inputs clobbers).toOption
+  return {
+    template := source
+    constraints := (outputs.map (·.constraint)).toList
+    clobbers
+    target := asmTargetArch arch
+    semantics := .envRead
+    fault := .never
+    os := ["linux", "macos"].filter fun os => regs.all (·.os.contains os)
+    reason := "; ".intercalate (regs.map fun r => s!"{r.name}: {r.reason}")
+    reviewerNote := "derived from the reviewed registers asmA64EnvRegs" }
+
 /-- Why a block without an entry has none, on an architecture whose model accepts blocks by
 itself; empty elsewhere. -/
 def asmIsaNoEntryNote (arch source : String) (outputs inputs : Array AsmOperand) : String :=
   if (AsmIsaArch.of? arch).any (!·.model.reviewed) then
     match asmIsaCovers arch source outputs inputs with
-    | .error e => s!"; it is {e.message}"
+    | .error e =>
+      let env := match asmEnvBlock arch source outputs inputs [] with
+        | .error e => if (source.splitOn "mrs").length > 1 then s!"; as an environment read it is \
+            {e.message}" else ""
+        | .ok _ => ""
+      s!"; it is {e.message}{env}"
     | .ok _ => ""
   else ""
 

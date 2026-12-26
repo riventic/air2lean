@@ -3667,7 +3667,6 @@ def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array 
   #[capture, bcall 10 t name #[.inst 1, .inst 2, .inst 9] (some worker)]
 def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
-def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
 def ok3 : Array Inst := #[ret 91 (cU8 3)]
 /-- `if (r is an error) return true; <rest>; return false`. -/
 def isErrOr (k : InstId) (rest : Array Inst) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
@@ -3726,13 +3725,6 @@ def boundChecks : List Whole := [
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
   { name := "bound.futexWake.none", child := childStore ++ childRet, want := [.val (u32 7), .err .deadlock],
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
-  -- `os_unfair_lock`.
-  { name := "bound.osLock.held", main := #[lockI 10 tVoid "lock", lockI 11 tBool "tryLock", ret 12 (.inst 11)],
-    want := [.val (.bool false)] },
-  { name := "bound.osLock.free", want := [.val (.bool true)],
-    main := #[lockI 9 tVoid "lock", lockI 10 tVoid "unlock", lockI 11 tBool "tryLock", ret 12 (.inst 11)] },
-  { name := "bound.osLock.twice", main := #[lockI 10 tVoid "lock", lockI 11 tVoid "lock"] ++ ok3, want := [.err .illegal] },
-  { name := "bound.osUnlock.free", main := #[lockI 10 tVoid "unlock"] ++ ok3, want := [.err .illegal] },
   -- `Io.Group.async`: a thread, this thread, or deferred to the await, which waits for each.
   { name := "bound.groupAsync.await", child := childStore ++ childRet, want := [.val (u32 7)],
     main := groupTask tVoid "Io.Group.async__anon_5" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },

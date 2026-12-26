@@ -19,12 +19,12 @@ The lemmas here are the cases of the memory model's block updates: the blocks un
 namespace Zig
 
 /-- Live blocks occupy disjoint address ranges (module doc). A block occupies its live bytes
-`[addr + lo, addr + size)` (`Block.clearOf`, `BlockKind.mappedLo`): a thread's stack blocks may
+`[addr + lo, addr + size)` (`Block.clearOf`, `BlockKind.liveLo`): a thread's stack blocks may
 lie below an OS mapping's first live offset (MM-19). -/
 def Mem.LiveDisjoint (m : Mem) : Prop :=
   ∀ (b b' : BlockId) (blk blk' : Block), b ≠ b' → m.blocks[b]? = some blk →
     m.blocks[b']? = some blk' → blk'.live →
-      blk.clearOf (blk'.addr + blk'.kind.mappedLo) (blk'.bytes.size - blk'.kind.mappedLo) = true
+      blk.clearOf (blk'.addr + blk'.kind.liveLo) (blk'.bytes.size - blk'.kind.liveLo) = true
 
 
 /-- Every live block ends inside the address space, below `2 ^ 63` (O-H: every placement's
@@ -55,18 +55,20 @@ theorem PDMono.of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) : PDMono m m' :
 
 theorem clearOf_iff {blk : Block} {A n : Nat} :
     blk.clearOf A n = true ↔
-      (blk.live = false ∨ n = 0 ∨ blk.bytes.size ≤ blk.kind.mappedLo ∨
-        A + n ≤ blk.addr + blk.kind.mappedLo ∨ blk.addr + blk.bytes.size ≤ A) := by
+      (blk.live = false ∨ n = 0 ∨ blk.bytes.size ≤ blk.kind.liveLo ∨
+        A + n ≤ blk.addr + blk.kind.liveLo ∨ blk.addr + blk.bytes.size ≤ A) := by
   simp [Block.clearOf, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq, or_assoc]
 
-/-- **Two live blocks share no byte address**: live byte `x` of a live block `b` (at or above its
-first live offset) and live byte `x'` of a live block `b' ≠ b` lie at different addresses
+/-- **Two live blocks share no byte address**: live byte `x` of a live block `b` (at or above
+`BlockKind.mappedLo`) and live byte `x'` of a live block `b' ≠ b` lie at different addresses
 (`Mem.LiveDisjoint`). -/
 theorem _root_.Zig.Mem.LiveDisjoint.addr_ne {m : Mem} (h : m.LiveDisjoint) {b b' : BlockId}
     {blk blk' : Block} (hbb : b ≠ b') (hb : m.blocks[b]? = some blk) (hb' : m.blocks[b']? = some blk')
     (hl : blk.live = true) (hl' : blk'.live = true) {x x' : Nat} (hx : x < blk.bytes.size)
     (hx' : x' < blk'.bytes.size) (hlo : blk.kind.mappedLo ≤ x := by simp)
     (hlo' : blk'.kind.mappedLo ≤ x' := by simp) : blk.addr + x ≠ blk'.addr + x' := by
+  have hle := blk.kind.liveLo_le
+  have hle' := blk'.kind.liveLo_le
   have := clearOf_iff.mp (h b b' blk blk' hbb hb hb' hl')
   rcases this with h | h | h | h | h <;> simp_all <;> omega
 
@@ -75,7 +77,7 @@ clear of a range inside the old one. -/
 theorem clearOf_shrink {blk blk' : Block} {A n A' n' : Nat} (h : blk.clearOf A n = true)
     (hl : blk'.live = true → blk.live = true) (ha : blk'.addr = blk.addr)
     (hs : blk'.bytes.size ≤ blk.bytes.size) (hA : A ≤ A') (hn : A' + n' ≤ A + n)
-    (hlo : blk.kind.mappedLo ≤ blk'.kind.mappedLo := by simp) :
+    (hlo : blk.kind.liveLo ≤ blk'.kind.liveLo := by simp) :
     blk'.clearOf A' n' = true := by
   rw [clearOf_iff] at h ⊢
   by_cases hl' : blk'.live = true
@@ -90,19 +92,19 @@ theorem clearOf_shrink {blk blk' : Block} {A n A' n' : Nat} (h : blk.clearOf A n
 
 /-- Clearance between the live bytes of two live blocks is symmetric. -/
 theorem clearOf_symm {blk blk' : Block} (hl : blk.live = true) (hl' : blk'.live = true)
-    (h : blk.clearOf (blk'.addr + blk'.kind.mappedLo) (blk'.bytes.size - blk'.kind.mappedLo) = true) :
-    blk'.clearOf (blk.addr + blk.kind.mappedLo) (blk.bytes.size - blk.kind.mappedLo) = true := by
+    (h : blk.clearOf (blk'.addr + blk'.kind.liveLo) (blk'.bytes.size - blk'.kind.liveLo) = true) :
+    blk'.clearOf (blk.addr + blk.kind.liveLo) (blk.bytes.size - blk.kind.liveLo) = true := by
   rw [clearOf_iff] at h ⊢
   rcases h with h | h | h | h | h
   · simp_all
   all_goals right; omega
 
 /-- A block clear of a range is clear of the live bytes of a block in that range. -/
-theorem clearOf_live {o nb : Block} {A n : Nat} (h : o.clearOf A n = true) (hA : A ≤ nb.addr + nb.kind.mappedLo)
+theorem clearOf_live {o nb : Block} {A n : Nat} (h : o.clearOf A n = true) (hA : A ≤ nb.addr + nb.kind.liveLo)
     (hn : nb.addr + nb.bytes.size ≤ A + n) :
-    o.clearOf (nb.addr + nb.kind.mappedLo) (nb.bytes.size - nb.kind.mappedLo) = true := by
+    o.clearOf (nb.addr + nb.kind.liveLo) (nb.bytes.size - nb.kind.liveLo) = true := by
   rw [clearOf_iff] at h ⊢
-  by_cases hs : nb.bytes.size ≤ nb.kind.mappedLo
+  by_cases hs : nb.bytes.size ≤ nb.kind.liveLo
   · right; left; omega
   rcases h with h | h | h | h | h
   · left; exact h
@@ -113,12 +115,12 @@ either end), and not newly live. -/
 theorem PDMono.shrink {m m' : Mem}
     (h : ∀ (b : BlockId) (blk' : Block), m'.blocks[b]? = some blk' → ∃ blk : Block, m.blocks[b]? = some blk ∧
       (blk'.live = true → blk.live = true) ∧ blk'.addr = blk.addr ∧
-      blk'.bytes.size ≤ blk.bytes.size ∧ blk.kind.mappedLo ≤ blk'.kind.mappedLo) : PDMono m m' := by
+      blk'.bytes.size ≤ blk.bytes.size ∧ blk.kind.liveLo ≤ blk'.kind.liveLo) : PDMono m m' := by
   intro hd b b' blk₁' blk₂' hbb h1 h2 hl
   obtain ⟨blk₁, e1, l1, a1, s1, o1⟩ := h b blk₁' h1
   obtain ⟨blk₂, e2, l2, a2, s2, o2⟩ := h b' blk₂' h2
   have := hd b b' blk₁ blk₂ hbb e1 e2 (l2 hl)
-  by_cases hz : blk₂'.bytes.size ≤ blk₂'.kind.mappedLo
+  by_cases hz : blk₂'.bytes.size ≤ blk₂'.kind.liveLo
   · rw [clearOf_iff]; right; left; omega
   exact clearOf_shrink this l1 a1 s1 (by omega) (by omega) o1
 
@@ -127,7 +129,7 @@ live. -/
 theorem PDMono.set {m m' : Mem} {b : BlockId} {blk nb : Block} (hb : m.blocks[b]? = some blk)
     (hl : nb.live = true → blk.live = true) (ha : nb.addr = blk.addr)
     (hs : nb.bytes.size ≤ blk.bytes.size) (h : m'.blocks = m.blocks.set! b nb)
-    (hlo : blk.kind.mappedLo ≤ nb.kind.mappedLo := by simp) :
+    (hlo : blk.kind.liveLo ≤ nb.kind.liveLo := by simp) :
     PDMono m m' := by
   refine PDMono.shrink fun b' blk' h' => ?_
   rw [h, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds] at h'
@@ -147,12 +149,12 @@ theorem PDMono.grow {m m' : Mem} {b : BlockId} {blk nb : Block} {lo len : Nat}
     (_hlo : lo ≤ blk.bytes.size) (hsz : nb.bytes.size ≤ lo + len)
     (hroom : ∀ (j : BlockId) (o : Block), j ≠ b → m.blocks[j]? = some o →
       o.clearOf (blk.addr + lo) len = true)
-    (h : m'.blocks = m.blocks.set! b nb) (hnlo : lo ≤ nb.kind.mappedLo) :
+    (h : m'.blocks = m.blocks.set! b nb) (hnlo : lo ≤ nb.kind.liveLo) :
     PDMono m m' := by
   intro hd
   -- every other block is clear of the grown block's live bytes
   have hclear : ∀ (j : BlockId) (o : Block), j ≠ b → m.blocks[j]? = some o →
-      o.clearOf (nb.addr + nb.kind.mappedLo) (nb.bytes.size - nb.kind.mappedLo) = true :=
+      o.clearOf (nb.addr + nb.kind.liveLo) (nb.bytes.size - nb.kind.liveLo) = true :=
     fun j o hj ho => clearOf_live (hroom j o hj ho) (by omega) (by omega)
   have hget : ∀ j, m'.blocks[j]? = if j = b then some nb else m.blocks[j]? := by
     intro j
@@ -183,7 +185,7 @@ theorem PDMono.push {m m' : Mem} {nb : Block}
   intro hd b b' blk blk' hbb h1 h2 hl
   rw [h, Array.getElem?_push] at h1 h2
   have hall : ∀ (j : Nat) (x : Block), m.blocks[j]? = some x → nb.live = true →
-      x.clearOf (nb.addr + nb.kind.mappedLo) (nb.bytes.size - nb.kind.mappedLo) = true := by
+      x.clearOf (nb.addr + nb.kind.liveLo) (nb.bytes.size - nb.kind.liveLo) = true := by
     intro j x hx hn
     have := hf hn
     unfold Mem.addrFree at this
@@ -321,7 +323,7 @@ theorem LDMono.of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) : LDMono m m' :
 theorem LDMono.shrink {m m' : Mem}
     (h : ∀ (b : BlockId) (blk' : Block), m'.blocks[b]? = some blk' → ∃ blk : Block, m.blocks[b]? = some blk ∧
       (blk'.live = true → blk.live = true) ∧ blk'.addr = blk.addr ∧
-      blk'.bytes.size ≤ blk.bytes.size ∧ blk.kind.mappedLo ≤ blk'.kind.mappedLo) :
+      blk'.bytes.size ≤ blk.bytes.size ∧ blk.kind.liveLo ≤ blk'.kind.liveLo) :
     LDMono m m' := fun hd => by
   refine ⟨PDMono.shrink h hd.1, fun b blk' hb hl => ?_⟩
   obtain ⟨blk, e, l, a, sz, -⟩ := h b blk' hb
@@ -331,7 +333,7 @@ theorem LDMono.shrink {m m' : Mem}
 theorem LDMono.set {m m' : Mem} {b : BlockId} {blk nb : Block} (hb : m.blocks[b]? = some blk)
     (hl : nb.live = true → blk.live = true) (ha : nb.addr = blk.addr)
     (hs : nb.bytes.size ≤ blk.bytes.size) (h : m'.blocks = m.blocks.set! b nb)
-    (hlo : blk.kind.mappedLo ≤ nb.kind.mappedLo := by simp) :
+    (hlo : blk.kind.liveLo ≤ nb.kind.liveLo := by simp) :
     LDMono m m' := by
   refine LDMono.shrink fun b' blk' h' => ?_
   rw [h, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds] at h'
@@ -351,7 +353,7 @@ theorem LDMono.grow {m m' : Mem} {b : BlockId} {blk nb : Block} {lo len : Nat}
     (hroom : ∀ (j : BlockId) (o : Block), j ≠ b → m.blocks[j]? = some o →
       o.clearOf (blk.addr + lo) len = true)
     (hbnd : blk.addr + lo + len ≤ 2 ^ 63)
-    (h : m'.blocks = m.blocks.set! b nb) (hnlo : lo ≤ nb.kind.mappedLo) : LDMono m m' := fun hd => by
+    (h : m'.blocks = m.blocks.set! b nb) (hnlo : lo ≤ nb.kind.liveLo) : LDMono m m' := fun hd => by
   refine ⟨PDMono.grow hb hl ha hlo hsz hroom h hnlo hd.1, fun j o hj hlj => ?_⟩
   rw [h, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds] at hj
   by_cases e : b = j

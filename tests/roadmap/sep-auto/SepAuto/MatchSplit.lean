@@ -195,11 +195,8 @@ theorem fact_match (r : Ex × Nat) (hm : match r.1 with | .at n => n < 3 | _ => 
     EUpd emp ⟪match r.1 with | .at n => n < 4 | _ => r.2 < 1⟫ := by
   fsym_entail
 
-opaque Tok : Nat → FAssn
-opaque Big : Nat → FAssn
-
 /-- The caller's update applies in each case with its own atoms. -/
-theorem upd_cases (hu : ∀ n, EUpd (Tok n) (Big n)) (c : MemM (Ex × Nat))
+theorem upd_cases {Tok Big : Nat → FAssn} (hu : ∀ n, EUpd (Tok n) (Big n)) (c : MemM (Ex × Nat))
     (h : FTotalTriple emp c fun r => match r.1 with
       | .at n => ⟪n = r.2⟫ ⋆ Tok n
       | _ => Tok r.2) :
@@ -275,6 +272,26 @@ example (CI : ChildAlloc) (M M' : FAssn) (p : Ptr) (k len n A S : Nat) (K : Bloc
       fsym
   trivial
 
+/-- A loop's exit under an existential in a branch: the `match` waits for a local of the branch only. -/
+theorem if_ex_match (p : Ptr) (n : Nat) :
+    FTotalTriple (if n < 2 then FAssn.ex fun r : Ex × Nat => match r.1 with
+        | .at k => ⟪k < 3⟫ ⋆ word p 0
+        | .done => word p 0
+        | .other => ⟪False⟫
+      else word p 0) (pure ()) (fun _ => word p 0) := by
+  fsym
+
+/-- Rejected: the last exit is possible, and it has no cell. -/
+example (p : Ptr) (n : Nat) : True := by
+  fail_if_success
+    have : FTotalTriple (if n < 2 then FAssn.ex fun r : Ex × Nat => match r.1 with
+          | .at k => ⟪k < 3⟫ ⋆ word p 0
+          | .done => word p 0
+          | .other => emp
+        else word p 0) (pure ()) (fun _ => word p 0) := by
+      fsym
+  trivial
+
 /-- Rejected: the other pointer's cell. -/
 example (p q : Ptr) (n m : Nat) (h : n = m) : True := by
   fail_if_success
@@ -344,6 +361,24 @@ example : True := by
     s.restore
     let later ← probe key 0 (return some other)
     unless later == some other do Lean.throwError "a proof with an unknown that is gone is reused"
+  trivial
+
+/-- A returned value that a fact lists with a test each (a loop's exits): the fact is split, not the value. -/
+theorem listed_values (a : Nat) (c : MemM (Except String Nat))
+    (h : FTotalTriple emp c fun r => ⟪(a = 0 ∧ r = .error "none") ∨ (¬ a = 0 ∧ r = .error "some")⟫) :
+    FTotalTriple emp c fun r => ⟪match r with
+      | .ok _ => False
+      | .error e => (a = 0 ∧ e = "none") ∨ (¬ a = 0 ∧ e = "some")⟫ := by
+  fsym [h]
+
+/-- A value without its test decides nothing. -/
+example (a : Nat) (c : MemM (Except String Nat))
+    (h : FTotalTriple emp c fun r => ⟪(a = 0 ∧ r = .error "none") ∨ r = .error "some"⟫) : True := by
+  fail_if_success
+    have : FTotalTriple emp c fun r => ⟪match r with
+        | .ok _ => False
+        | .error e => (a = 0 ∧ e = "none") ∨ (¬ a = 0 ∧ e = "some")⟫ := by
+      fsym [h]
   trivial
 
 end SepAuto.MatchSplit

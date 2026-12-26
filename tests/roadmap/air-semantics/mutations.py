@@ -1345,7 +1345,7 @@ SEM = {
                                 'pure (.ptr ((← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q).getD .null))',
                                 'atomic.optptr.load atomic.optptr.load.null'),
     # Bound concurrent calls (`callValue`, `evalBound`): the spawn, its policy and its target, the joins,
-    # the futex waits and the wake, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`.
+    # the futex waits and the wake, `Io.Group` and `Io.checkCancel`.
     'bound-spawn-policy-available': both([
         ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .available t)'),
         ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .available t)')],
@@ -1374,13 +1374,6 @@ SEM = {
                                  'bound.futexWaitU.width'),
     'bound-futex-wake-none': one('Zig.futexWakeC (← io i) (← ptr p) (← Zig.callRC (do (← operand f env n).asInt 32))',
                                  'Zig.futexWakeC (← io i) (← ptr p) 0', 'bound.futexWake'),
-    'bound-os-lock-dropped': one('do Zig.osUnfairLockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
-                                 'bound.osLock.held bound.osLock.twice'),
-    'bound-os-unlock-dropped': one('do Zig.osUnfairUnlockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
-                                   'bound.osLock.free bound.osUnlock.free'),
-    'bound-os-trylock-negated': one('pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))',
-                                    'pure (.bool (!(← Zig.osUnfairTryLockC (← ptr p))))',
-                                    'bound.osLock.held bound.osLock.free'),
     'bound-group-concurrent-available': one('Zig.groupConcurrentWithPolicyC T.policy', 'Zig.groupConcurrentWithPolicyC .available',
                                             'bound.groupConcurrent.fallible'),
     'bound-group-await-cancels': one(
@@ -1418,13 +1411,25 @@ CANON = {
         '  let rank (p : Nat) : Nat := (ranks.idxOf? p).getD slots.size\n  let body := rewriteBody', 'argRanks.slot'),
     # Decoding (`decodeRaw`) does not rank: a fired `argRanks` would no longer decode alike, and
     # every unranked snapshot would read source indices as slots.
-    'decode-without-ranks': one('RawFunc := return versionTags (← argRanks f)',
-                                'RawFunc := return versionTags f', 'decode.ranks'),
+    'decode-without-ranks': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                'RawFunc := return versionTags (← errTraces f)', 'decode.ranks'),
+    # Decoding does not resolve the error return trace: a fired `errTraces` would stay trusted.
+    'decode-without-traces': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                 'RawFunc := return versionTags (← argRanks f)', 'decode.traces'),
     # The canonical function's check accepts what decoding would rank again.
-    'decodes-as-itself-any': one('  | .ok g => g.body == f.body\n', '  | .ok _ => true\n', 'decode.self.unranked'),
+    'decodes-as-itself-any': one('  | .ok g => g.body == f.body && g.errTrace == f.errTrace && g.params == f.params &&\n'
+                                 '      g.types.size == f.types.size\n',
+                                 '  | .ok _ => true\n', 'decode.self.unranked decode.self.traced'),
     # errTraces: a call whose callee takes the error return trace does not pass it.
-    'err-traces-call-without-trace': one('          i := { i with args := i.args.push v, errTrace := none }',
-                                         '          i := { i with args := i.args, errTrace := none }', 'errTraces.call'),
+    'err-traces-call-without-trace': one('.push { i with args := i.args.push (.inst v), errTrace := none }',
+                                         '.push { i with args := i.args, errTrace := none }',
+                                         'errTraces.call errTraces.set'),
+    # errTraces: a function that sets its own trace goes on with the one it received.
+    'err-traces-set-ignored': one('        pure (some (Val.inst p, t))', '        pure (some (Val.inst hidden, t))',
+                                  'errTraces.set'),
+    # errTraces: a trace that is set after a use of it: the use would read the local before its store.
+    'err-traces-set-after-use': one('      if (all.takeWhile (·.id != s.id)).any reads || (all.filter isSet).size != 1 then',
+                                    '      if (all.filter isSet).size != 1 then', 'errTraces.set.late'),
     # dropDeadAllocPlaceholders: a placeholder that is read is dropped.
     'alloc-placeholder-read-dropped': one('  if read then return f\n', '  if false then return f\n',
                                           'dropDeadAllocPlaceholders.read'),
@@ -1483,8 +1488,9 @@ CANON = {
                                '| some (.inst b) => places.contains b', 'itemReads.cast.base'),
     'item-read-bit-pointer': one('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with hostSize := 0 })) do',
                                  'itemReads.bit.pointer'),
-    'item-read-volatile': one('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with isVolatile := false })) do',
-                              'itemReads.volatile'),
+    # A volatile load is also no read that an item may move past (`readPassable`), so both tests go.
+    'item-read-volatile': both([('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with isVolatile := false })) do'),
+                                ('.any (!·.isVolatile)', '.isSome')], 'itemReads.volatile'),
     'item-read-any-use': one('(asPointer && (access || root.contains i.id))', 'asPointer',
                              'itemReads.escape.call itemReads.escape.item.call itemReads.escape.int.call '
                              'itemReads.escape.slice itemReads.escape.atomic'),

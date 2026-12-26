@@ -11,8 +11,8 @@ import ZigLean.Sep.Fsym.AutoAll
   first one that was never used (`Took`); it is refused only when every slot is out. A request that no slot fits is
   refused, and a refusal leaves the state as it was. A freed slot is the next one to be handed out.
 * **The contract.** The entries over the invariant forget the state (`FTTotalTriple.slot_any`). They are
-  `cAllocSpec`; `cAllocSpec_dispatch` is the contract of the calls through `Pool`'s own vtable, and `fallocSpec`
-  the one of a sequential caller.
+  `cAllocSpec_total`; `cAllocSpec_dispatch_total` is the contract of the calls through `Pool`'s own vtable, and
+  `fallocSpec_total` the one of a sequential caller. The partial contracts follow.
 * **Creation.** `cAllocSpec.creation`: `allocator` on an initialized struct makes the state with every slot fresh.
 -/
 
@@ -57,7 +57,7 @@ theorem resize_at (s : Slice) (k : Nat) (n ra : BitVec 64) (A S : Nat) (K : Bloc
         (inv ctx N m).relBytes s.ptr A S K n.toNat s.len.toNat tl)) (vt.resize ctx s k n ra)
       (fun r => ⟪r = true ↔ Fits n.toNat k⟫ ⋆
         (At ctx N m c fs).rresizePost s.ptr k s.len.toNat n.toNat A S K q q' φ tl r) := by
-  rcases Nat.lt_trichotomy n.toNat s.len.toNat with h | h | h <;> fsym
+  fsym
 
 set_option maxHeartbeats 1600000 in
 /-- **`remap`**, exactly: as `resize`, so a grant never moves. -/
@@ -66,7 +66,7 @@ theorem remap_at (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac) (bs : Arra
     FTTotalTriple ((At ctx N m c fs).own ⋆ (inv ctx N m).granted s.ptr k φ bs) (vt.remap ctx s k n ra)
       (fun r => ⟪r = if Fits n.toNat k then some s.ptr else none⟫ ⋆
         (At ctx N m c fs).remapPost s.ptr k φ bs n.toNat r) := by
-  rcases Nat.lt_trichotomy n.toNat bs.size with h | h | h <;> fsym
+  fsym
 
 /-- **`free`**, exactly: the slot is the next one to be handed out. -/
 theorem free_at (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac) (bs : Array Byte) :
@@ -105,24 +105,36 @@ theorem free_spec (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac) (bs : Array
   .slot_any (fun c fs => free_at ctx N m c fs s k ra φ bs) fun _ _ _ _ =>
     sep_mono_left fun _ => sep_mono_left fun _ => slotInvAt.any
 
-/-- **`Pool` meets the allocator contract**, with no allocator below it. -/
+/-- **`Pool` meets the total allocator contract**, with no allocator below it: no entry stops. -/
+theorem cAllocSpec_total {Tgt : Type} : CAllocSpec ((CVTable.ofRaw vt : CVTable Tgt).deadline 0) ctx (inv ctx N m) :=
+  .ofRaw_deadline (fun len k ra φ _ h2 _ => alloc_spec ctx N m len k ra φ h2)
+    (fun s k n ra A S K q q' φ tl h1 h2 _ h4 _ _ => resize_spec ctx N m s k n ra A S K q q' φ tl h1 h2 h4)
+    (fun s k n ra φ bs h1 h2 _ h4 h5 => remap_spec ctx N m s k n ra φ bs h1 h2 h4 h5)
+    (fun s k ra φ bs _ _ _ => free_spec ctx N m s k ra φ bs)
+
+/-- The partial contract. -/
 theorem cAllocSpec {Tgt : Type} : CAllocSpec (CVTable.ofRaw vt : CVTable Tgt) ctx (inv ctx N m) :=
-  .ofRaw (fun len k ra φ _ h2 _ => (alloc_spec ctx N m len k ra φ h2).toPartial)
-    (fun s k n ra A S K q q' φ tl h1 h2 _ h4 _ _ => (resize_spec ctx N m s k n ra A S K q q' φ tl h1 h2 h4).toPartial)
-    (fun s k n ra φ bs h1 h2 _ h4 h5 => (remap_spec ctx N m s k n ra φ bs h1 h2 h4 h5).toPartial)
-    (fun s k ra φ bs _ _ _ => (free_spec ctx N m s k ra φ bs).toPartial)
+  (cAllocSpec_total ctx N m).of_deadline
 
-/-- The same through `Pool`'s vtable. -/
+/-- The total contract through `Pool`'s vtable. -/
+theorem cAllocSpec_dispatch_total [Ext] :
+    CAllocSpec ((CVTable.dispatch tables fns).deadline 0) ctx (inv ctx N m) :=
+  .dispatch_deadline (impl := CVTable.ofRaw vt) selects (cAllocSpec_total ctx N m)
+
+/-- The partial contract through `Pool`'s vtable. -/
 theorem cAllocSpec_dispatch [Ext] : CAllocSpec (CVTable.dispatch tables fns) ctx (inv ctx N m) :=
-  .dispatch (impl := CVTable.ofRaw vt) selects (cAllocSpec ctx N m)
+  (cAllocSpec_dispatch_total ctx N m).of_deadline
 
-/-- **`FAllocSpec`**: the entries for a sequential caller. -/
-theorem fallocSpec : FAllocSpec FLogic.partial vt ctx (inv ctx N m) where
-  alloc len k ra φ _ h2 _ := (alloc_spec ctx N m len k ra φ h2).toPartial.toFTriple
+/-- **`FAllocSpec` in the total logic**: the entries for a sequential caller. -/
+theorem fallocSpec_total : FAllocSpec FLogic.total vt ctx (inv ctx N m) where
+  alloc len k ra φ _ h2 _ := (alloc_spec ctx N m len k ra φ h2).toFTotalTriple
   resize s k n ra A S K q q' φ tl h1 h2 _ h4 _ _ :=
-    (resize_spec ctx N m s k n ra A S K q q' φ tl h1 h2 h4).toPartial.toFTriple
-  remap s k n ra φ bs h1 h2 _ h4 h5 := (remap_spec ctx N m s k n ra φ bs h1 h2 h4 h5).toPartial.toFTriple
-  free s k ra φ bs _ _ _ := (free_spec ctx N m s k ra φ bs).toPartial.toFTriple
+    (resize_spec ctx N m s k n ra A S K q q' φ tl h1 h2 h4).toFTotalTriple
+  remap s k n ra φ bs h1 h2 _ h4 h5 := (remap_spec ctx N m s k n ra φ bs h1 h2 h4 h5).toFTotalTriple
+  free s k ra φ bs _ _ _ := (free_spec ctx N m s k ra φ bs).toFTotalTriple
+
+/-- The same in the partial logic. -/
+theorem fallocSpec : FAllocSpec FLogic.partial vt ctx (inv ctx N m) := (fallocSpec_total ctx N m).toPartial
 
 end Entries
 
