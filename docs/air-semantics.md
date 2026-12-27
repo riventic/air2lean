@@ -152,8 +152,8 @@ conditions apply to it:
   `tests/roadmap/air-semantics/SemArms.lean`).
 * A certificate of a program with a registry must prove, for each model that a certified function
   reaches, the equation `modelCall program name args = enc <$> air2lean_model_<i> …`. An oracle that is stuck
-  or decodes its arguments wrongly satisfies the inequalities, but not this equation. The generator does not
-  make such certificates yet (it refuses a translation with a registry), so the census counts none.
+  or decodes its arguments wrongly satisfies the inequalities, but not this equation. The generator writes it
+  (`air2lean_model_<i>_call`, [§Model registries](#model-registries)).
 
 The proofs are generic: one `simp only` with the `air_sem` simp set (`Air2Lean/SemAttr.lean`)
 after one unfolding of the generated definition, and fixpoint induction over a generated
@@ -856,8 +856,8 @@ certificates like any other:
 * A caller of a function with a viewed slice needs that every model does the same from memories up to reads
   (`Sem.ModelsCongr`), which no certificate proves yet. It has a reason in a program whose functions call a model.
 * In a program with an open interface the generated concurrent definitions take the environment `[Ext]`. The
-  theorems about concurrent functions are for every environment. A function that calls through a pointer has
-  the reason "an indirect call".
+  theorems about concurrent functions are for every environment. A call through a pointer of an open interface
+  has no meaning in `Sem` yet (ledger [sem-open-interface-call](engine-ledger.md#row-sem-open-interface-call)).
 
 A certificate uses a model's definition and not its evidence, so it adds no premise: that the bound function
 does what the model says is the registry's claim ([external models](external-models.md)).
