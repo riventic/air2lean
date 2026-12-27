@@ -268,9 +268,7 @@ def boundRel (pre post : Func) : Option Sem.Rel :=
 def bound (pre post : Func) : Bool := (boundRel pre post).any (· != .ub)
 
 /-- The first static type of each instruction of `f`, as the data of a step (`typeTable`). -/
-def typeList (f : Func) : List (InstId × TyId) :=
-  let types := typeTable f
-  (f.allInsts.toList.map (·.id)).eraseDups.filterMap fun i => types[i]?.map (i, ·)
+def typeSteps (f : Func) : Sem.IdTable TyId := .ofList (typeTable f).toList
 
 /-- The steps (`Sem.Step`) of the first binding that holds between the two functions as they are, in the
 order of `boundRel`: the same guesses, as data for the chain of a certificate. -/
@@ -281,11 +279,13 @@ def stepsAsIs (pre post : Func) : Option (List Sem.Step) :=
     let types := typeTable f
     let T : InstId → Option TyId := (types[·]?)
     if Walk.everyBody (DupCheck.typedAt T) f.body.toList && dropWalkBound (DupCheck.typedHead f T) f post then
-      some (.dupTyped gone (typeList f))
+      some (.dupTyped gone (typeSteps f))
     else if dropWalkBound DupCheck.dupHead f post then some (.dup gone)
     else none
   if sameFunction pre post then some []
-  else if renumberBound pre post then some [.rename (renumberPairs pre post)]
+  else if renumberBound pre post then
+    let pairs := (Std.HashMap.ofList (renumberPairs pre post)).toList
+    some [.rename (.ofList pairs) (.ofList (pairs.map fun (a, b) => (b, a))) (pairs.foldl (fun n p => max n (p.2 + 1)) 0)]
   else if boolOpsBound pre post then some [.boolOps]
   else if lanesBound pre post then
     some [.lanes (post.allInsts.toList.filterMap fun i => match i.op with | .elemPtr _ .void => some i.id | _ => none)]
@@ -296,7 +296,7 @@ def stepsAsIs (pre post : Func) : Option (List Sem.Step) :=
   else if copyBound pre post then some [.copies gone]
   else if ubDropBound pre post then
     let (dead, folds) := dropSets .ub pre post
-    some [.drop (gone.filter dead.contains) (gone.filterMap fun i => folds[i]?.map (i, ·)) (typeList pre)]
+    some [.drop (gone.filter dead.contains) (gone.filterMap fun i => folds[i]?.map (i, ·)) (typeSteps pre)]
   else if sinkBound pre post then
     let sunk := sunkIds pre post
     some [.sink (pre.allInsts.toList.map (·.id) |>.filter sunk.contains)]

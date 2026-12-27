@@ -412,6 +412,39 @@ theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] (h : Linked r p q names) 
 def Closed (p : Prog) (names : List String) : Bool :=
   names.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn names) f.body.toList
 
+/-- The instruction calls only functions of `cs`. -/
+def callsTo (cs : List String) (i : Inst) : Bool :=
+  match i.op with
+  | .call (.func n ..) _ => cs.contains n
+  | _ => true
+
+/-- The body of each function of a list calls only names that `Closed` allows. The names that a body calls are
+data, so that the walk over it compares only these. -/
+def Calls (p : Prog) (names : List String) : List String → Prop
+  | [] => True
+  | n :: t => (∃ f cs, p.lookup n = some f ∧ Walk.everyBody (callsTo cs) f.body.toList = true ∧
+      (cs.all fun c => (panicOf? c).isSome || names.contains c) = true) ∧ Calls p names t
+
+theorem closed_of_calls (h : Calls p names names) : Closed p names = true := by
+  suffices ∀ l, Calls p names l → (l.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn names) f.body.toList) = true
+    from this names h
+  intro l h
+  induction l with
+  | nil => rfl
+  | cons n t ih =>
+    obtain ⟨⟨f, cs, hf, hb, hc⟩, ht⟩ := h
+    simp only [List.all_cons, hf, Option.all_some, ih ht, Bool.and_true]
+    refine Walk.everyBody_both (callsTo cs) (callsTo cs) _ (fun i hi _ => ?_) _ hb hb
+    obtain ⟨id, ty, op⟩ := i
+    unfold callsTo at hi
+    unfold callsIn
+    split
+    · next heq =>
+      simp only at heq
+      subst heq
+      exact List.all_eq_true.mp hc _ (List.contains_iff_mem.mp hi)
+    · rfl
+
 /-- `runOn_linked` for the whole programs, where the names are closed under calls in both. -/
 theorem run_linked (h : Linked r p q names) (hp : SamePolicy p q names) (cp : Closed p names = true)
     (cq : Closed q names = true) {n : String} (hn : n ∈ names) (args : List Value) :
@@ -496,11 +529,87 @@ theorem RelN.of_le {l r : Bool} {α : Type} {E : Zig.Error → Prop} {a x y : Re
 
 /-! ## The steps -/
 
+/-- A finite map of instruction IDs as a search tree: a certificate evaluates a lookup at every instruction. -/
+inductive IdTable (α : Type) where
+  | nil
+  | node (left : IdTable α) (key : InstId) (value : α) (right : IdTable α)
+  deriving Inhabited, Repr
+
+namespace IdTable
+variable {α : Type}
+
+def get : IdTable α → InstId → Option α
+  | .nil, _ => none
+  | .node l k v r, x => if x < k then l.get x else if x = k then some v else r.get x
+
+def all (p : InstId → α → Bool) : IdTable α → Bool
+  | .nil => true
+  | .node l k v r => l.all p && p k v && r.all p
+
+/-- The tree of `n` entries of a list sorted by ID, and the rest of the list. -/
+def build : Nat → List (InstId × α) → IdTable α × List (InstId × α)
+  | 0, xs => (.nil, xs)
+  | n + 1, xs =>
+    match build (n / 2) xs with
+    | (l, (k, v) :: xs) => let (r, xs) := build (n - n / 2) xs; (.node l k v r, xs)
+    | (l, []) => (l, [])
+  termination_by n => n
+  decreasing_by all_goals omega
+
+def ofList (xs : List (InstId × α)) : IdTable α :=
+  (build xs.length (xs.mergeSort fun a b => a.1 ≤ b.1)).1
+
+theorem all_get {p : InstId → α → Bool} : ∀ {t : IdTable α}, t.all p = true → ∀ {x v}, t.get x = some v → p x v = true
+  | .nil, _, _, _, h => by cases h
+  | .node l k v r, ht, x, w, h => by
+    simp only [all, Bool.and_eq_true] at ht
+    unfold get at h
+    split at h
+    · exact all_get ht.1.1 h
+    · split at h
+      · next hx => cases h; subst hx; exact ht.1.2
+      · exact all_get ht.2 h
+
+/-- The renaming by a table: an ID outside it goes above `bound`. -/
+def ren (t : IdTable InstId) (bound : Nat) (x : InstId) : InstId :=
+  match t.get x with
+  | some y => y
+  | none => bound + x
+
+/-- `back` is a left inverse of `t`, whose values are below `bound`. -/
+def inverse (t back : IdTable InstId) (bound : Nat) : Bool :=
+  t.all fun k v => decide (v < bound) && match back.get v with | some k' => decide (k' = k) | none => false
+
+theorem ren_inj {t back : IdTable InstId} {bound : Nat} (h : t.inverse back bound = true) : Renumber.Inj (t.ren bound) := by
+  have key : ∀ {x v}, t.get x = some v → v < bound ∧ back.get v = some x := by
+    intro x v hx
+    have := all_get h hx
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at this
+    refine ⟨this.1, ?_⟩
+    have := this.2
+    split at this
+    · next k' hk => rw [hk, of_decide_eq_true this]
+    · cases this
+  intro x y hxy
+  dsimp only [InstId] at *
+  unfold ren at hxy
+  split at hxy <;> split at hxy
+  · next a ha _ b hb => subst hxy; exact Option.some.inj ((key ha).2.symm.trans (key hb).2)
+  · next a ha _ hb => have := (key ha).1; omega
+  · next ha _ b hb => have := (key hb).1; omega
+  · omega
+
+end IdTable
+
+/-! `cbv` evaluates both sides of an `&&`: by the definitions it would walk the body once for each instruction, at
+every depth of `onlyUses`. These laws have an `if` there, which it decides first, as `simp` does in a certificate. -/
+attribute [cbv_eval] Cert.notUse_inst Cert.castUsed_inst
+
 /-- One rewrite of a function as data, for the theorem named at each. The instruction IDs and tables are the
 rewrite's; `Step.ok` checks what the theorem asks of them. -/
 inductive Step where
-  /-- `Renumber.execFunc_rename`: every instruction ID renamed (`Renumber.zipRen`). -/
-  | rename (pairs : List (InstId × InstId))
+  /-- `Renumber.execFunc_rename`: every instruction ID renamed (`IdTable.ren`), with the inverse. -/
+  | rename (to back : IdTable InstId) (bound : Nat)
   /-- `BoolOps.execFunc_boolOps`. -/
   | boolOps
   /-- `Lanes.execFunc_lanes`: the casts to lane pointers. -/
@@ -508,7 +617,7 @@ inductive Step where
   /-- `DupCheck.execFunc_dup`: repeated checks. -/
   | dup (gone : List InstId)
   /-- `DupCheck.execFunc_dupTyped`: repeated checks, with the static types of the instructions. -/
-  | dupTyped (gone : List InstId) (types : List (InstId × TyId))
+  | dupTyped (gone : List InstId) (types : IdTable TyId)
   /-- `Drop.execFunc_dropDebug`: debug information. -/
   | debug (gone : List InstId)
   /-- `TrueCheck.execFunc_zeroLe`: checks of `0 <= x`. -/
@@ -516,7 +625,7 @@ inductive Step where
   /-- `Copies.execFunc_forward_le`: read-only copies, by their `alloc`s. -/
   | copies (gone : List InstId)
   /-- `Drop.execFunc_drop_ub`: item pointers folded with their `load`, and pointers that nothing reads. -/
-  | drop (gone : List InstId) (folds : List (InstId × Drop.Fold)) (types : List (InstId × TyId))
+  | drop (gone : List InstId) (folds : List (InstId × Drop.Fold)) (types : IdTable TyId)
   /-- `Sink.execFunc_sink`: pointer formations moved past checks. -/
   | sink (moved : List InstId)
   deriving Inhabited, Repr
@@ -525,11 +634,11 @@ namespace Step
 
 /-- The function after the rewrite. -/
 def apply : Step → Func → Func
-  | .rename pairs, f => Renumber.renFunc (Renumber.zipRen pairs) f
+  | .rename to _ bound, f => Renumber.renFunc (to.ren bound) f
   | .boolOps, f => BoolOps.boolFunc f
   | .lanes casts, f => Lanes.laneFunc casts.contains f
   | .dup gone, f => DupCheck.dupFunc gone.contains f
-  | .dupTyped gone types, f => DupCheck.dupTypedFunc gone.contains (types.lookup ·) f
+  | .dupTyped gone types, f => DupCheck.dupTypedFunc gone.contains types.get f
   | .debug gone, f => Drop.noDebug gone.contains f
   | .zeroLe gone, f => TrueCheck.zeroLeFunc gone.contains f
   | .copies gone, f => Copies.fwdFunc gone.contains f
@@ -538,20 +647,20 @@ def apply : Step → Func → Func
 
 /-- The obligation of the rewrite's theorem. -/
 def ok : Step → Func → Bool
-  | .rename pairs, _ => decide (pairs.map (·.2)).Nodup
+  | .rename to back bound, _ => to.inverse back bound
   | .boolOps, _ | .sink _, _ => true
   | .lanes casts, f => Walk.keeps (Lanes.laneHead f casts.contains) f
   | .dup gone, f => Walk.keeps (DupCheck.dupHead gone.contains) f
-  | .dupTyped gone types, f => Walk.everyBody (DupCheck.typedAt (types.lookup ·)) f.body.toList &&
-      Walk.keeps (DupCheck.typedHead f (types.lookup ·) gone.contains) f
+  | .dupTyped gone types, f => Walk.everyBody (DupCheck.typedAt types.get) f.body.toList &&
+      Walk.keeps (DupCheck.typedHead f types.get gone.contains) f
   | .debug gone, f => Drop.noDebugOk gone.contains f
   | .zeroLe gone, f => Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe f) gone.contains) f
   | .copies gone, f => Copies.fwdOk gone.contains f
-  | .drop gone folds types, f => Drop.dropOk .ub gone.contains (folds.lookup ·) (types.lookup ·) f
+  | .drop gone folds types, f => Drop.dropOk .ub gone.contains (folds.lookup ·) types.get f
 
 /-- The relation of the rewrite's theorem. -/
 def rel : Step → Rel
-  | .rename _ | .boolOps | .lanes _ | .dup _ | .dupTyped .. | .debug _ => .eq
+  | .rename .. | .boolOps | .lanes _ | .dup _ | .dupTyped .. | .debug _ => .eq
   | .zeroLe _ | .copies _ => .le
   | .drop .. | .sink _ => .ub
 
@@ -559,14 +668,14 @@ def rel : Step → Rel
 theorem bound (s : Step) (f : Func) (h : s.ok f = true) : Bound s.rel f (s.apply f) := by
   intro M Tgt _ _ _ _ _ _ _ _ p o ho args
   cases s
-  case rename pairs =>
-    exact (Renumber.execFunc_rename (Renumber.zipRen_inj pairs (of_decide_eq_true h)) p ho f args).symm
+  case rename to back bound =>
+    exact (Renumber.execFunc_rename (IdTable.ren_inj h) p ho f args).symm
   case boolOps => exact BoolOps.execFunc_boolOps p o f args
   case lanes casts => exact Lanes.execFunc_lanes p o f casts.contains args h
   case dup gone => exact DupCheck.execFunc_dup gone.contains p o f h args
   case dupTyped gone types =>
     have h := (Bool.and_eq_true _ _).mp h
-    exact DupCheck.execFunc_dupTyped gone.contains (types.lookup ·) p o f h.1 h.2 args
+    exact DupCheck.execFunc_dupTyped gone.contains types.get p o f h.1 h.2 args
   case debug gone => exact (Drop.execFunc_dropDebug p o f args h).symm
   case zeroLe gone => exact TrueCheck.execFunc_zeroLe gone.contains p o f h args
   case copies gone => exact Copies.execFunc_forward_le gone.contains p o f h args

@@ -120,6 +120,23 @@ MUTATIONS = {
     # A tagged union's payload of another field of the same type, and a test of another tag; a null test.
     'area-other-field': ('Variants', '(.structFieldVal (.inst 0) 0)', '(.structFieldVal (.inst 0) 2)', 'area_step', 'def'),
     'isround-other-tag': ('Variants', '(.enumTag 3 (0 : Int))', '(.enumTag 3 (3 : Int))', 'isRound_step', 'def'),
+    # The chain from the exported function to the canonical one, a mutant per link: the exported body, a step's
+    # data (another ID, two IDs made one), the relation of the steps (an item read is no equality), the step
+    # policies, and the set of names, which must be closed under calls.
+    'raw-body-other-mode': ('Basic', '⟨4, 0, (.arith .mul .checked (.inst 0) (.inst 3))⟩',
+                            '⟨4, 0, (.arith .mul .wrap (.inst 0) (.inst 3))⟩', 'raw_bound_3', 'once'),
+    'raw-step-other-id': ('Basic', '[(0, 0), (1, 1), (2, 5), (3, 2), (4, 3), (5, 6), (6, 4)]',
+                          '[(0, 0), (1, 1), (2, 5), (3, 3), (4, 2), (5, 6), (6, 4)]', 'raw_bound_3', 'once'),
+    'raw-step-ids-collapsed': ('Basic', '[(0, 0), (1, 1), (2, 5), (3, 2), (4, 3), (5, 6), (6, 4)]',
+                               '[(0, 0), (1, 1), (2, 5), (3, 2), (4, 3), (5, 6), (6, 4), (7, 4)]', 'raw_bound_3', 'once'),
+    'raw-relation-too-strong': ('Slices', 'theorem raw_bound_0 : Bound .ub ', 'theorem raw_bound_0 : Bound .eq ',
+                                'raw_bound_0', 'once'),
+    'raw-policy-other': ('Basic', 'rawProgram.tickPolicies =\n    #[("basic.absDiff", { loop := false',
+                         'rawProgram.tickPolicies =\n    #[("basic.absDiff", { loop := true', 'rawPolicies', 'once'),
+    'raw-names-not-closed': ('Basic', 'def rawNames_eq : Table := ["basic.absDiff", "basic.clampAdd", "basic.classify", '
+                             '"basic.scale", "basic.sum", "basic.tardiness", ',
+                             'def rawNames_eq : Table := ["basic.absDiff", "basic.clampAdd", "basic.classify", '
+                             '"basic.scale", "basic.sum", ', 'raw_run_eq', 'once'),
     'lenor-null-as-nonnull': ('Slices', '(.isNonNull (.inst 0))', '(.isNull (.inst 0))', 'lenOr_step', 'def'),
 }
 

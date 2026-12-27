@@ -811,9 +811,8 @@ the final function changes nothing. `≈` is:
 | 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([audit](architecture-audit/canon-sink-rewrite.md)) |
 | 1 `forwardReadOnlyCopies` | a copy read by whole `load`s only: refinement (`⊑`), for every oracle, argument list and full memory. No equality: the function before is stuck where the copied value is not of the copy's type ([kernel-checked](../tests/roadmap/air-semantics/CanonCopies.lean)). A copy with a field or slice-field projection: none of the three relations, since it is a block and moves every later block ([§Locals](#locals)). A slice's item is not in the copy: the rewrite leaves its pointers and loads alone (`s[i].f`) | one generic kernel theorem (`Copies.execFunc_forward_le`, [below](#forwarding-read-only-copies)) plus the native binding `CanonCertificate.copyBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds; the projections stay trusted |
 
-Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
-compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
-that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs),
+Where every rewrite that fired on a function is bound, its certificate states its theorem about the decoded
+**raw** AIR as well ([below](#the-theorem-about-the-exported-function)). The bindings cover `renumber` (live IDs and debug-definition IDs),
 `versionTags`, `argRanks` and `errTraces` (decoding), `boolOps`, `forwardReadOnlyCopies` for the copies read
 by whole `load`s, and the `0 <= x` checks, the duplicates with only still instructions between and
 the duplicates with an integer constant of `dropTrueChecks`, and up to `≼` the item reads
@@ -851,6 +850,31 @@ these lines only where some function has such a rewrite;
 a function the translator gives no trace fails the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
 declarations (`Anon.lean`, on the JSON text before parsing) and the error-table merge stay in the
 trusted base for every function ([§Trusted base](#trusted-base-of-a-certificate)).
+
+#### The theorem about the exported function
+
+A certificate proves its theorems about the canonical functions (`source_<i>`), then, for each certified
+function, the final one again about the function as exported (`<f>_raw`, section "The exported functions" of the
+certificate; `RawCertificate.extend`, `Air2Lean/CanonChain.lean`). *Exported* means decoded
+(`normalizeCanonical`) and not yet rewritten: `raw_<i>`. The decoder gives the raw tags their meaning, so there
+is no earlier function that `Sem` could run; it is `partial` as well, so that the kernel cannot evaluate it.
+`RoundTrip.lean` compares `rawProgram` with the decoded golden AIR.
+
+* **Per function**, the rewrites that fired become a list of `Sem.Step`: one constructor per generic theorem,
+  with the IDs, the renaming or the types that it needs. `Step.chain` applies the steps and checks each
+  theorem's obligation. The kernel evaluates it on the two quoted functions (`raw_chain_<i>`, by `cbv`), and
+  `Step.bound_of_chain` composes the generic theorems to `raw_bound_<i>`: the function before is bound to the one
+  after under every call oracle that keeps `Oracle.CellFree`. The steps are hints: wrong ones do not check.
+* **Per program**, `run_linked` and `runConc_linked` lift that to the two programs' own runs, on names closed
+  under calls (`closed_of_calls`) whose step policies agree (`rawPolicies`; the loops and calls of a function
+  decide where a run costs a step).
+* **The statement** is the canonical theorem's with `rawProgram` for `program`, in the weakest relation of the
+  function and its callees: the same statement for `=`; `⊑` where a check or a copy was dropped; and for `≼`
+  "the exported function's run is illegal, or `⊑`". The section lists the relation of each function.
+
+A function has no `_raw` theorem, and the section says why, where a rewrite of it or of a callee has no
+binding (its `trusted-Canon` line), or where the rewrites changed a step policy. The theorems over all schedules
+(`whole_sound`) are about the canonical program.
 
 #### Live-ID and memory boundaries
 
@@ -1488,8 +1512,8 @@ shrinks in three steps:
 1. **Now**: for a certified function, the trusted part is `Sem`'s definitions (about 750 of its
    lines, most of them a table of AIR operations to ZigLean primitives; the rest are proofs), `Canon`, `Normalize` and `printFunc` (checked
    by the round trip) — not `Check.lean`/`Emit.lean`.
-2. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)) remove `Canon.lean`:
-   SEM-06 then speaks of the decoded raw AIR.
+2. **Raw-AIR certificates** ([§The theorem about the exported function](#the-theorem-about-the-exported-function))
+   remove `Canon.lean` for each function with a `_raw` theorem: SEM-06 then speaks of the decoded raw AIR.
 3. **Conformance of `Sem` itself**: `execFunc` with a concrete oracle is executable. Running it
    on the differential corpus (`tests/diff`) against native results gives the semantics the same
    evidence the generated code has today (V03), so SEM-06 rests on a small executable definition
@@ -1856,7 +1880,7 @@ does not cover every type, so the tags do not give the share of covered function
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
   kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`,
   `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink`, `SemCheck`, `SemCopies`, `CanonBoolOps`, `CanonLanes`,
-  `CanonDupCheck` and `CanonDebug` with their theorem roots.
+  `CanonDupCheck`, `CanonDebug` and `CanonChain` with their theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
   embedded `Func` is the decoded golden AIR); one-operator mutations (arithmetic, a
@@ -1870,6 +1894,8 @@ does not cover every type, so the tags do not give the share of covered function
   The functions of `runtime-tags`, `bitops` and `pointer-width` with an integer bit operation, an
   overflow builtin or a cast of `bool` certify, and eleven other operations in their generated code
   each break their function's `_step`.
+  The chain from the exported function has a mutant per link: the exported body, the data of a step, the
+  relation, the step policy, and the names closed under calls.
 * `tests/roadmap/air-semantics/mutations.py` (Q02, [mutation-map.md](mutation-map.md)): the
   interpreter and the trusted rewrites themselves are mutated, in a check tree. `SemArms.lean`
   states the meaning of every instruction kind of the fragment on concrete inputs (a literal
@@ -1888,6 +1914,8 @@ does not cover every type, so the tags do not give the share of covered function
   that take the composition, or either step, out of `trueChecksBound`. The `cast` and `bool`
   mutants widen a theorem's class (a moved `bitcast` of any type, a renamed `bit_and` of any
   vector), and the class's own proof fails.
+* `tests/roadmap/air-semantics/chain_mutations.py`: a link of `Air2Lean/CanonChain.lean` without its condition (the
+  obligation of a step, the relation of a rewrite, a called name); the module's proof must fail.
 * `tests/roadmap/air-semantics/start_mutations.py`: the same for the memory at program start
   (`Air2Lean/SemGlobals.lean`, row *Globals*); every mutant must fail its checks in `SemArms.lean`.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
@@ -1925,6 +1953,8 @@ instruction. Each theorem unfolds only its own function.
   and `sameFunction`) on the decoded snapshots before and after it (TRU-02);
 * `printFunc`, checked by the round trip (it prints every field, so equal prints are equal
   values);
+* neither `Canon.lean` nor those native bindings for a function's `_raw` theorem: the kernel checks its rewrites
+  ([§The theorem about the exported function](#the-theorem-about-the-exported-function));
 * `Sem` itself and ZigLean's primitives and memory model, shared with the generated code
   (SEM-06, and the premises of `docs/premises.md` for the primitives);
 * `Sem.panicOf?`, the literal panic-handler table (the translator's `panicErrorFor?` for the

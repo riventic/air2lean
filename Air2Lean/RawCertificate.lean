@@ -50,19 +50,22 @@ private def check (raw canon : Func) (steps back : List Step) : Except String Ch
   return { rel, steps, back }
 
 private def printStep : Step → String
-  | .rename pairs => s!"(.rename {pair toString pairs})"
+  | .rename to back bound => s!"(.rename {table to} {table back} {bound})"
   | .boolOps => ".boolOps"
   | .lanes ids => s!"(.lanes {ids})"
   | .dup ids => s!"(.dup {ids})"
-  | .dupTyped ids types => s!"(.dupTyped {ids} {pair toString types})"
+  | .dupTyped ids types => s!"(.dupTyped {ids} {table types})"
   | .debug ids => s!"(.debug {ids})"
   | .zeroLe ids => s!"(.zeroLe {ids})"
   | .copies ids => s!"(.copies {ids})"
   | .drop ids folds types =>
     let fold : Drop.Fold → String := fun | .pair b => s!".pair {b}" | .alone => ".alone"
-    s!"(.drop {ids} {pair fold folds} {pair toString types})"
+    s!"(.drop {ids} {pair fold folds} {table types})"
   | .sink ids => s!"(.sink {ids})"
 where
+  table : Sem.IdTable Nat → String
+    | .nil => ".nil"
+    | .node l k v r => s!"(.node {table l} {k} {v} {table r})"
   pair {α : Type} (p : α → String) (xs : List (InstId × α)) : String :=
     list (fun (i, x) => s!"({i}, {p x})") xs.toArray
 
@@ -147,10 +150,14 @@ private def final (f : Func) (d gen source : String) (has : String → Bool) (is
   return { binders := s!"{if caller then s.binders else params ++ s.unionBinders} {mem}", encArgs := s.encArgs, bridge, rhs,
            form := .below, proof := s!"{d}_sound {s.argNames}{if caller then s.hypArgs else unions} m" }
 
-/-- A table of names as a proof of `Linked`. -/
-private def linked (indices : List (Nat × Rel)) : String :=
-  indices.foldr (init := "trivial") fun (i, _) t =>
+/-- A list of functions as a proof of `Linked`. -/
+private def linked (indices : Array Nat) : String :=
+  indices.foldr (init := "trivial") fun i t =>
     s!"⟨⟨raw_{i}, source_{i}, rfl, rfl, raw_bound_{i}.mono (by decide)⟩, {t}⟩"
+
+/-- A list of functions as a proof of `Calls`. `side`: `raw` or `source`. -/
+private def called (side : String) (indices : Array Nat) : String :=
+  indices.foldr (init := "trivial") fun i t => s!"⟨⟨{side}_{i}, _, rfl, {side}_calls_{i}, by decide +kernel⟩, {t}⟩"
 
 /-- `text`, the certificate of `program` (`Certificate.emit`), with its theorems about the exported functions
 `exported` (`exported[i]` is `program.funcs[i]` before its rewrites), or the text with the reason that
@@ -200,7 +207,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
   let concFuncs := program.concFuncs
   let memFuncs := program.memFuncs ++ concFuncs
   let theorems : Std.HashSet String := .ofList <| (body.splitOn "\ntheorem ").tail.map fun s =>
-    (s.takeWhile fun c => !c.isWhitespace).toString
+    String.ofList (s.toList.takeWhile fun c => !c.isWhitespace)
   let has (n : String) := theorems.contains n
   let conc := frag.filter (concFuncs.contains ·.name)
   let views := frag.filter (Certificate.isView · memFuncs)
@@ -209,11 +216,13 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
   let caller (f : Func) := !has s!"{declOf f.name}_fix" || has s!"{declOf f.name}_callee" && has s!"{declOf f.name}_calls"
   let plain := frag.filter fun f => !conc.any (·.name == f.name) && !views.any (·.name == f.name) && !caller f
   let mems := frag.filter fun f => !conc.any (·.name == f.name)
-  let relOf (f : Func) := rels[index f.name]!
-  let within (r : Rel) (fs : Array Func) := fs.filter fun f => (relOf f).toOption.any (·.within r)
+  let relOf (f : Func) : Except String Rel := rels[index f.name]!
+  let rel? (f : Func) : Option Rel := match relOf f with | .ok r => some r | .error _ => none
+  let within (r : Rel) (fs : Array Func) := fs.filter fun f => (rel? f).any (·.within r)
   let names (fs : Array Func) := list (str ·.name) fs
-  let links (fs : Array Func) := linked (fs.toList.map fun f => (index f.name, Rel.eq))
-  let used (r : Rel) (fs : Array Func) := fs.any fun f => (relOf f).toOption.any (· == r)
+  let links (fs : Array Func) := linked (fs.map (index ·.name))
+  let calls (side : String) (fs : Array Func) := called side (fs.map (index ·.name))
+  let used (r : Rel) (fs : Array Func) := fs.any fun f => (rel? f).any (· == r)
   -- A concurrent function of a program with other relations runs over smaller tables: only `⊑` then.
   let whole := (within .ub (plain ++ conc)).size == (plain ++ conc).size
   let concRel : Rel := if !whole then .ub else
@@ -223,7 +232,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
   lines := lines.push <| note <| frag.map fun f => s!"* `{f.name}` raw: " ++ match relOf f with
     | .ok .eq => "an equality" | .ok .le => "`⊑`" | .ok .ub => "`≼`, up to illegal behaviour before"
     | .error e => s!"no theorem ({e})"
-  if frag.all fun f => (relOf f).toOption.isNone then
+  if frag.all fun (f : Func) => (rel? f).isNone then
     return body ++ "\n".intercalate lines.toList ++ "\n" ++ tail
   for g in raw.funcs, i in [:raw.funcs.size] do
     let some f := program.funcs[i]? | continue
@@ -232,14 +241,42 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
   let sources := (Array.range raw.funcs.size).map fun i => s!"raw_{i}"
   lines := lines ++ #["/-- The exported program. -/",
     s!"def rawProgram : Program := \{ program with funcs := {Certificate.arr id sources} }", ""]
+  let mut facts : Array (String × String) := #[]
+  let mut size := 0
+  let mut bounds := #[]
+  let callsFact (side : String) (f g : Func) : String × String :=
+    (s!"{side}_calls_{index f.name}",
+      s!"Walk.everyBody (callsTo {list str (Certificate.callsIn g).toList.eraseDups.toArray}) {side}_{index f.name}.body.toList = true")
   for f in frag do
-    if (relOf f).toOption.isNone then continue
     let i := index f.name
+    if mems.any (·.name == f.name) then
+      size := size + f.allInsts.size
+      facts := facts.push (callsFact "source" f f)
+    if (rel? f).isNone then continue
     let .ok c := chains[i]! | continue
-    let steps (ss : List Step) := list printStep ss.toArray
-    lines := lines ++ #[
+    let some g := raw.funcs[i]? | continue
+    size := size + g.allInsts.size
+    let chained := s!"raw_chain_{i}"
+    lines := lines ++ #[s!"/-- The steps from `raw_{i}` to `source_{i}`. -/",
+      s!"def rawSteps_{i} : List Step := {list printStep c.steps.toArray}", ""]
+    unless c.back.isEmpty do
+      lines := lines ++ #["/-- The debug information without which the two agree. -/",
+        s!"def rawBack_{i} : List Step := {list printStep c.back.toArray}", ""]
+    let back := if c.back.isEmpty then "[]" else s!"rawBack_{i}"
+    facts := facts.push (chained, s!"Step.chain .{relName c.rel} rawSteps_{i} raw_{i} = Step.chain .eq {back} source_{i}")
+    let isSome ← if c.back.isEmpty then pure "rfl" else do
+      facts := facts.push (s!"raw_end_{i}", s!"(Step.chain .eq {back} source_{i}).isSome = true")
+      pure s!"raw_end_{i}"
+    bounds := bounds ++ #[
       s!"theorem raw_bound_{i} : Bound .{relName c.rel} raw_{i} source_{i} :=",
-      s!"  Step.bound_of_chain {steps c.steps}", s!"    {steps c.back} (by cbv) (by cbv)", ""]
+      s!"  Step.bound_of_chain _ _ {chained} {isSome}", ""]
+    if mems.any (·.name == f.name) then
+      facts := facts.push (callsFact "raw" f g)
+  lines := lines ++ #["/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/", "",
+    s!"set_option maxHeartbeats {400000 + 4000 * size}", s!"set_option cbv.maxSteps {100000 + 10000 * size}", ""]
+  for (name, stmt) in facts do
+    lines := lines ++ #[s!"theorem {name} : {stmt} := by cbv", ""]
+  lines := lines ++ bounds
   let entry (p : String × TickPolicy) : String :=
     s!"({str p.1}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry}, frame := {bool p.2.frame} })"
   lines := lines ++ #["/-- The exported program's step policy. -/", s!"theorem rawPolicies : rawProgram.tickPolicies =\n    #[" ++
@@ -254,9 +291,12 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
       s!"theorem raw_run_{n} \{n : String} (hn : n ∈ rawNames_{n}) (args : List Value) :",
       s!"    {if r == .eq then s!"{stmt "rawProgram"} = {stmt "program"}" else s!"RlM .{n} {stmt "rawProgram"} {stmt "program"}"} :=",
       s!"  have h : Linked .{n} rawProgram program rawNames_{n} := {links fs}",
-      s!"  run_linked (r := .{n}) h (samePolicy_of_tables rawPolicies policies h (by decide)) (by cbv) (by cbv) hn args", ""]
-  if plain.any fun f => (relOf f).toOption.isSome then
-    lines := lines ++ #["theorem rawClosedTable : Closed program table = true := by cbv", ""]
+      s!"  run_linked (r := .{n}) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))",
+      s!"    (closed_of_calls {calls "raw" fs})", s!"    (closed_of_calls {calls "source" fs}) hn args", ""]
+  -- The canonical program answers the names of `table` as `table` does, where these are closed under calls.
+  if plain.any fun f => (rel? f).isSome then
+    lines := lines ++ #["theorem rawClosedTable : Closed program table = true :=",
+      s!"  closed_of_calls {calls "source" plain}", ""]
   for f in mems do
     let .ok r := relOf f | continue
     let i := index f.name
@@ -278,7 +318,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
       #[s!"    exact {t.proof}"] ++ proof ++ [""]
   let T := s!"{ns}.Tgt"
   for r in [Rel.eq, .le, .ub] do
-    unless conc.any fun f => (relOf f).toOption.any (concOf · == r) do continue
+    unless conc.any fun f => (rel? f).any (concOf · == r) do continue
     let n := relName r
     let full := whole && concRel.within r
     let (ps, cs) := (within r plain, within r conc)
@@ -291,8 +331,8 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
       s!"    RlM .{n} ({stmt "rawProgram" table concTable}) ({stmt "program" "table" "concTable"}) :="] ++
       #[s!"  have h : Linked .{n} rawProgram program {table} := {links ps}",
         s!"  have hc : Linked .{n} rawProgram program {concTable} := {links cs}",
-        s!"  have hr := runConc_linked (r := .{n}) {T} h (samePolicy_of_tables rawPolicies policies h (by decide))",
-        "    hc (samePolicy_of_tables rawPolicies policies hc (by decide)) n args"] ++
+        s!"  have hr := runConc_linked (r := .{n}) {T} h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))",
+        "    hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args"] ++
       (if full then #["  hr", ""] else
         #["  RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))", ""])
   for f in conc do

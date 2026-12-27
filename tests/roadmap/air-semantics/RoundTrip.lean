@@ -19,7 +19,8 @@ the decoded AIR.
 
 `Certificate.printFunc` quotes every constructor and field, including functions outside the
 certificate fragment. Compare the complete original program first, then check every selected
-name against that program's lookup. Run from the repository root:
+name against that program's lookup. The exported program (`rawProgram`) is compared with the AIR files
+decoded without a Canon rewrite. Run from the repository root:
 `lake env lean tests/roadmap/air-semantics/RoundTrip.lean`.
 -/
 
@@ -50,6 +51,25 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
       throw (IO.userError s!"{name}: certified name is absent from its original program")
   IO.println s!"{dir}: {program.funcs.size} original AIR terms and {table.length} certified names bound"
 
+/-- `raw` is the program of the AIR files, each decoded as exported (`normalizeCanonical`, no rewrite). -/
+def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
+  let entries ← dir.readDir
+  let texts ← (entries.filter (·.fileName.endsWith ".json")).mapM (IO.FS.readFile ·.path)
+  let (_, texts) := Anon.renumberAllWithNames texts
+  let decoded ← texts.mapM fun t => IO.ofExcept (Raw.parseFile t >>= normalizeCanonical)
+  unless raw.funcs.size == decoded.size do
+    throw (IO.userError s!"{dir}: the exported program omits or adds AIR functions")
+  let source ← raw.funcs.mapM fun f => match decoded.find? (·.name == f.name) with
+    | some g => pure g
+    | none => throw (IO.userError s!"{f.name}: no golden AIR file")
+  let source ← match Sem.withGlobals ⟨source, raw.models⟩ with
+    | .ok s => pure s.prog.funcs
+    | .error e => throw (IO.userError s!"{dir}: {e}")
+  for f in raw.funcs, g in source do
+    unless Certificate.printFunc f == Certificate.printFunc g && (Certificate.printFunc g).isSome do
+      throw (IO.userError s!"{f.name}: the exported program's AIR is not the golden AIR before the rewrites")
+  IO.println s!"{dir}: {raw.funcs.size} exported AIR terms bound"
+
 #eval checkTable "tests/golden/atomics/air" Atomics.AirCert.table Atomics.AirCert.program
 #eval checkTable "tests/golden/atomics/air" Atomics.AirCert.concTable Atomics.AirCert.program
 #eval checkTable "tests/golden/basic/air" Basic.AirCert.table Basic.AirCert.program
@@ -69,3 +89,17 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
 #eval checkTable "tests/golden/threads/air" Threads.AirCert.concTable Threads.AirCert.program
 #eval checkTable "tests/golden/variants/air" Variants.AirCert.table Variants.AirCert.program
 #eval checkTable "tests/golden/vectors/air" Vectors.AirCert.table Vectors.AirCert.program
+
+#eval checkRaw "tests/golden/atomics/air" Atomics.AirCert.rawProgram
+#eval checkRaw "tests/golden/basic/air" Basic.AirCert.rawProgram
+#eval checkRaw "tests/golden/errors/air" Errors.AirCert.rawProgram
+#eval checkRaw "tests/golden/floatconv/air" Floatconv.AirCert.rawProgram
+#eval checkRaw "tests/golden/floats/air" Floats.AirCert.rawProgram
+#eval checkRaw "tests/golden/iogroup/air" Iogroup.AirCert.rawProgram
+#eval checkRaw "tests/golden/options/air" Options.AirCert.rawProgram
+#eval checkRaw "tests/golden/pointers/air" Pointers.AirCert.rawProgram
+#eval checkRaw "tests/golden/recursion/air" Recursion.AirCert.rawProgram
+#eval checkRaw "tests/golden/0.17.1/slices/air" Slices.AirCert.rawProgram
+#eval checkRaw "tests/golden/threads/air" Threads.AirCert.rawProgram
+#eval checkRaw "tests/golden/variants/air" Variants.AirCert.rawProgram
+#eval checkRaw "tests/golden/vectors/air" Vectors.AirCert.rawProgram
