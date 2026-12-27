@@ -166,6 +166,16 @@ def vectorFrom [Inhabited T] (xs : List T) (k n : Nat) : Vector T n := Vector.of
   rw [vectorFrom, Vector.getElem_ofFn, getElem!_pos xs (k + j) (by omega)]
   simp [itemsAt]
 
+/-- What a load read is the run of items that a specification names (`itemsAt`), at an equal place. -/
+@[fsym_arith] theorem vectorFrom_eq_itemsAt [Inhabited T] {xs : List T} {j k n : Nat} {h : k + n ≤ xs.length}
+    (e : j = k) : (vectorFrom xs j n = itemsAt xs k n h) = True :=
+  eq_true (e ▸ (itemsAt_eq_vectorFrom h).symm)
+
+/-- An item of several items loaded at once is the array's own. -/
+@[fsym_arith] theorem vectorFrom_getElem [Inhabited T] {xs : List T} {k n j : Nat} (hj : j < n) (h : k + j < xs.length) :
+    (vectorFrom xs k n)[j] = xs[k + j] := by
+  rw [vectorFrom, Vector.getElem_ofFn, getElem!_pos xs (k + j) h]
+
 /-- The store at a place inside the array. -/
 @[fsym_arith] theorem vector_setIfInBounds_eq {xs : Vector T n} {k : Nat} {x : T} (h : k < n) :
     xs.setIfInBounds k x = xs.set k x := by
