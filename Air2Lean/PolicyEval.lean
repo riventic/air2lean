@@ -569,7 +569,33 @@ def sync (f : Func) : { x // f.syncLocally = x } := ⟨_, by simp only [policy_e
 
 theorem sync_eq (f : Func) : f.syncLocally = (sync f).1 := (sync f).2
 
-attribute [local policy_eval] Func.operandTy? Op.isDeviceAsm Op.isEnvReadAsm volatile_eq Func.sharedStepAt in
+/-- The type of an operand is found by a walk over all instructions: only for a function with a volatile type. -/
+theorem volatile_any (types : Array Ty) (layouts : Array Layout) (t : Option TyId) :
+    t.any (volatilePtrTy types layouts) =
+      (layouts.toList.any (fun l => l.isVolatile) && match t with | some t => volatilePtrTy types layouts t | none => false) := by
+  cases h : layouts.toList.any fun l => l.isVolatile with
+  | true => cases t <;> rfl
+  | false =>
+    cases t with
+    | none => rfl
+    | some t =>
+      rw [Option.any_some, Bool.false_and, volatilePtrTy]
+      split
+      · cases hl : layouts[t]? with
+        | none => rfl
+        | some l =>
+          have := List.any_eq_false.mp h l (Array.mem_toList_iff.mpr (Array.mem_of_getElem? hl))
+          simpa using this
+      · rfl
+
+/-- The allowlist is asked for an `asm` op only. -/
+theorem envRead_eq (arch : String) (op : Op) :
+    op.isEnvReadAsm arch = match op with
+      | .asm .. => (op.asmAllowEntry? arch).any (·.semantics == .envRead) | _ => false := by
+  cases op <;> rfl
+
+attribute [local policy_eval ↓ high] volatile_any in
+attribute [local policy_eval] Func.operandTy? Op.isDeviceAsm envRead_eq volatile_eq Func.sharedStepAt in
 /-- `Func.sharedLocally`, evaluated. -/
 def shared (f : Func) : { x // f.sharedLocally = x } := ⟨_, by
   simp only [Func.sharedLocally, policy_eval]; rfl⟩
