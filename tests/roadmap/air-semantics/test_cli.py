@@ -458,12 +458,13 @@ def check_census(binary, work):
 
     base = census.counts(counted(lambda text: text))
     assert 'rejected' not in base or not base['rejected'], base['rejected']
-    outside = counted(lambda text: text.replace('"add"', '"add_optimized"'))
+    # Of a float: no later stage gives it a meaning.
+    outside = counted(lambda text: text.replace('"sqrt"', '"is_named_enum_value"'))
     rises, falls = census.compare(outside, base)
     assert not falls and [(t, g) for t, _, g, _, _ in rises] == \
         [('semantics', 'examples/floats'), ('certificates', 'examples/floats')], (rises, falls)
     (_, name, reason), = outside['semantics'][rises[0][1]]['examples/floats']
-    assert name == 'floats.hypot2.json' and reason.startswith('fastBin: flagged float operations'), (name, reason)
+    assert name == 'floats.hypot2.json' and '`is_named_enum_value` of a value that is no enum' in reason, (name, reason)
     rejected = counted(lambda text: text.replace('"sqrt"', '"no_such_tag"'))
     assert [(code, [name for _, name, _ in groups['examples/floats']]) for code, groups in rejected['rejected'].items()] \
         == [('AIR_DECODE', ['floats.hypot2.json'])], rejected['rejected']
