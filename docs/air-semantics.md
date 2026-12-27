@@ -824,7 +824,15 @@ kind of field, and `PackedLaw.struct` for the struct, from the laws of its field
 per field). As a parameter, result and field (`Typed.packed`), in memory as its backing integer (`Stored.packed`, a
 NaN's bytes undefined), behind a bit-pointer, in an atomic op and as a constant that is written as its backing
 integer (`PackedLaw.const`) it follows from that one law. Outside: a packed struct with a packed union, an array or
-a vector, one without fields, `@bitCast` and `==` of one.
+a vector, one without fields, and `==` of one.
+
+A `@bitCast` from or to such a packed struct is one rule, `Cert.packedBitCast_via` (`Air2Lean/CertPackedCast.lean`):
+from the laws of the two types, the interpreter's cast through its two dictionaries is the generated one, whatever
+text the translator writes for it (`Zig.Packed.bitCast`, `Zig.Packed.toBits` or `toBits?`, `Zig.Packed.ofBits?`, and
+with an enum on the other side, Zig 0.17's composition of the two). The other side is an integer, a `bool`, a float, an
+enum or another such packed struct. Bits that a NaN leaves undetermined are `.unspecified` on both sides, and bits
+that are no value of the result illegal behaviour. `Certificate.packedCastFacts` states it per pair of types of the
+function. Outside: a cast between a packed struct and an array or a vector.
 
 ### Canonicalization (V02)
 

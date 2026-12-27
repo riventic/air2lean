@@ -2966,8 +2966,7 @@ def atomicTys (f : Func) : Array TyId :=
 def packedCasts (f : Func) : Array (TyId × TyId) :=
   let tys := instTys f
   ((allInsts f.body).filterMap fun i => match i.op with
-    | .bitcast _ a => ((valTy? tys a).filter fun s => (isPackedStruct f s || isPackedStruct f i.ty) &&
-        packedCast f s i.ty).map (·, i.ty)
+    | .bitcast _ a => ((valTy? tys a).filter (packedCast f · i.ty)).map (·, i.ty)
     | _ => none).toList.eraseDups.toArray
 
 /-- The types whose bits `f` reads, writes or casts, and its packed structs (`packedIn`). -/
