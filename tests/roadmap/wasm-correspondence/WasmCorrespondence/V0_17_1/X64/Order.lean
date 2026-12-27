@@ -1,3 +1,4 @@
+import ZigLean.Sep.Mem.Struct
 import WasmCorrespondence.Queue
 import WasmCorrespondence.V0_17_1.X64.Gen
 
@@ -35,6 +36,6 @@ theorem before_eq (a b : Event) : before a b = pure (byKey key a b) := by
   unfold before
   by_cases h1 : a.time.toNat < b.time.toNat
   · simp [zig_unfold, h1]
-  · by_cases h2 : a.time = b.time <;> simp [zig_unfold, h1, h2]
+  · cases h2 : a.time == b.time <;> simp [zig_unfold, h1, h2]
 
 end WasmCorrespondence.V0_17_1.X64

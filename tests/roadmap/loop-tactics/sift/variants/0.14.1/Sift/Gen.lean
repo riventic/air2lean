@@ -776,139 +776,6 @@ def lost (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Unit) := d
 
 attribute [zig_run] lost.loop8 lost
 
-structure upLocals where
-  i : BitVec 64
-  deriving Inhabited
-
-inductive upExit where
-  | ret
-  | br22
-  | br30
-  | br7
-  | br18
-  | br43
-  | br52
-  | br60
-  | br69
-  | br14
-  | br9
-  | rep8
-
-def up.again8 : upExit → Bool
-  | .rep8 => true
-  | _ => false
-
-def up.loop8 (i4 : Zig.Slice) : Zig.MM upLocals upExit := do
-  Zig.callM Zig.tick
-  match ← ((do
-    let i10 ← pure ((← get).i)
-    let i11 ← pure (i10)
-    let i12 ← pure (Zig.gt false i11 (0 : BitVec 64))
-    if i12 then (do
-      match ← ((do
-        let i15 ← pure ((← get).i)
-        let i16 ← Zig.sub false i15 (1 : BitVec 64)
-        let i17 ← Zig.divTrunc false i16 (2 : BitVec 64)
-        match ← ((do
-          let i19 ← pure ((← get).i)
-          let i20 ← pure i4.len
-          let i21 ← pure (Zig.lt false i19 i20)
-          match ← ((do
-            if i21 then (do
-              pure .br22)
-            else (do
-              throw (.site upLocals 25 .outOfBounds))) : Zig.MM upLocals upExit) with
-          | .br22 => (do
-            let i27 ← Zig.callM (Zig.checkIndex i4.len i19 >>= fun _ => Zig.load (BitVec 32) 4 (i4.ptr.elem 4 i19))
-            let i28 ← pure i4.len
-            let i29 ← pure (Zig.lt false i17 i28)
-            match ← ((do
-              if i29 then (do
-                pure .br30)
-              else (do
-                throw (.site upLocals 33 .outOfBounds))) : Zig.MM upLocals upExit) with
-            | .br30 => (do
-              let i35 ← Zig.callM (Zig.checkIndex i4.len i17 >>= fun _ => Zig.load (BitVec 32) 4 (i4.ptr.elem 4 i17))
-              let i36 ← pure (Zig.ge false i27 i35)
-              if i36 then (do
-                pure .br7)
-              else (do
-                pure .br18))
-            | e => pure e)
-          | e => pure e) : Zig.MM upLocals upExit) with
-        | .br18 => (do
-          let i40 ← pure ((← get).i)
-          let i41 ← pure i4.len
-          let i42 ← pure (Zig.lt false i40 i41)
-          match ← ((do
-            if i42 then (do
-              pure .br43)
-            else (do
-              throw (.site upLocals 46 .outOfBounds))) : Zig.MM upLocals upExit) with
-          | .br43 => (do
-            let i48 ← Zig.callM (Zig.checkIndex i4.len i40 >>= fun _ => Zig.load (BitVec 32) 4 (i4.ptr.elem 4 i40))
-            let i49 ← pure ((← get).i)
-            let i50 ← pure i4.len
-            let i51 ← pure (Zig.lt false i49 i50)
-            match ← ((do
-              if i51 then (do
-                pure .br52)
-              else (do
-                throw (.site upLocals 55 .outOfBounds))) : Zig.MM upLocals upExit) with
-            | .br52 => (do
-              let i57 ← Zig.callM (Zig.checkIndex i4.len i49) >>= fun _ => Zig.callM (Zig.ptrProject i4.ptr (·.elem 4 i49))
-              let i58 ← pure i4.len
-              let i59 ← pure (Zig.lt false i17 i58)
-              match ← ((do
-                if i59 then (do
-                  pure .br60)
-                else (do
-                  throw (.site upLocals 63 .outOfBounds))) : Zig.MM upLocals upExit) with
-              | .br60 => (do
-                let i65 ← Zig.callM (Zig.checkIndex i4.len i17 >>= fun _ => Zig.load (BitVec 32) 4 (i4.ptr.elem 4 i17))
-                let _i66 ← Zig.store (α := BitVec 32) 4 i57 i65
-                let i67 ← pure i4.len
-                let i68 ← pure (Zig.lt false i17 i67)
-                match ← ((do
-                  if i68 then (do
-                    pure .br69)
-                  else (do
-                    throw (.site upLocals 72 .outOfBounds))) : Zig.MM upLocals upExit) with
-                | .br69 => (do
-                  let i74 ← Zig.callM (Zig.checkIndex i4.len i17) >>= fun _ => Zig.callM (Zig.ptrProject i4.ptr (·.elem 4 i17))
-                  let _i75 ← Zig.store (α := BitVec 32) 4 i74 i48
-                  let _i76 ← modify (fun s => { s with i := i17 })
-                  pure .br14)
-                | e => pure e)
-              | e => pure e)
-            | e => pure e)
-          | e => pure e)
-        | e => pure e) : Zig.MM upLocals upExit) with
-      | .br14 => (do
-        pure .br9)
-      | e => pure e)
-    else (do
-      pure .br7)) : Zig.MM upLocals upExit) with
-  | .br9 => (do
-    pure .rep8)
-  | e => pure e
-
-def up (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Unit) := do
-  let e ← ((do
-    let i3 ← pure p0
-    let i4 ← pure (⟨i3, p1⟩ : Zig.Slice)
-    let _i6 ← modify (fun s => { s with i := p2 })
-    match ← ((do
-      Zig.loop (up.loop8 i4) up.again8) : Zig.MM upLocals upExit) with
-    | .br7 => (do
-      pure .ret)
-    | e => pure e) : Zig.MM upLocals upExit).run' (default : upLocals)
-  match e with
-  | .ret => pure ()
-  | _ => throw .panic
-
-attribute [zig_run] up.loop8 up
-
 structure upMaxLocals where
   i : BitVec 64
   deriving Inhabited
@@ -1042,6 +909,139 @@ def upMax (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Unit) := 
   | _ => throw .panic
 
 attribute [zig_run] upMax.loop8 upMax
+
+structure upMinLocals where
+  i : BitVec 64
+  deriving Inhabited
+
+inductive upMinExit where
+  | ret
+  | br22
+  | br30
+  | br7
+  | br18
+  | br43
+  | br52
+  | br60
+  | br69
+  | br14
+  | br9
+  | rep8
+
+def upMin.again8 : upMinExit → Bool
+  | .rep8 => true
+  | _ => false
+
+def upMin.loop8 (i4 : Zig.Slice) : Zig.MM upMinLocals upMinExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i10 ← pure ((← get).i)
+    let i11 ← pure (i10)
+    let i12 ← pure (Zig.gt false i11 (0 : BitVec 64))
+    if i12 then (do
+      match ← ((do
+        let i15 ← pure ((← get).i)
+        let i16 ← Zig.sub false i15 (1 : BitVec 64)
+        let i17 ← Zig.divTrunc false i16 (2 : BitVec 64)
+        match ← ((do
+          let i19 ← pure ((← get).i)
+          let i20 ← pure i4.len
+          let i21 ← pure (Zig.lt false i19 i20)
+          match ← ((do
+            if i21 then (do
+              pure .br22)
+            else (do
+              throw (.site upMinLocals 25 .outOfBounds))) : Zig.MM upMinLocals upMinExit) with
+          | .br22 => (do
+            let i27 ← Zig.callM (Zig.checkIndex i4.len i19 >>= fun _ => Zig.load (BitVec 32) 4 (i4.ptr.elem 4 i19))
+            let i28 ← pure i4.len
+            let i29 ← pure (Zig.lt false i17 i28)
+            match ← ((do
+              if i29 then (do
+                pure .br30)
+              else (do
+                throw (.site upMinLocals 33 .outOfBounds))) : Zig.MM upMinLocals upMinExit) with
+            | .br30 => (do
+              let i35 ← Zig.callM (Zig.checkIndex i4.len i17 >>= fun _ => Zig.load (BitVec 32) 4 (i4.ptr.elem 4 i17))
+              let i36 ← pure (Zig.ge false i27 i35)
+              if i36 then (do
+                pure .br7)
+              else (do
+                pure .br18))
+            | e => pure e)
+          | e => pure e) : Zig.MM upMinLocals upMinExit) with
+        | .br18 => (do
+          let i40 ← pure ((← get).i)
+          let i41 ← pure i4.len
+          let i42 ← pure (Zig.lt false i40 i41)
+          match ← ((do
+            if i42 then (do
+              pure .br43)
+            else (do
+              throw (.site upMinLocals 46 .outOfBounds))) : Zig.MM upMinLocals upMinExit) with
+          | .br43 => (do
+            let i48 ← Zig.callM (Zig.checkIndex i4.len i40 >>= fun _ => Zig.load (BitVec 32) 4 (i4.ptr.elem 4 i40))
+            let i49 ← pure ((← get).i)
+            let i50 ← pure i4.len
+            let i51 ← pure (Zig.lt false i49 i50)
+            match ← ((do
+              if i51 then (do
+                pure .br52)
+              else (do
+                throw (.site upMinLocals 55 .outOfBounds))) : Zig.MM upMinLocals upMinExit) with
+            | .br52 => (do
+              let i57 ← Zig.callM (Zig.checkIndex i4.len i49) >>= fun _ => Zig.callM (Zig.ptrProject i4.ptr (·.elem 4 i49))
+              let i58 ← pure i4.len
+              let i59 ← pure (Zig.lt false i17 i58)
+              match ← ((do
+                if i59 then (do
+                  pure .br60)
+                else (do
+                  throw (.site upMinLocals 63 .outOfBounds))) : Zig.MM upMinLocals upMinExit) with
+              | .br60 => (do
+                let i65 ← Zig.callM (Zig.checkIndex i4.len i17 >>= fun _ => Zig.load (BitVec 32) 4 (i4.ptr.elem 4 i17))
+                let _i66 ← Zig.store (α := BitVec 32) 4 i57 i65
+                let i67 ← pure i4.len
+                let i68 ← pure (Zig.lt false i17 i67)
+                match ← ((do
+                  if i68 then (do
+                    pure .br69)
+                  else (do
+                    throw (.site upMinLocals 72 .outOfBounds))) : Zig.MM upMinLocals upMinExit) with
+                | .br69 => (do
+                  let i74 ← Zig.callM (Zig.checkIndex i4.len i17) >>= fun _ => Zig.callM (Zig.ptrProject i4.ptr (·.elem 4 i17))
+                  let _i75 ← Zig.store (α := BitVec 32) 4 i74 i48
+                  let _i76 ← modify (fun s => { s with i := i17 })
+                  pure .br14)
+                | e => pure e)
+              | e => pure e)
+            | e => pure e)
+          | e => pure e)
+        | e => pure e) : Zig.MM upMinLocals upMinExit) with
+      | .br14 => (do
+        pure .br9)
+      | e => pure e)
+    else (do
+      pure .br7)) : Zig.MM upMinLocals upMinExit) with
+  | .br9 => (do
+    pure .rep8)
+  | e => pure e
+
+def upMin (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let i3 ← pure p0
+    let i4 ← pure (⟨i3, p1⟩ : Zig.Slice)
+    let _i6 ← modify (fun s => { s with i := p2 })
+    match ← ((do
+      Zig.loop (upMin.loop8 i4) upMin.again8) : Zig.MM upMinLocals upMinExit) with
+    | .br7 => (do
+      pure .ret)
+    | e => pure e) : Zig.MM upMinLocals upMinExit).run' (default : upMinLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] upMin.loop8 upMin
 
 structure wideLocals where
   i : BitVec 64

@@ -4,7 +4,7 @@
 //! (ZigLean/Sep/Inv/Sift.lean). The last four functions are outside the family: they get no invariant.
 
 /// The item at `at` goes up in a heap whose first item is a least one.
-export fn up(xs: [*]u32, len: usize, at: usize) void {
+export fn upMin(xs: [*]u32, len: usize, at: usize) void {
     const heap = xs[0..len];
     var i = at;
     while (i > 0) {

@@ -15,39 +15,46 @@ open Zig Zig.FAssn
 namespace Sift
 
 /-- A heap of `u32` but for the item at `at`, which may be less than its parent: it goes up. -/
-theorem up_total (p : Ptr) (n at_ : BitVec 64) (xs : List (BitVec 32)) (hn : xs.length = n.toNat)
+theorem upMin_total (p : Ptr) (n at_ : BitVec 64) (xs : List (BitVec 32)) (hn : xs.length = n.toNat)
     (ha : at_.toNat < n.toNat) (h : HeapUp (Zig.lt false) (listAt xs) xs.length at_.toNat) :
-    FTotalTriple (Zig.FAssn.up (arr p xs) ⋆ unmetered) (Sift.up p n at_)
+    FTotalTriple (up (arr p xs) ⋆ unmetered) (upMin p n at_)
       (fun _ => FAssn.ex fun ys => ⟪ys.Perm xs ∧ HeapOrder (Zig.lt false) (listAt ys) xs.length⟫ ⋆
-        Zig.FAssn.up (arr p ys) ⋆ unmetered) := by
-  unfold Sift.up
+        up (arr p ys) ⋆ unmetered) := by
+  unfold upMin
   fsym
 
 /-- The same with the greatest item first, over signed items. -/
 theorem upMax_total (p : Ptr) (n at_ : BitVec 64) (xs : List (BitVec 16)) (hn : xs.length = n.toNat)
     (ha : at_.toNat < n.toNat) (h : HeapUp (Zig.gt true) (listAt xs) xs.length at_.toNat) :
-    FTotalTriple (Zig.FAssn.up (arr p xs) ⋆ unmetered) (upMax p n at_)
+    FTotalTriple (up (arr p xs) ⋆ unmetered) (upMax p n at_)
       (fun _ => FAssn.ex fun ys => ⟪ys.Perm xs ∧ HeapOrder (Zig.gt true) (listAt ys) xs.length⟫ ⋆
-        Zig.FAssn.up (arr p ys) ⋆ unmetered) := by
+        up (arr p ys) ⋆ unmetered) := by
   unfold upMax
   fsym
 
 /-- A heap but for its first item, which may be greater than its children: it goes down. -/
 theorem down_total (p : Ptr) (n : BitVec 64) (xs : List (BitVec 32)) (hn : xs.length = n.toNat)
     (hl : 2 * n.toNat < 2 ^ 64) (h : HeapDown (Zig.lt false) (listAt xs) n.toNat 0) :
-    FTotalTriple (Zig.FAssn.up (arr p xs) ⋆ unmetered) (down p n)
+    FTotalTriple (up (arr p xs) ⋆ unmetered) (down p n)
       (fun _ => FAssn.ex fun ys => ⟪ys.Perm xs ∧ HeapOrder (Zig.lt false) (listAt ys) n.toNat⟫ ⋆
-        Zig.FAssn.up (arr p ys) ⋆ unmetered) := by
+        up (arr p ys) ⋆ unmetered) := by
   unfold down
   fsym
 
 /-- The same by a program that finds the lesser child first. -/
 theorem downLeast_total (p : Ptr) (n : BitVec 64) (xs : List (BitVec 32)) (hn : xs.length = n.toNat)
     (hl : 2 * n.toNat < 2 ^ 64) (h : HeapDown (Zig.lt false) (listAt xs) n.toNat 0) :
-    FTotalTriple (Zig.FAssn.up (arr p xs) ⋆ unmetered) (downLeast p n)
+    FTotalTriple (up (arr p xs) ⋆ unmetered) (downLeast p n)
       (fun _ => FAssn.ex fun ys => ⟪ys.Perm xs ∧ HeapOrder (Zig.lt false) (listAt ys) n.toNat⟫ ⋆
-        Zig.FAssn.up (arr p ys) ⋆ unmetered) := by
+        up (arr p ys) ⋆ unmetered) := by
   unfold downLeast
+  fsym
+
+/-- The least item of a heap of two, from a local array whose other items are undefined. -/
+theorem least_total (κ : StackPos) [κ.Budgeted] (a b : BitVec 16) :
+    FTotalTriple (room κ (stackCharge 32 2) ⋆ unmetered) (least a b)
+      (fun r => ⟪(r = a ∨ r = b) ∧ r.toNat ≤ a.toNat ∧ r.toNat ≤ b.toNat⟫ ⋆ (room κ (stackCharge 32 2) ⋆ unmetered)) := by
+  unfold least
   fsym
 
 end Sift

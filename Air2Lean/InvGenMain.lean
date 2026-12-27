@@ -119,8 +119,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
           specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
           #[Air2Lean.InvGen.retryFamily, Air2Lean.InvGen.sweptFamily, Air2Lean.InvGen.keepFamily,
             Air2Lean.InvGen.offerFamily, Air2Lean.InvGen.consumeFamily,
-            Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily,
-            Air2Lean.InvGen.indexedFamily, Air2Lean.InvGen.heapFamily]).run'.toIO
+            Air2Lean.InvGen.heapFamily, Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily,
+            Air2Lean.InvGen.indexedFamily]).run'.toIO
         { fileName := "<air2lean-invgen>", fileMap := default } { env }
     for (item, why) in skipped do
       IO.eprintln s!"air2lean-invgen: {item}: no invariant: {why}"
