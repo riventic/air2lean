@@ -2355,6 +2355,12 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
         memFree_bind (memFree_storePlace hg hq _ _ _ _) fun _ _ => memFree_pure trivial
     · exact memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq =>
         memFree_bind (memFree_storeAs hg hq _ _ _) fun _ _ => memFree_pure trivial
+  case vectorStoreElem p idx v =>
+    refine memFree_liftBind (hidx _) fun k _ => memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq =>
+      memFree_bind (memFree_checkBound _ _ _) fun _ _ => ?_
+    split
+    · exact memFree_bind (memFree_storePlace hg hq _ _ _ _) fun _ _ => memFree_pure trivial
+    · exact memFree_lift okR_stuck
   case setUnionTag p tag =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
     repeat' split
@@ -2463,6 +2469,12 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
       · exact memFree_lift okR_stuck
     · exact memFree_lift okR_stuck
   case slice p len =>
+    split
+    · refine memFree_liftBind (optPtrOperand_in h _) fun ⟨o, _⟩ _ => ?_
+      refine memFree_liftBind (hidx _) fun _ _ => ?_
+      split
+      · cases o <;> exact memFree_pure trivial
+      · exact memFree_lift okR_stuck
     refine memFree_liftBind (ptrOperand_in h _) fun _ _ => ?_
     refine memFree_liftBind (hidx _) fun _ _ => ?_
     split

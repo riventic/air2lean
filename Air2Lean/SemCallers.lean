@@ -321,6 +321,7 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact castPtr ..
       | with_reducible exact addrOf ..
       | with_reducible exact itemBase ..
+      | with_reducible exact checkBound ..
       | with_reducible exact checkCount ..
       | with_reducible exact checkSliceIndex ..
       | with_reducible exact memsetAs ..

@@ -93,4 +93,29 @@ theorem BitRule.storeUndef_eq (r : BitRule) (o : ByteOrder) (n host align off : 
     ∃ put, r.storeUndef o n host align off p = writePart put (r.size host) align p := by
   cases r <;> exact ⟨_, rfl⟩
 
+/-! ## A lane at a runtime index
+
+Inside the vector, the store of a lane at a runtime index is the store through the pointer to that lane:
+the generated operations (`Zig.storeLaneAt`, `Zig.storeLaneAtOf`, `Zig.storeCellAt`) at the place that
+`Air2Lean/Sem.lean`'s `laneAt?` names. Past it, they are illegal behaviour. -/
+
+theorem storeLaneAt_place {α : Type} {w n : Nat} [Packed α w] (lanes host align : Nat) (p : Ptr)
+    (i : BitVec n) (v : α) :
+    storeLaneAt lanes host align p i v = if i.toNat < lanes then
+      BitRule.lane.store .little host align (laneBitOf .little lanes w i.toNat) p v else throw .illegal := rfl
+
+theorem storeLaneAtOf_place (o : ByteOrder) {α : Type} {w : Nat} [Packed α w] (lanes host align : Nat)
+    (p : Ptr) (i : BitVec 64) (v : α) :
+    storeLaneAtOf o lanes host align p i v = if i.toNat < lanes then
+      BitRule.lane.store o host align (laneBitOf o lanes w i.toNat) p v else throw .illegal := rfl
+
+theorem storeCellAt_place {α : Type} [Enc α] (lanes size align : Nat) (p : Ptr) (i : BitVec 64) (v : α) :
+    storeCellAt lanes size (Nat.gcd align size) p i v = if i.toNat < lanes then
+      store (Nat.gcd (Nat.gcd align size) (i.toNat * size)) (p.add ↑(i.toNat * size)) v
+        else throw .illegal := by
+  have hg : Nat.gcd (Nat.gcd align size) (i.toNat * size) = Nat.gcd align size :=
+    Nat.gcd_eq_left (Nat.dvd_mul_left_of_dvd (Nat.gcd_dvd_right align size) _)
+  rw [hg]
+  simp only [storeCellAt, Ptr.elem, Nat.mul_comm i.toNat size, Int.natCast_mul]
+
 end Air2Lean.Sem

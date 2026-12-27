@@ -3286,6 +3286,24 @@ def storePlace (f : Func) (env : Env) (pl : Place) (align : Nat) (q : Zig.Ptr) (
       else StateT.lift stuck
   | .cell _ off => storeAs f env (q.add off) (Nat.gcd align off) v
 
+/-- The place of lane `k`, known at run time, of the vector that a pointer of the type `t` and alignment
+`align` points to (`vector_store_elem`, `v[k] = x`), with the alignment of the access: the one that a
+pointer to that lane names (`place?`), so its bits in the vector's integer, or its cell at its stride,
+at the alignment that every lane has (`Zig.storeLaneAtOf`, `Zig.storeCellAt`). `none` for a vector whose export
+gives it neither layout. -/
+def laneAt? (f : Func) (t : TyId) (align : Nat) (k : Nat) : Option (Place × Nat) :=
+  match pointee? f t with
+  | none => none
+  | some vt => match f.types[vt]?, f.layouts[vt]? with
+    | some (.vector n c), some l =>
+      if l.stridedLanes && !(f.types[c]? matches some .bool) then
+        (layoutOf f c).map fun (size, _) => (.cell c (k * size), Nat.gcd align size)
+      else if l.packedLanes || l.stridedLanes then
+        (packable? f c).map fun d =>
+          (.bits .lane ((n * d.bits + 7) / 8) (Zig.laneBitOf (byteOrder f) n d.bits k) d, align)
+      else none
+    | _, _ => none
+
 /-! ## Optionals in memory
 
 `is_null_ptr`, `is_non_null_ptr` and the payload pointers of an optional `?T` behind a pointer,
@@ -3670,6 +3688,17 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       let (q, a) ← StateT.lift (ptrOperand f env p)
       storeAs f env q a v
       pure .void
+  -- A lane at a runtime index: an index past the lanes is illegal behaviour.
+  | .vectorStoreElem p idx v => do
+    let k ← StateT.lift (indexOperand f env idx)
+    let (q, a) ← StateT.lift (ptrOperand f env p)
+    let t := (operandTy env p).getD 0
+    checkBound f t k
+    match laneAt? f t a k.toNat with
+    | some (pl, al) => do
+      storePlace f env pl al q v
+      pure .void
+    | none => StateT.lift stuck
   -- Optionals in memory (§Optionals in memory).
   | .isNullPtr isNull p => do
     let (q, a) ← StateT.lift (ptrOperand f env p)
@@ -3866,7 +3895,13 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
         pure (.ptr (← projectTo f ((operandTy env p).getD 0) i.ty q (·.add (if len then (f.dialect.ptrBytes : Int) else 0))))
       else StateT.lift stuck
     | _, _ => StateT.lift stuck
-  | .slice p len => do
+  -- `@ptrCast` of a slice to `?[]T` slices a `?[*]T`: null stays null.
+  | .slice p len => if (operandTy env p).any (plainOptPtr f) then do
+    let (o, _) ← StateT.lift (optPtrOperand f env p)
+    let n ← StateT.lift (indexOperand f env len)
+    if (optPayloadTy? f i.ty).any f.plainSlice then pure (Value.ofOpt (fun q => .slice ⟨q, n⟩) o)
+    else StateT.lift stuck
+  else do
     let (q, _) ← StateT.lift (ptrOperand f env p)
     let n ← StateT.lift (indexOperand f env len)
     if f.sliceTy i.ty then
@@ -4965,8 +5000,7 @@ def outside? : Op → Option String
     some "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
   -- Vectors (stage 5): the lane-wise operations are their scalar arms' (`evalLanes`).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. => none
-  | .vectorStoreElem .. =>
-    some "a store of a vector's lane at a runtime index through the vector's pointer (stage 5)"
+  | .vectorStoreElem .. => none
   | .shift .. | .countBits .. | .permuteBits .. | .withOverflow .. | .shlWithOverflow .. => none
   -- Enums and unions (stage 4).
   | .tagName .. | .errorName .. | .errorsLenLe .. => none
@@ -5002,8 +5036,10 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.int ..) | some .bool | some .void | some .noreturn | some (.errorSet _) => none
     | some (.ptr ..) =>
       if f.ptrTy t || f.sliceTy t || (place? f t).isSome then none
-      else if f.laneTy t then some "pointers to a lane of a vector (stage 5)"
-      else some "volatile or bit-packed pointers (not staged)"
+      else if (f.layouts[t]?).any (·.isVolatile) then
+        some "`volatile` pointers: an access is a device's (`Zig.vload`, `Zig.vstore`; not staged)"
+      else if f.laneTy t then some "pointers to a lane of a vector that the type does not place (no meaning)"
+      else some "bit-pointers that the export does not tell from lane pointers, or whose bits end past the host (no meaning)"
     | some (.optional c) =>
       if ptrOpt f t || f.nullable c then none
       else if f.types[c]? matches some (.ptr ..) then
@@ -5136,7 +5172,7 @@ def opVals : Op → List Val
   | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a => [a]
   | .atomicLoad p _ => [p]
   | .atomicStore p v _ | .atomicRmw _ _ p v => [p, v]
-  | .cmpxchg _ p x y _ _ => [p, x, y]
+  | .cmpxchg _ p x y _ _ | .vectorStoreElem p x y => [p, x, y]
   | _ => []
 
 /-- An operand's AIR type by the type of each instruction (`operandTy` without an environment). -/
@@ -5269,6 +5305,12 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       ["a result through the return pointer that is a `packed` struct or union without bits or has no " ++
         "size in the export, or through an operand that is no pointer (not staged)"]
   | .store p v => if cell p || bitsVal p then [] else mem (valTy tyOf v)
+  | .vectorStoreElem p _ v =>
+    match (valTy tyOf p).bind (laneAt? f · 1 0) with
+    | some (.cell .., _) => mem (valTy tyOf v)
+    | some _ => []
+    | none => operand p (fun _ => false)
+        "a store of a lane at a runtime index into a vector that the export gives no lane layout (not staged)"
   | .ptrElemVal p _ => mem (some i.ty) ++ byteLane p
   -- A pointer whose type names its lane is `lanePtrAt`'s.
   | .elemPtr p _ => if f.laneTy i.ty then [] else byteLane p
@@ -5391,7 +5433,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       ["`@fieldParentPtr` to a packed struct, a union, a tuple or a struct without a layout (stage 4)"]
   | .sliceFieldPtr _ p => operand p (fun t => (pointee? f t).any f.sliceTy && f.ptrTy i.ty)
       "pointers into the fields of a slice that is volatile or bit-packed (not staged)"
-  | .slice p _ => operand p f.ptrTy "a slicing of a volatile or bit-packed pointer (not staged)"
+  | .slice p _ => operand p (fun t => f.ptrTy t || (plainOptPtr f t && (optPayloadTy? f i.ty).any f.plainSlice))
+      "a slicing of a value that is no plain pointer, or of an optional one to a slice that is not optional (not staged)"
   | .slicePtr s => operand s (fun t => !f.nullable t || f.nullable i.ty)
       "the pointer of a nullable slice as a nonnullable one (no meaning)"
   | .arrayToSlice p => operand p (fun t => (countOf? f t).isSome)
@@ -6712,7 +6755,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
   callValue_call callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
-  place? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound

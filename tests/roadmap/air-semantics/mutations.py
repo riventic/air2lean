@@ -1303,6 +1303,21 @@ SEM = {
                                          '  | .cell _ off => storeAs f env (q.add off) align v', 'place.cell.store'),
     'place-host-padding-dropped': one('    | some size => .padded size\n    | none => .field',
                                       '    | some _ => .field\n    | none => .field', 'place.host.padded'),
+    # A store of a lane at a runtime index (`laneAt?`).
+    'lane-store-bound-dropped': one('    checkBound f t k\n    match laneAt? f t a k.toNat with',
+                                    '    match laneAt? f t a k.toNat with', 'lane.store.runtime.past'),
+    'lane-store-little-order': one('(Zig.laneBitOf (byteOrder f) n d.bits k) d, align)',
+                                   '(Zig.laneBitOf .little n d.bits k) d, align)', 'lane.store.runtime.big.first'),
+    'lane-store-first-cell': one('(.cell c (k * size), Nat.gcd align size)', '(.cell c 0, Nat.gcd align size)',
+                                 'lane.store.runtime.cell'),
+    'lane-store-any-layout': one('      else if l.packedLanes || l.stridedLanes then\n        (packable? f c).map fun d =>',
+                                 '      else if true then\n        (packable? f c).map fun d =>',
+                                 'lane.store.runtime.layout'),
+    # A slicing of an optional many-item pointer.
+    'slice-opt-past-end': one('pure (Value.ofOpt (fun q => .slice ⟨q, n⟩) o)', 'pure (Value.ofOpt (fun q => .slice ⟨q, n + 1⟩) o)',
+                              'slice.opt.bounds'),
+    'slice-opt-untyped': one('    if (optPayloadTy? f i.ty).any f.plainSlice then pure', '    if true then pure',
+                             'slice.opt.plain'),
     'placeholder-any-constant': one('  (a matches .int _ 0) &&', '  (a matches .int ..) &&', 'placeholder.one'),
     'placeholder-nullable': one('(a matches .int _ 0) && !f.nullPtr ty', '(a matches .int _ 0)', 'placeholder.nullable'),
     # Vectors: the lanes, the vector arms, vectors in memory and item pointers into them.

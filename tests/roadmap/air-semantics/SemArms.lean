@@ -3647,6 +3647,67 @@ def lanePlaceChecks : List Check := [
   lpHost "place.host.padded.nonzero" big 1 (.err .unspecified),
   lpHost "place.host.unpadded" beD16 0 (.val (u8 20))]
 
+/-! ## A store of a lane at a runtime index (`vector_store_elem`) -/
+
+/-- `u9`; `@Vector(3, u9)` with its bits in one integer and a pointer to it; `@Vector(4, u16)` at its stride and
+a pointer to it (alignment 8); `@Vector(3, u9)` without a lane layout and a pointer to it. -/
+def rlFn (dl : Dialect) (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with
+    types := types ++ #[.int false 9, .vector 3 types.size, .ptr "one" false (types.size + 1),
+      .vector 4 tU16, .ptr "one" false (types.size + 3), .vector 3 types.size,
+      .ptr "one" false (types.size + 5)],
+    layouts := layouts ++ #[{ size := some 2, align := some 2 },
+      { size := some 4, align := some 4, packedLanes := true }, ptrLayout 1,
+      { size := some 8, align := some 8, stridedLanes := true }, ptrLayout 8,
+      { size := some 4, align := some 4 }, ptrLayout 1],
+    dialect := dl }
+
+/-- Store 511 to lane `i` (an index of the type `t`) of the three `u9` lanes, then read byte `k` of the four. -/
+def rlStore (name : String) (dl : Dialect) (i k : Nat) (want : Outcome) (w : Nat := 64) (vec : Nat := 2) : Check :=
+  ⟨name, withBytes fun p => exec (rlFn dl #[types.size + vec, if w == 32 then tU32 else tU64, tPU8]
+      #[⟨3, tVoid, .vectorStoreElem (.inst 0) (.inst 1) (.int types.size 511)⟩, load 4 tU8 2, ret 5 (.inst 4)])
+    [.ptr p, .int false w (BitVec.ofNat w i), .ptr (p.elem 1 (BitVec.ofNat 64 k))], want⟩
+
+/-- Store 7 to lane `i` of the four `u16` lanes `0x1111`, then read lane `k`. -/
+def rlCell (name : String) (i k : Nat) (want : Outcome) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack 8 8
+    Zig.store 8 p (0x1111111111111111 : BitVec 64)
+    exec (rlFn leD #[types.size + 4, tU64, tPU16]
+      #[⟨3, tVoid, .vectorStoreElem (.inst 0) (.inst 1) (.int tU16 7)⟩, load 4 tU16 2, ret 5 (.inst 4)])
+      [.ptr p, u64 i, .ptr (p.elem 2 (BitVec.ofNat 64 k))], want⟩
+
+def runtimeLaneChecks : List Check := [
+  -- The bytes are those of the store through the pointer to lane 1 (`place.lane.store`).
+  rlStore "lane.store.runtime" leD 1 1 (.val (u8 254)),
+  rlStore "lane.store.runtime.keeps" leD 1 2 (.val (u8 31)),
+  rlStore "lane.store.runtime.big" big 1 2 (.val (u8 254)),
+  rlStore "lane.store.runtime.big.first" big 0 3 (.val (u8 40)),
+  rlStore "lane.store.runtime.big.keeps" big 1 1 (.val (u8 23)),
+  rlStore "lane.store.runtime.last" leD 2 3 (.val (u8 47)),
+  rlStore "lane.store.runtime.past" leD 3 1 (.err .illegal),
+  rlStore "lane.store.runtime.index32" { leD with arch := "wasm32", ptrBytes := 4 } 1 1 (.val (u8 254)) (w := 32),
+  rlStore "lane.store.runtime.index.width" leD 1 1 .stuck (w := 32),
+  rlStore "lane.store.runtime.layout" leD 1 1 .stuck (vec := 6),
+  rlCell "lane.store.runtime.cell" 1 1 (.val (pkInt 16 7)),
+  rlCell "lane.store.runtime.cell.keeps" 1 2 (.val (pkInt 16 0x1111)),
+  rlCell "lane.store.runtime.cell.past" 4 1 (.err .illegal)]
+
+/-- Slice `?[*]u8` (null, or the four bytes) to two items of the type `t`, then `rest`. -/
+def optSlice (name : String) (null : Bool) (t : TyId) (rest : Array Inst) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => exec
+    { fn #[types.size] (#[⟨1, t, .slice (.inst 0) (cIdx 2)⟩] ++ rest) with
+      types := types.push (.optional tMany), layouts := layouts.push { size := some 8, align := some 8 } }
+    [if null then .optNone else .optSome (.ptr p)], want⟩
+
+def optSliceChecks : List Check :=
+  let item (k : Int) : Array Inst :=
+    #[⟨2, tSlice, .optPayload (.inst 1)⟩, ⟨3, tU8, .sliceElemVal (.inst 2) (cIdx k)⟩, ret 4 (.inst 3)]
+  [ optSlice "slice.opt" false tOptSl (item 1) (.val (u8 20)),
+    optSlice "slice.opt.bounds" false tOptSl (item 2) (.err .illegal),
+    optSlice "slice.opt.null" true tOptSl #[⟨2, tBool, .isNull (.inst 1)⟩, ret 3 (.inst 2)] (.val (.bool true)),
+    optSlice "slice.opt.plain" false tSlice #[ret 2 (cU8 0)] .stuck ]
+
 /-- A slice made by `op` from a pointer of the type `s`, then its length. -/
 def viaLen (s t : TyId) (op : Op) : Func :=
   fn #[s] #[⟨1, t, op⟩, ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)]
@@ -4471,7 +4532,7 @@ def checks : List Check :=
   targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ nullChecks ++ atomicChecks ++ handleChecks
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
