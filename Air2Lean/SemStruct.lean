@@ -452,7 +452,7 @@ theorem Stored.opt {α : Type} {c : TyId} {enc : α → Value} {e : Zig.Enc α}
     | some a =>
       show Zig.padTo (Zig.alignUp (d.size + 1) d.align) (d.encode (enc a) ++ #[.int 1]) =
         Zig.padTo (Zig.alignUp (e.size + 1) e.align) (e.encode a ++ #[.int 1])
-      rw [hv.size, hv.align, hv.encode a (by simpa [valOkIn, h, Value.ofOpt] using ha)]
+      rw [hv.size, hv.align, hv.encode a (by simp [valOkIn, h, Value.ofOpt] at ha; exact ha.2)]
   · show (fun | none => .optNone | some v => .optSome v) <$> (match (bs[d.size]? : Option Zig.Byte) with
         | some (.int 0) => pure none
         | some (.int 1) => some <$> d.decode bs
