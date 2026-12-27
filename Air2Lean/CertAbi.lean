@@ -19,6 +19,10 @@ theorem ptrOfOptional_value (x : Option Zig.Ptr) :
     (Zig.ptrOfOptional <$> (Value.ofOpt Value.ptr x).asOptPtr : Zig.Result Zig.Ptr) = pure (Zig.ptrOfOptional x) := by
   cases x <;> rfl
 
+theorem asOptPtr_optNone : Value.optNone.asOptPtr = pure none := rfl
+
+theorem asOptPtr_optSome (p : Zig.Ptr) : (Value.optSome (.ptr p)).asOptPtr = pure (some p) := rfl
+
 theorem nonNull_eq (c : AbiPtrConv) : c.nonNull = (c.dst == .plain && !(c.src == .plain)) := rfl
 
 theorem form_plain_plain : (AbiPtrForm.plain == .plain) = true := rfl
@@ -31,7 +35,7 @@ theorem form_optional_plain : (AbiPtrForm.optional == .plain) = false := rfl
 theorem form_optional_nullable : (AbiPtrForm.optional == .nullable) = false := rfl
 theorem form_optional_optional : (AbiPtrForm.optional == .optional) = true := rfl
 
-attribute [air_sem] callFn ptrOfOptional_value abiArgs abiConv? abiConv AbiCall.param? nonNull_eq
+attribute [air_sem] callFn ptrOfOptional_value asOptPtr_optNone asOptPtr_optSome abiArgs abiConv? abiConv AbiCall.param? nonNull_eq
   form_plain_plain form_plain_nullable form_plain_optional form_nullable_plain form_nullable_nullable
   form_nullable_optional form_optional_plain form_optional_nullable form_optional_optional
   Option.join_some Option.map_some Option.map_none Option.isNone_some Option.isNone_none
