@@ -730,7 +730,10 @@ def vecTys (f : Func) : Array TyId :=
     if (Sem.vecTy? f t).isSome && !out.contains t then out.push t else out
 
 /-- The constructor name of an operation, for a reason. -/
-def opWord (op : Op) : String := (((toString (repr op)).splitOn " ")[0]?.getD "").replace "Air2Lean.Op." "" |>.replace "(" "" |>.trimAscii.toString
+def opWord (op : Op) : String :=
+  match (Lean.toExpr op).getAppFn with
+  | .const (.str _ n) _ => n
+  | _ => "?"
 
 /-- The kind of the operand `v`, a constant or an instruction of the type `t`, that no rule reads: for a reason. -/
 def operandWord (f : Func) (t : Option TyId) (v : Val) : String :=
