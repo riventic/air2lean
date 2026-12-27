@@ -2537,7 +2537,62 @@ def copyOfUnion (block : Bool) (rest : Array Inst) : Func :=
     ⟨4, if block then unPE else un0 30, .bitcast false (.inst 2)⟩] ++ rest)
   { f with types := f.types.push (.ptr "one" true unE), layouts := f.layouts.push (ptrLayout 4) }
 
-def rawUnionChecks : List Check := [
+/-- `const p = &x` for the parameter 0 of the type `t`: the copy 1 of the pointer type `pt`, its cast 3 to a const
+pointer, then `rest`. -/
+def copyIn (t pt : TyId) (rest : Array Inst) : Func :=
+  let f := ufn #[t] (#[⟨1, pt, .alloc⟩, store 2 1 (.inst 0), ⟨3, un0 30, .bitcast false (.inst 1)⟩] ++ rest)
+  { f with types := f.types.push (.ptr "one" true t), layouts := f.layouts.push (f.layouts[pt]?.getD {}) }
+
+/-- `p.f` for the copy of `copyIn`: the pointer 4 of the type `rt` to the field `idx`, and its `load`. -/
+def copyFieldFn (t pt rt : TyId) (idx : Nat) (ft : TyId) : Func :=
+  copyIn t pt #[⟨4, rt, .fieldPtr (.inst 3) idx⟩, load 5 ft 4, ret 6 (.inst 5)]
+
+def onBig (f : Func) : Func := { f with dialect := bigEndian }
+
+/-- Whether `copyAlloc` admits the copy 1, of the pointer type `pt`, of a struct or union. -/
+def fieldClass (name : String) (f : Func) (pt : TyId) (want : Bool) : Check :=
+  ⟨s!"copy.class.field.{name}", pure (.bool (copyAlloc f 1 pt)), .val (.bool want)⟩
+
+/-- The fields of a read-only copy of a union or a `packed` struct (`Sem.copyField?`, `Sem.copyPart`). -/
+def copyPartChecks : List Check :=
+  let nested : Func := copyIn pkO pkPO #[⟨4, pkBpI, .fieldPtr (.inst 3) 1⟩, ⟨5, pkBpIb, .fieldPtr (.inst 4) 1⟩,
+    load 6 tU8 5, ret 7 (.inst 6)]
+  let o : Value := .ofList [pkInt 4 1, .ofList [pkInt 4 2, u8 20]]
+  let u := copyFieldFn unU unPU unPU32 0 tU32
+  let tu := copyFieldFn unTU unPTU unPU8 1 tU8
+  let align (f : Func) (l : List (TyId × Nat)) : Func :=
+    { f with layouts := l.foldl (fun ls (t, a) => ls.set! t (ptrLayout a)) f.layouts }
+  [blocks "copy.field.union" u [uv 0 (u32 7)] (u32 7) 0,
+  blocks "copy.field.union.tag.first" tu [.ofList [u32 7, u8 3]] (u8 3) 0,
+  blocks "copy.field.extern" (copyFieldFn unE unPE unPU8 1 tU8) [ib [1, 2, 3, 4]] (u8 1) 0,
+  blocks "copy.field.extern.big" (onBig (copyFieldFn unE unPE unPU32 0 tU32)) [ib [1, 2, 3, 4]] (u32 0x01020304) 0,
+  blocks "copy.field.packed.union" (copyFieldFn unPk unPPk unPI8 1 tI8) [ib [40]] (i8 40) 0,
+  -- A field at a byte of its own has a plain pointer, any other one a bit-pointer, in both byte orders.
+  blocks "copy.field.packed.byte" (copyFieldFn pkW pkPW tPU8 2 tU8) [.ofList [pkInt 4 1, pkInt 4 2, u8 20]] (u8 20) 0,
+  blocks "copy.field.packed.bits" (copyFieldFn pkQ pkPQ pkBpU4 2 pkU4) [pkq 5 false 10] (pkInt 4 10) 0,
+  blocks "copy.field.packed.bits.big" (onBig (copyFieldFn pkQ pkPQ pkBpU4 2 pkU4)) [pkq 5 false 10] (pkInt 4 10) 0,
+  blocks "copy.field.packed.nested" nested [o] (u8 20) 0,
+  blocks "copy.field.packed.nested.big" (onBig nested) [o] (u8 20) 0,
+  -- A field without a value has no address here: an inactive one, and one with undefined bytes.
+  stuckOn "copy.field.inactive" (copyFieldFn unU unPU unPU8 1 tU8) [uv 0 (u32 7)],
+  stuckOn "copy.field.undef" (copyOfUnion false #[⟨5, unPU32, .fieldPtr (.inst 4) 0⟩, load 6 tU32 5, ret 7 (.inst 6)]) [u8 7],
+  -- One that is written through leaves the copy a block.
+  blocks "copy.field.written" (copyIn unU unPU #[⟨4, unPU32, .fieldPtr (.inst 3) 0⟩, store 5 4 (.int tU32 5),
+    load 6 tU32 4, ret 7 (.inst 6)]) [uv 0 (u32 7)] (u32 5) 1,
+  fieldClass "union" u unPU true, fieldClass "bits.big" (onBig nested) pkPO true,
+  -- A pointer to another type than the field's, at another bit or a stricter alignment, and a plain pointer into a
+  -- `packed` struct at a big-endian target, which Sema does not make.
+  fieldClass "type" (copyFieldFn unU unPU unPU8 0 tU8) unPU false,
+  fieldClass "bit" (copyFieldFn pkQ pkPQ pkBpBad 2 pkU4) pkPQ false,
+  fieldClass "align.base" (align u [(unPU32, 8)]) unPU false,
+  fieldClass "align.offset" (align tu [(unPU8, 8), (unPTU, 8), (un0 30, 8)]) unPTU false,
+  fieldClass "align.two" (align tu [(unPU8, 4)]) unPTU true,
+  fieldClass "byte.big" (onBig (copyFieldFn pkW pkPW tPU8 2 tU8)) pkPW false,
+  -- A register local has no such parts: a `store` to a field of a union writes its other bytes too.
+  ⟨"reg.class.field.union", pure (.bool (regAlloc (ufn #[unU] #[⟨1, unPU, .alloc⟩, store 2 1 (.inst 0),
+    ⟨3, unPU32, .fieldPtr (.inst 1) 0⟩, load 4 tU32 3, ret 5 (.inst 4)]) 1 unPU)), .val (.bool false)⟩]
+
+def rawUnionChecks : List Check := copyPartChecks ++ [
   -- A read-only copy keeps the undefined bytes of its value, as a block does.
   blocks "copy.union.undef" (copyOfUnion false #[load 5 unE 4, ret 6 (.inst 5)]) [u8 7]
     (.bytes #[.int 7, .undef, .undef, .undef]) 0,

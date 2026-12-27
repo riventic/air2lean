@@ -561,8 +561,8 @@ SEM = {
     'cell-path-escape-unseen': both([('(partStep u f a t i && onlyUses u f n i.id i.ty)', 'partStep u f a t i'),
                                      ('= true then !onlyUses u f n id ty else true := by', '= true then false else true := by')],
                                     'reg.class.path.escapes reg.class.path.stored'),
-    'copy-path-reads-first': one('| some c => do pure (.ref c (← StateT.lift (v.field idx)))',
-                                 '| some c => do pure (.ref c (← StateT.lift (v.field 0)))', 'copy.path.second'),
+    'copy-path-reads-first': one('| some c => do pure (.ref c (← StateT.lift (copyPart f t idx v)))',
+                                 '| some c => do pure (.ref c (← StateT.lift (copyPart f t 0 v)))', 'copy.path.second'),
     'cell-path-field-type-unchecked': one('.filter fun c => pointee? f rt == some c', '.filter fun _ => true',
                                           'reg.class.path.type'),
     'cell-path-offset-unchecked': one('decide (b ≤ a) && off % b == 0', 'decide (b ≤ a)',
@@ -660,8 +660,7 @@ SEM = {
                                 'copy.class.atomicLoad reg.class.use.atomicLoad'),
     'copy-use-aggregate': one('  | .aggregateInit elems => elems.toList.all (clearOf a ·)\n',
                               '  | .aggregateInit _ => true\n', 'copy.class.aggregate reg.class.use.aggregate'),
-    # A register local beside an operation that `regUse` does not list, and one whose address such an
-    # operation takes.
+    # `regUse` has a row for every operation: one that forgets an operand.
     'reg-use-bulk-any': one('.slice x y | .memset x y |', '.slice x y |', 'reg.class.use.memset'),
     # The pointer to the length of a copied slice (`lenPart?`): which ones the class has, then its value.
     'copy-len-block': one('partStep u f a t i && onlyUses', 'cellStep f a t i && onlyUses', 'copy.len copy.len.32'),
@@ -674,6 +673,19 @@ SEM = {
                                      'copy.class.len.align.offset'),
     'copy-len-of-any': one('(fun s => f.sliceTy s && (ptrAlignOf f s).isSome)', '(fun _ => true)', 'copy.class.len.struct'),
     'copy-len-reads-one': one('then pure (.int false 32 (s.len.setWidth 32))', 'then pure (.int false 32 1)', 'copy.len.32'),
+    # The pointer to a field of a copied union or `packed` struct (`copyField?`): which ones, then the value.
+    'copy-field-block': one('(copyStep f a t i || lenStep f a t i)', '(lenStep f a t i)',
+                            'copy.field.union copy.field.extern copy.field.packed.byte copy.field.packed.bits'),
+    'reg-field-in-class': one('  cellStep f a t i || (u.copy &&', '  cellStep f a t i || copyStep f a t i || (u.copy &&',
+                              'reg.class.field.union'),
+    'copy-field-type-any': one('.filter (pointee? f rt == some ·)', '.filter fun _ => true', 'copy.class.field.type'),
+    'copy-field-offset-unchecked': one('(bitFieldOffset? f t idx rt)).any (alignedAt f t rt)', '(bitFieldOffset? f t idx rt)).isSome',
+                                       'copy.class.field.align.base copy.class.field.align.offset'),
+    'copy-field-plain-big': one('if (bitPtr? l rt).isSome then', 'if true then', 'copy.class.field.byte.big'),
+    'copy-field-bits-little-only': one('if (bitPtr? l rt).isSome then', 'if (bitPtr? f rt).isSome then',
+                                       'copy.field.packed.bits.big copy.field.packed.nested.big'),
+    'copy-field-errors': one('  match (fieldVal f t idx v).run with\n  | some (.ok w) => pure w\n  | _ => stuck\n',
+                             '  fieldVal f t idx v\n', 'copy.field.inactive copy.field.undef'),
     # A field pointer of an `undefined` pointer.
     'undef-field-any-base': one('if q.isUndef && (ptrAlignOf f rt).isSome', 'if (ptrAlignOf f rt).isSome', 'undef.field.base'),
     'undef-field-any-type': one('if q.isUndef && (ptrAlignOf f rt).isSome', 'if q.isUndef', 'undef.field.type'),
