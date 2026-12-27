@@ -7,9 +7,9 @@ import ZigLean.Crc
 For every polynomial and every width of the data: the remainder is a shift register that takes the
 data lowest bit first (`crc32_eq_foldl`), so a step with two data words is two steps (`crc32_append`),
 and one with a little-endian word is one step per byte (`crc32_bytes`); and a step of at most 32 bits is
-what a table-driven implementation computes (`crc32_table`). A loop over a message `l` keeps the state
-`bytes poly a (l.take k)`: `crc32_next` moves it over the next word, `crc32_next_byte` over the next byte
-and `table_next` does that by the table of the bytes.
+what a table-driven implementation computes (`crc32_table`, `table_step`). The state after the first `k`
+bytes of a message `l` is `bytes poly a (l.take k)`: `crc32_next` moves it over the next word and
+`crc32_next_byte` over the next byte.
 -/
 
 namespace Zig.Crc
@@ -308,13 +308,15 @@ theorem crc32_next_byte {k j : Nat} {poly acc a : BitVec 32} {l : List (BitVec 8
 def table (poly : BitVec 32) : List (BitVec 32) :=
   (List.range 256).map fun i => crc32 poly 0 (BitVec.ofNat 8 i)
 
-/-- **The next byte of a message, by the table.** -/
-theorem table_next {k m j : Nat} {poly acc a : BitVec 32} {l : List (BitVec 8)} {t : List (BitVec 32)}
-    (ht : t = table poly) (hm : m < t.length) (hk : k < l.length)
-    (hx : m = (acc.setWidth 8 ^^^ l[k]).toNat) (ha : acc = bytes poly a (l.take k)) (hj : j = k + 1) :
-    t[m] ^^^ acc >>> 8 = bytes poly a (l.take j) := by
-  rw [← crc32_next_byte hk ha hj, crc32_table (by decide)]
-  subst ht hx
-  simp only [table, List.getElem_map, List.getElem_range, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+/-- **The step with a byte, by the table**, in the form of a program: the entry for the low byte of the state and the
+data byte `b`, and the rest of the state moved down. -/
+theorem table_step {poly acc : BitVec 32} {b : BitVec 8} {t : Vector (BitVec 32) 256} (ht : t.toList = table poly) :
+    t[(trunc 8 (acc ^^^ BitVec.ofNat 32 b.toNat)).toNat]! ^^^ shr false acc (8 : BitVec 5) = crc32 poly acc b := by
+  have hm : (acc.setWidth 8 ^^^ b).toNat < 256 := BitVec.isLt _
+  have hi : trunc 8 (acc ^^^ BitVec.ofNat 32 b.toNat) = acc.setWidth 8 ^^^ b := by
+    rw [trunc, BitVec.setWidth_xor, BitVec.setWidth_ofNat_of_le (by decide), BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  rw [crc32_table (by decide), hi, getElem!_pos t _ hm, ← Vector.getElem_toList (by simpa using hm)]
+  simp only [ht, table, List.getElem_map, List.getElem_range, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  rfl
 
 end Zig.Crc

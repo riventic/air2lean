@@ -83,13 +83,6 @@ theorem foldUp_congr {f g : Nat → α → α} {lo hi : Nat} {a : α} (h : ∀ u
         h _ _ hl (Nat.lt_succ_self hi)]
     · rw [foldUp_of_le (by omega), foldUp_of_le (by omega)]
 
-/-- The first step before the others. -/
-theorem foldUp_first {f : Nat → α → α} {n : Nat} {a : α} :
-    foldUp f 0 (n + 1) a = foldUp (fun u => f (u + 1)) 0 n (f 0 a) := by
-  induction n with
-  | zero => rw [foldUp_succ (Nat.le_refl 0), foldUp_of_le (Nat.le_refl 0), foldUp_of_le (Nat.le_refl 0)]
-  | succ n ih => rw [foldUp_succ (Nat.zero_le _), ih, foldUp_succ (Nat.zero_le _)]
-
 /-- **Two values, one of them computed from both**: the fold of the pair is the one's fold, and the other's fold by steps
 that read the first at its fold so far. -/
 theorem foldUp_pair {β : Type} {f : Nat → α → α} {g : Nat → α → β → β} {lo hi : Nat} {a : α} {b : β} :
