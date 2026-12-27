@@ -1622,7 +1622,10 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let tyOfInst (x : InstId) := tys[x]?
   let cells := cellPtrs f
-  for i in insts do instReason f tyOfInst cells i
+  for i in insts do
+    instReason f tyOfInst cells i
+    -- What the interpreter itself does not cover has no certificate either.
+    if let r :: _ := Sem.shapeReasons f cells.contains tyOfInst i then throw s!"inst {i.id}: {r}"
   boundsReason f
   -- After a call that does not return no `unreach` runs. One that runs is a panic in the semantics and illegal
   -- behaviour in the generated code.
@@ -2330,6 +2333,9 @@ def floatFacts (f : Func) (air : String) : Array String := Id.run do
     (if ops.any (· matches .mulAdd ..) then
         #[("f16Fused", s!"({air}.dialect.f16MulAdd == .fused)", bool (d.f16MulAdd == .fused))]
       else #[]) ++
+    (if ops.any (· matches .div .mod ..) then
+        #[("modAddOnce", s!"({air}.dialect.floatModLowering? == some .addOnce)", bool (d.floatModLowering? == some .addOnce))]
+      else #[]) ++
     fmts.flatMap fun fmt =>
       let several (op : HelperOp) (name : String) (used : Bool) := if used then
         #[(s!"{name}_{fmt.width}", s!"floatSeveral {air} .{name} {floatFmt fmt}", bool (Sem.floatSeveral f op fmt))]
@@ -2340,16 +2346,18 @@ def floatFacts (f : Func) (air : String) : Array String := Id.run do
       several .sqrt "sqrt" (ops.any (· matches .sqrt _)) ++
       several .floor "floor" (ops.any (· matches .floatRound .floor _)) ++
       several .ceil "ceil" (ops.any (· matches .floatRound .ceil _)) ++
-      several .conv16 "conv16" (ops.any (· matches .floatConv _)) ++
-      (if ops.any (· matches .mulAdd ..) then
-        #[(s!"routes_{fmt.width}", s!"{air}.dialect.mulAddRoutes? {floatFmt fmt}.width",
-          match d.mulAddRoutes? fmt.width with
-          | none => "none"
-          | some (r, rs) => s!"some ({mulAddRoute r}, {list mulAddRoute rs.toArray})")]
-        else #[])
+      several .conv16 "conv16" (ops.any (· matches .floatConv _))
   for (name, lhs, rhs) in facts do
     names := names ++ [s!"{air}_{name}"]
     out := out.push s!"theorem {air}_{name} : {lhs} = {rhs} := by decide +kernel"
+  if ops.any (· matches .mulAdd ..) then
+    for fmt in fmts do
+      let routes := match d.mulAddRoutes? fmt.width with
+        | none => "none"
+        | some (r, rs) => s!"(some ({mulAddRoute r}, {list mulAddRoute rs.toArray}))"
+      names := names ++ [s!"{air}_routes_{fmt.width}"]
+      out := out.push <| s!"theorem {air}_routes_{fmt.width} (a b c : Zig.Float {floatFmt fmt}) :\n" ++
+        s!"    floatMulAdd {air} a b c = floatMulAddBy {air} {routes} a b c := floatMulAdd_by (by decide +kernel) a b c"
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
 
 /-- The laws of the vectors of `f` (`Air2Lean/SemVec.lean`): its parameters' types, and per lane-wise

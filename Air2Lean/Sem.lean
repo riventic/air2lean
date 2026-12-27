@@ -1887,8 +1887,13 @@ def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
   | .rem =>
     if floatSeveral f .rem fmt then Zig.Float.remRoutes a b
     else if floatRt f then Zig.Float.remRtChk a b else Zig.Float.remChk a b
+  -- The self-hosted x86_64 backend has a lowering of its own (`Dialect.floatModLowering?`; `Check` rejects a
+  -- backend without one).
   | .mod =>
-    if floatSeveral f .rem fmt then Zig.Float.modRoutes a b
+    if f.dialect.floatModLowering? == some .addOnce then
+      if floatSeveral f .rem fmt then Zig.Float.modAddOnceRoutes a b
+      else if floatRt f then Zig.Float.modAddOnceRtChk a b else Zig.Float.modAddOnceChk a b
+    else if floatSeveral f .rem fmt then Zig.Float.modRoutes a b
     else if floatRt f then Zig.Float.modRtChk a b else Zig.Float.modChk a b
 where
   /-- The quotient, rounded to an integer by `round`. -/
