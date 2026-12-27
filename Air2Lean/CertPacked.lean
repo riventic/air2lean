@@ -5,7 +5,7 @@ import Air2Lean.CertPlace
 
 The interpreter holds a packed struct as the aggregate of its fields and reads its bits through the dictionary
 `structPacked` of the fields' dictionaries; the generated code has a structure with a registered `Zig.Packed`
-instance. `PackedVia.struct` relates the two from the relations of the fields, at any nesting: `PackedFields` is the
+instance. `PackedLaw.struct` relates the two from the relations of the fields, at any nesting: `PackedFields` is the
 same for a list of fields from the bit `o` on, with a rule for the last field and one for a field before others.
 
 A packed struct as a value (`Typed.packed`), in memory (`Stored.packed`), behind a pointer to bits
@@ -266,6 +266,12 @@ theorem Typed.packed {σ : Type} {name : String} {fields : Array (String × TyId
   inv v hv := by
     simp only [valOkIn, h, hd, beq_self_eq_true, ↓reduceIte, Option.any_some, Bool.and_eq_true] at hv
     exact hl.inv v hv.1
+
+/-- A constant that is written as its backing integer. -/
+theorem Cert.PackedLaw.const {σ : Type} {d : PackedDict} {i : Packed σ d.bits} {enc : σ → Value} {dec : Value → σ}
+    {n : Int} (hl : Cert.PackedLaw d i enc dec) (hd : packedVal? f t = some d) (hv : i.valid (litBV d.bits n) = true) :
+    packedConst f t n = pure (enc (i.ofBits (litBV d.bits n))) := by
+  simp only [packedConst, hd, hl.via.ofBits_eq _ hv]
 
 /-- The bytes of a packed value, those of a NaN undefined, are the generated ones. -/
 theorem packedImage_via {σ : Type} {d : PackedDict} {i : Packed σ d.bits} {enc : σ → Value}

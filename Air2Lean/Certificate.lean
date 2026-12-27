@@ -711,6 +711,10 @@ def isEnumTy (f : Func) (t : TyId) : Bool :=
 def isPackedStruct (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.struct _ "packed" _) && (scalar? f t).isSome
 
+/-- Is the backing integer `n` a value of the packed struct `t` of the fragment (`Sem.packedConst`)? -/
+def packedConst? (f : Func) (t : TyId) (n : Int) : Bool :=
+  isPackedStruct f t && (Sem.packable? f t).any fun d => d.inst.valid (Sem.litBV d.bits n)
+
 /-- An exhaustive enum or a packed struct of the fragment: an atomic op on it goes through its bits
 (`Sem.Cert.PackedVia`). -/
 def atomicBits (f : Func) (t : TyId) : Bool :=
@@ -751,7 +755,7 @@ def simpleVal (f : Func) : Val → Bool
   | .inst _ | .bool _ | .void => true
   | .err t n => Sem.errIn f t n
   | .errUnionErr t n => Sem.errUnionIn f t n
-  | .int t _ => isIntTy f t
+  | .int t n => isIntTy f t || packedConst? f t n
   | .enumTag t n => enumConst f t n
   | .optNull t => Sem.optTy f t
   | .ptrNull t => f.nullPtr t
@@ -1459,9 +1463,11 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
     s!"theorem {e}.beq (a b : {e}) : (a == b) = ({e}.bits a == {e}.bits b) := beq_bits {e}.ofBits_bits a b",
     s!"theorem {e}.bne (a b : {e}) : (a != b) = ({e}.bits a != {e}.bits b) := congrArg not ({e}.beq a b)",
     s!"theorem {e}.toBits (v : {e}) : {E}.{hn "toBits"} v = {e}.bits v := rfl"] ++
-    -- Decoding a tag gives its value: `Value.arrOf` decodes each item of an array.
+    -- Decoding a tag gives its value: `Value.arrOf` decodes each item of an array. A constant without a name is
+    -- written as `BitVec.ofInt`.
     (if exhaustive then #[] else #[s!"theorem {e}.bits_ofBits (x : BitVec {w}) : {e}.bits ({e}.ofBits x) = x := rfl",
-      s!"attribute [local air_sem] {e}.bits_ofBits"]) ++
+      s!"theorem {e}.bits_mk (x : BitVec {w}) : {e}.bits ⟨x⟩ = x := rfl",
+      s!"attribute [local air_sem] {e}.bits_ofBits {e}.bits_mk BitVec.ofInt_ofNat"]) ++
     (if fields.isEmpty then #[] else #[
       s!"theorem {e}.ofTags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
         s!"{e}.ofBits {(Sem.litBV w k).toNat}#{w} = {E}.{fm c}") ++ " := " ++ conjIntro (fields.toList.map fun _ => "rfl"),
@@ -2815,6 +2821,7 @@ partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
   match v with
   | .int t n => match f.types[t]? with
     | some (.int _ w) => some (tagLit w n)
+    | some (.struct _ "packed" _) => do typed t s!"Zig.Packed.ofBits {tagLit (← Sem.packable? f t).bits n}"
     | _ => none
   | .float t bits => typed t s!"Zig.Float.ofBits ({bits} : BitVec {(← Sem.floatTy? f t).width})"
   | .bool b => some (bool b)
@@ -2943,15 +2950,32 @@ def atomicTys (f : Func) : Array TyId :=
 def packedTys (f : Func) : Array TyId :=
   packedIn f (bitsTys f ++ atomicTys f ++ (structTys f ++ readTys f ++ writtenTys f).filter (isPackedStruct f))
 
-/-- The theorems `{air}_packed{t}` of `packedLaw`, and the dictionary of each packed struct as a fact of `f`. -/
+/-- The packed structs in the constant `v` that are written as their backing integers. -/
+partial def packedConsts (f : Func) (v : Val) : Array (TyId × Int) := match v with
+  | .int t n => if isPackedStruct f t then #[(t, n)] else #[]
+  | .agg _ elems => elems.flatMap (packedConsts f)
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => packedConsts f v
+  | _ => #[]
+
+/-- The theorems `{air}_packed{t}` of `packedLaw`, and as facts of `f` the dictionary of each packed struct and the
+value of each constant that is a backing integer. -/
 def packedFacts (c : StructCtx) (f : Func) (air : String) : Array String :=
   let laws := (packedTys f).filterMap fun t => do
     let (D, law, sc) := (← packedDict? f t, ← packedLaw c f air t, ← scalar? f t)
     some s!"theorem {air}_packed{t} : Cert.PackedLaw {D} (inferInstance : Zig.Packed ({sc.lean}) ({D}).bits) {sc.encF} {sc.decF} :=\n  {law}"
-  let dicts := ((packedTys f).filter (isPackedStruct f)).filterMap fun t => do
-    some (s!"{air}_packable{t}", s!"theorem {air}_packable{t} : packable? {air} {t} = some {← packedDict? f t} := rfl")
-  laws ++ dicts.map (·.2) ++ if dicts.isEmpty then #[] else
-    #[s!"attribute [local air_sem ↓] {" ".intercalate (dicts.toList.map (·.1))}", ""]
+  -- Also without the body, as a constant reads the type (`Sem.constAgg`).
+  let dicts := ((packedTys f).filter (isPackedStruct f)).flatMap fun t => match packedDict? f t with
+    | some D => #[("packable", air), ("packableRaw", s!"{air}.noBody")].map fun (n, a) =>
+      (s!"{air}_{n}{t}", s!"theorem {air}_{n}{t} : packable? {a} {t} = some {D} := rfl")
+    | none => #[]
+  let consts := (allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (packedConsts f)
+  let made := consts.toList.eraseDups.toArray.zipIdx.filterMap fun ((t, n), k) => do
+    let (sc, term) := (← scalar? f t, ← constTerm c f (.int t n))
+    some (s!"{air}_packedConst{k}", s!"theorem {air}_packedConst{k} : packedConst {air} {t} {int n} = pure ({sc.encF} {term}) :=\n" ++
+      s!"  {air}_packed{t}.const rfl rfl")
+  let facts := dicts ++ made
+  laws ++ facts.map (·.2) ++ if facts.isEmpty then #[] else
+    #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map (·.1))}", ""]
 
 /-- What a step of `f` rewrites its accesses through places by (`Air2Lean/CertPlace.lean`): the place that each
 pointer type names (`Sem.place?`), which the kernel evaluates; a load from it and a store to it as the generated

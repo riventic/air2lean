@@ -56,9 +56,10 @@ their panic handler calls back into the program with an argument, which no compi
     offset (`GLOBAL_MUTANTS`).
 (r) certificate_check.py (the runner over the census's certificates) reports a good certificate as checked and
     a broken one with its failing theorems.
-(s) places/places.zig: the accesses through bit-pointers and lane pointers certify at every Zig version, both byte
-    orders and both pointer widths, all these certificates check, and none over a mutated generated module
-    (`PLACE_MUTANTS`); so do the lanes at their own stride of vector-layouts/strided_lanes.zig (`PLACE_CELL_MUTANTS`).
+(s) places/places.zig: the accesses through bit-pointers and lane pointers, and packed structs as values and in
+    memory, certify at every Zig version, both byte orders and both pointer widths, all these certificates check, and
+    none over a mutated generated module (`PLACE_MUTANTS`, `PACKED_GEN_MUTATIONS`); so do the lanes at their own
+    stride of vector-layouts/strided_lanes.zig (`PLACE_CELL_MUTANTS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -585,9 +586,7 @@ def failed_theorems(cert, result):
 
 
 # The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
-STRUCT_EXCLUDED = {
-    'low': 'packed', 'where': 'error of a declared set',
-}
+STRUCT_EXCLUDED = {'where': 'error of a declared set'}
 # Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
 # padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
 STRUCT_EXPORTS = {
@@ -849,12 +848,12 @@ def check_bit_operations(binary, tmp):
 
 # The functions of places/places.zig without a certificate, and why: a word of the reason. Before Zig 0.17 a
 # lane of `f32` on wasm32 is an address of its own, not a place.
-PLACE_EXCLUDED = {'moveInner': 'to the bits of a type outside the fragment', 'wholeInner': 'a result of the packed struct'}
+PLACE_EXCLUDED = {'getChoice': 'a result of the packed struct'}
 PLACE_FLOAT_LANE = {'setFloatLane': r'32-bit pointers'}
 # Mutants of the generated modules of Zig 0.17.1, as in `BIT_MUTANTS`, per target: another first bit, host or
 # alignment, more undefined bits, a lane read without the rule of its undefined bits, a NaN's bits kept,
-# another tag, and a nested field without its base's offset; at big endian a host without its padding and
-# a lane in little-endian order.
+# another tag, a nested field without its base's offset, and of packed structs another first bit, alignment, field
+# and constant; at big endian a host without its padding and a lane in little-endian order.
 PLACE_MUTANTS = {
     'x86_64-linux': {
         'place-load-other-bit': ('getDelta', 'Zig.loadBits (BitVec 6) 3 4 11 i1', 'Zig.loadBits (BitVec 6) 3 4 10 i1'),
@@ -866,6 +865,9 @@ PLACE_MUTANTS = {
         'place-nan-bits-kept': ('setFloatLane', '(α := Zig.F32) 16 4 64 i2 p1', '(α := BitVec 32) 16 4 64 i2 p1.bits'),
         'place-enum-other-tag': ('setHigh', '3 4 1 i1 Kind.high', '3 4 1 i1 Kind.mid'),
         'place-nested-base-offset': ('setInner', '(α := BitVec 9) 3 4 7 i3 p1', '(α := BitVec 9) 3 4 4 i3 p1'),
+        'packed-place-other-bit': ('wholeInner', 'Zig.loadBits (Inner) 3 4 3 i1', 'Zig.loadBits (Inner) 3 4 4 i1'),
+        'packed-store-other-alignment': ('setParts', '(α := P) 4 p0 p1', '(α := P) 2 p0 p1'),
+        'packed-value-other-field': ('partsCount', '((p0).count)', '((p0).delta.setWidth 5)'),
     },
     's390x-linux': {
         'place-padded-load-value-bytes': ('getDelta', 'Zig.loadBitsExt .big 3 (BitVec 6) 4 4 11 i1',
@@ -880,6 +882,20 @@ PLACE_MUTANTS = {
 # The same of `i9Lanes` of strided_lanes.zig: the cell of another lane.
 PLACE_CELL_MUTANTS = {
     'place-cell-other-lane': ('i9Lanes', '(i10.add 4) (100 : BitVec 9)', '(i10.add 2) (100 : BitVec 9)'),
+}
+# Mutants of the generated instances of packed structs, as in `STRUCT_GEN_MUTATIONS`, for the functions
+# `PACKED_FUNCTIONS` of places.zig: another first bit of a field in the bits and in the reading, bits read without
+# the test of the enum, and a NaN's bits determined, in the instance and in memory.
+PACKED_FUNCTIONS = ['getOuter', 'getParts', 'setRatios']
+PACKED_GEN_MUTATIONS = {
+    'packed-bits-other-offset': ('((Zig.Packed.toBits v.d).setWidth 13 <<< 4)', '((Zig.Packed.toBits v.d).setWidth 13 <<< 3)',
+                                 'air_getOuter_packed5'),
+    'packed-read-other-offset': ('y := Zig.Packed.get b 16', 'y := Zig.Packed.get b 15', 'air_getOuter_packed1'),
+    'packed-tag-untested': ('Zig.Packed.validAt (Kind) b 1 && ', '', 'air_getParts_packed1'),
+    'packed-nan-determined': ('((Zig.Packed.mask v.ratio).setWidth 24 <<< 4)', '((BitVec.allOnes 16).setWidth 24 <<< 4)',
+                              'air_setRatios_packed1'),
+    'packed-nan-bytes-kept': ('encode v := Zig.Packed.encodeOf .little v', 'encode v := Zig.Enc.encode (Zig.Packed.toBits v)',
+                              'air_setRatios_stored1'),
 }
 
 
@@ -901,6 +917,9 @@ def check_places(binary, tmp):
         print(f'places {version} {target}: {len(certified)} certificates check')
         if version == '0.17.1' and target in PLACE_MUTANTS:
             reject_together(PLACE_MUTANTS[target], gen, cert, here)
+    packed = certify_some(binary, ROOT / 'tests/roadmap/air-semantics/fixtures/places/0.17.1/x86_64-linux', 'places.',
+                          PACKED_FUNCTIONS, tmp, 'PackedMutated')
+    together([(reject_generated_first, name, *packed, *mutation, tmp) for name, mutation in PACKED_GEN_MUTATIONS.items()])
     # A lane at its own stride, which only the self-hosted x86_64 backend has: `i9Lanes` of strided_lanes.zig and the
     # functions that it calls.
     prefix = 'strided_lanes.'
@@ -922,11 +941,10 @@ def check_places(binary, tmp):
             reject_together(PLACE_CELL_MUTANTS, gen, cert, here)
 
 
-# Not certified: an atomic op on a packed struct (`Certificate.instReason`).
-ATOMIC_EXCLUDED = ['addPacked']
-# Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, and another
-# value that is stored in an optional pointer.
+# Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, another
+# operation on a packed struct, and another value that is stored in an optional pointer.
 ATOMIC_MUTANTS = {
+    'atomic-packed-other-op': ('addPacked', 'Zig.RmwOp.add', 'Zig.RmwOp.sub'),
     'atomic-enum-other-order': ('swapTag', 'Zig.AtomicOrder.seqCst 1 p0 p1', 'Zig.AtomicOrder.acquire 1 p0 p1'),
     'atomic-optional-other-value': ('takeOpt', 'Zig.AtomicOrder.release 8 p0 none',
                                     'Zig.AtomicOrder.release 8 p0 (some p0)'),
@@ -939,7 +957,7 @@ def check_atomic_arms(binary, tmp):
         namespace = 'Atomic' + re.sub(r'[^a-z0-9]', '', air.name)
         gen, cert, certified = certify(binary, air, tmp, namespace, 'atomic_arms.')
         names = {path.stem.removeprefix('atomic_arms.') for path in air.glob('*.json')}
-        assert set(certified) == {f'atomic_arms.{n}' for n in names - set(ATOMIC_EXCLUDED)}, (air, certified)
+        assert set(certified) == {f'atomic_arms.{n}' for n in names}, (air, certified)
         if air.name in ('0.17.1', 'air-s390x'):
             check_module(gen, cert, tmp)
             print(f'atomic arms {air.name}: {len(certified)} certified functions check')
