@@ -1314,7 +1314,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   match i.op with
   | .alloc => regAlloc f i.id i.ty
   | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
-  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ => false
+  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ | .runtimeNavPtr _ => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
@@ -2319,8 +2319,8 @@ pointer points into a read-only global block (`EnvOk`, `GlobalsRo`). -/
 theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
     {env : Env} (hg : GlobalsRo m₀ f) (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
-      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _ =>
-        False
+      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
+        | .runtimeNavPtr _ => False
       | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (evalMem f env i) := by
@@ -2554,8 +2554,8 @@ call, in `evalMem`'s terms. -/
 theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId}
     {S : List ViewCall} {i : Inst} (h : roInst f V VT S i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
-    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _ =>
-        False
+    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
+        | .runtimeNavPtr _ => False
     | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i

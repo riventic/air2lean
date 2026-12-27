@@ -49,7 +49,7 @@ decoded AIR:
 | C and `allowzero` pointers | A pointer with address zero as a value (`Func.nullPtr`: `[*c]T`, `*allowzero T`, `[*]allowzero T`; `Func.nullSlice`: `[]allowzero T`; docs/null-pointers.md) is the same `Value.ptr` or `Value.slice`, and `Zig.Ptr.null` its address zero (the constant `ptrNull`). Every arm for a plain pointer takes it (`Func.ptrTy`, `Func.sliceTy`), and an access through address zero is `.illegal` by ZigLean's rules. `is_null`, `is_non_null` and `optional_payload` test its address (`Zig.ptrIsNull`, `Zig.ptrRequireNonNull`). A cast with such a pointer on one side is `nullCast`: from a pointer or `?*T` `null` becomes address zero (`Zig.ptrOfOptional`), to `?*T` address zero becomes `null` (`Zig.ptrToOptional`), to a plain pointer it is illegal behaviour; a stricter alignment is checked first. `@ptrFromInt` admits address zero (`nullPtrOfAddr`). An operation that keeps the address (`array_to_slice`, `optional_payload_ptr`: `sameAddr`) or projects (`projectTo`) to a type without address zero is illegal behaviour at address zero, whatever the offset. The item offset of a C pointer is signed (`itemPtr`). In memory address zero is as many zero bytes as the target's pointers have (`nullPtrEnc`, `nullSliceEnc`). An optional of such a pointer is a payload and a flag (`plainOpt`). `==` and `!=` of optional pointers compare addresses, `null` equal only to `null` (`Zig.optPtrEqAddr`). Outside, as in the translator: `volatile` and bit-packed ones, and casts of `?[*c]T` and `[]allowzero T` |
 | Integer bit operations | `<<`, `>>`, `<<|`, `@shlExact` and `@shrExact` are ZigLean's functions with the count check (`shiftFn`: a count at or past the width is illegal behaviour, `Zig.shiftCountOk`, but for `<<|`, which saturates; Sema's safety check is an instruction of its own), so a count that cannot reach the width checks nothing (`shlChk_log2`, `shlChk_const`), as in the generated code. `@clz`, `@ctz`, `@popCount` (`countFn`), `@byteSwap` of whole bytes and `@bitReverse` (`permuteFn`) and `@abs` (`Zig.absInt` at the operand's signedness) take the width from the operand's type. `@addWithOverflow`, `@subWithOverflow`, `@mulWithOverflow` and `@shlWithOverflow` give the pair of the wrapped result and the `u1` flag (`overflowOf`), of two vectors on vectors; a result type that is no such pair is stuck (`overflowTy?`). All of them are lane-wise on vectors of integers. A certificate takes them on scalars, `<<` and `>>` only at a count that cannot reach the width (whether the generated code checks another count depends on its path, `FCtx.shiftCountGuarded`), and the cast of a `bool` to and from one bit (`tests/roadmap/air-semantics/test_lean.py` `BIT_FUNCTIONS`) |
 | Vectors | A `@Vector(n, T)` of integer, float or `bool` lanes is the aggregate of its `n` lanes, lane 0 first; its AIR type tells it from an array. A lane-wise operation (`laneOf?`: arithmetic in each mode, division, `@min`/`@max`, bit and boolean operations, shifts, bit counts and permutations, comparisons, `not`, integer casts, `trunc`) is the scalar arm on each lane at the lane type, lane 0 first, so the first lane that fails gives the error, as the generated `Vec.mapM`/`Vec.map2M` (`evalLanes`); each operand must be a vector of the result's length. `splat` (to a vector, or to an array and its exported sentinel), `select`, `@reduce` (integer `.Add`/`.Mul` wrap, `.Min`/`.Max` by signedness; `bool` lanes `.And`/`.Or`/`.Xor` only; float lanes `.Add`, `.Mul`, `.Min` and `.Max`, each step the scalar arm's from lane 0 on, after the check of every `f80` lane on aarch64), `@shuffle` (`shuffle`, `shuffle_one`, `shuffle_two`) and `array_to_vector` with the Zig ≤0.16 array↔vector `bitcast` (`laneCast`) have arms of their own; `array_elem_val` reads a lane. In memory (`vecEncOf`) the lanes are bit-packed (`Zig.Vec.packedEnc`: LLVM's `packedLanes`, or lanes whose bits fill their size), at their ABI stride on the self-hosted x86_64 backend (`Zig.Vec.stridedEnc`, `Zig.x86VecAlign`), and `bool` lanes bit-packed (`Zig.Vec.x86BoolEnc` there, ZigLean's `Zig.Enc (Zig.Vec Bool n)` elsewhere, as `Emit.lean` and `Check.lean`'s `modelLayout`); a dictionary whose size or alignment is not the export's is none (stuck). An item pointer or item read into a vector exists only for lanes with a byte of their own (`byteLanes`): stuck after the bounds check otherwise. A lane is an integer, a float or a `bool` (`vecLane`, a positive list checked by every vector arm, the value check and `kindReason`), the lanes that the translator accepts. Outside, with reasons: vectors of float lanes in memory, vectors of any other lane kind (pointers; the translator rejects them too), lane pointers, `vector_store_elem`, an `undefined` shuffle lane, a `@splat` to an array whose sentinel the export does not give |
-| Globals | The memory at program start (`withGlobals`, whose blocks go to `Zig.Mem.ofGlobals σ`) has one block per global, and a pointer constant of a plain pointer type is the pointer to byte `off` of its global's block (`operand`, through `Global.block`, which only `withGlobals` sets). Which globals have a block (every named one, shared by name and first; an unnamed constant that a value, place or access operand reaches), their order and their alignment are the program's block table `assignGlobalBlocks` (`Air2Lean/Program.lean`), the one the emitter's `mem0` is built on: AIR bookkeeping, shared. The rest is the interpreter's own, so the three-way comparison checks every byte: a block's bytes are its initial value (`initVal`: integers, enums, floats, `bool`, optionals, errors, error unions, aggregates, pointers into and slices of other globals' blocks) through `encOf`, undefined bytes for `undefined`; two unnamed constants share a block when these bytes and their types' alignments are equal (the emitter compares its terms, which name the type, so the interpreter's partition can only be coarser, which a comparison of the two literals' addresses would show as a disagreement); a `var` is `.global`, every other global `.constGlobal` (a store is illegal behaviour). An unnamed constant is placed after the unnamed constants it points into (`Func.constOrder`), so its key sees their final blocks; a cycle of such pointers is rejected (`Check`, and `withGlobals`). A program with an `extern` or `threadlocal` global, a global without an initial value, an initial value with an `undefined` part, a NaN, a union or a type without a dictionary has no initial memory here (fail closed: every pointer constant is stuck, `globalReason`). The blocks after the globals are the names (row *Names*). A view (§Pure-function slices) runs a function whose global blocks are `const` (`GlobalsRo`) |
+| Globals | The memory at program start (`Air2Lean/SemGlobals.lean`: `withGlobals`, and `Start.mem σ ext` over `Zig.Mem.ofGlobals σ`) has one block per global, and a pointer constant of a plain pointer type is the pointer to byte `off` of its global's block (`operand`, through `Global.block`, which only `withGlobals` sets). Which globals have a block (every named one, shared by name and first; an unnamed constant that a value, place or access operand reaches), their order and their alignment are the program's block table `assignGlobalBlocks` (`Air2Lean/Program.lean`), the one the emitter's `mem0` is built on: AIR bookkeeping, shared. The rest is the interpreter's own: a block's bytes are its initial value part by part (`constBytes`), each part through the dictionary of its type that loads and stores use too (`itemEnc?`), put together by the dictionary of the type around it. An `undefined` part is undefined bytes, or undefined bits in a packed type, at any depth. A NaN has its exact bits as the value itself, an array item or a field of a struct or tuple, and undetermined ones elsewhere, as in the generated code. A function is one undefined byte, so its address is `⟨some b, 0⟩` (`Program.funcOfBlock?` is the way back). Two unnamed constants share a block when their bytes and their types' alignments are equal (the emitter compares its terms, which name the type; a certificate compares the two tables first). A `var` is `.global`, every other global `.constGlobal` (a store is illegal behaviour). An unnamed constant is placed after the unnamed constants it points into (`Func.constOrder`); a cycle of such pointers has no memory at program start (`Check` rejects it too). The value of an `extern` global is the environment's (`ExtInit`, EXT-06), and there is no start memory for an environment that does not give each a value of its type. The block of a `threadlocal` global is the main thread's instance; `runtime_nav_ptr` gives the running thread's (`Zig.tlsPtr`), no constant points into one, and each spawned thread makes its own (`Sem.dispatch`, `threadStorage`). A global whose initial value has no bytes here (a part whose type has no dictionary) keeps its place, but its address has no value, nor has the address of a global that points into it (`globalReason`); the rest of the program is not affected. `tests/roadmap/global-init/Interp.lean` compares the blocks with the generated `mem0`, and the roots with the generated functions. The blocks after the globals are the names (row *Names*). A view (§Pure-function slices) runs a function whose global blocks are `const` (`GlobalsRo`) |
 | SSA environment | `Env : InstId → Option (TyId × Value)`: each value with its AIR type, so a memory access takes its alignment and pointee from the pointer operand's type, as AIR does |
 | Straight-line ops | `evalPure : Func → Env → Inst → Result Value` (arithmetic, comparisons, casts) and `evalMem : … → MemM Value` (loads, stores, field pointers, pointer casts and comparisons). Arithmetic takes signedness and width from the instruction's type (`intBin`), an integer or enum comparison from its first operand's static type (`cmpTy?`: the integer type, or the enum's tag type), never from a value |
 | Control flow | `execBody`/`execInst`/`execSwitch`/`execLoop : … → Zig.MM Frame Exit`, well-founded recursion over the nested bodies; `Exit` is `br target value`, `repeat target` or `ret value`; `loop` is `execLoop`, `Zig.loop` of the body |
@@ -179,7 +179,8 @@ Per instruction family, the emission strategy and its proof obligation:
 | Vectors | parameters, results, constants and registers of a vector type; the lane-wise operations, `splat`, `select`, `shuffle`, `reduce` | `Zig.Vec α n`; `Zig.Vec.mapM`, `map2M`, `map3M` of the scalar operation | a lane-wise operation is one instance of a library theorem, whose scalar arm then normalizes under the lane's binder ([§Vectors](#vectors)) | **done** for lanes that are integers or `bool` (float lanes go by the same theorems, but no committed example has any); not constant vectors as operands, overflow builtins or vectors in memory |
 | Structs | parameters, results, register locals, call arguments and slice items of a struct type; `struct_field_val`, `aggregate_init`, struct constants; `load`/`store` of a struct | the generated structure, its projections and constructor; the `Zig.Enc` instance `Zig.Enc.record …` | per structure type, `<S>.enc`/`<S>.dec` and one instance each of the library's typing, storage and memory lemmas ([§Structs](#structs)); then normalization | **done** for a struct that is not `packed`, with any number of fields of the value kinds above, nested; a result written through `ret_ptr` field by field is excluded ([§Structs](#structs)) |
 | Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; not in memory, not in an optional or another union, not from a call, not built field by field |
-| Byte locals, arrays, unions in memory, enums in memory, globals, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
+| Globals | a pointer constant into a global with a block, as the operand of an access | `⟨some b, off⟩`, with `b` the block in `mem0` | normalization: `Global.block` is part of the certificate's program, whose blocks the generator compares with the emitter's table first (`Certificate.withBlocks`; tables that differ leave every global without a block) | **done** for every global that has a block (row *Globals* above); not `runtime_nav_ptr`, nor a function with a slice parameter that names a global (its view is over every memory) |
+| Byte locals, arrays, unions in memory, enums in memory, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
 
 ### Loops
 
@@ -1518,7 +1519,7 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `options` | `find` (a slice parameter, an optional return); `findOr`, `firstIndexPlusOne` (they pass the slice on to `find`) | `_view`; `find`: `_step`, the others `_run`, up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same`, `copyJob` (memory; a load and a store of a struct); `maxPtr` (an optional pointer parameter), `setOpt` (an optional stored to memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
-| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `lenOr` (an optional slice parameter); `total` (passes an array's items on to `sumSlice`); `factorial`, `localArr`, `sentinelArr` (arrays: a constant, items, a sentinel); `clear`, `fill` (`@memset`), `copy`, `copyWithin` (copies); `sumMid` (a slicing), `subZ` (a slicing with a sentinel check) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`, `sumMid`: `_run` up to reads |
+| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `lenOr` (an optional slice parameter); `total` (passes an array's items on to `sumSlice`); `factorial`, `localArr`, `sentinelArr` (arrays: a constant, items, a sentinel); `clear`, `fill` (`@memset`), `copy`, `copyWithin` (copies); `sumMid` (a slicing), `subZ` (a slicing with a sentinel check); `bump` (a `var` global), `indexOfScalar` (a constant array read in a loop) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`, `sumMid`: `_run` up to reads |
 | `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW); `race`, `disjoint` (they spawn and join two threads, which get the addresses of their locals), `xchgRace` (it also stores the result of `atomic.Value(u32).init`); `atomic.Value(T).init` for its two types (a result set field by field) | `_run`; `xchgRace`: `_sound`; as spawned functions: `dispatch_`; the program: `whole_sound` |
 | `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop); `mpRelAcq`, `mpRelaxed`, `sbRelaxed`, `stackPush`, `twoPlusTwoW` (they set up atomic values, then spawn and join threads), all concurrent; `atomic.Value(u32).init` | `_run`; the five that spawn: `_sound` |
 | `floats` | `celsius` (an optional result), `clamp`, `hypot2` (`@sqrt`), `isNan`, `lerp`; `dot`, `fitness` (slices of floats) | `_run`; `dot`, `fitness`: `_view`, `_step` up to reads |
@@ -1528,7 +1529,7 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
 | `asm` | — | — |
 
-115 of the 146 functions of these 14 examples certify. Every other function is listed in its
+117 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
@@ -1537,7 +1538,7 @@ certificate with the first reason found:
 | an atomic op on a type outside the fragment (an enum) | 6 |
 | a store of a type outside the fragment | 4 |
 | a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment; an access through a pointer outside the fragment (to a global) | 2 each |
+| a load of a type outside the fragment | 2 |
 | a slice parameter whose items are tagged unions; a return type outside the fragment; an overflow builtin on vectors; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
@@ -1651,6 +1652,12 @@ The bounded run on aarch64-macos (`--examples "vectors atomics"`, at 0.16.0 with
 `layout`) compares 31 functions and 7900 cases at 0.17.1 (7262 equal values, 632 panics, 6 excluded as
 illegal) and 71 functions and 19825 cases at 0.16.0 (18295 equal values, 1084 panics, 446 excluded as
 illegal or unspecified), with no disagreement and no stuck run.
+
+With the memory at program start (row *Globals*) and the families merged before it, nine more
+functions run: `layout.bumpDigit`, `numInt`, `numRoundTrip`, `slices.subZ`, `variants.radius`,
+`vectors.fDot`, `fMax`, `fMin` and `vToFloat`: 160 of 191 functions at Zig 0.17.1, 162 of 191 at
+Zig 0.16.0. At 0.16.0 on aarch64-macos the four examples agree with the native runs: 30121 cases
+of 106 functions, no disagreement.
 
 The corpus is small, so the order of the next arms comes from the same classifier over every committed
 AIR export ([§Census](#census)). On the exports that these three families found unchanged, 4962
@@ -1781,14 +1788,14 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-26: 21326 functions in 1429 translations, 700 of them rejected and 20626 accepted. `Sem` covers
-13560 of the accepted ones. The generator certifies 6035, 304 of them in modules with a recursive
+On 2026-12-27: 21366 functions in 1431 translations, 700 of them rejected and 20666 accepted. `Sem` covers
+15567 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
 kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
-registry gets no certificate at all (3550 functions).
+registry gets no certificate at all (3562 functions).
 
-Of the 199 AIR tags that decode to an operation, 166 have an arm in `Sem` and 33 a reason
+Of the 199 AIR tags that decode to an operation, 167 have an arm in `Sem` and 32 a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
 does not cover every type, so the tags do not give the share of covered functions.
 
@@ -1881,6 +1888,11 @@ does not cover every type, so the tags do not give the share of covered function
   that take the composition, or either step, out of `trueChecksBound`. The `cast` and `bool`
   mutants widen a theorem's class (a moved `bitcast` of any type, a renamed `bit_and` of any
   vector), and the class's own proof fails.
+* `tests/roadmap/air-semantics/start_mutations.py`: the same for the memory at program start
+  (`Air2Lean/SemGlobals.lean`, row *Globals*); every mutant must fail its checks in `SemArms.lean`.
+* `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
+  start, and the results of the root functions, with the generated `mem0` and functions of the
+  same export.
 * `tests/roadmap/air-semantics/conformance.py` (CI step "AIR interpreter conformance on the
   differential corpus"; §Conformance above) and its controls `test_conformance.py`.
 * The coverage lint: `Sem.outside?` classifies every `Op` constructor (no wildcard arm), and
@@ -1922,18 +1934,17 @@ instruction. Each theorem unfolds only its own function.
 
 ## Next fragments
 
-Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-26 (a function counts
-under each of its reasons; in parentheses: by this reason only): indirect calls 1306 (377), pointers to
-a global without a block 1299 (991), `@returnAddress` 897 (409), calls out of the program 679 (643),
-pointers to a lane of a vector 656 (471), aggregates in memory with a part without an encoding 649
-(409; most at 32-bit and big-endian targets), the remaining casts 559 (498; up to Zig 0.16 a `@bitCast` of
-an aggregate reinterprets memory), optional and error-union constants with other payloads 524 (42),
-slice constants 303 (272), vectors in memory without an encoding 234 (62), fields of packed structs and
-unions 216 (63).
+Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-27 (a function counts
+under each of its reasons; in parentheses: by this reason only): indirect calls 1323 (439),
+`@returnAddress` 900 (421), pointers to a lane of a vector 652 (646), the remaining casts 580 (563; up to Zig
+0.16 a `@bitCast` of an aggregate reinterprets memory), optional and error-union constants with other payloads
+524 (106), calls out of the program 305 (305), slice constants 305 (294), fields of packed structs and unions
+218 (93), aggregate constants with an `undefined` part 180 (163), `undefined` operands 175 (164), pointer
+constants to a bit or a lane 155 (149). A global without a block keeps 22 (22) outside.
 
 Missing certificates, by the first reason of each function: a translation with a model registry
-3550, an access through a pointer outside the fragment 1985, an operand outside it 1495, a parameter
-type 1202, a callee outside it 1024, an instruction outside it 947.
+3562, a callee outside the fragment 1297, an instruction outside it 1129, an access through a pointer outside
+it 1075, an operand outside it 834, a store of a type outside it 823.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 

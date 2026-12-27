@@ -11,6 +11,7 @@ import ZigLean.Sep.Mem.ArrVec
 import ZigLean.Sep.Inv.ArrFlip
 import ZigLean.Sep.Inv.ArrMove
 import ZigLean.Sep.Inv.Prefix
+import ZigLean.Sep.Inv.Fill
 import ZigLean.Sep.Mem.Typed
 import ZigLean.Sep.Thread.Share
 import ZigLean.Sep.Mem.Try
