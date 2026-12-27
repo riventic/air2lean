@@ -103,6 +103,8 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   token to the runtime modules whose lemmas it applies; `fsym` reaches `ZigLean.Sep.Fsym.AutoAll`,
   the union of every `@[fsym]` rule module (THR-01, ORD-01, OSM-01, THR-08, SEM-04 for the
   concurrent and mmap rules).
+- A registered simp set (`simp only [air_sem]`) is the lemmas that visible files outside the library
+  tag with it. The library's own sets are left to its modules' premises and the import fallback.
 - A model binding's extern premise (EXT-03) is derived from a generated module's
   `-- air2lean-models:` record when the closure names one of the binding's declarations
   (`air2lean_model_<i>*`) or its implementation, as the audit derives it from the evidence

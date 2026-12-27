@@ -506,6 +506,28 @@ class FixtureTests(unittest.TestCase):
         self.assertLessEqual({"PRF-03", "IOM-01", "EXT-03", "EXT-05", "THR-01"}, set(entry["premises"]))
         self.assertNotIn("PRF-02", entry["premises"])
 
+    def test_simp_set_brings_the_tagged_lemmas(self):
+        """`simp [asm_sem]` names no lemma: the visible files' tagged ones count, for its users only."""
+        self.fixture.files["Proofs/Asm/Sem.lean"] = """\
+            import ZigLean.Sched
+            register_simp_attr asm_sem
+            namespace Asm
+            theorem tagged : Zig.Sched.run = Zig.Sched.run := rfl
+            @[asm_sem]
+            theorem own : True := trivial
+            attribute [asm_sem low] tagged
+            end Asm
+            """
+        self.fixture.files["Proofs/Asm/Use.lean"] = """\
+            import Proofs.Asm.Sem
+            theorem uses : True := by simp only [asm_sem]
+            theorem unused : True := trivial
+            """
+        entries = self.written()
+        self.assertIn("THR-01", entries["uses"]["premises"])
+        for name in ("unused", "Asm.own"):
+            self.assertNotIn("THR-01", entries[name]["premises"])
+
     def test_gate_declaration_needs_an_indexed_theorem(self):
         self.gate_import()
         for name in ("Proofs", "Client"):

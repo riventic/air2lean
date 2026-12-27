@@ -48,6 +48,9 @@ MODIFIERS = r"(?:(?:private|protected|public|meta|noncomputable|partial|unsafe|n
 ATTRS = r"(?:@\[[^\]]*\]\s*)*"
 COMMAND_RE = re.compile(r"^" + ATTRS + MODIFIERS + r"([#A-Za-z_][A-Za-z_0-9]*)")
 IMPORT_RE = re.compile(r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
+# `attribute [air_sem high] a b`, and the attributes before a declaration.
+ATTRIBUTE_RE = re.compile(r"attribute\s*\[([^\]]*)\]\s*")
+LEADING_ATTRS_RE = re.compile(r"^\s*" + ATTRS)
 ATTR_ONLY_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)+$")
 IDENT = r"[A-Za-z_À-ɏͰ-Ͽἀ-῿][A-Za-z_0-9'!?À-ɏͰ-Ͽἀ-῿₀-ₜ]*"
 TOKEN_RE = re.compile(IDENT + r"(?:\." + IDENT + r")*")
@@ -596,6 +599,10 @@ class LeanFile:
     resolved_imports: list["LeanFile"] = field(default_factory=list)
     # The gate-time modules it imports, each with what its translation binds.
     gate_imports: dict[str, Registry] = field(default_factory=dict)
+    # The simp sets that it registers, and what it tags with an attribute: a `Decl` with the
+    # attribute's name whose tokens are the tagged names.
+    simp_sets: set[str] = field(default_factory=set)
+    tagged: list[Decl] = field(default_factory=list)
 
     @property
     def runtime(self) -> bool:
@@ -687,6 +694,12 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             names = {n for n, _ in bindings}
             ambient_vars.append((len(scopes), names, name_tokens(body) - names - {"variable"},
                                  " ".join(body.split()).removeprefix("variable ")))
+        elif keyword == "register_simp_attr":
+            lean.simp_sets.add(rest.split()[0])
+        elif keyword == "attribute" and references and (match := ATTRIBUTE_RE.search(body)):
+            opens = tuple(file_opens + [o for s in scopes for o in s[2]])
+            lean.tagged += [Decl(name, "attribute", lean, number, body, namespaces, opens,
+                                 tokens=name_tokens(body[match.end():])) for name in sorted(name_tokens(match.group(1)))]
         elif keyword == "end":
             if scopes:
                 scopes.pop()
@@ -720,6 +733,9 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             if not references:
                 continue
             decl.tokens = name_tokens(body)
+            if full:
+                lean.tagged += [Decl(name, "attribute", lean, number, "", (), (), tokens={full}) for name in
+                                sorted(name_tokens(LEADING_ATTRS_RE.match(body).group()))]
             decl.variables = " ".join(binder for _, _, _, binder in ambient_vars)
             # A used section variable carries its whole declared type, including concrete
             # generated target parameters absent from this theorem's explicit telescope.
@@ -905,7 +921,18 @@ def load_repository(root: Path, config: dict) -> Repository:
     files, errors = sources.files, sources.errors
     table: dict[str, list[Decl]] = {}
     ctors: dict[str, list[Decl]] = {}
+    # `simp [air_sem]` uses the lemmas that a visible file has tagged with this set. Being in the set is no
+    # use. What a runtime module tags is the library's own: its module's premises and the import
+    # fallback stand for it, as for the lemmas that a tactic applies.
+    simp_sets = {name for lean in files.values() for name in lean.simp_sets}
     for lean in files.values():
+        for tag in () if lean.runtime else lean.tagged:
+            if tag.name in simp_sets:
+                table.setdefault(tag.name, []).append(tag)
+        for decl in lean.decls:
+            for name in decl.tokens & simp_sets:
+                if name not in name_tokens(LEADING_ATTRS_RE.sub("", decl.text)):
+                    decl.tokens.discard(name)
         for decl in lean.decls:
             if decl.name:
                 table.setdefault(decl.name, []).append(decl)
