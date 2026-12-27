@@ -469,6 +469,21 @@ theorem stop (hr : S.Rest D DV rY pn ow m) (t : ThreadId) :
     fun i => ((hr.ok i).fields_size (m' := { m with current := t }) rfl rfl rfl rfl
       fun _ => VClock.le_refl _).1, hr.joined⟩
 
+/-- The parts and the words' writes stay when a thread's `errno` changes: no part and no word has a byte
+of the cell. -/
+theorem changeErrnoOf (hr : S.Rest D DV rY pn ow m) (t : ThreadId) :
+    S.Rest D DV rY pn ow (m.changeErrnoOf t) ∧
+      ∀ i, (S.W i).hist (m.changeErrnoOf t) = (S.W i).hist m := by
+  obtain ⟨rP, hp, hd, hoff, ho, hh⟩ := hr.parts
+  have ho' := ho.changeErrnoOf t
+  have hok := fun i => (hr.ok i).changeErrnoOf t
+  have hc : cellsAt S.In (m.changeErrnoOf t) = cellsAt S.In m := by
+    unfold cellsAt; rw [Mem.heap_changeErrnoOf]
+  obtain ⟨_, _, e⟩ := m.changeErrnoOf_eq t
+  rw [e] at ho' hok hc ⊢
+  exact ⟨⟨⟨rP, hp, hd, hoff, hc ▸ ho', hc ▸ ⟨hh.holder, hh.writes⟩⟩, fun i => (hok i).1, hr.joined⟩,
+    fun i => (hok i).2⟩
+
 /-! ### An op at one word -/
 
 /-- **An op at word `i`**, which stays valid (`hok`): the parts, the pending resources and the other

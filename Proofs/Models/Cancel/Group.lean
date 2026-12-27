@@ -220,6 +220,10 @@ def proto : Proto Tgt Gh where
         gh = .task r ⟨g, st, dn, As, Ad, ks, kd⟩ 0 0 false
   fin g := ∃ r W s d, g = .task r W s d true
 
+instance : proto.ErrnoStable := .of_fowned fun _ _ _ _ _ hi ho =>
+  ⟨ho _ _ hi.own, hi.task, hi.main, hi.t0,
+    fun ph r W h0 hp => (hi.grp ph r W h0 hp).imp_right (·.congr rfl rfl)⟩
+
 /-- No live byte is left. -/
 def Freed (m : Mem) : Prop := m.heap = Heap.empty
 
