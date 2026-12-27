@@ -72,17 +72,22 @@
   },
   {
    "id": 1,
-   "tag": "alloc",
-   "ty": 2
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 20
   },
   {
    "id": 2,
-   "tag": "store_safe",
+   "tag": "call",
    "ty": 3,
+   "callee": {
+    "ty": 4,
+    "func": "places.getParts",
+    "module": "root",
+    "noreturn": false
+   },
    "args": [
-    {
-     "inst": 1
-    },
     {
      "inst": 0
     }
@@ -90,25 +95,26 @@
   },
   {
    "id": 3,
-   "tag": "ptr_cast",
-   "ty": 4,
+   "tag": "alloc",
+   "ty": 5
+  },
+  {
+   "id": 4,
+   "tag": "store_safe",
+   "ty": 2,
    "args": [
     {
-     "inst": 1
+     "inst": 3
+    },
+    {
+     "inst": 2
     }
    ]
   },
   {
-   "id": 4,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 2,
-   "column": 13
-  },
-  {
    "id": 5,
-   "tag": "struct_field_ptr_index_3",
-   "ty": 5,
+   "tag": "ptr_cast",
+   "ty": 0,
    "args": [
     {
      "inst": 3
@@ -117,8 +123,15 @@
   },
   {
    "id": 6,
-   "tag": "load",
-   "ty": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 23
+  },
+  {
+   "id": 7,
+   "tag": "struct_field_ptr_index_3",
+   "ty": 6,
    "args": [
     {
      "inst": 5
@@ -126,70 +139,39 @@
    ]
   },
   {
-   "id": 7,
+   "id": 8,
+   "tag": "load",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 7
+    }
+   ]
+  },
+  {
+   "id": 9,
    "tag": "dbg_stmt",
-   "ty": 3,
+   "ty": 2,
    "line": 2,
    "column": 5
   },
   {
-   "id": 8,
+   "id": 10,
    "tag": "ret_safe",
-   "ty": 6,
+   "ty": 7,
    "args": [
     {
-     "inst": 6
+     "inst": 8
     }
    ]
   }
  ],
  "types": [
   {
-   "k": "struct",
-   "name": "places.P",
-   "module": "root",
-   "layout": "packed",
-   "fields": [
-    {
-     "name": "flag",
-     "ty": 7
-    },
-    {
-     "name": "kind",
-     "ty": 8
-    },
-    {
-     "name": "mode",
-     "ty": 9
-    },
-    {
-     "name": "count",
-     "ty": 1
-    },
-    {
-     "name": "delta",
-     "ty": 10
-    },
-    {
-     "name": "rest",
-     "ty": 11
-    }
-   ],
-   "abi_size": 4,
-   "abi_align": 4
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 5,
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
    "k": "ptr",
    "size": "one",
-   "const": false,
-   "child": 0,
+   "const": true,
+   "child": 3,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -200,15 +182,60 @@
    "abi_align": 8
   },
   {
+   "k": "int",
+   "signed": false,
+   "bits": 5,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
    "k": "void",
    "abi_size": 0,
    "abi_align": 1
   },
   {
+   "k": "struct",
+   "name": "places.P",
+   "module": "root",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "flag",
+     "ty": 8
+    },
+    {
+     "name": "kind",
+     "ty": 9
+    },
+    {
+     "name": "mode",
+     "ty": 10
+    },
+    {
+     "name": "count",
+     "ty": 1
+    },
+    {
+     "name": "delta",
+     "ty": 11
+    },
+    {
+     "name": "rest",
+     "ty": 12
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "fn (*const places.P) places.P"
+  },
+  {
    "k": "ptr",
    "size": "one",
-   "const": true,
-   "child": 0,
+   "const": false,
+   "child": 3,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -246,7 +273,7 @@
    "k": "enum",
    "name": "places.Kind",
    "module": "root",
-   "tag": 12,
+   "tag": 13,
    "exhaustive": true,
    "fields": [
     {
@@ -269,7 +296,7 @@
    "k": "enum",
    "name": "places.Mode",
    "module": "root",
-   "tag": 13,
+   "tag": 14,
    "exhaustive": false,
    "fields": [
     {
@@ -311,6 +338,14 @@
    "bits": 2,
    "abi_size": 1,
    "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
   }
  ]
 }

@@ -114,8 +114,8 @@ pub fn firstParts(p: *P) P {
     p.* = first;
     return second;
 }
-pub fn partsCount(v: P) u5 {
-    return v.count;
+pub fn partsCount(p: *const P) u5 {
+    return getParts(p).count;
 }
 
 /// Not certified: a packed struct with a packed union.

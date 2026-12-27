@@ -52,71 +52,74 @@
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
-   "column": 13
+   "column": 20
   },
   {
    "id": 2,
-   "tag": "struct_field_val",
-   "ty": 1,
+   "tag": "call",
+   "ty": 3,
+   "callee": {
+    "ty": 4,
+    "func": "places.getParts",
+    "module": "root",
+    "noreturn": false
+   },
    "args": [
     {
      "inst": 0
     }
-   ],
-   "index": 3
+   ]
   },
   {
    "id": 3,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
-   "column": 5
+   "column": 23
   },
   {
    "id": 4,
-   "tag": "ret_safe",
-   "ty": 3,
+   "tag": "struct_field_val",
+   "ty": 1,
    "args": [
     {
      "inst": 2
+    }
+   ],
+   "index": 3
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 6,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 4
     }
    ]
   }
  ],
  "types": [
   {
-   "k": "struct",
-   "name": "places.P",
-   "module": "root",
-   "layout": "packed",
-   "fields": [
-    {
-     "name": "flag",
-     "ty": 4
-    },
-    {
-     "name": "kind",
-     "ty": 5
-    },
-    {
-     "name": "mode",
-     "ty": 6
-    },
-    {
-     "name": "count",
-     "ty": 1
-    },
-    {
-     "name": "delta",
-     "ty": 7
-    },
-    {
-     "name": "rest",
-     "ty": 8
-    }
-   ],
-   "abi_size": 4,
-   "abi_align": 4
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 3,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "int",
@@ -131,6 +134,44 @@
    "abi_align": 1
   },
   {
+   "k": "struct",
+   "name": "places.P",
+   "module": "root",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "flag",
+     "ty": 6
+    },
+    {
+     "name": "kind",
+     "ty": 7
+    },
+    {
+     "name": "mode",
+     "ty": 8
+    },
+    {
+     "name": "count",
+     "ty": 1
+    },
+    {
+     "name": "delta",
+     "ty": 9
+    },
+    {
+     "name": "rest",
+     "ty": 10
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "fn (*const places.P) places.P"
+  },
+  {
    "k": "noreturn"
   },
   {
@@ -142,7 +183,7 @@
    "k": "enum",
    "name": "places.Kind",
    "module": "root",
-   "tag": 9,
+   "tag": 11,
    "exhaustive": true,
    "fields": [
     {
@@ -165,7 +206,7 @@
    "k": "enum",
    "name": "places.Mode",
    "module": "root",
-   "tag": 10,
+   "tag": 12,
    "exhaustive": false,
    "fields": [
     {
@@ -207,6 +248,14 @@
    "bits": 2,
    "abi_size": 1,
    "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
   }
  ]
 }

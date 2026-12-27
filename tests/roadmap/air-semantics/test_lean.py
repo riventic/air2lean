@@ -867,7 +867,7 @@ PLACE_MUTANTS = {
         'place-nested-base-offset': ('setInner', '(α := BitVec 9) 3 4 7 i3 p1', '(α := BitVec 9) 3 4 4 i3 p1'),
         'packed-place-other-bit': ('wholeInner', 'Zig.loadBits (Inner) 3 4 3 i1', 'Zig.loadBits (Inner) 3 4 4 i1'),
         'packed-store-other-alignment': ('setParts', '(α := P) 4 p0 p1', '(α := P) 2 p0 p1'),
-        'packed-value-other-field': ('partsCount', '((p0).count)', '((p0).delta.setWidth 5)'),
+        'packed-value-other-field': ('partsCount', '((i1).count)', '((i1).delta.setWidth 5)'),
     },
     's390x-linux': {
         'place-padded-load-value-bytes': ('getDelta', 'Zig.loadBitsExt .big 3 (BitVec 6) 4 4 11 i1',
