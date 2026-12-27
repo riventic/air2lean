@@ -2121,8 +2121,8 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    than pointers; pointers in memory at a 32-bit target.
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops in a function with escaping locals.
-4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): every rewrite is bound; a
-   certificate does not yet embed the raw function.
+4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are
+   functions whose step policy the rewrites change, and the theorems over all schedules.
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, and
