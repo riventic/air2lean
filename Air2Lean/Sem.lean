@@ -5008,7 +5008,8 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
   | .undef _ =>
     if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
     else if storeOk then none else some "`undefined` operands (not staged)"
-  | .func .. => some "function values: indirect calls (stage 6)"
+  -- A callee is no operand (`shapeReasons`); the address of a function is a pointer constant.
+  | .func .. => some "a function itself as an operand (not staged)"
   -- A union constant's payload is `constAgg`'s (the union's own type is `kindReason`'s).
   | .unionVal _ _ v => constReason false true v
   | .agg _ ⟨elems⟩ => constReasons elems
