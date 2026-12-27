@@ -245,6 +245,13 @@ theorem FTTotalTriple.changeErrnoOf {P : FAssn} (t : ThreadId) :
       (e : (modify (Mem.changeErrnoOf t) : MemM PUnit).run m.noFp = _))
     exact m.noFp.changeErrnoOf_step t
 
+/-- **The return of a libc call that may have changed `errno`**, as the last step of a model whose
+value `v` is known: the thread's part stays as it is. -/
+@[fsym] theorem FTTotalTriple.errnoReturn {α : Type} {v : α} :
+    FTTotalTriple emp (Os.errnoReturn fun _ => v) (fun a => ⟪a = v⟫) :=
+  .ofSeq (FTotalTriple.errnoReturn fun _ _ h => sep_emp.mp (sep_lift.mpr ⟨rfl, h⟩))
+    (.bind_errnoReturn (c := pure ()) (f := fun _ _ => v) (.pure ()) fun _ _ _ => rfl)
+
 /-! ## The cell's address -/
 
 /-- The cell that `errnoBlock` finds is one of the running thread. -/

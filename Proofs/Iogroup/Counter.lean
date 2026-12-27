@@ -1767,9 +1767,21 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     fun rJoined G₄ m₁₀ d₄ hc₁₀ hi₁₀ => ?_)
   simp only [StateT.run_pure, pure_bind]
   -- `main` is no longer the group's awaiter, and the counter holds 3
-  obtain ⟨m₁₁, hdone, hszD, hc₁₁, own, rX, r, ho, hp, hsz, hja, hbk, hb1, hio, hall⟩ :=
+  obtain ⟨mD, hdone, hszD, hc₁₁, own, rX, r, ho, hp, hsz, hja, hbk, hb1, hio, hall⟩ :=
     inv_final hc₁₀ hi₁₀
-  refine WP.bind (WP.callMC_ok hdone hszD (WP.pure' ?_))
+  refine WP.bind (WP.callMC_ok hdone hszD (WP.callC (WP.errnoReturn ?_)))
+  -- the change of `errno` at the end of the await keeps all of that
+  replace ho := ho.changeErrno
+  replace hbk := hbk.changeErrno nofun
+  replace hb1 := hb1.changeErrno nofun
+  obtain ⟨_, _, hmD⟩ := mD.changeErrno_eq
+  generalize mD.changeErrno = m₁₁ at ho hbk hb1 hmD ⊢
+  replace hc₁₁ : m₁₁.current = 0 := by rw [hmD]; exact hc₁₁
+  replace hsz : m₁₁.threads.size = k + 1 := by rw [hmD]; exact hsz
+  replace hja : allConsumed m₁₁ := by rw [hmD]; exact hja
+  replace hio : RegionOwned IoR m₁₁ (m₁₁.clocks[0]!) := by rw [hmD]; exact hio
+  replace hall : ∀ u < m₁₁.threads.size, VClock.le (m₁₁.clocks[u]!) (m₁₁.clocks[0]!) = true := by
+    rw [hmD]; exact hall
   simp only [StateT.run_bind]
   refine WP.bind (WP.callMC_ptrProject (projC hbk (k := 20) (by decide)) ?_)
   dsimp only
