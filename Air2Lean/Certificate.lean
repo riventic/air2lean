@@ -4498,7 +4498,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"
   lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := ⟨{arr id sources}, {models}⟩\n"
   -- Fails to elaborate for a program with a model: its oracle must be the generated definitions'.
-  lines := lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\ninstance : ModelsCongr program := .of_empty rfl\n"
+  lines := lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\n"
+  -- The congruence of the program (`Air2Lean/SemCallers.lean`) is for the callers of `callersCert` alone.
+  if !callers.isEmpty then lines := lines.push "instance : ModelsCongr program := .of_empty rfl\n"
   -- The step policy table (`Program.tickPolicies`: the call groups and classifications computed
   -- once) in ONE kernel evaluation; each certified function's lemmas read its entry
   -- (`Program.tickPolicy_of_tickPolicies`). The table is `funcs.map`: a function's index in it is

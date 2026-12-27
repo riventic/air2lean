@@ -3792,7 +3792,6 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
-instance : ModelsCongr program := .of_empty rfl
 
 theorem policies : program.tickPolicies =
     #[("recursion.fact", { loop := false, entry := false, frame := false }),

@@ -805,7 +805,7 @@ theorem agrees_recursive {p : Prog} [Models p] {ns names : List String} {G : Ora
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
       Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E true r (run p c args) (G c args))
-    (hb : NoModel p ns := by decide) :
+    (hb : NoModel p ns := by first | exact NoModel.of_empty rfl | decide) :
     ∀ n ∈ ns, ∀ args, Agrees E true r (run p n args) (G n args) := by
   refine (run.fixpoint_induct p (motive := fun o => o ⊑ run p ∧
     ∀ n ∈ ns, ∀ args, Agrees E true r (o n args) (G n args)) ?_ ?_).2
@@ -871,7 +871,7 @@ theorem run_le_recursive {p : Prog} [Models p] {ns names : List String} {G : Ora
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
       Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, run p c args ⊑ G c args)
-    (hb : NoModel p ns := by decide) :
+    (hb : NoModel p ns := by first | exact NoModel.of_empty rfl | decide) :
     ∀ n ∈ ns, ∀ args, run p n args ⊑ G n args := by
   refine (run.fixpoint_induct p (motive := fun o => o ⊑ run p ∧ ∀ n ∈ ns, ∀ args, o n args ⊑ G n args) ?_ ?_).2
   · apply admissible_and
@@ -923,7 +923,7 @@ theorem run_eq_recursive {p : Prog} [Models p] {ns names : List String} {G : Ora
     (hleast : ∀ o : Oracle,
       (∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args) →
       (∀ c ∈ names, ∀ args, o c args = G c args) → ∀ n ∈ ns, ∀ args, G n args ⊑ o n args)
-    (hb : NoModel p ns := by decide) :
+    (hb : NoModel p ns := by first | exact NoModel.of_empty rfl | decide) :
     ∀ n ∈ ns, ∀ args, run p n args = G n args := fun n hn args =>
   PartialOrder.rel_antisymm (run_le_recursive hfix (fun c hc args => rel_of_eq (hcall c hc args)) hb n hn args)
     (hleast (run p) (fun _ _ _ hf args => rel_of_eq (run_of_lookup hf args).symm) hcall n hn args)
@@ -945,7 +945,7 @@ theorem agrees_eq_recursive {p : Prog} [Models p] {ns names : List String} {G : 
     (hleast : ∀ o : Oracle,
       (∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args) →
       (∀ c ∈ names, ∀ args, o c args = G c args) → ∀ n ∈ ns, ∀ args, G n args ⊑ o n args)
-    (hb : NoModel p ns := by decide) :
+    (hb : NoModel p ns := by first | exact NoModel.of_empty rfl | decide) :
     ∀ n ∈ ns, ∀ args, Agrees E false false (run p n args) (G n args) := by
   have hout : ∀ c ∈ names, ∀ args, agreeing E p ns G c args = G c args := fun c hc args => by
     funext m'

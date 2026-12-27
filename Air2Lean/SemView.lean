@@ -3829,7 +3829,7 @@ theorem run_view_le {p : Prog} [Models p] {names : List String} {G : Mem → Ora
         RelLe true (fun (p q : Value × Mem) =>
             p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
           ((execFunc p call f args).run m) ((G m₀ n args).run m₀))
-    (hb : NoModel p names := by decide) :
+    (hb : NoModel p names := by first | exact NoModel.of_empty rfl | decide) :
     ∀ n ∈ names, ∀ m₀ args m, m₀.ClockWf → ready m₀ n args → UpToReads m₀ m →
       RelLe true (fun (p q : Value × Mem) =>
           p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
