@@ -822,13 +822,11 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       throw s!"inst {i.id}: an aggregate outside the fragment"
   let intRes : Except String Unit :=
     unless isIntTy f i.ty do throw s!"inst {i.id}: a non-integer result"
-  -- An operand whose type satisfies `ok`: an instruction, an integer or a `bool` constant.
+  -- An operand whose type satisfies `ok`: an instruction or a constant.
   let typed (ok : TyId → Bool) : Val → Bool
     | .inst x => (tyOfInst x).any ok
-    | .int t _ => ok t
     | .bool _ => true
-    | .agg t _ | .float t _ | .enumTag t _ | .unionVal t .. => ok t
-    | _ => false
+    | v => v.constTy?.any ok
   -- A union from a place that does not say that its payload is defined (`Sig.unionNames`): a call's result,
   -- or a union in the payload of an optional, an error union or a union.
   if hasUnion f i.ty then
