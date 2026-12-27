@@ -90,6 +90,11 @@ theorem LeOnM.sync (op : SyncOp Tgt) (hop : ∀ t, startsOf op = some t → P t)
   | zero => exact .bot _
   | succ n => exact .sync _ _ _ _ hop fun _ _ => .leaf _
 
+/-- A stop whose native code may change the caller's `errno`. -/
+theorem LeOnM.syncErrno (op : SyncOp Tgt) (hop : ∀ t, startsOf op = some t → P t) :
+    LeOnM P (ConcM.syncErrno op) (ConcM.syncErrno op) :=
+  .bind (.sync op hop) fun _ => .liftMem _
+
 theorem LeOnM.map {x y : ConcM Tgt α} (f : α → β) (h : LeOnM P x y) : LeOnM P (f <$> x) (f <$> y) :=
   h.bind fun _ => .pure _
 
@@ -129,7 +134,7 @@ theorem LeOnS.pickMC (count : Mem → Nat) (k : Nat → Zig.MemM α) :
 
 /-- A spawn is of a target in `P`. -/
 theorem LeOnS.spawnC {t : Tgt} (h : P t) : LeOnS P (Zig.spawnC t : Zig.CM Tgt σ _) :=
-  .lift (.sync _ fun _ ht => Option.some.inj ht ▸ h)
+  .lift (.syncErrno _ fun _ ht => Option.some.inj ht ▸ h)
 
 theorem LeOnS.joinC (tid : Zig.ThreadId) : LeOnS P (Zig.joinC tid : Zig.CM Tgt σ Unit) :=
   .lift (.bind (.liftMem _) fun _ => .sync _ nofun)

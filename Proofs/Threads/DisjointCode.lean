@@ -231,6 +231,9 @@ def protoOf {Tgt : Type} (init : Tgt → Gh → Prop) : Proto Tgt Gh where
   strict := true
   joins g := ∃ r B, g = .main .w1 r B ∨ g = .main .w2 r B
 
+instance {Tgt : Type} {init : Tgt → Gh → Prop} : (protoOf a b init).ErrnoStable :=
+  .of_fowned fun _ _ _ _ _ hi ho => ⟨hi.own.imp fun _ => ho _ _, hi.kids, hi.main, hi.t0⟩
+
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun v _ m _ => v = .ok (a + b) ∧ allConsumed m
