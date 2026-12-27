@@ -171,7 +171,7 @@ private def called (fact : String → String) (side : String) (functions : Array
     s!"⟨⟨{side}_{i}, {bool ptrs}, _, rfl, {fact s!"{side}_calls_{i}"}, {if ptrs then ".inr (by decide +kernel)" else ".inl rfl"}, by decide +kernel⟩, {t}⟩"
 
 /-- `Sem.callTys`, evaluated. -/
-private def callTys (p : Program) : Array (List (String × TyId)) := p.funcs.map Sem.callTys
+private def callTys (p : Program) : Array (List (String × TyId)) := p.funcs.map (Sem.callTys p.modelNames)
 
 /-- The section's report, a line per function. -/
 private def note (lines : Array String) : String := "\n".intercalate
@@ -190,7 +190,7 @@ private def withSection (text : String) (program : Program) (frag : Array Func) 
   for f in program.funcs, g in raw.funcs do
     unless CanonCertificate.sameFunction (Sem.shell f) (Sem.shell g) do
       throw s!"the exported `{g.name}` differs from the canonical one outside its body"
-  if registry && callTys raw != callTys program then throw "other direct calls before the rewrites"
+  if registry && callTys raw != callTys program then throw "other calls of the registry's models before the rewrites"
   let callsIn := Certificate.calleesIn program
   let (rawPolicies, policies) := (raw.tickPolicies, program.tickPolicies)
   let index (n : String) : Nat := (program.funcs.findIdx? (·.name == n)).getD 0

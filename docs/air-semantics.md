@@ -945,7 +945,7 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
   loops and calls of a function decide where a run costs a step). The two programs also need the same functions
   behind their pointers and the same answers of the registry's models (`rawAlike`, `Sem.Alike.of_shells`): their
   functions differ in the bodies only, and with a registry both have the same models, the same oracle and the same
-  direct calls with the same types.
+  direct calls of them with the same types.
 * **The statement** is the canonical theorem's with `rawProgram` for `program`, in the weakest relation of the
   function and its callees: the same statement for `=`; `⊑` where a check or a copy was dropped; and for `≼`
   "the exported function's run is illegal, or `⊑`". The section lists the relation of each function.

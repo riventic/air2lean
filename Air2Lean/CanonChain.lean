@@ -331,10 +331,11 @@ registry's models. The last two read each function without its body, and the typ
 /-- `f` without its body: what a rewrite of the body keeps. -/
 def shell (f : Func) : Func := f.withBody #[] {}
 
-/-- The direct calls of `f` with their types, in the order of the body. -/
-def callTys (f : Func) : List (String × TyId) :=
+/-- The direct calls in `f` of the registry's models `ms`, with their types, in the order of the body. A rewrite
+may drop a call of a panic handler with its check. -/
+def callTys (ms : Array String) (f : Func) : List (String × TyId) :=
   f.allInsts.toList.filterMap fun i => match i.op with
-    | .call (.func n ..) _ => some (n, i.ty)
+    | .call (.func n ..) _ => if ms.contains n then some (n, i.ty) else none
     | _ => none
 
 /-- Two programs with one meaning of the functions outside their bodies: the registry's models and the functions
@@ -352,14 +353,14 @@ theorem isNone_shell (p : Prog) (name : String) :
   rfl
 
 /-- The value of a model's call by the function without its body. -/
-theorem modelValue_shell (p : Prog) (name : String) (v : Value) :
-    modelValue p name v = match (p.funcs.toList.map fun f => (shell f, callTys f)).findSome? fun (f, cs) =>
+theorem modelValue_shell (p : Prog) {ms : Array String} {name : String} (hm : ms.contains name = true) (v : Value) :
+    modelValue p name v = match (p.funcs.toList.map fun f => (shell f, callTys ms f)).findSome? fun (f, cs) =>
         (cs.find? (·.1 == name)).map fun c => (f, c.2) with
       | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
       | none => StateT.lift stuck := by
   have hf (f : Func) : (f.allInsts.findSome? fun i => match i.op with
       | .call (.func callee ..) _ => if callee == name then some (f, i.ty) else none
-      | _ => none) = ((callTys f).find? (·.1 == name)).map fun c => (f, c.2) := by
+      | _ => none) = ((callTys ms f).find? (·.1 == name)).map fun c => (f, c.2) := by
     rw [callTys, ← Array.findSome?_toList]
     generalize f.allInsts.toList = l
     induction l with
@@ -370,11 +371,17 @@ theorem modelValue_shell (p : Prog) (name : String) (v : Value) :
       cases op with
       | call c _ => cases c with
         | func n _ _ =>
-          simp only [List.filterMap_cons, List.find?_cons]
-          cases n == name <;> rfl
+          simp only [List.filterMap_cons]
+          by_cases h : n = name
+          · subst h
+            simp only [hm, ite_true, List.find?_cons, beq_self_eq_true]
+            rfl
+          · have h : (n == name) = false := beq_eq_false_iff_ne.2 h
+            simp only [h, Bool.false_eq_true, ite_false]
+            cases ms.contains n <;> simp only [Bool.false_eq_true, ite_false, ite_true, List.find?_cons, h]
         | _ => rfl
       | _ => rfl
-  have hp : p.callRet? name = p.funcs.toList.findSome? fun f => ((callTys f).find? (·.1 == name)).map fun c => (f, c.2) := by
+  have hp : p.callRet? name = p.funcs.toList.findSome? fun f => ((callTys ms f).find? (·.1 == name)).map fun c => (f, c.2) := by
     rw [Program.callRet?, ← Array.findSome?_toList]
     exact congrArg (List.findSome? · _) (funext hf)
   rw [modelValue, hp]
@@ -383,7 +390,7 @@ theorem modelValue_shell (p : Prog) (name : String) (v : Value) :
   | nil => rfl
   | cons f l ih =>
     simp only [List.findSome?_cons, List.map_cons]
-    cases (callTys f).find? (·.1 == name) with
+    cases (callTys ms f).find? (·.1 == name) with
     | none => exact ih
     | some c =>
       simp only [Option.map_some]
@@ -391,10 +398,11 @@ theorem modelValue_shell (p : Prog) (name : String) (v : Value) :
       rfl
 
 /-- **Programs whose functions differ in their bodies only are alike.** With a registry, both have the same oracle
-and the same direct calls. -/
+and the same direct calls of the models. -/
 theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.map shell = p.funcs.toList.map shell)
     (hm : q.models = p.models)
-    (hr : p.models = #[] ∨ q.funcs.toList.map callTys = p.funcs.toList.map callTys ∧ Models.ext q = Models.ext p) :
+    (hr : p.models = #[] ∨ q.funcs.toList.map (callTys p.modelNames) = p.funcs.toList.map (callTys p.modelNames) ∧
+      Models.ext q = Models.ext p) :
     Alike p q := by
   have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
   exact {
@@ -407,9 +415,14 @@ theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.m
     refine ⟨hi, fun name args => ?_⟩
     rcases hr with he | ⟨hc, hx⟩
     · rw [modelCall_stuck (isModel_of_empty (hm.trans he) name), modelCall_stuck (isModel_of_empty he name)]
-    · have hs : (q.funcs.toList.map fun f => (shell f, callTys f)) = p.funcs.toList.map fun f => (shell f, callTys f) := by
+    · have hs : (q.funcs.toList.map fun f => (shell f, callTys p.modelNames f)) =
+          p.funcs.toList.map fun f => (shell f, callTys p.modelNames f) := by
         rw [← List.zip_map', ← List.zip_map', hc, h]
-      simp only [Sem.modelCall, hi, hx, modelValue_shell, hs] }
+      cases hn : p.isModel name with
+      | false => rw [modelCall_stuck ((hi name).trans hn), modelCall_stuck hn]
+      | true =>
+        have hn' := (Bool.and_eq_true_iff.1 hn).1
+        simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', hs] }
 
 section Programs
 variable {r : Rel} {p q : Prog} [Models p] [Models q] {names conc : List String}
