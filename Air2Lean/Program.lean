@@ -422,6 +422,13 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
     if 0 < b && b < aligns[id]! then aligns := aligns.set! id b
   return { defs, keys, named := named.size, ids, aligns, cyclic }
 
+/-- The function whose address is byte 0 of the block `b`, in a program whose globals have their blocks
+(`Sem.withGlobals`): a global of `b` with the function as its initial value. `none` for a block of data. -/
+def Program.funcOfBlock? (p : Program) (b : Nat) : Option String :=
+  p.funcs.toList.findSome? fun f => f.globals.toList.findSome? fun g => match g.block, g.init with
+    | some b', some (.func name ..) => if b' = b then some name else none
+    | _, _ => none
+
 /-! ## Name blocks
 
 The blocks after the globals' in the memory at program start: the names that `@tagName` and

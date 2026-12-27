@@ -42752,6 +42752,9 @@ theorem dispatch_le (t : Threads.Tgt) : Lean.Order.PartialOrder.rel (runTask gen
   | (.swapFlag c0) => exact rel_of_eq (dispatch_swapFlag c0)
   | .claim .. => exact liftMem_stuck_le _
 
+/-- No global is `threadlocal`: a child starts with its function. -/
+theorem tls_none : tlsOf program = [] := rfl
+
 /-- Whole runs, children included: each run of the AIR semantics of the certified functions that has a
 result, with every child run by the semantics too, has that result in the generated program. -/
 theorem whole_sound (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Zig.Mem) (name : String)
@@ -42759,7 +42762,7 @@ theorem whole_sound (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Zig.M
     (h : (Zig.Sched.run env (Sem.dispatch program table concTable) fuel o
       (runConc Threads.Tgt program table concTable name args) m₀).run = some r) :
     (Zig.Sched.run env Threads.dispatch fuel o (genC name args) m₀).run = some r :=
-  program_le runConc_le_gen dispatch_le env fuel o m₀ name args h
+  program_le runConc_le_gen (fun t => by rw [tls_none]; exact dispatch_le t) env fuel o m₀ name args h
 
 /-- `threads.bump` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem bump_run (p0 : Zig.Ptr) :

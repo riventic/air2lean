@@ -350,6 +350,8 @@ theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.n
     -- An `extern` or `packed` union: its bytes.
     · rfl
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
+    -- A pointer or slice (`sliceFits`).
+    · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
     · exact noCell_of_valOk _ _ h
     · simp at h
 
@@ -1052,6 +1054,13 @@ theorem mok_errCodeAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) :
   · apply mok_bind; intro _; exact mok_pure rfl
   · exact mok_lift rok_stuck
 
+theorem mok_loadInt (f : Func) (s : Bool) (w : Nat) (q : Zig.Ptr) (a : Nat) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((loadInt f s w q a).run m) := by
+  unfold loadInt
+  split
+  · apply mok_bind; intro _; exact mok_pure rfl
+  · exact mok_lift rok_stuck
+
 theorem mok_tryPayloadAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) :
     ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((tryPayloadAt f u q a).run m) := by
   have hrun : ∀ x : MemM (Except Zig.ErrName Zig.Ptr),
@@ -1208,10 +1217,11 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
       split
       · exact mok_bind fun _ => mok_pure rfl
       · exact mok_lift rok_stuck
-  all_goals simp only [evalMem, lanePtrAt, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
+  all_goals simp only [evalMem, lanePtrAt, loadAs, withBoolEnc, withPtrEnc, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _
     | (with_reducible apply mok_bind; intro _)
+    | with_reducible exact mok_loadInt _ _ _ _ _
     | with_reducible exact mok_errCodeAt _ _ _ _
     | with_reducible exact mok_tryPayloadAt _ _ _ _
     | with_reducible exact mok_nullCast _ _ _ _
