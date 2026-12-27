@@ -1387,7 +1387,7 @@ SEM = {
     'const-ptr-offset-dropped': one('(blockOf g).map fun b => ⟨some b, Int.ofNat off⟩ else none',
                                     '(blockOf g).map fun b => ⟨some b, 0⟩ else none',
                                     'const.slice const.slice.item const.opt.ptr'),
-    'const-ptr-type-unchecked': one('  | .ptrConst t g off => if f.ptrTy t then (blockOf g)',
+    'const-ptr-type-unchecked': one('  | .ptrConst t g off => if f.ptrTy t || f.placeTy t then (blockOf g)',
                                     '  | .ptrConst t g off => if true then (blockOf g)', 'const.ptr.part.type'),
     'const-ptr-unassigned-block-zero': one('def globalBlock (f : Func) (g : Nat) : Option Nat := (f.globals[g]?).bind Global.block',
                                            'def globalBlock (f : Func) (g : Nat) : Option Nat := (f.globals[g]?).map (·.block.getD 0)',
