@@ -118,10 +118,10 @@ def order? (r : Run) (idx : Expr) (sw : Swap) : MetaM (Option Expr) := do
       -- (the item that goes up: the one at the index of a sift up, a child of a sift down)
       let up := if sw.place == .parent then p == .at 1 0 else p == sw.place
       if up then lo := some x else hi := some x
-    let (some lo, some hi) := (lo, hi) | return none
+    let (some x, some y) := (lo, hi) | return none
     unless named.size == 2 do return none
     withLocalDeclD `a sw.item fun a => withLocalDeclD `b sw.item fun b => do
-      let e := c.replace fun x => if x == lo then some a else if x == hi then some b else none
+      let e := c.replace fun e => if e == x then some a else if e == y then some b else none
       let e ← if o then pure e else mkAppM ``not #[e]
       if e.hasExprMVar then return none
       return some (← mkLambdaFVars #[a, b] e).eta
@@ -174,9 +174,11 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let fixed (e : Expr) : Bool := !e.hasExprMVar && !e.containsFVar s.fvarId!
   let pinned ← fields.filterM fun f => paths.allM fun p => return (← field p.locals f) == (← field s f)
   -- the value `e` at the locals `s0` too: it names only locals that the loop keeps
-  let kept (e : Expr) : Bool := !e.hasExprMVar && (e.replace fun x =>
-    if x.isApp && x.appArg! == s && pinned.any (fun f => x.getAppFn.isConstOf (structName ++ f)) then
-      some (.const ``Unit.unit []) else none) |> fun e => !e.containsFVar s.fvarId!
+  let kept (e : Expr) : Bool :=
+    let rest := e.replace fun x =>
+      if x.isApp && x.appArg! == s && pinned.any (fun f => x.getAppFn.isConstOf (structName ++ f)) then
+        some (.const ``Unit.unit []) else none
+    !rest.hasExprMVar && !rest.containsFVar s.fvarId!
   unless fixed sw.base do throwError "the array `{← text sw.base}` changes in the loop"
   let some lt ← swaps.findSomeM? fun (r, sw) => order? r idx sw
     | throwError "no test of the two items that an iteration exchanges"

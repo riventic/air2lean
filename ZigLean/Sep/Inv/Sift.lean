@@ -465,10 +465,10 @@ theorem listAt_swap (hi : i < xs.length) (hj : j < xs.length) (hx : x = listAt x
   funext k
   simp only [listAt, List.getElem!_eq_getElem?_getD, List.getElem?_set, List.length_set]
   by_cases hkj : j = k
-  · subst hkj; simp [swapAt_right, hj]
+  · subst hkj; simp [swapAt_right, hj, listAt]
   · by_cases hki : i = k
-    · subst hki; simp [hkj, swapAt_left, hi]
-    · simp [hkj, hki, swapAt_other (Ne.symm hki) (Ne.symm hkj)]
+    · subst hki; simp [hkj, swapAt_left, hi, listAt]
+    · simp [hkj, hki, swapAt_other (Ne.symm hki) (Ne.symm hkj), listAt]
 
 theorem map_listAt (h : xs.length = n) : (List.range n).map (listAt xs) = xs := by
   subst h

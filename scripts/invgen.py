@@ -69,6 +69,10 @@ ENV_STD = ('EnvStd14', 'EnvStd15', 'EnvStdA64v14', 'EnvStdA64v15')
 ENV_READ = ('EnvStd16', 'EnvStd17', 'EnvStdA64v16', 'EnvStdA64v17')
 # Those of std_thrfile.zig: std's `Io.Threaded.fileClose` in a program with one thread, and in a concurrent one.
 ENV_THREADED = tuple(f'EnvThr{conc}{target}' for conc in ('', 'Conc') for target in ('16', '17', 'A64v16', 'A64v17'))
+# The event queue of tests/roadmap/wasm-correspondence/kernels.zig, for each Zig version and target.
+WASM = 'tests/roadmap/wasm-correspondence'
+WASM_QUEUES = tuple(f'WasmCorrespondence.{version}.{target}' for version in ('V0_17_1', 'V0_16_0')
+                    for target in ('X64', 'A64', 'Wasm32', 'Wasi'))
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -132,6 +136,7 @@ FIRST = [
       for ns in ENV_READ),
     *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
       for ns in ENV_THREADED),
+    *((f'{WASM}/{ns.replace(".", "/")}/Inv.lean', WASM, f'{ns}.Gen', ns) for ns in WASM_QUEUES),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -167,6 +172,7 @@ FIRST_CONTRACTS = {
        for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
     **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
            (f'{ns}.CloseSpec', [f'{ns}.Proofs.closeFd_{"spec" if "Conc" in ns else "thread"}']) for ns in ENV_THREADED},
+    **{f'{WASM}/{ns.replace(".", "/")}/Inv.lean': (f'{ns}.Order', [f'{ns}.before_eq']) for ns in WASM_QUEUES},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
