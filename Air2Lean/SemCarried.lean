@@ -26,6 +26,10 @@ def Value.toBytes : Value → Array Zig.Byte
   | .bytes bs => bs
   | _ => #[]
 
+/-- Not by `rfl` alone: `simp` puts no proof term for such a rewrite into a side condition (`typed_<f>_ok`), whose own
+type it then does not match. -/
+theorem Value.toBytes_bytes (bs : Array Zig.Byte) : (Value.bytes bs).toBytes = bs := by cases bs; rfl
+
 variable {f : Func} {n : Nat} {t : TyId}
 
 theorem carriedTy?_none (h : (carriedTy? f t).isSome = true) : f.types[t]? = none := by
@@ -528,7 +532,7 @@ theorem carriedPart_errUnion {ct s c : TyId} {b size align : Nat} {d : Option Zi
   refine ⟨bind_congr fun o => ?_, bind_congr fun o => ?_, bind_congr fun o => ?_, bind_congr fun o => ?_⟩ <;>
     cases o <;> rfl
 
-attribute [air_sem] Value.toBytes loadCopy_copyAt part_extract get_decodeAt item_itemAt option_optionAt errUnion_errUnionAt
+attribute [air_sem] Value.toBytes_bytes loadCopy_copyAt part_extract get_decodeAt item_itemAt option_optionAt errUnion_errUnionAt
 -- A look-up of a carried type (`carriedId`) in the type table, which it is past.
 attribute [air_sem] List.getElem?_nil
 

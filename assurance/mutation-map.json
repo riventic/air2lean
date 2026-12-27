@@ -7887,6 +7887,7 @@
         {"name": "carry-nan-exact-in-optional", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-unread-parameter-plain", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-result-kept", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
+        {"name": "carry-shared-result-plain", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-plain-left", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-try-swapped", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-retload-left", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},

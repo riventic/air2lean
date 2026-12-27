@@ -943,7 +943,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       | _ => false
     unless known do throw s!"inst {i.id}: a tagged union from a call, or from the payload of another value"
   -- A value carried as bytes is loaded, stored, passed and returned, and its parts are read.
-  if isCarried f i.ty || (i.op.effects.values ++ i.op.effects.places).any (typed (isCarried f)) then
+  let carries (v : Val) : Bool := v matches .inst _ && typed (isCarried f) v
+  if isCarried f i.ty || (i.op.effects.values ++ i.op.effects.places).any carries then
     match partOperand? i.op with
     | some a =>
       if let some r := partReason? f i ((match a with | .inst x => tyOfInst x | _ => none).getD 0) then
@@ -2024,7 +2025,8 @@ def partFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run
         let cs := (Sem.partTys? f u).getD []
         let off := (((f.layouts[u]?).getD {}).offsets[k]?).getD 0
         let bytes := s!"(bs.extract {off} {off + Sem.dictSize f (cs[k]?.getD 0)})"
-        #[(s!"{air}_field{ct}_{k}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" s!"(.field {k})"} = partVal {air} rt (.bytes {bytes}) :=\n  carriedPart_field (t := {u}) (cs := {cs}) rfl rfl rfl rfl rfl rfl rt bs")] ++
+        #[(s!"{air}_field{ct}_{k}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" s!"(.field {k})"} = partVal {air} rt (.bytes {bytes}) :=\n  carriedPart_field (t := {u}) (cs := {cs}) rfl rfl rfl rfl rfl (by rfl) rt bs"),
+          (s!"{air}_noUnion{ct}", s!": unionTy {air} {ct} = false ∧ untaggedUnion {air} {ct} = false := ⟨rfl, rfl⟩")] ++
           if decoded then #[(s!"{air}_get{ct}_{k}_{i.ty}", s!"(bs : Array Zig.Byte) : {decodeAt} {bytes} 0 = {decodeAt} bs {off} :=\n  decodeAt_part rfl")] else #[]
       | .arrayElemVal .., some (.array n p s) =>
         #[(s!"{air}_item{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) (i : BitVec 64) :\n    {lhs "rt" "(.item (pure i))"} =\n      itemAt bs {n + if s then 1 else 0} {Sem.dictSize f p} i >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_item (t := {u}) rfl rfl rfl rfl rfl rt bs i")]
@@ -2425,7 +2427,7 @@ with undefined parts carried as bytes (`Sem.carryProgram`; the theorems about th
 block that gives such a value with the carried type. A function without one stays as it is. An argument that no
 function reads (`Zig.undefArg`) stays an `undefined` constant, which no certificate has. -/
 def carriedInput (program : Program) (shapes : Array (String × CertShape)) : Program × Array (String × CertShape) :=
-  let p := Sem.carryProgram program (unread := false)
+  let p := Sem.carryProgram program (closed := false)
   let shape (f : Func) (sh : CertShape) : CertShape :=
     let tys := instTys f
     { sh with blockTys := sh.blockTys.map fun (k, t) => (k, (tys[k]?.filter (isCarried f)).getD t) }

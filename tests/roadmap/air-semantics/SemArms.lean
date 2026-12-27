@@ -5293,6 +5293,23 @@ def fnParam (name : String) (q : Zig.Ptr) (want : Outcome) (c : FnProg := {}) : 
   ⟨name, fnRun { c with params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]
     [.ptr q, u8 5], want⟩
 
+/-- `fnParam` after `carryProgram`, where `fp.add3` and `fp.main` return bytes and `fp.dbl` a value. -/
+def fnCarried (name : String) (q : Zig.Ptr) (want : Outcome) : Check :=
+  let raw : RawFlow := { callees := #["fp.add3"] }
+  let start (p : Program) : Zig.MemM Value :=
+    let p := { p with funcs := p.funcs.map fun f =>
+      if f.name == "fp.main" then { f with raw := { raw with insts := #[2], ret := true } }
+      else if f.name == "fp.add3" then { f with raw := { raw with ret := true } } else f }
+    if h : (carryProgram p).models.size = 0 then
+      letI : Models (carryProgram p) := .empty (Array.size_eq_zero_iff.1 h)
+      run (carryProgram p) "fp.main" [.ptr q, u8 5]
+    else StateT.lift Sem.stuck
+  ⟨name, match withGlobals (fnProg { params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]) with
+    | .ok s => match s.mem .fresh with
+      | some m => do set m; start s.prog
+      | none => StateT.lift Sem.stuck
+    | .error _ => StateT.lift Sem.stuck, want⟩
+
 /-- `vt.b(5)`: the pointer is loaded from a field of a constant table. -/
 def fnField (name : String) (d : Dialect) : Check :=
   ⟨name, fnRun { d } #[⟨1, tPPF1, .fieldPtr (gptr tPV 4) 1⟩, load 2 tPF1 1, ⟨3, tU8, .call (.inst 2) #[.inst 0]⟩,
@@ -5314,6 +5331,9 @@ def fnChecks : List Check :=
   -- The result is the call's value, and the callee runs once per call.
   ⟨"fn.twice", fnRun { params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩,
     ⟨3, tU8, .call (.inst 0) #[.inst 2]⟩, ret 4 (.inst 3)] [.ptr ⟨some 1, 0⟩, u8 5], .val (u8 20)⟩,
+  -- One of the two functions returns bytes, so the call gives the bytes of the other one's value too.
+  fnCarried "fn.carried.bytes" ⟨some 0, 0⟩ (.val (mix [some 8])),
+  fnCarried "fn.carried.value" ⟨some 1, 0⟩ (.val (mix [some 10])),
   -- No function of the type: another signature, another offset, data, no block.
   fnParam "fn.signature" ⟨some 2, 0⟩ (.err .illegal), fnParam "fn.offset" ⟨some 0, 1⟩ (.err .illegal),
   fnParam "fn.data" ⟨some 3, 0⟩ (.err .illegal), fnParam "fn.null" Zig.Ptr.null (.err .illegal),
