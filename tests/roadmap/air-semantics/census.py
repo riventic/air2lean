@@ -491,8 +491,11 @@ def tables_of(results, failures=None):
 
 
 def counts(tables):
+    """The counts that census.json bounds: not `REJECTED_CERTIFICATE`, whose functions certificate-failures.json
+    names (certificate_check.py lets that file shrink only)."""
     return {table: {reason: {group: len(found) for group, found in sorted(groups.items())}
-                    for reason, groups in sorted(reasons.items())} for table, reasons in tables.items()}
+                    for reason, groups in sorted(reasons.items()) if reason != REJECTED_CERTIFICATE}
+            for table, reasons in tables.items()}
 
 
 def compare(tables, pinned):

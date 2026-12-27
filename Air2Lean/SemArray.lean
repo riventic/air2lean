@@ -84,21 +84,26 @@ theorem toArr_ofArr (h : ∀ a, dec (enc a) = a) (v : Vector α n) : (Value.ofAr
   ext i hi
   simp [List.getD, h]
 
-theorem noCell_ofArr (h : ∀ x, (enc x).noCell = true) (v : Vector α n) : (Value.ofArr enc v).noCell = true :=
-  noCell_ofList fun w hw => by
-    obtain ⟨x, _, rfl⟩ := List.mem_map.1 hw
-    exact h x
+/-- `p` of every item. The predicates of an array's value are stated as one of its items (as for an
+optional, `noCell_ofOpt`), not under a hypothesis about each item: `simp` proves one that holds by
+unfolding alone and then rejects its own proof (`Encodes`). -/
+def arrAll (p : α → Bool) (v : Vector α n) : Bool := v.toList.all p
 
-theorem noPtr_ofList : ∀ {vs : List Value}, (∀ v ∈ vs, v.noPtr = true) → (Value.ofList vs).noPtr = true
-  | [], _ => rfl
-  | v :: vs, h => by
-    simp only [Value.ofList, Value.noPtr, h v (by simp), Bool.true_and]
-    exact noPtr_ofList fun w hw => h w (by simp [hw])
+theorem arrAll_true (v : Vector α n) : arrAll (fun _ => true) v = true := by simp [arrAll]
 
-theorem noPtr_ofArr (h : ∀ x, (enc x).noPtr = true) (v : Vector α n) : (Value.ofArr enc v).noPtr = true :=
-  noPtr_ofList fun w hw => by
-    obtain ⟨x, _, rfl⟩ := List.mem_map.1 hw
-    exact h x
+theorem noCell_ofArr (enc : α → Value) (v : Vector α n) :
+    (Value.ofArr enc v).noCell = arrAll (fun x => (enc x).noCell) v := by
+  simp only [Value.ofArr, arrAll]
+  induction v.toList with
+  | nil => rfl
+  | cons x xs ih => simp only [List.map_cons, Value.ofList, Value.noCell, List.all_cons, ih]
+
+theorem noPtr_ofArr (enc : α → Value) (v : Vector α n) :
+    (Value.ofArr enc v).noPtr = arrAll (fun x => (enc x).noPtr) v := by
+  simp only [Value.ofArr, arrAll]
+  induction v.toList with
+  | nil => rfl
+  | cons x xs ih => simp only [List.map_cons, Value.ofList, Value.noPtr, List.all_cons, ih]
 
 /-! ## Memory -/
 
@@ -234,7 +239,7 @@ theorem storeAs_ofArr {motive : Type} (v : Vector α n)
   unfold Value.ofArr
   cases v.toList.map enc <;> rfl
 
-attribute [air_sem] toArr_ofArr item_ofArr noCell_ofArr noPtr_ofArr arrOf_eq storeAs_ofArr arrayTy itemsOperand itemsTy? countedTy
+attribute [air_sem] toArr_ofArr item_ofArr noCell_ofArr noPtr_ofArr arrAll_true arrOf_eq storeAs_ofArr arrayTy itemsOperand itemsTy? countedTy
   List.map_cons List.map_nil Option.or_some Option.or_none Option.none_or
 
 /-! ## Slicing

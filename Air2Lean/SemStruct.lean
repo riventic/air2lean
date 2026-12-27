@@ -84,7 +84,7 @@ stated as the equation: `simp` proves that of pointer fields by unfolding alone 
 (`rfl` up to definitions that are not reducible). -/
 def Encodes {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) : Prop := enc (dec w) = w
 
-/-- Not a `rfl` rule, so that a proof with it has the type `Encodes ..`. -/
+/-- Not a `rfl` rule, so that a proof that starts with it has the type `Encodes enc dec w`. -/
 theorem encodes_eq {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) :
     Encodes enc dec w = (enc (dec w) = w) := propext ⟨id, id⟩
 
@@ -654,11 +654,23 @@ theorem optAll_true {α : Type} (o : Option α) : (o.all fun _ => true) = true :
 theorem noCell_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).noCell = e.toOption.all fun a => (g a).noCell := by cases e <;> rfl
 
-theorem valOk_ofOpt {α : Type} {c : TyId} (g : α → Value) (o : Option α) :
-    valOk (.optional c) (Value.ofOpt g o) = o.all fun a => (g a).noCell := by cases o <;> rfl
+/-- `valOk` of an optional's value, for any type: `simp` unfolds `valOk` before it knows the type (`tyOf f t`),
+and the `match` on both is then stuck at an optional that is no constructor. -/
+theorem valOk_ofOpt {α : Type} (ty : Ty) (g : α → Value) (o : Option α) :
+    valOk ty (Value.ofOpt g o) = ((ty matches .optional _) && o.all fun a => (g a).noCell) := by
+  cases ty <;> cases o <;> first
+    | rfl
+    | (simp [valOk, Value.ofOpt, Value.hasCount, Value.items?]; done)
+    | (rename_i tag _; cases tag <;> rfl)
+    | (rename_i tag _ _; cases tag <;> rfl)
 
-theorem valOk_ofExcept {α : Type} {e c : TyId} (g : α → Value) (x : Except Zig.ErrName α) :
-    valOk (.errorUnion e c) (Value.ofExcept g x) = x.toOption.all fun a => (g a).noCell := by cases x <;> rfl
+theorem valOk_ofExcept {α : Type} (ty : Ty) (g : α → Value) (x : Except Zig.ErrName α) :
+    valOk ty (Value.ofExcept g x) = ((ty matches .errorUnion ..) && x.toOption.all fun a => (g a).noCell) := by
+  cases ty <;> cases x <;> first
+    | rfl
+    | (simp [valOk, Value.ofExcept, Value.hasCount, Value.items?]; done)
+    | (rename_i tag _; cases tag <;> rfl)
+    | (rename_i tag _ _; cases tag <;> rfl)
 
 /-- The arms of `storeAs` at an optional: its dictionary, whatever it holds. -/
 theorem storeAs_ofOpt {α : Type} {motive : Type} (g : α → Value) (o : Option α)
@@ -680,8 +692,10 @@ equations at a low priority, where the name of the definition would unfold it be
 simplified. -/
 attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 constAgg.eq_4 constAgg.eq_5
   constAgg.eq_6 constAgg.eq_7 constAgg.eq_8 constAgg.eq_9 constAgg.eq_10 constAgg.eq_12
-attribute [air_sem] encodes_eq constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
-  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true valOk_ofOpt valOk_ofExcept storeAs_ofOpt structTy aggCount? initCount?
+-- `↓`: before `enc`, `dec` and `valOk` are unfolded.
+attribute [air_sem ↓] encodes_eq valOk_ofOpt valOk_ofExcept
+attribute [air_sem] constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
+  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt structTy aggCount? initCount?
   sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
 /-- An undefined struct in a register local, once a store sets a field of it (`Value.setPart`): the list of its

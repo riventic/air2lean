@@ -1704,6 +1704,9 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
   let hasLoop := insts.any (·.op matches .loop _)
   if f.raw != {} then throw "a value with undefined parts (`Zig.Bytes`)"
+  if sh.marked then throw "memory accesses in the scope of `noalias` parameters (`Zig.naMark`), which the semantics does not have"
+  if let some i := sh.discarded[0]? then
+    throw s!"inst {i}: a load that nothing reads (`Zig.loadDiscardBytes`), whose undefined bytes only the semantics rejects"
   if allocs.isEmpty && !hasLoop then return
   -- The loop lemmas do not have the hypotheses of `Sig`.
   if hasLoop then if let some why := restricted? f then throw s!"a loop in a function with a parameter of {why}"
@@ -2167,9 +2170,8 @@ structure RunMode where
 
 /-- The options of every `simp` call of a concurrent function's step. `simp` leaves out the proof of a
 rewrite by `rfl`; the kernel then finds it again at each of the nested binds around it, in time
-exponential in their number. The step limit is above the default because one call rewrites the whole
-body: a loop with a weak `cmpxchg` (`atomics.push`) already needs more than 100,000. -/
-def explicitProofs : String := " (implicitDefEqProofs := false) (maxSteps := 1000000)"
+exponential in their number. -/
+def explicitProofs : String := " (implicitDefEqProofs := false)"
 
 def RunMode.simpOpt (rm : RunMode) : String := if rm.conc.isSome then explicitProofs else ""
 
@@ -2232,20 +2234,21 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
   if fs.isEmpty then s!"(default : {localsTy})"
   else "{ (default : " ++ localsTy ++ ") with " ++ ", ".intercalate fs.toList ++ " }"
 
-/-- The options of the `simp` that normalizes a step of `f`. The term of a structure or an array repeats in every
-state after it, so a body with such values can exceed the default step limit (100000) in one call. -/
-def stepOpt (f : Func) (opt : String := "") : String :=
-  opt ++ if (structTys f).isEmpty && (arrayTys f).isEmpty then "" else " (maxSteps := 2000000)"
+/-- The options of the `simp` call of a step. One step can need more than the default limit (100000): the
+values of a struct or an array repeat in every state after them, and an optional parameter's in every read. -/
+def stepOpt (opt : String := "") : String := opt ++ " (maxSteps := 2000000)"
 
 /-- The budget of the step of `f`. Every state after the entry has the frees of all stack blocks at its
-returns, so the cost of a normalization grows with their number, and with the length of the body: Lean's
-default for each block, for each 64 instructions and for the rest. `simp` goes one binder deeper for each
-instruction, so a body of more than 64 also gets a recursion depth for its length. -/
+returns, so the cost of a normalization grows with their number, with the length of the body, and with its
+branches, as each one has a copy of what follows it: Lean's default for each block, for each branch, for each
+16 instructions and for the rest. `simp` goes one binder deeper for each instruction, so a body of more than
+64 also gets a recursion depth for its length. -/
 def stepBudget (f : Func) : Array String :=
-  let insts := (allInsts f.body).size
-  let units := (Sem.slotsOf f).length + insts / 64
-  (if units ≤ 1 then #[] else #[s!"set_option maxHeartbeats {200000 * (units + 1)} in"]) ++
-    if insts ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 16 * insts} in"]
+  let insts := allInsts f.body
+  let branches := insts.filter (·.op matches .condBr .. | .switchBr ..)
+  let units := (Sem.slotsOf f).length + branches.size + insts.size / 16
+  (if units == 0 then #[] else #[s!"set_option maxHeartbeats {200000 * (units + 1)} in"]) ++
+    if insts.size ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 16 * insts.size} in"]
 
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
 
@@ -2281,13 +2284,13 @@ def closeAlts (f : Func) (set : String) (opt : String := "") : Array String :=
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
     (if hasTry f || enumSwitch f then
       -- `*`: the case of an enum is a hypothesis.
-      #[s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt f opt} only [{if enumSwitch f then "*, " else ""}{set}])"]
+      #[s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{if enumSwitch f then "*, " else ""}{set}])"]
     else #[]) ++ #["    | rfl)"]
 
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try` and the cases of an `enumSwitch`. -/
 def flatStep (f : Func) (set : String) (opt : String := "") : Array String :=
-  #[s!"  simp{stepOpt f opt} only [{set}]"] ++
+  #[s!"  simp{stepOpt opt} only [{set}]"] ++
     (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
     if enumSwitch f || hasTry f || checksBounds f then #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt else #[]
 
@@ -2309,7 +2312,13 @@ def airFields (f : Func) (air : String) : Except String (Array String) := do
     s!"theorem {air}_types : {air}.types = {arr printTy f.types} := rfl",
     s!"theorem {air}_layouts : {air}.layouts = {arr printLayout f.layouts} := rfl",
     s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl",
-    s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"]
+    s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"] ++
+    -- The program's name blocks, in the simp set of the functions that read them only: the table is long.
+    if (allInsts f.body).any (·.op matches .tagName _ | .errorName _) then
+      let table (bs : Array (String × Nat)) := arr (fun (n, b) => s!"({str n}, {b})") bs
+      #[s!"theorem {air}_nameBlocks : {air}.nameBlocks = \{ tags := {table f.nameBlocks.tags}, errors := {table f.nameBlocks.errors} } := rfl",
+        s!"attribute [local air_sem] {air}_nameBlocks"]
+    else #[]
 
 /-- `airFields` where a proof needs them: a `folded` function has them for all its proofs
 (`openFacts`). -/
@@ -2669,13 +2678,15 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let close (loops : List (InstId × Nat × String)) (set : List String) : Array String :=
     let set := ", ".intercalate (set ++ ["Exit.again", "exitOk"])
     let pat := if rm.mem && rm.conc.isNone then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"
-    #["  all_goals repeat (first", "    | with_reducible rfl"] ++
+    -- As in `flatStep`: `split` takes the left side's `match` first. The exits of a loop are of the left side.
+    (if enumSwitch f && loops.isEmpty then #["  all_goals refine Eq.symm ?_"] else #[]) ++
+      #["  all_goals repeat (first", "    | with_reducible rfl"] ++
       (loops.toArray.map fun (n, nfree, va) =>
         (let exits := s!"{d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _"
          if rm.conc.isSome then s!"    | (refine bind_congr_returns ({exits}) ?_\n"
          else s!"    | (refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_\n") ++
         s!"       rintro {pat} ⟨ha, hk⟩\n" ++
-        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt f rm.simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)") ++
+        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt rm.simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)") ++
       closeAlts f set rm.simpOpt
   let ctxs ← loopCertData f sh regs
   let mut done : Array (InstId × Nat × String) := #[]
@@ -2721,7 +2732,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
       s!"      {bodyRhs} := by",
       s!"  conv => rhs; rw [{unfoldName f s!"{gen}.loop{n}"}]",
-      s!"  simp{stepOpt f rm.simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
+      s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
     let bodyArgs := s!"{callArg}{va}args slots env st {" ".intercalate ownXs.toList} {hNames}"
     if rm.mem then
       out := out ++ #[
@@ -2821,7 +2832,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   -- A loop after another one is rewritten once the first one's exit is known.
   let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"]
-  pure (out, #[s!"  simp{stepOpt f rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
+  pure (out, #[s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
 
 /-- How a completeness proof runs the functions of its clique. -/
 private structure CompleteMode where
@@ -4487,6 +4498,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let table := program.tickPolicies
   let entry (p : String × TickPolicy) : String :=
     s!"({str p.1}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry}, frame := {bool p.2.frame} })"
+  -- The cost of the elaboration grows with the number of functions.
+  if table.size ≥ 16 then
+    lines := lines.push s!"set_option maxHeartbeats {200000 * (1 + table.size / 16)} in"
   lines := lines.push (s!"theorem policies : program.tickPolicies =\n    #[" ++
     ",\n      ".intercalate (table.toList.map entry) ++ "] := by\n  decide +kernel\n")
   let mut sourceLemmas : Array (String × String) := #[]

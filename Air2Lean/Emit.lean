@@ -6148,6 +6148,10 @@ structure CertShape where
   other : Bool
   /-- Some body is split into `part` definitions (`FCtx.cutPart`). -/
   split : Bool := false
+  /-- Each memory access is followed by its mark for a `noalias` scope (`FCtx.noalias`). -/
+  marked : Bool := false
+  /-- The memory loads that nothing reads: `Zig.loadDiscardBytes`, which decodes no value. -/
+  discarded : Array InstId := #[]
   deriving Inhabited
 
 /-- The certificate shape of a function's emission context. -/
@@ -6158,7 +6162,10 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
     loops := fc.allInsts.filterMap fun i => match i.op with
       | .loop _ => some (i.id, (fc.loopParams i).map fun (id, name, _) => (id, name))
       | _ => none,
-    other := !fc.dispatchTys.isEmpty }
+    other := !fc.dispatchTys.isEmpty, marked := fc.noalias.isSome,
+    discarded := fc.allInsts.filterMap fun i => match i.op with
+      | .load p => if fc.isMemPtr p && !fc.isVolatileVal p && !fc.isReferenced i.id then some i.id else none
+      | _ => none }
 
 /-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/
 structure CertSpawn where
