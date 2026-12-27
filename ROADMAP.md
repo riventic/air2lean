@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(361 rows: 101 open, 260 closed); the open rows are [below](#open-engine-rows).
+(362 rows: 100 open, 262 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -47,7 +47,7 @@ In the order in which it should be finished.
 |---|---|---|
 | [E03](#e03-environment-operations) | the compiled premises of the committed fixtures, compared with the premise index | #1613, WIP; gate-time translations: done (#1600); `errno`: done (#1588, #1609) |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
-| [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | #1587, WIP; join engine: #1610 and #1612; the step itself: `claude/p09-refuted-target` |
+| [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | join engine: done (#1610, #1612); the step itself: #1617, WIP; next families below |
 | [V01](#v01-and-v02-certified-translation) | formal semantics for every operation the translator accepts | #1591 and #1593, WIP |
 | [V02](#v01-and-v02-certified-translation) | a certificate for every accepted translation; no trusted rewrite | steps 4, 5, 7, 10 and 11 below |
 
@@ -74,14 +74,16 @@ In the order in which it should be finished.
 ### P09: generated invariants
 
 - **Done:** counted, searching, sweeping, keeping, filling, swapping and retrying loops, the retaining reset
-  of the arena and loops over the items of a slice.
+  of the arena, loops over the items of a slice and loops that write an array by index (#1587: 8 of SHA-2's 12).
 - **Open:** the step of the patched arena's `alloc` needs three times the heartbeats the acceptance allows and has
   hand-written states where its paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612, the cost of
-  one walk is open, `claude/p09-refuted-target`). About 72
+  one walk is open, #1617). About 72
   hand-written loop invariants remain, listed by family in
   [invariant synthesis](docs/invariant-synthesis.md).
-- **Next families:** arrays filled by index (#1587: std's software SHA-2, 12 loops), the CRC loops (4), then labelled
+- **Next families:** the CRC loops (4), SHA-2's last four
+  ([invgen-store-from-end](docs/engine-ledger.md#row-invgen-store-from-end),
+  [invgen-fold-by-call](docs/engine-ledger.md#row-invgen-fold-by-call)), then labelled
   switches (3; only the tokenizer and `countdown` are real targets), heap order (32), concurrent protocol loops
   (18), loops that call through a function pointer.
 
@@ -100,7 +102,7 @@ casts (551), vector lane pointers (467) and indirect calls (411).
 | 1 | Census of what is missing on both sides | done |
 | 2 | Unions in memory, from a call or a payload ([cert-union-memory](docs/engine-ledger.md#row-cert-union-memory), [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call)) | handoff `claude/v02-unions` |
 | 3 | One definition of copies and field projections (SEM-06): the length of a read-only copy of a slice | handoff `claude/v01-paths` |
-| 4 | Three kinds of canonicalizer steps are still trusted: prove each, or stop the rewrite (the fold `s[i].f` is stopped, #1611) | next: the whole-array item (67 functions, 0.14.1 and 0.15.2), then the slice length of a copy |
+| 4 | One kind of canonicalizer step is still trusted, the slice length of a copy: prove it, or stop the rewrite (the folds `s[i].f` and of a whole-array item are stopped, #1611 and #1615) | next: the slice length of a copy (740 functions; handoff `claude/v01-paths`) |
 | 5 | A certificate states its theorem about the raw function, checked in the kernel | not started |
 | 6 | Globals, function addresses, `threadlocal`, `extern` | #1591 `claude/v01-globals`, WIP, builds |
 | 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | not started; plan for b and c in the handoff `claude/v01-sync`, design for a in `claude/v02-unions` |
@@ -183,7 +185,6 @@ request, a reproducer and the deletion plan of its workarounds.
 | [join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | 3 |
 | [signal-client-protocol-copies](docs/engine-ledger.md#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | 4 |
 | [sync-contract-turns](docs/engine-ledger.md#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | - |
-| [invgen-indexed-fill](docs/engine-ledger.md#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | 2 |
 | [join-right-lock-families](docs/engine-ledger.md#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | 3 |
 | [hint-folded-statement](docs/engine-ledger.md#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | 3 |
 | [join-context-fact-copies](docs/engine-ledger.md#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | 1 |
@@ -216,7 +217,6 @@ request, a reproducer and the deletion plan of its workarounds.
 | [threaded-futex-turns](docs/engine-ledger.md#row-threaded-futex-turns) | `Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns` | - |
 | [asm-stage2-block-registers](docs/engine-ledger.md#row-asm-stage2-block-registers) | The self-hosted backend's register choice is judged per instruction, not per block | - |
 | [premise-index-committed-fixtures](docs/engine-ledger.md#row-premise-index-committed-fixtures) | The compiled premises of the committed fixtures are not compared with the index | - |
-| [canon-whole-array-item](docs/engine-ledger.md#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted | - |
 | [atomic-word-from-fresh-bytes](docs/engine-ledger.md#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | 1 |
 | [struct-slot-as-fields](docs/engine-ledger.md#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | 1 |
 | [client-thread-shape](docs/engine-ledger.md#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | 23 |
@@ -244,6 +244,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |
 | [invgen-memory-branch-loop](docs/engine-ledger.md#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | 1 |
 | [refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | - |
+| [sem-undefined-array-items](docs/engine-ledger.md#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

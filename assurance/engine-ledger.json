@@ -3035,15 +3035,12 @@
   {
    "id": "invgen-indexed-fill",
    "title": "invgen has no invariant for an array filled by index, nor for one array added into another",
-   "status": "open",
+   "status": "closed",
    "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
-   "progress": "",
+   "progress": "Closed by #1587: loops that write an array by index have a generator family (Air2Lean/InvGenIndexed.lean, rules in ZigLean/Sep/Inv/Fill.lean). 24 hand-written definitions of SHA-2 are deleted; no workaround site is left.",
    "request": "`air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with \"a pointer projection of a parameter that is not an item at a literal index\" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: \"the struct that parameter 0 points to is 2 translated structures, not one\" (SHA-256 and SHA-512 have the same field names) and \"an unsupported lifted step: @Zig.mul\". Their loops are an upper bound on the blocks of a message done so far (`update`), the length written byte by byte from the end of the block, and the digest written word by word (`final`): each has a hand-written `.inv/.meas/.post` in Stream.lean, `Upto`, `LengthFrom` and `Digested` with the counter.",
-   "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Proofs.lean",
-    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
-   ],
-   "deletion_plan": "Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py)."
+   "workaround_sites": [],
+   "deletion_plan": "Done; the loops of SHA-2 that are left belong to `invgen-store-from-end` and `invgen-fold-by-call`."
   },
   {
    "id": "union-payload-load-first",
@@ -3481,9 +3478,9 @@
   {
    "id": "canon-whole-array-item",
    "title": "`itemReads`' fold of a whole-array load with its item is trusted",
-   "status": "open",
+   "status": "closed",
    "requester": "V02, claude/v02-canon-rest (2026-12-26)",
-   "progress": "Not started. Same choice as `canon-item-field-chain`.",
+   "progress": "Closed by #1615: `itemReads` folds item pointers only; a whole-array load and its item stay (`itemReads.whole.*`, mutant `item-read-folds-whole-array`). Arrays that may have undefined items and of which only items are read are carried as bytes (`UndefFlow`, `Mem/ItemCopy.lean`). The limit left is row `sem-undefined-array-items`.",
    "request": "Zig 0.14.1 and 0.15.2 load an array and take one item; the fold reads the item only. The record of reads differs, and other items may be undefined. Reproducers: `whole_not_ub` (CanonConc.lean) and `local_undef` (CanonItemReads.lean), tests/roadmap/air-semantics.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3839,6 +3836,16 @@
    "request": "`arithCore` (ZigLean/Sep/Fsym/Auto.lean) calls `extraFacts` with the case facts although the target is refuted already. In the one-walk step of the patched arena's `alloc` 29 probes of the false `((ctx.add 16).add 8).off ≠ (ctx.add 24).off` cost 6570000 of 12000000 heartbeats: about 5000 a probe at 61 facts, 1200000 at 100; `omega` takes 19000 of that. Wanted: a target that normalization decides is answered at once, and no question is searched twice in a walk. Without the search the cost moves to normalizing the hypotheses, so this alone may not bring the step below 4000000.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-undefined-array-items",
+   "title": "`Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run",
+   "status": "open",
+   "requester": "V02, claude/v02-array-item (2026-12-27)",
+   "progress": "Not started.",
+   "request": "A whole-array load in `Sem` succeeds only if every item decodes, while the translation carries an array that may have undefined items as bytes. The two disagree on such a run, so 14 functions of the fixtures undef-operands and lang-long-tail have no certificate. Needed: a loaded aggregate keeps its undefined items until one is used.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it; the functions are counted by the census."
   }
  ],
  "mechanisms": [
