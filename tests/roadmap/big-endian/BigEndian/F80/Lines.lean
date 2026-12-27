@@ -19,6 +19,10 @@ structure Impl where
   arrayItem : BitVec 80 → MemM (BitVec 80)
   structField : BitVec 8 → BitVec 80 → MemM (BitVec 80)
   optional : BitVec 80 → Bool → MemM (BitVec 80)
+  nanStore : MemM (Vector (BitVec 8) 10)
+  nanGlobal : MemM (Vector (BitVec 8) 10)
+  nanField : MemM (Vector (BitVec 8) 10)
+  nanMemset : MemM (Vector (BitVec 8) 10)
 
 /-- An `f80` prints as its bits (`f80_native.zig` bit-casts it to a `u80`). -/
 instance : Out F80 := ⟨fun v => Out.str v.bits⟩
@@ -42,6 +46,10 @@ def lines (f : Impl) : List String := Id.run do
       [0x80, 0, 0, 0, 0, 0, 0, 0x80, 0x3f, 0xff]] do
     let v : Vector (BitVec 8) 10 := Vector.ofFn fun i => BitVec.ofNat 8 (b.getD i 0)
     out := out.push (line "f80FromBytes" (b.map toString) (run (f.f80FromBytes v)))
+  out := out.push (line "nanStore" [] (run f.nanStore))
+  out := out.push (line "nanGlobal" [] (run f.nanGlobal))
+  out := out.push (line "nanField" [] (run f.nanField))
+  out := out.push (line "nanMemset" [] (run f.nanMemset))
   return out.toList
 
 /-- Print the lines of one translation. -/

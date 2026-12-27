@@ -34,6 +34,7 @@ def four : BitVec 80 := 0x40018000000000000000
 /-- The value bytes at little endian (x86_64, every version: one `u80`). -/
 def oneLe : Vector (BitVec 8) 10 := #v[0x01, 0, 0, 0, 0, 0, 0, 0x80, 0xff, 0x3f]
 def otherLe : Vector (BitVec 8) 10 := #v[0x18, 0x07, 0xf6, 0xe5, 0xd4, 0xc3, 0xb2, 0xa1, 0x63, 0xc0]
+def nanLe : Vector (BitVec 8) 10 := #v[0x03, 0x02, 0x01, 0, 0, 0, 0, 0xc0, 0xff, 0x7f]
 
 /-! ## s390x-linux (big endian, aligned to 8) -/
 
@@ -47,6 +48,12 @@ theorem f80_s390x :
     ((S390x.structField 7 other).run' (S390x.mem0 .fresh)).run = some (.ok (other + 7)) ∧
     ((S390x.optional other true).run' (S390x.mem0 .fresh)).run = some (.ok other) ∧
     ((S390x.optional other false).run' (S390x.mem0 .fresh)).run = some (.ok four) := by
+  decide +kernel
+
+/-- A NaN constant keeps its bits, in the version's layout: a store, a global's initial value, a field of
+one, `@memset`. -/
+theorem nan_s390x : ([S390x.nanStore, S390x.nanGlobal, S390x.nanField, S390x.nanMemset].map fun f =>
+    (f.run' (S390x.mem0 .fresh)).run) = List.replicate 4 (some (.ok Expected.nanBe)) := by
   decide +kernel
 
 /-! ## mips64-linux (big endian; aligned to 16 at Zig 0.15.2 and 0.16.0, else to 8) -/
@@ -63,6 +70,12 @@ theorem f80_mips64 :
     ((Mips64.optional other false).run' (Mips64.mem0 .fresh)).run = some (.ok four) := by
   decide +kernel
 
+/-- A NaN constant keeps its bits, in the version's layout: a store, a global's initial value, a field of
+one, `@memset`. -/
+theorem nan_mips64 : ([Mips64.nanStore, Mips64.nanGlobal, Mips64.nanField, Mips64.nanMemset].map fun f =>
+    (f.run' (Mips64.mem0 .fresh)).run) = List.replicate 4 (some (.ok Expected.nanBe)) := by
+  decide +kernel
+
 /-! ## x86_64-linux (little endian, `long double` is `f80`) -/
 
 theorem f80_x64 :
@@ -75,6 +88,12 @@ theorem f80_x64 :
     ((X64.structField 7 other).run' (X64.mem0 .fresh)).run = some (.ok (other + 7)) ∧
     ((X64.optional other true).run' (X64.mem0 .fresh)).run = some (.ok other) ∧
     ((X64.optional other false).run' (X64.mem0 .fresh)).run = some (.ok four) := by
+  decide +kernel
+
+/-- A NaN constant keeps its bits, in the version's layout: a store, a global's initial value, a field of
+one, `@memset`. -/
+theorem nan_x64 : ([X64.nanStore, X64.nanGlobal, X64.nanField, X64.nanMemset].map fun f =>
+    (f.run' (X64.mem0 .fresh)).run) = List.replicate 4 (some (.ok nanLe)) := by
   decide +kernel
 
 end BigEndian.F80.V0_17_1.Proofs
