@@ -6,6 +6,7 @@ import Air2Lean.RenumberProgram
 import Air2Lean.SemCheck
 import Air2Lean.SemCopies
 import Air2Lean.SemSink
+import Air2Lean.SemView
 
 /-!
 # The chain from the exported function to the canonical one
@@ -401,7 +402,82 @@ theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] (h : Linked r p q names) 
         rw [runConc_of_not_mem fun h => hn (List.contains_iff_mem.mpr h)]
         exact RlM.mem (M := ConcM Tgt) (runOn_linked h hp n args)
 
+/-- The names are closed under calls: the bodies call only each other (`runOn_eq_run`). -/
+def Closed (p : Prog) (names : List String) : Bool :=
+  names.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn names) f.body.toList
+
+/-- `runOn_linked` for the whole programs, where the names are closed under calls in both. -/
+theorem run_linked (h : Linked r p q names) (hp : SamePolicy p q names) (cp : Closed p names = true)
+    (cq : Closed q names = true) {n : String} (hn : n ∈ names) (args : List Value) :
+    RlM r (run p n args) (run q n args) := by
+  rw [← runOn_eq_run cp hn, ← runOn_eq_run cq hn]
+  exact runOn_linked h hp n args
+
+/-- More names give a run more behaviour, not another one. -/
+theorem runOn_names_le {names' : List String} (h : ∀ n ∈ names, n ∈ names') : runOn p names ⊑ runOn p names' := by
+  apply runOn_le_of_fixpoint
+  intro n f args hn hf _
+  rw [runOn_of_lookup (h n hn) hf]
+
+/-- `runOn_names_le` with concurrent functions. -/
+theorem runConc_names_le {Tgt : Type} [SpawnTargets Tgt] {names' conc' : List String} (h : ∀ n ∈ names, n ∈ names')
+    (hc : ∀ n ∈ conc, n ∈ conc') (hd : ∀ n ∈ conc', n ∈ conc ∨ n ∉ names) :
+    runConc Tgt p names conc ⊑ runConc Tgt p names' conc' := by
+  have key : ∀ n args, RlM .le (runConc Tgt p names conc n args) (runConc Tgt p names' conc' n args) := by
+    apply runConc.fixpoint_induct Tgt p names conc
+      (motive := fun o => ∀ n args, RlM .le (o n args) (runConc Tgt p names' conc' n args))
+    · exact admissible_pi _ fun n => admissible_pi _ fun args =>
+        admissible_apply (β := fun _ => List Value → ConcM Tgt Value) (fun n (o : List Value → ConcM Tgt Value) => RlM .le (o args) (runConc Tgt p names' conc' n args)) n
+          (admissible_apply (β := fun _ => ConcM Tgt Value) (fun args (x : ConcM Tgt Value) => RlM .le x (runConc Tgt p names' conc' n args)) args
+            (RlM.admissible_left (by decide) _))
+    · intro o ho n args
+      dsimp only
+      split
+      · rename_i hn
+        have hn := List.contains_iff_mem.mp hn
+        split
+        · rename_i f hf
+          rw [runConc_of_lookup (hc n hn) hf]
+          exact execFunc_oracle p ho f args
+        · exact RlM.of_le (by decide) (LawfulBody.stuck_le (M := ConcM Tgt) _)
+      · by_cases hn' : n ∈ conc'
+        · have hs : runOn p names n args = StateT.lift stuck := by
+            rw [runOn]
+            simp only [mt List.contains_iff_mem.mp ((hd n hn').resolve_left fun h => ‹¬ _› (List.contains_iff_mem.mpr h)),
+              Bool.false_eq_true, ite_false]
+          rw [hs]
+          exact RlM.of_le (by decide) (LawfulBody.stuck_le (M := ConcM Tgt) _)
+        · rw [runConc_of_not_mem hn']
+          exact RlM.mem (M := ConcM Tgt) (r := .le) (runOn_names_le h n args)
+  exact fun n args => key n args
+
 end Programs
+
+/-! ## One run at a memory -/
+
+/-- `⊑` for the runs from a memory. -/
+theorem RlM.le_at {α : Type} {x y : MemM α} (h : RlM .le x y) (m : Zig.Mem) : x.run m ⊑ y.run m := h m
+
+/-- `≼` for the runs from a memory: the first is illegal, or below the second. -/
+theorem RlM.ub_at {α : Type} {x y : MemM α} (h : RlM .ub x y) (m : Zig.Mem) :
+    (x.run m).run = some (.error .illegal) ∨ x.run m ⊑ y.run m := by
+  rcases ubM_memM.mp h m with h | h | h
+  · right
+    show FlatOrder.rel (b := none) (x.run m).run (y.run m).run
+    rw [h]; exact .bot
+  · exact .inl h
+  · right
+    show FlatOrder.rel (b := none) (x.run m).run (y.run m).run
+    rw [h]; exact .refl
+
+/-- A run below another has its agreements, up to runs without a behaviour. -/
+theorem RelLe.of_le {b : Bool} {α β : Type} {R : α → β → Prop} {a x : Result α} {y : Result β} (h : a ⊑ x)
+    (hx : RelLe b R x y) : RelLe true R a y := by
+  have h : FlatOrder.rel (b := none) a.run x.run := h
+  generalize ha : a.run = r at h
+  cases h with
+  | bot => exact .inl ⟨rfl, ha⟩
+  | refl => rw [show a = x from ExceptT.ext ha]; exact hx.weaken
 
 /-! ## The steps -/
 
