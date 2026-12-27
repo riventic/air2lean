@@ -259,8 +259,8 @@ def guard_cases(source):
         if not line.startswith('#guard '):
             continue
         guard = line[len('#guard '):]
-        if m := re.fullmatch(r'ok \((?:\w+\.)*(\w+_case)((?: \S+)*)\) (.+)', guard):
-            cases.append((m[1], ints(m[2]), str(ints(m[3])[0])))
+        if m := re.fullmatch(r'ok \((?:\w+\.)*(\w+_case)((?: \S+)*)\) \(?(-?\d+)(?:#\d+| : BitVec \d+\))?', guard):
+            cases.append((m[1], ints(m[2]), m[3]))
         elif m := re.fullmatch(r'illegal \(?(?:\w+\.)*(\w+_case)((?: [^\s()]+)*)\)?', guard):
             cases.append((m[1], ints(m[2]), 'illegal'))
         elif m := re.fullmatch(r'(\[.*\])\.all fun off => illegal \((?:\w+\.)*(\w+_case) off\)', guard):
