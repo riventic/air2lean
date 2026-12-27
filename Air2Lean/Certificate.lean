@@ -890,7 +890,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     -- A cast between slices, or one of errors (`Sem.optCast`, `Sem.errCast`).
     let valueCast := match a with
       | .inst x => (tyOfInst x).any fun t => (slice64 f t && slice64 f i.ty && Sem.optCastOk f i.ty t) ||
-          (Sem.errCast? f t i.ty).any (!· matches .union)
+          (Sem.errCast? f t i.ty).isSome
       | _ => false
     -- `@intFromBool` and its inverse, over one bit.
     let boolCast := match a with

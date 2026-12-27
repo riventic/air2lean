@@ -690,15 +690,13 @@ def lanedTy (f : Func) (t : TyId) : Bool :=
 /-- The dictionaries of a `@bitCast` through the bits: between two packable types of the same bit size,
 one a packed struct or packed union, or under Zig 0.17's logical `@bitCast` (`logicalCast`) an
 array or a vector. An enum is on a side only in the latter semantics. An older cast to or from an array
-or a vector reinterprets the bytes (`Zig.reprCast`), which are the bits in order only at little endian:
-at big endian it has no arm. -/
+or a vector reinterprets the bytes (`reprCast`). -/
 def packedCast? (f : Func) (src dst : TyId) : Option (PackedDict × PackedDict) :=
   if (packedVal? f src).isSome || (packedVal? f dst).isSome ||
       (logicalCast f && src != dst && (lanedTy f src || lanedTy f dst)) then
     match packable? f src, packable? f dst with
     | some d₁, some d₂ =>
-      if (logicalCast f || ((enumTag? f src).isNone && (enumTag? f dst).isNone &&
-          (!f.dialect.bigEndian || !(lanedTy f src || lanedTy f dst)))) && d₁.bits == d₂.bits then
+      if (logicalCast f || ((enumTag? f src).isNone && (enumTag? f dst).isNone)) && d₁.bits == d₂.bits then
         some (d₁, d₂)
       else none
     | _, _ => none
@@ -2221,25 +2219,17 @@ def errSubset (f : Func) (s t : TyId) : Bool :=
   | some (.errorSet (some names)) => names.all (errIn f t)
   | _ => false
 
-/-- The error unions `s` and `t` have the same payload type (one type, possibly under two ids), and
-every declared error of `s` is one of `t`'s: a value of `s` is a value of `t` (`return f();` into a
-larger error set). -/
-def widensErrUnion (f : Func) (s t : TyId) : Bool :=
-  match f.types[s]?, f.types[t]? with
-  | some (.errorUnion es p), some (.errorUnion et q) =>
-    (p == q || f.types[p]? == f.types[q]? && f.layouts[p]? == f.layouts[q]?) && errSubset f es et
-  | _, _ => false
-
 /-- The integer type of an error's code: unsigned, of the compilation's error width. -/
 def errInt? (f : Func) (t : TyId) : Option Nat :=
   match intTy? f t with
   | some (false, w) => if w == f.errorSetBits then some w else none
   | _ => none
 
-/-- The kinds of a cast that involves errors, from the type `s` to the type `t` (`errCast`). -/
+/-- The kinds of a cast that involves errors, from the type `s` to the type `t` (`errCast`). An error union
+into one with more errors is a coercion in memory (`coerces`). -/
 inductive ErrCast where
-  /-- Between two error sets, or from an error union into one with more errors. -/
-  | set | union
+  /-- Between two error sets. -/
+  | set
   /-- `@intFromError` and `@errorFromInt`: the code's width and the numbering. -/
   | toInt (w : Nat) (table : Array String)
   | ofInt (w : Nat) (table : Array String)
@@ -2253,14 +2243,12 @@ def errCast? (f : Func) (s t : TyId) : Option ErrCast :=
   | .int .., .errorSet _ => match errInt? f s, f.errorTable with
     | some w, some table => some (.ofInt w table)
     | _, _ => none
-  | .errorUnion .., .errorUnion .. => if widensErrUnion f s t then some .union else none
   | _, _ => none
 
 /-- The cast `c` of the value `v` of the type `s` to the type `t`. -/
 def errCast (f : Func) (c : ErrCast) (s t : TyId) (v : Value) : Result Value :=
   match c, v with
   | .set, .errName n => if errSubset f s t || errIn f t n then pure v else throw .illegal
-  | .union, .errOk _ | .union, .errErr _ => pure v
   | .toInt w table, .errName n => do pure (.int false w (← Zig.intFromErrorIn w table n))
   | .ofInt w table, v => do
     let n ← Zig.errorFromIntIn table (← v.asInt w)
@@ -2429,8 +2417,160 @@ def laneCastTys (f : Func) (src dst : TyId) : Bool :=
   | .vector n c, .array m c' false => m == n && c == c' && vecLane f c
   | _, _ => false
 
+/-! ## Coercions in memory
+
+Sema coerces an error union, an array, a tuple or an optional into a type of the same representation (with a
+larger error set, or a pointer with fewer rights), at any depth: `return f();` into a larger error set. Up to
+Zig 0.16 the AIR writes it as a `bitcast`. The value is the operand's (Sema's `coerceInMemoryAllowed`; the
+translator's rule is `inMemoryCoercion?` in `Air2Lean/Air/Op.lean`). -/
+
+/-- Is every value of the type `s`, unchanged, a value of the type `t`? The fuel bounds the nesting. -/
+def coercesIn (f : Func) : Nat → TyId → TyId → Bool
+  | 0, _, _ => false
+  | n + 1, s, t =>
+    sameTyUpToIds f.types f.layouts s t ||
+    match f.layouts[s]?, f.layouts[t]? with
+    | some ls, some lt => { ls with ptrAlign := lt.ptrAlign } == lt &&
+      match f.types[s]?, f.types[t]? with
+      | some (.errorSet _), some (.errorSet _) => errSubset f s t
+      | some (.errorUnion es p), some (.errorUnion et q) => coercesIn f n es et && coercesIn f n p q
+      | some (.optional c), some (.optional d) => coercesIn f n c d
+      | some (.array k c false), some (.array m d false) => k == m && coercesIn f n c d
+      | some (.tuple cs), some (.tuple ds) =>
+        cs.size == ds.size && (cs.toList.zip ds.toList).all fun (c, d) => coercesIn f n c d
+      | some (.ptr k ro c), some (.ptr k' ro' d) =>
+        k == k' && (ro' || !ro) && sameTyUpToIds f.types f.layouts c d &&
+          match ls.ptrAlign, lt.ptrAlign with
+          | some a, some b => b ≤ a
+          | _, _ => false
+      | _, _ => false
+    | _, _ => false
+
+/-- Does a `bitcast` from the type `s` to the type `t` keep its operand as a coercion in memory: from an
+error union, an array, a tuple or an optional that is no pointer, between types whose representation is
+decided (`decidedValueTy`)? A cast of a pointer, an optional pointer or an error set has its own rule. -/
+def coerces (f : Func) (s t : TyId) : Bool :=
+  (match f.types[s]? with
+    | some (.errorUnion ..) | some (.array ..) | some (.tuple _) => true
+    | some (.optional c) => !(f.types[c]? matches some (.ptr ..))
+    | _ => false) &&
+  (s != t && decidedValueTy f.types f.layouts s && decidedValueTy f.types f.layouts t &&
+    coercesIn f.noBody (f.types.size + 1) s t)
+
+/-! ## Representation casts
+
+Up to Zig 0.16 a `@bitCast` with an array, a vector, an `extern` struct or an `extern` union on a side
+reinterprets the value's bytes in memory: `Zig.reprCast` at the memory dictionaries of the two types, as the
+generated code makes it (`docs/aggregate-casts.md`). A byte that the source leaves undefined (padding, a
+NaN's) and that the result needs is `.unspecified`. Zig 0.14.1 and 0.15.2 also take an array of any items. Two
+kinds of item are not decoded as a load of them is (`reprEncOf`):
+
+* an optional's flag byte other than 0 or 1 is `.unspecified` (`Zig.Enc.optionRepr`): any bits can be there;
+* an error is its code in the compilation's numbering (`Func.errorTable`, `Zig.errorCodeEnc` and its siblings),
+  as its symbolic bytes have no integer.
+
+A type that holds a pointer has no dictionary: the checker rejects such a cast. -/
+
+/-- How the errors of the set `s` are stored in a representation cast: the width of the error integer, the
+compilation's numbering and the declared errors. None without the numbering, or for an error integer with
+padding bits. -/
+def reprErr? (f : Func) (s : TyId) : Option (Nat × Array String × Option Zig.ErrorDomain) :=
+  match f.errorTable, errCodes? f s with
+  | some names, some (b, d) => if b == 8 * Zig.intSize b then some (b, names, d) else none
+  | _, _ => none
+
+def errNameOf? : Value → Option Zig.ErrName
+  | .errName n => some n
+  | _ => none
+
+/-- An error of a set in a representation cast, at the target's byte order. -/
+@[instance_reducible] def reprErrEnc (o : Zig.ByteOrder) (b : Nat) (names : Array String)
+    (d : Option Zig.ErrorDomain) : Zig.Enc Value :=
+  encVia (Zig.errorCodeEnc b names d o) .errName errNameOf?
+
+/-- An optional error in a representation cast. -/
+@[instance_reducible] def reprOptErrEnc (o : Zig.ByteOrder) (b : Nat) (names : Array String)
+    (d : Option Zig.ErrorDomain) : Zig.Enc Value :=
+  encVia (Zig.optionalErrorCodeEnc b names d o) (Value.ofOpt .errName) (optProj errNameOf?)
+
+/-- An error union over the payload dictionary `e` in a representation cast. -/
+@[instance_reducible] def reprErrUnionEnc (o : Zig.ByteOrder) (b : Nat) (names : Array String)
+    (d : Option Zig.ErrorDomain) (e : Zig.Enc Value) : Zig.Enc Value :=
+  encVia (Zig.errorUnionCodeEnc b names d e o)
+    (fun | .ok v => .errOk v | .error n => .errErr n) fun
+    | .errOk v => some (.ok v)
+    | .errErr n => some (.error n)
+    | _ => none
+
+/-- An optional that is no pointer and no error in a representation cast. -/
+@[instance_reducible] def reprOptEnc (e : Zig.Enc Value) : Zig.Enc Value :=
+  encVia (Zig.Enc.optionRepr e) (Value.ofOpt id) (optProj some)
+
+/-- The dictionary of the type `t` in a representation cast. A type with a guaranteed layout has its memory
+dictionary (`encOf`), and so has everything in an `extern` struct or union; the other containers take this
+dictionary for their parts. None for a type with a pointer among these parts. The fuel bounds the nesting. -/
+def reprEncOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
+  | 0, _ => none
+  | n + 1, t =>
+    match f.types[t]? with
+    | some (.ptr ..) => none
+    | some (.errorSet _) => (reprErr? f t).map fun (b, names, d) => reprErrEnc (byteOrder f) b names d
+    | some (.optional c) =>
+      match f.types[c]? with
+      | some (.ptr ..) => none
+      | some (.errorSet _) =>
+        if layoutOf f t == layoutOf f c then
+          (reprErr? f c).map fun (b, names, d) => reprOptErrEnc (byteOrder f) b names d
+        else none
+      | _ => (reprEncOf f n c).map reprOptEnc
+    | some (.errorUnion s p) =>
+      match reprErr? f s, reprEncOf f n p with
+      | some (b, names, d), some e =>
+        if layoutOf f t == some ((reprErrUnionEnc (byteOrder f) b names d e).size,
+            (reprErrUnionEnc (byteOrder f) b names d e).align)
+        then some (reprErrUnionEnc (byteOrder f) b names d e) else none
+      | _, _ => none
+    | some (.array len c sentinel) => (reprEncOf f n c).map (arrayEnc (len + if sentinel then 1 else 0))
+    | some (.struct _ layout fields) =>
+      if layout == "auto" then
+        structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => reprEncOf f n ft.2)
+      else if sliceFree f (n + 1) t then encOf f (n + 1) t else none
+    | some (.tuple fields) =>
+      structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => reprEncOf f n ft)
+    | some (.union _ _ (some tag) fields) =>
+      if unionTy f t then
+        unionEncOf (reprEncOf f n tag) (unionOffsets? f t) (layoutOf f t)
+          (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
+            (unionTagVal? f t k).bind fun tv => (reprEncOf f n ft).map fun e => (tv, e))
+      else none
+    | _ => if sliceFree f (n + 1) t then encOf f (n + 1) t else none
+
+/-- The dictionary of `t` in a representation cast, at a profile that has dictionaries (`hasDicts`). -/
+def reprEnc? (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
+  if hasDicts f then reprEncOf f.noBody (f.types.size + 1) t else none
+
+/-- A type whose `@bitCast` up to Zig 0.16 reinterprets its bytes: an array, a vector, an `extern` struct or
+an `extern` union. -/
+def reprSide (f : Func) (t : TyId) : Bool :=
+  match f.types[t]? with
+  | some (.array ..) | some (.vector ..) => true
+  | some (.struct _ layout _) | some (.union _ layout none _) => layout == "extern"
+  | _ => false
+
+/-- Is the `bitcast` from the type `s` to the type `t` a representation cast? One between an array and the
+vector of its items is not: its lanes are the items (`laneCast`). -/
+def reprApplies (f : Func) (s t : TyId) : Bool :=
+  (reprSide f s || reprSide f t) && (!logicalCast f && s != t && !laneCastTys f s t)
+
+/-- The representation cast of the value `v` of the type `s` to the type `t`. -/
+def reprCast (f : Func) (s t : TyId) (v : Value) : Result Value :=
+  match reprEnc? f s, reprEnc? f t with
+  | some e₁, some e₂ =>
+    if valOkIn f.noBody (f.types.size + 1) s v then @Zig.reprCast Value Value e₁ e₂ v else stuck
+  | _, _ => stuck
+
 /-- A `usize` operand (an index, a length), as a `u64` on every target: a 32-bit one's is widened. -/
-def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
+def indexOperand(f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
   let x ← operand f env v
   if f.dialect.ptrBytes == 4 then do pure ((← x.asInt 32).setWidth 64) else x.asInt 64
 
@@ -2593,7 +2733,12 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   -- (`packedBitCast`; to an enum, its checked tag, `enumCast`). A cast of
   -- an instruction to an optional pointer or slice or a slice (`optCast`), or between an array and
   -- the vector of its items (`laneCast`). A cast of an error set or error union (`errCast`).
-  | .bitcast safe a => match errCast? f ((operandTy env a).getD 0) i.ty with
+  -- First a coercion in memory (`coerces`), then a cast of the bytes up to Zig 0.16 (`reprCast`).
+  | .bitcast safe a =>
+    if coerces f ((operandTy env a).getD 0) i.ty then operand f env a
+    else if reprApplies f ((operandTy env a).getD 0) i.ty then do
+      reprCast f ((operandTy env a).getD 0) i.ty (← operand f env a)
+    else match errCast? f ((operandTy env a).getD 0) i.ty with
     | some c => do errCast f c ((operandTy env a).getD 0) i.ty (← operand f env a)
     | none => match packedCast? f ((operandTy env a).getD 0) i.ty with
     | some (d₁, d₂) => match enumTag? f i.ty with
@@ -5226,7 +5371,10 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       let usize (t : TyId) : Bool := (usizeOf? f t).isSome
       -- `optCast` and `laneCast`: of an instruction (`evalPure`'s `bitcast` arm); `optCast` to an
       -- alignment that is no stricter, of the same kind.
-      operand a (fun t => (isTag t && isTag i.ty) || (isFloat t && isInt i.ty) || (isInt t && isFloat i.ty) ||
+      -- The order of `evalPure`'s arm: a representation cast is no other cast.
+      operand a (fun t => coerces f t i.ty ||
+        if reprApplies f t i.ty then (reprEnc? f t).isSome && (reprEnc? f i.ty).isSome else
+          (isTag t && isTag i.ty) || (isFloat t && isInt i.ty) || (isInt t && isFloat i.ty) ||
           (packedCast? f t i.ty).isSome || (errCast? f t i.ty).isSome ||
           (nullCast? f t i.ty).isSome || (sliceCast? f t i.ty).isSome ||
           (isBool f t && isInt i.ty) || (isInt t && isBool f i.ty) ||
@@ -5235,8 +5383,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
           (a matches .inst _ && optCastOk f i.ty t) ||
           (a matches .inst _ && laneCastTys f t i.ty))
         ("casts other than integer to integer, between an integer and a float, between pointers, " ++
-          "between a pointer and its address, between slices, between error sets and between an array and a " ++
-          "vector of its items (stage 4)") ++
+          "between a pointer and its address, between slices, between error sets, in memory (`coerces`) and " ++
+          "between the bytes of values (`reprCast`) (stage 4)") ++
       (if !f.ptrTy i.ty then []
         else if (ptrAlignOf f i.ty).isNone then ["a pointer cast to a type without an alignment in the export (not staged)"]
         else match a with
@@ -6648,7 +6796,8 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr Zig.optPtrIsNull
   optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
-  errCast? errCast errSubset widensErrUnion errInt? Zig.errorIn List.all_toArray'
+  errCast? errCast errSubset errInt? Zig.errorIn List.all_toArray'
+  coerces reprApplies reprSide Bool.false_and
   tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some
 
 /-- Does `v` hold a pointer? -/

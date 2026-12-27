@@ -339,12 +339,14 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     emitStorageEnc structNames types errBits id layouts (ptrBits := ptrBits) (intExt := intExt)
       (reprOpt := reprOpt) (order := order)
   -- A representation cast's error storage: the error integer over the compilation's numbering
-  -- (`errorTable`), within the declared set (`none`: `anyerror`; `ZigLean/Mem/ErrRepr.lean`).
+  -- (`errorTable`), within the declared set (`none`: `anyerror`; `ZigLean/Mem/ErrRepr.lean`), at the
+  -- profile's byte order.
   let codeEnc (name : String) (set : TyId) : Option String :=
     let dom := match types[set]? with
       | some (.errorSet (some names)) => s!"(some {emitErrorDomain names})"
       | _ => "none"
-    some s!"Zig.{name} {errBits} errorTable {dom}"
+    let orderArg := if order == ".little" then "" else s!" (o := {order})"
+    some s!"Zig.{name} {errBits} errorTable {dom}{orderArg}"
   -- A tuple's or struct's field (with `reprOpt`): its storage dictionary, else its registered
   -- instance.
   let enc (t : TyId) : String := match emitStorageEnc structNames types errBits t layouts with

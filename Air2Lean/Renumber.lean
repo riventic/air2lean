@@ -935,8 +935,6 @@ theorem rok_errCast (f : Func) (c : ErrCast) (s t : TyId) {v : Value} (hv : v.no
   · split
     · exact rok_pure hv
     · exact rok_throw
-  · exact rok_pure hv
-  · exact rok_pure hv
   · exact rok_bind fun _ _ => rok_pure rfl
   · refine rok_bind fun _ _ => rok_bind fun _ _ => ?_
     split
@@ -990,6 +988,12 @@ theorem rok_rawFieldVal (f : Func) (t : TyId) (idx : Nat) (w : Value) :
       (fun _ _ => rfl) (fun _ _ _ => rfl) f t idx bs (BytesIn.true _)
   all_goals (unfold rawFieldVal; split <;> first | exact rok_stuck | contradiction)
 
+/-- A representation cast's value names no cell: a decoded value never does. -/
+theorem rok_reprCast (f : Func) (s t : TyId) (v : Value) :
+    OkR (Value.noCell · = true) (reprCast f s t v) :=
+  noCell_partWise.reprCast_ok (R := fun _ => True) trivial (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun _ _ _ => rfl) f s t fun _ _ _ => BytesIn.true _
+
 /-- `union_init` of an `extern` or `packed` union gives bytes: no cell name. -/
 theorem rok_rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) :
     OkR (Value.noCell · = true) (rawInit f t idx v) := fun _ hr => by
@@ -1009,6 +1013,8 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | exact noCell_partWise.packedBitCast_ok (by assumption) _
     | exact rok_optCast _ _ _ (h _ ‹_›)
     | exact rok_errCast _ _ _ _ (h _ ‹_›)
+    | with_reducible exact h
+    | with_reducible exact rok_reprCast _ _ _ _
     | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
