@@ -5874,6 +5874,9 @@ theorem modelCall_of_noModel {p : Prog} [Models p] {names : List String} (h : No
 theorem isModel_of_empty {p : Prog} (h : p.models = #[]) (name : String) : p.isModel name = false := by
   simp [Program.isModel, Program.modelNames, h]
 
+theorem NoModel.of_empty {p : Prog} {names : List String} (h : p.models = #[]) : NoModel p names :=
+  List.all_eq_true.2 fun name _ => by rw [isModel_of_empty h name]; rfl
+
 /-- Does a direct call of `name` have a meaning in `p`? `name` has a body, or it is a registry model that
 the program calls (`modelValue`). -/
 def callOk (p : Prog) (name : String) : Bool :=

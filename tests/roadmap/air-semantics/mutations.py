@@ -1493,6 +1493,11 @@ SEM = {
     'libm-lanes-reversed': one('pure (.ofList (ys.map (.float fmt)))', 'pure (.ofList (ys.reverse.map (.float fmt)))',
                                'libm.lanes'),
     'libm-f80-unchecked': one('    StateT.lift (softF80 f [v] (pure ()))\n', '', 'libm.f80.unnormal.aarch64'),
+    # Registry models: a name that the registry does not have, and a value of another type.
+    'model-name-unchecked': one('  if p.isModel name then do modelValue p name (← Models.ext p name args) else StateT.lift stuck\n',
+                                '  do modelValue p name (← Models.ext p name args)\n', '', proof=['modelCall_stuck']),
+    'model-type-unchecked': one('if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck', 'let _ := (f, t); pure v',
+                                'model.type'),
     'os-target-macos-is-linux': one('  | "macos" => some .macos\n', '  | "macos" => some .linux\n',
                                     'os.mmap.macos os.mmap.macos.flags'),
     'os-munmap-skipped': one('BodyMonad.shared (Zig.Os.munmap os s)', 'BodyMonad.shared (let _ := (os, s); pure ())',
