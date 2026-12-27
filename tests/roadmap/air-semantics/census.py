@@ -120,7 +120,7 @@ OPTIONS = [
         'pointer-width/air/*', 'profiles', 'queue-adt/air/permuted', 'registry-width/air/*/host-import',
         'runtime-tags/*', 'spawn-arms/*', 'struct-values/*', 'sync-arms/*', 'thread-rwlock/air-aarch64/*',
         'tuple-memory/*', 'undef-operands/air-*', 'undef-values/*', 'unfair-lock/*', 'union-values/*', 'view-calls/*',
-        'zig017/*')),
+        'zig017/*', 'indirect-calls/*')),
 ]
 # Option sets that a check gives an export beside those of its retained translation.
 EXTRA = [
@@ -138,7 +138,7 @@ DIAGNOSED = {'--profile': 1, '--allow-unqualified-build-mode': 0, '--spawn-polic
              '--assume-weak-exports': 0, '--assume-asm-cpu-features': 1, '--device-contract': 1, '--io-model': 1}
 COMPTIME_FN = re.compile(r'"comptime_fn":\s*("(?:[^"\\]|\\.)*")')
 INSTRUCTION = re.compile(r'^inst \d+: ')
-NAMED = re.compile(r'\b(calls|spawns|struct|field) `[^`]*`')
+NAMED = re.compile(r'\b(calls?|spawns|struct|field) `[^`]*`')
 VERSION = re.compile(r'(?<![0-9.])0\.\d+\.\d+(?![0-9])')
 
 

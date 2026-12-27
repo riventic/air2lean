@@ -13003,7 +13003,7 @@ theorem swap_complete (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, air_addTo, source_1, lookup_copyJob, source_3, lookup_delay, air_delay, source_4, lookup_dueOf, air_dueOf, source_5, lookup_maxPtr, source_6, lookup_same, air_same, source_7, lookup_setOpt, source_8, lookup_swap, air_swap, source_11]
 
 def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
@@ -13090,7 +13090,8 @@ theorem addDown_fix (args : List Value) :
     · exact absurd ‹_› h
     · rfl
 
-theorem addDown_calls : Walk.everyBody (callsIn (["pointers.addDown"] : List String)) air_addDown.body.toList = true := by
+theorem addDown_calls : Walk.everyBody (callsIn (program.fnTargets air_addDown) (["pointers.addDown"] : List String)) air_addDown.body.toList = true := by
+  generalize program.fnTargets air_addDown = targets
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_addDown, source_0, callee_0, bound_0]
 
 /-- `pointers.addDown`: the generated definition is below every oracle that the clique does not leave. -/
@@ -13315,7 +13316,8 @@ theorem sumTo_fix (args : List Value) :
     · exact absurd ‹_› h
     · rfl
 
-theorem sumTo_calls : Walk.everyBody (callsIn (["pointers.addTo"] : List String)) air_sumTo.body.toList = true := by
+theorem sumTo_calls : Walk.everyBody (callsIn (program.fnTargets air_sumTo) (["pointers.addTo"] : List String)) air_sumTo.body.toList = true := by
+  generalize program.fnTargets air_sumTo = targets
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_sumTo, source_10, callee_1, bound_1]
 
 /-- `pointers.sumTo` answers its callers as `callGen`. -/

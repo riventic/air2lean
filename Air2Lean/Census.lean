@@ -33,7 +33,8 @@ def semReasons (p : Program) (f : Func) : List String :=
     (Sem.kindReason f (f.types.size + 1) t).map (s!"{what}: {·}")
   f.params.toList.filterMap (kind "parameter") ++ (kind "result" f.ret).toList ++
     all.toList.flatMap fun i =>
-      (Sem.unsupported f (Sem.cellPtr f (byId[·]?) (all.size + 1)) (types[·]?) (Sem.callOk p) i).map
+      (Sem.unsupported f (Sem.cellPtr f (byId[·]?) (all.size + 1)) (types[·]?) (Sem.callOk p)
+        (p.fnTypeReason f) i).map
         (s!"{i.op.ctorName}: {·}")
 
 /-- How far the certificate generator went for a translation: `built` (the whole file, not

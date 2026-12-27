@@ -2023,7 +2023,7 @@ def fdiv (op : DivOp) (t : TyId := tF64) : Func := bin t t (.div op)
 type `ty`. -/
 def coverage (name : String) (f : Func) (id : InstId) (outside : Bool) (ty : TyId := tF64) : Check :=
   ⟨name, pure (.bool ((f.body.find? (·.id == id)).any fun i =>
-    !(unsupported f (fun _ => false) (fun _ => some ty) (fun _ => true) i).isEmpty)),
+    !(unsupported f (fun _ => false) (fun _ => some ty) (fun _ => true) (fun _ => none) i).isEmpty)),
     .val (.bool outside)⟩
 
 /-- The division family on floats: one rounded division, then the rounding to an integer; `@rem`
@@ -5185,8 +5185,113 @@ def libmChecks : List (String × Bool) := [
         (y := StateT.lift (throw .unspecified)) fun _ => rfl
     | exact false)]
 
+/-! ## Calls through a function pointer (`callPtr`, `Program.fnAt`)
+
+Whole programs (`run`) from their memory at program start: `fp.main` calls the pointer. The blocks: 0
+`fp.add3` and 1 `fp.dbl` of the type `fn (u8) u8`, 2 `fp.wide` of `fn (u32) u8`, 3 a byte, 4 the constant
+`V { a: &fp.add3, b: &fp.dbl }`, 5 `fp.gone`, a `fn (u8) u8` without a body in the program. -/
+
+def tF1 : TyId := at' 0
+def tF2 : TyId := at' 1
+def tPF1 : TyId := at' 2
+def tPPF1 : TyId := at' 3
+def tV : TyId := at' 4
+def tPV : TyId := at' 5
+
+structure FnProg where
+  d : Dialect := llvm .v0_17_1
+  params : Array TyId := #[tU8]
+  /-- The function types that a registry opens. -/
+  opens : Array String := #[]
+  abi : Array AbiCall := #[]
+  io : IoModel := .std
+  /-- Without `withGlobals`: no global has a block. -/
+  bare : Bool := false
+
+def fnProg (c : FnProg) (body : Array Inst) : Program :=
+  let word := c.d.ptrBytes
+  let ptr (a : Nat) : Layout := { size := some word, align := some word, ptrAlign := some a }
+  let func (n : String) (t : TyId) := gNamed n true t (some (.func n false))
+  let f (name : String) (params : Array TyId) (body : Array Inst) : Func :=
+    { fn params body with
+      name, dialect := c.d, openFnTys := c.opens, abiCalls := c.abi, ioModel := c.io,
+      types := types ++ #[.other "fn (u8) u8", .other "fn (u32) u8", .ptr "one" true tF1, .ptr "one" true tPF1,
+        .struct "V" "auto" #[("a", tPF1), ("b", tPF1)], .ptr "one" true tV],
+      layouts := layouts ++ #[{}, {}, ptr 1, ptr word,
+        { size := some (2 * word), align := some word, offsets := #[0, word] }, ptr word],
+      globals := #[func "fp.add3" tF1, func "fp.dbl" tF1, func "fp.wide" tF2, gNamed "d" false tU8 (some (cU8 1)),
+        gNamed "vt" true tV (some (.agg tV #[gptr tPF1 0, gptr tPF1 1])), func "fp.gone" tF1] }
+  { funcs := #[f "fp.main" c.params body,
+      f "fp.add3" #[tU8] #[⟨1, tU8, .arith .add .wrap (.inst 0) (cU8 3)⟩, ret 2 (.inst 1)],
+      f "fp.dbl" #[tU8] #[⟨1, tU8, .arith .add .wrap (.inst 0) (.inst 0)⟩, ret 2 (.inst 1)],
+      f "fp.wide" #[tU32] #[ret 1 (cU8 77)]] }
+
+def fnRun (c : FnProg) (body : Array Inst) (args : List Value) : Zig.MemM Value :=
+  let p := fnProg c body
+  -- No program here has a registry model.
+  let start (q : Program) : Zig.MemM Value :=
+    if h : q.models.size = 0 then
+      letI : Models q := .empty (Array.size_eq_zero_iff.1 h)
+      run q "fp.main" args
+    else StateT.lift Sem.stuck
+  if c.bare then start p else
+  match withGlobals p with
+  | .ok s => match s.mem .fresh with
+    | some m => do set m; start s.prog
+    | none => StateT.lift Sem.stuck
+  | .error _ => StateT.lift Sem.stuck
+
+/-- `fp.main(f, 5) = f(5)` for the pointer `f`, at the parameter type `*const fn (u8) u8`. -/
+def fnParam (name : String) (q : Zig.Ptr) (want : Outcome) (c : FnProg := {}) : Check :=
+  ⟨name, fnRun { c with params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]
+    [.ptr q, u8 5], want⟩
+
+/-- `vt.b(5)`: the pointer is loaded from a field of a constant table. -/
+def fnField (name : String) (d : Dialect) : Check :=
+  ⟨name, fnRun { d } #[⟨1, tPPF1, .fieldPtr (gptr tPV 4) 1⟩, load 2 tPF1 1, ⟨3, tU8, .call (.inst 2) #[.inst 0]⟩,
+    ret 4 (.inst 3)] [u8 5], .val (u8 10)⟩
+
+/-- Whether an indirect call through a `*const fn (u8) u8` has a reason to be outside (`fnTypeReason`). -/
+def fnOutside (name : String) (c : FnProg) (want : Bool) (gone : Bool := false) : Check :=
+  let p := fnProg c #[]
+  let p := if c.bare then p else (withGlobals p).toOption.elim p (·.prog)
+  -- With `fp.gone` the call can leave the program.
+  let p := if gone then p else { p with funcs := p.funcs.map fun f => { f with globals := f.globals.pop } }
+  ⟨name, pure (.bool (p.funcs[0]?.bind (p.fnTypeReason · tPF1)).isSome),.val (.bool want)⟩
+
+def fnChecks : List Check :=
+  let via : AbiCall := { callee := "fp.wide", via := some "fn (u8) u8", params := #[none], ret := none }
+  let viaOther : AbiCall := { via with via := some "fn (u16) u8" }
+  [⟨"fn.const", fnRun {} #[⟨1, tU8, .call (gptr tPF1 0) #[.inst 0]⟩, ret 2 (.inst 1)] [u8 5], .val (u8 8)⟩,
+  fnParam "fn.param.first" ⟨some 0, 0⟩ (.val (u8 8)), fnParam "fn.param.second" ⟨some 1, 0⟩ (.val (u8 10)),
+  -- The result is the call's value, and the callee runs once per call.
+  ⟨"fn.twice", fnRun { params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩,
+    ⟨3, tU8, .call (.inst 0) #[.inst 2]⟩, ret 4 (.inst 3)] [.ptr ⟨some 1, 0⟩, u8 5], .val (u8 20)⟩,
+  -- No function of the type: another signature, another offset, data, no block.
+  fnParam "fn.signature" ⟨some 2, 0⟩ (.err .illegal), fnParam "fn.offset" ⟨some 0, 1⟩ (.err .illegal),
+  fnParam "fn.data" ⟨some 3, 0⟩ (.err .illegal), fnParam "fn.null" Zig.Ptr.null (.err .illegal),
+  fnParam "fn.address" ⟨none, 4096⟩ (.err .illegal), fnParam "fn.dangling" ⟨some 99, 0⟩ (.err .illegal),
+  -- An open interface: the program's functions are its own, any other address is the environment's.
+  fnParam "fn.open.own" ⟨some 1, 0⟩ (.val (u8 10)) { opens := #["fn (u8) u8"] },
+  fnParam "fn.open.other" ⟨some 2, 0⟩ .stuck { opens := #["fn (u8) u8"] },
+  fnParam "fn.open.elsewhere" ⟨some 2, 0⟩ (.err .illegal) { opens := #["fn (u32) u8"] },
+  -- A type to which an extern call converts a pointer.
+  fnParam "fn.converted" ⟨some 1, 0⟩ .stuck { abi := #[via] },
+  fnParam "fn.converted.elsewhere" ⟨some 1, 0⟩ (.val (u8 10)) { abi := #[viaOther] },
+  -- A function without a body: cut at the `std.Io` interface it is illegal, else unknown.
+  fnParam "fn.cut" ⟨some 5, 0⟩ (.err .illegal) { io := .translated },
+  fnParam "fn.outside" ⟨some 5, 0⟩ .stuck,
+  -- Without the blocks of the globals no address tells which function it is.
+  fnParam "fn.no.blocks" ⟨some 0, 0⟩ .stuck { bare := true },
+  fnOutside "fn.reason.none" {} false, fnOutside "fn.reason.gone" {} true (gone := true),
+  fnOutside "fn.reason.cut" { io := .translated } false (gone := true),
+  fnOutside "fn.reason.open" { opens := #["fn (u8) u8"] } true, fnOutside "fn.reason.converted" { abi := #[via] } true,
+  fnOutside "fn.reason.blocks" { bare := true } true] ++
+  [("0.14.1", llvm .v0_14_1), ("0.15.2", llvm .v0_15_2), ("0.16.0", llvm .v0_16_0), ("0.17.1", llvm .v0_17_1),
+    ("be", be64), ("32", le32)].map fun (n, d) => fnField s!"fn.field.{n}" d
+
 def checks : List Check :=
-  modelChecks ++ oracleChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  modelChecks ++ oracleChecks ++ fnChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++

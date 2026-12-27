@@ -19,11 +19,11 @@ the function is outside the interpreter's coverage:
 
 * an instruction that `Sem.unsupported` gives a reason for: its constructor has no arm, or its
   arm does not take the value kinds of its type and operands, or it is a call that is not a
-  direct call to a function of the program or to a panic handler (the interpreter owns these
+  call of a function of the program or of a panic handler (the interpreter owns these
   reasons, `Air2Lean/Sem.lean` §Coverage);
 * a parameter or result of a value kind that has no `Sem.Value` (`Sem.kindReason`).
 
-The reasons cover the function and every function it can reach by direct calls. Nothing is
+The reasons cover the function and every function it can reach by calls, through a pointer those of its type. Nothing is
 dropped: a function without a reason runs on every input, and a run that is stuck all the same
 is written as `{"stuck":true}`, which `conformance.py` reports as a gap of this classifier.
 
@@ -90,19 +90,22 @@ def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
     else []
   harness ++ Census.semReasons p f
 
-/-- The functions of `p` that `f` reaches by direct calls and spawns, `f` first. -/
+/-- The functions of `p` that `f` reaches by calls and spawns, `f` first; a call through a pointer
+reaches every function of its type whose address the program has. -/
 def reach (p : Program) (f : Func) : Array Func := Id.run do
+  let refs := fnRefs p.funcs
   let mut seen : Array Func := #[f]
   let mut k := 0
   -- Each pass handles one reached function; a function is added once.
   for _ in [:p.funcs.size + 1] do
     let some g := seen[k]? | break
     k := k + 1
+    let mut names := g.indirectCallees refs
     for i in insts g do
-      if let .call (.func callee _ worker) _ := i.op then
-        for name in callee :: worker.toList do
-          if let some h := p.lookup name then
-            unless seen.any (·.name == h.name) do seen := seen.push h
+      if let .call (.func callee _ worker) _ := i.op then names := names.push callee ++ worker.toArray
+    for name in names do
+      if let some h := p.lookup name then
+        unless seen.any (·.name == h.name) do seen := seen.push h
   return seen
 
 /-- The coverage reasons of the corpus function `f`: `(function holding the instructions,

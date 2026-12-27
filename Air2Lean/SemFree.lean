@@ -361,21 +361,21 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       freeBody x el.toList = true → execDispatch c id cs el env = execDispatch c id cs el env')
   case case1 => intro env env' _ _; simp only [execBody]
   case case2 => intro i rest env ih env' h hf; simp only [execBody]; exact ih env' h hf
-  case case32 =>
+  case case33 =>
     intro xv el env ih env' h _ hel
     simp only [execSwitch]
     exact ih env' h hel
-  case case33 =>
+  case case34 =>
     intro xv sc more el env ihb ihm env' h hcs hel
     simp only [freeCases, Bool.and_eq_true] at hcs
     simp only [execSwitch, caseHit_off h c.func xv sc hcs.1.1.1 hcs.1.1.2]
     refine bind_congr fun hit => ?_
     rw [ihb env' h hcs.1.2, ihm env' h hcs.2 hel]
-  case case34 =>
+  case case35 =>
     intro id body env ih env' h hf
     simp only [execLoop]
     rw [ih env' h hf]
-  case case31 =>
+  case case32 =>
     intro id cs el env ih env' h hcs hel
     simp only [execDispatch, ih _ env' h hcs hel]
   case case3 =>
@@ -525,12 +525,27 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
     have hargs : args.toList.all (freeVal x) = true := by
-      simpa only [freeOp, opVals] using freeInst_op hi
+      have := freeInst_op hi
+      simp only [freeOp, opVals, List.all_cons, Bool.and_eq_true] at this
+      exact this.2
     have hm : (callValue c env name sp args : StateT Frame _ Value) = callValue c env' name sp args := by
       have h := callValue_congr c (E₁ := env) (E₂ := env') name sp _root_.id args fun a ha =>
         ⟨operand_off h c.func (List.all_eq_true.mp hargs a ha), operandTy_off h (List.all_eq_true.mp hargs a ha)⟩
       rwa [Array.map_id] at h
     simp only [execInst, hn, hm]
+    exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
+  case case30 =>
+    intro i rest env callee args hnf hop ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    have hv := freeInst_op hi
+    simp only [freeOp, opVals, List.all_cons, Bool.and_eq_true] at hv
+    have hm : (callPtr c env callee args : StateT Frame _ Value) = callPtr c env' callee args := by
+      have h := callPtr_congr c (E₁ := env) (E₂ := env') _root_.id callee args
+        ⟨operand_off h c.func hv.1, operandTy_off h hv.1⟩ fun a ha =>
+        ⟨operand_off h c.func (List.all_eq_true.mp hv.2 a ha), operandTy_off h (List.all_eq_true.mp hv.2 a ha)⟩
+      rwa [Array.map_id] at h
+    rw [execInst_call hnf, execInst_call hnf, hm]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
   case case21 =>
     intro i rest env n hop ih env' h hf
@@ -597,12 +612,13 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     case errOk xv => exact ihr xv _ (h.set _ _ _) hrest
     case errErr n => exact ihe env' h hi.2
     all_goals rfl
-  case case30 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih env' h hf
+  case case31 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih
+      env' h hf
     obtain ⟨id, ty, op⟩ := i
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22,
-      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22,
+    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
+      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
       evalStep_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
 

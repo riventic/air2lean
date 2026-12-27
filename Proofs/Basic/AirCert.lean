@@ -10031,7 +10031,7 @@ theorem viewGen_totalWeightedTardiness (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : A
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_absDiff, air_absDiff, source_0, lookup_clampAdd, air_clampAdd, source_1, lookup_classify, air_classify, source_2, lookup_scale, air_scale, source_3, lookup_tardiness, air_tardiness, source_5, lookup_weightedTardiness, source_7, callee_0, bound_0]
 
 theorem weightedTardiness_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →

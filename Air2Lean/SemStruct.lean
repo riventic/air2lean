@@ -668,6 +668,10 @@ theorem sentinelValue?_record (h : (f.types[t]?).any Ty.isRecord = true) : senti
     rw [ht, Option.any_some] at h
     cases ty <;> first | exact absurd h Bool.false_ne_true | simp only [sentinelValue?, arraySentinel?, ht, Option.join_none]
 
+/-- The first part of an aggregate. Its proof is not `rfl`, so a structure of pointers or `Bool`s decoded from
+its encoding (`typed_<d>_ok`'s hypothesis) gets a proof whose type is the statement: `simp` takes no other. -/
+theorem first_aggCons (a b : Value) : (Value.aggCons a b).first = a := by cases a <;> rfl
+
 /-! A predicate of an optional's or error union's value, as one of its payload: without a hypothesis about
 the payload, whose proof `simp` would have to find under a binder. -/
 
@@ -751,6 +755,7 @@ attribute [air_sem] undefIn_agg nanIn_agg ptrInit sliceInit globalBlock constOf 
   toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt optCast_ofOptPtr optCast_ofOptSlice structTy aggCount? initCount?
   sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
+attribute [air_sem ↓] first_aggCons
 /-- An undefined struct in a register local, once a store sets a field of it (`Value.setPart`): the list of its
 fields. A `@splat` keeps its `List.replicate`. -/
 theorem replicate_undef_zero : List.replicate 0 Value.undef = [] := rfl

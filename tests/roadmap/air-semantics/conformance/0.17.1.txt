@@ -72,6 +72,7 @@ layout.setNib
 layout.setNum
 layout.setRegFlags
 layout.shapeArea
+layout.twice
 layout.useRec
 layout.waiterInit
 layout.wordArg

@@ -687,21 +687,21 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
           (fwdBody S c.func R el.toList).toArray env'))
   case case1 => intro env R env' _ _; simp only [fwdBody, execBody]; exact Rl.refl _
   case case2 => intro i rest env ih R env' h hok; simp only [execBody]; exact ih R env' h hok
-  case case32 =>
+  case case33 =>
     intro x el env ih R env' h _ hel
     simp only [fwdCases, execSwitch]
     exact ih R env' h hel
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm R env' h hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [fwdCases, execSwitch, Drop.dctx, caseHit_withBody]
     rw [caseHit_fwd h x sc _ ((Bool.and_eq_true _ _).mpr hcs.1)]
     exact Rl.bind_right fun hit => Rl.ite (ihb R env' h hcs.2.1) (ihm R env' h hcs.2.2 hel)
-  case case34 =>
+  case case35 =>
     intro id body env ih R env' h hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (ih R env' h hok))
-  case case31 =>
+  case case32 =>
     intro id cs el env ih R env' h hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
@@ -1021,6 +1021,22 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
         callValue c env name sp args from
       callValue_congr c name sp (renVal (ren R)) args fun v hv => ha v (by simp only [topVals]; exact List.mem_cons_of_mem _ hv)]
     exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
+  case case30 =>
+    intro i rest env callee args hnf hop ih R env' h hok
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hs : step S c.func R ⟨id, ty, .call callee args⟩ = none := rfl
+    obtain ⟨hi, hrest⟩ := okBody_kept hs hok
+    have hf := okInst_fresh hi
+    simp only [okInst, Bool.and_eq_true] at hi
+    have ha := h.agrees c.func hi.2
+    rw [fwdBody_kept hs]
+    simp only [fwdInst, renFlat, execBody]
+    rw [execInst_call hnf, execInst_call (renVal_not_func hnf)]
+    rw [show (callPtr (Drop.dctx c b) env' (renVal (ren R) callee) (args.map (renVal (ren R))) : StateT Frame M Value) =
+        callPtr c env callee args from
+      callPtr_congr c (renVal (ren R)) callee args (ha _ (List.mem_cons_self ..)) fun v hv =>
+        ha v (List.mem_cons_of_mem _ hv)]
+    exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
   case case21 =>
     intro i rest env n hop ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -1103,11 +1119,12 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     case errOk x => exact ihr x _ _ (h.set hf _ _) hrest
     case errErr n => exact ihe R env' h hi.2.2
     all_goals exact Rl.refl _
-  case case30 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih R env' h
+  case case31 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih R
+      env' h
       hok
     obtain ⟨id, ty, op⟩ := i
-    rw [execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22]
+    rw [execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22]
     cases hs : step S c.func R ⟨id, ty, op⟩ with
     | some R' =>
       rw [fwdBody_dropped hs]
@@ -1166,14 +1183,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       have hm := evalStep_congr (M := M) (ren R) c.func env' env id id ty op
       clear ih hok hs hrest
       cases op
-      case call cv args =>
-        simp only [okInst, Bool.and_eq_true] at hi
-        have hm := hm (h.agrees c.func hi.2)
-        cases cv <;> first
-          | exact (h14 _ _ _ _ rfl).elim
-          | (simp only [renFlat, renVal] at hm
-             simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, evalStep_withBody, hm]
-             exact Rl.bind_right ih')
+      case call cv args => exact (h23 _ _ rfl).elim
       case sliceElemVal sv idx =>
         simp only [okInst, Bool.and_eq_true] at hi
         have hm := hm (h.agrees c.func hi.2)

@@ -2320,6 +2320,12 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
       · exact ok_pure rfl
   · exact ok_liftC (evalBound_cf _ _ _ _ _ _)
 
+/-- So has a call through a function pointer. -/
+theorem ok_callPtr (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (callee : Val)
+    {args : Array Val} (ho : ∀ v ∈ args.toList, OkR (Value.noCell · = true) (operand c.func env v)) :
+    Ok (Value.noCell · = true) (callPtr c env callee args : StateT Frame M Value) :=
+  ok_bind fun _ => ok_bind' (ok_lift (rok_mapM _ ho)) fun vs hvs => ok_bind fun _ => ok_call (hcf _ vs hvs)
+
 /-- What `evalStep` gives an instruction's slot. -/
 theorem evalStep_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hf : ∀ v, partBase? i.op ≠ some v) :
@@ -2356,6 +2362,11 @@ theorem rok_cellRead (f : Func) (t : TyId) (v : Option Value) (path : List Nat) 
         · exact rok_stuck
   · exact rok_stuck
 
+/-- A renamed value is a function's name only if the value is. -/
+theorem renVal_not_func {ρ : InstId → InstId} {v : Val} (h : ∀ n r s, v ≠ .func n r s) :
+    ∀ n r s, renVal ρ v ≠ .func n r s := by
+  cases v <;> simp_all [renVal]
+
 /-- `execInst`'s last arm: every operation without an arm of its own is `evalStep`'s. -/
 theorem execInst_default {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)]
     [Lean.Order.MonoBind M] [BodyMonad M Tgt] {c : Ctx M} {id : InstId} {ty : TyId} {op : Op}
@@ -2364,7 +2375,7 @@ theorem execInst_default {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lea
     (h4 : ∀ t v, op ≠ .br t v) (h5 : ∀ t, op ≠ .«repeat» t) (h6 : ∀ v, op ≠ .ret v)
     (h7 : op ≠ .unreach) (h8 : op ≠ .trap) (h9 : ∀ v t e, op ≠ .condBr v t e)
     (h10 : ∀ v cs e, op ≠ .switchBr v cs e) (h11 : op ≠ .alloc) (h12 : ∀ p, op ≠ .load p)
-    (h13 : ∀ p v, op ≠ .store p v) (h14 : ∀ n r s args, op ≠ .call (.func n r s) args)
+    (h13 : ∀ p v, op ≠ .store p v) (h14 : ∀ v args, op ≠ .call v args)
     (h15 : ∀ n, op ≠ .line n) (h16 : ∀ n v, op ≠ .dbg n v) (h17 : ∀ v b, op ≠ .«try» v b)
     (h18 : ∀ k idx, op ≠ .sliceElemVal (.inst k) idx) (h19 : ∀ p, op ≠ .retLoad p)
     (h20 : ∀ p b, op ≠ .tryPtr p b) (h21 : ∀ v cs e, op ≠ .loopSwitchBr v cs e)
@@ -2372,8 +2383,6 @@ theorem execInst_default {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lea
     execInst c ⟨id, ty, op⟩ rest env =
       evalStep c.func env ⟨id, ty, op⟩ >>= fun v => execBody c rest (env.set id ty v) := by
   cases op
-  case call cv args =>
-    cases cv <;> first | exact (h14 _ _ _ _ rfl).elim | (rw [execInst] <;> rfl)
   case sliceElemVal sv idx =>
     cases sv <;> first | exact (h18 _ _ rfl).elim | (rw [execInst] <;> rfl)
   all_goals first
@@ -2381,7 +2390,7 @@ theorem execInst_default {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lea
     | exact (h4 _ _ rfl).elim | exact (h5 _ rfl).elim | exact (h6 _ rfl).elim | exact (h7 rfl).elim
     | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
     | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
-    | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
+    | exact (h14 _ _ rfl).elim | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
     | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim | exact (h21 _ _ _ rfl).elim
     | exact (h22 _ _ rfl).elim
     | (rw [execInst] <;> rfl)
@@ -2460,24 +2469,24 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
       Ok (fun e => Exit.again id e = false ∧ exitFree e) (execDispatch c id cs el env))
   case case1 => intro env _ _; simp only [execBody]; exact ok_stuck
   case case2 => intro i rest env ih hinv hreg; simp only [execBody]; exact ih hinv hreg
-  case case32 =>
+  case case33 =>
     intro x el env ih hinv hreg
     simp only [execSwitch]
     exact ih hinv hreg.2
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm hinv hreg
     simp only [execSwitch]
     apply ok_bind; intro b
     apply ok_ite
     · exact ihb hinv hreg.1.cons.1
     · exact ihm hinv ⟨hreg.1.cons.2, hreg.2⟩
-  case case34 =>
+  case case35 =>
     intro id body env ih hinv hreg
     simp only [execLoop]
     refine ok_loop (ok_iteration c (ok_mono (ih hinv hreg) ?_))
     intro e he
     cases e <;> simp_all [exitFree, Exit.again]
-  case case31 =>
+  case case32 =>
     intro id cs el env ih hinv hreg
     simp only [execDispatch]
     refine ok_loop (ok_iteration c (ok_mono (P := exitFree) (ok_bind fun fr => ?_) ?_))
@@ -2603,6 +2612,13 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     simp only [execInst, hn]
     exact ok_bind' (ok_callValue c hcf name _ fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
+  case case30 =>
+    intro i rest env callee args hnf hop ih hinv hreg
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
+    rw [execInst_call hnf]
+    exact ok_bind' (ok_callPtr c hcf callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
+      fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
   case case21 =>
     intro i rest env n hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -2662,14 +2678,14 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     · exact ihr _ (hinv.set _ _ hw) h2
     · exact ihe hinv h1.tryPtr
     · exact ok_stuck
-  case case30 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih hinv
+  case case31 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih hinv
       hreg
     obtain ⟨id, ty, op⟩ := i
     rw [execInst_default (fun index e => h1 index e) (fun b e => h2 b e) (fun b e => h3 b e)
       (fun t v e => h4 t v e) (fun t e => h5 t e) (fun v e => h6 v e) (fun e => h7 e) (fun e => h8 e)
       (fun v t el e => h9 v t el e) (fun v cs el e => h10 v cs el e) (fun e => h11 e)
-      (fun p e => h12 p e) (fun p v e => h13 p v e) (fun n r s a e => h14 n r s a e)
+      (fun p e => h12 p e) (fun p v e => h13 p v e) (fun v a e => h23 v a e)
       (fun n e => h15 n e) (fun n v e => h16 n v e) (fun v b e => h17 v b e)
       (fun k idx e => h18 k idx e) (fun p e => h19 p e) (fun p b e => h20 p b e)
       (fun v cs el e => h21 v cs el e) (fun t v e => h22 t v e)]
@@ -3037,6 +3053,12 @@ theorem sim_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option S
       · exact sim_pure rfl
   · exact sim_liftC (evalBound_frameFree _ _ _ _ _ _)
 
+/-- So does a call through a function pointer. -/
+theorem sim_callPtr (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
+    Sim (M := M) ρ id (callPtr c env callee args) (callPtr c env callee args) :=
+  sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ =>
+    sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_lift _
+
 theorem sim_iteration {α β : Type} {g : β → α} (c : Ctx M) {x : StateT Frame M α} {y : StateT Frame M β}
     (h : Sim ρ g x y) :
     Sim ρ g (iteration c x) (iteration c y) := by
@@ -3130,11 +3152,11 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         (renBody ρ el.toList).toArray (renEnv ρ env)) (execDispatch c id cs el env))
   case case1 => intro env _ _; simp only [renBody, execBody]; exact sim_stuck
   case case2 => intro i rest env ih hinv hreg; simp only [renBody, execBody]; exact ih hinv hreg
-  case case32 =>
+  case case33 =>
     intro x el env ih hinv hreg
     simp only [renCases, execSwitch]
     exact ih hinv hreg.2.1
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm hinv hreg
     have hc : ∀ a, Taken c.func a → (sc.items.toList.all (clearOf a ·) &&
         sc.ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) = true := fun a ha => by
@@ -3147,12 +3169,12 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         have h := hreg.2.2 a ha
         simp only [casesClear, List.all_cons, Bool.and_eq_true] at h
         exact h.2⟩
-  case case34 =>
+  case case35 =>
     intro id body env ih hinv hreg
     intro s
     simp only [execLoop, iteration_withBody]
     exact loop_comm _ _ _ _ (renExit ρ) (renFrame ρ) (sim_iteration c (ih hinv hreg)) (again_ren hρ id) s
-  case case31 =>
+  case case32 =>
     intro id cs el env ih hinv hreg s
     simp only [execDispatch, iteration_withBody, List.toList_toArray]
     refine loop_comm _ _ _ _ (renExit ρ) (renFrame ρ) (sim_iteration c fun s => ?_) (again_ren hρ id) s
@@ -3370,6 +3392,23 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       (ok_callValue c hcf name sp fun v hv => operand_noCell hinv v fun b hb =>
         hc b hb v (List.mem_cons_of_mem _ hv)) fun v hv =>
       sim_env (renEnv_set_cf hρ hv) (ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2)
+  case case30 =>
+    intro i rest env callee args hnf hop ih hinv hreg
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hc := fun a ha => topVals_clear (a := a) (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp)
+    have hv := fun v hv => agree_of_clear hρ hinv v fun b hb => hc b hb v hv
+    have hcall : (callPtr (renCtx ρ c) (renEnv ρ env) (renVal ρ callee) (args.map (renVal ρ)) :
+        StateT Frame M Value) = callPtr c env callee args := by
+      show callPtr { c with func := c.func.withBody _ (renRaw ρ c.func.raw) } _ _ _ = _
+      rw [callPtr_withBody]
+      exact callPtr_congr c (renVal ρ) callee args (hv _ (List.mem_cons_self ..)) fun v h =>
+        hv v (List.mem_cons_of_mem _ h)
+    simp only [renInst, renFlat]
+    rw [execInst_call hnf, execInst_call (renVal_not_func hnf), hcall]
+    exact sim_bind (sim_callPtr c env callee args)
+      (ok_callPtr c hcf callee fun v hv => operand_noCell hinv v fun b hb =>
+        hc b hb v (List.mem_cons_of_mem _ hv)) fun v hv =>
+      sim_env (renEnv_set_cf hρ hv) (ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2)
   case case21 =>
     intro i rest env n hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -3475,8 +3514,8 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       exact sim_env (renEnv_set_cf hρ hx) (ihr x (hinv.set _ _ hx) h2)
     case errErr n => exact ihe hinv h1.tryPtr
     all_goals exact sim_stuck
-  case case30 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih hinv
+  case case31 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih hinv
       hreg
     obtain ⟨id, ty, op⟩ := i
     have hi := (BodyOk.cons hreg).1
@@ -3513,11 +3552,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     clear hi hfp
     clear ih hreg hinv
     cases op
-    case call cv args =>
-      cases cv <;> first
-        | exact (h14 _ _ _ _ rfl).elim
-        | (simp only [renInst, renFlat, renVal, execInst, renCtx, evalStep_withBody]
-           exact sim_default hρ (sim_renV (sim_evalStep hev) hid) hok ih')
+    case call cv args => exact (h23 _ _ rfl).elim
     case sliceElemVal sv idx =>
       cases sv <;> first
         | exact (h18 _ _ rfl).elim
