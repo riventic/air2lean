@@ -2032,8 +2032,8 @@ def equation_parent(node: dict, nodes: dict) -> dict | None:
 
 def defining_module(node: dict, nodes: dict) -> str:
     """The module a declaration belongs to for premises. Lean realizes the equation lemmas of a
-    definition (`d.eq_1`, `d.eq_def`, a case split's `d.else_eq`) in the module whose proof first unfolds it, which can be
-    another one than the definition's; they belong to the definition."""
+    definition (`d.eq_1`, `d.eq_def`, a case split's `d.else_eq`) in the module whose proof first unfolds
+    it, which can be another one than the definition's; they belong to the definition."""
     return (equation_parent(node, nodes) or node)["module"]
 
 
@@ -2043,10 +2043,10 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
     state (`d.eq_1`, `d.match_1.eq_1`, `d._proof_1`, `S.mk.injEq`): what the source shows of the
     declaration `d` that the helper is named after, or of the type for whose `deriving` clause Lean
     made `d` (`instReprT.repr.match_1.eq_1`). A field of a proposition (`structure S : Prop`) is a theorem
-    `S.f` that Lean made for `S`, and so is an instance of one, which the source need not name. `d` is of the module of the longest prefix
-    in the graph, else of the helper's own. A definition of a module that a gate made (`made`) has no
-    source: what the index gives to any theorem that sees the module. One of Lean's own brings nothing
-    of the project, so its helper may rest on the universal premises only."""
+    `S.f` that Lean made for `S`, and so is an instance of one, which the source need not name. `d` is of
+    the module of the longest prefix that the graph has or the helper's own module declares. A definition of a
+    module that a gate made (`made`) has no source: what the index gives to any theorem that sees the module.
+    One of Lean's own brings nothing of the project, so its helper may rest on the universal premises only."""
     modules: dict[str, str] = {}
     for node in nodes.values():
         if node["module"]:
