@@ -2,11 +2,13 @@ import ZigLean.Conc.Logic
 import ZigLean.Mem.Lemmas
 
 /-!
-# A thread's start may change its spawner's `errno`
+# A thread's start, await or cancel may change the caller's `errno`
 
 std's code that starts a thread may store the caller's `errno` (`ConcM.syncErrno`,
 `ZigLean/Conc/Call.lean`; premise OSK-02), whether the spawn succeeds or fails. This file has the
-memory after that change (`Mem.changeErrno`) and the one rule for the step, `WP.syncErrno`.
+memory after that change (`Mem.changeErrno`) and the one rule for the step, `WP.syncErrno`. An
+`await` or `cancel` of a group or a future ends with the same change, a memory step of the caller's
+own turn: its rule is `WP.errnoReturn`, and `ErrnoStable.changeErrno` keeps the invariant.
 
 **The protocol.** The thread goes on from a memory that satisfies the invariant, with other bytes in
 its `errno` cell. `Proto.ErrnoStable` says that the invariant does not depend on the cell; then the
@@ -158,6 +160,11 @@ class ErrnoStable (P : Proto Tgt γ) : Prop where
     P.inv G ({ m with current := t } : Mem).changeErrno
 
 variable {P : Proto Tgt γ} {α : Type} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
+
+/-- `ErrnoStable.keeps` for the current thread. -/
+theorem ErrnoStable.changeErrno [P.ErrnoStable] (hi : P.inv G m) (ht : m.current < m.threads.size) :
+    P.inv G m.changeErrno :=
+  keeps m.current G m ht hi
 
 /-- What holds of an op from the changed memory holds after the change if the op comes first. -/
 theorem Step.changeErrno {op : SyncOp Tgt} (hop : op.Assigns)

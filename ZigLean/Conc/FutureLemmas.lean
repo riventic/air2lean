@@ -775,7 +775,7 @@ theorem await_wp {io : Io} {p slot : Ptr} {child : ThreadId} {s : σ} {G : Threa
   dsimp only
   refine Proto.WP.bind (Proto.WP.callMC (Proto.ErrOk.of_run rfl Proto.store_native)
     fun _ m₆ hs => ⟨by rw [store_threads hs], ?_⟩)
-  exact Proto.WP.pure' (hQ v _ _ _ hr)
+  exact Proto.WP.callC (Proto.WP.errnoReturn (hQ v _ _ _ hr))
 
 /-- The spawner's `cancel` of its pending future: as `await_wp`, with a stop before the
 cancelation request, after which the task may already have completed. -/
@@ -832,7 +832,7 @@ theorem cancel_wp {io : Io} {p slot : Ptr} {child : ThreadId} {s : σ} {G : Thre
   dsimp only
   refine Proto.WP.bind (Proto.WP.callMC (Proto.ErrOk.of_run rfl Proto.store_native)
     fun _ m₈ hs => ⟨by rw [store_threads hs], ?_⟩)
-  refine Proto.WP.pure' ?_
+  refine Proto.WP.callC (Proto.WP.errnoReturn ?_)
   refine Proto.WP.bind (Proto.WP.callMC
     (Proto.ErrOk.of_run rfl (by unfold Future.dropCancel; exact Proto.MemM.native_modify))
     fun _ m₉ hd => ⟨?_, ?_⟩)
