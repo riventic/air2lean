@@ -2077,7 +2077,7 @@ Status: **open**. Requester: Task 04 premise attribution / coordinator.
 
 Note: Coordinator decision: https://github.com/riventic/air2lean/pull/418#issuecomment-6214104038. This records an assurance-tooling approximation, not a new proof judgment, tactic or per-client exception.
 
-Progress: PR #419 restores conservative source estimates without premise reductions. Declaration-level precision remains separate from this repair, tracked by draft PR #418 and its future fresh-main precision split. At 9faa5034b8, 3639 of the 3890 theorems with ENV-03 had it only from the import fallback of ZigLean.Sep.Fsym.AutoAll, wasm theorems among them.
+Progress: PR #419 restores conservative source estimates without premise reductions. Declaration-level precision remains separate from this repair, tracked by draft PR #418 and its future fresh-main precision split. At 9faa5034b8, 3639 of the 3890 theorems with ENV-03 had it only from the import fallback of ZigLean.Sep.Fsym.AutoAll, wasm theorems among them. `theorem_universe.py gate` counts the premises that the index lists beyond the kernel graph (`wider` in its premises.json, #1600).
 
 Request: Please add an engine-ledger row (slug id, e.g. `premise-runtime-fallback`), open, citing the precision PR as the plan, and label the tutorial additions as conservative estimates, as you propose.
 
@@ -3854,9 +3854,9 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: E03, claude/e03-compiled-premises (2026-12-26).
 
-Progress: Not started; no concrete missing premise is known.
+Progress: #1613 (`claude/e03-audit-compare`), WIP.
 
-Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600, open) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
+Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
 
 Deletion plan: None: nothing works around it.
 
