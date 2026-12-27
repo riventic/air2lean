@@ -2114,7 +2114,9 @@ def invertArgs (f : Func) (air : String) (indent : String) : Array String := Id.
   out := out.push s!"{indent}obtain rfl := argsOk_nil h"
   for (p, i) in f.params.zipIdx do
     let some sc := scalar? f p | continue
-    out := out.push s!"{indent}replace h{i} : {sc.ok air s!"v{i}"} := h{i}"
+    -- `valOkIn` also bounds the length of a slice (`sliceFits`); the test is `valOk`'s by `rfl` at 64-bit pointers.
+    let bounded := f.dialect.ptrBytes != 8 && f.types[p]? matches some (.ptr ..)
+    out := out.push s!"{indent}replace h{i} : {sc.ok air s!"v{i}"} := {if bounded then s!"(Bool.and_eq_true_iff.mp h{i}).2" else s!"h{i}"}"
     if hasUnion f p then
       out := out.push s!"{indent}have u{i} := congrArg (fun v => {sc.decT "v"}) ({sc.inv air s!"h{i}"}).symm"
     out := out.push s!"{indent}rw [{sc.inv air s!"h{i}"}]"
