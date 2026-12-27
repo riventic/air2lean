@@ -144,6 +144,7 @@ theorem argsOk_withBody (ts : List TyId) (args : List Value) :
 theorem iteration_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) {α : Type} (body : StateT Frame M α) :
     iteration { c with func := c.func.withBody b raw } body = iteration c body := rfl
 
+/-- By cases, so that `rfl` compares one row and not the table. -/
 theorem evalOs_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (fn : OsFn) (args : List Val) :
     (evalOs (f.withBody b raw) env fn args : StateT Frame M Value) = evalOs f env fn args := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, _ | ⟨x, _ | ⟨y, _ | ⟨z, l⟩⟩⟩⟩⟩⟩⟩ <;> cases fn <;> rfl
@@ -153,14 +154,8 @@ theorem callValue_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (
     (callValue { c with func := c.func.withBody b raw } env name worker args : StateT Frame M Value) =
       callValue c env name worker args := by
   unfold callValue
-  dsimp only
-  rw [show boundFn? (c.func.withBody b raw) name = boundFn? c.func name from rfl]
-  cases boundFn? c.func name with
-  | none => rfl
-  | some row =>
-    cases row with
-    | thread fn => cases fn <;> rfl
-    | os fn => exact evalOs_withBody c.func b env fn args.toList
+  simp only [evalOs_withBody]
+  rfl
 
 end WithBody
 
