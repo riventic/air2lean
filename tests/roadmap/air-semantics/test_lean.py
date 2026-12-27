@@ -54,6 +54,10 @@ their panic handler calls back into the program with an argument, which no compi
 (q) tests/roadmap/global-init/escape.zig: the functions on pointers into globals certify at every Zig version,
     the fresh certificate of the last one checks, and not over a generated module with another block or
     offset (`GLOBAL_MUTANTS`).
+(r) Translations with a model registry (docs/external-models.md, docs/interfaces.md): the functions that call
+    no registry function certify at every Zig version, one that does is rejected with its reason, and the
+    fresh certificates of the last one check: over a program with models, and over one with an open interface,
+    whose concurrent functions are for every environment (`Ext`). None of `REGISTRY_MUTANTS` checks.
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -958,6 +962,58 @@ def check_dispatcher(tmp):
         print(f'mutant {name}: {", ".join(sorted(failed))} rejected')
 
 
+# The functions of env-boundaries/air/<version> that certify; those of `REGISTRY_CALLERS` call a function that
+# the registry binds. The names of `errno` have the number of an instance.
+REGISTRY_CERTIFIED = {
+    '0.14.1': ['posix.errno', 'posix.unexpectedErrno'],
+    '0.15.2': ['posix.errno', 'posix.unexpectedErrno'],
+    '0.16.0': ['Io.Threaded.recoverableOsBugDetected', 'os.linux.errno', 'posix.unexpectedErrno'],
+    '0.17.1': ['Io.Threaded.recoverableOsBugDetected', 'os.linux.errno', 'posix.unexpectedErrno'],
+}
+REGISTRY_CALLERS = {'Io.Threaded.closeFd': 'os.linux.close', 'std_io16.readClose': 'posix.read'}
+# The functions of interfaces/air/<version>/pair that certify, and two of atomic-arms: in one program with
+# the open interface, they are concurrent and their generated definitions take the environment.
+OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'pair.swap']
+OPEN_CONCURRENT = ['atomic_arms.addSub', 'atomic_arms.storeRelease']
+# Mutants of that program's generated module, as in `SPAWN_MUTANTS`.
+REGISTRY_MUTANTS = {
+    'open-atomic-other-value': ('atomic_arms_addSub', 'Zig.AtomicOrder.relaxed 1 p0 p1', 'Zig.AtomicOrder.relaxed 1 p0 (p1 + 1)',
+                                'atomic_arms_addSub_step'),
+    'open-store-other-value': ('swap', '4 i3 i5', '4 i3 i2', 'swap_step'),
+}
+
+
+def check_registry(binary, tmp):
+    plain = lambda names: [name.split('__anon_')[0] for name in names]
+    fixtures = ROOT / 'tests/roadmap'
+    for version, expected in REGISTRY_CERTIFIED.items():
+        namespace = 'Models' + version.replace('.', '')
+        registry = fixtures / f"env-boundaries/registry/std{version.split('.')[1]}.json"
+        models, cert, certified = certify(binary, fixtures / 'env-boundaries/air' / version, tmp, namespace, 'std_io16.',
+                                          '--model-registry', str(registry))
+        assert plain(certified) == expected, (version, certified)
+        air, here = tmp / f'open-{version}', f'Open{version.replace(".", "")}'
+        shutil.copytree(fixtures / 'interfaces/air' / version / 'pair', air)
+        for name in OPEN_CONCURRENT:
+            shutil.copy(fixtures / 'atomic-arms/air' / version / f'{name}.json', air)
+        gen, open_cert, certified = certify(binary, air, tmp, here, 'pair.', '--model-registry',
+                                            str(fixtures / 'interfaces/registry-alloc.json'))
+        assert plain(certified) == OPEN_CONCURRENT + OPEN_CERTIFIED, (version, certified)
+        assert f'\nvariable [{here}.Ext]\n' in open_cert.read_text(), open_cert
+    source = cert.read_text()
+    for caller, callee in REGISTRY_CALLERS.items():
+        assert f'* `{caller}`: calls `{callee}`, which is outside the fragment\n' in source, caller
+    check_module(models, cert, tmp)
+    check_module(gen, open_cert, tmp)
+    print(f'model registries: {len(REGISTRY_CERTIFIED[version])} certified functions beside models and {len(certified)} '
+          'beside an open interface check')
+    # The program of the certificate without its models: a call of one is no step on memory any more.
+    dropped, count = re.subn(r'(?s)(\ndef program : _root_\.Air2Lean\.Program := ⟨#\[[^\]]*\], ).*?⟩\n\n', r'\1#[]⟩\n\n', source)
+    assert count == 1, source[:2000]
+    together([(reject_first, 'registry-models-dropped', dropped, 'policies', tmp),
+              (reject_definitions, gen, open_cert, REGISTRY_MUTANTS, tmp)])
+
+
 def check_modeled_panic_cycle(binary, tmp):
     gen, cert = translate_fixture(binary, tmp, 'panic', 'PanicCycle')
     source, generated = cert.read_text(), gen.read_text()
@@ -1029,7 +1085,8 @@ def main():
                  + [(apart, check, args.binary) for check in (
                      check_caller, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_struct_values, check_union_values, check_array_values, check_bit_operations,
-                     check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle)])
+                     check_globals, check_atomic_arms, check_spawns, check_sync, check_registry,
+                     check_modeled_panic_cycle)])
     print('AIR semantics Lean checks passed')
 
 

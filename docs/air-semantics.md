@@ -778,6 +778,21 @@ A certificate takes an atomic op on a value kind that the fragment has in memory
 and a plain pointer. An enum, a packed struct and an optional pointer are outside there, as for a
 `load` (the interpreter has the arms).
 
+### Model registries
+
+A translation with a [model registry](external-models.md) or [open interfaces](interfaces.md) gets a
+certificate for each function that calls nothing the registry binds:
+
+* The certificate's `program` quotes the registry's bindings (`Program.models`) beside the functions. Their
+  names decide which functions are steps on memory (`Program.memFuncs`) and which pay a tick, on both sides.
+* The semantics has no meaning for a bound function: a call of one is stuck there, and a caller has the reason
+  "calls `f`, which is outside the fragment".
+* In a program with an open interface the generated concurrent definitions take the environment `[Ext]`. The
+  theorems about concurrent functions are for every environment. A function that calls through a pointer has
+  the reason "an indirect call".
+
+A certificate uses neither a model's definition nor its evidence, so it adds no premise.
+
 ### Canonicalization (V02)
 
 `Canon.lean`'s rewrites run before decoding, so the semantics today starts at canonical AIR
@@ -1792,8 +1807,8 @@ On 2026-12-27: 21366 functions in 1431 translations, 700 of them rejected and 20
 15567 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
-kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
-registry gets no certificate at all (3562 functions).
+kernel-checked; `lake build Proofs` checks the committed ones. These counts are from before certificates of
+translations with a [model registry](#model-registries): its 3562 functions had none.
 
 Of the 199 AIR tags that decode to an operation, 167 have an arm in `Sem` and 32 a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
@@ -1942,8 +1957,8 @@ under each of its reasons; in parentheses: by this reason only): indirect calls 
 218 (93), aggregate constants with an `undefined` part 180 (163), `undefined` operands 175 (164), pointer
 constants to a bit or a lane 155 (149). A global without a block keeps 22 (22) outside.
 
-Missing certificates, by the first reason of each function: a translation with a model registry
-3562, a callee outside the fragment 1297, an instruction outside it 1129, an access through a pointer outside
+Missing certificates, by the first reason of each function, without the 3562 of translations with a
+[model registry](#model-registries), which have reasons of their own since: a callee outside the fragment 1297, an instruction outside it 1129, an access through a pointer outside
 it 1075, an operand outside it 834, a store of a type outside it 823.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
