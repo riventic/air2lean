@@ -112,6 +112,15 @@ theorem foldUp_take {β : Type} [Inhabited β] (g : α → β → α) (xs : List
       List.take_succ_eq_append_getElem hn, List.foldl_append]
     rfl
 
+/-- **The exit of a loop that folds all items of a list**: the value is the list's fold by the client's own function `g`,
+whose step the program's is (`hf`). -/
+theorem Folded.foldl {β : Type} [Inhabited β] {f : Nat → α → α} {g : α → β → α} {xs : List β} {lo n : Nat} {a b : α}
+    (h : Folded f lo a n b) (hf : ∀ u x, f u x = g x xs[u]!) (hlo : lo = 0) (hn : n = xs.length) :
+    b = xs.foldl g a := by
+  rw [folded_iff] at h
+  subst hlo hn h
+  rw [foldUp_congr fun u x _ _ => hf u x, foldUp_take g xs a (Nat.le_refl _), List.take_length]
+
 /-- `foldUp_take` over all items of an array. -/
 theorem foldUp_items {β : Type} [Inhabited β] (g : α → β → α) (xs : Array β) (a : α) :
     foldUp (fun u y => g y xs[u]!) 0 xs.size a = xs.foldl g a := by

@@ -122,7 +122,9 @@ unsafe def main (argv : List String) : IO UInt32 := do
             Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily,
             Air2Lean.InvGen.indexedFamily]
           (last := #[Air2Lean.InvGen.digestFamily])).run'.toIO
-        { fileName := "<air2lean-invgen>", fileMap := default } { env }
+        -- (the depth: a loop's code may have a table of some hundred items, which is a nested term)
+        { fileName := "<air2lean-invgen>", fileMap := default, options := maxRecDepth.set {} 8192, maxRecDepth := 8192 }
+        { env }
     for (item, why) in skipped do
       IO.eprintln s!"air2lean-invgen: {item}: no invariant: {why}"
     match out with

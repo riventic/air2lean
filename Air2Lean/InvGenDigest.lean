@@ -217,7 +217,11 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let start (j : Nat) : Expr := match folds[j]!.place with
     | .inl f => mkApp (.const (structName ++ f) []) s0
     | .inr _ => hs[j]!
-  let bodies ← folds.mapM fun f => value f.new
+  -- (Lean writes a long list literal as nested `have`s of its parts)
+  let bodies ← folds.mapM fun f => do
+    Core.transform (← value f.new) (pre := fun
+      | .letE _ _ v b _ => return .visit (b.instantiate1 v)
+      | _ => return .continue)
   let mut steps : Array (Option Expr) := folds.map fun _ => none
   for _ in folds do
     for j in [0:folds.size] do
