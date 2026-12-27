@@ -1,7 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.ProgramFacts
+import Air2Lean.PolicyEval
 import Proofs.Recursion.Gen
 
 set_option linter.unusedSimpArgs false
@@ -3799,12 +3799,7 @@ theorem policies : program.tickPolicies =
       ("recursion.gcd", { loop := false, entry := false, frame := false }),
       ("recursion.isEven", { loop := false, entry := false, frame := false }),
       ("recursion.isOdd", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 21
-    [⟨"recursion.fact", #["recursion.fact"], #["recursion.fact"], #[], false, false, false, false⟩,
-      ⟨"recursion.gcd", #["recursion.gcd"], #["recursion.gcd"], #[], false, false, false, false⟩,
-      ⟨"recursion.isEven", #["recursion.isOdd"], #["recursion.isOdd"], #[], false, false, false, false⟩,
-      ⟨"recursion.isOdd", #["recursion.isEven"], #["recursion.isEven"], #[], false, false, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
 
 /-- The decoded canonical AIR of `recursion.fact` in the original program. -/
 def air_fact : _root_.Air2Lean.Func := source_0

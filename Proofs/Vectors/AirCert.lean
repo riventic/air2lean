@@ -1,7 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.ProgramFacts
+import Air2Lean.PolicyEval
 import Air2Lean.SemVec
 import Proofs.Vectors.Gen
 
@@ -23212,39 +23212,7 @@ theorem policies : program.tickPolicies =
       ("vectors.vShift", { loop := false, entry := false, frame := false }),
       ("vectors.vToFloat", { loop := false, entry := false, frame := false }),
       ("vectors.xorLanes", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 22
-    [⟨"vectors.addTo", #[], #[], #[], true, false, false, false⟩,
-      ⟨"vectors.andLanes", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.checkedAdd", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.fDot", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.fMax", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.fMin", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.interleave", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.maxLane", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.minLane", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.orLanes", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.pick", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.reverse", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.sMod", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.sRem", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.satAdd", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.splatAdd", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.twiceInMem", #["vectors.addTo"], #["vectors.addTo"], #[], true, false, false, false⟩,
-      ⟨"vectors.uDotWrap", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.uMinLane", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vAbs", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vBits", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vDiv", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vLess", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vMinMax", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vMod", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vNarrow", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vNeg", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vOverflow", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vShift", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.vToFloat", #[], #[], #[], false, false, false, false⟩,
-      ⟨"vectors.xorLanes", #[], #[], #[], false, false, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
 
 /-- The decoded canonical AIR of `vectors.andLanes` in the original program. -/
 def air_andLanes : _root_.Air2Lean.Func := source_1

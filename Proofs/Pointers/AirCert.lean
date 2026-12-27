@@ -1,7 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
-import Air2Lean.ProgramFacts
+import Air2Lean.PolicyEval
 import Air2Lean.SemStruct
 import Proofs.Pointers.Gen
 
@@ -12386,20 +12386,7 @@ theorem policies : program.tickPolicies =
       ("pointers.setOptJob", { loop := true, entry := false, frame := false }),
       ("pointers.sumTo", { loop := true, entry := false, frame := false }),
       ("pointers.swap", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 34
-    [⟨"pointers.addDown", #["pointers.addDown"], #["pointers.addDown"], #[], true, false, false, false⟩,
-      ⟨"pointers.addTo", #[], #[], #[], true, false, false, false⟩,
-      ⟨"pointers.bumpOpt", #[], #[], #[], true, false, false, false⟩,
-      ⟨"pointers.copyJob", #[], #[], #[], true, false, false, false⟩,
-      ⟨"pointers.delay", #[], #[], #[], true, false, false, false⟩,
-      ⟨"pointers.dueOf", #[], #[], #[], true, false, false, false⟩,
-      ⟨"pointers.maxPtr", #[], #[], #[], true, false, false, false⟩,
-      ⟨"pointers.same", #[], #[], #[], true, false, false, false⟩,
-      ⟨"pointers.setOpt", #[], #[], #[], true, false, false, false⟩,
-      ⟨"pointers.setOptJob", #[], #[], #[], true, false, false, false⟩,
-      ⟨"pointers.sumTo", #["pointers.addTo"], #["pointers.addTo"], #[], true, false, false, false⟩,
-      ⟨"pointers.swap", #[], #[], #[], true, false, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
 
 /-- The decoded canonical AIR of `pointers.addDown` in the original program. -/
 def air_addDown : _root_.Air2Lean.Func := source_0
