@@ -802,7 +802,7 @@ the final function changes nothing. `≈` is:
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
 | 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` after its `add`, with `x`'s static type unsigned at the `add`'s type: equality. `x <= x + y` with `x` signed and a duplicate of two pointers past an instruction that may change the memory: no theorem; the first is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate and `x <= x + y`, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; for a function that loses checks of both kinds, their composition in `⊑` (`DupCheck.execFunc_trueChecks`, `CanonCertificate.trueChecksBound`); every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
-| 2 `itemReads` | no equality: the rewrite folds an item pointer only with a `load` directly after it (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns, the item pointer plain or nullable (`Func.ptrTy`); debug information between the pointer and its `load` goes first, on both sides (`Drop.execFunc_noDebug`); where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([below](#the-refinement-that-admits-illegal-behaviour-before)). The third pattern, a whole-array `load` then `array_elem_val`, has no theorem: the fold reads one item where the AIR reads all, so it is made only in a local whose address no other thread can get (`Raw.unsharedAllocs`), and past instructions that only read (`Raw.readPassable`); it stays trusted ([audit](architecture-audit/2026-12-24-narrowed-reads.md)) |
+| 2 `itemReads` | no equality: the rewrite folds an item pointer only with a `load` directly after it (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns, the item pointer plain or nullable (`Func.ptrTy`); debug information between the pointer and its `load` goes first, on both sides (`Drop.execFunc_noDebug`); where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([below](#the-refinement-that-admits-illegal-behaviour-before)). A whole-array `load` then `array_elem_val` is not folded: one item read has another race record and decodes less, so no relation holds ([audit](architecture-audit/2026-12-24-narrowed-reads.md)) |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)): `Sem` gives the address-0 placeholder an `undefined` pointer (`Sem.placeholder`), and a pointer derived from it that nothing reads is a formation like any other. No equality: an index of such a formation is still checked where it runs | one generic kernel theorem (`Drop.execFunc_drop_ub`) plus the native obligation `Drop.dropOk .ub`; moves from `trusted-Canon` to `ub-refined-Canon` ([below](#generic-drop-theorems-and-native-binding)) |
 | `dropDeadRuntimeLanePtrs` | `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)). Neither `=` nor `⊑`: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | the theorem and the obligation of the row above; moves from `trusted-Canon` to `ub-refined-Canon` ([audit](architecture-audit/canon-drop-rewrites.md)) |
@@ -827,11 +827,10 @@ functions that `Raw.canonicalizeTraced` normalizes, each bound or not by `boundR
 | Rewrite | Functions trusted | Functions bound | Why the rest stays trusted |
 |---|---|---|---|
 | `forwardReadOnlyCopies` | 740 | 6,436 (`⊑`) | the length of a copied slice, or a field of a copied packed struct or union |
-| `itemReads` | 67 | 1,288 (`≼`) | the third pattern, a whole-array or vector `load` then `array_elem_val` |
 | `dropDeadAllocPlaceholders` | 28 | 82 (`≼`) | a pointer formed from the placeholder that `Sem` leaves stuck: a field pointer into the payload of an optional or error union, or a bit-pointer it does not model |
 
 `laneElemPtrs` (180), `versionTags` (4,327), `errTraces` (24), `argRanks` (1,129), `boolOps` (143),
-`dropTrueChecks` (834), `dropDeadRuntimeLanePtrs` (26, `≼`),
+`dropTrueChecks` (834), `itemReads` (1,288, `≼`), `dropDeadRuntimeLanePtrs` (26, `≼`),
 `renumber` (19,986) and `sinkPastChecks` (20) are bound wherever they fire.
 
 Each certificate's report names, for every function of the program, the rewrites that fired on
@@ -1094,17 +1093,14 @@ where no binding holds, both without their debug information. The obligation (`D
 `dropOk .eq`) is evaluated on each function: an ID that names debug information and a live
 instruction, or an `alloc` that changes its class with a debug use, leaves the rewrite trusted.
 
-One shape that `Raw.itemReads` produces does not bind and stays trusted: the third pattern
-(`load` then `array_elem_val`). The certificate path checks the snapshots around each rewrite in
-`Raw.canonicalizeTraced` with `CanonCertificate.boundRel`. For example, on the 0.15.2 goldens
-`lists.allocatorWord` has an adjacent pointer and load and its `itemReads` appears on
-`ub-refined-Canon`. The whole-array loads in `slices.localArr`, and the one in `layout.wordByte`
-with the index's bounds check before its `array_elem_val`, leave `itemReads` on `trusted-Canon`. For
-those no relation holds, not even `≼`: the function before reads every item and the function after
-one, so the race record differs. The rewrite folds such a pair only in a local that no other thread
-can reach, because at any other address another thread's write of another item races only with the
-function before ([kernel-checked](../tests/roadmap/air-semantics/CanonConc.lean), for a concurrent
-function too). `layout.lowByte` on 0.16.0 and 0.17.1 has no `itemReads` line: its item pointer has
+The certificate path checks the snapshots around each rewrite in `Raw.canonicalizeTraced` with
+`CanonCertificate.boundRel`. For example, on the 0.15.2 goldens `lists.allocatorWord` has an adjacent
+pointer and load and its `itemReads` appears on `ub-refined-Canon`. The whole-array loads in
+`slices.localArr` and `layout.wordByte` stay, each with its `array_elem_val`: for a fold no relation
+holds, not even `≼`. The function before reads every item and the function after one, so the race
+record differs: another thread's write of another item races only with the function before
+([kernel-checked](../tests/roadmap/air-semantics/CanonConc.lean), for a concurrent function too).
+`layout.lowByte` on 0.16.0 and 0.17.1 has no `itemReads` line: its item pointer has
 alignment 4 where the item read loads with 1, and the rewrite and `Drop.foldOk` share that condition
 (`itemPtrAligned`).
 
@@ -1792,12 +1788,10 @@ does not cover every type, so the tags do not give the share of covered function
   leaves it alone ([audit](architecture-audit/2026-12-24-canon-copy-cast.md)).
 * `tests/roadmap/air-semantics/CanonItemReads.lean` (`lake env lean --run`): a whole-array load races
   with a write of another item and the read of one item does not (`whole_race`), and `itemReads`
-  leaves such a load alone; an item pointer that is more aligned than the item read checks more
-  (`aligned_item`), and `itemReads` leaves it alone; what the remaining folds change (`local_undef`,
-  and past a bounds check `checked_undef` and `check_fails`), what a store or a call between the two
-  changes (`write_between`, `call_between`), and that every operation the fold passes keeps the
-  memory's blocks (`evalMem_keeps`, with the tag lists of the rewrite compared to it;
-  [audit](architecture-audit/2026-12-24-narrowed-reads.md)).
+  leaves such a load alone, also of a local, where a fold would hide an undefined item
+  (`local_undef`); an item pointer that is more aligned than the item read checks more
+  (`aligned_item`), and `itemReads` leaves it alone
+  ([audit](architecture-audit/2026-12-24-narrowed-reads.md)).
 * `tests/roadmap/air-semantics/CanonCheck.lean` (`lake env lean --run`): the three boundaries of
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
   call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of
