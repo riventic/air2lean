@@ -38,6 +38,18 @@ theorem vectorCast_nan : (vectorCast z z).run = some (.error .unspecified) := by
 theorem structView_nan : result (structView z z) = some (.error .unspecified) := by decide +kernel
 theorem copyBytes_nan : result (copyBytes z z) = some (.error .unspecified) := by decide +kernel
 
+/-- `laneStore` on a vector of four `1.0` and a `u32` pointer to its first lane. -/
+def laneStoreAt (a b : Zig.F32) : MemM (BitVec 32) := do
+  let p ← allocStack 16 16
+  store 16 p (⟨#v[f32 0x3f800000, f32 0x3f800000, f32 0x3f800000, f32 0x3f800000]⟩ : Vec Zig.F32 4)
+  laneStore p p a b
+
+/-- Through a lane pointer too: the lane's bits are undefined, as after a store of the whole vector. -/
+theorem laneStore_nan : result (laneStoreAt z z) = some (.error .unspecified) := by decide +kernel
+/-- A lane that is no NaN keeps its exact bits. -/
+theorem laneStore_ok : result (laneStoreAt (f32 0x3f800000) (f32 0x40400000)) = some (.ok 0x3eaaaaab) := by
+  decide +kernel
+
 /-- The counterexample's old claims are not derivable: no integer (the canonical NaN's
 `0x7fc00000`, x86_64's `0xffc00000`, the propagated payload `0x7fc00123`) is a result. -/
 theorem storeLoad_no_value (b : BitVec 32) : result (storeLoad z z) ≠ some (.ok b) := by
@@ -97,5 +109,6 @@ def main : IO Unit := do
   line "constStore" (result constStore)
   line "constGlobal" (result constGlobal)
   line "reloadIsNaN" (result (reloadIsNaN z z))
+  line "laneStore" (result (laneStoreAt z z))
 
 end NanBits.V0_15_2.Model
