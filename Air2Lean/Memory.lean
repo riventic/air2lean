@@ -250,7 +250,7 @@ def floatBitsNaN (w bits : Nat) : Bool :=
   | some fmt => (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN
   | none => false
 
-/-- The NaN float constants in the constant `v`: the byte offset (from `base`), bit width and
+/-- The NaN float constants in the constant `v`: the byte offset (from `base`), type, bit width and
 bits of each, each at the type the constant carries. A float's memory encoding leaves a NaN's
 bits undefined (`Zig.Float.detMask`, `ZigLean/Mem/Enc.lean`), because the model's NaN results
 stand for every NaN. A NaN *constant* has determined bits, and the compiler stores exactly them,
@@ -260,11 +260,11 @@ so a store or global initializer of `v` writes them over its encoding (`Emit.lea
 A NaN constant elsewhere (in an optional, union, vector, packed struct) keeps undefined bits:
 never a wrong value. -/
 partial def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) (base : Nat := 0) :
-    Array (Nat × Nat × Nat) :=
+    Array (Nat × TyId × Nat × Nat) :=
   match v with
   | .float ty bits =>
     match types[ty]? with
-    | some (.float w) => if floatBitsNaN w bits then #[(base, w, bits)] else #[]
+    | some (.float w) => if floatBitsNaN w bits then #[(base, ty, w, bits)] else #[]
     | _ => #[]
   | .agg ty elems =>
     match aggParts? types layouts ty elems.size with

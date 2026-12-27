@@ -386,6 +386,27 @@ theorem floatEncOf_decode_encode_nan_words (o : ByteOrder) (fmt : FloatFmt) {v :
       intOfBytes_undef false hn (by simp [hn])]
     rfl
 
+/-- A float load of the bytes of the bits `v` stored at the same order, cap and words is the float with those
+bits, a NaN's too: the bytes of a NaN constant (`FCtx.nanConstBytes?`, `Air2Lean/Emit.lean`). -/
+theorem floatEncOf_decode_wordsEncOf (o : ByteOrder) (fmt : FloatFmt) (v : BitVec fmt.width)
+    (c : Option Nat) (ws : List Nat) :
+    (floatEncOf o fmt c ws).decode ((wordsEncOf o fmt.width c ws).encode v) = pure ⟨v⟩ := by
+  cases ws with
+  | nil =>
+    show (do pure (⟨← intOfBytesOf o fmt.width (padTo (intSizeAt c fmt.width) (intBytesOf o v)) false⟩ :
+      Float fmt)) = pure ⟨v⟩
+    rw [intOfBytesOf_padTo]
+    rfl
+  | cons k ks =>
+    show (do pure (⟨← intOfBytes fmt.width (o.arrangeWords (k :: ks)
+      ((padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (intBytes v))).extract
+        0 ((fmt.width + 7) / 8))) false⟩ : Float fmt)) = pure ⟨v⟩
+    have hx : (padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (intBytes v))).extract
+        0 ((fmt.width + 7) / 8) = o.arrangeWords (k :: ks) (intBytes v) := by
+      simp [padTo, Array.extract_append, intBytes_size v]
+    rw [hx, ByteOrder.arrangeWords_arrangeWords, intOfBytes_intBytes]
+    rfl
+
 /-- A slice reads back as stored: its pointer, then its length at order `o`. -/
 theorem sliceEncOf_lawful (o : ByteOrder) : @LawfulEnc Slice (sliceEncOf o) := by
   letI := sliceEncOf o
