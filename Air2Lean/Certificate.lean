@@ -2765,6 +2765,14 @@ def localFacts (f : Func) (air : String) : Except String (Array String) := do
     #[s!"attribute [local air_sem ↓] {" ".intercalate names}"] ++
     (if classes.isEmpty then #[] else #[s!"attribute [local air_sem] {" ".intercalate classes}"]) ++ #[""]
 
+/-- Has `f` an atomic op on an enum or an optional pointer (`Air2Lean/SemPackedAtomic.lean`)? -/
+def hasPackedAtomic (f : Func) : Bool :=
+  let tys := instTys f
+  (allInsts f.body).any fun i => match i.op with
+    | .atomicLoad p _ | .atomicStore p .. | .atomicRmw _ _ p _ | .cmpxchg _ p .. =>
+      ((valTy? tys p).bind (Sem.pointee? f)).any fun t => atomicEnum f t || atomicOpt f t
+    | _ => false
+
 /-- The facts of `f`'s types that a step of a concurrent function rewrites with: the kind of each atomic
 op's pointee (`Sem.atomicFor?`), the parts of each aggregate (`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/
 def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array String := Id.run do
@@ -2797,6 +2805,7 @@ def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array S
     out := out.push s!"theorem {air}_atomic{n} : atomicFor? {air} {su} {c} = some ({kind c k}) := rfl"
   for t in (uses.map (·.2.2)).toList.eraseDups do
     let (some D, some (.enum n _ _ _), some sc) := (enumDict t, f.types[t]?, scalar? f t) | continue
+    let some (_, w) := Sem.enumTag? f t | continue
     let some (_, lean) := c.structNames.find? (·.1 == n) | continue
     let (e, E) := (enumName n, s!"{c.ns}.{lean}")
     let hn := helperLookup (f.types[t]?.getD .void) (c.structNames.map (·.2))
@@ -2807,7 +2816,7 @@ def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array S
     let (enc, dec, via) := (sc.encF, sc.decF, s!"{air}_packed{t}")
     let enc' (w : String) := s!"({w} : Value) (h{w} : Encodes {enc} {dec} {w})"
     out := out ++ #[
-      s!"theorem {via} : Cert.PackedVia {D} (inferInstance : Zig.Packed {e} _) {enc} :=",
+      s!"theorem {via} : Cert.PackedVia {D} (inferInstance : Zig.Packed {e} {w}) {enc} :=",
       s!"  Cert.PackedVia.enum (name := {str n}) (tag := 0) (bits := {e}.bits) (dec := {e}.ofBits) (ofInt := {E}.{hn "ofInt?"}) (dflt := default)",
       s!"    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => {e}.named e) (fun b => named_tree {E}.{hn "tags"} (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => {e}.inv h)",
       s!"theorem {air}_packedOk{t} {enc' "w"} : PackedDict.ok {D} w = true := Cert.packed_ok {via} hw",
@@ -4533,7 +4542,7 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
 start memory and answer of the scheduler, the tree of sync ops of the AIR run is the generated
 definition's, its results encoded. `frag`: the certified functions of `table`, which a concurrent
 function calls with no stop. -/
-def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (String × CertShape)) (ns : String)
+def concCert (c : StructCtx) (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (String × CertShape)) (ns : String)
     (genName airName declOf : Func → String) (lemmasOf : Func → List String) : Except String (Array String) := do
   if conc.isEmpty then return #[]
   let names := conc.map (·.name)
@@ -4570,7 +4579,7 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
     let calls := callees.any fun n => names.contains n || frag.any (·.name == n)
     let oracle := if calls then "genC" else "call"
     -- The AIR stays opaque: a step rewrites its fields and the facts of `concFacts` only.
-    let (factNames, facts) := concFacts sctx f (airName f)
+    let (factNames, facts) := concFacts c f (airName f)
     let factNames := factNames ++ if (spawnsIn f).isEmpty then [] else
       ["spawn_policy", "Option.toList_none", "Value.items?_ofList"] ++
         (covered.toList.filter fun t => (tasksIn f).any fun (w, fn) => w == t.f.name && t.group == (fn != .spawn)).flatMap fun t =>
@@ -4687,7 +4696,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       "\nimport Air2Lean.SemLocals" ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
-      (if frag.any (hasPackedAtomics concFuncs) then "\nimport Air2Lean.SemPackedAtomic" else "") ++
+      (if frag.any (fun f => concFuncs.contains f.name && hasPackedAtomic f) then "\nimport Air2Lean.SemPackedAtomic" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
@@ -4825,7 +4834,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     if callers.isEmpty then return viewed.lines
     return viewed.lines ++ (← callersCert callers views frag shapes ns genName airName (declOf ·.name)
       reductionLemmasOf theoremOf isMem viewed reaching parts.declGroups compiled)
-  let concSection ← concCert conc frag parts.spawn shapes ns genName airName (declOf ·.name) reductionLemmasOf
+  let concSection ← concCert structs conc frag parts.spawn shapes ns genName airName (declOf ·.name) reductionLemmasOf
   if frag.isEmpty then
     lines := lines ++ (← viewSection fun _ => ("", false)) ++ concSection
     lines := lines.push s!"end {ns}.AirCert"
