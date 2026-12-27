@@ -959,7 +959,7 @@ def undefFieldChecks : List Check :=
   stuckOn "undef.field.base" (fn #[tPOpt] #[⟨1, tPU8, .fieldPtr (.inst 0) 1⟩, ret 2 (cU8 7)]) [.ptr ⟨none, 4096⟩]]
 
 def copyChecks : List Check :=
-  [blocks "copy.value"(copyFn #[load 4 tU8 3, ret 5 (.inst 4)]) [u8 7] (u8 7) 0,
+  [blocks "copy.value" (copyFn #[load 4 tU8 3, ret 5 (.inst 4)]) [u8 7] (u8 7) 0,
   blocks "copy.twice" (copyFn #[load 4 tU8 3, ⟨5, tCU8, .bitcast false (.inst 1)⟩, load 6 tU8 5,
     ⟨7, tU8, .arith .add .wrap (.inst 4) (.inst 6)⟩, ret 8 (.inst 7)]) [u8 7] (u8 14) 0,
   blocks "copy.debug" (copyFn #[⟨4, tVoid, .dbg (some "p") (some (.inst 3))⟩, load 5 tU8 3,
