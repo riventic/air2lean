@@ -40,7 +40,7 @@ def compareStart (dir : System.FilePath) (stem : String) (rows : List Row) (m₀
   let some start := s.mem .fresh | throw (IO.userError "the program has an `extern` global")
   let some h := (if h : s.prog.models.isEmpty then some (PLift.up h) else none)
     | throw (IO.userError "the program has a registry model")
-  letI : Sem.Models s.prog := .empty (Array.isEmpty_iff.1 h.down)
+  let _ : Sem.Models s.prog := .empty (Array.isEmpty_iff.1 h.down)
   let mut bad := 0
   -- The blocks that a pointer reaches: the others are the globals without bytes.
   let reached := s.prog.funcs.toList.flatMap fun f => f.globals.toList.filterMap fun g => g.block <|> g.tlsKey
