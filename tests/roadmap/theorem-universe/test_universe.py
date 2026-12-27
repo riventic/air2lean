@@ -159,9 +159,22 @@ class UniverseTests(unittest.TestCase):
             self.assertFalse({'a/Main.lean', 'b/Main.lean'} <= files)
         self.assertEqual(sorted(u.file for b in bundles for u in b), sorted(by_file))
 
+    def test_no_run_has_a_unit_and_a_lake_module_that_declare_one_name(self):
+        units = universe.universe()[1]
+        by_file = {u.file: u for u in units}
+        spoof = by_file['tests/roadmap/claims/Fixture.lean']
+        name = 'Zig.Conc.Total.ReturnsWithin'
+        self.assertIn(name, spoof.names)
+        self.assertNotIn(name, spoof.reached)
+        real = next(u for u in units if u.gate is None and not u.deps and name in u.reached)
+        other = next(u for u in units if u.gate is None and not u.deps and not u.reached and u is not spoof
+                     and not set(u.names) & set(spoof.names) and u.root not in (spoof.root, None))
+        self.assertEqual(len(universe.bundles([spoof, real], by_file, Path('/out'))), 2)
+        self.assertEqual(len(universe.bundles([spoof, other], by_file, Path('/out'))), 1)
+
     def test_a_clash_splits_the_run_and_an_unsplittable_one_fails_closed(self):
-        # `Spoof` declares a name a Lake module of `Real` declares (Fixture's claim-head spoofs and
-        # ZigLean.Conc.Total): the source parse cannot see it, so their run clashes and is split.
+        # `Spoof` declares a name of `Real` that the source parse does not see (one that a command makes):
+        # their run clashes and is split.
         # `Twice`'s own closure clashes: it cannot be audited at all.
         unit = lambda f: universe.Unit(f + '.lean', '.', f, (), (), None, ())
         units = [unit('Spoof'), unit('Real'), unit('Twice')]

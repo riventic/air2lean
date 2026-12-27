@@ -138,6 +138,7 @@ class Unit:
     names: tuple         # declaration names (source parse): units sharing one cannot share an environment
     made: tuple = ()     # gate-time modules it imports
     rejected: bool = False  # a negative control (`premises.rejected_files`): Lean must reject it
+    reached: tuple = ()  # names that a Lake module it reaches declares, and a unit too
 
 
 MODULE = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*")
@@ -227,6 +228,17 @@ def universe(root: Path = ROOT, repo=None) -> tuple[list[str], list[Unit]]:
                 gated[rel] = inherited and GATES.get(rel, inherited)
         return gated[rel]
 
+    # A unit may declare a name that a Lake module declares (the claim-head spoofs of
+    # tests/roadmap/claims/Fixture.lean): no run has it and a unit that reaches that module.
+    declared = {d.name for rel in edges for d in repo.files[rel].decls if d.name}
+    reaches: dict[str, frozenset] = {}
+
+    def reached(module: str) -> frozenset:
+        lean = repo.files.get(module.replace(".", "/") + ".lean")
+        if module not in reaches and lean is not None:
+            reaches[module] = frozenset(declared & {d.name for d in lean.decls}).union(*map(reached, lean.imports))
+        return reaches.get(module, frozenset())
+
     units = []
     for rel in sorted(edges):
         base = root_of(rel)
@@ -246,7 +258,8 @@ def universe(root: Path = ROOT, repo=None) -> tuple[list[str], list[Unit]]:
         units.append(Unit(rel, base, module, tuple(dep for _, dep, kind in edges[rel] if kind == "local"),
                           tuple(m for m, _, kind in edges[rel] if kind == "lake"), gate_of(rel),
                           tuple(sorted({d.name for d in repo.files[rel].decls if d.name})),
-                          tuple(m for m, _, kind in edges[rel] if kind == "gate"), rel in controls))
+                          tuple(m for m, _, kind in edges[rel] if kind == "gate"), rel in controls,
+                          tuple(sorted(frozenset().union(*(reached(m) for m, _, kind in edges[rel] if kind == "lake"))))))
     for unit in units:
         if imported := sorted(controls & set(unit.deps)):
             raise ValueError(f"{unit.file} imports {imported}, which Lean must reject")
@@ -822,7 +835,7 @@ def bundles(local: list[Unit], by_file, output) -> list[list[Unit]]:
     for u in local:
         units = closure([u], by_file)
         libs = {lib_of(output, c.root) for c in units}
-        names = {n: c.file for c in units for n in c.names}
+        names = {n: c.file for c in units for n in c.names} | {n: "Lake" for c in units for n in c.reached}
         for bundle, bundle_libs, bundle_names in packed:
             merged = bundle_libs | libs
             files = {c.file for c in closure([*bundle, u], by_file)}
@@ -1094,7 +1107,8 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
     if part == (1, 1) and not errors:
         errors += coverage_errors(units, [{"audits": runs, "rejected": rejected}])
     return {"schema_version": 1, "status": "fail" if errors else "pass", "errors": errors,
-            "part": list(part), "revision": revision, "rejected": rejected, "shipped_modules": shipped, "shipped_report": str(shipped_report) if shipped_report else None,
+            "part": list(part), "revision": revision, "rejected": rejected,
+            "shipped_modules": shipped, "shipped_report": str(shipped_report) if shipped_report else None,
             "units": [{"file": u.file, "root": u.root, "module": u.module, "gate": u.gate} for u in units],
             "compile_seconds": round(compile_seconds, 1), "premise_seconds": round(premise_seconds, 1),
             "audits": runs}
