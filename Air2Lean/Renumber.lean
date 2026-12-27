@@ -1233,6 +1233,11 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
       split
       · exact mok_bind fun _ => mok_pure rfl
       · exact mok_lift rok_stuck
+  case libm op a =>
+    simp only [evalMem]
+    split
+    · exact mok_bind fun _ => mok_libmLanes _ _ _ _
+    · exact mok_bind fun _ => mok_libmScalar _ _ _ _
   all_goals simp only [evalMem, lanePtrAt, loadAs, withBoolEnc, withPtrEnc, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _
@@ -1243,8 +1248,6 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     | with_reducible exact mok_nullCast _ _ _ _
     | with_reducible exact mok_sliceCast _ _ _ _
     | with_reducible exact mok_optPtrOfAddr _ _
-    | with_reducible exact mok_libmScalar _ _ _ _
-    | with_reducible exact mok_libmLanes _ _ _ _
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact mok_lift (rok_bind fun _ _ => rok_tagNameOf _ _ _ _)
     | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)
