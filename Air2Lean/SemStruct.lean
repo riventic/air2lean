@@ -330,6 +330,15 @@ theorem Stored.ptr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some
     Stored f (n + 1) t Value.ptr (inferInstance : Zig.Enc Zig.Ptr) := by
   rw [← ptrEnc_w64]; exact .ptrAt h hp hw
 
+/-- A pointer to bits or to a lane of a vector (`Func.placeTy`): the address of its host, in memory as any pointer. -/
+theorem Stored.placePtrAt {w : PtrWidth} {t : TyId} (he : encOf f (n + 1) t = ptrValEnc f) (hw : ptrWidth? f = some w) :
+    Stored f (n + 1) t Value.ptr (Zig.ptrEnc w) :=
+  .of_via (proj := ptrOf?) (he.trans (ptrValEnc_of hw)) fun _ => rfl
+
+theorem Stored.placePtr {t : TyId} (he : encOf f (n + 1) t = ptrValEnc f) (hw : ptrWidth? f = some .w64 := by rfl) :
+    Stored f (n + 1) t Value.ptr (inferInstance : Zig.Enc Zig.Ptr) := by
+  rw [← ptrEnc_w64]; exact .placePtrAt he hw
+
 theorem Stored.sliceAt {o : Zig.ByteOrder} {size : String} {c : Bool} {u : TyId}
     (h : f.types[t]? = some (.ptr size c u)) (hp : f.plainPtr t = false) (hs : f.plainSlice t = true)
     (hw : ptrWidth? f = some .w64) (ho : byteOrder f = o) :
@@ -659,6 +668,10 @@ theorem sentinelValue?_record (h : (f.types[t]?).any Ty.isRecord = true) : senti
     rw [ht, Option.any_some] at h
     cases ty <;> first | exact absurd h Bool.false_ne_true | simp only [sentinelValue?, arraySentinel?, ht, Option.join_none]
 
+/-- The first part of an aggregate. Its proof is not `rfl`, so a structure of pointers or `Bool`s decoded from
+its encoding (`typed_<d>_ok`'s hypothesis) gets a proof whose type is the statement: `simp` takes no other. -/
+theorem first_aggCons (a b : Value) : (Value.aggCons a b).first = a := by cases a <;> rfl
+
 /-! A predicate of an optional's or error union's value, as one of its payload: without a hypothesis about
 the payload, whose proof `simp` would have to find under a binder. -/
 
@@ -697,26 +710,52 @@ theorem storeAs_ofOpt {α : Type} {motive : Type} (g : α → Value) (o : Option
     storeAs.match_1 (motive := fun _ => motive) (Value.ofOpt g o) int bool ptr other = other (Value.ofOpt g o) := by
   cases o <;> rfl
 
+/-- The arms of `optCast` at an optional pointer of memory or of a register: the cast keeps it. -/
+theorem optCast_ofOptPtr {motive : Type} (o : Option Zig.Ptr) (ptr : Zig.Ptr → motive) (slice : Zig.Slice → motive)
+    (x : motive) (other : Value → motive) :
+    optCast.match_1 (motive := fun _ => motive) (Value.ofOpt .ptr o) ptr slice (fun _ => x) (fun _ => x) (fun _ => x) other =
+      x := by
+  cases o <;> rfl
+
+theorem optCast_ofOptSlice {motive : Type} (o : Option Zig.Slice) (ptr : Zig.Ptr → motive) (slice : Zig.Slice → motive)
+    (x : motive) (other : Value → motive) :
+    optCast.match_1 (motive := fun _ => motive) (Value.ofOpt .slice o) ptr slice (fun _ => x) (fun _ => x) (fun _ => x) other =
+      x := by
+  cases o <;> rfl
+
 /-- `constAgg` at an array of parts as the certificate writes it. -/
 theorem constAgg_agg (f : Func) (t : TyId) (elems : List Val) : constAgg f (.agg t elems.toArray) =
     if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck := rfl
 
+/-- `undefIn` at an array of parts as the certificate writes it. -/
+theorem undefIn_agg (t : TyId) (elems : List Val) : undefIn (.agg t elems.toArray) = undefInAny elems := rfl
+
+/-- `nanIn` at an array of parts as the certificate writes it. -/
+theorem nanIn_agg (f : Func) (t : TyId) (elems : List Val) : nanIn f (.agg t elems.toArray) =
+    match tyOf f t with
+    | .struct _ layout _ => layout != "packed" && nanInAny f elems
+    | .tuple _ | .array .. => nanInAny f elems
+    | _ => false := rfl
+
 theorem noBody_types (f : Func) : f.noBody.types = f.types := rfl
 theorem noBody_layouts (f : Func) : f.noBody.layouts = f.layouts := rfl
 theorem noBody_dialect (f : Func) : f.noBody.dialect = f.dialect := rfl
+theorem noBody_globals (f : Func) : f.noBody.globals = f.globals := rfl
 
 /-! A certificate has its own law for each array constant (`Certificate.arrayFacts`), which goes first: the
 equations at a low priority, where the name of the definition would unfold it before its arguments are
 simplified. -/
 attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 constAgg.eq_4 constAgg.eq_5
-  constAgg.eq_6 constAgg.eq_7 constAgg.eq_8 constAgg.eq_9 constAgg.eq_10 constAgg.eq_12
+  constAgg.eq_6 constAgg.eq_7 constAgg.eq_8 constAgg.eq_9 constAgg.eq_10 constAgg.eq_12 constAgg.eq_13
+  constAgg.eq_14 constAgg.eq_15 constAgg.eq_16
 -- `↓`: before `enc` and `dec` are unfolded in it.
 attribute [air_sem ↓] encodes_eq
 attribute [air_sem] valOk_ofOpt valOk_ofExcept
-attribute [air_sem] constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
-  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt structTy aggCount? initCount?
+attribute [air_sem] undefIn_agg nanIn_agg ptrInit sliceInit globalBlock constOf noBody_globals constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
+  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt optCast_ofOptPtr optCast_ofOptSlice structTy aggCount? initCount?
   sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
+attribute [air_sem ↓] first_aggCons
 /-- An undefined struct in a register local, once a store sets a field of it (`Value.setPart`): the list of its
 fields. A `@splat` keeps its `List.replicate`. -/
 theorem replicate_undef_zero : List.replicate 0 Value.undef = [] := rfl

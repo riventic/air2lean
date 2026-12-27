@@ -324,6 +324,18 @@ theorem EncodesItems.map_eq {α : Type} {enc : α → Value} {dec : Value → α
     · simp
     · intro i h₁ h₂; simp [List.getD]
 
+/-- The lanes that a constant in an aggregate decodes to, as the generated code lists them (`arrOf_eq` for an array).
+`low`: after the inverse laws, for a vector that is no constant. -/
+@[air_sem low] theorem toVec_items {α : Type} {n : Nat} {dec : Value → α} {w : Value}
+    (hn : ((w.items?.getD []).map dec).toArray.size = n) :
+    w.toVec n dec = ⟨⟨((w.items?.getD []).map dec).toArray, hn⟩⟩ := by
+  subst hn
+  simp only [Value.toVec, Vec.mk.injEq]
+  apply Vector.ext
+  intro i hi
+  simp only [List.size_toArray, List.length_map] at hi
+  simp [List.getD, hi]
+
 /-- A vector has no arm of its own in `storeAs`. -/
 @[air_sem] theorem storeAs_ofVec {α : Type} {n : Nat} {motive : Type} (enc : α → Value) (v : Vec α n)
     (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)

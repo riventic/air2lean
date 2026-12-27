@@ -3,7 +3,9 @@ import Air2Lean.Air.Effects
 import Air2Lean.Air.Normalize
 import Air2Lean.Census
 import Air2Lean.Check
+import Air2Lean.SemCarry
 import Air2Lean.SemConc
+import Air2Lean.UndefFlow
 import Lean.Data.Json
 
 /-!
@@ -17,11 +19,11 @@ the function is outside the interpreter's coverage:
 
 * an instruction that `Sem.unsupported` gives a reason for: its constructor has no arm, or its
   arm does not take the value kinds of its type and operands, or it is a call that is not a
-  direct call to a function of the program or to a panic handler (the interpreter owns these
+  call of a function of the program or of a panic handler (the interpreter owns these
   reasons, `Air2Lean/Sem.lean` §Coverage);
 * a parameter or result of a value kind that has no `Sem.Value` (`Sem.kindReason`).
 
-The reasons cover the function and every function it can reach by direct calls. Nothing is
+The reasons cover the function and every function it can reach by calls, through a pointer those of its type. Nothing is
 dropped: a function without a reason runs on every input, and a run that is stuck all the same
 is written as `{"stuck":true}`, which `conformance.py` reports as a gap of this classifier.
 
@@ -82,24 +84,28 @@ def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
     | _ => false)
   let harness := if !top then []
     else if bare then ["result: harness: a bare error has no rendering"]
+    else if (carriedTy? f f.ret).isSome then ["result: harness: a value carried as bytes has no rendering"]
     else if unrendered f (f.types.size + 1) f.ret then
       ["result: harness: an array, a tuple or an untagged union has no rendering"]
     else []
   harness ++ Census.semReasons p f
 
-/-- The functions of `p` that `f` reaches by direct calls and spawns, `f` first. -/
+/-- The functions of `p` that `f` reaches by calls and spawns, `f` first; a call through a pointer
+reaches every function of its type whose address the program has. -/
 def reach (p : Program) (f : Func) : Array Func := Id.run do
+  let refs := fnRefs p.funcs
   let mut seen : Array Func := #[f]
   let mut k := 0
   -- Each pass handles one reached function; a function is added once.
   for _ in [:p.funcs.size + 1] do
     let some g := seen[k]? | break
     k := k + 1
+    let mut names := g.indirectCallees refs
     for i in insts g do
-      if let .call (.func callee _ worker) _ := i.op then
-        for name in callee :: worker.toList do
-          if let some h := p.lookup name then
-            unless seen.any (·.name == h.name) do seen := seen.push h
+      if let .call (.func callee _ worker) _ := i.op then names := names.push callee ++ worker.toArray
+    for name in names do
+      if let some h := p.lookup name then
+        unless seen.any (·.name == h.name) do seen := seen.push h
   return seen
 
 /-- The coverage reasons of the corpus function `f`: `(function holding the instructions,
@@ -409,9 +415,11 @@ instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args 
 def scheduleFuel : Nat := 100000
 
 /-- A run of `f`: over memory, or with a `schedule` the whole concurrent program at its choices, in the
-environment of `tests/diff/Concurrent.lean`. -/
+environment of `tests/diff/Concurrent.lean`. A program with a registry model has no oracle here. -/
 def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : List Value) (m0 : Zig.Mem) :
     Zig.Result (Value × Zig.Mem) :=
+  if h : p.models.isEmpty then
+  letI : Models p := .empty (Array.isEmpty_iff.1 h)
   match schedule with
   | none => (run p f.name args).run m0
   | some choices =>
@@ -419,6 +427,7 @@ def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : Lis
     let conc := p.concFuncs.toList
     Zig.Sched.run ⟨.any, .available⟩ (dispatch p names conc) scheduleFuel (choices.getD · 0)
       (runConc Target p names conc f.name args) m0
+  else stuck
 
 /-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:
 a returned value without a rendering, which the result's reason should have excluded). -/
@@ -493,11 +502,14 @@ def runFunction (p : Program) (start : Option Zig.Mem) (ex fn : String) (inputs 
     ("outcomes", Json.arr out)]
 
 /-- The program with its globals' blocks and its memory at program start. Without them (`withGlobals` fails)
-the memory starts empty and every pointer constant is outside the coverage (`globalReason`). -/
+the memory starts empty and every pointer constant is outside the coverage (`globalReason`). The values with
+undefined parts are carried as the translator carries them (`carryUndefined`, `carryProgram`); a program that it
+rejects keeps its `undefined` operands, which are outside the coverage (`undefReason`). -/
 def programStart (funcs : Array Func) : Program × Option Zig.Mem :=
+  let funcs := (carryUndefined funcs).toOption.getD funcs
   match withGlobals ⟨funcs, #[]⟩ with
-  | .ok s => (s.prog, s.mem .fresh)
-  | .error _ => (⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
+  | .ok s => (carryProgram s.prog, s.mem .fresh)
+  | .error _ => (carryProgram ⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
 
 def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")
@@ -568,9 +580,16 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
     vs := vs.push v
     rest := xs
   unless rest.isEmpty do throw "more arguments than parameters"
-  match ((run p f.name vs.toList).run start).run with
+  let result := do
+    let (v, m) ← execute p f none vs.toList start
+    -- A result that is carried as bytes is read here, as a caller reads it.
+    match carriedTy? f f.ret with
+    | some t => pure (← settled f.noBody (f.types.size + 1) t v, m)
+    | none => pure (v, m)
+  match result.run with
   | none => throw "stuck"
   | some (.error e) => throw (reprStr e)
+  | some (.ok (.void, _)) => pure "null"
   | some (.ok (v, _)) => pure (" ".intercalate ((← rowOf 4 v).map toString))
 
 def targetExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do

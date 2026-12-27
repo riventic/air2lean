@@ -250,6 +250,51 @@ def floatBitsNaN (w bits : Nat) : Bool :=
   | some fmt => (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN
   | none => false
 
+private theorem isNaN_ieee {fmt : Zig.FloatFmt} (h : fmt ≠ .f80) (n : Nat) :
+    (Zig.Float.ofBits (BitVec.ofNat fmt.width n) : Zig.Float fmt).isNaN =
+      (n % 2 ^ fmt.width / 2 ^ fmt.fracBits % 2 ^ fmt.expBits == 2 ^ fmt.expBits - 1 &&
+        n % 2 ^ fmt.width % 2 ^ fmt.fracBits != 0) := by
+  have hp : 2 ^ fmt.expBits - 1 + 1 = 2 ^ fmt.expBits := Nat.sub_add_cancel Nat.one_le_two_pow
+  cases fmt <;> first
+    | exact absurd rfl h
+    | (simp only [Zig.Float.isNaN, Zig.Float.classify, Zig.Float.ofBits, BitVec.toNat_ofNat,
+        Nat.shiftRight_eq_div_pow, hp]
+       generalize _ % 2 ^ Zig.FloatFmt.expBits _ = e
+       generalize _ % 2 ^ Zig.FloatFmt.fracBits _ = m
+       generalize 2 ^ Zig.FloatFmt.expBits _ - 1 = M
+       by_cases h₁ : e = M <;> by_cases h₂ : m = 0 <;> by_cases h₃ : e = 0 <;> simp_all)
+
+/-! `floatBitsNaN` of each width by arithmetic on the bits, which `simp` evaluates at a literal. -/
+
+theorem floatBitsNaN_f16 (n : Nat) :
+    floatBitsNaN 16 n = (n % 2 ^ 16 / 2 ^ 10 % 2 ^ 5 == 31 && n % 2 ^ 16 % 2 ^ 10 != 0) :=
+  isNaN_ieee (fmt := .f16) (by decide) n
+
+theorem floatBitsNaN_f32 (n : Nat) :
+    floatBitsNaN 32 n = (n % 2 ^ 32 / 2 ^ 23 % 2 ^ 8 == 255 && n % 2 ^ 32 % 2 ^ 23 != 0) :=
+  isNaN_ieee (fmt := .f32) (by decide) n
+
+theorem floatBitsNaN_f64 (n : Nat) :
+    floatBitsNaN 64 n = (n % 2 ^ 64 / 2 ^ 52 % 2 ^ 11 == 2047 && n % 2 ^ 64 % 2 ^ 52 != 0) :=
+  isNaN_ieee (fmt := .f64) (by decide) n
+
+theorem floatBitsNaN_f128 (n : Nat) :
+    floatBitsNaN 128 n = (n % 2 ^ 128 / 2 ^ 112 % 2 ^ 15 == 32767 && n % 2 ^ 128 % 2 ^ 112 != 0) :=
+  isNaN_ieee (fmt := .f128) (by decide) n
+
+/-- With the explicit integer bit (bit 63): the highest exponent but for an infinity, or an unnormal. -/
+theorem floatBitsNaN_f80 (n : Nat) :
+    floatBitsNaN 80 n = (if n % 2 ^ 80 / 2 ^ 64 % 2 ^ 15 == 32767 then
+        n % 2 ^ 80 / 2 ^ 63 % 2 == 0 || n % 2 ^ 80 % 2 ^ 63 != 0
+      else n % 2 ^ 80 / 2 ^ 63 % 2 == 0 && n % 2 ^ 80 / 2 ^ 64 % 2 ^ 15 != 0) := by
+  simp only [floatBitsNaN, floatFmtOfWidth?, Zig.Float.isNaN, Zig.Float.classify, Zig.Float.ofBits,
+    BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow, Zig.FloatFmt.width, Zig.FloatFmt.expBits,
+    Zig.FloatFmt.fracBits, Nat.reducePow, Nat.reduceSub, Nat.reduceAdd]
+  generalize _ % 32768 = e
+  generalize _ % 9223372036854775808 = m
+  generalize _ / 9223372036854775808 % 2 = i
+  by_cases h₁ : e = 32767 <;> by_cases h₂ : m = 0 <;> by_cases h₃ : e = 0 <;> by_cases h₄ : i = 0 <;> simp_all
+
 /-- The NaN float constants in the constant `v`: the byte offset (from `base`), type, bit width and
 bits of each, each at the type the constant carries. A float's memory encoding leaves a NaN's
 bits undefined (`Zig.Float.detMask`, `ZigLean/Mem/Enc.lean`), because the model's NaN results

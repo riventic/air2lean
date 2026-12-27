@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemSched
 import Air2Lean.SemPackedAtomic
 import Air2Lean.SemNames
@@ -41730,6 +41731,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("atomic.Value(threads.Phase).init", { loop := false, entry := false, frame := false }),
       ("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
@@ -41741,8 +41745,20 @@ theorem policies : program.tickPolicies =
       ("threads.race", { loop := true, entry := false, frame := false }),
       ("threads.swapFlag", { loop := true, entry := false, frame := false }),
       ("threads.writeFlag", { loop := true, entry := false, frame := false }),
-      ("threads.xchgRace", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("threads.xchgRace", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 152
+    [⟨"atomic.Value(threads.Phase).init", #[], #[], #[], false, false, false, false⟩,
+      ⟨"atomic.Value(u32).init", #[], #[], #[], false, false, false, false⟩,
+      ⟨"threads.bump", #[], #[], #[], true, true, false, false⟩,
+      ⟨"threads.claim", #[], #[], #[], true, true, false, false⟩,
+      ⟨"threads.claimOnce", #["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "Thread.spawn__anon_2fe511292441", "Thread.spawn__anon_2fe511292441", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "threads.claim"], #["threads.claim", "threads.claim"], true, true, false, false⟩,
+      ⟨"threads.disjoint", #["Thread.spawn__anon_38b097f79758", "Thread.spawn__anon_38b097f79758", "Thread.join", "Thread.join", "Thread.join"], #["threads.writeFlag"], #["threads.writeFlag", "threads.writeFlag"], true, true, false, false⟩,
+      ⟨"threads.parallelCounter", #["atomic.Value(u32).init", "Thread.spawn__anon_0e83ec0d980d", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "threads.bump"], #["threads.bump"], true, true, false, false⟩,
+      ⟨"threads.race", #["Thread.spawn__anon_38b097f79758", "Thread.spawn__anon_38b097f79758", "Thread.join", "Thread.join", "Thread.join"], #["threads.writeFlag"], #["threads.writeFlag", "threads.writeFlag"], true, true, false, false⟩,
+      ⟨"threads.swapFlag", #[], #[], #[], true, true, false, false⟩,
+      ⟨"threads.writeFlag", #[], #[], #[], true, false, false, false⟩,
+      ⟨"threads.xchgRace", #["atomic.Value(u32).init", "Thread.spawn__anon_5f7c1be7b058", "Thread.spawn__anon_5f7c1be7b058", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "threads.swapFlag"], #["threads.swapFlag", "threads.swapFlag"], true, true, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `atomic.Value(threads.Phase).init` in the original program. -/
 def air_atomic_Value_threads_Phase_init : _root_.Air2Lean.Func := source_0
@@ -42731,9 +42747,9 @@ theorem bump_fix (args : List Value)
 
 theorem air_claim_atomic0 : atomicFor? air_claim .cmpxchg 7 = some (.bits (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) 32 false) := rfl
 theorem air_claim_atomic1 : atomicFor? air_claim (.rmw .add) 15 = some (.int false 32 32) := rfl
-theorem air_claim_packed7 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed enum_threads'Phase 32) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
+theorem air_claim_packed7 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed (enum_threads'Phase) ((enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)])).bits) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
   Cert.PackedVia.enum (name := "threads.Phase") (tag := 0) (bits := enum_threads'Phase.bits) (dec := enum_threads'Phase.ofBits) (ofInt := Threads.Phase.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
 theorem air_claim_packedOk7 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w = true := Cert.packed_ok air_claim_packed7 hw
 theorem air_claim_loadBits7 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
     (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadAsC enum_threads'Phase r a p := Cert.atomicLoadBits_via air_claim_packed7 .little r a p
@@ -42812,9 +42828,9 @@ theorem claim_fix (args : List Value)
 
 theorem air_claimOnce_atomic0 : atomicFor? air_claimOnce .load 9 = some (.int false 32 32) := rfl
 theorem air_claimOnce_atomic1 : atomicFor? air_claimOnce .load 5 = some (.bits (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) 32 false) := rfl
-theorem air_claimOnce_packed5 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed enum_threads'Phase 32) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
+theorem air_claimOnce_packed5 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed (enum_threads'Phase) ((enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)])).bits) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
   Cert.PackedVia.enum (name := "threads.Phase") (tag := 0) (bits := enum_threads'Phase.bits) (dec := enum_threads'Phase.ofBits) (ofInt := Threads.Phase.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
 theorem air_claimOnce_packedOk5 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w = true := Cert.packed_ok air_claimOnce_packed5 hw
 theorem air_claimOnce_loadBits5 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
     (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadAsC enum_threads'Phase r a p := Cert.atomicLoadBits_via air_claimOnce_packed5 .little r a p
@@ -43012,7 +43028,7 @@ theorem genC_fixpoint : FixpointC program genC concTable :=
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Threads.Tgt program table concTable) genC := by
-  refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_
+  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl fun name args h => ?_)
   unfold genC
   split <;> first | rfl | exact absurd (by decide) h
 

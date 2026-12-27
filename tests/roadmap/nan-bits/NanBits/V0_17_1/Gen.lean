@@ -155,6 +155,24 @@ def finiteBits (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 32) := do
 
 attribute [zig_run] finiteBits
 
+structure laneStoreLocals where
+  deriving Inhabited
+
+inductive laneStoreExit where
+  | ret (v : BitVec 32)
+
+def laneStore (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.F32) (p3 : Zig.F32) : Zig.MemM (BitVec 32) := do
+  let e ← ((do
+    let i4 ← pure p0
+    let i5 ← pure (Zig.Float.div p2 p3)
+    let _i6 ← Zig.storeLane (α := Zig.F32) 16 4 0 i4 i5
+    let i7 ← Zig.load (BitVec 32) 4 p1
+    pure (.ret i7)) : Zig.MM laneStoreLocals laneStoreExit).run' (default : laneStoreLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] laneStore
+
 structure reloadIsNaNLocals where
   deriving Inhabited
 

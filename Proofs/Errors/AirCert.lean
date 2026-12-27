@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -4280,11 +4281,18 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2], (@_
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),
-      ("errors.sumDigits", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("errors.sumDigits", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 44
+    [⟨"errors.digitOrZero", #["errors.parseDigit"], #["errors.parseDigit"], #[], false, false, false, false⟩,
+      ⟨"errors.parseDigit", #[], #[], #[], false, false, false, false⟩,
+      ⟨"errors.sumDigits", #["errors.parseDigit"], #["errors.parseDigit"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `errors.digitOrZero` in the original program. -/
 def air_digitOrZero : _root_.Air2Lean.Func := source_0
@@ -4538,7 +4546,7 @@ theorem viewGen_sumDigits (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_digitOrZero, air_digitOrZero, source_0, callee_0, bound_0, lookup_parseDigit, air_parseDigit, source_1]
 
 theorem parseDigit_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →

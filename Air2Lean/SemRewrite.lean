@@ -146,6 +146,11 @@ theorem argsOk_withBody (ts : List TyId) (args : List Value) :
 theorem iteration_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) {α : Type} (body : StateT Frame M α) :
     iteration { c with func := c.func.withBody b raw } body = iteration c body := rfl
 
+theorem callPtr_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (callee : Val)
+    (args : Array Val) :
+    (callPtr { c with func := c.func.withBody b raw } env callee args : StateT Frame M Value) =
+      callPtr c env callee args := rfl
+
 theorem callValue_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
     (worker : Option String) (args : Array Val) :
     (callValue { c with func := c.func.withBody b raw } env name worker args : StateT Frame M Value) =
@@ -241,9 +246,24 @@ theorem callValue_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env
         | exact absurd rfl hg
         | exact congrArg liftC (evalBound_congr _ _ _ g l h)
 
+/-- A call through a pointer reads the environment only through its callee and operands. -/
+theorem callPtr_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env} (g : Val → Val) (callee : Val)
+    (args : Array Val) (hc : SameVal c.func E₁ E₂ (g callee) callee)
+    (h : ∀ v ∈ args.toList, SameVal c.func E₁ E₂ (g v) v) :
+    (callPtr c E₁ (g callee) (args.map g) : StateT Frame M Value) = callPtr c E₂ callee args := by
+  simp only [callPtr, hc.1, hc.2, Array.toList_map, mapM_same g _ h]
+
+/-- `execInst`'s arm of a call through a function pointer. -/
+theorem execInst_call [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [BodyMonad M Tgt]
+    {c : Ctx M} {id : InstId} {ty : TyId} {callee : Val} {args : Array Val} {rest : List Inst} {env : Env}
+    (h : ∀ n r s, callee ≠ .func n r s) :
+    execInst c ⟨id, ty, .call callee args⟩ rest env =
+      callPtr c env callee args >>= fun v => execBody c rest (env.set id ty v) := by
+  cases callee <;> first | exact (h _ _ _ rfl).elim | rw [execInst] <;> simp
+
 end Calls
 
-/-! ## The program enters a body only through its tick policy -/
+/-! ## The program enters a body only through its tick policy and its function table -/
 
 section Prog
 variable [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [BodyMonad M Tgt]
@@ -253,8 +273,16 @@ theorem iteration_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog
     {α : Type} (body : StateT Frame M α) : iteration { c with prog := q } body = iteration c body := by
   simp only [iteration, h]
 
-/-- A body runs the same in every program with the same loop-tick policy for its function. -/
-theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.ticked c.func.name) :
+omit [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] in
+theorem callPtr_prog (c : Ctx M) (q : Prog) (h : q.fnTable = c.prog.fnTable) (env : Env) (callee : Val)
+    (args : Array Val) : (callPtr { c with prog := q } env callee args : StateT Frame M Value) =
+      callPtr c env callee args := by
+  simp only [callPtr, Program.fnAt, h]
+
+/-- A body runs the same in every program with the same loop-tick policy for its function and the same
+functions behind the function pointers. -/
+theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.ticked c.func.name)
+    (hfn : q.fnTable = c.prog.fnTable) :
     ∀ l env, execBody { c with prog := q } l env = execBody c l env := by
   apply execBody.induct c
     (motive2 := fun i rest env => execInst { c with prog := q } i rest env = execInst c i rest env)
@@ -268,16 +296,16 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
     intro i rest env ih
     simp only [execBody]
     exact ih
-  case case32 =>
+  case case33 =>
     intro x el env ih
     simpa only [execSwitch] using ih
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm
     simp only [execSwitch, ihb, ihm]
-  case case34 =>
+  case case35 =>
     intro id body env ih
     simp only [execLoop, iteration_prog c q h, ih]
-  case case31 =>
+  case case32 =>
     intro id cs el env ih
     simp only [execDispatch, iteration_prog c q h, ih]
   all_goals
@@ -287,16 +315,17 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
     intros
     simp only at *
     subst_vars
-    simp_all only [execInst, ite_true, ite_false, Bool.false_eq_true]
+    simp_all only [execInst, callPtr_prog c q hfn, ite_true, ite_false, Bool.false_eq_true]
     try rfl
 
-/-- A function runs the same in every program with the same tick policy for it. -/
+/-- A function runs the same in every program with the same tick policy for it and the same functions
+behind the function pointers. -/
 theorem execFunc_prog (p q : Prog) (o : Oracle M) (f : Func) (args : List Value)
-    (h : q.tickPolicy f.name = p.tickPolicy f.name) : execFunc q o f args = execFunc p o f args := by
+    (h : q.tickPolicy f.name = p.tickPolicy f.name) (hfn : q.fnTable = p.fnTable) : execFunc q o f args = execFunc p o f args := by
   have hl : q.ticked f.name = p.ticked f.name := congrArg TickPolicy.loop h
   have he : q.entryTicked f.name = p.entryTicked f.name := congrArg TickPolicy.entry h
   have hf : q.framed f.name = p.framed f.name := congrArg TickPolicy.frame h
-  have hb := fun slots => execBody_prog ⟨p, f, args, o, fun _ => none, slots⟩ q hl f.body.toList (fun _ => none)
+  have hb := fun slots => execBody_prog ⟨p, f, args, o, fun _ => none, slots⟩ q hl hfn f.body.toList (fun _ => none)
   simp only at hb
   simp only [execFunc, he, hf, hb]
 
@@ -388,64 +417,82 @@ theorem lookup_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.map 
     q.lookup name = (p.lookup name).map g := by
   simp only [Program.lookup, hq, Array.find?_map, Function.comp_def, hname]
 
+/-- Two programs have the same registry models with the same answers. -/
+structure SameModels (p q : Prog) [Models p] [Models q] : Prop where
+  isModel : ∀ name, q.isModel name = p.isModel name
+  modelCall : ∀ name args, modelCall q name args = modelCall p name args
+
+/-- A rewrite of the functions that keeps the names and the types of the calls (`hret`: the type table is
+the original one) keeps the registry's models, if both programs have the same oracle. -/
+theorem SameModels.of_map (p q : Prog) [Models p] [Models q] (g : Func → Func) (hq : q.funcs = p.funcs.map g)
+    (hname : ∀ f, (g f).name = f.name) (hm : q.models = p.models) (hext : Models.ext q = Models.ext p)
+    (hret : ∀ name v, modelValue q name v = modelValue p name v) : SameModels p q := by
+  have hi (name) : q.isModel name = p.isModel name := by
+    simp only [Program.isModel, Program.modelNames, hm, lookup_map p q g hq hname, Option.isNone_map]
+  exact ⟨hi, fun name args => by simp only [Sem.modelCall, hi, hext, hret]⟩
+
 open Lean.Order in
-/-- **A whole-program rewrite preserves the program's semantics** when it keeps the names and
-tick policies and preserves each function's execution under both programs' own oracles. -/
-theorem run_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
-    (hname : ∀ f, (g f).name = f.name) (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name)
+/-- **A whole-program rewrite preserves the program's semantics** when it keeps the names, the registry
+models, the tick policies and the function table, and preserves each function's execution under both
+programs' own oracles. -/
+theorem run_map (p q : Prog) [Models p] [Models q] (g : Func → Func) (hq : q.funcs = p.funcs.map g)
+    (hname : ∀ f, (g f).name = f.name) (hmod : SameModels p q)
+    (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name) (hfn : q.fnTable = p.fnTable)
     (hexec : ∀ o, (o = run p ∨ o = run q) → ∀ f args, execFunc q o (g f) args = execFunc q o f args) :
     run q = run p := by
   apply PartialOrder.rel_antisymm
-  · apply run_le_of_fixpoint q (run p)
-    intro name f' args hf' _
-    rw [lookup_map p q g hq hname] at hf'
-    obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
-    rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _), run_of_lookup hf]
-  · apply run_le_of_fixpoint p (run q)
-    intro name f args hf _
-    have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
-    rw [run_of_lookup hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+  · refine run_le_of_fixpoint q (run p) (fun name f' args hf' _ => ?_) fun name args h => rel_of_eq ?_
+    · rw [lookup_map p q g hq hname] at hf'
+      obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
+      rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _) hfn, run_of_lookup hf]
+    · rw [run_of_model (hmod.isModel name ▸ h), hmod.modelCall]
+  · refine run_le_of_fixpoint p (run q) (fun name f args hf _ => ?_) fun name args h => rel_of_eq ?_
+    · have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
+      rw [run_of_lookup hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _) hfn]
+    · rw [run_of_model ((hmod.isModel name).trans h), hmod.modelCall]
 
 open Lean.Order in
 /-- `run_map` for a certified subprogram's semantics. -/
-theorem runOn_map (p q : Prog) (names : List String) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
-    (hname : ∀ f, (g f).name = f.name) (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name)
+theorem runOn_map (p q : Prog) [Models p] [Models q] (names : List String) (g : Func → Func)
+    (hq : q.funcs = p.funcs.map g) (hname : ∀ f, (g f).name = f.name) (hmod : SameModels p q)
+    (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name) (hfn : q.fnTable = p.fnTable)
     (hexec : ∀ o, (o = runOn p names ∨ o = runOn q names) → ∀ f args,
       execFunc q o (g f) args = execFunc q o f args) :
     runOn q names = runOn p names := by
   apply PartialOrder.rel_antisymm
-  · apply runOn_le_of_fixpoint q names (runOn p names)
-    intro name f' args hn hf' _
-    rw [lookup_map p q g hq hname] at hf'
-    obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
-    rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _), runOn_of_lookup hn hf]
-  · apply runOn_le_of_fixpoint p names (runOn q names)
-    intro name f args hn hf _
-    have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
-    rw [runOn_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+  · refine runOn_le_of_fixpoint q names (runOn p names) (fun name f' args hn hf' _ => ?_) fun name args h => rel_of_eq ?_
+    · rw [lookup_map p q g hq hname] at hf'
+      obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
+      rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _) hfn, runOn_of_lookup hn hf]
+    · rw [runOn_of_model (hmod.isModel name ▸ h), hmod.modelCall]
+  · refine runOn_le_of_fixpoint p names (runOn q names) (fun name f args hn hf _ => ?_) fun name args h => rel_of_eq ?_
+    · have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
+      rw [runOn_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _) hfn]
+    · rw [runOn_of_model ((hmod.isModel name).trans h), hmod.modelCall]
 
 open Lean.Order in
 /-- `runOn_map` with concurrent functions: the rewrite also preserves the semantics of the functions in
 `conc`, for every scheduler and every memory at each sync op. -/
-theorem runConc_map (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) (names conc : List String)
-    (g : Func → Func)
-    (hq : q.funcs = p.funcs.map g) (hname : ∀ f, (g f).name = f.name)
-    (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name) (hon : runOn q names = runOn p names)
+theorem runConc_map (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) [Models p] [Models q]
+    (names conc : List String) (g : Func → Func)
+    (hq : q.funcs = p.funcs.map g) (hname : ∀ f, (g f).name = f.name) (hmod : SameModels p q)
+    (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name)
+    (hfn : q.fnTable = p.fnTable) (hon : runOn q names = runOn p names)
     (hexec : ∀ o, (o = runConc Tgt p names conc ∨ o = runConc Tgt q names conc) → ∀ f args,
       execFunc q o (g f) args = execFunc q o f args) :
     runConc Tgt q names conc = runConc Tgt p names conc := by
   apply PartialOrder.rel_antisymm
   · refine runConc_le_of_fixpoint q names conc _ (runOn p names) (hon ▸ PartialOrder.rel_refl) ?_
-      fun _ args hn => runConc_of_not_mem hn args
+      fun name args => by rw [hmod.isModel]; exact runConc_lifts p names conc name args
     intro name f' args hn hf' _
     rw [lookup_map p q g hq hname] at hf'
     obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
-    rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _), runConc_of_lookup hn hf]
+    rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _) hfn, runConc_of_lookup hn hf]
   · refine runConc_le_of_fixpoint p names conc _ (runOn q names) (hon ▸ PartialOrder.rel_refl) ?_
-      fun _ args hn => runConc_of_not_mem hn args
+      fun name args => by rw [← hmod.isModel]; exact runConc_lifts q names conc name args
     intro name f args hn hf _
     have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
-    rw [runConc_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+    rw [runConc_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _) hfn]
 
 /-- **A relation of the bodies is a relation of the functions**: `f` and `f` with the body `b`, which
 have the same stack blocks, and whose bodies run in the relation `r` from the empty frame and

@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemSched
 import Air2Lean.SemStruct
 import Proofs.Atomics.Gen
@@ -44998,6 +44999,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
       ("atomics.mpRelAcq", { loop := true, entry := false, frame := false }),
@@ -45009,8 +45013,20 @@ theorem policies : program.tickPolicies =
       ("atomics.sbRelaxed", { loop := true, entry := false, frame := false }),
       ("atomics.stackPush", { loop := true, entry := false, frame := false }),
       ("atomics.twoPlusTwoW", { loop := true, entry := false, frame := false }),
-      ("atomics.ww", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("atomics.ww", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 117
+    [⟨"atomic.Value(u32).init", #[], #[], #[], false, false, false, false⟩,
+      ⟨"atomics.mpRelAcq", #["atomic.Value(u32).init", "Thread.spawn__anon_ae7cf9c7699f", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriter"], #["atomics.mpWriter"], true, true, false, false⟩,
+      ⟨"atomics.mpRelaxed", #["atomic.Value(u32).init", "Thread.spawn__anon_4c903273ea32", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriterRelaxed"], #["atomics.mpWriterRelaxed"], true, true, false, false⟩,
+      ⟨"atomics.mpWriter", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.mpWriterRelaxed", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.push", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sb", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sbRelaxed", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_f596b82cf015", "Thread.spawn__anon_f596b82cf015", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.sb"], #["atomics.sb", "atomics.sb"], true, true, false, false⟩,
+      ⟨"atomics.stackPush", #["atomic.Value(u32).init", "Thread.spawn__anon_26267c27c875", "Thread.spawn__anon_26267c27c875", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.push"], #["atomics.push", "atomics.push"], true, true, false, false⟩,
+      ⟨"atomics.twoPlusTwoW", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_99d3205b4060", "Thread.spawn__anon_99d3205b4060", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.ww"], #["atomics.ww", "atomics.ww"], true, true, false, false⟩,
+      ⟨"atomics.ww", #[], #[], #[], true, true, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `atomic.Value(u32).init` in the original program. -/
 def air_atomic_Value_u32_init : _root_.Air2Lean.Func := source_0
@@ -46506,7 +46522,7 @@ theorem genC_fixpoint : FixpointC program genC concTable :=
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable) genC := by
-  refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_
+  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl fun name args h => ?_)
   unfold genC
   split <;> first | rfl | exact absurd (by decide) h
 
