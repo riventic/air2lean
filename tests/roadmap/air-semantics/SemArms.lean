@@ -1944,7 +1944,8 @@ def fdiv (op : DivOp) (t : TyId := tF64) : Func := bin t t (.div op)
 /-- `Sem.unsupported` gives instruction `id` of `f` (at the top level) a reason, or none. -/
 def coverage (name : String) (f : Func) (id : InstId) (outside : Bool) : Check :=
   ⟨name, pure (.bool ((f.body.find? (·.id == id)).any fun i =>
-    !(unsupported f (fun _ => false) (fun _ => some tF64) (fun _ => true) i).isEmpty)),
+    !(unsupported f (fun _ => false) (fun _ => some tF64) (fun _ => true)
+      (fun _ => none) i).isEmpty)),
     .val (.bool outside)⟩
 
 /-- The division family on floats: one rounded division, then the rounding to an integer; `@rem`

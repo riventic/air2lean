@@ -266,16 +266,16 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
     intro i rest env ih
     simp only [execBody]
     exact ih
-  case case32 =>
+  case case33 =>
     intro x el env ih
     simpa only [execSwitch] using ih
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm
     simp only [execSwitch, ihb, ihm]
-  case case34 =>
+  case case35 =>
     intro id body env ih
     simp only [execLoop, iteration_prog c q h, ih]
-  case case31 =>
+  case case32 =>
     intro id cs el env ih
     simp only [execDispatch, iteration_prog c q h, ih]
   all_goals

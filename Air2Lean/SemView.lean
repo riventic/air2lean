@@ -2780,11 +2780,11 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     simp only [roBody, Walk.everyBody, Bool.and_eq_true] at hro
     simp only [execBody]
     exact ih hro.1 hro.2 henv
-  case case32 =>
+  case case33 =>
     intro x el env ih _ hel henv
     simp only [execSwitch]
     exact ih hel henv
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm hc hel henv
     simp only [Walk.everyCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -2792,11 +2792,11 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       split
       · exact ihb hc.1 henv
       · exact ihm hc.2 hel henv
-  case case34 =>
+  case case35 =>
     intro id body env ih hb henv
     simp only [execLoop, iteration, hpure, Bool.false_eq_true, ite_false, pure_bind]
     exact sim_loop _ (ih hb henv)
-  case case31 =>
+  case case32 =>
     intro id cs el env ih hc hel henv
     simp only [execDispatch, iteration, hpure, Bool.false_eq_true, ite_false, pure_bind]
     refine sim_loop _ (sim_bind (sim_get (P := fun _ => True) fun _ _ => trivial) fun fr _ => ?_)
@@ -3065,7 +3065,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     | errOk x => exact ihok x hrest (henv.set _ _ _ hw (roInst_view hri (by simp)))
     | errErr n => exact iherr hro.2 henv
     | _ => exact sim_liftR _ fun _ h => by cases h
-  case case30 =>
+  case case31 =>
     intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 h19 h20 h21 h22 ih hro
       hrest henv
     obtain ⟨id, ty, op⟩ := i
@@ -3208,11 +3208,11 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     simp only [Walk.everyBody, Bool.and_eq_true] at hc
     simp only [execBody]
     exact ih hc.1 hc.2
-  case case32 =>
+  case case33 =>
     intro x el env ih _ hel
     simp only [execSwitch]
     exact ih hel
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm hc hel
     simp only [Walk.everyCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -3220,10 +3220,10 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     split
     · exact ihb hc.1
     · exact ihm hc.2 hel
-  case case34 =>
+  case case35 =>
     intro id body env ih hc
     simp only [execLoop, iteration, ih hc]
-  case case31 =>
+  case case32 =>
     intro id cs el env ih hc hel
     simp only [execDispatch, iteration, ih _ hc hel]
   case case20 =>

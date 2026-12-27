@@ -554,19 +554,19 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       (execDispatch ⟨prog, f, args, o₂, fun _ => none, slots⟩ id cs el env))
   case case1 => intros; simp only [execBody]; exact agreesS_liftR _
   case case2 => intro i rest env ih; simp only [execBody]; exact ih
-  case case32 => intro x el env ih; simp only [execSwitch]; exact ih
-  case case33 =>
+  case case33 => intro x el env ih; simp only [execSwitch]; exact ih
+  case case34 =>
     intro x sc more el env ihb ihm
     unfold execSwitch
     refine agreesS_bind (agreesS_liftMem (ReadCongr.caseHit ..).agrees) fun b => ?_
     split
     · exact ihb
     · exact ihm
-  case case34 =>
+  case case35 =>
     intro id body env ih
     simp only [execLoop]
     exact agreesS_loop _ (agreesS_iteration prog f args slots ih)
-  case case31 =>
+  case case32 =>
     intro id cs el env ih
     simp only [execDispatch]
     refine agreesS_loop _ (agreesS_iteration prog f args slots (agreesS_bind agreesS_get fun fr => ?_))

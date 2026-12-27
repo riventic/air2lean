@@ -14,6 +14,7 @@ import Air2Lean.Air.Op
 import Air2Lean.Air.FloatRoutes
 import Air2Lean.SemAttr
 import Air2Lean.Program
+import Air2Lean.SemIndirect
 
 /-!
 # Formal semantics of canonical AIR (fragment)
@@ -4703,6 +4704,15 @@ theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option St
   unfold callValue
   split <;> simp_all <;> rfl
 
+/-- The value of a call through the function pointer `callee`: the function that its address is
+(`Program.fnAt`, by the pointer's function type) on the values of the arguments, as a direct call of it. -/
+def callPtr [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
+    StateT Frame M Value := do
+  let q ← liftR (do (← operand c.func env callee).asPtr)
+  let vs ← liftR (args.toList.mapM (operand c.func env))
+  let name ← liftR (c.prog.fnAt c.func (operandTy env callee) q)
+  StateT.lift (c.call name vs)
+
 section Exec
 
 variable [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [BodyMonad M Tgt]
@@ -4811,6 +4821,9 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
     let x ← liftR (selectorOf c.func env v)
     modify (·.setCell t (some x))
     pure (.rep t)
+  | .call callee args => do
+    let v ← callPtr c env callee args
+    execBody c rest (env.set i.id i.ty v)
   | _ => do
     let v ← evalStep c.func env i
     execBody c rest (env.set i.id i.ty v)
@@ -5339,9 +5352,10 @@ def boundReason (callOk : String → Bool) (fn : ThreadFn) (worker : Option Stri
 
 /-- The reasons that keep one instruction of `f` outside the fragment; none: the arm of `i` runs
 for the kinds of its operands. `isCell`, `tyOf`: as in `shapeReasons`. `callOk`: a direct call
-to this name has a meaning (a function of the program). -/
+to this name has a meaning (a function of the program). `fnReason`: why a call through a pointer of this
+type has none (`Program.fnTypeReason`). -/
 def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option TyId)
-    (callOk : String → Bool) (i : Inst) : List String :=
+    (callOk : String → Bool) (fnReason : TyId → Option String) (i : Inst) : List String :=
   match outside? i.op with
   | some reason => [reason]
   | none =>
@@ -5356,13 +5370,14 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
         | none =>
           if callOk callee then []
           else ["a function outside the program (an external or std model, stage 6)"]
-      | .call .. => ["indirect calls (stage 6)"]
+      | .call callee _ => ((valTy tyOf callee).bind fnReason).toList
       | _ => []
     -- A call to a panic handler evaluates no argument, `Thread.spawn` not its configuration.
     let vals := match i.op with
       | .call (.func callee ..) args =>
         if panicCall then []
         else if boundFn? f callee == some ThreadFn.spawn then args.toList.drop 1 else args.toList
+      | .call callee args => callee :: args.toList
       | op => opVals op
     -- `undefined` is the value of a `store` and of a `@memset` only (`cellVal`).
     let storeVal := match i.op with | .store _ v | .memset _ v => some v | _ => none
@@ -5525,6 +5540,15 @@ theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : Li
     · exact monotone_const _
   · exact monotone_const _
 
+/-- A call through a pointer is monotone in the call oracle. -/
+theorem monotone_callPtr [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List Value)
+    (view : InstId → Option (Array Value)) (env : Env) (callee : Val) (vals : Array Val) :
+    monotone (fun o : Oracle M => callPtr ⟨prog, f, args, o, view, slots⟩ env callee vals) := by
+  unfold callPtr
+  dsimp only
+  repeat refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => ?_)
+  exact monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
+
 /-- `Zig.monotone_loop` for a body over any monad. -/
 theorem monotone_loopOf {ε γ : Type} [PartialOrder γ] (f : γ → M ε) (again : ε → Bool)
     (hmono : monotone f) : monotone (fun (x : γ) => Zig.loop (f x) again) := by
@@ -5569,22 +5593,22 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
   case case2 =>
     intro i rest env ih
     simpa only [execBody] using ih
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm
     unfold execSwitch
     refine monotone_bind (m := StateT Frame M) (γ := Oracle M) (α := Bool) (β := Exit)
       (fun _ => liftMem (caseHit f env x sc)) _ (monotone_const _) ?_
     exact monotone_of_monotone_apply _ fun b =>
       monotone_ite (b = true) _ _ ihb ihm
-  case case32 =>
+  case case33 =>
     intros
     simp only [execSwitch]
     assumption
-  case case34 =>
+  case case35 =>
     intros
     simp only [execLoop]
     exact monotone_loopOf _ _ (monotone_iteration (fun _ _ => rfl) ‹_›)
-  case case31 =>
+  case case32 =>
     intro id cs el env ih
     simp only [execDispatch]
     refine monotone_loopOf _ _ (monotone_iteration (fun _ _ => rfl) ?_)
@@ -5608,7 +5632,9 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
        subst_vars
        simp only [execInst]
        try simp only [*]
-       refine monotone_bind _ _ _ (monotone_callValue prog f args view _ _ _ _) ?_
+       first
+         | refine monotone_bind _ _ _ (monotone_callValue prog f args view _ _ _ _) ?_
+         | refine monotone_bind _ _ _ (monotone_callPtr prog f args view _ _ _) ?_
        apply monotone_of_monotone_apply; intro v; apply_assumption
        done)
     | (intros
@@ -6214,11 +6240,11 @@ theorem execBody_ok (c : Ctx M) : ∀ l env (bs ls : List InstId), wfBody bs ls 
       | br t v => exact absurd rfl (hne t v)
       | rep t => simpa [exitOk] using he
       | ret v => simp [exitOk]
-  case case32 =>
+  case case33 =>
     intro x el env ih bs ls _ hel
     simp only [execSwitch]
     exact ih bs ls hel
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm bs ls hc hel
     simp only [wfCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -6226,11 +6252,11 @@ theorem execBody_ok (c : Ctx M) : ∀ l env (bs ls : List InstId), wfBody bs ls 
     apply ok_ite
     · exact ihb bs ls hc.1
     · exact ihm bs ls hc.2 hel
-  case case34 =>
+  case case35 =>
     intro id body env ih bs ls h
     simp only [execLoop]
     exact ok_mono (ok_loop (ok_iteration c (ok_again (ih bs (id :: ls) h)))) fun e he => he.2
-  case case31 =>
+  case case32 =>
     intro id cs el env ih bs ls hc hel
     simp only [execDispatch]
     refine ok_mono (ok_loop (ok_iteration c (ok_again (ok_bind fun fr => ?_)))) fun e he => he.2

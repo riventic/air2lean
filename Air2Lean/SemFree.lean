@@ -333,21 +333,21 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       freeBody x el.toList = true → execDispatch c id cs el env = execDispatch c id cs el env')
   case case1 => intro env env' _ _; simp only [execBody]
   case case2 => intro i rest env ih env' h hf; simp only [execBody]; exact ih env' h hf
-  case case32 =>
+  case case33 =>
     intro xv el env ih env' h _ hel
     simp only [execSwitch]
     exact ih env' h hel
-  case case33 =>
+  case case34 =>
     intro xv sc more el env ihb ihm env' h hcs hel
     simp only [freeCases, Bool.and_eq_true] at hcs
     simp only [execSwitch, caseHit_off h c.func xv sc hcs.1.1.1 hcs.1.1.2]
     refine bind_congr fun hit => ?_
     rw [ihb env' h hcs.1.2, ihm env' h hcs.2 hel]
-  case case34 =>
+  case case35 =>
     intro id body env ih env' h hf
     simp only [execLoop]
     rw [ih env' h hf]
-  case case31 =>
+  case case32 =>
     intro id cs el env ih env' h hcs hel
     simp only [execDispatch, ih _ env' h hcs hel]
   case case3 =>
@@ -569,7 +569,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     case errOk xv => exact ihr xv _ (h.set _ _ _) hrest
     case errErr n => exact ihe env' h hi.2
     all_goals rfl
-  case case30 =>
+  case case31 =>
     intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih env' h hf
     obtain ⟨id, ty, op⟩ := i
     obtain ⟨hi, hrest⟩ := freeBody_cons hf

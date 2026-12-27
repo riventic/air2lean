@@ -305,17 +305,17 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
     intro i rest env ih
     simp only [eraseBody, mapDebugBody, execBody]
     exact ih
-  case case32 =>
+  case case33 =>
     intro x el env ih
     simpa only [eraseCases, mapDebugCases, execSwitch, List.toList_toArray] using ih
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm
     simp only [eraseCases, mapDebugCases, execSwitch, ihb, ihm]
     rfl
-  case case34 =>
+  case case35 =>
     intro id body env ih
     simp only [execLoop, iteration_withBody, ih]
-  case case31 =>
+  case case32 =>
     intro id cs el env ih
     simp only [execDispatch, iteration_withBody, List.toList_toArray, ih]
   all_goals

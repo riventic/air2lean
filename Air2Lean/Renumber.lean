@@ -2138,24 +2138,24 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
       Ok (fun e => Exit.again id e = false ∧ exitFree e) (execDispatch c id cs el env))
   case case1 => intro env _ _; simp only [execBody]; exact ok_stuck
   case case2 => intro i rest env ih hinv hreg; simp only [execBody]; exact ih hinv hreg
-  case case32 =>
+  case case33 =>
     intro x el env ih hinv hreg
     simp only [execSwitch]
     exact ih hinv hreg.2
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm hinv hreg
     simp only [execSwitch]
     apply ok_bind; intro b
     apply ok_ite
     · exact ihb hinv hreg.1.cons.1
     · exact ihm hinv ⟨hreg.1.cons.2, hreg.2⟩
-  case case34 =>
+  case case35 =>
     intro id body env ih hinv hreg
     simp only [execLoop]
     refine ok_loop (ok_iteration c (ok_mono (ih hinv hreg) ?_))
     intro e he
     cases e <;> simp_all [exitFree, Exit.again]
-  case case31 =>
+  case case32 =>
     intro id cs el env ih hinv hreg
     simp only [execDispatch]
     refine ok_loop (ok_iteration c (ok_mono (P := exitFree) (ok_bind fun fr => ?_) ?_))
@@ -2340,7 +2340,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     · exact ihr _ (hinv.set _ _ hw) h2
     · exact ihe hinv h1.tryPtr
     · exact ok_stuck
-  case case30 =>
+  case case31 =>
     intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih hinv
       hreg
     obtain ⟨id, ty, op⟩ := i
@@ -2713,11 +2713,11 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         (renBody ρ el.toList).toArray (renEnv ρ env)) (execDispatch c id cs el env))
   case case1 => intro env _ _; simp only [renBody, execBody]; exact sim_stuck
   case case2 => intro i rest env ih hinv hreg; simp only [renBody, execBody]; exact ih hinv hreg
-  case case32 =>
+  case case33 =>
     intro x el env ih hinv hreg
     simp only [renCases, execSwitch]
     exact ih hinv hreg.2.1
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm hinv hreg
     have hc : ∀ a, Taken c.func a → (sc.items.toList.all (clearOf a ·) &&
         sc.ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) = true := fun a ha => by
@@ -2730,12 +2730,12 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         have h := hreg.2.2 a ha
         simp only [casesClear, List.all_cons, Bool.and_eq_true] at h
         exact h.2⟩
-  case case34 =>
+  case case35 =>
     intro id body env ih hinv hreg
     intro s
     simp only [execLoop, iteration_withBody]
     exact loop_comm _ _ _ _ (renExit ρ) (renFrame ρ) (sim_iteration c (ih hinv hreg)) (again_ren hρ id) s
-  case case31 =>
+  case case32 =>
     intro id cs el env ih hinv hreg s
     simp only [execDispatch, iteration_withBody, List.toList_toArray]
     refine loop_comm _ _ _ _ (renExit ρ) (renFrame ρ) (sim_iteration c fun s => ?_) (again_ren hρ id) s
@@ -3058,7 +3058,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       exact sim_env (renEnv_set_cf hρ hx) (ihr x (hinv.set _ _ hx) h2)
     case errErr n => exact ihe hinv h1.tryPtr
     all_goals exact sim_stuck
-  case case30 =>
+  case case31 =>
     intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih hinv
       hreg
     obtain ⟨id, ty, op⟩ := i

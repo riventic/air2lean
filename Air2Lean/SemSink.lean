@@ -849,20 +849,20 @@ theorem execBody_walk
     refine Rl.trans ?_ (hg _ env hI)
     simp only [execBody]
     exact ih hI hl.1 hl.2
-  case case32 =>
+  case case33 =>
     intro x el env ih hI _ hel
     simp only [cases, execSwitch]
     exact ih hI hel
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm hI hcs hel
     simp only [everyCases, Bool.and_eq_true] at hcs
     simp only [cases, execSwitch, wctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb hI hcs.1) (ihm hI hcs.2 hel)
-  case case34 =>
+  case case35 =>
     intro id bd env ih hI hbd
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (ih hI hbd))
-  case case31 =>
+  case case32 =>
     intro id cs el env ih hI hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
@@ -1041,7 +1041,7 @@ theorem execBody_walk
     case errOk x => exact ihr x (hset _ env x hi.1 hI) hrest
     case errErr n => exact ihe hI hi.2
     all_goals exact Rl.refl _
-  case case30 =>
+  case case31 =>
     intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih hI hi
       hrest
     obtain ⟨id, ty, op⟩ := i

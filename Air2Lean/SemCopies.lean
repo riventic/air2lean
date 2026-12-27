@@ -583,21 +583,21 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
           (fwdBody S c.func R el.toList).toArray env'))
   case case1 => intro env R env' _ _; simp only [fwdBody, execBody]; exact Rl.refl _
   case case2 => intro i rest env ih R env' h hok; simp only [execBody]; exact ih R env' h hok
-  case case32 =>
+  case case33 =>
     intro x el env ih R env' h _ hel
     simp only [fwdCases, execSwitch]
     exact ih R env' h hel
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm R env' h hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [fwdCases, execSwitch, Drop.dctx, caseHit_withBody]
     rw [caseHit_fwd h x sc _ ((Bool.and_eq_true _ _).mpr hcs.1)]
     exact Rl.bind_right fun hit => Rl.ite (ihb R env' h hcs.2.1) (ihm R env' h hcs.2.2 hel)
-  case case34 =>
+  case case35 =>
     intro id body env ih R env' h hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (ih R env' h hok))
-  case case31 =>
+  case case32 =>
     intro id cs el env ih R env' h hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
@@ -999,7 +999,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     case errOk x => exact ihr x _ _ (h.set hf _ _) hrest
     case errErr n => exact ihe R env' h hi.2.2
     all_goals exact Rl.refl _
-  case case30 =>
+  case case31 =>
     intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih R env' h
       hok
     obtain ⟨id, ty, op⟩ := i

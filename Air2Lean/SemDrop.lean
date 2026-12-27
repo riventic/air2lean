@@ -619,20 +619,20 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     intro i rest env ih
     exact ⟨fun henv hok => by simp only [execBody]; exact ih.1 henv hok,
       fun _ _ hl => by cases hl; exact ih.2⟩
-  case case32 =>
+  case case33 =>
     intro x el env ih henv _ hel
     simp only [dropCases, execSwitch]
     exact ih.1 henv hel
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm henv hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [dropCases, execSwitch, dctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb.1 henv hcs.1) (ihm henv hcs.2 hel)
-  case case34 =>
+  case case35 =>
     intro id body env ih henv hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (ih.1 henv hok))
-  case case31 =>
+  case case32 =>
     intro id cs el env ih henv hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
@@ -967,7 +967,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       case errErr n => exact ihe.1 henv hi.2
       all_goals exact Rl.refl _
     · exact absurd hD (okBody_live hok rfl)
-  case case30 =>
+  case case31 =>
     intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih
     refine ⟨fun henv hok => ?_, fun p hp => (h12 p hp).elim⟩
     obtain ⟨id, ty, op⟩ := i
