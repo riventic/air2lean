@@ -97,6 +97,12 @@ def placeholder : RawFunc :=
 def placeholderItem : RawFunc :=
   fn #[] 0 #[inst 0 "bitcast" 10 #[.int 4 0], inst 1 "ptr_elem_ptr" 3 #[.inst 0, .int 4 1], inst 2 "ret" 1 #[.void]]
 
+/-- The placeholder of a `u8` with an unread field pointer of the type `t`: the pointee has no such field, as
+that of a comptime-known optional has none where Sema leaves the pointer to a field of its payload. -/
+def placeholderField (t : TyId) : RawFunc :=
+  fn #[] 0 #[inst 0 "bitcast" 3 #[.int 4 0], { inst 1 "struct_field_ptr" t #[.inst 0] with index := some 1 },
+    inst 2 "ret" 1 #[.void]]
+
 /-- `&v[1]` of `v: *@Vector(4, bool)` as Zig 0.17.1 writes it, passed to a function. -/
 def laneCast (base : TyId) : RawFunc :=
   { fn #[base] 17 #[arg 0 base 0, inst 1 "ptr_cast" 17 #[.inst 0], inst 2 "ret" 1 #[.inst 1]] with
@@ -157,7 +163,27 @@ def lines (raw : RawFunc) : Option (List String × List String × List String) :
     some (drop (steps.map (·.1)), drop trusted, drop ub)
   | .error _ => none
 
+/-- Every kind of step of the canonicalizer with the generic theorems that bind it
+(`CanonCertificate.boundRel`): a new rewrite needs a theorem and a row here. The names are resolved, so a
+theorem that is gone fails the build. -/
+def stepTheorems : List (String × List Lean.Name) := [
+  ("laneElemPtrs", [``Lanes.execFunc_lanes]),
+  -- Part of decoding: the function before decodes as the function after (the identity renaming).
+  ("versionTags", [``Renumber.execFunc_rename]),
+  ("boolOps", [``BoolOps.execFunc_boolOps]),
+  ("argRanks", [``Renumber.execFunc_rename]),
+  ("errTraces", [``Renumber.execFunc_rename]),
+  ("dropDeadAllocPlaceholders", [``Drop.execFunc_drop_ub]),
+  ("dropDeadRuntimeLanePtrs", [``Drop.execFunc_drop_ub]),
+  ("forwardReadOnlyCopies", [``Copies.execFunc_forward_le]),
+  ("itemReads", [``Drop.execFunc_drop_ub]),
+  ("dropTrueChecks", [``DupCheck.execFunc_trueChecks, ``DupCheck.execFunc_dupTyped, ``DupCheck.execFunc_dup]),
+  ("sinkPastChecks", [``Sink.execFunc_sink]),
+  ("renumber", [``Renumber.execFunc_rename])]
+
 def checks : List (String × Bool) := [
+  ("steps.theorem", stepTheorems.map (·.1) == (rewrites.toList.map (·.1)) ++ ["renumber"] &&
+    stepTheorems.all (!·.2.isEmpty)),
   ("lines.itemReads.ub", lines item == some (["itemReads"], [], ["itemReads"])),
   ("lines.itemReads.spaced.ub", lines spacedItem == some (["itemReads"], [], ["itemReads"])),
   ("lines.itemReads.cptr.ub", lines cItem == some (["itemReads"], [], ["itemReads"])),
@@ -182,7 +208,11 @@ def checks : List (String × Bool) := [
   ("lines.placeholder.ub",
     lines placeholder == some (["dropDeadAllocPlaceholders"], [], ["dropDeadAllocPlaceholders"])),
   ("lines.placeholder.item.ub",
-    lines placeholderItem == some (["dropDeadAllocPlaceholders"], [], ["dropDeadAllocPlaceholders"]))]
+    lines placeholderItem == some (["dropDeadAllocPlaceholders"], [], ["dropDeadAllocPlaceholders"])),
+  ("lines.placeholder.field.ub",
+    lines (placeholderField 3) == some (["dropDeadAllocPlaceholders"], [], ["dropDeadAllocPlaceholders"])),
+  ("lines.placeholder.field.type.trusted",
+    lines (placeholderField 2) == some (["dropDeadAllocPlaceholders"], ["dropDeadAllocPlaceholders"], []))]
 
 end CanonLines
 

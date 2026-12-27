@@ -118,6 +118,18 @@ theorem callValue_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.ca
     · exact Rl.refl _
   · exact Rl.refl _
 
+/-- A call through a pointer under related oracles. -/
+theorem callPtr_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.call n args) (o n args)) (env : Env)
+    (callee : Val) (args : Array Val) :
+    Rl r (callPtr c env callee args : StateT Frame M Value) (callPtr { c with call := o } env callee args) := by
+  unfold callPtr
+  dsimp only
+  repeat' first
+    | exact Rl.lift (h _ _)
+    | exact Rl.refl _
+    | refine Rl.bind_right fun _ => ?_
+    | split
+
 /-- **A body runs in the relation of its call oracles**, for each of the three relations. -/
 theorem execBody_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.call n args) (o n args)) :
     ∀ l env, Rl r (execBody c l env) (execBody { c with call := o } l env) := by
@@ -133,24 +145,29 @@ theorem execBody_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.cal
     intro i rest env ih
     simp only [execBody]
     exact ih
-  case case32 =>
+  case case33 =>
     intro x el env ih
     simpa only [execSwitch] using ih
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm
     simp only [execSwitch]
     exact Rl.bind_right fun b => Rl.ite ihb ihm
-  case case34 =>
+  case case35 =>
     intro id body env ih
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c _ rfl rfl ih)
-  case case31 =>
+  case case32 =>
     intro id cs el env ih
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c _ rfl rfl (Rl.bind_right fun fr => ?_))
     split
     · exact ih _
     · exact Rl.refl _
+  case case30 =>
+    intro i rest env callee args hnf hop ih
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    rw [execInst_call hnf, execInst_call hnf]
+    exact Rl.bind (callPtr_oracle c o h env callee args) fun v => ih v
   case case5 =>
     intro i rest env bd hop ihb ihr
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -306,9 +323,98 @@ theorem samePolicy_of_tables {r : Rel} {p q : Prog} {names : List String} {xs ys
   simp only [List.contains_iff_mem.mpr hn, Bool.not_true, Bool.false_or] at this
   exact entry (hq ▸ Array.mem_toList_iff.mp (List.contains_iff_mem.mp this))
 
-section Programs
-variable {r : Rel} {p q : Prog} {names conc : List String}
+/-! ### What the whole program contributes
 
+A body enters its program through its step policy, the functions behind its pointers (`Program.fnTable`) and the
+registry's models. The last two read each function without its body, and the types of its direct calls. -/
+
+/-- `f` without its body: what a rewrite of the body keeps. -/
+def shell (f : Func) : Func := f.withBody #[] {}
+
+/-- The direct calls of `f` with their types, in the order of the body. -/
+def callTys (f : Func) : List (String × TyId) :=
+  f.allInsts.toList.filterMap fun i => match i.op with
+    | .call (.func n ..) _ => some (n, i.ty)
+    | _ => none
+
+/-- Two programs with one meaning of the functions outside their bodies: the registry's models and the functions
+behind the pointers. -/
+structure Alike (p q : Prog) [Models p] [Models q] : Prop where
+  models : SameModels p q
+  fnTable : q.fnTable = p.fnTable
+
+theorem fnTable_shell (p : Prog) : Program.fnTable { p with funcs := p.funcs.map shell } = p.fnTable :=
+  Program.fnTable_map p _ shell rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) fun _ => rfl
+
+theorem isNone_shell (p : Prog) (name : String) :
+    (p.lookup name).isNone = ((p.funcs.map shell).find? (·.name == name)).isNone := by
+  simp only [Program.lookup, Array.find?_map, Option.isNone_map]
+  rfl
+
+/-- The value of a model's call by the function without its body. -/
+theorem modelValue_shell (p : Prog) (name : String) (v : Value) :
+    modelValue p name v = match (p.funcs.toList.map fun f => (shell f, callTys f)).findSome? fun (f, cs) =>
+        (cs.find? (·.1 == name)).map fun c => (f, c.2) with
+      | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
+      | none => StateT.lift stuck := by
+  have hf (f : Func) : (f.allInsts.findSome? fun i => match i.op with
+      | .call (.func callee ..) _ => if callee == name then some (f, i.ty) else none
+      | _ => none) = ((callTys f).find? (·.1 == name)).map fun c => (f, c.2) := by
+    rw [callTys, ← Array.findSome?_toList]
+    generalize f.allInsts.toList = l
+    induction l with
+    | nil => rfl
+    | cons i l ih =>
+      obtain ⟨id, ty, op⟩ := i
+      rw [List.findSome?_cons, ih]
+      cases op with
+      | call c _ => cases c with
+        | func n _ _ =>
+          simp only [List.filterMap_cons, List.find?_cons]
+          cases n == name <;> rfl
+        | _ => rfl
+      | _ => rfl
+  have hp : p.callRet? name = p.funcs.toList.findSome? fun f => ((callTys f).find? (·.1 == name)).map fun c => (f, c.2) := by
+    rw [Program.callRet?, ← Array.findSome?_toList]
+    exact congrArg (List.findSome? · _) (funext hf)
+  rw [modelValue, hp]
+  generalize p.funcs.toList = l
+  induction l with
+  | nil => rfl
+  | cons f l ih =>
+    simp only [List.findSome?_cons, List.map_cons]
+    cases (callTys f).find? (·.1 == name) with
+    | none => exact ih
+    | some c =>
+      simp only [Option.map_some]
+      rw [show shell f = f.withBody #[] {} from rfl, valOkIn_withBody]
+      rfl
+
+/-- **Programs whose functions differ in their bodies only are alike.** With a registry, both have the same oracle
+and the same direct calls. -/
+theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.map shell = p.funcs.toList.map shell)
+    (hm : q.models = p.models)
+    (hr : p.models = #[] ∨ q.funcs.toList.map callTys = p.funcs.toList.map callTys ∧ Models.ext q = Models.ext p) :
+    Alike p q := by
+  have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
+  exact {
+  fnTable := by
+    rw [← fnTable_shell p, ← fnTable_shell q, ha]
+    exact congrArg (fun ms => Program.fnTable ⟨p.funcs.map shell, ms⟩) hm
+  models := by
+    have hi (name) : q.isModel name = p.isModel name := by
+      simp only [Program.isModel, Program.modelNames, hm, isNone_shell, ha]
+    refine ⟨hi, fun name args => ?_⟩
+    rcases hr with he | ⟨hc, hx⟩
+    · rw [modelCall_stuck (isModel_of_empty (hm.trans he) name), modelCall_stuck (isModel_of_empty he name)]
+    · have hs : (q.funcs.toList.map fun f => (shell f, callTys f)) = p.funcs.toList.map fun f => (shell f, callTys f) := by
+        rw [← List.zip_map', ← List.zip_map', hc, h]
+      simp only [Sem.modelCall, hi, hx, modelValue_shell, hs] }
+
+section Programs
+variable {r : Rel} {p q : Prog} [Models p] [Models q] {names conc : List String}
+
+omit [Models p] [Models q] in
 theorem Linked.get (h : Linked r p q names) {n : String} (hn : n ∈ names) :
     ∃ f g, p.lookup n = some f ∧ q.lookup n = some g ∧ Bound r f g := by
   induction names with
@@ -321,30 +427,32 @@ theorem Linked.get (h : Linked r p q names) {n : String} (hn : n ∈ names) :
 /-- The two bodies of a name run in the relation, each in its own program. -/
 theorem Linked.exec {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
     [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M] (h : Linked r p q names)
-    (hp : SamePolicy p q names) {n : String} (hn : n ∈ names) (o : Oracle M) (ho : Renumber.Oracle.CellFree o) :
+    (ha : Alike p q) (hp : SamePolicy p q names) {n : String} (hn : n ∈ names) (o : Oracle M) (ho : Renumber.Oracle.CellFree o) :
     ∃ f g, p.lookup n = some f ∧ q.lookup n = some g ∧
       ∀ args, RlM r (execFunc p o f args) (execFunc q o g args) := by
   obtain ⟨f, g, hf, hg, hb⟩ := h.get hn
   refine ⟨f, g, hf, hg, fun args => ?_⟩
-  rw [execFunc_prog p q o g args (by rw [lookup_name hg]; exact (hp n hn).symm)]
+  rw [execFunc_prog p q o g args (by rw [lookup_name hg]; exact (hp n hn).symm) ha.fnTable]
   exact hb p o ho args
 
 /-- **Linked programs run in the relation of their functions**, for the selected names: recursive functions,
 their callees and the full memory included. -/
-theorem runOn_linked (h : Linked r p q names) (hp : SamePolicy p q names) (n : String) (args : List Value) :
+theorem runOn_linked (h : Linked r p q names) (ha : Alike p q) (hp : SamePolicy p q names) (n : String) (args : List Value) :
     RlM r (runOn p names n args) (runOn q names n args) := by
   by_cases hr : r = .eq
   · subst hr
     refine congrFun (congrFun (PartialOrder.rel_antisymm ?_ ?_ : runOn p names = runOn q names) n) args
-    · apply runOn_le_of_fixpoint
+    · refine runOn_le_of_fixpoint _ _ _ ?_ fun n args hn => rel_of_eq (by
+        rw [runOn_of_model ((ha.models.isModel n).trans hn), ha.models.modelCall])
       intro n f args hn hf _
-      obtain ⟨f', g, hf', hg, hb⟩ := h.exec hp hn _ (Renumber.runOn_cellFree q names)
+      obtain ⟨f', g, hf', hg, hb⟩ := h.exec ha hp hn _ (Renumber.runOn_cellFree q names)
       cases hf.symm.trans hf'
       rw [runOn_of_lookup hn hg]
       exact hb args
-    · apply runOn_le_of_fixpoint
+    · refine runOn_le_of_fixpoint _ _ _ ?_ fun n args hn => rel_of_eq (by
+        rw [runOn_of_model ((ha.models.isModel n).symm.trans hn), ha.models.modelCall])
       intro n g args hn hg _
-      obtain ⟨f, g', hf, hg', hb⟩ := h.exec hp hn _ (Renumber.runOn_cellFree p names)
+      obtain ⟨f, g', hf, hg', hb⟩ := h.exec ha hp hn _ (Renumber.runOn_cellFree p names)
       cases hg.symm.trans hg'
       rw [runOn_of_lookup hn hf]
       exact (hb args : _ = _).symm
@@ -358,33 +466,41 @@ theorem runOn_linked (h : Linked r p q names) (hp : SamePolicy p q names) (n : S
       dsimp only
       have bot : ∀ y : MemM Value, RlM r (StateT.lift stuck) y := fun y => RlM.of_le hr (LawfulBody.stuck_le (M := MemM) y)
       split
-      · rename_i hn
-        have hn := List.contains_iff_mem.mp hn
-        obtain ⟨f, g, hf, hg, hb⟩ := h.exec hp hn _ (Renumber.runOn_cellFree q names)
-        rw [runOn_of_lookup hn hg]
-        simp only [hf]
-        exact RlM.trans (execFunc_oracle p ho f args) (hb args)
-      · exact bot _
+      · rename_i f' hf'
+        split
+        · rename_i hn
+          have hn := List.contains_iff_mem.mp hn
+          obtain ⟨f, g, hf, hg, hb⟩ := h.exec ha hp hn _ (Renumber.runOn_cellFree q names)
+          cases hf.symm.trans hf'
+          rw [runOn_of_lookup hn hg]
+          exact RlM.trans (execFunc_oracle p ho _ args) (hb args)
+        · exact bot _
+      · cases hm : p.isModel n with
+        | true =>
+          rw [runOn_of_model ((ha.models.isModel n).trans hm), ha.models.modelCall]
+          exact RlM.refl _
+        | false => rw [modelCall_stuck hm]; exact bot _
 
 /-- `runOn_linked` with concurrent functions: after every schedule, for every memory at each sync op. -/
-theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] (h : Linked r p q names) (hp : SamePolicy p q names)
+theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] (h : Linked r p q names) (ha : Alike p q)
+    (hp : SamePolicy p q names)
     (hc : Linked r p q conc) (hcp : SamePolicy p q conc) (n : String) (args : List Value) :
     RlM r (runConc Tgt p names conc n args) (runConc Tgt q names conc n args) := by
   by_cases hr : r = .eq
   · subst hr
-    have hon : runOn p names = runOn q names := funext fun n => funext fun args => runOn_linked h hp n args
+    have hon : runOn p names = runOn q names := funext fun n => funext fun args => runOn_linked h ha hp n args
     refine congrFun (congrFun (PartialOrder.rel_antisymm ?_ ?_ : runConc Tgt p names conc = runConc Tgt q names conc) n) args
     · refine runConc_le_of_fixpoint p names conc _ (runOn q names) (hon ▸ PartialOrder.rel_refl) ?_
-        fun _ args hn => runConc_of_not_mem hn args
+        fun n args => by rw [← ha.models.isModel]; exact runConc_lifts q names conc n args
       intro n f args hn hf _
-      obtain ⟨f', g, hf', hg, hb⟩ := hc.exec hcp hn _ (Renumber.runConc_cellFree Tgt q names conc)
+      obtain ⟨f', g, hf', hg, hb⟩ := hc.exec ha hcp hn _ (Renumber.runConc_cellFree Tgt q names conc)
       cases hf.symm.trans hf'
       rw [runConc_of_lookup hn hg]
       exact hb args
     · refine runConc_le_of_fixpoint q names conc _ (runOn p names) (hon ▸ PartialOrder.rel_refl) ?_
-        fun _ args hn => runConc_of_not_mem hn args
+        fun n args => by rw [ha.models.isModel]; exact runConc_lifts p names conc n args
       intro n g args hn hg _
-      obtain ⟨f, g', hf, hg', hb⟩ := hc.exec hcp hn _ (Renumber.runConc_cellFree Tgt p names conc)
+      obtain ⟨f, g', hf, hg', hb⟩ := hc.exec ha hcp hn _ (Renumber.runConc_cellFree Tgt p names conc)
       cases hg.symm.trans hg'
       rw [runConc_of_lookup hn hf]
       exact (hb args : _ = _).symm
@@ -398,64 +514,84 @@ theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] (h : Linked r p q names) 
     · intro o ho n args
       dsimp only
       split
+      · rename_i hm
+        rw [runConc_of_model ((ha.models.isModel n).trans hm), ha.models.modelCall]
+        exact RlM.refl _
+      rename_i hm
+      split
       · rename_i hn
         have hn := List.contains_iff_mem.mp hn
-        obtain ⟨f, g, hf, hg, hb⟩ := hc.exec hcp hn _ (Renumber.runConc_cellFree Tgt q names conc)
+        obtain ⟨f, g, hf, hg, hb⟩ := hc.exec ha hcp hn _ (Renumber.runConc_cellFree Tgt q names conc)
         rw [runConc_of_lookup hn hg]
         simp only [hf]
         exact RlM.trans (execFunc_oracle p ho f args) (hb args)
       · rename_i hn
-        rw [runConc_of_not_mem fun h => hn (List.contains_iff_mem.mpr h)]
-        exact RlM.mem (M := ConcM Tgt) (runOn_linked h hp n args)
+        rw [runConc_of_not_mem ((ha.models.isModel n).trans (Bool.eq_false_iff.mpr hm)) fun h => hn (List.contains_iff_mem.mpr h)]
+        exact RlM.mem (M := ConcM Tgt) (runOn_linked h ha hp n args)
 
-/-- The names are closed under calls: the bodies call only each other (`runOn_eq_run`). -/
-def Closed (p : Prog) (names : List String) : Bool :=
-  names.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn names) f.body.toList
+/-- The names are closed under calls: the bodies call only functions of `called`, directly or through a pointer
+(`runOn_eq_run`). -/
+def Closed (p : Prog) (names called : List String) : Bool :=
+  names.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn (p.fnTargets f) called) f.body.toList
 
-/-- The instruction calls only functions of `cs`. -/
-def callsTo (cs : List String) (i : Inst) : Bool :=
+/-- The instruction calls only functions of `cs`, and through a pointer only where `ptrs`. -/
+def callsTo (ptrs : Bool) (cs : List String) (i : Inst) : Bool :=
   match i.op with
   | .call (.func n ..) _ => cs.contains n
+  | .call .. => ptrs
   | _ => true
 
 /-- The body of each function of a list calls only names that `Closed` allows. The names that a body calls are
 data, so that the walk over it compares only these. -/
-def Calls (p : Prog) (names : List String) : List String → Prop
+def Calls (p : Prog) (called : List String) : List String → Prop
   | [] => True
-  | n :: t => (∃ f cs, p.lookup n = some f ∧ Walk.everyBody (callsTo cs) f.body.toList = true ∧
-      (cs.all fun c => (panicOf? c).isSome || names.contains c) = true) ∧ Calls p names t
+  | n :: t => (∃ f ptrs cs, p.lookup n = some f ∧ Walk.everyBody (callsTo ptrs cs) f.body.toList = true ∧
+      (ptrs = false ∨ (p.fnTargets f).all called.contains = true) ∧
+      (cs.all fun c => (panicOf? c).isSome || called.contains c) = true) ∧ Calls p called t
 
-theorem closed_of_calls (h : Calls p names names) : Closed p names = true := by
-  suffices ∀ l, Calls p names l → (l.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn names) f.body.toList) = true
+omit [Models p] in
+theorem closed_of_calls {called : List String} (h : Calls p called names) : Closed p names called = true := by
+  suffices ∀ l, Calls p called l → (l.all fun n => (p.lookup n).all fun f =>
+      Walk.everyBody (callsIn (p.fnTargets f) called) f.body.toList) = true
     from this names h
   intro l h
   induction l with
   | nil => rfl
   | cons n t ih =>
-    obtain ⟨⟨f, cs, hf, hb, hc⟩, ht⟩ := h
+    obtain ⟨⟨f, ptrs, cs, hf, hb, hi, hc⟩, ht⟩ := h
     simp only [List.all_cons, hf, Option.all_some, ih ht, Bool.and_true]
-    refine Walk.everyBody_both (callsTo cs) (callsTo cs) _ (fun i hi _ => ?_) _ hb hb
+    refine Walk.everyBody_both (callsTo ptrs cs) (callsTo ptrs cs) _ (fun i hi' _ => ?_) _ hb hb
     obtain ⟨id, ty, op⟩ := i
-    unfold callsTo at hi
     unfold callsIn
     split
     · next heq =>
       simp only at heq
       subst heq
-      exact List.all_eq_true.mp hc _ (List.contains_iff_mem.mp hi)
+      exact List.all_eq_true.mp hc _ (List.contains_iff_mem.mp hi')
+    · next hnf heq =>
+      simp only at heq
+      subst heq
+      refine hi.resolve_left fun hp => ?_
+      subst hp
+      unfold callsTo at hi'
+      split at hi'
+      · next heq => cases heq; exact hnf _ _ _ rfl
+      · cases hi'
+      · next hx => exact hx _ _ rfl
     · rfl
 
-/-- `runOn_linked` for the whole programs, where the names are closed under calls in both. -/
-theorem run_linked (h : Linked r p q names) (hp : SamePolicy p q names) (cp : Closed p names = true)
-    (cq : Closed q names = true) {n : String} (hn : n ∈ names) (args : List Value) :
+/-- `runOn_linked` for the whole programs, where the names are closed under calls in both. `called`: the names and
+the registry models that their functions call. -/
+theorem run_linked {called : List String} (h : Linked r p q names) (ha : Alike p q) (hp : SamePolicy p q names)
+    (cp : Closed p names called = true) (cq : Closed q names called = true)
+    (hcs : ∀ c ∈ called, c ∈ names ∨ q.isModel c = true) {n : String} (hn : n ∈ names) (args : List Value) :
     RlM r (run p n args) (run q n args) := by
-  rw [← runOn_eq_run cp hn, ← runOn_eq_run cq hn]
-  exact runOn_linked h hp n args
+  rw [← runOn_eq_run cp hn args fun c hc => (hcs c hc).imp_right (ha.models.isModel c ▸ ·), ← runOn_eq_run cq hn args hcs]
+  exact runOn_linked h ha hp n args
 
 /-- More names give a run more behaviour, not another one. -/
 theorem runOn_names_le {names' : List String} (h : ∀ n ∈ names, n ∈ names') : runOn p names ⊑ runOn p names' := by
-  apply runOn_le_of_fixpoint
-  intro n f args hn hf _
+  refine runOn_le_of_fixpoint _ _ _ (fun n f args hn hf _ => ?_) fun n args hn => rel_of_eq (runOn_of_model hn args).symm
   rw [runOn_of_lookup (h n hn) hf]
 
 /-- `runOn_names_le` with concurrent functions. -/
@@ -472,6 +608,12 @@ theorem runConc_names_le {Tgt : Type} [SpawnTargets Tgt] {names' conc' : List St
     · intro o ho n args
       dsimp only
       split
+      · rename_i hm
+        rw [runConc_of_model hm]
+        exact RlM.refl _
+      rename_i hm
+      have hm := Bool.eq_false_iff.mpr hm
+      split
       · rename_i hn
         have hn := List.contains_iff_mem.mp hn
         split
@@ -483,10 +625,11 @@ theorem runConc_names_le {Tgt : Type} [SpawnTargets Tgt] {names' conc' : List St
         · have hs : runOn p names n args = StateT.lift stuck := by
             rw [runOn]
             simp only [mt List.contains_iff_mem.mp ((hd n hn').resolve_left fun h => ‹¬ _› (List.contains_iff_mem.mpr h)),
-              Bool.false_eq_true, ite_false]
+              Bool.false_eq_true, ite_false, modelCall_stuck hm]
+            split <;> rfl
           rw [hs]
           exact RlM.of_le (by decide) (LawfulBody.stuck_le (M := ConcM Tgt) _)
-        · rw [runConc_of_not_mem hn']
+        · rw [runConc_of_not_mem hm hn']
           exact RlM.mem (M := ConcM Tgt) (r := .le) (runOn_names_le h n args)
   exact fun n args => key n args
 

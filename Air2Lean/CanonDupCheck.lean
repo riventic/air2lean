@@ -81,7 +81,7 @@ def stillOp : Op → Bool
   | .arith .. | .div .. | .divFloat .. | .minMax .. | .withOverflow .. | .shlWithOverflow ..
   | .countBits .. | .permuteBits .. | .splat .. | .select .. | .reduce .. | .shuffle ..
   | .arrayToVector .. | .bit .. | .not .. | .neg .. | .abs .. | .shift .. | .cmp .. | .boolAnd ..
-  | .boolOr .. | .intCast .. | .trunc .. | .floatRound .. | .sqrt .. | .libm .. | .mulAdd ..
+  | .boolOr .. | .intCast .. | .trunc .. | .floatRound .. | .sqrt .. | .mulAdd ..
   | .floatConv .. | .floatFromInt .. | .intFromFloat .. | .isNull .. | .isNonNull ..
   | .optPayload .. | .wrapOptional .. | .isErr .. | .isNonErr .. | .errPayload .. | .errCode ..
   | .wrapErrPayload .. | .wrapErr .. | .isNamedEnum .. | .unionTag .. | .unionInit ..
@@ -119,6 +119,11 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
     · exact StillM.lift _
   case slice p len =>
     simp only [evalMem]
+    split
+    · refine StillM.bind (StillM.lift _) fun ⟨o, _⟩ => StillM.bind (StillM.lift _) fun n => ?_
+      split
+      · exact StillM.of_silent (Silent.pure _)
+      · exact StillM.lift _
     refine StillM.bind (StillM.lift _) fun ⟨q, _⟩ => StillM.bind (StillM.lift _) fun n => ?_
     split
     · split

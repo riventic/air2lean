@@ -2,6 +2,7 @@
 import Air2Lean.SemView
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
+import Air2Lean.ProgramFacts
 import Air2Lean.SemStruct
 import Proofs.Basic.Gen
 
@@ -9410,6 +9411,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("basic.absDiff", { loop := false, entry := false, frame := false }),
       ("basic.clampAdd", { loop := false, entry := false, frame := false }),
@@ -9418,8 +9422,17 @@ theorem policies : program.tickPolicies =
       ("basic.sum", { loop := false, entry := false, frame := false }),
       ("basic.tardiness", { loop := false, entry := false, frame := false }),
       ("basic.totalWeightedTardiness", { loop := false, entry := false, frame := false }),
-      ("basic.weightedTardiness", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("basic.weightedTardiness", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 75
+    [⟨"basic.absDiff", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.clampAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.classify", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.scale", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.sum", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.tardiness", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.totalWeightedTardiness", #["basic.weightedTardiness"], #["basic.weightedTardiness"], #[], false, false, false, false⟩,
+      ⟨"basic.weightedTardiness", #["basic.tardiness"], #["basic.tardiness"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `basic.absDiff` in the original program. -/
 def air_absDiff : _root_.Air2Lean.Func := source_0
@@ -9520,6 +9533,47 @@ attribute [local air_sem ↓] air_classify_slots
 
 theorem air_scale_slots : slotsOf air_scale = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_scale_slots
+
+theorem air_sum_name : air_sum.name = "basic.sum" := rfl
+theorem air_sum_dialect : air_sum.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_sum_body : air_sum.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨26, 2, (.line 2)⟩,
+    ⟨1, 3, .alloc⟩,
+    ⟨2, 2, (.store (.inst 1) (.int 1 (0 : Int)))⟩,
+    ⟨27, 2, (.dbg (some "total") (some (.inst 1)))⟩,
+    ⟨3, 4, .alloc⟩,
+    ⟨4, 2, (.store (.inst 3) (.int 5 (0 : Int)))⟩,
+    ⟨28, 2, (.line 3)⟩,
+    ⟨5, 5, (.sliceLen (.inst 0))⟩,
+    ⟨6, 2, (.block #[⟨7, 6, (.loop #[⟨8, 5, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
+    ⟨11, 1, (.bitcast false (.inst 5))⟩,
+    ⟨12, 7, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 6, (.condBr (.inst 12) #[⟨14, 8, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨29, 2, (.dbg (some "x") (some (.inst 14)))⟩,
+    ⟨30, 2, (.line 3)⟩,
+    ⟨15, 1, (.load (.inst 1))⟩,
+    ⟨16, 1, (.intCast false (.inst 14))⟩,
+    ⟨31, 2, (.line 3)⟩,
+    ⟨17, 1, (.arith .add .checked (.inst 15) (.inst 16))⟩,
+    ⟨18, 2, (.store (.inst 1) (.inst 17))⟩,
+    ⟨32, 2, (.line 3)⟩,
+    ⟨33, 2, (.dbg none none)⟩,
+    ⟨19, 6, (.br 9 .void)⟩] #[⟨20, 6, (.br 6 .void)⟩])⟩])⟩,
+    ⟨21, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
+    ⟨22, 2, (.store (.inst 3) (.inst 21))⟩,
+    ⟨23, 6, (.repeat 7)⟩])⟩])⟩,
+    ⟨34, 2, (.line 4)⟩,
+    ⟨24, 1, (.load (.inst 1))⟩,
+    ⟨35, 2, (.line 4)⟩,
+    ⟨25, 6, (.ret (.inst 24))⟩] := rfl
+theorem air_sum_types : air_sum.types = #[(.ptr "slice" true 8), (.int false 64), .void, (.ptr "one" false 1), (.ptr "one" false 5), (.int false 64), .noreturn, .bool, (.int false 32)] := rfl
+theorem air_sum_layouts : air_sum.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_sum_params : air_sum.params = #[0] := rfl
+theorem air_sum_ioModel : air_sum.ioModel = .std := rfl
+attribute [local air_sem] air_sum_name air_sum_dialect air_sum_body air_sum_types air_sum_layouts air_sum_params air_sum_ioModel
+
 
 theorem air_sum_slots : slotsOf air_sum = [] := slotsOf_flat 5 (by decide +kernel)
 theorem air_sum_reg1 : regAlloc air_sum 1 3 = true := regAlloc_flat 5 (by decide +kernel)
@@ -9655,7 +9709,7 @@ attribute [local air_sem] air_weightedTardiness_name air_weightedTardiness_diale
 
 theorem air_weightedTardiness_typed0 (n : Nat) : Typed air_weightedTardiness (n + 2) 0 struct_basic'Job.enc struct_basic'Job.dec :=
   ((Typed.struct (f := air_weightedTardiness) (n := n + 1) (t := 0) (toFields := (fun v : struct_basic'Job => (v.duration, v.due, v.weight))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) × (BitVec 8) => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : struct_basic'Job))) (fields := #[("duration", 1), ("due", 1), ("weight", 4)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_weightedTardiness) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) (TypedFields.cons (Typed.int (f := air_weightedTardiness) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_weightedTardiness) (n := n + 0) (t := 4) (s := false) (w := 8) rfl))))) : _)
-theorem air_weightedTardiness_ok0 (w : Value) (h : struct_basic'Job.enc (struct_basic'Job.dec w) = w) : valOkIn air_weightedTardiness (air_weightedTardiness.types.size + 1) 0 w = true :=
+theorem air_weightedTardiness_ok0 (w : Value) (h : Encodes struct_basic'Job.enc struct_basic'Job.dec w) : valOkIn air_weightedTardiness (air_weightedTardiness.types.size + 1) 0 w = true :=
   (air_weightedTardiness_typed0 5).ok_of h
 attribute [local air_sem ↓] air_weightedTardiness_ok0
 
@@ -9693,12 +9747,13 @@ def gen : Oracle
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Basic.weightedTardiness (struct_basic'Job.dec (args.getD 0 .void)) ((args.getD 1 .void).toBV 32))
   | _, _ => StateT.lift stuck
 
+set_option maxHeartbeats 600000 in
 /-- `basic.absDiff`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem absDiff_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program call air_absDiff [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.absDiff p0 p1 := by
   conv => rhs; rw [Basic.absDiff]
-  simp only [air_absDiff, air_sem, policy_absDiff, entry_absDiff, frame_absDiff, source_0]
+  simp (maxSteps := 2000000) only [air_absDiff, air_sem, policy_absDiff, entry_absDiff, frame_absDiff, source_0]
 
 theorem absDiff_fix (args : List Value)
     (h : argsOk air_absDiff air_absDiff.params.toList args = true) :
@@ -9711,8 +9766,7 @@ theorem absDiff_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int true 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_absDiff _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [absDiff_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -9721,7 +9775,7 @@ theorem clampAdd_step (call : Oracle) (p0 : BitVec 16) (p1 : BitVec 16) (m : Zig
     (execFunc program call air_clampAdd [(Value.int false 16 p0), (Value.int false 16 p1)]).run m =
       (fun v => ((Value.int false 16 v), m)) <$> Basic.clampAdd p0 p1 := by
   conv => rhs; rw [Basic.clampAdd]
-  simp only [air_clampAdd, air_sem, policy_clampAdd, entry_clampAdd, frame_clampAdd, source_1]
+  simp (maxSteps := 2000000) only [air_clampAdd, air_sem, policy_clampAdd, entry_clampAdd, frame_clampAdd, source_1]
 
 theorem clampAdd_fix (args : List Value)
     (h : argsOk air_clampAdd air_clampAdd.params.toList args = true) :
@@ -9734,17 +9788,17 @@ theorem clampAdd_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int false 16) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_clampAdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [clampAdd_step gen (v0.toBV 16) (v1.toBV 16)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `basic.classify`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem classify_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program call air_classify [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Basic.classify p0 := by
   conv => rhs; rw [Basic.classify]
-  simp only [air_classify, air_sem, policy_classify, entry_classify, frame_classify, source_2]
+  simp (maxSteps := 2000000) only [air_classify, air_sem, policy_classify, entry_classify, frame_classify, source_2]
 
 theorem classify_fix (args : List Value)
     (h : argsOk air_classify air_classify.params.toList args = true) :
@@ -9754,8 +9808,7 @@ theorem classify_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_classify _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [classify_step gen (v0.toBV 8)]
   simp only [gen, air_sem]
 
@@ -9764,7 +9817,7 @@ theorem scale_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 8) (m : Zig.Mem
     (execFunc program call air_scale [(Value.int false 32 p0), (Value.int false 8 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.scale p0 p1 := by
   conv => rhs; rw [Basic.scale]
-  simp only [air_scale, air_sem, policy_scale, entry_scale, frame_scale, source_3]
+  simp (maxSteps := 2000000) only [air_scale, air_sem, policy_scale, entry_scale, frame_scale, source_3]
 
 theorem scale_fix (args : List Value)
     (h : argsOk air_scale air_scale.params.toList args = true) :
@@ -9777,17 +9830,17 @@ theorem scale_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int false 8) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_scale _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [scale_step gen (v0.toBV 32) (v1.toBV 8)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `basic.tardiness`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem tardiness_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program call air_tardiness [(Value.int false 32 p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.tardiness p0 p1 := by
   conv => rhs; rw [Basic.tardiness]
-  simp only [air_tardiness, air_sem, policy_tardiness, entry_tardiness, frame_tardiness, source_5]
+  simp (maxSteps := 2000000) only [air_tardiness, air_sem, policy_tardiness, entry_tardiness, frame_tardiness, source_5]
 
 theorem tardiness_fix (args : List Value)
     (h : argsOk air_tardiness air_tardiness.params.toList args = true) :
@@ -9800,11 +9853,11 @@ theorem tardiness_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_tardiness _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [tardiness_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `basic.weightedTardiness`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
 theorem weightedTardiness_step (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_weightedTardiness [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m =
@@ -9823,8 +9876,7 @@ theorem weightedTardiness_fix (args : List Value)
   rw [(air_weightedTardiness_typed0 5).inv _ h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_weightedTardiness _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [weightedTardiness_step (struct_basic'Job.dec v0) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -9981,7 +10033,7 @@ theorem viewGen_totalWeightedTardiness (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : A
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_absDiff, air_absDiff, source_0, lookup_clampAdd, air_clampAdd, source_1, lookup_classify, air_classify, source_2, lookup_scale, air_scale, source_3, lookup_tardiness, air_tardiness, source_5, lookup_weightedTardiness, source_7, callee_0, bound_0]
 
 theorem weightedTardiness_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
@@ -10019,44 +10071,6 @@ def view_sum (a0 : Array (BitVec 32)) : InstId → Option (Array Value) :=
 def viewTy_sum : InstId → TyId :=
   fun k => if k = 0 then 8 else 0
 
-theorem air_sum_name : air_sum.name = "basic.sum" := rfl
-theorem air_sum_dialect : air_sum.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
-theorem air_sum_body : air_sum.body =
-  #[⟨0, 0, (.arg 0)⟩,
-    ⟨26, 2, (.line 2)⟩,
-    ⟨1, 3, .alloc⟩,
-    ⟨2, 2, (.store (.inst 1) (.int 1 (0 : Int)))⟩,
-    ⟨27, 2, (.dbg (some "total") (some (.inst 1)))⟩,
-    ⟨3, 4, .alloc⟩,
-    ⟨4, 2, (.store (.inst 3) (.int 5 (0 : Int)))⟩,
-    ⟨28, 2, (.line 3)⟩,
-    ⟨5, 5, (.sliceLen (.inst 0))⟩,
-    ⟨6, 2, (.block #[⟨7, 6, (.loop #[⟨8, 5, (.load (.inst 3))⟩,
-    ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
-    ⟨11, 1, (.bitcast false (.inst 5))⟩,
-    ⟨12, 7, (.cmp .lt (.inst 10) (.inst 11))⟩,
-    ⟨13, 6, (.condBr (.inst 12) #[⟨14, 8, (.sliceElemVal (.inst 0) (.inst 8))⟩,
-    ⟨29, 2, (.dbg (some "x") (some (.inst 14)))⟩,
-    ⟨30, 2, (.line 3)⟩,
-    ⟨15, 1, (.load (.inst 1))⟩,
-    ⟨16, 1, (.intCast false (.inst 14))⟩,
-    ⟨31, 2, (.line 3)⟩,
-    ⟨17, 1, (.arith .add .checked (.inst 15) (.inst 16))⟩,
-    ⟨18, 2, (.store (.inst 1) (.inst 17))⟩,
-    ⟨32, 2, (.line 3)⟩,
-    ⟨33, 2, (.dbg none none)⟩,
-    ⟨19, 6, (.br 9 .void)⟩] #[⟨20, 6, (.br 6 .void)⟩])⟩])⟩,
-    ⟨21, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
-    ⟨22, 2, (.store (.inst 3) (.inst 21))⟩,
-    ⟨23, 6, (.repeat 7)⟩])⟩])⟩,
-    ⟨34, 2, (.line 4)⟩,
-    ⟨24, 1, (.load (.inst 1))⟩,
-    ⟨35, 2, (.line 4)⟩,
-    ⟨25, 6, (.ret (.inst 24))⟩] := rfl
-theorem air_sum_types : air_sum.types = #[(.ptr "slice" true 8), (.int false 64), .void, (.ptr "one" false 1), (.ptr "one" false 5), (.int false 64), .noreturn, .bool, (.int false 32)] := rfl
-theorem air_sum_layouts : air_sum.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
-theorem air_sum_params : air_sum.params = #[0] := rfl
-theorem air_sum_ioModel : air_sum.ioModel = .std := rfl
 
 /-- The generated exits of `basic.sum` as AIR exits. -/
 def enc_sum : Basic.sumExit → Exit
@@ -10065,6 +10079,7 @@ def enc_sum : Basic.sumExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
+set_option maxHeartbeats 600000 in
 theorem sum_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Basic.sumLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sum, args, call, (view_sum a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
@@ -10087,7 +10102,7 @@ theorem sum_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice)
     ⟨23, 6, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))).run m =
       (fun r => ((enc_sum r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 r.2.total))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Basic.sum.loop7 a0 x5).run s := by
   conv => rhs; rw [Basic.sum.loop7]
-  simp only [air_sum_name, air_sum_dialect, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sum_ioModel, air_sem, enc_sum, policy_sum, entry_sum, frame_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sum_name, air_sum_dialect, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sum_ioModel, air_sem, enc_sum, policy_sum, entry_sum, frame_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -10166,12 +10181,12 @@ theorem sum_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (hs0 
     (execFuncV program call (view_sum a0) air_sum [Value.slice p0]).run m =
       (fun v => ((Value.int false 64 v), m)) <$> Basic.sum a0 := by
   conv => rhs; rw [Basic.sum]
-  simp only [air_sum_name, air_sum_dialect, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sum_ioModel, air_sem, enc_sum, policy_sum, entry_sum, frame_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, sum_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sum_name, air_sum_dialect, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sum_ioModel, air_sem, enc_sum, policy_sum, entry_sum, frame_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, sum_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => sum_loop7_exits a0 p0 hs0 _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sum_name, air_sum_dialect, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sum_ioModel, air_sem, enc_sum, policy_sum, entry_sum, frame_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, sum_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sum_name, air_sum_dialect, air_sum_body, air_sum_types, air_sum_layouts, air_sum_params, air_sum_ioModel, air_sem, enc_sum, policy_sum, entry_sum, frame_sum, source_4, execFuncV, view_sum, len_of_size hs0, hs0, sum_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -10186,14 +10201,14 @@ theorem sum_step (call : Oracle) (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf
       ((execFunc program call air_sum [Value.slice p0]).run m)
       ((fun v => ((Value.int false 64 v), m)) <$> Basic.sum a0) := by
   obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_sum) (t := 8) (a := 4)
-    (fun x => (Value.int false 32 x)) r0 hwf (fun q al => by simp only [air_sum, air_sem, source_4])
+    (fun x => (Value.int false 32 x)) r0 hwf (fun q al => by simp only [air_sem, source_4])
     (fun size al h => by
-      simp only [air_sum, air_sem, source_4, Option.some.injEq, Prod.mk.injEq] at h
+      simp only [air_sem, source_4, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       decide)
   rw [← sum_view call p0 a0 hs0 m]
   refine execFunc_view program m air_sum _ call (view_sum a0) viewTy_sum
-    (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sum, air_sem, source_4, view_sum, viewTy_sum,
+    (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sem, source_4, view_sum, viewTy_sum,
       List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])
     ⟨by simp [Value.noPtr], ?_⟩ policy_sum (GlobalsRo.of_noBlocks (by decide) m)
   intro k items idx t hk ha
@@ -10224,6 +10239,7 @@ def enc_totalWeightedTardiness : Basic.totalWeightedTardinessExit → Exit
   | .br7 => .br 7 .void
   | .rep8 => .rep 8
 
+set_option maxHeartbeats 1400000 in
 theorem totalWeightedTardiness_loop8_body (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) 
     (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (5, .cell 3 5 [])) (h5 : env 5 = some (6, .cell 5 6 [])) (s : Basic.totalWeightedTardinessLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0), slots⟩ (Array.toList #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
@@ -10716,6 +10732,12 @@ def raw_7 : Func :=
 /-- The exported program. -/
 def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7] }
 
+instance : Models rawProgram := .empty rfl
+
+/-- The two programs differ in the bodies of their functions only. -/
+theorem rawAlike : Alike rawProgram program :=
+  .of_shells rfl rfl (.inl rfl)
+
 /-- The steps from `raw_0` to `source_0`. -/
 def rawSteps_0 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 12 (.node .nil 3 2 .nil))) 4 3 (.node (.node .nil 5 13 .nil) 6 5 (.node .nil 7 14 (.node .nil 8 6 .nil)))) 9 15 (.node (.node (.node .nil 10 7 .nil) 11 8 (.node .nil 12 4 (.node .nil 13 16 .nil))) 14 9 (.node (.node .nil 15 17 .nil) 16 10 (.node .nil 17 18 (.node .nil 18 11 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 (.node .nil 3 4 .nil))) 4 12 (.node (.node .nil 5 6 .nil) 6 8 (.node .nil 7 10 (.node .nil 8 11 .nil)))) 9 14 (.node (.node (.node .nil 10 16 .nil) 11 18 (.node .nil 12 2 (.node .nil 13 5 .nil))) 14 7 (.node (.node .nil 15 9 .nil) 16 13 (.node .nil 17 15 (.node .nil 18 17 .nil))))) 19)]
 
@@ -10747,24 +10769,24 @@ set_option cbv.maxSteps 1880000 in
 set_option maxRecDepth 12900 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
 theorem raw_steps_0 :
-    Walk.everyBody (callsTo []) source_0.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_0.body.toList = true ∧
     Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
-    Walk.everyBody (callsTo []) raw_0.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_1.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_0.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_1.body.toList = true ∧
     Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 ∧
-    Walk.everyBody (callsTo []) raw_1.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_2.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_1.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_2.body.toList = true ∧
     Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 ∧
-    Walk.everyBody (callsTo []) raw_2.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_3.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_2.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_3.body.toList = true ∧
     Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 ∧
-    Walk.everyBody (callsTo []) raw_3.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_4.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_3.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_4.body.toList = true ∧
     Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 ∧
-    Walk.everyBody (callsTo []) raw_4.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_5.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_4.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_5.body.toList = true ∧
     Step.chain .eq rawSteps_5 raw_5 = Step.chain .eq [] source_5 ∧
-    Walk.everyBody (callsTo []) raw_5.body.toList = true := by
+    Walk.everyBody (callsTo false []) raw_5.body.toList = true := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 set_option maxHeartbeats 1144000 in
@@ -10772,12 +10794,12 @@ set_option cbv.maxSteps 1960000 in
 set_option maxRecDepth 13300 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
 theorem raw_steps_1 :
-    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) source_6.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) source_6.body.toList = true ∧
     Step.chain .eq rawSteps_6 raw_6 = Step.chain .eq [] source_6 ∧
-    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) raw_6.body.toList = true ∧
-    Walk.everyBody (callsTo ["basic.tardiness"]) source_7.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) raw_6.body.toList = true ∧
+    Walk.everyBody (callsTo false ["basic.tardiness"]) source_7.body.toList = true ∧
     Step.chain .eq rawSteps_7 raw_7 = Step.chain .eq [] source_7 ∧
-    Walk.everyBody (callsTo ["basic.tardiness"]) raw_7.body.toList = true := by
+    Walk.everyBody (callsTo false ["basic.tardiness"]) raw_7.body.toList = true := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
@@ -10813,20 +10835,32 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("basic.sum", { loop := false, entry := false, frame := false }),
       ("basic.tardiness", { loop := false, entry := false, frame := false }),
       ("basic.totalWeightedTardiness", { loop := false, entry := false, frame := false }),
-      ("basic.weightedTardiness", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("basic.weightedTardiness", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 75
+    [⟨"basic.absDiff", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.clampAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.classify", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.scale", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.sum", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.tardiness", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.totalWeightedTardiness", #["basic.weightedTardiness"], #["basic.weightedTardiness"], #[], false, false, false, false⟩,
+      ⟨"basic.weightedTardiness", #["basic.tardiness"], #["basic.tardiness"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 def rawNames_eq : Table := ["basic.absDiff", "basic.clampAdd", "basic.classify", "basic.scale", "basic.sum", "basic.tardiness", "basic.totalWeightedTardiness", "basic.weightedTardiness"]
+
+def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_steps_0.2.2.1, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_steps_0.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_3, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_4, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_5, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, by decide +kernel⟩, ⟨⟨raw_6, _, rfl, raw_steps_1.2.2.1, by decide +kernel⟩, ⟨⟨raw_7, _, rfl, raw_steps_1.2.2.2.2.2, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, _, rfl, raw_steps_0.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps_0.2.2.2.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps_0.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_3, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_4, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_5, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_6, _, rfl, raw_steps_1.1, by decide +kernel⟩, ⟨⟨source_7, _, rfl, raw_steps_1.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩) hn args
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩)
+    (fun _ h => .inl h) hn args
 
-theorem rawClosedTable : Closed program table = true :=
-  closed_of_calls ⟨⟨source_0, _, rfl, raw_steps_0.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps_0.2.2.2.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps_0.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_3, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_5, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_7, _, rfl, raw_steps_1.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩
+theorem rawClosedTable : Closed program table (table ++ []) = true :=
+  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩
 
 /-- `basic.absDiff`, as exported. -/
 theorem absDiff_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
@@ -10834,7 +10868,7 @@ theorem absDiff_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
       (fun v => ((Value.int false 32 v), m)) <$> Basic.absDiff p0 p1 := by
   have h : (run program "basic.absDiff" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.absDiff p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact absDiff_run p0 p1 m
   rw [raw_run_eq (n := "basic.absDiff") (by decide) [(Value.int true 32 p0), (Value.int true 32 p1)]]
   exact h
@@ -10845,7 +10879,7 @@ theorem clampAdd_raw (p0 : BitVec 16) (p1 : BitVec 16) (m : Zig.Mem) :
       (fun v => ((Value.int false 16 v), m)) <$> Basic.clampAdd p0 p1 := by
   have h : (run program "basic.clampAdd" [(Value.int false 16 p0), (Value.int false 16 p1)]).run m =
       (fun v => ((Value.int false 16 v), m)) <$> Basic.clampAdd p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact clampAdd_run p0 p1 m
   rw [raw_run_eq (n := "basic.clampAdd") (by decide) [(Value.int false 16 p0), (Value.int false 16 p1)]]
   exact h
@@ -10856,7 +10890,7 @@ theorem classify_raw (p0 : BitVec 8) (m : Zig.Mem) :
       (fun v => ((Value.int false 8 v), m)) <$> Basic.classify p0 := by
   have h : (run program "basic.classify" [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Basic.classify p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact classify_run p0 m
   rw [raw_run_eq (n := "basic.classify") (by decide) [(Value.int false 8 p0)]]
   exact h
@@ -10867,7 +10901,7 @@ theorem scale_raw (p0 : BitVec 32) (p1 : BitVec 8) (m : Zig.Mem) :
       (fun v => ((Value.int false 32 v), m)) <$> Basic.scale p0 p1 := by
   have h : (run program "basic.scale" [(Value.int false 32 p0), (Value.int false 8 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.scale p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact scale_run p0 p1 m
   rw [raw_run_eq (n := "basic.scale") (by decide) [(Value.int false 32 p0), (Value.int false 8 p1)]]
   exact h
@@ -10893,7 +10927,7 @@ theorem tardiness_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
       (fun v => ((Value.int false 32 v), m)) <$> Basic.tardiness p0 p1 := by
   have h : (run program "basic.tardiness" [(Value.int false 32 p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.tardiness p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact tardiness_run p0 p1 m
   rw [raw_run_eq (n := "basic.tardiness") (by decide) [(Value.int false 32 p0), (Value.int false 32 p1)]]
   exact h
@@ -10918,7 +10952,7 @@ theorem weightedTardiness_raw (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig.
       (fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1 := by
   have h : (run program "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact weightedTardiness_eq p0 p1 m
   rw [raw_run_eq (n := "basic.weightedTardiness") (by decide) [(struct_basic'Job.enc p0), (Value.int false 32 p1)]]
   exact h

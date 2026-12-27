@@ -118,6 +118,24 @@
       ],
       "correspondence": "model"
     },
+    "NanBits.V0_14_1.Model::NanBits.V0_14_1.Model.laneStore_nan": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "NanBits.V0_14_1.Model::NanBits.V0_14_1.Model.laneStore_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "NanBits.V0_14_1.Model::NanBits.V0_14_1.Model.reloadIsNaN_unspecified": {
       "semantics": "ieee",
       "targets": [
@@ -245,6 +263,24 @@
       "correspondence": "model"
     },
     "NanBits.V0_15_2.Model::NanBits.V0_15_2.Model.finiteBits_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "NanBits.V0_15_2.Model::NanBits.V0_15_2.Model.laneStore_nan": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "NanBits.V0_15_2.Model::NanBits.V0_15_2.Model.laneStore_ok": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -388,6 +424,24 @@
       ],
       "correspondence": "model"
     },
+    "NanBits.V0_16_0.Model::NanBits.V0_16_0.Model.laneStore_nan": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "NanBits.V0_16_0.Model::NanBits.V0_16_0.Model.laneStore_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "NanBits.V0_16_0.Model::NanBits.V0_16_0.Model.reloadIsNaN_unspecified": {
       "semantics": "ieee",
       "targets": [
@@ -515,6 +569,24 @@
       "correspondence": "model"
     },
     "NanBits.V0_17_1.Model::NanBits.V0_17_1.Model.finiteBits_ok": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "NanBits.V0_17_1.Model::NanBits.V0_17_1.Model.laneStore_nan": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "NanBits.V0_17_1.Model::NanBits.V0_17_1.Model.laneStore_ok": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -4910,6 +4982,15 @@
       "correspondence": "model"
     },
     "ZigLean.EndianLemmas::Zig.floatEncOf_decode_encode_words": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.EndianLemmas::Zig.floatEncOf_decode_wordsEncOf": {
       "semantics": "abstract-spec",
       "targets": [
         "aarch64-linux",

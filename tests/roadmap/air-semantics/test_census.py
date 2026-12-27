@@ -82,6 +82,8 @@ class Reasons(unittest.TestCase):
         for one, other in (('calls `demo.f`, which is outside the fragment',
                             'calls `g`, which is outside the fragment'),
                            ('inst 3: an indirect call', 'inst 12: an indirect call'),
+                           ('can call `f` through a pointer, which is outside the fragment',
+                            'can call `demo.g` through a pointer, which is outside the fragment'),
                            ('a parameter of the struct `A`, whose field `x` has a type outside the fragment',
                             'a parameter of the struct `B`, whose field `y` has a type outside the fragment')):
             self.assertEqual(census.reason_class(one), census.reason_class(other))
@@ -90,7 +92,7 @@ class Reasons(unittest.TestCase):
 
     def test_a_function_counts_once_per_reason(self):
         record = {**COVERED, 'outside': ['add: a vector operand', 'sub: a vector operand', 'shl: a shift']}
-        found = [row[:3] for row in census.rows(DEMO, {'demo.f.json': record})]
+        found = [row[:3] for row in census.rows(DEMO, {'demo.f.json': record}, {})]
         self.assertEqual(found, [('semantics', 'a vector operand', 'demo.f.json'),
                                  ('semantics', 'a shift', 'demo.f.json')])
 
@@ -159,6 +161,13 @@ class Check(unittest.TestCase):
         self.assertEqual(self.main(records, 'check')[0], 0)
         self.assertNotEqual(self.pin.read_bytes(), self.first)
 
+    def test_a_trusted_canonicalizer_step_never_passes(self):
+        records = self.changed(trusted_canon=['itemReads'])
+        status, out = self.main(records, 'update', '--accept-rise')
+        self.assertEqual(status, 1, out)
+        self.assertIn('demo.f: itemReads', out)
+        self.assertEqual(self.pin.read_bytes(), self.first)
+
     def test_a_fall_passes_and_update_lowers(self):
         fallen = {name: COVERED for name in RECORDS}
         status, out = self.main(fallen, 'check')
@@ -188,6 +197,9 @@ class Committed(unittest.TestCase):
             for reason, counts in reasons.items():
                 self.assertLessEqual(set(counts), groups, (table, reason))
                 self.assertTrue(all(n > 0 for n in counts.values()), (table, reason))
+
+    def test_no_canonicalizer_step_is_trusted(self):
+        self.assertEqual(census.read_pin(census.PIN)['trusted-canon'], {})
 
 
 if __name__ == '__main__':

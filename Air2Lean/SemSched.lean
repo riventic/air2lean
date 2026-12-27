@@ -595,7 +595,7 @@ The dispatch equation is about the function that a target names. It does not run
 not circular for a function that spawns itself. Where `G` has no answer for a target (a worker that is
 not certified), `hd` holds of any `D`, and so does the theorem: a run that starts that child has no
 result on the left. `program_eq` is the statement without that gap. -/
-theorem program_le {p : Prog} {names conc : List String} {G : Oracle (ConcM Tgt)}
+theorem program_le {p : Prog} [Models p] {names conc : List String} {G : Oracle (ConcM Tgt)}
     (hG : runConc Tgt p names conc ⊑ G) {D : Tgt → ConcM Tgt Unit}
     (hd : ∀ t : Tgt, threadStorage (tlsOf p) (runTask G t) ⊑ D t)
     (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Mem) (name : String) (args : List Value)
@@ -611,7 +611,7 @@ theorem program_le {p : Prog} {names conc : List String} {G : Oracle (ConcM Tgt)
 (`hd`: the semantics of its function, its result dropped, is the generated dispatcher), where main and
 those children spawn only targets in `P`, the whole runs are equal: the same results, panics,
 deadlocks and runs without a result. -/
-theorem program_eq {p : Prog} {names conc : List String} {D : Tgt → ConcM Tgt Unit} (P : Tgt → Prop)
+theorem program_eq {p : Prog} [Models p] {names conc : List String} {D : Tgt → ConcM Tgt Unit} (P : Tgt → Prop)
     (hd : ∀ t, P t → dispatch p names conc t = D t) (hs : ∀ t, P t → LeOnM P (D t) (D t))
     {name : String} {args : List Value} {x : ConcM Tgt Value}
     (hm : runConc Tgt p names conc name args = x) (hx : LeOnM P x x)

@@ -123,6 +123,16 @@ Four more runners report kills of mutants that are not edits of a retained trans
   at program start (`Air2Lean/SemGlobals.lean`): one per rule about the bytes of an initial value,
   the blocks, `extern` and `threadlocal` globals. Each must fail the `init.*`, `global.*` or
   `bound.tls.*` checks of `SemArms.lean` that it names.
+- `tests/roadmap/air-semantics/carry_mutations.py` (V01): mutants of the values carried as bytes, in the
+  interpreter's arms and in the pass that writes the translator's decision out (`Air2Lean/SemCarry.lean`). Each
+  must fail the `carried.*` or `carry.*` checks of `SemArms.lean` that it names.
+- `tests/roadmap/air-semantics/indirect_mutations.py` (V01, V02): mutants of the function that a
+  call through a pointer runs, and of the calls that are outside (`Air2Lean/SemIndirect.lean`). Each
+  must fail the `fn.*` checks of `SemArms.lean` that it names.
+- `tests/roadmap/air-semantics/indirect_certificates.py` (V01, V02): changes of the generated calls
+  through a pointer (`tests/roadmap/indirect-calls`): another function in an arm, an arm dropped,
+  another address, an address inside a function, a call at an address that is no function. The
+  certificate must fail, first at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/chain_mutations.py` (V02): mutants of the chain from the exported function to the
   canonical one (`Air2Lean/CanonChain.lean`): a link without its condition. The module's own proof must fail.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into

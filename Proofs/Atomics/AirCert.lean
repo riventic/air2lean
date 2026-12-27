@@ -2,6 +2,7 @@
 import Air2Lean.Sem
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
+import Air2Lean.ProgramFacts
 import Air2Lean.SemSched
 import Air2Lean.SemStruct
 import Proofs.Atomics.Gen
@@ -45000,6 +45001,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
       ("atomics.mpRelAcq", { loop := true, entry := false, frame := false }),
@@ -45011,8 +45015,20 @@ theorem policies : program.tickPolicies =
       ("atomics.sbRelaxed", { loop := true, entry := false, frame := false }),
       ("atomics.stackPush", { loop := true, entry := false, frame := false }),
       ("atomics.twoPlusTwoW", { loop := true, entry := false, frame := false }),
-      ("atomics.ww", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("atomics.ww", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 117
+    [⟨"atomic.Value(u32).init", #[], #[], #[], false, false, false, false⟩,
+      ⟨"atomics.mpRelAcq", #["atomic.Value(u32).init", "Thread.spawn__anon_ae7cf9c7699f", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriter"], #["atomics.mpWriter"], true, true, false, false⟩,
+      ⟨"atomics.mpRelaxed", #["atomic.Value(u32).init", "Thread.spawn__anon_4c903273ea32", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriterRelaxed"], #["atomics.mpWriterRelaxed"], true, true, false, false⟩,
+      ⟨"atomics.mpWriter", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.mpWriterRelaxed", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.push", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sb", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sbRelaxed", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_f596b82cf015", "Thread.spawn__anon_f596b82cf015", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.sb"], #["atomics.sb", "atomics.sb"], true, true, false, false⟩,
+      ⟨"atomics.stackPush", #["atomic.Value(u32).init", "Thread.spawn__anon_26267c27c875", "Thread.spawn__anon_26267c27c875", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.push"], #["atomics.push", "atomics.push"], true, true, false, false⟩,
+      ⟨"atomics.twoPlusTwoW", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_99d3205b4060", "Thread.spawn__anon_99d3205b4060", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.ww"], #["atomics.ww", "atomics.ww"], true, true, false, false⟩,
+      ⟨"atomics.ww", #[], #[], #[], true, true, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `atomic.Value(u32).init` in the original program. -/
 def air_atomic_Value_u32_init : _root_.Air2Lean.Func := source_0
@@ -45237,7 +45253,7 @@ theorem air_mpRelAcq_typed5 (n : Nat) : Typed air_mpRelAcq (n + 2) 5 struct_atom
 theorem air_mpRelAcq_stored5 (n : Nat) :
     Stored air_mpRelAcq.noBody (n + 2) 5 struct_atomic'Value!40!u32!41!.enc (inferInstance : Zig.Enc struct_atomic'Value!40!u32!41!) :=
   ((Stored.struct (f := air_mpRelAcq.noBody) (n := n + 1) (t := 5) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 3)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_mpRelAcq.noBody) (n := n + 0) (t := 3) (s := false) (w := 32) rfl rfl))) : _)
-theorem air_mpRelAcq_store5 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
+theorem air_mpRelAcq_store5 (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes struct_atomic'Value!40!u32!41!.enc struct_atomic'Value!40!u32!41!.dec w) :
     storeEnc air_mpRelAcq (some 5) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
   Stored.storeEnc (air_mpRelAcq_stored5 46) (encFor_dict rfl rfl rfl) (air_mpRelAcq_typed5 46) p al h
 theorem air_mpRelAcq_storeUndef5 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_mpRelAcq 5 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
@@ -45316,7 +45332,7 @@ theorem air_mpRelaxed_typed5 (n : Nat) : Typed air_mpRelaxed (n + 2) 5 struct_at
 theorem air_mpRelaxed_stored5 (n : Nat) :
     Stored air_mpRelaxed.noBody (n + 2) 5 struct_atomic'Value!40!u32!41!.enc (inferInstance : Zig.Enc struct_atomic'Value!40!u32!41!) :=
   ((Stored.struct (f := air_mpRelaxed.noBody) (n := n + 1) (t := 5) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 3)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_mpRelaxed.noBody) (n := n + 0) (t := 3) (s := false) (w := 32) rfl rfl))) : _)
-theorem air_mpRelaxed_store5 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
+theorem air_mpRelaxed_store5 (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes struct_atomic'Value!40!u32!41!.enc struct_atomic'Value!40!u32!41!.dec w) :
     storeEnc air_mpRelaxed (some 5) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
   Stored.storeEnc (air_mpRelaxed_stored5 46) (encFor_dict rfl rfl rfl) (air_mpRelaxed_typed5 46) p al h
 theorem air_mpRelaxed_storeUndef5 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_mpRelaxed 5 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
@@ -45338,6 +45354,83 @@ attribute [local air_sem ↓] air_mpWriter_slots
 
 theorem air_mpWriterRelaxed_slots : slotsOf air_mpWriterRelaxed = [] := slotsOf_flat 2 (by decide +kernel)
 attribute [local air_sem ↓] air_mpWriterRelaxed_slots
+
+theorem air_push_name : air_push.name = "atomics.push" := rfl
+theorem air_push_dialect : air_push.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_push_body : air_push.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨47, 1, (.line 2)⟩,
+    ⟨1, 4, .alloc⟩,
+    ⟨48, 1, (.line 2)⟩,
+    ⟨2, 5, (.fieldPtr (.inst 0) 0)⟩,
+    ⟨49, 1, (.line 2)⟩,
+    ⟨3, 6, (.load (.inst 2))⟩,
+    ⟨4, 7, (.fieldPtr (.inst 3) 0)⟩,
+    ⟨50, 1, (.line 2)⟩,
+    ⟨5, 8, (.bitcast false (.inst 4))⟩,
+    ⟨51, 1, (.line 2)⟩,
+    ⟨6, 9, (.block #[⟨52, 1, (.dbg (some "self") (some (.inst 5)))⟩,
+    ⟨53, 1, (.dbg (some "order") (some (.enumTag 10 (1 : Int))))⟩,
+    ⟨54, 1, (.line 2)⟩,
+    ⟨7, 13, (.fieldPtr (.inst 5) 0)⟩,
+    ⟨8, 9, (.atomicLoad (.inst 7) .monotonic)⟩,
+    ⟨55, 1, (.line 2)⟩,
+    ⟨9, 14, (.br 6 (.inst 8))⟩])⟩,
+    ⟨10, 1, (.store (.inst 1) (.inst 6))⟩,
+    ⟨56, 1, (.dbg (some "h") (some (.inst 1)))⟩,
+    ⟨11, 1, (.block #[⟨12, 14, (.loop #[⟨57, 1, (.line 3)⟩,
+    ⟨58, 1, (.line 4)⟩,
+    ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
+    ⟨59, 1, (.line 4)⟩,
+    ⟨14, 6, (.load (.inst 13))⟩,
+    ⟨15, 15, (.fieldPtr (.inst 14) 1)⟩,
+    ⟨60, 1, (.line 4)⟩,
+    ⟨16, 4, (.fieldPtr (.inst 0) 1)⟩,
+    ⟨17, 9, (.load (.inst 16))⟩,
+    ⟨61, 1, (.line 4)⟩,
+    ⟨18, 16, (.intCast false (.inst 17))⟩,
+    ⟨19, 17, (.cmp .lt (.inst 18) (.int 16 (3 : Int)))⟩,
+    ⟨20, 1, (.block #[⟨21, 14, (.condBr (.inst 19) #[⟨22, 14, (.br 20 .void)⟩] #[⟨23, 14, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 18), (.int 16 (3 : Int))])⟩,
+    ⟨24, 14, .unreach⟩])⟩])⟩,
+    ⟨25, 4, (.elemPtr (.inst 15) (.inst 18))⟩,
+    ⟨26, 9, (.load (.inst 1))⟩,
+    ⟨27, 1, (.store (.inst 25) (.inst 26))⟩,
+    ⟨62, 1, (.line 5)⟩,
+    ⟨28, 9, (.block #[⟨63, 1, (.line 5)⟩,
+    ⟨29, 5, (.fieldPtr (.inst 0) 0)⟩,
+    ⟨64, 1, (.line 5)⟩,
+    ⟨30, 6, (.load (.inst 29))⟩,
+    ⟨31, 7, (.fieldPtr (.inst 30) 0)⟩,
+    ⟨65, 1, (.line 5)⟩,
+    ⟨32, 9, (.load (.inst 1))⟩,
+    ⟨66, 1, (.line 5)⟩,
+    ⟨33, 4, (.fieldPtr (.inst 0) 1)⟩,
+    ⟨34, 9, (.load (.inst 33))⟩,
+    ⟨67, 1, (.line 5)⟩,
+    ⟨35, 19, (.block #[⟨68, 1, (.dbg (some "self") (some (.inst 31)))⟩,
+    ⟨69, 1, (.dbg (some "expected_value") (some (.inst 32)))⟩,
+    ⟨70, 1, (.dbg (some "new_value") (some (.inst 34)))⟩,
+    ⟨71, 1, (.dbg (some "success_order") (some (.enumTag 10 (3 : Int))))⟩,
+    ⟨72, 1, (.dbg (some "fail_order") (some (.enumTag 10 (1 : Int))))⟩,
+    ⟨73, 1, (.line 8)⟩,
+    ⟨36, 4, (.fieldPtr (.inst 31) 0)⟩,
+    ⟨37, 19, (.cmpxchg true (.inst 36) (.inst 32) (.inst 34) .release .monotonic)⟩,
+    ⟨74, 1, (.line 8)⟩,
+    ⟨38, 14, (.br 35 (.inst 37))⟩])⟩,
+    ⟨39, 17, (.isNonNull (.inst 35))⟩,
+    ⟨40, 14, (.condBr (.inst 39) #[⟨41, 9, (.optPayload (.inst 35))⟩,
+    ⟨42, 14, (.br 28 (.inst 41))⟩] #[⟨43, 14, (.br 11 .void)⟩])⟩])⟩,
+    ⟨44, 1, (.store (.inst 1) (.inst 28))⟩,
+    ⟨75, 1, (.line 6)⟩,
+    ⟨76, 1, (.dbg none none)⟩,
+    ⟨45, 14, (.repeat 12)⟩])⟩])⟩,
+    ⟨46, 14, (.ret .void)⟩] := rfl
+theorem air_push_types : air_push.types = #[(.ptr "one" false 22), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 9), (.ptr "one" false 6), (.ptr "one" false 23), (.ptr "one" false 24), (.ptr "one" true 24), (.int false 32), (.enum "builtin.AtomicOrder" 25 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" false 8), (.ptr "one" true 8), (.ptr "one" true 9), .noreturn, (.ptr "one" false 26), (.int false 64), .bool, (.other "fn (usize, usize) noreturn"), (.optional 9), (.ptr "one" false 7), (.ptr "one" true 7), (.struct "atomics.PushCtx" "auto" #[("s", 6), ("node", 9)]), (.struct "atomics.Stack" "auto" #[("head", 24), ("next", 26)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 9)]), (.int false 3), (.array 3 9 false)] := rfl
+theorem air_push_layouts : air_push.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 4), offsets := #[0, 4], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 12), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_push_params : air_push.params = #[0] := rfl
+theorem air_push_ioModel : air_push.ioModel = .std := rfl
+attribute [local air_sem] air_push_name air_push_dialect air_push_body air_push_types air_push_layouts air_push_params air_push_ioModel
+
 
 theorem air_push_slots : slotsOf air_push = [] := slotsOf_flat 5 (by decide +kernel)
 theorem air_push_reg1 : regAlloc air_push 1 4 = true := regAlloc_flat 5 (by decide +kernel)
@@ -45437,7 +45530,7 @@ theorem air_sbRelaxed_typed3 (n : Nat) : Typed air_sbRelaxed (n + 2) 3 struct_at
 theorem air_sbRelaxed_stored3 (n : Nat) :
     Stored air_sbRelaxed.noBody (n + 2) 3 struct_atomic'Value!40!u32!41!.enc (inferInstance : Zig.Enc struct_atomic'Value!40!u32!41!) :=
   ((Stored.struct (f := air_sbRelaxed.noBody) (n := n + 1) (t := 3) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 5)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_sbRelaxed.noBody) (n := n + 0) (t := 5) (s := false) (w := 32) rfl rfl))) : _)
-theorem air_sbRelaxed_store3 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
+theorem air_sbRelaxed_store3 (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes struct_atomic'Value!40!u32!41!.enc struct_atomic'Value!40!u32!41!.dec w) :
     storeEnc air_sbRelaxed (some 3) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
   Stored.storeEnc (air_sbRelaxed_stored3 40) (encFor_dict rfl rfl rfl) (air_sbRelaxed_typed3 40) p al h
 theorem air_sbRelaxed_storeUndef3 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_sbRelaxed 3 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
@@ -45579,7 +45672,7 @@ theorem air_stackPush_typed4 (n : Nat) : Typed air_stackPush (n + 2) 4 struct_at
 theorem air_stackPush_stored4 (n : Nat) :
     Stored air_stackPush.noBody (n + 2) 4 struct_atomic'Value!40!u32!41!.enc (inferInstance : Zig.Enc struct_atomic'Value!40!u32!41!) :=
   ((Stored.struct (f := air_stackPush.noBody) (n := n + 1) (t := 4) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 6)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_stackPush.noBody) (n := n + 0) (t := 6) (s := false) (w := 32) rfl rfl))) : _)
-theorem air_stackPush_store4 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
+theorem air_stackPush_store4 (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes struct_atomic'Value!40!u32!41!.enc struct_atomic'Value!40!u32!41!.dec w) :
     storeEnc air_stackPush (some 4) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
   Stored.storeEnc (air_stackPush_stored4 50) (encFor_dict rfl rfl rfl) (air_stackPush_typed4 50) p al h
 theorem air_stackPush_storeUndef4 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_stackPush 4 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
@@ -45692,7 +45785,7 @@ theorem air_twoPlusTwoW_typed3 (n : Nat) : Typed air_twoPlusTwoW (n + 2) 3 struc
 theorem air_twoPlusTwoW_stored3 (n : Nat) :
     Stored air_twoPlusTwoW.noBody (n + 2) 3 struct_atomic'Value!40!u32!41!.enc (inferInstance : Zig.Enc struct_atomic'Value!40!u32!41!) :=
   ((Stored.struct (f := air_twoPlusTwoW.noBody) (n := n + 1) (t := 3) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 5)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_twoPlusTwoW.noBody) (n := n + 0) (t := 5) (s := false) (w := 32) rfl rfl))) : _)
-theorem air_twoPlusTwoW_store3 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
+theorem air_twoPlusTwoW_store3 (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes struct_atomic'Value!40!u32!41!.enc struct_atomic'Value!40!u32!41!.dec w) :
     storeEnc air_twoPlusTwoW (some 3) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
   Stored.storeEnc (air_twoPlusTwoW_stored3 43) (encFor_dict rfl rfl rfl) (air_twoPlusTwoW_typed3 43) p al h
 theorem air_twoPlusTwoW_storeUndef3 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_twoPlusTwoW 3 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
@@ -45755,8 +45848,7 @@ theorem atomic_Value_u32_init_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_atomic_Value_u32_init _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [atomic_Value_u32_init_step gen (v0.toBV 32)]
   simp only [gen, air_sem]
 
@@ -45864,19 +45956,19 @@ theorem air_mpRelAcq_atomic0 : atomicFor? air_mpRelAcq .load 3 = some (.int fals
 theorem air_mpRelAcq_init1 : (initCount? air_mpRelAcq 10 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 5)])) = true := rfl
 theorem air_mpRelAcq_sentinel10 : sentinelValue? air_mpRelAcq 10 = none := rfl
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 1600000 in
 /-- `atomics.mpRelAcq`: the tree of the AIR semantics, with the generated program answering its calls, equals the generated definition's. -/
 theorem mpRelAcq_step  :
     execFunc program genC air_mpRelAcq [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelAcq  := by
   conv => rhs; rw [Atomics.mpRelAcq]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_mpRelAcq_name, air_mpRelAcq_dialect, air_mpRelAcq_body, air_mpRelAcq_types, air_mpRelAcq_layouts, air_mpRelAcq_params, air_mpRelAcq_ioModel, air_sem, policy_mpRelAcq, entry_mpRelAcq, frame_mpRelAcq, air_mpRelAcq_atomic0, air_mpRelAcq_init1, air_mpRelAcq_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriter, source_1, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelAcq_name, air_mpRelAcq_dialect, air_mpRelAcq_body, air_mpRelAcq_types, air_mpRelAcq_layouts, air_mpRelAcq_params, air_mpRelAcq_ioModel, air_sem, policy_mpRelAcq, entry_mpRelAcq, frame_mpRelAcq, air_mpRelAcq_atomic0, air_mpRelAcq_init1, air_mpRelAcq_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriter, source_1, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, genC, gen]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_mpRelAcq_name, air_mpRelAcq_dialect, air_mpRelAcq_body, air_mpRelAcq_types, air_mpRelAcq_layouts, air_mpRelAcq_params, air_mpRelAcq_ioModel, air_sem, policy_mpRelAcq, entry_mpRelAcq, frame_mpRelAcq, air_mpRelAcq_atomic0, air_mpRelAcq_init1, air_mpRelAcq_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriter, source_1, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelAcq_name, air_mpRelAcq_dialect, air_mpRelAcq_body, air_mpRelAcq_types, air_mpRelAcq_layouts, air_mpRelAcq_params, air_mpRelAcq_ioModel, air_sem, policy_mpRelAcq, entry_mpRelAcq, frame_mpRelAcq, air_mpRelAcq_atomic0, air_mpRelAcq_init1, air_mpRelAcq_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriter, source_1, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, genC, gen])
     | rfl)
 
 theorem mpRelAcq_fix (args : List Value)
@@ -45891,19 +45983,19 @@ theorem air_mpRelaxed_atomic0 : atomicFor? air_mpRelaxed .load 3 = some (.int fa
 theorem air_mpRelaxed_init1 : (initCount? air_mpRelaxed 10 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 5)])) = true := rfl
 theorem air_mpRelaxed_sentinel10 : sentinelValue? air_mpRelaxed 10 = none := rfl
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 1600000 in
 /-- `atomics.mpRelaxed`: the tree of the AIR semantics, with the generated program answering its calls, equals the generated definition's. -/
 theorem mpRelaxed_step  :
     execFunc program genC air_mpRelaxed [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelaxed  := by
   conv => rhs; rw [Atomics.mpRelaxed]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_mpRelaxed_name, air_mpRelaxed_dialect, air_mpRelaxed_body, air_mpRelaxed_types, air_mpRelaxed_layouts, air_mpRelaxed_params, air_mpRelaxed_ioModel, air_sem, policy_mpRelaxed, entry_mpRelaxed, frame_mpRelaxed, air_mpRelaxed_atomic0, air_mpRelaxed_init1, air_mpRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriterRelaxed, source_2, callee_0, bound_0, callee_2, bound_2, callee_3, bound_3, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelaxed_name, air_mpRelaxed_dialect, air_mpRelaxed_body, air_mpRelaxed_types, air_mpRelaxed_layouts, air_mpRelaxed_params, air_mpRelaxed_ioModel, air_sem, policy_mpRelaxed, entry_mpRelaxed, frame_mpRelaxed, air_mpRelaxed_atomic0, air_mpRelaxed_init1, air_mpRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriterRelaxed, source_2, callee_0, bound_0, callee_2, bound_2, callee_3, bound_3, genC, gen]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_mpRelaxed_name, air_mpRelaxed_dialect, air_mpRelaxed_body, air_mpRelaxed_types, air_mpRelaxed_layouts, air_mpRelaxed_params, air_mpRelaxed_ioModel, air_sem, policy_mpRelaxed, entry_mpRelaxed, frame_mpRelaxed, air_mpRelaxed_atomic0, air_mpRelaxed_init1, air_mpRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriterRelaxed, source_2, callee_0, bound_0, callee_2, bound_2, callee_3, bound_3, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelaxed_name, air_mpRelaxed_dialect, air_mpRelaxed_body, air_mpRelaxed_types, air_mpRelaxed_layouts, air_mpRelaxed_params, air_mpRelaxed_ioModel, air_sem, policy_mpRelaxed, entry_mpRelaxed, frame_mpRelaxed, air_mpRelaxed_atomic0, air_mpRelaxed_init1, air_mpRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriterRelaxed, source_2, callee_0, bound_0, callee_2, bound_2, callee_3, bound_3, genC, gen])
     | rfl)
 
 theorem mpRelaxed_fix (args : List Value)
@@ -45941,12 +46033,13 @@ theorem air_mpWriter_layouts : air_mpWriter.layouts = #[{ size := (some 8), alig
 theorem air_mpWriter_params : air_mpWriter.params = #[0] := rfl
 theorem air_mpWriter_ioModel : air_mpWriter.ioModel = .std := rfl
 
+set_option maxHeartbeats 400000 in
 /-- `atomics.mpWriter`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem mpWriter_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_mpWriter [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.mpWriter p0 := by
   conv => rhs; rw [Atomics.mpWriter]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_mpWriter_name, air_mpWriter_dialect, air_mpWriter_body, air_mpWriter_types, air_mpWriter_layouts, air_mpWriter_params, air_mpWriter_ioModel, air_sem, policy_mpWriter, entry_mpWriter, frame_mpWriter, air_mpWriter_atomic0, source_3]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpWriter_name, air_mpWriter_dialect, air_mpWriter_body, air_mpWriter_types, air_mpWriter_layouts, air_mpWriter_params, air_mpWriter_ioModel, air_sem, policy_mpWriter, entry_mpWriter, frame_mpWriter, air_mpWriter_atomic0, source_3]
 
 theorem mpWriter_fix (args : List Value)
     (h : argsOk air_mpWriter air_mpWriter.params.toList args = true) :
@@ -45986,12 +46079,13 @@ theorem air_mpWriterRelaxed_layouts : air_mpWriterRelaxed.layouts = #[{ size := 
 theorem air_mpWriterRelaxed_params : air_mpWriterRelaxed.params = #[0] := rfl
 theorem air_mpWriterRelaxed_ioModel : air_mpWriterRelaxed.ioModel = .std := rfl
 
+set_option maxHeartbeats 400000 in
 /-- `atomics.mpWriterRelaxed`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem mpWriterRelaxed_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_mpWriterRelaxed [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.mpWriterRelaxed p0 := by
   conv => rhs; rw [Atomics.mpWriterRelaxed]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_mpWriterRelaxed_name, air_mpWriterRelaxed_dialect, air_mpWriterRelaxed_body, air_mpWriterRelaxed_types, air_mpWriterRelaxed_layouts, air_mpWriterRelaxed_params, air_mpWriterRelaxed_ioModel, air_sem, policy_mpWriterRelaxed, entry_mpWriterRelaxed, frame_mpWriterRelaxed, air_mpWriterRelaxed_atomic0, source_4]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpWriterRelaxed_name, air_mpWriterRelaxed_dialect, air_mpWriterRelaxed_body, air_mpWriterRelaxed_types, air_mpWriterRelaxed_layouts, air_mpWriterRelaxed_params, air_mpWriterRelaxed_ioModel, air_sem, policy_mpWriterRelaxed, entry_mpWriterRelaxed, frame_mpWriterRelaxed, air_mpWriterRelaxed_atomic0, source_4]
 
 theorem mpWriterRelaxed_fix (args : List Value)
     (h : argsOk air_mpWriterRelaxed air_mpWriterRelaxed.params.toList args = true) :
@@ -46006,80 +46100,6 @@ theorem mpWriterRelaxed_fix (args : List Value)
 
 theorem air_push_atomic0 : atomicFor? air_push .load 9 = some (.int false 32 32) := rfl
 theorem air_push_atomic1 : atomicFor? air_push .cmpxchg 9 = some (.int false 32 32) := rfl
-theorem air_push_name : air_push.name = "atomics.push" := rfl
-theorem air_push_dialect : air_push.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
-theorem air_push_body : air_push.body =
-  #[⟨0, 0, (.arg 0)⟩,
-    ⟨47, 1, (.line 2)⟩,
-    ⟨1, 4, .alloc⟩,
-    ⟨48, 1, (.line 2)⟩,
-    ⟨2, 5, (.fieldPtr (.inst 0) 0)⟩,
-    ⟨49, 1, (.line 2)⟩,
-    ⟨3, 6, (.load (.inst 2))⟩,
-    ⟨4, 7, (.fieldPtr (.inst 3) 0)⟩,
-    ⟨50, 1, (.line 2)⟩,
-    ⟨5, 8, (.bitcast false (.inst 4))⟩,
-    ⟨51, 1, (.line 2)⟩,
-    ⟨6, 9, (.block #[⟨52, 1, (.dbg (some "self") (some (.inst 5)))⟩,
-    ⟨53, 1, (.dbg (some "order") (some (.enumTag 10 (1 : Int))))⟩,
-    ⟨54, 1, (.line 2)⟩,
-    ⟨7, 13, (.fieldPtr (.inst 5) 0)⟩,
-    ⟨8, 9, (.atomicLoad (.inst 7) .monotonic)⟩,
-    ⟨55, 1, (.line 2)⟩,
-    ⟨9, 14, (.br 6 (.inst 8))⟩])⟩,
-    ⟨10, 1, (.store (.inst 1) (.inst 6))⟩,
-    ⟨56, 1, (.dbg (some "h") (some (.inst 1)))⟩,
-    ⟨11, 1, (.block #[⟨12, 14, (.loop #[⟨57, 1, (.line 3)⟩,
-    ⟨58, 1, (.line 4)⟩,
-    ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
-    ⟨59, 1, (.line 4)⟩,
-    ⟨14, 6, (.load (.inst 13))⟩,
-    ⟨15, 15, (.fieldPtr (.inst 14) 1)⟩,
-    ⟨60, 1, (.line 4)⟩,
-    ⟨16, 4, (.fieldPtr (.inst 0) 1)⟩,
-    ⟨17, 9, (.load (.inst 16))⟩,
-    ⟨61, 1, (.line 4)⟩,
-    ⟨18, 16, (.intCast false (.inst 17))⟩,
-    ⟨19, 17, (.cmp .lt (.inst 18) (.int 16 (3 : Int)))⟩,
-    ⟨20, 1, (.block #[⟨21, 14, (.condBr (.inst 19) #[⟨22, 14, (.br 20 .void)⟩] #[⟨23, 14, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 18), (.int 16 (3 : Int))])⟩,
-    ⟨24, 14, .unreach⟩])⟩])⟩,
-    ⟨25, 4, (.elemPtr (.inst 15) (.inst 18))⟩,
-    ⟨26, 9, (.load (.inst 1))⟩,
-    ⟨27, 1, (.store (.inst 25) (.inst 26))⟩,
-    ⟨62, 1, (.line 5)⟩,
-    ⟨28, 9, (.block #[⟨63, 1, (.line 5)⟩,
-    ⟨29, 5, (.fieldPtr (.inst 0) 0)⟩,
-    ⟨64, 1, (.line 5)⟩,
-    ⟨30, 6, (.load (.inst 29))⟩,
-    ⟨31, 7, (.fieldPtr (.inst 30) 0)⟩,
-    ⟨65, 1, (.line 5)⟩,
-    ⟨32, 9, (.load (.inst 1))⟩,
-    ⟨66, 1, (.line 5)⟩,
-    ⟨33, 4, (.fieldPtr (.inst 0) 1)⟩,
-    ⟨34, 9, (.load (.inst 33))⟩,
-    ⟨67, 1, (.line 5)⟩,
-    ⟨35, 19, (.block #[⟨68, 1, (.dbg (some "self") (some (.inst 31)))⟩,
-    ⟨69, 1, (.dbg (some "expected_value") (some (.inst 32)))⟩,
-    ⟨70, 1, (.dbg (some "new_value") (some (.inst 34)))⟩,
-    ⟨71, 1, (.dbg (some "success_order") (some (.enumTag 10 (3 : Int))))⟩,
-    ⟨72, 1, (.dbg (some "fail_order") (some (.enumTag 10 (1 : Int))))⟩,
-    ⟨73, 1, (.line 8)⟩,
-    ⟨36, 4, (.fieldPtr (.inst 31) 0)⟩,
-    ⟨37, 19, (.cmpxchg true (.inst 36) (.inst 32) (.inst 34) .release .monotonic)⟩,
-    ⟨74, 1, (.line 8)⟩,
-    ⟨38, 14, (.br 35 (.inst 37))⟩])⟩,
-    ⟨39, 17, (.isNonNull (.inst 35))⟩,
-    ⟨40, 14, (.condBr (.inst 39) #[⟨41, 9, (.optPayload (.inst 35))⟩,
-    ⟨42, 14, (.br 28 (.inst 41))⟩] #[⟨43, 14, (.br 11 .void)⟩])⟩])⟩,
-    ⟨44, 1, (.store (.inst 1) (.inst 28))⟩,
-    ⟨75, 1, (.line 6)⟩,
-    ⟨76, 1, (.dbg none none)⟩,
-    ⟨45, 14, (.repeat 12)⟩])⟩])⟩,
-    ⟨46, 14, (.ret .void)⟩] := rfl
-theorem air_push_types : air_push.types = #[(.ptr "one" false 22), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 9), (.ptr "one" false 6), (.ptr "one" false 23), (.ptr "one" false 24), (.ptr "one" true 24), (.int false 32), (.enum "builtin.AtomicOrder" 25 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" false 8), (.ptr "one" true 8), (.ptr "one" true 9), .noreturn, (.ptr "one" false 26), (.int false 64), .bool, (.other "fn (usize, usize) noreturn"), (.optional 9), (.ptr "one" false 7), (.ptr "one" true 7), (.struct "atomics.PushCtx" "auto" #[("s", 6), ("node", 9)]), (.struct "atomics.Stack" "auto" #[("head", 24), ("next", 26)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 9)]), (.int false 3), (.array 3 9 false)] := rfl
-theorem air_push_layouts : air_push.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 4), offsets := #[0, 4], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 12), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
-theorem air_push_params : air_push.params = #[0] := rfl
-theorem air_push_ioModel : air_push.ioModel = .std := rfl
 
 /-- The generated exits of `atomics.push` as AIR exits. -/
 def enc_push : Atomics.pushExit → Exit
@@ -46091,6 +46111,7 @@ def enc_push : Atomics.pushExit → Exit
   | .br11 => .br 11 .void
   | .rep12 => .rep 12
 
+set_option maxHeartbeats 1200000 in
 theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1 4 [])) (s : Atomics.pushLocals) :
     (execIteration ⟨program, air_push, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨57, 1, (.line 3)⟩,
@@ -46141,7 +46162,7 @@ theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
     ⟨45, 14, (.repeat 12)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.h))) =
       (fun r => (enc_push r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.h))))) <$> (Atomics.push.loop12 x0).run s := by
   conv => rhs; rw [Atomics.push.loop12]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -46268,18 +46289,19 @@ theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) 
   conv => lhs; rw [← e]
   exact push_loop12_comm call args slots env st (Value.toPtr (env.val 0)) h0 h1 { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) }
 
+set_option maxHeartbeats 1400000 in
 set_option maxRecDepth 1744 in
 /-- `atomics.push`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem push_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_push [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.push p0 := by
   conv => rhs; rw [Atomics.push]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_returns (push_loop12_exits _ _) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -46336,12 +46358,13 @@ theorem air_sb_layouts : air_sb.layouts = #[{ size := (some 8), align := (some 8
 theorem air_sb_params : air_sb.params = #[0] := rfl
 theorem air_sb_ioModel : air_sb.ioModel = .std := rfl
 
+set_option maxHeartbeats 600000 in
 /-- `atomics.sb`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem sb_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_sb [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.sb p0 := by
   conv => rhs; rw [Atomics.sb]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_sb_name, air_sb_dialect, air_sb_body, air_sb_types, air_sb_layouts, air_sb_params, air_sb_ioModel, air_sem, policy_sb, entry_sb, frame_sb, air_sb_atomic0, air_sb_atomic1, source_6]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_sb_name, air_sb_dialect, air_sb_body, air_sb_types, air_sb_layouts, air_sb_params, air_sb_ioModel, air_sem, policy_sb, entry_sb, frame_sb, air_sb_atomic0, air_sb_atomic1, source_6]
 
 theorem sb_fix (args : List Value)
     (h : argsOk air_sb air_sb.params.toList args = true) :
@@ -46358,20 +46381,20 @@ theorem air_sbRelaxed_init0 : (initCount? air_sbRelaxed 10 == some (Array.size (
 theorem air_sbRelaxed_init1 : (initCount? air_sbRelaxed 10 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 17)])) = true := rfl
 theorem air_sbRelaxed_sentinel10 : sentinelValue? air_sbRelaxed 10 = none := rfl
 
-set_option maxHeartbeats 1600000 in
+set_option maxHeartbeats 2200000 in
 set_option maxRecDepth 1760 in
 /-- `atomics.sbRelaxed`: the tree of the AIR semantics, with the generated program answering its calls, equals the generated definition's. -/
 theorem sbRelaxed_step  :
     execFunc program genC air_sbRelaxed [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.sbRelaxed  := by
   conv => rhs; rw [Atomics.sbRelaxed]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_sbRelaxed_name, air_sbRelaxed_dialect, air_sbRelaxed_body, air_sbRelaxed_types, air_sbRelaxed_layouts, air_sbRelaxed_params, air_sbRelaxed_ioModel, air_sem, policy_sbRelaxed, entry_sbRelaxed, frame_sbRelaxed, air_sbRelaxed_init0, air_sbRelaxed_init1, air_sbRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_sb, source_7, callee_0, bound_0, callee_2, bound_2, callee_5, bound_5, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_sbRelaxed_name, air_sbRelaxed_dialect, air_sbRelaxed_body, air_sbRelaxed_types, air_sbRelaxed_layouts, air_sbRelaxed_params, air_sbRelaxed_ioModel, air_sem, policy_sbRelaxed, entry_sbRelaxed, frame_sbRelaxed, air_sbRelaxed_init0, air_sbRelaxed_init1, air_sbRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_sb, source_7, callee_0, bound_0, callee_2, bound_2, callee_5, bound_5, genC, gen]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_sbRelaxed_name, air_sbRelaxed_dialect, air_sbRelaxed_body, air_sbRelaxed_types, air_sbRelaxed_layouts, air_sbRelaxed_params, air_sbRelaxed_ioModel, air_sem, policy_sbRelaxed, entry_sbRelaxed, frame_sbRelaxed, air_sbRelaxed_init0, air_sbRelaxed_init1, air_sbRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_sb, source_7, callee_0, bound_0, callee_2, bound_2, callee_5, bound_5, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_sbRelaxed_name, air_sbRelaxed_dialect, air_sbRelaxed_body, air_sbRelaxed_types, air_sbRelaxed_layouts, air_sbRelaxed_params, air_sbRelaxed_ioModel, air_sem, policy_sbRelaxed, entry_sbRelaxed, frame_sbRelaxed, air_sbRelaxed_init0, air_sbRelaxed_init1, air_sbRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_sb, source_7, callee_0, bound_0, callee_2, bound_2, callee_5, bound_5, genC, gen])
     | rfl)
 
 theorem sbRelaxed_fix (args : List Value)
@@ -46387,20 +46410,20 @@ theorem air_stackPush_init1 : (initCount? air_stackPush 12 == some (Array.size (
 theorem air_stackPush_init2 : (initCount? air_stackPush 12 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 16)])) = true := rfl
 theorem air_stackPush_sentinel12 : sentinelValue? air_stackPush 12 = none := rfl
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 2800000 in
 set_option maxRecDepth 2384 in
 /-- `atomics.stackPush`: the tree of the AIR semantics, with the generated program answering its calls, equals the generated definition's. -/
 theorem stackPush_step  :
     execFunc program genC air_stackPush [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.stackPush  := by
   conv => rhs; rw [Atomics.stackPush]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_stackPush_name, air_stackPush_dialect, air_stackPush_body, air_stackPush_types, air_stackPush_layouts, air_stackPush_params, air_stackPush_ioModel, air_sem, policy_stackPush, entry_stackPush, frame_stackPush, air_stackPush_atomic0, air_stackPush_init1, air_stackPush_init2, air_stackPush_sentinel12, spawn_policy, Option.toList_none, Value.items?_ofList, target_push, source_8, callee_0, bound_0, callee_2, bound_2, callee_4, callee_6, bound_6, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_stackPush_name, air_stackPush_dialect, air_stackPush_body, air_stackPush_types, air_stackPush_layouts, air_stackPush_params, air_stackPush_ioModel, air_sem, policy_stackPush, entry_stackPush, frame_stackPush, air_stackPush_atomic0, air_stackPush_init1, air_stackPush_init2, air_stackPush_sentinel12, spawn_policy, Option.toList_none, Value.items?_ofList, target_push, source_8, callee_0, bound_0, callee_2, bound_2, callee_4, callee_6, bound_6, genC, gen]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_stackPush_name, air_stackPush_dialect, air_stackPush_body, air_stackPush_types, air_stackPush_layouts, air_stackPush_params, air_stackPush_ioModel, air_sem, policy_stackPush, entry_stackPush, frame_stackPush, air_stackPush_atomic0, air_stackPush_init1, air_stackPush_init2, air_stackPush_sentinel12, spawn_policy, Option.toList_none, Value.items?_ofList, target_push, source_8, callee_0, bound_0, callee_2, bound_2, callee_4, callee_6, bound_6, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_stackPush_name, air_stackPush_dialect, air_stackPush_body, air_stackPush_types, air_stackPush_layouts, air_stackPush_params, air_stackPush_ioModel, air_sem, policy_stackPush, entry_stackPush, frame_stackPush, air_stackPush_atomic0, air_stackPush_init1, air_stackPush_init2, air_stackPush_sentinel12, spawn_policy, Option.toList_none, Value.items?_ofList, target_push, source_8, callee_0, bound_0, callee_2, bound_2, callee_4, callee_6, bound_6, genC, gen])
     | rfl)
 
 theorem stackPush_fix (args : List Value)
@@ -46416,20 +46439,20 @@ theorem air_twoPlusTwoW_init1 : (initCount? air_twoPlusTwoW 8 == some (Array.siz
 theorem air_twoPlusTwoW_init2 : (initCount? air_twoPlusTwoW 8 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 11)])) = true := rfl
 theorem air_twoPlusTwoW_sentinel8 : sentinelValue? air_twoPlusTwoW 8 = none := rfl
 
-set_option maxHeartbeats 1200000 in
+set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 1888 in
 /-- `atomics.twoPlusTwoW`: the tree of the AIR semantics, with the generated program answering its calls, equals the generated definition's. -/
 theorem twoPlusTwoW_step  :
     execFunc program genC air_twoPlusTwoW [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.twoPlusTwoW  := by
   conv => rhs; rw [Atomics.twoPlusTwoW]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_twoPlusTwoW_name, air_twoPlusTwoW_dialect, air_twoPlusTwoW_body, air_twoPlusTwoW_types, air_twoPlusTwoW_layouts, air_twoPlusTwoW_params, air_twoPlusTwoW_ioModel, air_sem, policy_twoPlusTwoW, entry_twoPlusTwoW, frame_twoPlusTwoW, air_twoPlusTwoW_atomic0, air_twoPlusTwoW_init1, air_twoPlusTwoW_init2, air_twoPlusTwoW_sentinel8, spawn_policy, Option.toList_none, Value.items?_ofList, target_ww, source_9, callee_0, bound_0, callee_2, bound_2, callee_7, bound_7, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_twoPlusTwoW_name, air_twoPlusTwoW_dialect, air_twoPlusTwoW_body, air_twoPlusTwoW_types, air_twoPlusTwoW_layouts, air_twoPlusTwoW_params, air_twoPlusTwoW_ioModel, air_sem, policy_twoPlusTwoW, entry_twoPlusTwoW, frame_twoPlusTwoW, air_twoPlusTwoW_atomic0, air_twoPlusTwoW_init1, air_twoPlusTwoW_init2, air_twoPlusTwoW_sentinel8, spawn_policy, Option.toList_none, Value.items?_ofList, target_ww, source_9, callee_0, bound_0, callee_2, bound_2, callee_7, bound_7, genC, gen]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_twoPlusTwoW_name, air_twoPlusTwoW_dialect, air_twoPlusTwoW_body, air_twoPlusTwoW_types, air_twoPlusTwoW_layouts, air_twoPlusTwoW_params, air_twoPlusTwoW_ioModel, air_sem, policy_twoPlusTwoW, entry_twoPlusTwoW, frame_twoPlusTwoW, air_twoPlusTwoW_atomic0, air_twoPlusTwoW_init1, air_twoPlusTwoW_init2, air_twoPlusTwoW_sentinel8, spawn_policy, Option.toList_none, Value.items?_ofList, target_ww, source_9, callee_0, bound_0, callee_2, bound_2, callee_7, bound_7, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_twoPlusTwoW_name, air_twoPlusTwoW_dialect, air_twoPlusTwoW_body, air_twoPlusTwoW_types, air_twoPlusTwoW_layouts, air_twoPlusTwoW_params, air_twoPlusTwoW_ioModel, air_sem, policy_twoPlusTwoW, entry_twoPlusTwoW, frame_twoPlusTwoW, air_twoPlusTwoW_atomic0, air_twoPlusTwoW_init1, air_twoPlusTwoW_init2, air_twoPlusTwoW_sentinel8, spawn_policy, Option.toList_none, Value.items?_ofList, target_ww, source_9, callee_0, bound_0, callee_2, bound_2, callee_7, bound_7, genC, gen])
     | rfl)
 
 theorem twoPlusTwoW_fix (args : List Value)
@@ -46475,12 +46498,13 @@ theorem air_ww_layouts : air_ww.layouts = #[{ size := (some 8), align := (some 8
 theorem air_ww_params : air_ww.params = #[0] := rfl
 theorem air_ww_ioModel : air_ww.ioModel = .std := rfl
 
+set_option maxHeartbeats 400000 in
 /-- `atomics.ww`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem ww_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_ww [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.ww p0 := by
   conv => rhs; rw [Atomics.ww]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_ww_name, air_ww_dialect, air_ww_body, air_ww_types, air_ww_layouts, air_ww_params, air_ww_ioModel, air_sem, policy_ww, entry_ww, frame_ww, air_ww_atomic0, source_10]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_ww_name, air_ww_dialect, air_ww_body, air_ww_types, air_ww_layouts, air_ww_params, air_ww_ioModel, air_sem, policy_ww, entry_ww, frame_ww, air_ww_atomic0, source_10]
 
 theorem ww_fix (args : List Value)
     (h : argsOk air_ww air_ww.params.toList args = true) :
@@ -46500,7 +46524,7 @@ theorem genC_fixpoint : FixpointC program genC concTable :=
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable) genC := by
-  refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_
+  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl fun name args h => ?_)
   unfold genC
   split <;> first | rfl | exact absurd (by decide) h
 
@@ -47343,6 +47367,12 @@ def raw_10 : Func :=
 /-- The exported program. -/
 def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7, raw_8, raw_9, raw_10] }
 
+instance : Models rawProgram := .empty rfl
+
+/-- The two programs differ in the bodies of their functions only. -/
+theorem rawAlike : Alike rawProgram program :=
+  .of_shells rfl rfl (.inl rfl)
+
 /-- The steps from `raw_0` to `source_0`. -/
 def rawSteps_0 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 5 (.node .nil 2 1 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 6 (.node .nil 6 4 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 6 .nil) 5 1 (.node .nil 6 5 .nil))) 7)]
 
@@ -47383,9 +47413,9 @@ set_option cbv.maxSteps 1380000 in
 set_option maxRecDepth 10400 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
 theorem raw_steps_0 :
-    Walk.everyBody (callsTo []) source_0.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_0.body.toList = true ∧
     Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
-    Walk.everyBody (callsTo []) raw_0.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_0.body.toList = true ∧
     Step.chain .le rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> cbv
 
@@ -47499,20 +47529,35 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("atomics.sbRelaxed", { loop := true, entry := false, frame := false }),
       ("atomics.stackPush", { loop := true, entry := false, frame := false }),
       ("atomics.twoPlusTwoW", { loop := true, entry := false, frame := false }),
-      ("atomics.ww", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("atomics.ww", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 133
+    [⟨"atomic.Value(u32).init", #[], #[], #[], false, false, false, false⟩,
+      ⟨"atomics.mpRelAcq", #["atomic.Value(u32).init", "Thread.spawn__anon_ae7cf9c7699f", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriter"], #["atomics.mpWriter"], true, true, false, false⟩,
+      ⟨"atomics.mpRelaxed", #["atomic.Value(u32).init", "Thread.spawn__anon_4c903273ea32", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriterRelaxed"], #["atomics.mpWriterRelaxed"], true, true, false, false⟩,
+      ⟨"atomics.mpWriter", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.mpWriterRelaxed", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.push", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sb", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sbRelaxed", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_f596b82cf015", "Thread.spawn__anon_f596b82cf015", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.sb"], #["atomics.sb", "atomics.sb"], true, true, false, false⟩,
+      ⟨"atomics.stackPush", #["atomic.Value(u32).init", "Thread.spawn__anon_26267c27c875", "Thread.spawn__anon_26267c27c875", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.push"], #["atomics.push", "atomics.push"], true, true, false, false⟩,
+      ⟨"atomics.twoPlusTwoW", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_99d3205b4060", "Thread.spawn__anon_99d3205b4060", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.ww"], #["atomics.ww", "atomics.ww"], true, true, false, false⟩,
+      ⟨"atomics.ww", #[], #[], #[], true, true, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 def rawNames_eq : Table := ["atomic.Value(u32).init"]
+
+def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, trivial⟩
-  run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_steps_0.2.2.1, by decide +kernel⟩, trivial⟩)
-    (closed_of_calls ⟨⟨source_0, _, rfl, raw_steps_0.1, by decide +kernel⟩, trivial⟩) hn args
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩)
+    (fun _ h => .inl h) hn args
 
-theorem rawClosedTable : Closed program table = true :=
-  closed_of_calls ⟨⟨source_0, _, rfl, raw_steps_0.1, by decide +kernel⟩, trivial⟩
+theorem rawClosedTable : Closed program table (table ++ []) = true :=
+  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩
 
 /-- `atomic.Value(u32).init`, as exported. -/
 theorem atomic_Value_u32_init_raw (p0 : BitVec 32) (m : Zig.Mem) :
@@ -47520,7 +47565,7 @@ theorem atomic_Value_u32_init_raw (p0 : BitVec 32) (m : Zig.Mem) :
       (fun v => ((struct_atomic'Value!40!u32!41!.enc v), m)) <$> Atomics.atomic_Value_u32_init p0 := by
   have h : (run program "atomic.Value(u32).init" [(Value.int false 32 p0)]).run m =
       (fun v => ((struct_atomic'Value!40!u32!41!.enc v), m)) <$> Atomics.atomic_Value_u32_init p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact atomic_Value_u32_init_run p0 m
   rw [raw_run_eq (n := "atomic.Value(u32).init") (by decide) [(Value.int false 32 p0)]]
   exact h
@@ -47533,7 +47578,7 @@ theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Atomics.Tgt rawProgram rawTable_le rawConc_le n args) (runConc Atomics.Tgt program table concTable n args) :=
   have h : Linked .le rawProgram program rawTable_le := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, trivial⟩
   have hc : Linked .le rawProgram program rawConc_le := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  have hr := runConc_linked (r := .le) Atomics.Tgt h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+  have hr := runConc_linked (r := .le) Atomics.Tgt h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
     hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args
   RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))
 
@@ -47541,7 +47586,7 @@ theorem raw_conc_ub (n : String) (args : List Value) :
     RlM .ub (runConc Atomics.Tgt rawProgram table concTable n args) (runConc Atomics.Tgt program table concTable n args) :=
   have h : Linked .ub rawProgram program table := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, trivial⟩
   have hc : Linked .ub rawProgram program concTable := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  have hr := runConc_linked (r := .ub) Atomics.Tgt h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+  have hr := runConc_linked (r := .ub) Atomics.Tgt h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
     hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args
   hr
 

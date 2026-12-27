@@ -30,8 +30,15 @@ CHAIN = {
     'chain-skips-obligation': one('if s.rel.within r && s.ok f then chain', 'if s.rel.within r then chain',
                                   '', proof=['chain_bound']),
     # A name that a body calls, neither a panic handler nor closed over.
-    'chain-names-open': one('(cs.all fun c => (panicOf? c).isSome || names.contains c) = true', 'cs.all (fun _ => true) = true',
+    'chain-names-open': one('(cs.all fun c => (panicOf? c).isSome || called.contains c) = true', 'cs.all (fun _ => true) = true',
                             '', proof=['closed_of_calls']),
+    # A call through a pointer that can reach a function outside the names.
+    'chain-pointers-open': one('(ptrs = false ∨ (p.fnTargets f).all called.contains = true)', '(ptrs = false ∨ ptrs = true)',
+                               '', proof=['closed_of_calls']),
+    # Two programs whose functions have other types: another function behind a pointer.
+    'chain-shell-without-types': one('def shell (f : Func) : Func := f.withBody #[] {}',
+                                     'def shell (f : Func) : Func := { f.withBody #[] {} with types := #[] }',
+                                     '', proof=['fnTable_shell']),
 }
 
 # mutations.py's runner over this family alone.

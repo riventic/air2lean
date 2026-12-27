@@ -675,6 +675,18 @@ theorem ptrIsNull (p : Ptr) : ReadCongr (Zig.ptrIsNull p) := (ptrAddr p).bind fu
 theorem ptrRequireNonNull (p : Ptr) : ReadCongr (Zig.ptrRequireNonNull p) :=
   .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _))
 
+/-- A word of the oracle: its position is no footprint and no clock. -/
+theorem arbitraryWord : ReadCongr Zig.arbitraryWord :=
+  of_update (fun m => Pure.pure (m.arbitrary.getD m.arbitraryNext 0, { m with arbitraryNext := m.arbitraryNext + 1 }))
+    (fun _ => rfl) (fun _ _ _ => rfl) fun m p hp => by cases hp; exact ⟨rfl, rfl, rfl⟩
+
+theorem returnAddress : ReadCongr Zig.returnAddress := arbitraryWord
+
+theorem returnAddressOf (w : PtrWidth) : ReadCongr (Zig.returnAddressOf w) := returnAddress.map _
+
+theorem libmCall (impl : Zig.LibmImpl) (op : Zig.LibmOp) {fmt : FloatFmt} (x : Zig.Float fmt) :
+    ReadCongr (Zig.Float.libmCall impl op x) := arbitraryWord.bind fun _ => .pure _
+
 /-- The current thread's instance of a `threadlocal` global: its record, not its clock. -/
 theorem tlsPtr (key : BlockId) : ReadCongr (Zig.tlsPtr key) :=
   of_read (fun m => match m.tlsInstance m.current key with
@@ -698,18 +710,26 @@ theorem ptrToOptional (p : Ptr) : ReadCongr (Zig.ptrToOptional p) :=
 theorem ptrFromAddrNullable (n : Nat) : ReadCongr (Zig.ptrFromAddrNullable n) :=
   .ite (.pure _) (ptrFromAddr n)
 
-theorem loadBits {n : Nat} [Packed α n] (host al off : Nat) (p : Ptr) :
-    ReadCongr (Zig.loadBits α host al off p) := by
+theorem bitLoad {n : Nat} [Packed α n] (r : Sem.BitRule) (o : ByteOrder) (host al off : Nat) (p : Ptr) :
+    ReadCongr (r.load o α host al off p) := by
+  obtain ⟨get, h⟩ := r.load_eq o α host al off p
+  rw [h]
   refine (loadBytes ..).bind fun bs => ?_
   split
   · exact .lift _
   · exact .throw _
 
-theorem storeBits {n : Nat} [Packed α n] (host al off : Nat) (p : Ptr) (v : α) :
-    ReadCongr (Zig.storeBits host al off p v) := (loadBytes ..).bind fun _ => storeBytes ..
+theorem bitStore {n : Nat} [Packed α n] (r : Sem.BitRule) (o : ByteOrder) (host al off : Nat) (p : Ptr)
+    (v : α) : ReadCongr (r.store o host al off p v) := by
+  obtain ⟨put, h⟩ := r.store_eq o host al off p v
+  rw [h]
+  exact (loadBytes ..).bind fun _ => storeBytes ..
 
-theorem storeUndefBits (n host al off : Nat) (p : Ptr) : ReadCongr (Zig.storeUndefBits n host al off p) :=
-  (loadBytes ..).bind fun _ => storeBytes ..
+theorem bitStoreUndef (r : Sem.BitRule) (o : ByteOrder) (n host al off : Nat) (p : Ptr) :
+    ReadCongr (r.storeUndef o n host al off p) := by
+  obtain ⟨put, h⟩ := r.storeUndef_eq o n host al off p
+  rw [h]
+  exact (loadBytes ..).bind fun _ => storeBytes ..
 
 theorem optionalErrorIsSomeW (b : Nat) (d : ErrorDomain) (al : Nat) (p : Ptr) :
     ReadCongr (Zig.optionalErrorIsSomeW b d al p) :=

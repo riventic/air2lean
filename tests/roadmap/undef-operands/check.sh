@@ -60,6 +60,12 @@ for args in "$work"/args/*; do
   rows EvalArgs "$args"
   diff tests/roadmap/undef-operands/expected-args.txt "$args/rows.txt"
 done
+# A callee that may read the argument gets undefined bytes: what reads them is `.unspecified`.
+for reads in "$work"/reads/*; do
+  "${lean_cmd[@]}" -R "$reads" -o "$reads/UndefArgs/Gen.olean" "$reads/UndefArgs/Gen.lean"
+  rows EvalReads "$reads"
+  diff tests/roadmap/undef-operands/expected-reads.txt "$reads/rows.txt"
+done
 # Observing an `undefined` pointer is `.unspecified`, carrying it is not (observe.zig), and no
 # protocol of a concurrent proof drops such a run (Observe.lean).
 "${lean_cmd[@]}" -R tests/roadmap/undef-operands tests/roadmap/undef-operands/Observe.lean

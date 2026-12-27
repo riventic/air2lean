@@ -4,8 +4,9 @@ import Air2Lean.SemDrop
 # Forwarding a read-only copy preserves a function's execution
 
 Sema lowers `&v` of a constant value `v` to a copy: an `alloc`, one `store` of `v`, casts to const
-pointers and `load`s through them, or through pointers to fields. `Raw.forwardReadOnlyCopies` (Canon) drops
-the copy, makes a pointer to a field the field of `v`, and lets every use of such a `load` name the value itself. `Sem` gives such an `alloc` no memory block (`Value.ref`,
+pointers and `load`s through them, or through pointers to parts: a field, or the length of a slice.
+`Raw.forwardReadOnlyCopies` (Canon) drops the copy, makes a pointer to a part that part of `v`, and lets every
+use of such a `load` name the value itself. `Sem` gives such an `alloc` no memory block (`Value.ref`,
 SEM-06): its address holds the value, from the `store` on. This module states what the rewrite does
 to `Sem.execFunc`, for every function, every set of forwarded copies, every argument list, the full
 memory and every call oracle: the function after the rewrite **refines** the function before it
@@ -17,7 +18,7 @@ the boundaries).
 
 The rewrite is one walk (`fwdBody`) that carries what it knows of the instructions that it dropped
 (`Roles`): a copy without a value (`new`), an address of a copy that holds the value of `y` (`ref y`),
-the value of `y` (`val y`). A pointer to a field is not dropped: the field takes its place (`proj`), and
+the value of `y` (`val y`). A pointer to a part is not dropped: the part takes its place (`proj`), and
 its address then holds the value of that instruction. What it knows is scoped as `Sem`'s environment is: a nested body starts
 from what its instruction knows, and the rest after it does too. So no dominance test is needed: a
 read that the walk does not know to run after the `store` is no instruction that it drops, and
@@ -89,13 +90,16 @@ def step (S : Inst → Bool) (f : Func) (R : Roles) (i : Inst) : Option Roles :=
   | .dbg _ (some (.inst j)) => if (R.lookup j).isSome then some R else none
   | _ => none
 
-/-- What the rewrite makes of `i`, a pointer to a field of a dropped copy: the field of the copy's value,
-in the place of the pointer. The slot of `i` then holds what the pointer's address held (`ref`). -/
+/-- What the rewrite makes of `i`, a pointer to a part of a dropped copy, a field or the length of a slice: that
+part of the copy's value, in the place of the pointer. The slot of `i` then holds what the pointer's address
+held (`ref`). -/
 def proj (f : Func) (R : Roles) (i : Inst) : Option Inst :=
-  match i.op with
-  | .fieldPtr (.inst a) idx => match R.lookup a with
-    | some (.ref y) => (pointee? f i.ty).map fun c => ⟨i.id, c, .structFieldVal (.inst y) idx⟩
+  let part (a : InstId) (op : InstId → Op) : Option Inst := match R.lookup a with
+    | some (.ref y) => (pointee? f i.ty).map fun c => ⟨i.id, c, op y⟩
     | _ => none
+  match i.op with
+  | .fieldPtr (.inst a) idx => part a fun y => .structFieldVal (.inst y) idx
+  | .sliceFieldPtr true (.inst a) => part a fun y => .sliceLen (.inst y)
   | _ => none
 
 section Rewrite
@@ -413,9 +417,13 @@ theorem step_load {p : Val} (h : step S f R ⟨id, ty, .load p⟩ = some R') :
     exact ⟨a, y, rfl, hR, rfl⟩
   · cases h
 
-theorem proj_field {op : Op} {i' : Inst} (h : proj f R ⟨id, ty, op⟩ = some i') :
-    ∃ a idx y c, op = .fieldPtr (.inst a) idx ∧ R.lookup a = some (.ref y) ∧ pointee? f ty = some c ∧
-      i' = ⟨id, c, .structFieldVal (.inst y) idx⟩ := by
+/-- The operation `op` is a pointer to a part of the place `a`, and `op'` is that part of the value of `y`. -/
+def PartOf (a y : InstId) (op op' : Op) : Prop :=
+  (∃ idx, op = .fieldPtr (.inst a) idx ∧ op' = .structFieldVal (.inst y) idx) ∨
+    (op = .sliceFieldPtr true (.inst a) ∧ op' = .sliceLen (.inst y))
+
+theorem proj_part {op : Op} {i' : Inst} (h : proj f R ⟨id, ty, op⟩ = some i') :
+    ∃ a y c op', PartOf a y op op' ∧ R.lookup a = some (.ref y) ∧ pointee? f ty = some c ∧ i' = ⟨id, c, op'⟩ := by
   cases op <;> try (cases h; done)
   case fieldPtr p idx =>
     cases p <;> try (cases h; done)
@@ -424,7 +432,16 @@ theorem proj_field {op : Op} {i' : Inst} (h : proj f R ⟨id, ty, op⟩ = some i
     split at h
     · rename_i y hR
       obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
-      exact ⟨a, idx, y, c, rfl, hR, hc, rfl⟩
+      exact ⟨a, y, c, _, .inl ⟨idx, rfl, rfl⟩, hR, hc, rfl⟩
+    · cases h
+  case sliceFieldPtr len p =>
+    cases len <;> cases p <;> try (cases h; done)
+    rename_i a
+    simp only [proj] at h
+    split at h
+    · rename_i y hR
+      obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact ⟨a, y, c, _, .inr ⟨rfl, rfl⟩, hR, hc, rfl⟩
     · cases h
 
 theorem step_dbg {n : Option String} {v : Option Val} (h : step S f R ⟨id, ty, .dbg n v⟩ = some R') :
@@ -438,51 +455,138 @@ theorem step_dbg {n : Option String} {v : Option Val} (h : step S f R ⟨id, ty,
 
 end Steps
 
-theorem field_cases (idx : Nat) (v : Value) : (∃ w, v.field idx = pure w) ∨ v.field idx = stuck := by
-  induction idx generalizing v with
-  | zero => cases v <;> first | exact .inr rfl | exact .inl ⟨_, rfl⟩
-  | succ _ ih => cases v <;> first | exact .inr rfl | exact ih _
-
-/-- The struct or tuple that a pointer to a field points into is one whose fields `Sem` reads. -/
-theorem structTy_of_cellField {f : Func} {u t rt c : TyId} {idx : Nat} (hu : pointee? f u = some t)
-    (h : cellField? f u idx rt = some c) : structTy f t = true ∧ pointee? f rt = some c := by
-  unfold cellField? at h
+/-- The type of the field that a pointer to a field of a read-only copy points to. -/
+theorem pointee_of_copyField {f : Func} {u rt c : TyId} {idx : Nat} (h : copyField? f u idx rt = some c) :
+    pointee? f rt = some c := by
+  unfold copyField? at h
   split at h
-  · obtain ⟨h, hc⟩ := Option.filter_eq_some_iff.mp h
-    simp only [hu, Option.bind_some, cellFields?] at h
-    refine ⟨?_, by simpa using hc⟩
-    unfold structTy
-    split at h <;> simp_all
-    exact .inl fun hl => by simp [hl] at h
+  · simpa using (Option.filter_eq_some_iff.mp h).2
   · cases h
 
+/-- Only an `extern` or `packed` union has fields that are read from its bytes. -/
+theorem rawFieldVal_stuck {f : Func} {t : TyId} {idx : Nat} {v : Value} (h : untaggedUnion f t = false) :
+    rawFieldVal f t idx v = stuck := by
+  have hn : rawField? f t idx = none := by
+    unfold rawField?
+    split
+    · rename_i layout fields size al ht hl
+      simp only [untaggedUnion, tyOf, ht, Option.getD_some, Bool.or_eq_false_iff] at h
+      split
+      · simp only [h.1, h.2, Bool.false_eq_true, ↓reduceIte]
+      · rfl
+    · rfl
+  simp only [rawFieldVal, hn]
+
+/-- `struct_field_val` reads the field `idx` of its operand (`fieldVal`), where that has a value: a value that is
+carried as bytes has parts of its own (`carriedPart`), which `fieldVal` does not read. -/
+theorem evalPure_structFieldVal {f : Func} {env : Env} {id y : InstId} {t c : TyId} {v w : Value} {idx : Nat}
+    (hy : env y = some (t, v)) (hw : fieldVal f t idx v = pure w) :
+    evalPure f env ⟨id, c, .structFieldVal (.inst y) idx⟩ = pure w := by
+  have ho : operand f env (.inst y) = pure v := by simp only [operand, hy]
+  have hty : operandTy env (.inst y) = some t := by simp only [operandTy, hy, Option.map_some]
+  unfold fieldVal at hw
+  simp only [evalPure, hty, Option.getD_some, ho, pure_bind]
+  split <;> rename_i hs
+  · rwa [ite_eq_left hs] at hw
+  · rw [ite_eq_right hs] at hw
+    split <;> rename_i hu
+    · rwa [ite_eq_left hu] at hw
+    · rw [ite_eq_right hu] at hw
+      split <;> rename_i hr
+      · exact hw
+      · rw [rawFieldVal_stuck (Bool.eq_false_iff.2 hr)] at hw
+        cases hw
+
 /-- A field of the value that a dropped copy holds is the same before the rewrite, as the address of the
-field, and after it. -/
-theorem evalMem_proj {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : TyId} {v : Value} {idx : Nat}
+field, and after it: of a struct, a tuple or a union, `packed` ones too (`fieldVal`). -/
+theorem evalMem_field {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : TyId} {v : Value} {idx : Nat}
     (ha : env a = some (u, .ref t v)) (hy : env' y = some (t, v)) (hc : pointee? f ty = some c) :
-    evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift stuck ∨ ∃ w, v.field idx = pure w ∧
+    evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift stuck ∨ ∃ w, fieldVal f t idx v = pure w ∧
       evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift (pure (.ref c w)) ∧
       evalMem f env' ⟨id, c, .structFieldVal (.inst y) idx⟩ = StateT.lift (pure w) := by
   have ho : operand f env (.inst a) = pure (.ref t v) := by simp only [operand, ha]
   have hty : operandTy env (.inst a) = some u := by simp only [operandTy, ha, Option.map_some]
-  have ho' : operand f env' (.inst y) = pure v := by simp only [operand, hy]
-  have hty' : operandTy env' (.inst y) = some t := by simp only [operandTy, hy, Option.map_some]
   have e : ∀ g : Value → MemM Value, (StateT.lift (pure (.ref t v) : Result Value) >>= g) = g (.ref t v) :=
     fun _ => rfl
   simp only [evalMem, ho, hty, e, Option.bind_some]
   split
   · rename_i c' hs
     split at hs
-    · rename_i hu
-      obtain ⟨hst, hc'⟩ := structTy_of_cellField (by simpa using hu) hs
-      obtain rfl : c' = c := Option.some.inj (hc'.symm.trans hc)
-      rcases field_cases idx v with ⟨w, hw⟩ | hw
-      · refine .inr ⟨w, hw, by rw [hw]; rfl, ?_⟩
-        show StateT.lift (evalPure f env' ⟨id, c', .structFieldVal (.inst y) idx⟩) = _
-        simp only [evalPure, hty', Option.getD_some, hst, ↓reduceIte, ho', pure_bind, hw]
+    · obtain rfl : c' = c := Option.some.inj ((pointee_of_copyField hs).symm.trans hc)
+      rcases copyPart_cases f t idx v with hw | ⟨w, hw, hp⟩
       · exact .inl (by rw [hw]; rfl)
+      · refine .inr ⟨w, hw, by rw [hp]; rfl, ?_⟩
+        show StateT.lift (evalPure f env' ⟨id, c', .structFieldVal (.inst y) idx⟩) = _
+        rw [evalPure_structFieldVal hy hw]
     · cases hs
   · exact .inl rfl
+
+/-- The slice that a pointer to its length points into has a length that `Sem` reads, a `usize` of the target. -/
+theorem sliceTy_of_lenPart {f : Func} {u t rt c : TyId} (hu : pointee? f u = some t) (h : lenPart? f u rt = some c) :
+    f.sliceTy t = true ∧ (ptrAlignOf f t).isSome = true ∧ pointee? f rt = some c ∧
+      intTy? f c = some (false, 8 * f.dialect.ptrBytes) := by
+  unfold lenPart? at h
+  split at h
+  · rename_i hc
+    obtain ⟨h, hi⟩ := Option.filter_eq_some_iff.mp h
+    simp only [hu, Option.any_some, Bool.and_eq_true] at hc
+    exact ⟨hc.1.2.1, hc.1.2.2, h, by simpa using hi⟩
+  · cases h
+
+/-- The length of the slice that a dropped copy holds is the same before the rewrite, as the address of the
+length, and after it. -/
+theorem evalMem_len {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : TyId} {v : Value}
+    (ha : env a = some (u, .ref t v)) (hy : env' y = some (t, v)) (hc : pointee? f ty = some c) :
+    evalMem f env ⟨id, ty, .sliceFieldPtr true (.inst a)⟩ = StateT.lift stuck ∨ ∃ w, v.lenAs f c = pure w ∧
+      evalMem f env ⟨id, ty, .sliceFieldPtr true (.inst a)⟩ = StateT.lift (pure (.ref c w)) ∧
+      evalMem f env' ⟨id, c, .sliceLen (.inst y)⟩ = StateT.lift (pure w) := by
+  have ho : operand f env (.inst a) = pure (.ref t v) := by simp only [operand, ha]
+  have hty : operandTy env (.inst a) = some u := by simp only [operandTy, ha, Option.map_some]
+  have ho' : operand f env' (.inst y) = pure v := by simp only [operand, hy]
+  have hty' : operandTy env' (.inst y) = some t := by simp only [operandTy, hy, Option.map_some]
+  have e : ∀ g : Value → MemM Value, (StateT.lift (pure (.ref t v) : Result Value) >>= g) = g (.ref t v) :=
+    fun _ => rfl
+  simp only [evalMem, ho, hty, e, Option.bind_some, Bool.true_and]
+  split
+  · rename_i c' hs
+    split at hs
+    · rename_i hu
+      obtain ⟨hst, hal, hc', hi⟩ := sliceTy_of_lenPart (by simpa using hu) hs
+      obtain rfl : c' = c := Option.some.inj (hc'.symm.trans hc)
+      obtain ⟨al, hal⟩ := Option.isSome_iff_exists.mp hal
+      cases v
+      case slice s =>
+        have hso : sliceOperand f env' (.inst y) = pure (s, al) := by
+          simp only [sliceOperand, hty', hst, hal, ho', pure_bind]
+        simp only [Value.lenAs, hso]
+        by_cases h64 : intTy? f c' = some (false, 64)
+        · refine .inr ⟨.int false 64 s.len, ?_, ?_, ?_⟩ <;> simp only [h64, beq_self_eq_true, ↓reduceIte] <;> rfl
+        · by_cases h32 : intTy? f c' = some (false, 32)
+          · have hp : f.dialect.ptrBytes = 4 := by
+              rw [h32] at hi
+              simp only [Option.some.injEq, Prod.mk.injEq, true_and] at hi
+              omega
+            have hz : usizeOf? f c' = some .w32 := by simp [usizeOf?, h32, hp]
+            refine .inr ⟨.int false 32 (s.len.setWidth 32), ?_, ?_, ?_⟩ <;>
+              simp only [h32, hz, beq_self_eq_true, ↓reduceIte] <;> rfl
+          · exact .inl (by simp only [beq_iff_eq, h64, h32, ↓reduceIte]; rfl)
+      all_goals exact .inl rfl
+    · cases hs
+  · exact .inl rfl
+
+/-- A part of the value that a dropped copy holds is the same before the rewrite, as the address of the part, and
+after it. -/
+theorem evalMem_proj {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : TyId} {v : Value} {op op' : Op}
+    (hop : PartOf a y op op') (ha : env a = some (u, .ref t v)) (hy : env' y = some (t, v)) (hv : v.noCell = true)
+    (hc : pointee? f ty = some c) :
+    evalMem f env ⟨id, ty, op⟩ = StateT.lift stuck ∨ ∃ w, w.noCell = true ∧
+      evalMem f env ⟨id, ty, op⟩ = StateT.lift (pure (.ref c w)) ∧
+      evalMem f env' ⟨id, c, op'⟩ = StateT.lift (pure w) := by
+  rcases hop with ⟨idx, rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact (evalMem_field ha hy hc).imp_right fun ⟨w, hw, h⟩ =>
+      ⟨w, rok_fieldVal f t idx hv w (by rw [hw]; rfl), h⟩
+  · exact (evalMem_len ha hy hc).imp_right fun ⟨w, hw, h⟩ =>
+      ⟨w, rok_lenAs f c v w (by rw [hw]; rfl), h⟩
 
 /-! ## The simulation -/
 
@@ -583,21 +687,21 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
           (fwdBody S c.func R el.toList).toArray env'))
   case case1 => intro env R env' _ _; simp only [fwdBody, execBody]; exact Rl.refl _
   case case2 => intro i rest env ih R env' h hok; simp only [execBody]; exact ih R env' h hok
-  case case32 =>
+  case case33 =>
     intro x el env ih R env' h _ hel
     simp only [fwdCases, execSwitch]
     exact ih R env' h hel
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm R env' h hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [fwdCases, execSwitch, Drop.dctx, caseHit_withBody]
     rw [caseHit_fwd h x sc _ ((Bool.and_eq_true _ _).mpr hcs.1)]
     exact Rl.bind_right fun hit => Rl.ite (ihb R env' h hcs.2.1) (ihm R env' h hcs.2.2 hel)
-  case case34 =>
+  case case35 =>
     intro id body env ih R env' h hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (ih R env' h hok))
-  case case31 =>
+  case case32 =>
     intro id cs el env ih R env' h hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
@@ -917,6 +1021,22 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
         callValue c env name sp args from
       callValue_congr c name sp (renVal (ren R)) args fun v hv => ha v (by simp only [topVals]; exact List.mem_cons_of_mem _ hv)]
     exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
+  case case30 =>
+    intro i rest env callee args hnf hop ih R env' h hok
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hs : step S c.func R ⟨id, ty, .call callee args⟩ = none := rfl
+    obtain ⟨hi, hrest⟩ := okBody_kept hs hok
+    have hf := okInst_fresh hi
+    simp only [okInst, Bool.and_eq_true] at hi
+    have ha := h.agrees c.func hi.2
+    rw [fwdBody_kept hs]
+    simp only [fwdInst, renFlat, execBody]
+    rw [execInst_call hnf, execInst_call (renVal_not_func hnf)]
+    rw [show (callPtr (Drop.dctx c b) env' (renVal (ren R) callee) (args.map (renVal (ren R))) : StateT Frame M Value) =
+        callPtr c env callee args from
+      callPtr_congr c (renVal (ren R)) callee args (ha _ (List.mem_cons_self ..)) fun v hv =>
+        ha v (List.mem_cons_of_mem _ hv)]
+    exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
   case case21 =>
     intro i rest env n hop ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -999,11 +1119,12 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     case errOk x => exact ihr x _ _ (h.set hf _ _) hrest
     case errErr n => exact ihe R env' h hi.2.2
     all_goals exact Rl.refl _
-  case case30 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih R env' h
+  case case31 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih R
+      env' h
       hok
     obtain ⟨id, ty, op⟩ := i
-    rw [execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22]
+    rw [execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22]
     cases hs : step S c.func R ⟨id, ty, op⟩ with
     | some R' =>
       rw [fwdBody_dropped hs]
@@ -1032,19 +1153,26 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     | some i' =>
       rw [fwdBody_proj hs hp]
       obtain ⟨hf, hrest⟩ := okBody_proj hs hp hok
-      obtain ⟨a, idx, y, ct, rfl, hR, hct, rfl⟩ := proj_field hp
+      obtain ⟨a, y, ct, op', hop, hR, hct, rfl⟩ := proj_part hp
       have ha := h a
       rw [hR] at ha
       obtain ⟨u, t, v, h1, h2, h3⟩ := ha
-      rcases evalMem_proj (id := id) (idx := idx) h1 h2 hct with he | ⟨w, hw, he, he'⟩
-      · show Rl .le (liftMem (evalMem c.func env _) >>= _) _
-        rw [he]; exact Rl.stuck (by decide) _ _
-      · simp only [execBody, execInst, Drop.dctx, evalStep_withBody]
-        show Rl .le (liftMem (M := M) (evalMem c.func env _) >>= _) (liftMem (M := M) (evalMem c.func env' _) >>= _)
-        rw [he, he']
+      have hev := evalMem_proj (id := id) hop h1 h2 h3 hct
+      have hat : atomicOp op = false := by rcases hop with ⟨_, rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
+      have hst : (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) = liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
+        simp only [evalStep, hat, Bool.false_eq_true, ↓reduceIte]
+      rw [hst]
+      rcases hev with he | ⟨w, hw, he, he'⟩
+      · rw [he]; exact Rl.stuck (by decide) _ _
+      · have hr : execBody (Drop.dctx c b) (⟨id, ct, op'⟩ :: fwdBody S c.func ((id, .ref id) :: R) rest) env' =
+            liftMem (evalMem c.func env' ⟨id, ct, op'⟩) >>= fun v =>
+              execBody (Drop.dctx c b) (fwdBody S c.func ((id, .ref id) :: R) rest) (env'.set id ct v) := by
+          rcases hop with ⟨_, -, rfl⟩ | ⟨-, rfl⟩ <;>
+            simp only [execBody, execInst, Drop.dctx, evalStep_withBody] <;> rfl
+        rw [hr, he, he']
         show Rl .le (liftR (M := M) (pure (Value.ref ct w)) >>= _) (liftR (M := M) (pure w) >>= _)
         rw [liftR_pure_bind, liftR_pure_bind]
-        exact ih (.ref ct w) _ _ (h.proj hf ty ct (noCell_partWise.field idx v h3 w (by rw [hw]; rfl))) hrest
+        exact ih (.ref ct w) _ _ (h.proj hf ty ct hw) hrest
     | none =>
       obtain ⟨hi, hrest⟩ := okBody_kept hs hok hp
       have hf := okInst_fresh hi
@@ -1055,14 +1183,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       have hm := evalStep_congr (M := M) (ren R) c.func env' env id id ty op
       clear ih hok hs hrest
       cases op
-      case call cv args =>
-        simp only [okInst, Bool.and_eq_true] at hi
-        have hm := hm (h.agrees c.func hi.2)
-        cases cv <;> first
-          | exact (h14 _ _ _ _ rfl).elim
-          | (simp only [renFlat, renVal] at hm
-             simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, evalStep_withBody, hm]
-             exact Rl.bind_right ih')
+      case call cv args => exact (h23 _ _ rfl).elim
       case sliceElemVal sv idx =>
         simp only [okInst, Bool.and_eq_true] at hi
         have hm := hm (h.agrees c.func hi.2)

@@ -1,7 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
-import Air2Lean.Sem
+import Air2Lean.SemCallers
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
+import Air2Lean.ProgramFacts
+import Air2Lean.SemStruct
+import Air2Lean.SemStored
 import Air2Lean.SemVec
 import Proofs.Vectors.Gen
 
@@ -11,15 +14,13 @@ namespace Vectors.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `vectors.andLanes`, `vectors.checkedAdd`, `vectors.interleave`, `vectors.maxLane`, `vectors.minLane`, `vectors.orLanes`, `vectors.pick`, `vectors.reverse`, `vectors.sMod`, `vectors.sRem`, `vectors.satAdd`, `vectors.splatAdd`, `vectors.uDotWrap`, `vectors.uMinLane`, `vectors.vAbs`, `vectors.vBits`, `vectors.vLess`, `vectors.vMinMax`, `vectors.vNarrow`, `vectors.vShift`, `vectors.xorLanes`
+/-! Certified: `vectors.addTo`, `vectors.andLanes`, `vectors.checkedAdd`, `vectors.interleave`, `vectors.maxLane`, `vectors.minLane`, `vectors.orLanes`, `vectors.pick`, `vectors.reverse`, `vectors.sMod`, `vectors.sRem`, `vectors.satAdd`, `vectors.splatAdd`, `vectors.twiceInMem`, `vectors.uDotWrap`, `vectors.uMinLane`, `vectors.vAbs`, `vectors.vBits`, `vectors.vLess`, `vectors.vMinMax`, `vectors.vNarrow`, `vectors.vShift`, `vectors.xorLanes`
 
 Outside the certificate fragment:
 
-* `vectors.addTo`: inst 2: a load of a type outside the fragment
 * `vectors.fDot`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these
 * `vectors.fMax`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these
 * `vectors.fMin`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these
-* `vectors.twiceInMem`: inst 2: a store of a type outside the fragment
 * `vectors.vDiv`: inst 2: a vector operand outside the fragment
 * `vectors.vMod`: inst 2: a vector operand outside the fragment
 * `vectors.vNeg`: inst 1: a vector operand outside the fragment
@@ -23177,6 +23178,12 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
+instance : ModelsCongr program := .of_empty rfl
+
+set_option maxHeartbeats 400000 in
 theorem policies : program.tickPolicies =
     #[("vectors.addTo", { loop := true, entry := false, frame := false }),
       ("vectors.andLanes", { loop := false, entry := false, frame := false }),
@@ -23208,8 +23215,51 @@ theorem policies : program.tickPolicies =
       ("vectors.vOverflow", { loop := false, entry := false, frame := false }),
       ("vectors.vShift", { loop := false, entry := false, frame := false }),
       ("vectors.vToFloat", { loop := false, entry := false, frame := false }),
-      ("vectors.xorLanes", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("vectors.xorLanes", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 22
+    [⟨"vectors.addTo", #[], #[], #[], true, false, false, false⟩,
+      ⟨"vectors.andLanes", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.checkedAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.fDot", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.fMax", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.fMin", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.interleave", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.maxLane", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.minLane", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.orLanes", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.pick", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.reverse", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.sMod", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.sRem", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.satAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.splatAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.twiceInMem", #["vectors.addTo"], #["vectors.addTo"], #[], true, false, false, false⟩,
+      ⟨"vectors.uDotWrap", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.uMinLane", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vAbs", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vBits", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vDiv", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vLess", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vMinMax", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vMod", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vNarrow", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vNeg", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vOverflow", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vShift", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vToFloat", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.xorLanes", #[], #[], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+/-- The decoded canonical AIR of `vectors.addTo` in the original program. -/
+def air_addTo : _root_.Air2Lean.Func := source_0
+
+theorem lookup_addTo : program.lookup "vectors.addTo" = some air_addTo := rfl
+theorem policy_addTo : program.ticked "vectors.addTo" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem entry_addTo : program.entryTicked "vectors.addTo" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem frame_addTo : program.framed "vectors.addTo" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
 
 /-- The decoded canonical AIR of `vectors.andLanes` in the original program. -/
 def air_andLanes : _root_.Air2Lean.Func := source_1
@@ -23343,6 +23393,17 @@ theorem entry_splatAdd : program.entryTicked "vectors.splatAdd" = false :=
 theorem frame_splatAdd : program.framed "vectors.splatAdd" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 15 (by decide))
 
+/-- The decoded canonical AIR of `vectors.twiceInMem` in the original program. -/
+def air_twiceInMem : _root_.Air2Lean.Func := source_16
+
+theorem lookup_twiceInMem : program.lookup "vectors.twiceInMem" = some air_twiceInMem := rfl
+theorem policy_twiceInMem : program.ticked "vectors.twiceInMem" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 16 (by decide))
+theorem entry_twiceInMem : program.entryTicked "vectors.twiceInMem" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 16 (by decide))
+theorem frame_twiceInMem : program.framed "vectors.twiceInMem" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 16 (by decide))
+
 /-- The decoded canonical AIR of `vectors.uDotWrap` in the original program. -/
 def air_uDotWrap : _root_.Air2Lean.Func := source_17
 
@@ -23442,6 +23503,52 @@ theorem entry_xorLanes : program.entryTicked "vectors.xorLanes" = false :=
 theorem frame_xorLanes : program.framed "vectors.xorLanes" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 30 (by decide))
 
+theorem air_addTo_name : air_addTo.name = "vectors.addTo" := rfl
+theorem air_addTo_dialect : air_addTo.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_addTo_body : air_addTo.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨6, 2, (.line 2)⟩,
+    ⟨2, 1, (.load (.inst 0))⟩,
+    ⟨3, 1, (.arith .add .wrap (.inst 2) (.inst 1))⟩,
+    ⟨4, 2, (.store (.inst 0) (.inst 3))⟩,
+    ⟨5, 3, (.ret .void)⟩] := rfl
+theorem air_addTo_types : air_addTo.types = #[(.ptr "one" false 1), (.vector 4 4), .void, .noreturn, (.int false 32)] := rfl
+theorem air_addTo_layouts : air_addTo.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 16), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_addTo_params : air_addTo.params = #[0, 1] := rfl
+theorem air_addTo_ioModel : air_addTo.ioModel = .std := rfl
+attribute [local air_sem] air_addTo_name air_addTo_dialect air_addTo_body air_addTo_types air_addTo_layouts air_addTo_params air_addTo_ioModel
+
+theorem air_addTo_typed1 (n : Nat) : Typed air_addTo (n + 2) 1 (Value.ofVec (n := 4) (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) :=
+  ((Typed.vec (f := air_addTo) (m := n + 1) (t := 1) rfl rfl (Typed.int (f := air_addTo) (n := n + 0) (t := 4) (s := false) (w := 32) rfl)) : _)
+theorem air_addTo_stored1 (n : Nat) :
+    Stored air_addTo.noBody (n + 2) 1 (Value.ofVec (n := 4) (Value.int false 32)) (inferInstance : Zig.Enc (Zig.Vec (BitVec 32) 4)) :=
+  ((Stored.vec (f := air_addTo.noBody) (n := n + 1) (t := 1) (intLane 32) rfl rfl (by decide) (intLane_int false 32)) : _)
+theorem air_addTo_load1 (p : Zig.Ptr) (al : Nat) : loadEnc air_addTo 1 p al = (fun v => (Value.ofVec (n := 4) (Value.int false 32)) v) <$> Zig.load (Zig.Vec (BitVec 32) 4) al p :=
+  Stored.loadEnc (air_addTo_stored1 4) (encFor_dict rfl rfl rfl) p al
+theorem air_addTo_store1 (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes (Value.ofVec (n := 4) (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) :
+    storeEnc air_addTo (some 1) p al w = Zig.store al p ((Value.toVec 4 (Value.toBV 32)) w) :=
+  Stored.storeEnc (air_addTo_stored1 4) (encFor_dict rfl rfl rfl) (air_addTo_typed1 4) p al h
+theorem air_addTo_storeUndef1 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_addTo 1 p al = Zig.storeUndef (Zig.Vec (BitVec 32) 4) al p :=
+  Stored.storeUndefEnc (air_addTo_stored1 4) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_addTo_load1 air_addTo_store1 air_addTo_storeUndef1
+
+theorem air_addTo_ok1 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_addTo (air_addTo.types.size + 1) 1 w = true :=
+  (air_addTo_typed1 4).ok_of h
+def air_addTo_k3 (env : Env) : Zig.Result Value := evalPure air_addTo env ⟨3, 4, (.arith .add .wrap (.inst 0) (.inst 1))⟩
+theorem air_addTo_v3 (env : Env) : evalLanes air_addTo env ⟨3, 1, (.arith .add .wrap (.inst 2) (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_addTo env 4 (.inst 2), laneOperand air_addTo env 4 (.inst 1)] air_addTo_k3 :=
+  evalLanes_step (vs := [(.inst 2), (.inst 1)]) (op' := (.arith .add .wrap (.inst 0) (.inst 1))) (c := 4) rfl rfl
+theorem air_addTo_w3 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (4, va.lanes.toList.map (Value.int false 32)), pure (4, vb.lanes.toList.map (Value.int false 32))] air_addTo_k3 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_addTo_k3 (laneEnv [(4, [(Value.int false 32) a]), (4, [(Value.int false 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_addTo_k3, air_sem]
+attribute [local air_sem ↓] air_addTo_ok1
+attribute [local air_sem] air_addTo_v3 air_addTo_w3 air_addTo_k3
+
+theorem air_addTo_slots : slotsOf air_addTo = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_addTo_slots
+
 theorem air_andLanes_name : air_andLanes.name = "vectors.andLanes" := rfl
 theorem air_andLanes_dialect : air_andLanes.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_andLanes_body : air_andLanes.body =
@@ -23460,7 +23567,7 @@ attribute [local air_sem] air_andLanes_name air_andLanes_dialect air_andLanes_bo
 theorem air_andLanes_typed0 (n : Nat) :
     Typed air_andLanes (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_andLanes) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_andLanes) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_andLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_andLanes (air_andLanes.types.size + 1) 0 w = true :=
+theorem air_andLanes_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_andLanes (air_andLanes.types.size + 1) 0 w = true :=
   (air_andLanes_typed0 3).ok_of h
 attribute [local air_sem ↓] air_andLanes_ok0
 
@@ -23486,7 +23593,7 @@ attribute [local air_sem] air_checkedAdd_name air_checkedAdd_dialect air_checked
 theorem air_checkedAdd_typed0 (n : Nat) :
     Typed air_checkedAdd (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_checkedAdd) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_checkedAdd) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_checkedAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_checkedAdd (air_checkedAdd.types.size + 1) 0 w = true :=
+theorem air_checkedAdd_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_checkedAdd (air_checkedAdd.types.size + 1) 0 w = true :=
   (air_checkedAdd_typed0 3).ok_of h
 def air_checkedAdd_k2 (env : Env) : Zig.Result Value := evalPure air_checkedAdd env ⟨2, 3, (.arith .add .checked (.inst 0) (.inst 1))⟩
 theorem air_checkedAdd_v2 (env : Env) : evalLanes air_checkedAdd env ⟨2, 0, (.arith .add .checked (.inst 0) (.inst 1))⟩ =
@@ -23521,7 +23628,7 @@ attribute [local air_sem] air_interleave_name air_interleave_dialect air_interle
 theorem air_interleave_typed0 (n : Nat) :
     Typed air_interleave (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_interleave) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_interleave) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_interleave_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_interleave (air_interleave.types.size + 1) 0 w = true :=
+theorem air_interleave_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_interleave (air_interleave.types.size + 1) 0 w = true :=
   (air_interleave_typed0 3).ok_of h
 attribute [local air_sem ↓] air_interleave_ok0
 
@@ -23546,7 +23653,7 @@ attribute [local air_sem] air_maxLane_name air_maxLane_dialect air_maxLane_body 
 theorem air_maxLane_typed0 (n : Nat) :
     Typed air_maxLane (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_maxLane) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_maxLane) (n := n + 0) (t := 1) (s := true) (w := 32) rfl) : _)
-theorem air_maxLane_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_maxLane (air_maxLane.types.size + 1) 0 w = true :=
+theorem air_maxLane_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int true 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_maxLane (air_maxLane.types.size + 1) 0 w = true :=
   (air_maxLane_typed0 3).ok_of h
 attribute [local air_sem ↓] air_maxLane_ok0
 
@@ -23571,7 +23678,7 @@ attribute [local air_sem] air_minLane_name air_minLane_dialect air_minLane_body 
 theorem air_minLane_typed0 (n : Nat) :
     Typed air_minLane (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_minLane) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_minLane) (n := n + 0) (t := 1) (s := true) (w := 32) rfl) : _)
-theorem air_minLane_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_minLane (air_minLane.types.size + 1) 0 w = true :=
+theorem air_minLane_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int true 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_minLane (air_minLane.types.size + 1) 0 w = true :=
   (air_minLane_typed0 3).ok_of h
 attribute [local air_sem ↓] air_minLane_ok0
 
@@ -23596,7 +23703,7 @@ attribute [local air_sem] air_orLanes_name air_orLanes_dialect air_orLanes_body 
 theorem air_orLanes_typed0 (n : Nat) :
     Typed air_orLanes (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_orLanes) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_orLanes) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_orLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_orLanes (air_orLanes.types.size + 1) 0 w = true :=
+theorem air_orLanes_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_orLanes (air_orLanes.types.size + 1) 0 w = true :=
   (air_orLanes_typed0 3).ok_of h
 attribute [local air_sem ↓] air_orLanes_ok0
 
@@ -23623,12 +23730,12 @@ attribute [local air_sem] air_pick_name air_pick_dialect air_pick_body air_pick_
 theorem air_pick_typed0 (n : Nat) :
     Typed air_pick (n + 2) 0 ((Value.ofVec Value.bool) : Zig.Vec (Bool) 4 → Value) (Value.toVec 4 Value.toBool) :=
   (Typed.vec (f := air_pick) (m := n + 1) (t := 0) rfl rfl (Typed.bool (f := air_pick) (n := n + 0) (t := 4) rfl) : _)
-theorem air_pick_ok0 (w : Value) (h : (Value.ofVec Value.bool) ((Value.toVec 4 Value.toBool) w) = w) : valOkIn air_pick (air_pick.types.size + 1) 0 w = true :=
+theorem air_pick_ok0 (w : Value) (h : Encodes (Value.ofVec Value.bool) (Value.toVec 4 Value.toBool) w) : valOkIn air_pick (air_pick.types.size + 1) 0 w = true :=
   (air_pick_typed0 5).ok_of h
 theorem air_pick_typed1 (n : Nat) :
     Typed air_pick (n + 2) 1 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_pick) (m := n + 1) (t := 1) rfl rfl (Typed.int (f := air_pick) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) : _)
-theorem air_pick_ok1 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_pick (air_pick.types.size + 1) 1 w = true :=
+theorem air_pick_ok1 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_pick (air_pick.types.size + 1) 1 w = true :=
   (air_pick_typed1 5).ok_of h
 attribute [local air_sem ↓] air_pick_ok0 air_pick_ok1
 
@@ -23653,7 +23760,7 @@ attribute [local air_sem] air_reverse_name air_reverse_dialect air_reverse_body 
 theorem air_reverse_typed0 (n : Nat) :
     Typed air_reverse (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_reverse) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_reverse) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_reverse_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_reverse (air_reverse.types.size + 1) 0 w = true :=
+theorem air_reverse_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_reverse (air_reverse.types.size + 1) 0 w = true :=
   (air_reverse_typed0 3).ok_of h
 attribute [local air_sem ↓] air_reverse_ok0
 
@@ -23685,7 +23792,7 @@ attribute [local air_sem] air_satAdd_name air_satAdd_dialect air_satAdd_body air
 theorem air_satAdd_typed0 (n : Nat) :
     Typed air_satAdd (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_satAdd) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_satAdd) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_satAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_satAdd (air_satAdd.types.size + 1) 0 w = true :=
+theorem air_satAdd_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_satAdd (air_satAdd.types.size + 1) 0 w = true :=
   (air_satAdd_typed0 3).ok_of h
 def air_satAdd_k2 (env : Env) : Zig.Result Value := evalPure air_satAdd env ⟨2, 3, (.arith .add .sat (.inst 0) (.inst 1))⟩
 theorem air_satAdd_v2 (env : Env) : evalLanes air_satAdd env ⟨2, 0, (.arith .add .sat (.inst 0) (.inst 1))⟩ =
@@ -23723,7 +23830,7 @@ attribute [local air_sem] air_splatAdd_name air_splatAdd_dialect air_splatAdd_bo
 theorem air_splatAdd_typed0 (n : Nat) :
     Typed air_splatAdd (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_splatAdd) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_splatAdd) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_splatAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_splatAdd (air_splatAdd.types.size + 1) 0 w = true :=
+theorem air_splatAdd_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_splatAdd (air_splatAdd.types.size + 1) 0 w = true :=
   (air_splatAdd_typed0 3).ok_of h
 def air_splatAdd_k3 (env : Env) : Zig.Result Value := evalPure air_splatAdd env ⟨3, 1, (.arith .add .wrap (.inst 0) (.inst 1))⟩
 theorem air_splatAdd_v3 (env : Env) : evalLanes air_splatAdd env ⟨3, 0, (.arith .add .wrap (.inst 0) (.inst 2))⟩ =
@@ -23738,6 +23845,50 @@ attribute [local air_sem] air_splatAdd_v3 air_splatAdd_w3 air_splatAdd_k3
 
 theorem air_splatAdd_slots : slotsOf air_splatAdd = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_splatAdd_slots
+
+theorem air_twiceInMem_name : air_twiceInMem.name = "vectors.twiceInMem" := rfl
+theorem air_twiceInMem_dialect : air_twiceInMem.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_twiceInMem_body : air_twiceInMem.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨6, 1, (.line 2)⟩,
+    ⟨1, 2, .alloc⟩,
+    ⟨2, 1, (.store (.inst 1) (.inst 0))⟩,
+    ⟨7, 1, (.dbg (some "acc") (some (.inst 1)))⟩,
+    ⟨8, 1, (.line 3)⟩,
+    ⟨3, 1, (.call (.func "vectors.addTo" false none) #[(.inst 1), (.inst 0)])⟩,
+    ⟨9, 1, (.line 4)⟩,
+    ⟨4, 0, (.load (.inst 1))⟩,
+    ⟨10, 1, (.line 4)⟩,
+    ⟨5, 4, (.ret (.inst 4))⟩] := rfl
+theorem air_twiceInMem_types : air_twiceInMem.types = #[(.vector 4 5), .void, (.ptr "one" false 0), (.other "fn (*@Vector(4, u32), @Vector(4, u32)) void"), .noreturn, (.int false 32)] := rfl
+theorem air_twiceInMem_layouts : air_twiceInMem.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 16), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_twiceInMem_params : air_twiceInMem.params = #[0] := rfl
+theorem air_twiceInMem_ioModel : air_twiceInMem.ioModel = .std := rfl
+attribute [local air_sem] air_twiceInMem_name air_twiceInMem_dialect air_twiceInMem_body air_twiceInMem_types air_twiceInMem_layouts air_twiceInMem_params air_twiceInMem_ioModel
+
+theorem air_twiceInMem_typed0 (n : Nat) : Typed air_twiceInMem (n + 2) 0 (Value.ofVec (n := 4) (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) :=
+  ((Typed.vec (f := air_twiceInMem) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_twiceInMem) (n := n + 0) (t := 5) (s := false) (w := 32) rfl)) : _)
+theorem air_twiceInMem_stored0 (n : Nat) :
+    Stored air_twiceInMem.noBody (n + 2) 0 (Value.ofVec (n := 4) (Value.int false 32)) (inferInstance : Zig.Enc (Zig.Vec (BitVec 32) 4)) :=
+  ((Stored.vec (f := air_twiceInMem.noBody) (n := n + 1) (t := 0) (intLane 32) rfl rfl (by decide) (intLane_int false 32)) : _)
+theorem air_twiceInMem_load0 (p : Zig.Ptr) (al : Nat) : loadEnc air_twiceInMem 0 p al = (fun v => (Value.ofVec (n := 4) (Value.int false 32)) v) <$> Zig.load (Zig.Vec (BitVec 32) 4) al p :=
+  Stored.loadEnc (air_twiceInMem_stored0 5) (encFor_dict rfl rfl rfl) p al
+theorem air_twiceInMem_store0 (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes (Value.ofVec (n := 4) (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) :
+    storeEnc air_twiceInMem (some 0) p al w = Zig.store al p ((Value.toVec 4 (Value.toBV 32)) w) :=
+  Stored.storeEnc (air_twiceInMem_stored0 5) (encFor_dict rfl rfl rfl) (air_twiceInMem_typed0 5) p al h
+theorem air_twiceInMem_storeUndef0 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_twiceInMem 0 p al = Zig.storeUndef (Zig.Vec (BitVec 32) 4) al p :=
+  Stored.storeUndefEnc (air_twiceInMem_stored0 5) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_twiceInMem_load0 air_twiceInMem_store0 air_twiceInMem_storeUndef0
+
+theorem air_twiceInMem_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_twiceInMem (air_twiceInMem.types.size + 1) 0 w = true :=
+  (air_twiceInMem_typed0 5).ok_of h
+attribute [local air_sem ↓] air_twiceInMem_ok0
+
+theorem air_twiceInMem_slots : slotsOf air_twiceInMem = [(1, 16, 16)] := slotsOf_flat 1 (by decide +kernel)
+theorem air_twiceInMem_reg1 : regAlloc air_twiceInMem 1 2 = false := regAlloc_flat 1 (by decide +kernel)
+theorem air_twiceInMem_copy1 : copyAlloc air_twiceInMem 1 2 = false := copyAlloc_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_twiceInMem_slots air_twiceInMem_reg1 air_twiceInMem_copy1
+attribute [local air_sem] air_twiceInMem_reg1 air_twiceInMem_copy1
 
 theorem air_uDotWrap_name : air_uDotWrap.name = "vectors.uDotWrap" := rfl
 theorem air_uDotWrap_dialect : air_uDotWrap.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
@@ -23759,7 +23910,7 @@ attribute [local air_sem] air_uDotWrap_name air_uDotWrap_dialect air_uDotWrap_bo
 theorem air_uDotWrap_typed0 (n : Nat) :
     Typed air_uDotWrap (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_uDotWrap) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_uDotWrap) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_uDotWrap_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_uDotWrap (air_uDotWrap.types.size + 1) 0 w = true :=
+theorem air_uDotWrap_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_uDotWrap (air_uDotWrap.types.size + 1) 0 w = true :=
   (air_uDotWrap_typed0 3).ok_of h
 def air_uDotWrap_k2 (env : Env) : Zig.Result Value := evalPure air_uDotWrap env ⟨2, 1, (.arith .mul .wrap (.inst 0) (.inst 1))⟩
 theorem air_uDotWrap_v2 (env : Env) : evalLanes air_uDotWrap env ⟨2, 0, (.arith .mul .wrap (.inst 0) (.inst 1))⟩ =
@@ -23793,7 +23944,7 @@ attribute [local air_sem] air_uMinLane_name air_uMinLane_dialect air_uMinLane_bo
 theorem air_uMinLane_typed0 (n : Nat) :
     Typed air_uMinLane (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_uMinLane) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_uMinLane) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_uMinLane_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_uMinLane (air_uMinLane.types.size + 1) 0 w = true :=
+theorem air_uMinLane_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_uMinLane (air_uMinLane.types.size + 1) 0 w = true :=
   (air_uMinLane_typed0 3).ok_of h
 attribute [local air_sem ↓] air_uMinLane_ok0
 
@@ -23818,7 +23969,7 @@ attribute [local air_sem] air_vAbs_name air_vAbs_dialect air_vAbs_body air_vAbs_
 theorem air_vAbs_typed0 (n : Nat) :
     Typed air_vAbs (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vAbs) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vAbs) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
-theorem air_vAbs_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vAbs (air_vAbs.types.size + 1) 0 w = true :=
+theorem air_vAbs_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int true 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_vAbs (air_vAbs.types.size + 1) 0 w = true :=
   (air_vAbs_typed0 5).ok_of h
 def air_vAbs_k1 (env : Env) : Zig.Result Value := evalPure air_vAbs env ⟨1, 5, (.abs (.inst 0))⟩
 theorem air_vAbs_v1 (env : Env) : evalLanes air_vAbs env ⟨1, 1, (.abs (.inst 0))⟩ =
@@ -23856,7 +24007,7 @@ attribute [local air_sem] air_vBits_name air_vBits_dialect air_vBits_body air_vB
 theorem air_vBits_typed0 (n : Nat) :
     Typed air_vBits (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vBits) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vBits) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_vBits_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vBits (air_vBits.types.size + 1) 0 w = true :=
+theorem air_vBits_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_vBits (air_vBits.types.size + 1) 0 w = true :=
   (air_vBits_typed0 3).ok_of h
 def air_vBits_k2 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨2, 3, (.not (.inst 0))⟩
 theorem air_vBits_v2 (env : Env) : evalLanes air_vBits env ⟨2, 0, (.not (.inst 1))⟩ =
@@ -23916,7 +24067,7 @@ attribute [local air_sem] air_vLess_name air_vLess_dialect air_vLess_body air_vL
 theorem air_vLess_typed0 (n : Nat) :
     Typed air_vLess (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vLess) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vLess) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
-theorem air_vLess_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vLess (air_vLess.types.size + 1) 0 w = true :=
+theorem air_vLess_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int true 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_vLess (air_vLess.types.size + 1) 0 w = true :=
   (air_vLess_typed0 5).ok_of h
 def air_vLess_k2 (env : Env) : Zig.Result Value := evalPure air_vLess env ⟨2, 5, (.cmp .lt (.inst 0) (.inst 1))⟩
 theorem air_vLess_v2 (env : Env) : evalLanes air_vLess env ⟨2, 2, (.cmp .lt (.inst 0) (.inst 1))⟩ =
@@ -23953,7 +24104,7 @@ attribute [local air_sem] air_vMinMax_name air_vMinMax_dialect air_vMinMax_body 
 theorem air_vMinMax_typed0 (n : Nat) :
     Typed air_vMinMax (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vMinMax) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vMinMax) (n := n + 0) (t := 3) (s := true) (w := 32) rfl) : _)
-theorem air_vMinMax_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vMinMax (air_vMinMax.types.size + 1) 0 w = true :=
+theorem air_vMinMax_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int true 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_vMinMax (air_vMinMax.types.size + 1) 0 w = true :=
   (air_vMinMax_typed0 3).ok_of h
 def air_vMinMax_k2 (env : Env) : Zig.Result Value := evalPure air_vMinMax env ⟨2, 3, (.minMax false (.inst 0) (.inst 1))⟩
 theorem air_vMinMax_v2 (env : Env) : evalLanes air_vMinMax env ⟨2, 0, (.minMax false (.inst 0) (.inst 1))⟩ =
@@ -24003,7 +24154,7 @@ attribute [local air_sem] air_vNarrow_name air_vNarrow_dialect air_vNarrow_body 
 theorem air_vNarrow_typed0 (n : Nat) :
     Typed air_vNarrow (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vNarrow) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vNarrow) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
-theorem air_vNarrow_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vNarrow (air_vNarrow.types.size + 1) 0 w = true :=
+theorem air_vNarrow_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int true 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_vNarrow (air_vNarrow.types.size + 1) 0 w = true :=
   (air_vNarrow_typed0 5).ok_of h
 def air_vNarrow_k1 (env : Env) : Zig.Result Value := evalPure air_vNarrow env ⟨1, 5, (.intCast true (.inst 0))⟩
 theorem air_vNarrow_v1 (env : Env) : evalLanes air_vNarrow env ⟨1, 1, (.intCast true (.inst 0))⟩ =
@@ -24044,7 +24195,7 @@ attribute [local air_sem] air_vShift_name air_vShift_dialect air_vShift_body air
 theorem air_vShift_typed0 (n : Nat) :
     Typed air_vShift (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vShift) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vShift) (n := n + 0) (t := 4) (s := false) (w := 32) rfl) : _)
-theorem air_vShift_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vShift (air_vShift.types.size + 1) 0 w = true :=
+theorem air_vShift_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_vShift (air_vShift.types.size + 1) 0 w = true :=
   (air_vShift_typed0 5).ok_of h
 def air_vShift_k2 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨2, 5, (.trunc (.inst 0))⟩
 theorem air_vShift_v2 (env : Env) : evalLanes air_vShift env ⟨2, 2, (.trunc (.inst 1))⟩ =
@@ -24102,7 +24253,7 @@ attribute [local air_sem] air_xorLanes_name air_xorLanes_dialect air_xorLanes_bo
 theorem air_xorLanes_typed0 (n : Nat) :
     Typed air_xorLanes (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_xorLanes) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_xorLanes) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_xorLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_xorLanes (air_xorLanes.types.size + 1) 0 w = true :=
+theorem air_xorLanes_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_xorLanes (air_xorLanes.types.size + 1) 0 w = true :=
   (air_xorLanes_typed0 3).ok_of h
 attribute [local air_sem ↓] air_xorLanes_ok0
 
@@ -24110,9 +24261,12 @@ theorem air_xorLanes_slots : slotsOf air_xorLanes = [] := slotsOf_flat 1 (by dec
 attribute [local air_sem ↓] air_xorLanes_slots
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
+theorem callee_1 : panicOf? "vectors.addTo" = none := rfl
+theorem bound_1 : threadFn? "vectors.addTo" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
+  "vectors.addTo",
   "vectors.andLanes",
   "vectors.checkedAdd",
   "vectors.interleave",
@@ -24137,6 +24291,8 @@ def table : Table := [
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle
+  | "vectors.addTo", args =>
+    (fun _ => Value.void) <$> Vectors.addTo ((args.getD 0 .void).toPtr) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void))
   | "vectors.andLanes", args =>
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.andLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
   | "vectors.checkedAdd", args =>
@@ -24181,12 +24337,34 @@ def gen : Oracle
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.xorLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
   | _, _ => StateT.lift stuck
 
+/-- `vectors.addTo`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem addTo_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_addTo [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Vectors.addTo p0 p1).run m := by
+  conv => rhs; rw [Vectors.addTo]
+  simp (maxSteps := 2000000) only [air_sem, policy_addTo, entry_addTo, frame_addTo, source_0]
+
+theorem addTo_fix (args : List Value)
+    (h : argsOk air_addTo air_addTo.params.toList args = true) :
+    execFunc program gen air_addTo args = gen "vectors.addTo" args := by
+  replace h : argsOk air_addTo [0, 1] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOk (.ptr "one" false 1) v0 = true := h0
+  rw [valOk_ptr (hs := by decide) h0]
+  replace h1 : valOkIn air_addTo (air_addTo.types.size + 1) 1 v1 = true := h1
+  rw [(air_addTo_typed1 4).inv _ h1]
+  refine StateT.ext fun m => ?_
+  rw [addTo_step gen v0.toPtr (Value.toVec 4 (Value.toBV 32) v1)]
+  simp only [gen, air_sem]
+
 /-- `vectors.andLanes`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem andLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_andLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.andLanes p0 := by
   conv => rhs; rw [Vectors.andLanes]
-  simp only [air_sem, policy_andLanes, entry_andLanes, frame_andLanes, source_1]
+  simp (maxSteps := 2000000) only [air_sem, policy_andLanes, entry_andLanes, frame_andLanes, source_1]
 
 theorem andLanes_fix (args : List Value)
     (h : argsOk air_andLanes air_andLanes.params.toList args = true) :
@@ -24196,8 +24374,7 @@ theorem andLanes_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_andLanes (air_andLanes.types.size + 1) 0 v0 = true := h0
   rw [(air_andLanes_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_andLanes _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [andLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24206,7 +24383,7 @@ theorem checkedAdd_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.V
     (execFunc program call air_checkedAdd [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.checkedAdd p0 p1 := by
   conv => rhs; rw [Vectors.checkedAdd]
-  simp only [air_sem, policy_checkedAdd, entry_checkedAdd, frame_checkedAdd, source_2]
+  simp (maxSteps := 2000000) only [air_sem, policy_checkedAdd, entry_checkedAdd, frame_checkedAdd, source_2]
 
 theorem checkedAdd_fix (args : List Value)
     (h : argsOk air_checkedAdd air_checkedAdd.params.toList args = true) :
@@ -24219,8 +24396,7 @@ theorem checkedAdd_fix (args : List Value)
   rw [(air_checkedAdd_typed0 3).inv _ h0]
   replace h1 : valOkIn air_checkedAdd (air_checkedAdd.types.size + 1) 0 v1 = true := h1
   rw [(air_checkedAdd_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_checkedAdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [checkedAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24229,7 +24405,7 @@ theorem interleave_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.V
     (execFunc program call air_interleave [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.interleave p0 p1 := by
   conv => rhs; rw [Vectors.interleave]
-  simp only [air_sem, policy_interleave, entry_interleave, frame_interleave, source_6]
+  simp (maxSteps := 2000000) only [air_sem, policy_interleave, entry_interleave, frame_interleave, source_6]
 
 theorem interleave_fix (args : List Value)
     (h : argsOk air_interleave air_interleave.params.toList args = true) :
@@ -24242,8 +24418,7 @@ theorem interleave_fix (args : List Value)
   rw [(air_interleave_typed0 3).inv _ h0]
   replace h1 : valOkIn air_interleave (air_interleave.types.size + 1) 0 v1 = true := h1
   rw [(air_interleave_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_interleave _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [interleave_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24252,7 +24427,7 @@ theorem maxLane_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) 
     (execFunc program call air_maxLane [(Value.ofVec (Value.int true 32) p0)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.maxLane p0 := by
   conv => rhs; rw [Vectors.maxLane]
-  simp only [air_sem, policy_maxLane, entry_maxLane, frame_maxLane, source_7]
+  simp (maxSteps := 2000000) only [air_sem, policy_maxLane, entry_maxLane, frame_maxLane, source_7]
 
 theorem maxLane_fix (args : List Value)
     (h : argsOk air_maxLane air_maxLane.params.toList args = true) :
@@ -24262,8 +24437,7 @@ theorem maxLane_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_maxLane (air_maxLane.types.size + 1) 0 v0 = true := h0
   rw [(air_maxLane_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_maxLane _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [maxLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24272,7 +24446,7 @@ theorem minLane_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) 
     (execFunc program call air_minLane [(Value.ofVec (Value.int true 32) p0)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.minLane p0 := by
   conv => rhs; rw [Vectors.minLane]
-  simp only [air_sem, policy_minLane, entry_minLane, frame_minLane, source_8]
+  simp (maxSteps := 2000000) only [air_sem, policy_minLane, entry_minLane, frame_minLane, source_8]
 
 theorem minLane_fix (args : List Value)
     (h : argsOk air_minLane air_minLane.params.toList args = true) :
@@ -24282,8 +24456,7 @@ theorem minLane_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_minLane (air_minLane.types.size + 1) 0 v0 = true := h0
   rw [(air_minLane_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_minLane _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [minLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24292,7 +24465,7 @@ theorem orLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) 
     (execFunc program call air_orLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.orLanes p0 := by
   conv => rhs; rw [Vectors.orLanes]
-  simp only [air_sem, policy_orLanes, entry_orLanes, frame_orLanes, source_9]
+  simp (maxSteps := 2000000) only [air_sem, policy_orLanes, entry_orLanes, frame_orLanes, source_9]
 
 theorem orLanes_fix (args : List Value)
     (h : argsOk air_orLanes air_orLanes.params.toList args = true) :
@@ -24302,8 +24475,7 @@ theorem orLanes_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_orLanes (air_orLanes.types.size + 1) 0 v0 = true := h0
   rw [(air_orLanes_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_orLanes _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [orLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24312,7 +24484,7 @@ theorem pick_step (call : Oracle) (p0 : Zig.Vec (Bool) 4) (p1 : Zig.Vec (BitVec 
     (execFunc program call air_pick [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.pick p0 p1 p2 := by
   conv => rhs; rw [Vectors.pick]
-  simp only [air_sem, policy_pick, entry_pick, frame_pick, source_10]
+  simp (maxSteps := 2000000) only [air_sem, policy_pick, entry_pick, frame_pick, source_10]
 
 theorem pick_fix (args : List Value)
     (h : argsOk air_pick air_pick.params.toList args = true) :
@@ -24328,8 +24500,7 @@ theorem pick_fix (args : List Value)
   rw [(air_pick_typed1 5).inv _ h1]
   replace h2 : valOkIn air_pick (air_pick.types.size + 1) 1 v2 = true := h2
   rw [(air_pick_typed1 5).inv _ h2]
-  funext m
-  show (execFunc program gen air_pick _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [pick_step gen (Value.toVec 4 Value.toBool v0) (Value.toVec 4 (Value.toBV 32) v1) (Value.toVec 4 (Value.toBV 32) v2)]
   simp only [gen, air_sem]
 
@@ -24338,7 +24509,7 @@ theorem reverse_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) 
     (execFunc program call air_reverse [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.reverse p0 := by
   conv => rhs; rw [Vectors.reverse]
-  simp only [air_sem, policy_reverse, entry_reverse, frame_reverse, source_11]
+  simp (maxSteps := 2000000) only [air_sem, policy_reverse, entry_reverse, frame_reverse, source_11]
 
 theorem reverse_fix (args : List Value)
     (h : argsOk air_reverse air_reverse.params.toList args = true) :
@@ -24348,17 +24519,17 @@ theorem reverse_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_reverse (air_reverse.types.size + 1) 0 v0 = true := h0
   rw [(air_reverse_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_reverse _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [reverse_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.sMod`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem sMod_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program call air_sMod [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.sMod p0 p1 := by
   conv => rhs; rw [Vectors.sMod]
-  simp only [air_sMod, air_sem, policy_sMod, entry_sMod, frame_sMod, source_12, callee_0]
+  simp (maxSteps := 2000000) only [air_sMod, air_sem, policy_sMod, entry_sMod, frame_sMod, source_12, callee_0]
 
 theorem sMod_fix (args : List Value)
     (h : argsOk air_sMod air_sMod.params.toList args = true) :
@@ -24371,17 +24542,17 @@ theorem sMod_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int true 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_sMod _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [sMod_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `vectors.sRem`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem sRem_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program call air_sRem [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.sRem p0 p1 := by
   conv => rhs; rw [Vectors.sRem]
-  simp only [air_sRem, air_sem, policy_sRem, entry_sRem, frame_sRem, source_13, callee_0]
+  simp (maxSteps := 2000000) only [air_sRem, air_sem, policy_sRem, entry_sRem, frame_sRem, source_13, callee_0]
 
 theorem sRem_fix (args : List Value)
     (h : argsOk air_sRem air_sRem.params.toList args = true) :
@@ -24394,8 +24565,7 @@ theorem sRem_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int true 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_sRem _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [sRem_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -24404,7 +24574,7 @@ theorem satAdd_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (
     (execFunc program call air_satAdd [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.satAdd p0 p1 := by
   conv => rhs; rw [Vectors.satAdd]
-  simp only [air_sem, policy_satAdd, entry_satAdd, frame_satAdd, source_14]
+  simp (maxSteps := 2000000) only [air_sem, policy_satAdd, entry_satAdd, frame_satAdd, source_14]
 
 theorem satAdd_fix (args : List Value)
     (h : argsOk air_satAdd air_satAdd.params.toList args = true) :
@@ -24417,8 +24587,7 @@ theorem satAdd_fix (args : List Value)
   rw [(air_satAdd_typed0 3).inv _ h0]
   replace h1 : valOkIn air_satAdd (air_satAdd.types.size + 1) 0 v1 = true := h1
   rw [(air_satAdd_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_satAdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [satAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24427,7 +24596,7 @@ theorem splatAdd_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : BitVec 
     (execFunc program call air_splatAdd [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.splatAdd p0 p1 := by
   conv => rhs; rw [Vectors.splatAdd]
-  simp only [air_sem, policy_splatAdd, entry_splatAdd, frame_splatAdd, source_15]
+  simp (maxSteps := 2000000) only [air_sem, policy_splatAdd, entry_splatAdd, frame_splatAdd, source_15]
 
 theorem splatAdd_fix (args : List Value)
     (h : argsOk air_splatAdd air_splatAdd.params.toList args = true) :
@@ -24440,8 +24609,7 @@ theorem splatAdd_fix (args : List Value)
   rw [(air_splatAdd_typed0 3).inv _ h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_splatAdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [splatAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -24450,7 +24618,7 @@ theorem uDotWrap_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec
     (execFunc program call air_uDotWrap [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.uDotWrap p0 p1 := by
   conv => rhs; rw [Vectors.uDotWrap]
-  simp only [air_sem, policy_uDotWrap, entry_uDotWrap, frame_uDotWrap, source_17]
+  simp (maxSteps := 2000000) only [air_sem, policy_uDotWrap, entry_uDotWrap, frame_uDotWrap, source_17]
 
 theorem uDotWrap_fix (args : List Value)
     (h : argsOk air_uDotWrap air_uDotWrap.params.toList args = true) :
@@ -24463,8 +24631,7 @@ theorem uDotWrap_fix (args : List Value)
   rw [(air_uDotWrap_typed0 3).inv _ h0]
   replace h1 : valOkIn air_uDotWrap (air_uDotWrap.types.size + 1) 0 v1 = true := h1
   rw [(air_uDotWrap_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_uDotWrap _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [uDotWrap_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24473,7 +24640,7 @@ theorem uMinLane_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem)
     (execFunc program call air_uMinLane [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.uMinLane p0 := by
   conv => rhs; rw [Vectors.uMinLane]
-  simp only [air_sem, policy_uMinLane, entry_uMinLane, frame_uMinLane, source_18]
+  simp (maxSteps := 2000000) only [air_sem, policy_uMinLane, entry_uMinLane, frame_uMinLane, source_18]
 
 theorem uMinLane_fix (args : List Value)
     (h : argsOk air_uMinLane air_uMinLane.params.toList args = true) :
@@ -24483,8 +24650,7 @@ theorem uMinLane_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_uMinLane (air_uMinLane.types.size + 1) 0 v0 = true := h0
   rw [(air_uMinLane_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_uMinLane _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [uMinLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24493,7 +24659,7 @@ theorem vAbs_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     (execFunc program call air_vAbs [(Value.ofVec (Value.int true 32) p0)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vAbs p0 := by
   conv => rhs; rw [Vectors.vAbs]
-  simp only [air_sem, policy_vAbs, entry_vAbs, frame_vAbs, source_19]
+  simp (maxSteps := 2000000) only [air_sem, policy_vAbs, entry_vAbs, frame_vAbs, source_19]
 
 theorem vAbs_fix (args : List Value)
     (h : argsOk air_vAbs air_vAbs.params.toList args = true) :
@@ -24503,8 +24669,7 @@ theorem vAbs_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_vAbs (air_vAbs.types.size + 1) 0 v0 = true := h0
   rw [(air_vAbs_typed0 5).inv _ h0]
-  funext m
-  show (execFunc program gen air_vAbs _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vAbs_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24513,7 +24678,7 @@ theorem vBits_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (B
     (execFunc program call air_vBits [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vBits p0 p1 := by
   conv => rhs; rw [Vectors.vBits]
-  simp only [air_sem, policy_vBits, entry_vBits, frame_vBits, source_20]
+  simp (maxSteps := 2000000) only [air_sem, policy_vBits, entry_vBits, frame_vBits, source_20]
 
 theorem vBits_fix (args : List Value)
     (h : argsOk air_vBits air_vBits.params.toList args = true) :
@@ -24526,8 +24691,7 @@ theorem vBits_fix (args : List Value)
   rw [(air_vBits_typed0 3).inv _ h0]
   replace h1 : valOkIn air_vBits (air_vBits.types.size + 1) 0 v1 = true := h1
   rw [(air_vBits_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_vBits _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vBits_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24536,7 +24700,7 @@ theorem vLess_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (B
     (execFunc program call air_vLess [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vLess p0 p1 := by
   conv => rhs; rw [Vectors.vLess]
-  simp only [air_sem, policy_vLess, entry_vLess, frame_vLess, source_22]
+  simp (maxSteps := 2000000) only [air_sem, policy_vLess, entry_vLess, frame_vLess, source_22]
 
 theorem vLess_fix (args : List Value)
     (h : argsOk air_vLess air_vLess.params.toList args = true) :
@@ -24549,8 +24713,7 @@ theorem vLess_fix (args : List Value)
   rw [(air_vLess_typed0 5).inv _ h0]
   replace h1 : valOkIn air_vLess (air_vLess.types.size + 1) 0 v1 = true := h1
   rw [(air_vLess_typed0 5).inv _ h1]
-  funext m
-  show (execFunc program gen air_vLess _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vLess_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24559,7 +24722,7 @@ theorem vMinMax_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec 
     (execFunc program call air_vMinMax [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vMinMax p0 p1 := by
   conv => rhs; rw [Vectors.vMinMax]
-  simp only [air_sem, policy_vMinMax, entry_vMinMax, frame_vMinMax, source_23]
+  simp (maxSteps := 2000000) only [air_sem, policy_vMinMax, entry_vMinMax, frame_vMinMax, source_23]
 
 theorem vMinMax_fix (args : List Value)
     (h : argsOk air_vMinMax air_vMinMax.params.toList args = true) :
@@ -24572,8 +24735,7 @@ theorem vMinMax_fix (args : List Value)
   rw [(air_vMinMax_typed0 3).inv _ h0]
   replace h1 : valOkIn air_vMinMax (air_vMinMax.types.size + 1) 0 v1 = true := h1
   rw [(air_vMinMax_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_vMinMax _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vMinMax_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24582,7 +24744,7 @@ theorem vNarrow_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) 
     (execFunc program call air_vNarrow [(Value.ofVec (Value.int true 32) p0)]).run m =
       (fun v => ((Value.ofVec (Value.int true 16) v), m)) <$> Vectors.vNarrow p0 := by
   conv => rhs; rw [Vectors.vNarrow]
-  simp only [air_sem, policy_vNarrow, entry_vNarrow, frame_vNarrow, source_25]
+  simp (maxSteps := 2000000) only [air_sem, policy_vNarrow, entry_vNarrow, frame_vNarrow, source_25]
 
 theorem vNarrow_fix (args : List Value)
     (h : argsOk air_vNarrow air_vNarrow.params.toList args = true) :
@@ -24592,8 +24754,7 @@ theorem vNarrow_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_vNarrow (air_vNarrow.types.size + 1) 0 v0 = true := h0
   rw [(air_vNarrow_typed0 5).inv _ h0]
-  funext m
-  show (execFunc program gen air_vNarrow _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vNarrow_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24602,7 +24763,7 @@ theorem vShift_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (
     (execFunc program call air_vShift [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vShift p0 p1 := by
   conv => rhs; rw [Vectors.vShift]
-  simp only [air_sem, policy_vShift, entry_vShift, frame_vShift, source_28]
+  simp (maxSteps := 2000000) only [air_sem, policy_vShift, entry_vShift, frame_vShift, source_28]
 
 theorem vShift_fix (args : List Value)
     (h : argsOk air_vShift air_vShift.params.toList args = true) :
@@ -24615,8 +24776,7 @@ theorem vShift_fix (args : List Value)
   rw [(air_vShift_typed0 5).inv _ h0]
   replace h1 : valOkIn air_vShift (air_vShift.types.size + 1) 0 v1 = true := h1
   rw [(air_vShift_typed0 5).inv _ h1]
-  funext m
-  show (execFunc program gen air_vShift _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vShift_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24625,7 +24785,7 @@ theorem xorLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem)
     (execFunc program call air_xorLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.xorLanes p0 := by
   conv => rhs; rw [Vectors.xorLanes]
-  simp only [air_sem, policy_xorLanes, entry_xorLanes, frame_xorLanes, source_30]
+  simp (maxSteps := 2000000) only [air_sem, policy_xorLanes, entry_xorLanes, frame_xorLanes, source_30]
 
 theorem xorLanes_fix (args : List Value)
     (h : argsOk air_xorLanes air_xorLanes.params.toList args = true) :
@@ -24635,20 +24795,31 @@ theorem xorLanes_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_xorLanes (air_xorLanes.types.size + 1) 0 v0 = true := h0
   rw [(air_xorLanes_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_xorLanes _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [xorLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_andLanes] at hp; cases hp; exact andLanes_fix args ha), (by intro f args hp ha; rw [lookup_checkedAdd] at hp; cases hp; exact checkedAdd_fix args ha), (by intro f args hp ha; rw [lookup_interleave] at hp; cases hp; exact interleave_fix args ha), (by intro f args hp ha; rw [lookup_maxLane] at hp; cases hp; exact maxLane_fix args ha), (by intro f args hp ha; rw [lookup_minLane] at hp; cases hp; exact minLane_fix args ha), (by intro f args hp ha; rw [lookup_orLanes] at hp; cases hp; exact orLanes_fix args ha), (by intro f args hp ha; rw [lookup_pick] at hp; cases hp; exact pick_fix args ha), (by intro f args hp ha; rw [lookup_reverse] at hp; cases hp; exact reverse_fix args ha), (by intro f args hp ha; rw [lookup_sMod] at hp; cases hp; exact sMod_fix args ha), (by intro f args hp ha; rw [lookup_sRem] at hp; cases hp; exact sRem_fix args ha), (by intro f args hp ha; rw [lookup_satAdd] at hp; cases hp; exact satAdd_fix args ha), (by intro f args hp ha; rw [lookup_splatAdd] at hp; cases hp; exact splatAdd_fix args ha), (by intro f args hp ha; rw [lookup_uDotWrap] at hp; cases hp; exact uDotWrap_fix args ha), (by intro f args hp ha; rw [lookup_uMinLane] at hp; cases hp; exact uMinLane_fix args ha), (by intro f args hp ha; rw [lookup_vAbs] at hp; cases hp; exact vAbs_fix args ha), (by intro f args hp ha; rw [lookup_vBits] at hp; cases hp; exact vBits_fix args ha), (by intro f args hp ha; rw [lookup_vLess] at hp; cases hp; exact vLess_fix args ha), (by intro f args hp ha; rw [lookup_vMinMax] at hp; cases hp; exact vMinMax_fix args ha), (by intro f args hp ha; rw [lookup_vNarrow] at hp; cases hp; exact vNarrow_fix args ha), (by intro f args hp ha; rw [lookup_vShift] at hp; cases hp; exact vShift_fix args ha), (by intro f args hp ha; rw [lookup_xorLanes] at hp; cases hp; exact xorLanes_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_andLanes] at hp; cases hp; exact andLanes_fix args ha), (by intro f args hp ha; rw [lookup_checkedAdd] at hp; cases hp; exact checkedAdd_fix args ha), (by intro f args hp ha; rw [lookup_interleave] at hp; cases hp; exact interleave_fix args ha), (by intro f args hp ha; rw [lookup_maxLane] at hp; cases hp; exact maxLane_fix args ha), (by intro f args hp ha; rw [lookup_minLane] at hp; cases hp; exact minLane_fix args ha), (by intro f args hp ha; rw [lookup_orLanes] at hp; cases hp; exact orLanes_fix args ha), (by intro f args hp ha; rw [lookup_pick] at hp; cases hp; exact pick_fix args ha), (by intro f args hp ha; rw [lookup_reverse] at hp; cases hp; exact reverse_fix args ha), (by intro f args hp ha; rw [lookup_sMod] at hp; cases hp; exact sMod_fix args ha), (by intro f args hp ha; rw [lookup_sRem] at hp; cases hp; exact sRem_fix args ha), (by intro f args hp ha; rw [lookup_satAdd] at hp; cases hp; exact satAdd_fix args ha), (by intro f args hp ha; rw [lookup_splatAdd] at hp; cases hp; exact splatAdd_fix args ha), (by intro f args hp ha; rw [lookup_uDotWrap] at hp; cases hp; exact uDotWrap_fix args ha), (by intro f args hp ha; rw [lookup_uMinLane] at hp; cases hp; exact uMinLane_fix args ha), (by intro f args hp ha; rw [lookup_vAbs] at hp; cases hp; exact vAbs_fix args ha), (by intro f args hp ha; rw [lookup_vBits] at hp; cases hp; exact vBits_fix args ha), (by intro f args hp ha; rw [lookup_vLess] at hp; cases hp; exact vLess_fix args ha), (by intro f args hp ha; rw [lookup_vMinMax] at hp; cases hp; exact vMinMax_fix args ha), (by intro f args hp ha; rw [lookup_vNarrow] at hp; cases hp; exact vNarrow_fix args ha), (by intro f args hp ha; rw [lookup_vShift] at hp; cases hp; exact vShift_fix args ha), (by intro f args hp ha; rw [lookup_xorLanes] at hp; cases hp; exact xorLanes_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
 theorem run_le_gen : Lean.Order.PartialOrder.rel (runOn program table) gen :=
   run_le_of_table gen_fixpoint
+
+/-- `vectors.addTo` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem addTo_run (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.addTo" [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Vectors.addTo p0 p1).run m := by
+  rw [runOn_of_lookup (by decide) lookup_addTo]
+  exact addTo_step _ p0 p1 m
+
+theorem addTo_complete (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Vectors.addTo p0 p1).run m)
+      ((runOn program table "vectors.addTo" [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)]).run m) :=
+  rel_of_eq (addTo_run p0 p1 m).symm
 
 /-- `vectors.andLanes` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem andLanes_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
@@ -24902,10 +25073,116 @@ theorem xorLanes_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       ((runOn program table "vectors.xorLanes" [(Value.ofVec (Value.int false 32) p0)]).run m) :=
   rel_of_eq (xorLanes_run p0 m).symm
 
+/-- The certified functions of `table` call only each other. -/
+theorem closed : (table.all fun n => (program.lookup n).all fun f =>
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
+  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, source_0, lookup_andLanes, source_1, lookup_checkedAdd, source_2, lookup_interleave, source_6, lookup_maxLane, source_7, lookup_minLane, source_8, lookup_orLanes, source_9, lookup_pick, source_10, lookup_reverse, source_11, lookup_sMod, air_sMod, source_12, callee_0, lookup_sRem, air_sRem, source_13, lookup_satAdd, source_14, lookup_splatAdd, source_15, lookup_uDotWrap, source_17, lookup_uMinLane, source_18, lookup_vAbs, source_19, lookup_vBits, source_20, lookup_vLess, source_22, lookup_vMinMax, source_23, lookup_vNarrow, source_25, lookup_vShift, source_28, lookup_xorLanes, source_30]
+
+def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
+theorem typed_addTo_ok (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) : typed_addTo [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)] = true := by
+  simp only [typed_addTo, air_sem]
+
+def typed_twiceInMem (args : List Value) : Bool := argsOk air_twiceInMem air_twiceInMem.params.toList args
+theorem typed_twiceInMem_ok (p0 : Zig.Vec (BitVec 32) 4) : typed_twiceInMem [(Value.ofVec (Value.int false 32) p0)] = true := by
+  simp only [typed_twiceInMem, air_sem]
+
+/-- The generated definitions as the answers to the calls of a caller in `Zig.MemM`. A slice argument
+of a view function is read (`Zig.readSlice`), as the generated caller reads it. -/
+def callGen : Oracle
+  | "vectors.addTo", args =>
+    if typed_addTo args then ((fun _ => Value.void) <$> Vectors.addTo ((args.getD 0 .void).toPtr) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+    else StateT.lift stuck
+  | "vectors.twiceInMem", args =>
+    if typed_twiceInMem args then ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.twiceInMem (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
+    else StateT.lift stuck
+  | _, _ => StateT.lift stuck
+
+theorem callGen_addTo (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) :
+    callGen "vectors.addTo" [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)] = ((fun _ => Value.void) <$> Vectors.addTo p0 p1) := by
+  simp only [callGen, typed_addTo_ok, air_sem]
+
+theorem callGen_twiceInMem (p0 : Zig.Vec (BitVec 32) 4) :
+    callGen "vectors.twiceInMem" [(Value.ofVec (Value.int false 32) p0)] = ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.twiceInMem p0) := by
+  simp only [callGen, typed_twiceInMem_ok, air_sem]
+
+/-- `vectors.addTo` answers its callers as `callGen`. -/
+theorem addTo_callee : ∀ args, (run program "vectors.addTo" args) = (callGen "vectors.addTo" args) := by
+  intro args
+  by_cases h : typed_addTo args = true
+  ·
+    replace h : argsOk air_addTo [0, 1] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "one" false 1) v0 = true := h0
+    rw [valOk_ptr (hs := by decide) h0]
+    replace h1 : valOkIn air_addTo (air_addTo.types.size + 1) 1 v1 = true := h1
+    rw [(air_addTo_typed1 4).inv _ h1]
+    generalize v0.toPtr = p0
+    generalize (Value.toVec 4 (Value.toBV 32) v1) = p1
+    funext m
+    show (run program "vectors.addTo" _).run m = (callGen "vectors.addTo" _).run m
+    rw [callGen_addTo p0 p1, ← runOn_eq_run closed (by decide), addTo_run p0 p1 m]
+    simp only [air_sem]
+  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+    exact run_illTyped lookup_addTo h
+
+set_option maxHeartbeats 400000 in
+/-- `vectors.twiceInMem`: the AIR semantics of the decoded function, with `callGen` answering its calls,
+equals the generated definition. -/
+theorem twiceInMem_step (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program callGen air_twiceInMem [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun r => ((Value.ofVec (Value.int false 32) r.1), r.2)) <$> (Vectors.twiceInMem p0).run m := by
+  conv => rhs; rw [Vectors.twiceInMem]
+  simp (maxSteps := 2000000) only [air_sem, policy_twiceInMem, entry_twiceInMem, frame_twiceInMem, source_16, callee_1, bound_1, typed_addTo_ok, callGen]
+
+theorem twiceInMem_fix (args : List Value) :
+    execFunc program callGen air_twiceInMem args = callGen "vectors.twiceInMem" args := by
+  by_cases h : typed_twiceInMem args = true
+  ·
+    replace h : argsOk air_twiceInMem [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOkIn air_twiceInMem (air_twiceInMem.types.size + 1) 0 v0 = true := h0
+    rw [(air_twiceInMem_typed0 5).inv _ h0]
+    refine StateT.ext fun m => ?_
+    rw [twiceInMem_step (Value.toVec 4 (Value.toBV 32) v0), callGen_twiceInMem]
+    simp only [air_sem]
+  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · rfl
+
+theorem twiceInMem_calls : Walk.everyBody (callsIn (program.fnTargets air_twiceInMem) (["vectors.addTo"] : List String)) air_twiceInMem.body.toList = true := by
+  generalize program.fnTargets air_twiceInMem = targets
+  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_twiceInMem, source_16, callee_1, bound_1]
+
+/-- `vectors.twiceInMem` answers its callers as `callGen`. -/
+theorem twiceInMem_callee : ∀ args, (run program "vectors.twiceInMem" args) = (callGen "vectors.twiceInMem" args) :=
+  run_eq lookup_twiceInMem twiceInMem_calls twiceInMem_fix (by
+    intro c hc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl
+    · exact addTo_callee
+  )
+
+/-- `vectors.twiceInMem`: the program equals the generated definition. -/
+theorem twiceInMem_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    ((run program "vectors.twiceInMem" [(Value.ofVec (Value.int false 32) p0)]).run m) = ((fun r => ((Value.ofVec (Value.int false 32) r.1), r.2)) <$> (Vectors.twiceInMem p0).run m) := by
+  have h := twiceInMem_callee [(Value.ofVec (Value.int false 32) p0)]
+  rw [h, callGen_twiceInMem]
+  simp only [air_sem]
+
+/-- The functions in `Zig.MemM` that are certified with their calls, by fully qualified name. -/
+def callers : Table := [
+  "vectors.twiceInMem"]
+
 /-! ## The exported functions
 
 `<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
 
+* `vectors.addTo` raw: an equality
 * `vectors.andLanes` raw: an equality
 * `vectors.checkedAdd` raw: an equality
 * `vectors.interleave` raw: an equality
@@ -24918,6 +25195,7 @@ theorem xorLanes_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
 * `vectors.sRem` raw: an equality
 * `vectors.satAdd` raw: an equality
 * `vectors.splatAdd` raw: an equality
+* `vectors.twiceInMem` raw: an equality
 * `vectors.uDotWrap` raw: an equality
 * `vectors.uMinLane` raw: an equality
 * `vectors.vAbs` raw: an equality
@@ -25285,6 +25563,15 @@ def raw_30 : Func :=
 /-- The exported program. -/
 def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7, raw_8, raw_9, raw_10, raw_11, raw_12, raw_13, raw_14, raw_15, raw_16, raw_17, raw_18, raw_19, raw_20, raw_21, raw_22, raw_23, raw_24, raw_25, raw_26, raw_27, raw_28, raw_29, raw_30] }
 
+instance : Models rawProgram := .empty rfl
+
+/-- The two programs differ in the bodies of their functions only. -/
+theorem rawAlike : Alike rawProgram program :=
+  .of_shells rfl rfl (.inl rfl)
+
+/-- The steps from `raw_0` to `source_0`. -/
+def rawSteps_0 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 6 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 4 (.node .nil 6 5 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 5 .nil) 5 6 (.node .nil 6 2 .nil))) 7)]
+
 /-- The steps from `raw_1` to `source_1`. -/
 def rawSteps_1 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
 
@@ -25321,6 +25608,9 @@ def rawSteps_14 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 1 
 /-- The steps from `raw_15` to `source_15`. -/
 def rawSteps_15 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 5 (.node .nil 3 2 .nil))) 4 6 (.node (.node .nil 5 7 .nil) 6 3 (.node .nil 7 8 (.node .nil 8 4 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 (.node .nil 3 6 .nil))) 4 8 (.node (.node .nil 5 2 .nil) 6 4 (.node .nil 7 5 (.node .nil 8 7 .nil)))) 9)]
 
+/-- The steps from `raw_16` to `source_16`. -/
+def rawSteps_16 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 6 .nil)) 2 1 (.node .nil 3 2 (.node .nil 4 7 .nil))) 5 8 (.node (.node .nil 6 3 (.node .nil 7 9 .nil)) 8 4 (.node .nil 9 10 (.node .nil 10 5 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node .nil 3 6 (.node .nil 4 8 .nil))) 5 10 (.node (.node .nil 6 1 (.node .nil 7 4 .nil)) 8 5 (.node .nil 9 7 (.node .nil 10 9 .nil)))) 11)]
+
 /-- The steps from `raw_17` to `source_17`. -/
 def rawSteps_17 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 5 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 6 (.node .nil 6 4 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 6 .nil) 5 2 (.node .nil 6 5 .nil))) 7)]
 
@@ -25350,147 +25640,160 @@ def rawSteps_30 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 
 
 attribute [local cbv_eval] callee_0
 
-set_option maxHeartbeats 1200000 in
-set_option cbv.maxSteps 2100000 in
-set_option maxRecDepth 14000 in
+set_option maxHeartbeats 1120000 in
+set_option cbv.maxSteps 1900000 in
+set_option maxRecDepth 13000 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
 theorem raw_steps_0 :
-    Walk.everyBody (callsTo []) source_1.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_0.body.toList = true ∧
+    Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
+    Walk.everyBody (callsTo false []) raw_0.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_1.body.toList = true ∧
     Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 ∧
-    Walk.everyBody (callsTo []) raw_1.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_2.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_1.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_2.body.toList = true ∧
     Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 ∧
-    Walk.everyBody (callsTo []) raw_2.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_6.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_2.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_6.body.toList = true ∧
     Step.chain .eq rawSteps_6 raw_6 = Step.chain .eq [] source_6 ∧
-    Walk.everyBody (callsTo []) raw_6.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_7.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_6.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_7.body.toList = true ∧
     Step.chain .eq rawSteps_7 raw_7 = Step.chain .eq [] source_7 ∧
-    Walk.everyBody (callsTo []) raw_7.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_8.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_7.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_8.body.toList = true ∧
     Step.chain .eq rawSteps_8 raw_8 = Step.chain .eq [] source_8 ∧
-    Walk.everyBody (callsTo []) raw_8.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_9.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_8.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_9.body.toList = true ∧
     Step.chain .eq rawSteps_9 raw_9 = Step.chain .eq [] source_9 ∧
-    Walk.everyBody (callsTo []) raw_9.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_10.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_9.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_10.body.toList = true ∧
     Step.chain .eq rawSteps_10 raw_10 = Step.chain .eq [] source_10 ∧
-    Walk.everyBody (callsTo []) raw_10.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_11.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_10.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_11.body.toList = true ∧
     Step.chain .eq rawSteps_11 raw_11 = Step.chain .eq [] source_11 ∧
-    Walk.everyBody (callsTo []) raw_11.body.toList = true ∧
-    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) source_12.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_11.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) source_12.body.toList = true ∧
     Step.chain .eq rawSteps_12 raw_12 = Step.chain .eq [] source_12 ∧
-    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) raw_12.body.toList = true ∧
-    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) source_13.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) raw_12.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) source_13.body.toList = true ∧
     Step.chain .eq rawSteps_13 raw_13 = Step.chain .eq [] source_13 ∧
-    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) raw_13.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_14.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) raw_13.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_14.body.toList = true ∧
     Step.chain .eq rawSteps_14 raw_14 = Step.chain .eq [] source_14 ∧
-    Walk.everyBody (callsTo []) raw_14.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_15.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_14.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_15.body.toList = true ∧
     Step.chain .eq rawSteps_15 raw_15 = Step.chain .eq [] source_15 ∧
-    Walk.everyBody (callsTo []) raw_15.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_17.body.toList = true ∧
-    Step.chain .eq rawSteps_17 raw_17 = Step.chain .eq [] source_17 ∧
-    Walk.everyBody (callsTo []) raw_17.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_18.body.toList = true ∧
-    Step.chain .eq rawSteps_18 raw_18 = Step.chain .eq [] source_18 ∧
-    Walk.everyBody (callsTo []) raw_18.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_19.body.toList = true ∧
-    Step.chain .eq rawSteps_19 raw_19 = Step.chain .eq [] source_19 ∧
-    Walk.everyBody (callsTo []) raw_19.body.toList = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+    Walk.everyBody (callsTo false []) raw_15.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
-set_option maxHeartbeats 768000 in
-set_option cbv.maxSteps 1020000 in
-set_option maxRecDepth 8600 in
+set_option maxHeartbeats 992000 in
+set_option cbv.maxSteps 1580000 in
+set_option maxRecDepth 11400 in
 /-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
 theorem raw_steps_1 :
-    Walk.everyBody (callsTo []) source_20.body.toList = true ∧
+    Walk.everyBody (callsTo false ["vectors.addTo"]) source_16.body.toList = true ∧
+    Step.chain .eq rawSteps_16 raw_16 = Step.chain .eq [] source_16 ∧
+    Walk.everyBody (callsTo false ["vectors.addTo"]) raw_16.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_17.body.toList = true ∧
+    Step.chain .eq rawSteps_17 raw_17 = Step.chain .eq [] source_17 ∧
+    Walk.everyBody (callsTo false []) raw_17.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_18.body.toList = true ∧
+    Step.chain .eq rawSteps_18 raw_18 = Step.chain .eq [] source_18 ∧
+    Walk.everyBody (callsTo false []) raw_18.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_19.body.toList = true ∧
+    Step.chain .eq rawSteps_19 raw_19 = Step.chain .eq [] source_19 ∧
+    Walk.everyBody (callsTo false []) raw_19.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_20.body.toList = true ∧
     Step.chain .eq rawSteps_20 raw_20 = Step.chain .eq [] source_20 ∧
-    Walk.everyBody (callsTo []) raw_20.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_22.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_20.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_22.body.toList = true ∧
     Step.chain .eq rawSteps_22 raw_22 = Step.chain .eq [] source_22 ∧
-    Walk.everyBody (callsTo []) raw_22.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_23.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_22.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_23.body.toList = true ∧
     Step.chain .eq rawSteps_23 raw_23 = Step.chain .eq [] source_23 ∧
-    Walk.everyBody (callsTo []) raw_23.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_25.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_23.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_25.body.toList = true ∧
     Step.chain .eq rawSteps_25 raw_25 = Step.chain .eq [] source_25 ∧
-    Walk.everyBody (callsTo []) raw_25.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_28.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_25.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_28.body.toList = true ∧
     Step.chain .eq rawSteps_28 raw_28 = Step.chain .eq [] source_28 ∧
-    Walk.everyBody (callsTo []) raw_28.body.toList = true ∧
-    Walk.everyBody (callsTo []) source_30.body.toList = true ∧
+    Walk.everyBody (callsTo false []) raw_28.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_30.body.toList = true ∧
     Step.chain .eq rawSteps_30 raw_30 = Step.chain .eq [] source_30 ∧
-    Walk.everyBody (callsTo []) raw_30.body.toList = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+    Walk.everyBody (callsTo false []) raw_30.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
-theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
+theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
   Step.bound_of_chain _ _ raw_steps_0.2.1 rfl
 
-theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
+theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.1 rfl
 
-theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
+theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_7 : Bound .eq raw_7 source_7 :=
+theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
+theorem raw_bound_7 : Bound .eq raw_7 source_7 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_9 : Bound .eq raw_9 source_9 :=
+theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
+theorem raw_bound_9 : Bound .eq raw_9 source_9 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_11 : Bound .eq raw_11 source_11 :=
+theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_12 : Bound .eq raw_12 source_12 :=
+theorem raw_bound_11 : Bound .eq raw_11 source_11 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_13 : Bound .eq raw_13 source_13 :=
+theorem raw_bound_12 : Bound .eq raw_12 source_12 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_14 : Bound .eq raw_14 source_14 :=
+theorem raw_bound_13 : Bound .eq raw_13 source_13 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_15 : Bound .eq raw_15 source_15 :=
+theorem raw_bound_14 : Bound .eq raw_14 source_14 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_17 : Bound .eq raw_17 source_17 :=
+theorem raw_bound_15 : Bound .eq raw_15 source_15 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_18 : Bound .eq raw_18 source_18 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
-
-theorem raw_bound_19 : Bound .eq raw_19 source_19 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
-
-theorem raw_bound_20 : Bound .eq raw_20 source_20 :=
+theorem raw_bound_16 : Bound .eq raw_16 source_16 :=
   Step.bound_of_chain _ _ raw_steps_1.2.1 rfl
 
-theorem raw_bound_22 : Bound .eq raw_22 source_22 :=
+theorem raw_bound_17 : Bound .eq raw_17 source_17 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.1 rfl
 
-theorem raw_bound_23 : Bound .eq raw_23 source_23 :=
+theorem raw_bound_18 : Bound .eq raw_18 source_18 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_25 : Bound .eq raw_25 source_25 :=
+theorem raw_bound_19 : Bound .eq raw_19 source_19 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_28 : Bound .eq raw_28 source_28 :=
+theorem raw_bound_20 : Bound .eq raw_20 source_20 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-theorem raw_bound_30 : Bound .eq raw_30 source_30 :=
+theorem raw_bound_22 : Bound .eq raw_22 source_22 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
+theorem raw_bound_23 : Bound .eq raw_23 source_23 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_25 : Bound .eq raw_25 source_25 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_28 : Bound .eq raw_28 source_28 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_30 : Bound .eq raw_30 source_30 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
 /-- The exported program's step policy. -/
+set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("vectors.addTo", { loop := true, entry := false, frame := false }),
       ("vectors.andLanes", { loop := false, entry := false, frame := false }),
@@ -25522,20 +25825,66 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("vectors.vOverflow", { loop := false, entry := false, frame := false }),
       ("vectors.vShift", { loop := false, entry := false, frame := false }),
       ("vectors.vToFloat", { loop := false, entry := false, frame := false }),
-      ("vectors.xorLanes", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("vectors.xorLanes", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 22
+    [⟨"vectors.addTo", #[], #[], #[], true, false, false, false⟩,
+      ⟨"vectors.andLanes", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.checkedAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.fDot", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.fMax", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.fMin", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.interleave", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.maxLane", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.minLane", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.orLanes", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.pick", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.reverse", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.sMod", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.sRem", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.satAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.splatAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.twiceInMem", #["vectors.addTo"], #["vectors.addTo"], #[], true, false, false, false⟩,
+      ⟨"vectors.uDotWrap", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.uMinLane", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vAbs", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vBits", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vDiv", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vLess", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vMinMax", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vMod", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vNarrow", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vNeg", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vOverflow", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vShift", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vToFloat", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.xorLanes", #[], #[], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
-def rawNames_eq : Table := ["vectors.andLanes", "vectors.checkedAdd", "vectors.interleave", "vectors.maxLane", "vectors.minLane", "vectors.orLanes", "vectors.pick", "vectors.reverse", "vectors.sMod", "vectors.sRem", "vectors.satAdd", "vectors.splatAdd", "vectors.uDotWrap", "vectors.uMinLane", "vectors.vAbs", "vectors.vBits", "vectors.vLess", "vectors.vMinMax", "vectors.vNarrow", "vectors.vShift", "vectors.xorLanes"]
+def rawNames_eq : Table := ["vectors.addTo", "vectors.andLanes", "vectors.checkedAdd", "vectors.interleave", "vectors.maxLane", "vectors.minLane", "vectors.orLanes", "vectors.pick", "vectors.reverse", "vectors.sMod", "vectors.sRem", "vectors.satAdd", "vectors.splatAdd", "vectors.twiceInMem", "vectors.uDotWrap", "vectors.uMinLane", "vectors.vAbs", "vectors.vBits", "vectors.vLess", "vectors.vMinMax", "vectors.vNarrow", "vectors.vShift", "vectors.xorLanes"]
+
+def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rfl, rfl, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rfl, rfl, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rfl, rfl, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_14, source_14, rfl, rfl, raw_bound_14.mono (by decide)⟩, ⟨⟨raw_15, source_15, rfl, rfl, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_17, source_17, rfl, rfl, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rfl, rfl, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rfl, rfl, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rfl, rfl, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_22, source_22, rfl, rfl, raw_bound_22.mono (by decide)⟩, ⟨⟨raw_23, source_23, rfl, rfl, raw_bound_23.mono (by decide)⟩, ⟨⟨raw_25, source_25, rfl, rfl, raw_bound_25.mono (by decide)⟩, ⟨⟨raw_28, source_28, rfl, rfl, raw_bound_28.mono (by decide)⟩, ⟨⟨raw_30, source_30, rfl, rfl, raw_bound_30.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_1, _, rfl, raw_steps_0.2.2.1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_steps_0.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_6, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_7, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_8, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_9, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_10, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_11, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_12, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_13, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_14, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_15, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_17, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_18, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_19, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, by decide +kernel⟩, ⟨⟨raw_20, _, rfl, raw_steps_1.2.2.1, by decide +kernel⟩, ⟨⟨raw_22, _, rfl, raw_steps_1.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_23, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_25, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_28, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_30, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_1, _, rfl, raw_steps_0.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps_0.2.2.2.1, by decide +kernel⟩, ⟨⟨source_6, _, rfl, raw_steps_0.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_7, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_8, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_9, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_10, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_11, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_12, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_13, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_14, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_15, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_17, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_18, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_19, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_20, _, rfl, raw_steps_1.1, by decide +kernel⟩, ⟨⟨source_22, _, rfl, raw_steps_1.2.2.2.1, by decide +kernel⟩, ⟨⟨source_23, _, rfl, raw_steps_1.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_25, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_28, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_30, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩) hn args
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rfl, rfl, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rfl, rfl, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rfl, rfl, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_14, source_14, rfl, rfl, raw_bound_14.mono (by decide)⟩, ⟨⟨raw_15, source_15, rfl, rfl, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rfl, rfl, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rfl, rfl, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rfl, rfl, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rfl, rfl, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rfl, rfl, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_22, source_22, rfl, rfl, raw_bound_22.mono (by decide)⟩, ⟨⟨raw_23, source_23, rfl, rfl, raw_bound_23.mono (by decide)⟩, ⟨⟨raw_25, source_25, rfl, rfl, raw_bound_25.mono (by decide)⟩, ⟨⟨raw_28, source_28, rfl, rfl, raw_bound_28.mono (by decide)⟩, ⟨⟨raw_30, source_30, rfl, rfl, raw_bound_30.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_12, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_13, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_14, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_15, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_16, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_20, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_22, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_23, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_25, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_28, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_30, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_22, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_23, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_25, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_28, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_30, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (fun _ h => .inl h) hn args
 
-theorem rawClosedTable : Closed program table = true :=
-  closed_of_calls ⟨⟨source_1, _, rfl, raw_steps_0.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps_0.2.2.2.1, by decide +kernel⟩, ⟨⟨source_6, _, rfl, raw_steps_0.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_7, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_8, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_9, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_10, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_11, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_12, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_13, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_14, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_15, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_17, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_18, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_19, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_20, _, rfl, raw_steps_1.1, by decide +kernel⟩, ⟨⟨source_22, _, rfl, raw_steps_1.2.2.2.1, by decide +kernel⟩, ⟨⟨source_23, _, rfl, raw_steps_1.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_25, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_28, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_30, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+theorem rawClosedTable : Closed program table (table ++ []) = true :=
+  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_14, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_22, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_23, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_25, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_28, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_30, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+
+/-- `vectors.addTo`, as exported. -/
+theorem addTo_raw (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.addTo" [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Vectors.addTo p0 p1).run m := by
+  have h : (run program "vectors.addTo" [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Vectors.addTo p0 p1).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact addTo_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.addTo") (by decide) [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)]]
+  exact h
 
 /-- `vectors.andLanes`, as exported. -/
 theorem andLanes_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
@@ -25543,7 +25892,7 @@ theorem andLanes_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.andLanes p0 := by
   have h : (run program "vectors.andLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.andLanes p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact andLanes_run p0 m
   rw [raw_run_eq (n := "vectors.andLanes") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
   exact h
@@ -25554,7 +25903,7 @@ theorem checkedAdd_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4)
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.checkedAdd p0 p1 := by
   have h : (run program "vectors.checkedAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.checkedAdd p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact checkedAdd_run p0 p1 m
   rw [raw_run_eq (n := "vectors.checkedAdd") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
   exact h
@@ -25565,7 +25914,7 @@ theorem interleave_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4)
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.interleave p0 p1 := by
   have h : (run program "vectors.interleave" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.interleave p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact interleave_run p0 p1 m
   rw [raw_run_eq (n := "vectors.interleave") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
   exact h
@@ -25576,7 +25925,7 @@ theorem maxLane_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.maxLane p0 := by
   have h : (run program "vectors.maxLane" [(Value.ofVec (Value.int true 32) p0)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.maxLane p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact maxLane_run p0 m
   rw [raw_run_eq (n := "vectors.maxLane") (by decide) [(Value.ofVec (Value.int true 32) p0)]]
   exact h
@@ -25587,7 +25936,7 @@ theorem minLane_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.minLane p0 := by
   have h : (run program "vectors.minLane" [(Value.ofVec (Value.int true 32) p0)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.minLane p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact minLane_run p0 m
   rw [raw_run_eq (n := "vectors.minLane") (by decide) [(Value.ofVec (Value.int true 32) p0)]]
   exact h
@@ -25598,7 +25947,7 @@ theorem orLanes_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.orLanes p0 := by
   have h : (run program "vectors.orLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.orLanes p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact orLanes_run p0 m
   rw [raw_run_eq (n := "vectors.orLanes") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
   exact h
@@ -25609,7 +25958,7 @@ theorem pick_raw (p0 : Zig.Vec (Bool) 4) (p1 : Zig.Vec (BitVec 32) 4) (p2 : Zig.
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.pick p0 p1 p2 := by
   have h : (run program "vectors.pick" [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.pick p0 p1 p2 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact pick_run p0 p1 p2 m
   rw [raw_run_eq (n := "vectors.pick") (by decide) [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]]
   exact h
@@ -25620,7 +25969,7 @@ theorem reverse_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.reverse p0 := by
   have h : (run program "vectors.reverse" [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.reverse p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact reverse_run p0 m
   rw [raw_run_eq (n := "vectors.reverse") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
   exact h
@@ -25631,7 +25980,7 @@ theorem sMod_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.sMod p0 p1 := by
   have h : (run program "vectors.sMod" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.sMod p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact sMod_run p0 p1 m
   rw [raw_run_eq (n := "vectors.sMod") (by decide) [(Value.int true 32 p0), (Value.int true 32 p1)]]
   exact h
@@ -25642,7 +25991,7 @@ theorem sRem_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.sRem p0 p1 := by
   have h : (run program "vectors.sRem" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Vectors.sRem p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact sRem_run p0 p1 m
   rw [raw_run_eq (n := "vectors.sRem") (by decide) [(Value.int true 32 p0), (Value.int true 32 p1)]]
   exact h
@@ -25653,7 +26002,7 @@ theorem satAdd_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m 
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.satAdd p0 p1 := by
   have h : (run program "vectors.satAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.satAdd p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact satAdd_run p0 p1 m
   rw [raw_run_eq (n := "vectors.satAdd") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
   exact h
@@ -25664,9 +26013,19 @@ theorem splatAdd_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : BitVec 32) (m : Zig.Mem)
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.splatAdd p0 p1 := by
   have h : (run program "vectors.splatAdd" [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.splatAdd p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact splatAdd_run p0 p1 m
   rw [raw_run_eq (n := "vectors.splatAdd") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]]
+  exact h
+
+/-- `vectors.twiceInMem`, as exported. -/
+theorem twiceInMem_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.twiceInMem" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun r => ((Value.ofVec (Value.int false 32) r.1), r.2)) <$> (Vectors.twiceInMem p0).run m := by
+  have h : (run program "vectors.twiceInMem" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun r => ((Value.ofVec (Value.int false 32) r.1), r.2)) <$> (Vectors.twiceInMem p0).run m := by
+    exact twiceInMem_run p0 m
+  rw [raw_run_eq (n := "vectors.twiceInMem") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
   exact h
 
 /-- `vectors.uDotWrap`, as exported. -/
@@ -25675,7 +26034,7 @@ theorem uDotWrap_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.uDotWrap p0 p1 := by
   have h : (run program "vectors.uDotWrap" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.uDotWrap p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact uDotWrap_run p0 p1 m
   rw [raw_run_eq (n := "vectors.uDotWrap") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
   exact h
@@ -25686,7 +26045,7 @@ theorem uMinLane_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.uMinLane p0 := by
   have h : (run program "vectors.uMinLane" [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.uMinLane p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact uMinLane_run p0 m
   rw [raw_run_eq (n := "vectors.uMinLane") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
   exact h
@@ -25697,7 +26056,7 @@ theorem vAbs_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vAbs p0 := by
   have h : (run program "vectors.vAbs" [(Value.ofVec (Value.int true 32) p0)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vAbs p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact vAbs_run p0 m
   rw [raw_run_eq (n := "vectors.vAbs") (by decide) [(Value.ofVec (Value.int true 32) p0)]]
   exact h
@@ -25708,7 +26067,7 @@ theorem vBits_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m :
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vBits p0 p1 := by
   have h : (run program "vectors.vBits" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vBits p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact vBits_run p0 p1 m
   rw [raw_run_eq (n := "vectors.vBits") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
   exact h
@@ -25719,7 +26078,7 @@ theorem vLess_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m :
       (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vLess p0 p1 := by
   have h : (run program "vectors.vLess" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vLess p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact vLess_run p0 p1 m
   rw [raw_run_eq (n := "vectors.vLess") (by decide) [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]]
   exact h
@@ -25730,7 +26089,7 @@ theorem vMinMax_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m
       (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vMinMax p0 p1 := by
   have h : (run program "vectors.vMinMax" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vMinMax p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact vMinMax_run p0 p1 m
   rw [raw_run_eq (n := "vectors.vMinMax") (by decide) [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]]
   exact h
@@ -25741,7 +26100,7 @@ theorem vNarrow_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       (fun v => ((Value.ofVec (Value.int true 16) v), m)) <$> Vectors.vNarrow p0 := by
   have h : (run program "vectors.vNarrow" [(Value.ofVec (Value.int true 32) p0)]).run m =
       (fun v => ((Value.ofVec (Value.int true 16) v), m)) <$> Vectors.vNarrow p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact vNarrow_run p0 m
   rw [raw_run_eq (n := "vectors.vNarrow") (by decide) [(Value.ofVec (Value.int true 32) p0)]]
   exact h
@@ -25752,7 +26111,7 @@ theorem vShift_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m 
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vShift p0 p1 := by
   have h : (run program "vectors.vShift" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
       (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vShift p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact vShift_run p0 p1 m
   rw [raw_run_eq (n := "vectors.vShift") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
   exact h
@@ -25763,7 +26122,7 @@ theorem xorLanes_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.xorLanes p0 := by
   have h : (run program "vectors.xorLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Vectors.xorLanes p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide)]
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
     exact xorLanes_run p0 m
   rw [raw_run_eq (n := "vectors.xorLanes") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
   exact h

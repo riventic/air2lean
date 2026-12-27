@@ -80,6 +80,7 @@ def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
 #eval checkTable "tests/golden/floats/air" Floats.AirCert.table Floats.AirCert.program
 #eval checkTable "tests/golden/floats/air" Floats.AirCert.views Floats.AirCert.program
 #eval checkTable "tests/golden/iogroup/air" Iogroup.AirCert.table Iogroup.AirCert.program
+#eval checkTable "tests/golden/iogroup/air" Iogroup.AirCert.concTable Iogroup.AirCert.program
 #eval checkTable "tests/golden/options/air" Options.AirCert.views Options.AirCert.program
 #eval checkTable "tests/golden/pointers/air" Pointers.AirCert.table Pointers.AirCert.program
 #eval checkTable "tests/golden/recursion/air" Recursion.AirCert.table Recursion.AirCert.program
