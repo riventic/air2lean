@@ -92,4 +92,24 @@ theorem reprCast_int_array (k n : Nat) (hsize : intSize (8 * k) = k) (hint : int
   have := lawfulEnc_vector (α := BitVec (8 * k)) n
   reprCast_of_encode_eq (by rw [← BitCast.encode_ofLanes_eq_encode_array k n hsize hint, BitCast.ofLanes_toLanes])
 
+/-! **A word and its bytes** (`std.mem.readInt`, `writeInt`), at every width of an integer without padding: the walks
+read the ≤0.16 cast as the 0.17 one (`fsym_norm`), and so does the invariant generator (`Air2Lean/InvGenValue.lean`). -/
+
+@[fsym_norm] theorem reprCast_bytes_16 (v : Vector (BitVec 8) 2) : reprCast (BitVec 16) v = pure (BitCast.ofLanes v) :=
+  reprCast_array_int 1 2 rfl rfl v
+@[fsym_norm] theorem reprCast_bytes_32 (v : Vector (BitVec 8) 4) : reprCast (BitVec 32) v = pure (BitCast.ofLanes v) :=
+  reprCast_array_int 1 4 rfl rfl v
+@[fsym_norm] theorem reprCast_bytes_64 (v : Vector (BitVec 8) 8) : reprCast (BitVec 64) v = pure (BitCast.ofLanes v) :=
+  reprCast_array_int 1 8 rfl rfl v
+@[fsym_norm] theorem reprCast_bytes_128 (v : Vector (BitVec 8) 16) : reprCast (BitVec 128) v = pure (BitCast.ofLanes v) :=
+  reprCast_array_int 1 16 rfl rfl v
+@[fsym_norm] theorem reprCast_16_bytes (x : BitVec 16) : reprCast (Vector (BitVec 8) 2) x = pure (BitCast.toLanes x) :=
+  reprCast_int_array 1 2 rfl rfl x
+@[fsym_norm] theorem reprCast_32_bytes (x : BitVec 32) : reprCast (Vector (BitVec 8) 4) x = pure (BitCast.toLanes x) :=
+  reprCast_int_array 1 4 rfl rfl x
+@[fsym_norm] theorem reprCast_64_bytes (x : BitVec 64) : reprCast (Vector (BitVec 8) 8) x = pure (BitCast.toLanes x) :=
+  reprCast_int_array 1 8 rfl rfl x
+@[fsym_norm] theorem reprCast_128_bytes (x : BitVec 128) : reprCast (Vector (BitVec 8) 16) x = pure (BitCast.toLanes x) :=
+  reprCast_int_array 1 16 rfl rfl x
+
 end Zig

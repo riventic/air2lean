@@ -58,16 +58,22 @@ def valueOf? (ns : Name) (eqs : Array Name) (c : Expr) : MetaM (Option (Expr × 
   let some p ← observing? (mkAppOptM ``Pure.pure #[ty.appFn!, none, none, some v]) | return none
   if ← isDefEq c p then return some (← norm v, none) else return none
 
-/-- The run `r` with the values of its pure commands (`valueOf?`), and the equations used. -/
+/-- The library's own equations of calls, which a walk uses unasked (`fsym_norm`): the ≤0.16 casts between a word and its
+bytes (`ZigLean/VecCast.lean`). -/
+def library : Array Name :=
+  #[`Zig.reprCast_bytes_16, `Zig.reprCast_bytes_32, `Zig.reprCast_bytes_64, `Zig.reprCast_bytes_128,
+    `Zig.reprCast_16_bytes, `Zig.reprCast_32_bytes, `Zig.reprCast_64_bytes, `Zig.reprCast_128_bytes]
+
+/-- The run `r` with the values of its pure commands (`valueOf?`), and the given equations used. -/
 def evaluate (ns : Name) (eqs : Array Name) (r : Run) : MetaM (Run × Array Name) := do
   let mut r := r
   let mut used := #[]
   for i in [0:r.cmds.size] do
     let (x, c) := r.cmds[i]!
     unless x.isMVar do continue
-    let some (v, rule) ← valueOf? ns eqs c | continue
+    let some (v, rule) ← valueOf? ns (library ++ eqs) c | continue
     r := r.subst x v
-    if let some rule := rule then unless used.contains rule do used := used.push rule
+    if let some rule := rule then unless library.contains rule || used.contains rule do used := used.push rule
   return (r, used)
 
 /-- The loads of the iteration: the result, its type and encoding, its alignment and its pointer. -/
