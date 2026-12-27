@@ -15561,7 +15561,8 @@ theorem enum_variants'Code.beq (a b : enum_variants'Code) : (a == b) = (enum_var
 theorem enum_variants'Code.bne (a b : enum_variants'Code) : (a != b) = (enum_variants'Code.bits a != enum_variants'Code.bits b) := congrArg not (enum_variants'Code.beq a b)
 theorem enum_variants'Code.toBits (v : enum_variants'Code) : Variants.Code.toBits v = enum_variants'Code.bits v := rfl
 theorem enum_variants'Code.bits_ofBits (x : BitVec 8) : enum_variants'Code.bits (enum_variants'Code.ofBits x) = x := rfl
-attribute [local air_sem] enum_variants'Code.bits_ofBits
+theorem enum_variants'Code.bits_mk (x : BitVec 8) : enum_variants'Code.bits ⟨x⟩ = x := rfl
+attribute [local air_sem] enum_variants'Code.bits_ofBits enum_variants'Code.bits_mk BitVec.ofInt_ofNat
 theorem enum_variants'Code.ofTags :
     enum_variants'Code.ofBits 0#8 = Variants.Code.ok ∧
     enum_variants'Code.ofBits 1#8 = Variants.Code.warn := ⟨rfl, rfl⟩
