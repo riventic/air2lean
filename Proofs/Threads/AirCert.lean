@@ -42734,9 +42734,9 @@ theorem bump_fix (args : List Value)
 
 theorem air_claim_atomic0 : atomicFor? air_claim .cmpxchg 7 = some (.bits (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) 32 false) := rfl
 theorem air_claim_atomic1 : atomicFor? air_claim (.rmw .add) 15 = some (.int false 32 32) := rfl
-theorem air_claim_packed7 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed enum_threads'Phase 32) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
+theorem air_claim_packed7 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed (enum_threads'Phase) ((enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)])).bits) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
   Cert.PackedVia.enum (name := "threads.Phase") (tag := 0) (bits := enum_threads'Phase.bits) (dec := enum_threads'Phase.ofBits) (ofInt := Threads.Phase.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
 theorem air_claim_packedOk7 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w = true := Cert.packed_ok air_claim_packed7 hw
 theorem air_claim_loadBits7 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
     (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadAsC enum_threads'Phase r a p := Cert.atomicLoadBits_via air_claim_packed7 .little r a p
@@ -42815,9 +42815,9 @@ theorem claim_fix (args : List Value)
 
 theorem air_claimOnce_atomic0 : atomicFor? air_claimOnce .load 9 = some (.int false 32 32) := rfl
 theorem air_claimOnce_atomic1 : atomicFor? air_claimOnce .load 5 = some (.bits (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) 32 false) := rfl
-theorem air_claimOnce_packed5 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed enum_threads'Phase 32) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
+theorem air_claimOnce_packed5 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed (enum_threads'Phase) ((enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)])).bits) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
   Cert.PackedVia.enum (name := "threads.Phase") (tag := 0) (bits := enum_threads'Phase.bits) (dec := enum_threads'Phase.ofBits) (ofInt := Threads.Phase.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
 theorem air_claimOnce_packedOk5 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w = true := Cert.packed_ok air_claimOnce_packed5 hw
 theorem air_claimOnce_loadBits5 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
     (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadAsC enum_threads'Phase r a p := Cert.atomicLoadBits_via air_claimOnce_packed5 .little r a p
