@@ -41,7 +41,8 @@ rise without `--accept-rise`; a new fixture with uncovered functions is one. The
 expectation and no generated inventory (assurance/generated.json): an inventory that CI makes from
 the tree under test cannot show that this tree covers less than the last one.
 
-A certificate is generated here but not kernel-checked (test_lean.py does that for the examples).
+A certificate is generated here, not elaborated: certificate_check.py does that for all of them, and the functions
+whose certificate Lean rejects (certificate-failures.json) count apart, outside census.json.
 Where the generated module has a recursive declaration group, the generator needs Lean's compiler
 metadata, and the census takes its choice of functions only.
 """

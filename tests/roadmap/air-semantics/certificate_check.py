@@ -191,7 +191,7 @@ def declaration(cert, line):
     return f'line {line}'
 
 
-def lean(directory, *args):
+def lean(directory, limit_mib, *args):
     """`(status, errors, other output, reason to stop it, seconds)` of Lean on `args`."""
     started = time.monotonic()
     path = os.pathsep.join(filter(None, [str(directory), os.environ.get('LEAN_PATH')]))
@@ -202,8 +202,8 @@ def lean(directory, *args):
                                env=dict(os.environ, LEAN_PATH=path), stdout=out, stderr=err)
         while run.poll() is None:
             rss = subprocess.run(['ps', '-o', 'rss=', '-p', str(run.pid)], capture_output=True, text=True).stdout
-            if int(rss.strip() or 0) >> 10 > MEMORY_MIB:
-                stopped = f'more than {MEMORY_MIB} MiB'
+            if int(rss.strip() or 0) >> 10 > limit_mib:
+                stopped = f'more than {limit_mib} MiB'
             elif time.monotonic() - started > TIMEOUT_S:
                 stopped = f'more than {TIMEOUT_S} s'
             if stopped:
@@ -231,22 +231,25 @@ def lean(directory, *args):
     return run.returncode, errors, rest, stopped, round(time.monotonic() - started, 1)
 
 
-def elaborate(directory, output):
-    """Elaborate the unit in `directory` and write its result; none when another process killed Lean."""
+def elaborate(directory, output, limit_mib=MEMORY_MIB):
+    """Elaborate the unit in `directory` and write its result; none when another process killed Lean, or when it
+    needs more than a `limit_mib` below `MEMORY_MIB` (`elaborate_all` then repeats it with that)."""
     def peak():
         rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
         return rss >> (20 if sys.platform == 'darwin' else 10)
 
     gen, cert = files_of(directory)
-    status, errors, _, stopped, gen_s = lean(directory, '-o', gen.with_suffix('.olean'), gen)
+    status, errors, _, stopped, gen_s = lean(directory, limit_mib, '-o', gen.with_suffix('.olean'), gen)
     result = dict(module=errors, errors=[], axioms=None, gen_s=gen_s, gen_mib=peak(), cert_s=0)
     if not status:
         audited = directory / 'Audited.lean'
         audited.write_text(cert.read_text() + AUDIT)
-        status, errors, rest, stopped, result['cert_s'] = lean(directory, audited)
+        status, errors, rest, stopped, result['cert_s'] = lean(directory, limit_mib, audited)
         reports = [text[len(MARKER):] for text in rest if text.startswith(MARKER)]
         result.update(errors=errors, axioms=json.loads(reports[0]) if len(reports) == 1 else None)
     result.update(status=status, stopped=stopped, mib=peak())
+    if stopped and 'MiB' in stopped and limit_mib < MEMORY_MIB:
+        return 0
     if status not in (0, 1) and not stopped:
         print(f'certificate-check: Lean ended with status {status}: {errors[:1]}', file=sys.stderr)
         return 1
@@ -291,8 +294,9 @@ def collect(selected, binary):
 
 
 def estimate_mib(unit):
-    """The memory request of a unit without a result (`--mem-mib` bounds the sum of the running ones)."""
-    return min(MEMORY_MIB, 1700 + unit.size // 280)
+    """The memory of a unit in the first pass of `elaborate_all`: its request (`--mem-mib` bounds the sum of the
+    running ones) and its limit."""
+    return min(MEMORY_MIB, 3000 + unit.size // 280)
 
 
 def lean_env():
@@ -303,13 +307,14 @@ def lean_env():
     return dict(os.environ, LEAN_PATH=os.pathsep.join(paths), AIR2LEAN_LEAN_BIN=f"{lake('lean', '--print-prefix')}/bin/lean")
 
 
-def command_of(directory, output):
-    return [sys.executable, '-B', str(Path(__file__).resolve()), 'elaborate', str(directory), str(output)]
+def command_of(directory, output, limit_mib=MEMORY_MIB):
+    return [sys.executable, '-B', str(Path(__file__).resolve()), 'elaborate', str(directory), str(output), str(limit_mib)]
 
 
 def elaborate_all(units, state, jobs, mem_mib):
-    """Elaborate the units without a result, small ones first: most functions are in them, and a large one runs
-    alone. Lake builds the library modules before."""
+    """Elaborate the units without a result, small ones first: most functions are in them. Then again those that
+    needed more than their estimate (a proof that fails may take several times it), each with `MEMORY_MIB`. Lake
+    builds the library modules before."""
     par, deps = census.load('par'), census.load('lean-deps')
     todo = [unit for unit in units if not (state / f'{unit.key}.json').is_file()]
     print(f'certificate-check: {len(todo)} of {len(units)} units to elaborate', flush=True)
@@ -318,20 +323,23 @@ def elaborate_all(units, state, jobs, mem_mib):
     env = lean_env()
     state.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='air2lean-certificate-check.') as tmp:
-        work, sources = [], []
+        directories, sources = [], []
         for unit in todo:
             directory = Path(tmp) / unit.key[:16]
             directory.mkdir()
             sources += files_of(directory)
             unit.write(directory)
-            work.append(par.Job(f'{unit.key[:16]} {unit.users[0][0].label}'[:110],
-                                command_of(directory, state / f'{unit.key}.json'), cwd=str(ROOT), env=env,
-                                mem_mib=estimate_mib(unit)))
+            directories.append(directory)
         roots, imported = deps.lib_roots(), set().union(*(deps.imports(path) for path in sources))
         subprocess.run(['lake', 'build', *sorted(m for m in imported if m.split('.')[0] in roots)], cwd=ROOT,
                        check=True, stdout=sys.stderr)
-        order = sorted(range(len(todo)), key=lambda k: todo[k].size)
-        par.run(work, par.workers(jobs), order=order, mem_budget_mib=mem_mib, progress=sys.stderr)
+        for limit in (estimate_mib, lambda unit: MEMORY_MIB):
+            work = [(unit, directory, state / f'{unit.key}.json') for unit, directory in zip(todo, directories)
+                    if not (state / f'{unit.key}.json').is_file()]
+            work.sort(key=lambda item: item[0].size)
+            par.run([par.Job(f'{unit.key[:16]} {unit.users[0][0].label}'[:110], command_of(directory, output, limit(unit)),
+                             cwd=str(ROOT), env=env, mem_mib=limit(unit)) for unit, directory, output in work],
+                    par.workers(jobs), mem_budget_mib=mem_mib, progress=sys.stderr)
 
 
 def failures_of(units, state):
@@ -397,16 +405,21 @@ def shard_of(text):
     return int(index), int(count)
 
 
+def in_shard(key, index, count):
+    """By the unit's own key: another certificate that changes moves no unit to another shard."""
+    return int(key[:12], 16) % count == index - 1
+
+
 def main(argv=None):
     if argv is None and sys.argv[1:2] == ['elaborate']:
-        return elaborate(Path(sys.argv[2]), Path(sys.argv[3]))
+        return elaborate(Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('command', choices=('run', 'report', 'update'))
     parser.add_argument('--translator', type=Path, default=ROOT / '.lake/build/bin/air2lean')
     parser.add_argument('--state', type=Path, default=STATE, help='the directory of the results')
     parser.add_argument('--jobs', type=int, help='processes at once (default: scripts/par.py)')
     parser.add_argument('--mem-mib', type=int, help='memory of the elaborations at once (default: scripts/par.py)')
-    parser.add_argument('--shard', type=shard_of, help='I/N: every N-th unit from the I-th')
+    parser.add_argument('--shard', type=shard_of, help='I/N: one of N parts of the units, by their keys')
     parser.add_argument('--only', default='', help='translations whose label contains TEXT')
     parser.add_argument('--accept-rise', action='store_true', help='update: pin new failures too')
     args = parser.parse_args(argv)
@@ -418,7 +431,7 @@ def main(argv=None):
         selected = [t for t in census.translations(census.exports()) if args.only in t.label]
         results, units = collect(selected, args.translator.resolve())
         if args.shard:
-            units = units[args.shard[0] - 1::args.shard[1]]
+            units = [unit for unit in units if in_shard(unit.key, *args.shard)]
         if args.command == 'run':
             elaborate_all(units, args.state.resolve(), args.jobs, args.mem_mib or census.load('par').memory_budget_mib())
         found = failures_of(units, args.state)

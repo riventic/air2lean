@@ -38626,6 +38626,7 @@ def enc_indexOfScalar : Slices.indexOfScalarExit → Exit
   | .br3 => .br 3 .void
   | .rep4 => .rep 4
 
+set_option maxHeartbeats 800000 in
 theorem indexOfScalar_loop4_body (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : BitVec 8)
     (h0 : env 0 = some (0, (Value.int false 8 x0))) (h1 : env 1 = some (2, .cell 1 2 [])) (s : Slices.indexOfScalarLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_indexOfScalar, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨5, 4, (.load (.inst 1))⟩,
@@ -38887,6 +38888,7 @@ def enc_sumZ : Slices.sumZExit → Exit
   | .br5 => .br 5 .void
   | .rep6 => .rep 6
 
+set_option maxHeartbeats 600000 in
 theorem sumZ_loop6_body (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 [])) (s : Slices.sumZLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
@@ -39289,6 +39291,7 @@ def enc_sumSlice : Slices.sumSliceExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
+set_option maxHeartbeats 600000 in
 theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,

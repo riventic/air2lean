@@ -23496,9 +23496,6 @@ theorem air_addTo_storeUndef1 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_addTo
   Stored.storeUndefEnc (air_addTo_stored1 4) (encFor_dict rfl rfl rfl) p al
 attribute [local air_sem ↓] air_addTo_load1 air_addTo_store1 air_addTo_storeUndef1
 
-theorem air_addTo_typed1 (n : Nat) :
-    Typed air_addTo (n + 2) 1 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
-  (Typed.vec (f := air_addTo) (m := n + 1) (t := 1) rfl rfl (Typed.int (f := air_addTo) (n := n + 0) (t := 4) (s := false) (w := 32) rfl) : _)
 theorem air_addTo_ok1 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_addTo (air_addTo.types.size + 1) 1 w = true :=
   (air_addTo_typed1 4).ok_of h
 def air_addTo_k3 (env : Env) : Zig.Result Value := evalPure air_addTo env ⟨3, 4, (.arith .add .wrap (.inst 0) (.inst 1))⟩
@@ -23846,9 +23843,6 @@ theorem air_twiceInMem_storeUndef0 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_
   Stored.storeUndefEnc (air_twiceInMem_stored0 5) (encFor_dict rfl rfl rfl) p al
 attribute [local air_sem ↓] air_twiceInMem_load0 air_twiceInMem_store0 air_twiceInMem_storeUndef0
 
-theorem air_twiceInMem_typed0 (n : Nat) :
-    Typed air_twiceInMem (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
-  (Typed.vec (f := air_twiceInMem) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_twiceInMem) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) : _)
 theorem air_twiceInMem_ok0 (w : Value) (h : Encodes (Value.ofVec (Value.int false 32)) (Value.toVec 4 (Value.toBV 32)) w) : valOkIn air_twiceInMem (air_twiceInMem.types.size + 1) 0 w = true :=
   (air_twiceInMem_typed0 5).ok_of h
 attribute [local air_sem ↓] air_twiceInMem_ok0
@@ -25048,10 +25042,12 @@ theorem closed : (table.all fun n => (program.lookup n).all fun f =>
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, source_0, lookup_andLanes, source_1, lookup_checkedAdd, source_2, lookup_interleave, source_6, lookup_maxLane, source_7, lookup_minLane, source_8, lookup_orLanes, source_9, lookup_pick, source_10, lookup_reverse, source_11, lookup_sMod, air_sMod, source_12, callee_0, lookup_sRem, air_sRem, source_13, lookup_satAdd, source_14, lookup_splatAdd, source_15, lookup_uDotWrap, source_17, lookup_uMinLane, source_18, lookup_vAbs, source_19, lookup_vBits, source_20, lookup_vLess, source_22, lookup_vMinMax, source_23, lookup_vNarrow, source_25, lookup_vShift, source_28, lookup_xorLanes, source_30]
 
 def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
-theorem typed_addTo_ok (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) : typed_addTo [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)] = true := rfl
+theorem typed_addTo_ok (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) : typed_addTo [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)] = true := by
+  simp only [typed_addTo, air_sem]
 
 def typed_twiceInMem (args : List Value) : Bool := argsOk air_twiceInMem air_twiceInMem.params.toList args
-theorem typed_twiceInMem_ok (p0 : Zig.Vec (BitVec 32) 4) : typed_twiceInMem [(Value.ofVec (Value.int false 32) p0)] = true := rfl
+theorem typed_twiceInMem_ok (p0 : Zig.Vec (BitVec 32) 4) : typed_twiceInMem [(Value.ofVec (Value.int false 32) p0)] = true := by
+  simp only [typed_twiceInMem, air_sem]
 
 /-- The generated definitions as the answers to the calls of a caller in `Zig.MemM`. A slice argument
 of a view function is read (`Zig.readSlice`), as the generated caller reads it. -/
@@ -25065,10 +25061,12 @@ def callGen : Oracle
   | _, _ => StateT.lift stuck
 
 theorem callGen_addTo (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) :
-    callGen "vectors.addTo" [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)] = ((fun _ => Value.void) <$> Vectors.addTo p0 p1) := rfl
+    callGen "vectors.addTo" [(Value.ptr p0), (Value.ofVec (Value.int false 32) p1)] = ((fun _ => Value.void) <$> Vectors.addTo p0 p1) := by
+  simp only [callGen, typed_addTo_ok, air_sem]
 
 theorem callGen_twiceInMem (p0 : Zig.Vec (BitVec 32) 4) :
-    callGen "vectors.twiceInMem" [(Value.ofVec (Value.int false 32) p0)] = ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.twiceInMem p0) := rfl
+    callGen "vectors.twiceInMem" [(Value.ofVec (Value.int false 32) p0)] = ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.twiceInMem p0) := by
+  simp only [callGen, typed_twiceInMem_ok, air_sem]
 
 /-- `vectors.addTo` answers its callers as `callGen`. -/
 theorem addTo_callee : ∀ args, (run program "vectors.addTo" args) = (callGen "vectors.addTo" args) := by

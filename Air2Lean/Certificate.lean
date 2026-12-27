@@ -1644,6 +1644,30 @@ def structDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Str
       s!"    {sc.decT (sc.enc s!"v.{m}")} = v.{m} := congrArg (fun v : {x} => v.{m}) h",
       s!"attribute [local air_sem ↓] {x}.defined_{k}"]) ++ #[""]
 
+/-- The proof of `∀ a, dec (enc a) = a` for the type `t` of `f`, which holds no tagged union (`fieldScalar?`): `none`
+where the two compute (`fun _ => rfl`), else the composition of its parts' proofs. -/
+partial def leftInverse? (c : StructCtx) (f : Func) (t : TyId) : Option String :=
+  let orRfl (p : TyId) : String := (leftInverse? c f p).getD "(fun _ => rfl)"
+  let wrap (rule enc dec : String) (p : TyId) : Option String := (fieldScalar? f p).map fun sc =>
+    s!"({rule} ({enc} := {sc.encF}) ({dec} := {sc.decF}) {orRfl p})"
+  match f.types[t]? with
+  | some (.enum n ..) => some s!"{enumName n}.ofBits_bits"
+  | some (.optional p) => wrap "toOpt_ofOpt" "g" "d" p
+  | some (.errorUnion _ p) => wrap "toExcept_ofExcept" "g" "d" p
+  | some (.array _ p _) => wrap "toArr_ofArr" "enc" "dec" p
+  | some (.vector _ p) => wrap "toVec_ofVec" "enc" "dec" p
+  | some ty@(.struct n _ fields) =>
+    if fields.all fun (_, p) => (leftInverse? c f p).isNone then none
+    else
+      let lean := ((c.structNames.find? (·.1 == n)).map (·.2)).getD n
+      let proof := ((c.fields ty fields).zip fields.toList).foldl (init := none) fun done (m, (_, p)) =>
+        let part := s!"({orRfl p} v.{m})"
+        some <| match done with
+          | none => s!"(congrArg {c.ns}.{lean}.mk {part})"
+          | some fn => s!"(congr {fn} {part})"
+      some s!"(fun v : {structName n} => {proof.getD "rfl"})"
+  | _ => none
+
 /-- The encoding and decoding of the tagged union type `t` of `f`, an inductive type of the generated code,
 with the rules of its tag, its fields and its values (`Air2Lean/SemUnion.lean`). The encoding of a value
 with an undefined payload is its tag alone, which is no value of the AIR type. -/
@@ -1689,9 +1713,12 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
     s!"  {x}.ofSum ({sum "decLast" "decCons" (fun sc => s!"(fun x => {sc.decT "x"})") false} v)",
     s!"theorem {x}.enc_ofSum : ∀ v, {x}.enc ({x}.ofSum v) =",
     s!"    {sum "encLast" "encCons" (fun sc => s!"(fun {sc.binder} => {sc.enc "v"})") true} v"] ++
-    alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => rfl") ++ #[
-    s!"theorem {x}.dec_ofSum : ∀ v, {x}.dec ({x}.enc ({x}.ofSum v)) = {x}.ofSum v"] ++
-    alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => by first | rfl | (simp only [{x}.enc, {x}.ofSum, air_sem]; done) | (simp only [{x}.enc, {x}.ofSum, air_sem]; rfl)") ++ #[
+    alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => rfl") ++
+    (if !definedLoad f t then #[] else
+      #[s!"theorem {x}.dec_ofSum : ∀ v, {x}.dec ({x}.enc ({x}.ofSum v)) = {x}.ofSum v"] ++
+      fields.mapIdx (fun k (_, p) => match leftInverse? c f p with
+        | none => s!"  | {inj k "_"} => rfl"
+        | some h => s!"  | {inj k "v"} => (congrArg (fun p => {x}.ofSum {inj k "p"}) ({h} v) : _)")) ++ #[
     s!"theorem {x}.of_count : ∀ u, ({x}.enc u).hasCount 2 = true → ∃ v, {x}.ofSum v = u"] ++
     alts.toArray.mapIdx (fun k (m, _, unit, _) => s!"  | {ctor m unit "v"}, _ => ⟨{inj k (if unit then "()" else "v")}, rfl⟩") ++
     (alts.filter (·.2.2.2.1)).toArray.map (fun (m, _) => s!"  | (.{hn s!"undef_{m}"} _ _), h => by cases h")
@@ -2515,13 +2542,17 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
 values of a struct or an array repeat in every state after them, and an optional parameter's in every read. -/
 def stepOpt (opt : String := "") : String := opt ++ " (maxSteps := 2000000)"
 
-/-- The budget of the step of `f`. Every state after the entry has the frees of all stack blocks at its
-returns, so the cost of a normalization grows with their number, with the length of the body, and with its
-branches, as each one has a copy of what follows it: Lean's default for each block, for each branch, for each
-16 instructions and for the rest. `simp` goes one binder deeper for each instruction, so a body of more than
-64 also gets a recursion depth for its length. -/
-def stepBudget (f : Func) : Array String :=
-  let insts := allInsts f.body
+/-- The deepest nesting of parentheses in the term `text`. -/
+def nesting (text : String) : Nat :=
+  (text.foldl (init := (0, 0)) fun (depth, deepest) c =>
+    if c == '(' then (depth + 1, max deepest (depth + 1)) else (if c == ')' then depth - 1 else depth, deepest)).2
+
+/-- The budget of the step of `f`, or of one iteration of a loop of it with the instructions `insts`. Every
+state after the entry has the frees of all stack blocks at its returns, so the cost of a normalization grows
+with their number, with the length of the body, and with its branches, as each one has a copy of what follows
+it: Lean's default for each block, for each branch, for each 16 instructions and for the rest. `simp` goes one
+binder deeper for each instruction, so a body of more than 64 also gets a recursion depth for its length. -/
+def stepBudget (f : Func) (insts : Array Inst := allInsts f.body) : Array String :=
   let branches := insts.filter (·.op matches .condBr .. | .switchBr ..)
   let units := (Sem.slotsOf f).length + branches.size + insts.size / 16
   (if units == 0 then #[] else #[s!"set_option maxHeartbeats {200000 * (units + 1)} in"]) ++
@@ -2689,11 +2720,12 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
     let d := typeDepth f t
     let law := typedTerm { ns := "", structNames := #[] } f air (d - 1) c
     let (enc, dec) := (s!"(Value.ofVec {(lane c).encF})", s!"(Value.toVec {n} {(lane c).decF})")
-    -- `structFacts` has the law of a vector that `f` also stores.
-    unless (writtenTys f ++ memsetTys f).contains t do out := out ++ #[
-      s!"theorem {air}_typed{t} (n : Nat) :",
-      s!"    Typed {air} (n + {d}) {t} ({enc} : Zig.Vec ({(lane c).lean}) {n} → Value) {dec} :=",
-      s!"  (Typed.vec (f := {air}) (m := n + {d - 1}) (t := {t}) rfl rfl {law} : _)"]
+    -- `structFacts` states the law of a type that `f` stores.
+    unless (writtenTys f ++ memsetTys f).contains t do
+      out := out ++ #[
+        s!"theorem {air}_typed{t} (n : Nat) :",
+        s!"    Typed {air} (n + {d}) {t} ({enc} : Zig.Vec ({(lane c).lean}) {n} → Value) {dec} :=",
+        s!"  (Typed.vec (f := {air}) (m := n + {d - 1}) (t := {t}) rfl rfl {law} : _)"]
     out := out ++ #[
       s!"theorem {air}_ok{t} (w : Value) (h : Encodes {enc} {dec} w) : {argTest air t "w"} :=",
       s!"  ({air}_typed{t} {argFuel f t}).ok_of h"]
@@ -3178,7 +3210,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let bodyRhs := if rm.conc.isSome then s!"(fun r => ({enc} r.1, {F "st" "r.2"})) <$> ({app xs}).run s"
       else if rm.mem then s!"((fun r => ({enc} r.1, {F "st" "r.2"})) <$> ({app xs}).run s).run m"
       else s!"(fun r => (({enc} r.1, {F "st" "r.2"}), m)) <$> ({app xs}).run s"
-    out := out ++ #[
+    out := out ++ stepBudget f (allInsts body) ++ #[
       s!"theorem {d}_loop{n}_body {callBinder}{vb}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {xBinders}",
       s!"    {hyps (s!"x{·}")} (s : {L}){if rm.conc.isSome then "" else " (m : Zig.Mem)"} :",
       (let run := s!"(execIteration {ctx} (Array.toList {B}) env).run {F "st" "s"}"
@@ -4066,10 +4098,10 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
   else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
 
 /-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
-for a vector, of which the test reads the lanes, nor for an argument that is an encoding by a hypothesis of
-`hyps` (`typedCert`; `↓`: before the simp set unfolds the encoding). -/
+for a vector, nor for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
+unfolds the encoding). -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) : String :=
-  if (lawTys f).isEmpty && !f.params.any (Sem.vecTy? f · |>.isSome) then "rfl"
+  if (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains then "rfl"
   else s!"by\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
 /-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` is any value `w<i>`
@@ -4945,7 +4977,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   -- effects are never recomputed from the smaller certificate fragment.
   for f in funcs, index in [:funcs.size] do
     let source ← (Reify.func f).mapError (s!"source-program quotation for {f.name}: " ++ ·)
-    lines := lines.push s!"def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
+    -- One level per list element: the constant of a vector of 300 lanes is past the default depth.
+    let depth := nesting source
+    let deep := if depth ≤ 200 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
+    lines := lines.push s!"{deep}def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
   let models ← Reify.models program.models
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"
   lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := ⟨{arr id sources}, {models}⟩\n"

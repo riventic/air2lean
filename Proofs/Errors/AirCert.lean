@@ -4583,6 +4583,7 @@ def enc_sumDigits : Errors.sumDigitsExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
+set_option maxHeartbeats 600000 in
 theorem sumDigits_loop7_body (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (6, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (5, .cell 3 5 [])) (s : Errors.sumDigitsLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumDigits, args, (viewGen m₀), (view_sumDigits a0), slots⟩ (Array.toList #[⟨8, 6, (.load (.inst 3))⟩,

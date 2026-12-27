@@ -46096,6 +46096,7 @@ def enc_push : Atomics.pushExit → Exit
   | .br11 => .br 11 .void
   | .rep12 => .rep 12
 
+set_option maxHeartbeats 1200000 in
 theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1 4 [])) (s : Atomics.pushLocals) :
     (execIteration ⟨program, air_push, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨57, 1, (.line 3)⟩,
