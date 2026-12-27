@@ -458,7 +458,7 @@ def check_census(binary, work):
 
     base = census.counts(counted(lambda text: text))
     assert 'rejected' not in base or not base['rejected'], base['rejected']
-    outside = counted(lambda text: text.replace('"sqrt"', '"sin"'))
+    outside = counted(lambda text: text.replace('"add"', '"add_optimized"'))
     rises, falls = census.compare(outside, base)
     assert not falls and [(t, g) for t, _, g, _, _ in rises] == \
         [('semantics', 'examples/floats'), ('certificates', 'examples/floats')], (rises, falls)

@@ -175,7 +175,8 @@ Per instruction family, the emission strategy and its proof obligation:
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | both sides allocate at entry ([§Locals](#locals)) | **done** (in a function with a loop: allocated before it) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
-| Floats | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*`, at either `--float-semantics` | normalization: `Sem.Value.float` holds the generated `Zig.Float fmt`, and the certificate evaluates the tests on the dialect that the generator evaluated ([§Floats](#floats)) | **done** as values, and in memory as the integers; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod` and libm functions stay outside |
+| Floats | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*`, at either `--float-semantics` | normalization: `Sem.Value.float` holds the generated `Zig.Float fmt`, and the certificate evaluates the tests on the dialect that the generator evaluated ([§Floats](#floats)) | **done** as values, and in memory as the integers; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod` stay outside, and so do libm functions on vectors |
+| Words of the oracle | `ret_addr`; `sin` … `log10` of one float | `Zig.returnAddress`, `Zig.returnAddressOf`; `Zig.Float.libmCall` | none: both sides are the same call, whose next word of `Mem.arbitrary` moves the oracle | **done** |
 | Vectors | parameters, results, constants and registers of a vector type; the lane-wise operations, `splat`, `select`, `shuffle`, `reduce` | `Zig.Vec α n`; `Zig.Vec.mapM`, `map2M`, `map3M` of the scalar operation | a lane-wise operation is one instance of a library theorem, whose scalar arm then normalizes under the lane's binder ([§Vectors](#vectors)) | **done** for lanes that are integers or `bool` (float lanes go by the same theorems, but no committed example has any); not constant vectors as operands, overflow builtins or vectors in memory |
 | Structs | parameters, results, register locals, call arguments and slice items of a struct type; `struct_field_val`, `aggregate_init`, struct constants; `load`/`store` of a struct | the generated structure, its projections and constructor; the `Zig.Enc` instance `Zig.Enc.record …` | per structure type, `<S>.enc`/`<S>.dec` and one instance each of the library's typing, storage and memory lemmas ([§Structs](#structs)); then normalization | **done** for a struct that is not `packed`, with any number of fields of the value kinds above, nested; a result written through `ret_ptr` field by field is excluded ([§Structs](#structs)) |
 | Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; not in memory, not in an optional or another union, not from a call, not built field by field |
@@ -482,9 +483,14 @@ is a normalization. What differs is when a selection is made: the emitter evalua
 runs. `Certificate.floatFacts` states the value of each such test once per function, by `decide +kernel`, and
 the proofs rewrite with it.
 
-Outside: the transcendental functions (`sin` … `log10`): the generated call
-(`Zig.Float.libmCall`) picks one of a family of opaque functions by a word of the oracle (premise
-MTH-02), so the generated code states no value that the interpreter could restate; they stay stuck. `@sqrt`,
+**The transcendental functions** (`sin` … `log10`) are the generated call itself: `Zig.Float.libmCall` at
+the function's `LibmImpl` (`Sem.libmImpl?`) picks one of a family of opaque functions by the next word of the
+oracle (premise MTH-02). The arm is therefore `evalMem`'s (`Sem.libmScalar`; `Sem.libmLanes`: one call for
+each lane, lane 0 first). It states no value of `@sin(x)`, only that both sides are the same call. A function
+without a libm key stays outside, as in the translator. A certificate covers the scalar form. The compiled
+runner of [§Conformance](#conformance) links the archive of `tests/diff/libm`, so there the calls have the
+values of the model's run; the `air2lean` executable never runs one and links stubs that panic
+(`Air2Lean/LibmLink.lean`). `@sqrt`,
 `@floor`, `@ceil`, `@trunc`, `@round` and `@abs` are AIR instructions of their own and run. Float
 vectors are the vector family's. An example translated with `--float-semantics compiler-rt`
 (`floatops`, `examples/<ex>/translate.args`) runs at that mode: `conformance.py` hands the
@@ -492,8 +498,7 @@ example's dialect options (`--float-semantics`, `--assume-no-libc`) to the harne
 on each function as the translator does. The export is for the baseline CPU on every Linux host,
 as in `scripts/check.sh` (at a CPU with `fma` an `f16`/`f32` `@mulAdd` is an instruction the
 model does not state, and the AIR would not decode): `floatops.cmp64` runs (300 cases at 0.17.1
-and 0.16.0, no disagreement), `divExact64` is outside by `Sem.exactDivChecked` and `op16` …
-`op128` by `libm`.
+and 0.16.0, no disagreement) and `divExact64` is outside by `Sem.exactDivChecked`.
 
 ### Vectors
 

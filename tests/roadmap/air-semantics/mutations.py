@@ -1484,6 +1484,15 @@ SEM = {
     'valok-thread-any-handle': one('  | .thread, .handle (.thread _) => true\n', '  | .thread, .handle _ => true\n',
                                    'bound.arg.thread.wrong', proof=['valOk_thread']),
     'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),
+    # The words of the oracle: `@returnAddress` and the transcendental functions.
+    'retaddr-constant': one('(← Zig.returnAddress)', '0', 'retaddr.words'),
+    'retaddr-w32-full-word': one('pure (.int false 32 (← Zig.returnAddressOf .w32))',
+                                 'pure (.int false 64 (← Zig.returnAddress))', 'retaddr.w32'),
+    'libm-sin-is-cos': one('  | .sin => .sin | .cos => .cos |', '  | .sin => .cos | .cos => .sin |', 'libm.scalar'),
+    'libm-always-folds': one('folds := f.dialect.libmFolds }', 'folds := true }', 'libm.no.folds'),
+    'libm-lanes-reversed': one('pure (.ofList (ys.map (.float fmt)))', 'pure (.ofList (ys.reverse.map (.float fmt)))',
+                               'libm.lanes'),
+    'libm-f80-unchecked': one('    StateT.lift (softF80 f [v] (pure ()))\n', '', 'libm.f80.unnormal.aarch64'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
