@@ -14,6 +14,8 @@ writes that decision into the AIR, for the interpreter (`Air2Lean/Sem.lean` §Th
   instructions: `aggregate_init`, `wrap_optional`, `wrap_errunion_payload` and `union_init` of a carried type keep
   an `undefined` operand as undefined bytes. A scalar goes through a tuple of one field, `struct_field_val` of
   which gives the bytes;
+* a plain value that is returned, passed or given to a block as a carried one is made its bytes, through a tuple of
+  one field too, and so is the result of a call of a function that returns a value;
 * a `ret_load` of a carried result is a `load` of the carried type and a `ret`;
 * a call whose callee returns bytes, for an instruction that is not carried, decodes them: again through a tuple
   of one field;
@@ -56,6 +58,8 @@ structure Ctx where
   facts : Facts
   /-- The function before the pass. -/
   f : Func
+  /-- The type of each instruction, by id. -/
+  tys : Std.HashMap InstId TyId
   /-- The instructions that are carried, by id. -/
   carried : Std.HashSet InstId
   /-- The loads whose value nothing uses. -/
@@ -127,7 +131,7 @@ partial def build (is : Array Inst) (v : Val) (exact : Bool) : M (Array Inst × 
     let (is, e) ← part is false e
     emit is (c.carriedTy t) (.unionInit k e)
   | .agg t elems =>
-    if (partTys? c.f t .void).isNone then return (is, v)
+    if (aggTys? c.f t).isNone then return (is, v)
     let mut is := is
     let mut es := #[]
     for e in elems do
@@ -140,11 +144,21 @@ partial def build (is : Array Inst) (v : Val) (exact : Bool) : M (Array Inst × 
     emit is (c.carriedTy t) (.aggregateInit es)
   | v => return (is, v)
 
-/-- `v` for a place that takes a carried value. `nan`: the place takes the exact bits of a NaN (`exactNan`) of a
-constant without an undefined part too. `exact`: as in `build`. -/
+/-- `v` for an operand that can be a carried value or a plain one. `nan`: the operand takes the exact bits of a NaN
+(`exactNan`) of a constant without an undefined part too. `exact`: as in `build`. -/
 def carry (is : Array Inst) (v : Val) (nan : Bool := false) (exact : Bool := true) : M (Array Inst × Val) := do
   let c ← read
   if c.undefd v || nan && c.exactNan v then build is v exact else return (is, v)
+
+/-- `v` for a place that takes carried values only: a plain value gives its bytes, through a tuple of one field. -/
+def carryTo (is : Array Inst) (v : Val) (nan : Bool := true) : M (Array Inst × Val) := do
+  let c ← read
+  if c.isCarried v then return (is, v)
+  let (is', v') ← carry is v nan
+  if is'.size != is.size then return (is', v')
+  match valTy (c.tys[·]?) v with
+  | some t => viaTuple is t v true
+  | none => return (is, v)
 
 mutual
 
@@ -156,6 +170,10 @@ partial def inst (i : Inst) : M (Array Inst) := do
   -- `i` with one operand carried.
   let one (a : Val) (op : Val → Op) (nan := false) (exact := true) : M (Array Inst) := do
     let (is, a) ← carry #[] a nan exact
+    return is.push { i with ty, op := op a }
+  -- `i` with one operand in a place for carried values if `to`.
+  let place (to : Bool) (a : Val) (op : Val → Op) : M (Array Inst) := do
+    let (is, a) ← if to then carryTo #[] a else carry #[] a
     return is.push { i with ty, op := op a }
   let bodies (i : Inst) : M Inst := do
     let cases (cs : Array SwitchCase) := cs.mapM fun sc => return { sc with body := ← body sc.body }
@@ -174,20 +192,20 @@ partial def inst (i : Inst) : M (Array Inst) := do
   | .alloc =>
     if c.blocks.contains i.id then return (← emit #[i] i.ty (.bitcast false (.inst i.id))).1
     else return #[i]
-  | .ret v => if c.f.raw.ret then one v .ret (nan := true) else return #[i]
-  | .br t v => if c.carried.contains t then one v (.br t) (nan := true) else return #[i]
+  | .ret v => if c.f.raw.ret then place true v .ret else return #[i]
+  | .br t v => if c.carried.contains t then place true v (.br t) else return #[i]
   | .retLoad p =>
     if !raw then return #[i]
     let (is, v) ← emit #[] (c.carriedTy c.f.ret) (.load p)
     return is.push { i with op := .ret v }
-  | .structFieldVal a k => one a (.structFieldVal · k)
-  | .arrayElemVal a k => one a (.arrayElemVal · k)
+  | .structFieldVal a k => place raw a (.structFieldVal · k)
+  | .arrayElemVal a k => place raw a (.arrayElemVal · k)
   | .isNull a => one a .isNull
   | .isNonNull a => one a .isNonNull
-  | .optPayload a => one a .optPayload
+  | .optPayload a => place raw a .optPayload
   | .isErr a => one a .isErr
   | .isNonErr a => one a .isNonErr
-  | .errPayload a => one a .errPayload
+  | .errPayload a => place raw a .errPayload
   | .errCode a => one a .errCode
   | .unionTag a => one a .unionTag
   -- Made of its operands: an operand that is `undefined` itself stays (`carriedOperand`). A NaN in an optional, an
@@ -205,7 +223,7 @@ partial def inst (i : Inst) : M (Array Inst) := do
       es := es.push e'
     return is.push { i with ty, op := .aggregateInit es }
   | .«try» v e =>
-    let (is, v) ← carry #[] v
+    let (is, v) ← if raw then carryTo #[] v else carry #[] v
     if !c.isCarried v && is.isEmpty then return #[← bodies i]
     -- The error's body ends in an exit, so the payload is the block's only result.
     let (inner, err) ← emit #[] c.boolTy (.isErr v)
@@ -223,13 +241,14 @@ partial def inst (i : Inst) : M (Array Inst) := do
     let mut is := #[]
     let mut as := #[]
     for (a, k) in args.zipIdx do
-      let (is', a') ← carry is a (targets.any fun n => c.f.raw.args.contains (n, k))
+      let nan := targets.any fun n => c.f.raw.args.contains (n, k)
+      let (is', a') ← if targets.any fun n => c.facts.params.contains (n, k) then carryTo is a nan else carry is a nan
       is := is'
       as := as.push a'
-    if raw || !targets.any c.facts.rets.contains then
-      return is.push { i with ty, op := .call callee as }
-    let (is', r) ← emit is (c.carriedTy i.ty) (.call callee as)
-    return (← viaTuple is' i.ty r false (some i.id)).1
+    let rawRet := targets.any c.facts.rets.contains
+    if raw == rawRet then return is.push { i with ty, op := .call callee as }
+    let (is', r) ← emit is (if rawRet then c.carriedTy i.ty else i.ty) (.call callee as)
+    return (← viaTuple is' i.ty r raw (some i.id)).1
   | _ => return #[← bodies i]
 
 partial def body (b : Array Inst) : M (Array Inst) := do
@@ -253,8 +272,10 @@ partial def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : 
       for i in is do
         if let .call callee args := i.op then
           for (a, k) in args.zipIdx do
-            if a.hasUndefExcept f.admitsUndefPtr || a.insts.any carried.contains then
-              for n in targets f callee do next := next.insert (n, k)
+            let ns := targets f callee
+            -- All the functions of one call take the same: bytes if one of them does.
+            if a.hasUndefExcept f.admitsUndefPtr || a.insts.any carried.contains || ns.any (next.contains (·, k)) then
+              for n in ns do next := next.insert (n, k)
     if next.size == ps.size then break
     ps := next
   return ps
@@ -266,8 +287,12 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
     | .arg k => if isParam k then some i.id else none
     | _ => none
   let ps := f.params.mapIdx fun k t => (t, isParam k)
-  let undefArg := insts.any fun i => match i.op with
-    | .call _ as => as.any (·.hasUndefExcept f.admitsUndefPtr)
+  -- A call with an undefined part in an argument, or of a function that takes or returns a carried value.
+  let rawCall := insts.any fun i => match i.op with
+    | .call callee as =>
+      let ns := facts.targets f callee
+      as.any (·.hasUndefExcept f.admitsUndefPtr) || ns.any facts.rets.contains ||
+        (Array.range as.size).any fun k => ns.any fun n => facts.params.contains (n, k)
     | _ => false
   -- A debug name is no use: `placeOperands` has none.
   let used : Std.HashSet InstId := insts.foldl (init := {}) fun s i =>
@@ -279,7 +304,7 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
       if !used.contains i.id && (valTy (tys[·]?) p).any f.plainPtr && ((layoutOf f i.ty).any (·.1 != 0))
       then some i.id else none
     | _ => none
-  if f.raw == {} && !undefArg && !ps.any (·.2) && unused.isEmpty then f else
+  if f.raw == {} && !rawCall && !ps.any (·.2) && unused.isEmpty then f else
   let carried : Std.HashSet InstId := .ofArray (f.raw.insts ++ args)
   -- The local that each address is of.
   let root : Std.HashMap InstId InstId := insts.foldl (init := {}) fun m i => match i.op with
@@ -292,7 +317,7 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
       if carried.contains i.id || unused.contains i.id then root[p]? else none
     | _ => none
   let g := extend f
-  let c : Ctx := { facts, f, carried, unused, blocks := .ofArray (f.raw.locals ++ loaded) }
+  let c : Ctx := { facts, f, tys, carried, unused, blocks := .ofArray (f.raw.locals ++ loaded) }
   let next := insts.foldl (fun n i => Nat.max n (i.id + 1)) 0
   { g with
     body := ((body f.body).run c |>.run next).1

@@ -584,7 +584,7 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
     let (v, m) ← execute p f none vs.toList start
     -- A result that is carried as bytes is read here, as a caller reads it.
     match carriedTy? f f.ret with
-    | some t => pure (← settled f.noBody (f.types.size + 1) t v, m)
+    | some t => pure (← settled f t v, m)
     | none => pure (v, m)
   match result.run with
   | none => throw "stuck"
