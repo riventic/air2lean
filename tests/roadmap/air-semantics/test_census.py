@@ -90,7 +90,7 @@ class Reasons(unittest.TestCase):
 
     def test_a_function_counts_once_per_reason(self):
         record = {**COVERED, 'outside': ['add: a vector operand', 'sub: a vector operand', 'shl: a shift']}
-        found = [row[:3] for row in census.rows(DEMO, {'demo.f.json': record})]
+        found = [row[:3] for row in census.rows(DEMO, {'demo.f.json': record}, {})]
         self.assertEqual(found, [('semantics', 'a vector operand', 'demo.f.json'),
                                  ('semantics', 'a shift', 'demo.f.json')])
 

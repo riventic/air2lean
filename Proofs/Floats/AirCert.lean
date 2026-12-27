@@ -8274,12 +8274,13 @@ def gen : Oracle
     StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floats.lerp ((args.getD 0 .void).toFloat Zig.FloatFmt.f64) ((args.getD 1 .void).toFloat Zig.FloatFmt.f64) ((args.getD 2 .void).toFloat Zig.FloatFmt.f64))
   | _, _ => StateT.lift stuck
 
+set_option maxHeartbeats 400000 in
 /-- `floats.celsius`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem celsius_step (call : Oracle) (p0 : Zig.F32) (m : Zig.Mem) :
     (execFunc program call air_celsius [(Value.float Zig.FloatFmt.f32 p0)]).run m =
       (fun v => ((Value.ofOpt (fun x => (Value.float Zig.FloatFmt.f32 x)) v), m)) <$> Floats.celsius p0 := by
   conv => rhs; rw [Floats.celsius]
-  simp only [air_sem, policy_celsius, entry_celsius, frame_celsius, source_0]
+  simp (maxSteps := 2000000) only [air_sem, policy_celsius, entry_celsius, frame_celsius, source_0]
 
 theorem celsius_fix (args : List Value)
     (h : argsOk air_celsius air_celsius.params.toList args = true) :
@@ -8289,17 +8290,17 @@ theorem celsius_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 32) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_celsius _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [celsius_step gen (v0.toFloat Zig.FloatFmt.f32)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 800000 in
 /-- `floats.clamp`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem clamp_step (call : Oracle) (p0 : Zig.F32) (p1 : Zig.F32) (p2 : Zig.F32) (m : Zig.Mem) :
     (execFunc program call air_clamp [(Value.float Zig.FloatFmt.f32 p0), (Value.float Zig.FloatFmt.f32 p1), (Value.float Zig.FloatFmt.f32 p2)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f32 v), m)) <$> Floats.clamp p0 p1 p2 := by
   conv => rhs; rw [Floats.clamp]
-  simp only [air_sem, policy_clamp, entry_clamp, frame_clamp, source_1]
+  simp (maxSteps := 2000000) only [air_sem, policy_clamp, entry_clamp, frame_clamp, source_1]
 
 theorem clamp_fix (args : List Value)
     (h : argsOk air_clamp air_clamp.params.toList args = true) :
@@ -8315,8 +8316,7 @@ theorem clamp_fix (args : List Value)
   rw [valOk_float (hf := rfl) h1]
   replace h2 : valOk (.float 32) v2 = true := h2
   rw [valOk_float (hf := rfl) h2]
-  funext m
-  show (execFunc program gen air_clamp _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [clamp_step gen (v0.toFloat Zig.FloatFmt.f32) (v1.toFloat Zig.FloatFmt.f32) (v2.toFloat Zig.FloatFmt.f32)]
   simp only [gen, air_sem]
 
@@ -8325,7 +8325,7 @@ theorem hypot2_step (call : Oracle) (p0 : Zig.F64) (p1 : Zig.F64) (m : Zig.Mem) 
     (execFunc program call air_hypot2 [(Value.float Zig.FloatFmt.f64 p0), (Value.float Zig.FloatFmt.f64 p1)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.hypot2 p0 p1 := by
   conv => rhs; rw [Floats.hypot2]
-  simp only [air_sem, policy_hypot2, entry_hypot2, frame_hypot2, source_4]
+  simp (maxSteps := 2000000) only [air_sem, policy_hypot2, entry_hypot2, frame_hypot2, source_4]
 
 theorem hypot2_fix (args : List Value)
     (h : argsOk air_hypot2 air_hypot2.params.toList args = true) :
@@ -8338,8 +8338,7 @@ theorem hypot2_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   replace h1 : valOk (.float 64) v1 = true := h1
   rw [valOk_float (hf := rfl) h1]
-  funext m
-  show (execFunc program gen air_hypot2 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [hypot2_step gen (v0.toFloat Zig.FloatFmt.f64) (v1.toFloat Zig.FloatFmt.f64)]
   simp only [gen, air_sem]
 
@@ -8348,7 +8347,7 @@ theorem isNan_step (call : Oracle) (p0 : Zig.F64) (m : Zig.Mem) :
     (execFunc program call air_isNan [(Value.float Zig.FloatFmt.f64 p0)]).run m =
       (fun v => ((Value.bool v), m)) <$> Floats.isNan p0 := by
   conv => rhs; rw [Floats.isNan]
-  simp only [air_sem, policy_isNan, entry_isNan, frame_isNan, source_5]
+  simp (maxSteps := 2000000) only [air_sem, policy_isNan, entry_isNan, frame_isNan, source_5]
 
 theorem isNan_fix (args : List Value)
     (h : argsOk air_isNan air_isNan.params.toList args = true) :
@@ -8358,8 +8357,7 @@ theorem isNan_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 64) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_isNan _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isNan_step gen (v0.toFloat Zig.FloatFmt.f64)]
   simp only [gen, air_sem]
 
@@ -8368,7 +8366,7 @@ theorem lerp_step (call : Oracle) (p0 : Zig.F64) (p1 : Zig.F64) (p2 : Zig.F64) (
     (execFunc program call air_lerp [(Value.float Zig.FloatFmt.f64 p0), (Value.float Zig.FloatFmt.f64 p1), (Value.float Zig.FloatFmt.f64 p2)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.lerp p0 p1 p2 := by
   conv => rhs; rw [Floats.lerp]
-  simp only [air_sem, policy_lerp, entry_lerp, frame_lerp, source_6]
+  simp (maxSteps := 2000000) only [air_sem, policy_lerp, entry_lerp, frame_lerp, source_6]
 
 theorem lerp_fix (args : List Value)
     (h : argsOk air_lerp air_lerp.params.toList args = true) :
@@ -8384,8 +8382,7 @@ theorem lerp_fix (args : List Value)
   rw [valOk_float (hf := rfl) h1]
   replace h2 : valOk (.float 64) v2 = true := h2
   rw [valOk_float (hf := rfl) h2]
-  funext m
-  show (execFunc program gen air_lerp _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [lerp_step gen (v0.toFloat Zig.FloatFmt.f64) (v1.toFloat Zig.FloatFmt.f64) (v2.toFloat Zig.FloatFmt.f64)]
   simp only [gen, air_sem]
 
@@ -8476,6 +8473,7 @@ def enc_dot : Floats.dotExit → Exit
   | .br14 => .br 14 .void
   | .rep15 => .rep 15
 
+set_option maxHeartbeats 600000 in
 theorem dot_loop15_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x6 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h6 : env 6 = some (5, (Value.int false 64 x6))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Floats.dotLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_dot, args, call, (view_dot a0 a1), slots⟩ (Array.toList #[⟨16, 5, (.load (.inst 4))⟩,
@@ -8656,6 +8654,7 @@ def enc_fitness : Floats.fitnessExit → Exit
   | .br16 => .br 16 .void
   | .rep17 => .rep 17
 
+set_option maxHeartbeats 800000 in
 theorem fitness_loop17_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x2 : Zig.F64) (x3 : Zig.F64) (x8 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 x2))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 x3))) (h8 : env 8 = some (5, (Value.int false 64 x8))) (h4 : env 4 = some (3, .cell 4 3 [])) (h6 : env 6 = some (4, .cell 6 4 [])) (s : Floats.fitnessLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_fitness, args, call, (view_fitness a0 a1), slots⟩ (Array.toList #[⟨18, 5, (.load (.inst 6))⟩,

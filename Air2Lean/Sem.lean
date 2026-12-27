@@ -1887,8 +1887,13 @@ def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
   | .rem =>
     if floatSeveral f .rem fmt then Zig.Float.remRoutes a b
     else if floatRt f then Zig.Float.remRtChk a b else Zig.Float.remChk a b
+  -- The self-hosted x86_64 backend has a lowering of its own (`Dialect.floatModLowering?`; `Check` rejects a
+  -- backend without one).
   | .mod =>
-    if floatSeveral f .rem fmt then Zig.Float.modRoutes a b
+    if f.dialect.floatModLowering? == some .addOnce then
+      if floatSeveral f .rem fmt then Zig.Float.modAddOnceRoutes a b
+      else if floatRt f then Zig.Float.modAddOnceRtChk a b else Zig.Float.modAddOnceChk a b
+    else if floatSeveral f .rem fmt then Zig.Float.modRoutes a b
     else if floatRt f then Zig.Float.modRtChk a b else Zig.Float.modChk a b
 where
   /-- The quotient, rounded to an integer by `round`. -/
@@ -5336,6 +5341,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
         ("casts other than integer to integer, between an integer and a float, between pointers, " ++
           "between a pointer and its address, between slices, between error sets and between an array and a " ++
           "vector of its items (stage 4)") ++
+      operand a (fun t => !(f.ptrTy t && usize i.ty) || (ptrAlignOf f t).isSome)
+        "the address of a pointer to a function, whose type has no alignment in the export (not staged)" ++
       (if !f.ptrTy i.ty then []
         else if (ptrAlignOf f i.ty).isNone then ["a pointer cast to a type without an alignment in the export (not staged)"]
         else match a with
@@ -5552,6 +5559,20 @@ theorem argsOk_cons {f : Func} {t : TyId} {ts : List TyId} {args : List Value}
   cases args with
   | nil => simp [argsOk] at h
   | cons v vs => simp only [argsOk, Bool.and_eq_true] at h; exact ⟨v, vs, rfl, h⟩
+
+/-- The alignment check of a pointer that is not null (`nullCast`). -/
+theorem optForM_some {m : Type → Type} [Monad m] {α : Type} (g : α → m PUnit) (a : α) :
+    (some a).forM g = g a := rfl
+
+/-- The sign of a constant, for a signed shift count (`Value.withCount`). -/
+theorem msb_ofNat (w n : Nat) : (BitVec.ofNat w n).msb = decide (2 ^ (w - 1) ≤ n % 2 ^ w) := by
+  rw [BitVec.msb_eq_decide, BitVec.toNat_ofNat]
+
+theorem valOk_undef (t : Ty) : valOk t .undef = false := by
+  cases t <;> first
+    | rfl
+    | (simp [valOk, Value.hasCount, Value.items?]; done)
+    | (rename_i tag _; cases tag <;> simp [valOk, Value.hasCount, Value.items?])
 
 theorem valOk_int {s : Bool} {w : Nat} {v : Value} (h : valOk (.int s w) v = true) :
     v = .int s w (v.toBV w) := by
@@ -6697,13 +6718,22 @@ theorem shrChk_const {n m : Nat} (s : Bool) (a : BitVec n) (k : Nat) (h : k % 2 
 condition is decided, so `reduceIte` runs first (`↓`). A pointer's value selects the arm of a `load`, a `store` and a
 field pointer in the same way: `Air2Lean/SemLocals.lean`, §Steps through a pointer. -/
 attribute [air_sem ↓] reduceIte
-attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
+-- By its cases, not by unfolding: `simp` goes under the binder of a loaded value before it knows that the value
+-- is an optional or error union (`valOk_ofOpt`), and an unfolded `match` on it would stay stuck.
+-- Not by its last case (`valOk.eq_21`), whose side conditions `simp` would try at every value: only an undefined
+-- value needs it.
+attribute [air_sem]
+  valOk.eq_1 valOk.eq_2 valOk.eq_3 valOk.eq_4 valOk.eq_5 valOk.eq_6 valOk.eq_7 valOk.eq_8
+  valOk.eq_9 valOk.eq_10 valOk.eq_11 valOk.eq_12 valOk.eq_13 valOk.eq_14 valOk.eq_15 valOk.eq_16
+  valOk.eq_17 valOk.eq_18 valOk.eq_19 valOk.eq_20 valOk_undef
+
+attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
-  Val.constTy? Value.toPtr ptrProject_add_zero Zig.callM Zig.callR Zig.tick
+  Val.constTy? Value.toPtr Value.toThread optForM_some msb_ofNat ptrProject_add_zero Zig.callM Zig.callR Zig.tick
   Bool.true_or Bool.or_true Bool.not_false Bool.not_true Bool.false_and Bool.and_false
   Option.map_some Option.map_none Option.bind_some Option.bind_none Option.pure_def
   Option.bind_eq_bind String.reduceBEq String.reduceBNe Nat.reduceBEq Nat.reduceBNe Option.getD_none

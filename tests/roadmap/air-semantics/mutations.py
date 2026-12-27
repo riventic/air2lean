@@ -448,6 +448,8 @@ SEM = {
                                     'float.div.trunc float.div.exact.checked.inexact'),
     'float-rem-unguarded': one('else Zig.Float.remChk a b\n', 'else pure (Zig.Float.rem a b)\n',
                                'float.rem.f80.unnormal'),
+    'float-mod-self-as-llvm': one('if f.dialect.floatModLowering? == some .addOnce then', 'if false then',
+                                  'float.mod.self'),
     'float-mod-as-rem': one('else Zig.Float.modChk a b\n', 'else Zig.Float.remChk a b\n',
                             'float.mod float.mod.f32'),
     # `--float-semantics compiler-rt` (`Dialect.floatSemantics`).
