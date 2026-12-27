@@ -127,7 +127,7 @@ FIRST = [
      'IoOpen.IoFile'),
     ('tests/roadmap/asm-crc32/Crc32/Inv.lean', 'tests/roadmap/asm-crc32', 'Crc32.Gen', 'Crc32'),
     *((f'tests/roadmap/std-sha2/StdSha2/{inv}.lean', 'tests/roadmap/std-sha2', 'StdSha2.Gen', 'StdSha2')
-      for inv in ('Inv', 'CallsInv')),
+      for inv in ('Inv', 'CallsInv', 'BlocksInv')),
     *((f'tests/roadmap/env-boundaries/{ns}/{inv}.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
       for ns in ENV_STD for inv in ('PosixInv', 'Inv')),
     *((f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
@@ -160,6 +160,8 @@ FIRST_CONTRACTS = {
     'tests/roadmap/std-sha2/StdSha2/CallsInv.lean': (
         'StdSha2.Calls', [f'StdSha2.{member}.{call}' for member in ('Sha256', 'Sha512')
                           for call in ('rotr', 'bytes_word', 'word_bytes')]),
+    'tests/roadmap/std-sha2/StdSha2/BlocksInv.lean': (
+        'StdSha2.Blocks', ['StdSha2.Sha256.round_blocks', 'StdSha2.Sha512.round_blocks']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':

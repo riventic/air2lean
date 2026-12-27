@@ -28,20 +28,23 @@ namespace Digest
 open Offer (Run norm show' mentions)
 open Value
 
+/-- The unsigned comparison `t` with the outcome `o` as `a < b` (`true`) or `a ≤ b`. -/
+def order? (t : Expr) (o : Bool) : Option (Bool × Expr × Expr) := do
+  guard (t.getAppNumArgs == 4 && (t.getArg! 1).isConstOf ``Bool.false)
+  let (a, b) := (t.getArg! 2, t.getArg! 3)
+  let (strict, a, b) ← match t.getAppFn.constName? with
+    | some `Zig.lt => some (true, a, b) | some `Zig.le => some (false, a, b)
+    | some `Zig.gt => some (true, b, a) | some `Zig.ge => some (false, b, a) | _ => none
+  -- (`¬ a < b` is `b ≤ a`)
+  return if o then (strict, a, b) else (!strict, b, a)
+
 /-- The least length that the test `t` with the outcome `o` leaves for the length `len`: `len ≥ m`. -/
 def atLeast? (len t : Expr) (o : Bool) : MetaM (Option Nat) := do
   if t.isAppOfArity ``BEq.beq 4 || t.isAppOfArity ``bne 4 then
     let (a, b) := (t.getArg! 2, t.getArg! 3)
     let zero := (a == len && (← Swept.bvLit? b) == some 0) || (b == len && (← Swept.bvLit? a) == some 0)
     return if zero && t.isAppOf ``bne == o then some 1 else none
-  unless t.getAppNumArgs == 4 && (t.getArg! 1).isConstOf ``Bool.false do return none
-  -- (as `a ≤ b` or `a < b`)
-  let (f, a, b) := (t.getAppFn.constName?, t.getArg! 2, t.getArg! 3)
-  let some (strict, a, b) := (match f with
-    | some `Zig.lt => some (true, a, b) | some `Zig.le => some (false, a, b)
-    | some `Zig.gt => some (true, b, a) | some `Zig.ge => some (false, b, a) | _ => none) | return none
-  -- (`¬ a < b` is `b ≤ a`)
-  let (strict, a, b) := if o then (strict, a, b) else (!strict, b, a)
+  let some (strict, a, b) := order? t o | return none
   unless b == len do return none
   return (← Swept.bvLit? a).map fun n => if strict then n + 1 else n
 

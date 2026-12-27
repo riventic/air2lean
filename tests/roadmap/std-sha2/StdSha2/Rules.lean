@@ -163,11 +163,10 @@ end Contracts
 /-! ## Messages in parts
 
 `update` hashes a message in parts: the whole blocks from the message itself or from the state's buffer, and the rest
-goes to the buffer. The facts of the walk are `Chain` and `Upto` (`ZigLean/Sha2Lemmas.lean`) and `Filled`. -/
+goes to the buffer. The facts of the walk are `Chain` (`ZigLean/Sha2Lemmas.lean`), `Filled`, and the hash value folded
+over the blocks by the loop of `update` (`BlocksInv.lean`). -/
 
 section Stream
-
-attribute [fsym] Upto.start Upto.step Upto.filled
 
 variable {H v : Vector (BitVec w) 8} {R : FAssn}
 
@@ -235,9 +234,22 @@ structure Buffered (P : Params w) (H : Vector (BitVec w) 8) (msg : List (BitVec 
 theorem Buffered.init {bd : Array Byte} (hs : bd.size = blockBytes w) (hw : 0 < blockBytes w) : Buffered P H [] H bd 0 0 :=
   ⟨hs, hw, rfl, [], [], rfl, .nil, .nil, rfl⟩
 
-/-- The rest of `bs` is in the buffer after `ys`: the message is hashed. Either all before `bs` was hashed, or no
-block of `bs` was (`Buffered.short`). -/
-@[fsym] theorem Buffered.done {msg xs ys bs : List (BitVec 8)} {bd : Array Byte} {i j n len total B : Nat}
+/-- **The blocks of `bs`** from `lo` on, `m` of them: the loop of `update` folds them into the hash value. -/
+theorem Upto.folded {u : Vector (BitVec w) 8} {xs bs : List (BitVec 8)} {lo m B : Nat} (hB : B = blockBytes w)
+    (h : Upto P H xs bs lo u)
+    (hf : Folded (fun k y => compress P y (blockWord w ((bs.drop (lo + B * k)).take B))) 0 u m v)
+    (hm : lo + B * m ≤ bs.length) : Upto P H xs bs (lo + B * m) v := by
+  rw [folded_iff] at hf
+  subst hf
+  induction m with
+  | zero => simpa [foldUp_of_le] using h
+  | succ m ih =>
+    rw [Nat.mul_succ] at hm ⊢
+    rw [foldUp_succ (Nat.zero_le m)]
+    exact (ih (by omega)).step rfl hB (by omega) (by omega)
+
+/-- The rest of `bs` is in the buffer: the message is hashed (`Buffered.done`, `Buffered.full`). -/
+theorem Buffered.rest {msg xs ys bs : List (BitVec 8)} {bd : Array Byte} {i j n len total B : Nat}
     (hB : B = blockBytes w) (h : Upto P H xs bs i v) (hf : Filled bd (ys ++ (bs.drop j).take n)) (hy : ys = []) (hj : j = i)
     (hm : msg = xs ++ bs) (hn : j + n = bs.length) (hs : bd.size = B)
     (hlen : len = n) (hfit : n < B) (ht : total = msg.length) : Buffered P H msg v bd len total := by
@@ -247,24 +259,40 @@ block of `bs` was (`Buffered.short`). -/
   · rw [List.nil_append, e, hm, List.append_assoc, List.take_append_drop]
   · rw [hlen, List.nil_append, List.length_take, List.length_drop]; omega
 
+/-- Nothing was in the buffer, and the blocks of `bs` are hashed from its start on. -/
+@[fsym] theorem Buffered.done {u : Vector (BitVec w) 8} {msg xs ys bs : List (BitVec 8)} {bd : Array Byte}
+    {lo m j n len total B : Nat}
+    (hv : Folded (fun k y => compress P y (blockWord w ((bs.drop (lo + B * k)).take B))) 0 u m v) (hx : Chain P H xs u)
+    (hf : Filled bd (ys ++ (bs.drop j).take n)) (hB : B = blockBytes w) (hlo : lo = 0) (hy : ys = []) (hj : j = lo + B * m)
+    (hm : msg = xs ++ bs) (hn : j + n = bs.length) (hs : bd.size = B)
+    (hlen : len = n) (hfit : n < B) (ht : total = msg.length) : Buffered P H msg v bd len total :=
+  .rest hB (Upto.folded hB (.start hx hlo) hv (by omega)) hf hy hj hm hn hs hlen hfit ht
+
+/-- The first `l` bytes of `bs` filled the block that `ys` started, and the blocks after them are hashed. -/
+@[fsym] theorem Buffered.full {u : Vector (BitVec w) 8} {msg xs ys zs bs : List (BitVec 8)} {bd : Array Byte}
+    {lo m i l j n len total B : Nat}
+    (hv : Folded (fun k y => compress P y (blockWord w ((bs.drop (lo + B * k)).take B))) 0
+      (compress P u (blockWord w (ys ++ (bs.drop i).take l))) m v)
+    (hx : Chain P H xs u) (hf : Filled bd (zs ++ (bs.drop j).take n)) (hB : B = blockBytes w) (hi : i = 0) (hlo : lo = l)
+    (hl : ys.length + l = B) (hz : zs = []) (hj : j = lo + B * m) (hm : msg = xs ++ ys ++ bs) (hn : j + n = bs.length)
+    (hs : bd.size = B) (hlen : len = n) (hfit : n < B) (ht : total = msg.length) : Buffered P H msg v bd len total :=
+  .rest hB (Upto.folded hB (.filled hx hi hB hl (by omega) hlo) hv (by omega)) hf hz hj hm hn hs hlen hfit ht
+
 /-- The bytes `ys` of the buffer and all of `bs` are less than a block. -/
 @[fsym] theorem Buffered.short {u : Vector (BitVec w) 8} {msg xs ys bs : List (BitVec 8)} {bd : Array Byte}
-    {i j n len total B : Nat} (hB : B = blockBytes w) (h : Upto P H xs bs i v) (hx : Chain P H xs u) (hf : Filled bd (ys ++ (bs.drop j).take n))
-    (hj : j = i) (hm : msg = xs ++ ys ++ bs) (hn : j + n = bs.length) (hs : bd.size = B)
+    {lo m j n len total B : Nat}
+    (hv : Folded (fun k y => compress P y (blockWord w ((bs.drop (lo + B * k)).take B))) 0 u m v) (hx : Chain P H xs u)
+    (hf : Filled bd (ys ++ (bs.drop j).take n)) (hB : B = blockBytes w) (hj : j = lo + B * m) (hlo : lo = 0)
+    (hm : msg = xs ++ ys ++ bs) (hn : j + n = bs.length) (hs : bd.size = B)
     (hlen : len = ys.length + n) (hfit : ys.length + bs.length < B) (ht : total = msg.length) :
     Buffered P H msg v bd len total := by
-  subst hj hB
-  have h0 : j = 0 := by
-    obtain ⟨a, ha, -⟩ := hx.run
-    obtain ⟨b, hb, -⟩ := h.chain.run
-    rw [List.length_append, List.length_take, Nat.min_eq_left (by omega), ha] at hb
-    have e := congrArg (· % blockBytes w) hb
-    simp only [Nat.mul_add_mod_self_right, Nat.mul_mod_left] at e
-    rwa [Nat.mod_eq_of_lt (by omega)] at e
-  subst h0
-  refine ⟨hs, by omega, ht, xs, _, ?_, ?_, hf, ?_⟩
+  have h0 : m = 0 := Nat.eq_zero_of_not_pos fun h => by have := Nat.le_mul_of_pos_right B h; omega
+  subst hlo h0 hB
+  obtain rfl : j = 0 := by omega
+  rw [folded_iff, foldUp_of_le (Nat.le_refl _)] at hv
+  subst hv
+  refine ⟨hs, by omega, ht, xs, _, ?_, hx, hf, ?_⟩
   · rw [List.drop_zero, List.take_of_length_le (by omega), hm, List.append_assoc]
-  · simpa using h.chain
   · rw [hlen, List.length_append, List.length_take, List.length_drop]; omega
 
 /-- **The state's memory**: the hash value at `ps`, the message's length at `pt`, the buffer at `pb` and its length at
