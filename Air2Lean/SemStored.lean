@@ -471,7 +471,7 @@ theorem Stored.union {σ τ T : Type} {name layout : String} {tag : TyId} {field
       | none => Array.replicate size .undef := by
       show (match (Value.ofList [g, w]).items? with | some [tag, _] => _ | _ => _) = _
       rw [Value.items?_ofList]
-      show (match ds.find? (·.1 == g) with | some (_, e) => _ | none => _) = _
+      dsimp only
       cases ds.find? (·.1 == g) with
       | none => rfl
       | some a =>
