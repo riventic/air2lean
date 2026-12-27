@@ -70,8 +70,8 @@ theorem intCap_eq (f : Func) (w : Nat) :
     · rfl
   exact ⟨h, by rw [Zig.intSizeAt, Zig.intSizeAt, h]⟩
 
-theorem intEncAt_lawful (f : Func) (w : Nat) : @Zig.LawfulEnc (BitVec w) (intEncAt f w) := by
-  generalize he : intEncAt f w = e
+theorem intEncAt_lawful (f : Func) (w : Nat) (c : Option Nat) : @Zig.LawfulEnc (BitVec w) (intEncAt f w c) := by
+  generalize he : intEncAt f w c = e
   unfold intEncAt at he
   split at he <;> subst he
   · exact Zig.lawfulEnc_bitVec w
@@ -82,11 +82,12 @@ theorem intEncAt_lawful (f : Func) (w : Nat) : @Zig.LawfulEnc (BitVec w) (intEnc
 theorem intEnc_lawful {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)} (h : intEnc f s w = some e) :
     @Zig.LawfulEnc (BitVec w) e := by
   unfold intEnc at h
+  rw [withIntCap_eq] at h
   split at h
-  · cases h; exact intEncAt_lawful f w
+  · cases h; exact intEncAt_lawful f w _
   · split at h <;> cases h
     · exact Zig.intEncExt_lawful _ s w _ (intCap_valid f w)
-    · exact intEncAt_lawful f w
+    · exact intEncAt_lawful f w _
 
 theorem boolEnc_lawful (f : Func) : @Zig.LawfulEnc Bool (boolEnc f) := by
   generalize he : boolEnc f = e

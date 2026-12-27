@@ -1216,10 +1216,17 @@ def untaggedEnc? (f : Func) (t : TyId) (size align : Nat) : Option (Zig.Enc Valu
     | none => none
   | _ => some (rawEnc size align)
 
-/-- ZigLean's dictionary of `uN`/`iN` at the function's byte order and alignment cap (`intCap`): without a
+/-- `k` at the target's alignment cap of `uN`/`iN` (`intCap`), decided before `k`: a dictionary takes it as an
+instance, inside which `simp` does not decide a condition (`air_sem`). -/
+def withIntCap {α : Type} (f : Func) (w : Nat) (k : Option Nat → α) : α :=
+  match intCap f w with
+  | none => k none
+  | some c => k (some c)
+
+/-- ZigLean's dictionary of `uN`/`iN` at the function's byte order under the alignment cap `c`: without a
 cap the instance that the generated code uses (for a big-endian profile it opens `Zig.BigEndian`). -/
-def intEncAt (f : Func) (w : Nat) : Zig.Enc (BitVec w) :=
-  match f.dialect.endian, intCap f w with
+def intEncAt (f : Func) (w : Nat) (c : Option Nat) : Zig.Enc (BitVec w) :=
+  match f.dialect.endian, c with
   | .little, none => Zig.instEncBitVec
   | .big, none => Zig.BigEndian.encBitVec
   | _, some c => Zig.intEncOf (byteOrder f) w (some c)
@@ -1231,11 +1238,16 @@ the dialect does so (`Zig.intEncExt`; `Dialect.intPadding`: LLVM from Zig 0.17.0
 x86_64 backend), with unspecified padding where it does not, and has no dictionary where the
 backend's rule is unknown (`Check.lean` rejects such an integer in memory; fail closed). -/
 def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
-  if w == 8 * Zig.intSizeAt (intCap f w) w then some (intEncAt f w)
-  else match f.dialect.intPadding with
-    | .extended => some (Zig.intEncExt (byteOrder f) s w (intCap f w))
-    | .loose => some (intEncAt f w)
-    | .unknown => none
+  withIntCap f w fun c =>
+    if w == 8 * Zig.intSizeAt c w then some (intEncAt f w c)
+    else match f.dialect.intPadding with
+      | .extended => some (Zig.intEncExt (byteOrder f) s w c)
+      | .loose => some (intEncAt f w c)
+      | .unknown => none
+
+theorem withIntCap_eq {α : Type} (f : Func) (w : Nat) (k : Option Nat → α) : withIntCap f w k = k (intCap f w) := by
+  unfold withIntCap
+  split <;> rename_i h <;> rw [h]
 
 /-- `k` at the memory dictionary of `bool` at the function's dialect, the one the generated code uses
 (`Emit.lean`'s `emitStorageEnc`): ZigLean's instance where the dialect stores the zero extension
@@ -6665,7 +6677,7 @@ field pointer in the same way: `Air2Lean/SemLocals.lean`, §Steps through a poin
 attribute [air_sem ↓] reduceIte
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
-  sliceFits ptrWidth? withPtrEnc intCap Zig.intSizeAt_none signedIndex
+  sliceFits ptrWidth? withPtrEnc withIntCap intCap Zig.intSizeAt_none signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf

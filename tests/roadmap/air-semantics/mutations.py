@@ -897,26 +897,26 @@ SEM = {
     'cell-agg-address-unseen': one('  | .aggregateInit elems => elems.toList.all (clearOf a ·)\n',
                                    '  | .aggregateInit _ => true\n', 'mem.cell.agg.address'),
     # Integers with padding bits in memory: the dialect's rule (`intEnc`) and its three accesses.
-    'int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt (byteOrder f) s w (intCap f w))\n',
-                                         '    | .extended => some (intEncAt f w)\n',
+    'int-padding-extended-as-loose': one('      | .extended => some (Zig.intEncExt (byteOrder f) s w c)\n',
+                                         '      | .extended => some (intEncAt f w c)\n',
                                          'mem.int.padded.store.extended mem.int.padded.load.signed '
                                          'mem.agg.int.extended'),
-    'int-padding-loose-as-extended': one('    | .loose => some (intEncAt f w)\n',
-                                         '    | .loose => some (Zig.intEncExt (byteOrder f) s w)\n',
+    'int-padding-loose-as-extended': one('      | .loose => some (intEncAt f w c)\n',
+                                         '      | .loose => some (Zig.intEncExt (byteOrder f) s w)\n',
                                          'mem.int.padded.store.loose mem.int.padded.load.loose '
                                          'mem.agg.int.loose'),
     'int-padding-unknown-as-loose': one(
-        '    | .unknown => none\n', '    | .unknown => some (intEncAt f w)\n',
+        '      | .unknown => none\n', '      | .unknown => some (intEncAt f w c)\n',
         'mem.int.padded.store.unknown mem.int.padded.store.undef.unknown mem.int.padded.load.unknown '
         'mem.agg.int.unknown'),
-    'int-padding-signedness-flipped': one('    | .extended => some (Zig.intEncExt (byteOrder f) s w (intCap f w))\n',
-                                          '    | .extended => some (Zig.intEncExt (byteOrder f) (!s) w (intCap f w))\n',
+    'int-padding-signedness-flipped': one('      | .extended => some (Zig.intEncExt (byteOrder f) s w c)\n',
+                                          '      | .extended => some (Zig.intEncExt (byteOrder f) (!s) w c)\n',
                                           'mem.int.padded.store.signed mem.int.padded.load.signed'),
     'int-big-endian-as-little': one('  | .big, none => Zig.BigEndian.encBitVec\n', '  | .big, none => Zig.instEncBitVec\n',
                                     'mem.int.big bytes.be.int bytes.be.enum bytes.be.struct bytes.be.union '
                                     'bytes.be.errunion mem.agg.bigendian'),
-    'int-padding-big-endian-as-little': one('    | .extended => some (Zig.intEncExt (byteOrder f) s w (intCap f w))\n',
-                                            '    | .extended => some (Zig.intEncExt .little s w (intCap f w))\n',
+    'int-padding-big-endian-as-little': one('      | .extended => some (Zig.intEncExt (byteOrder f) s w c)\n',
+                                            '      | .extended => some (Zig.intEncExt .little s w c)\n',
                                             'mem.int.padded.big bytes.be.int.padded'),
     'int-padding-load-plain': one('  | some e => do pure (.int s w (← @Zig.load (BitVec w) e align p))\n',
                                   '  | some _ => do pure (.int s w (← @Zig.load (BitVec w) Zig.instEncBitVec align p))\n',

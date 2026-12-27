@@ -215,7 +215,7 @@ theorem sliceFree_plainSlice {f : Func} {n : Nat} {c : TyId} (h : sliceFree f n 
 
 theorem noFrag_intEnc {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)}
     (he : intEnc f s w = some e) (x : BitVec w) : noFrag (e.encode x) = true := by
-  have at_ : ∀ e', intEncAt f w = e' → noFrag (e'.encode x) = true := by
+  have at_ : ∀ e', intEncAt f w (intCap f w) = e' → noFrag (e'.encode x) = true := by
     intro e' h
     unfold intEncAt at h
     split at h <;> subst h
@@ -223,6 +223,7 @@ theorem noFrag_intEnc {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)}
     · exact noFrag_padTo (noFrag_intBytesOf _ x) _
     · exact noFrag_padTo (noFrag_intBytesOf _ x) _
   unfold intEnc at he
+  rw [withIntCap_eq] at he
   split at he
   · cases he; exact at_ _ rfl
   · split at he
