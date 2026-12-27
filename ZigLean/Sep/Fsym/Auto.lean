@@ -11412,6 +11412,7 @@ def refoldGroups (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (
   let restore ← cs.saveWalk
   let plans ← cs.plans.get
   let splits ← cs.splits.get
+  let wanted ← cs.wanted.get
   let mut ps' := #[]
   for (g, i) in groups.zipIdx do
     for v in g do
@@ -11425,9 +11426,10 @@ def refoldGroups (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (
         if let some q ← (try refold? Φ outer insts xs P₀ fixed p catch ex => do
             trace[fsym.join] "refold: {ex.toMessageData}"; pure none) then
           p' := q; break
-        s1.restore
+        -- (with the caches: they may hold proofs of the attempt that is undone)
+        s1.restore; restore
       ps' := ps'.push p'
-  restore; cs.plans.set plans; cs.splits.set splits
+  restore; cs.plans.set plans; cs.splits.set splits; cs.wanted.set wanted
   let vs' ← views ps'
   if vs'.size == ps.size then
     let groups' ← joinGroups outer xs vs'
