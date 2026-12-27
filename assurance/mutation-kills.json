@@ -3731,6 +3731,13 @@
       },
       "entry_sha256": "a64271d3a8abd3aeb97ec65453aa7853754641ed98619278a6d95b1411b41e8a"
     },
+    "tests/roadmap/air-semantics/mutations.py#os-bits-enum-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "2ac8a67417df224a04ce5ca1fe25ae1af57b2506a848b15a07a25a1e3164228b"
+    },
     "tests/roadmap/air-semantics/mutations.py#os-clock-linux-is-darwin": {
       "killed_by": {
         "kind": "check",
@@ -3877,6 +3884,13 @@
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
       "entry_sha256": "93ab80d9dc5018fb9dc48d1dc10e2aba687fcd3dd27df153e570c314b533a8b2"
+    },
+    "tests/roadmap/air-semantics/mutations.py#packed-enum-unnamed-operand": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "300b892c4e52f4c1576107f2570a0c3b0fd8bf37891ad0138ad9f6ee00f44864"
     },
     "tests/roadmap/air-semantics/mutations.py#packed-enum-unnamed-valid": {
       "killed_by": {
