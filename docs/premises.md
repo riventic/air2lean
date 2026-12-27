@@ -109,6 +109,13 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   tag with it. The library's own sets are left to its modules' premises and the import fallback.
 - `{ x with f := v }` copies the other fields of `x`, so its term names their projections: closure
   rules see every field of the structure that `x` has.
+- `(c x).f` is `T.f` for the type `T` that the declaration or the bound function `c` returns.
+- `nonvacuity_witness T := proof` (also `liveness_witness`, `reachability_witness`) declares the theorem
+  `T.nonvacuous` (`T.returns`, `T.reachable`). It has an index row of its own, its statement is that of `T`,
+  and its proof is no part of the theorem above it.
+- What Lean makes for a type is compared with what the source shows of the type: the lemmas of a
+  derived instance (`instReprT.repr.match_1.eq_1`), `T.ofNat_ctorIdx`, and the fields of a
+  proposition (`structure S : Prop`), which are theorems.
 - A model binding's extern premise (EXT-03) is derived from a generated module's
   `-- air2lean-models:` record when the closure names one of the binding's declarations
   (`air2lean_model_<i>*`) or its implementation, as the audit derives it from the evidence

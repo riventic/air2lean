@@ -569,6 +569,43 @@ class FixtureTests(unittest.TestCase):
         for name, expected in (("direct", True), ("chained", True), ("other", False), ("host", False)):
             self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
 
+    def test_field_of_a_bound_function(self):
+        """`(G 0).lent` for `G : ThreadId → Ghost` is `Ghost.lent`."""
+        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "Ghost\\.lent$"})
+        self.fixture.files["Proofs/Asm/Ghosts.lean"] = """\
+            structure Ghost where
+              g : Nat
+            def Ghost.lent (g : Ghost) : Nat := 0
+            theorem bound (G H : Nat → Ghost) : (G 0).lent = 0 := rfl
+            theorem other (G : Ghost → Nat) (n : Nat) : (G n).lent = 0 := rfl
+            """
+        entries = self.written()
+        for name, expected in (("bound", True), ("other", False)):
+            self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
+
+    def test_witness_command_declares_a_theorem(self):
+        """`nonvacuity_witness T := proof` is the theorem `T.nonvacuous`, no part of the one above it."""
+        self.fixture.files["Proofs/Asm/Wit.lean"] = """\
+            import ZigLean.Sched
+            namespace Asm
+            theorem claim : True := trivial
+            theorem «until» : True := trivial
+            end Asm
+            namespace Other
+            open Asm
+            theorem above : True := trivial
+            nonvacuity_witness claim := Zig.Sched.run
+            liveness_witness _root_.Asm.until := trivial
+            end Other
+            """
+        entries = self.written()
+        self.assertIn("THR-01", entries["Asm.claim.nonvacuous"]["premises"])
+        for name in ("Other.above", "Asm.until", "Asm.until.returns"):
+            self.assertNotIn("THR-01", entries[name]["premises"], name)
+        self.fixture.files["Proofs/Asm/Wit.lean"] = "reachability_witness gone := trivial\n"
+        self.assertIn("Proofs/Asm/Wit.lean:1: a witness command names gone, which no file declares",
+                      self.fixture.check()[0])
+
     def test_gate_declaration_needs_an_indexed_theorem(self):
         self.gate_import()
         for name in ("Proofs", "Client"):
@@ -1926,7 +1963,7 @@ class CompiledTests(unittest.TestCase):
         self.assertEqual(premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, [
             {'name': 'Asm.wrap.missed', 'module': 'Proofs.Asm.Proofs'}]), {})
 
-    def test_helper_bound_of_a_derived_instance_is_of_its_type(self):
+    def test_helper_bound_of_what_lean_makes_for_a_type(self):
         self.fixture.files["Proofs/Asm/Types.lean"] = """\
             import Proofs.Asm.Gen
             namespace Asm
@@ -1937,6 +1974,9 @@ class CompiledTests(unittest.TestCase):
               | a | b
             deriving DecidableEq
             deriving instance BEq for Phase
+            deriving instance DecidableEq for Except
+            structure Fed (n : Nat) : Prop where
+              sum : n = n
             theorem uses : True := trivial
             end Asm
             """
@@ -1950,10 +1990,12 @@ class CompiledTests(unittest.TestCase):
             return premises.helper_source_bounds(repo, nodes, [{'name': n, 'module': module} for n in names])
 
         derived = ('Asm.instReprPage_layout.repr.match_1.eq_1', 'Asm.instDecidableEqPage_layout.decEq._proof_1',
-                   'Asm.instDecidableEqPhase._proof_1', 'Asm.instBEqPhase.beq.match_1.eq_1', 'Asm.Phase.ofNat_ctorIdx')
+                   'Asm.instDecidableEqPhase._proof_1', 'Asm.instBEqPhase.beq.match_1.eq_1', 'Asm.Phase.ofNat_ctorIdx',
+                   'Asm.instDecidableEqExcept_proofs.decEq._proof_1', 'Asm.Fed.sum')
         self.assertEqual(set(bounds(*derived)), set(derived))
         # An instance that no clause makes, and a theorem of a derived one that Lean does not make.
-        self.assertEqual(bounds('Asm.instHashablePhase._proof_1', 'Asm.instReprPage_layout.missed'), {})
+        self.assertEqual(bounds('Asm.instHashablePhase._proof_1', 'Asm.instReprPage_layout.missed',
+                                'Asm.instDecidableEqExcept_other._proof_1', 'Asm.Fed.le'), {})
 
     def test_equation_parent_bounds_include_own_runtime_generated_profile_and_markers(self):
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(
