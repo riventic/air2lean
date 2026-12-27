@@ -130,6 +130,9 @@ calls with 20 to 30 facts.
   An array filled in order has `FirstItems f bs n` instead: the first `n` items are `f 0 … f (n - 1)`,
   where `f` may be a recurrence. The store of item `n` extends it, a load of an earlier item is `f i`
   (`regionLoadFirst`), and `EUpd.region_firstItems` turns the full region into a `[n]T` value.
+  Zig 0.14.1 and 0.15.2 read `w[i]` from a copy of the whole array (`Zig.loadCopy`, bytes that may be undefined): the
+  copy keeps every item that is there (`ItemsKept`, `regionLoadCopy`), and an item read of it is the region's item
+  (`copiedItem`, `copiedItemFirst`; `ZigLean/Sep/Mem/ItemCopy.lean`).
   Regression: `tests/roadmap/sep-auto/SepAuto/Filled.lean`.
 * `ZigLean/Sep/Mem/ArrRegion.lean` (imported by name, not by `AutoAll`): a buffer that is filled up to a length. The
   invariant says `Filled bs xs`, the region's first items are the list `xs`. `memcpyFill` (`@memcpy` of a part of an
@@ -260,7 +263,7 @@ applications `vs[i]` and `vs[j]` of equal indices are equal although their bound
 (`congrArgs`, the congruence of `congrEq` and `proveEq`: proofs and instances follow the arguments
 they are about). A load of `n` items as one `[n]T` (`buf[k..][0..n].*`, the read of
 `std.mem.readInt`) is `itemsAt vs k n` and leaves the array whole (`arr_loadVecAt`,
-`Mem/ArrVec.lean`). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
+`Mem/ArrVec.lean`), and an item of that value is the array's item (`itemsAt_getElem`). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
 
 An owned array **value** `pts p a v` (`v : Vector T n`) is read and written by item as well: at a literal
 index by the views above, and at an index the code computes by `vector_loadElem` and `vector_storeElem`

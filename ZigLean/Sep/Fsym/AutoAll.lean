@@ -23,6 +23,7 @@ import ZigLean.Sep.Alloc.Region
 import ZigLean.Sep.Atomic.AtomicBytes
 import ZigLean.Sep.Mem.Items
 import ZigLean.Sep.Mem.ItemCells
+import ZigLean.Sep.Mem.ItemCopy
 import ZigLean.Sep.Alloc.TryRegion
 import ZigLean.Sep.Mem.RegionRead
 import ZigLean.Sep.Mem.Slice
