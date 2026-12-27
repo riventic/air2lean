@@ -335,9 +335,13 @@ that `Air2Lean/SemStruct.lean` proves once, by the shape of the type:
   decodings, in both directions. One lemma per value kind;
   `Typed.struct` puts the fields' facts together, for any number of fields and any nesting.
 * `Sem.Stored f n t enc e`: the interpreter's memory dictionary at `t` (`encOf`) is the generated
-  `Zig.Enc` instance `e` mapped through `enc`: same size, alignment, bytes, padding and provenance.
+  dictionary `e` mapped through `enc`: same size, alignment, bytes, padding and provenance, for every value of
+  the type. `e` is the dictionary that the generated code names (`Certificate.namedDict?`, the emitter's own
+  `emitStorageEnc`), and the registered `Zig.Enc` instance where it names none, so the rule is the same at both
+  byte orders, both pointer widths and every rule for the padding of an integer.
   `Stored.struct` relates `Zig.Enc.record` on both sides, part by part, so the offsets and the
-  undefined padding bytes are those of the layout table and not a guess. `Stored.loadEnc` and
+  undefined padding bytes are those of the layout table and not a guess. `Air2Lean/SemStored.lean` has the
+  rules of errors and error unions (at every width of the error integer), vectors and tagged unions. `Stored.loadEnc` and
   `Stored.storeEnc` turn a load and a store of the struct into the generated code's.
 
 The certificate states the instances as `S`'s lemmas and rewrites with them; a type that has no
@@ -346,9 +350,8 @@ instance has no certificate. The exclusions, each with the reason in the report:
 * a `packed` struct: its value in memory is an integer of `Zig.Packed`, not a record;
 * a field whose kind is not a value of the fragment (a function pointer), or an error of a declared set: the Lean type `Zig.ErrName` has every name, and a
   hypothesis per field would have to pass through every call;
-* a struct in memory at a big-endian target or one without 64-bit pointers: the interpreter has its
-  dictionary, but the lemmas of the certificate (`Stored`) are stated for the little-endian instances
-  (`Certificate.leDicts`); struct values that stay out of memory certify;
+* a value in memory with a part that has no rule; the reason names the part (`Certificate.unstorable?`): a packed
+  struct, a tuple, an `extern` or `packed` union, a struct without fields, a slice of a 32-bit target;
 * a local, or a result written through `ret_ptr`, that some store or load reads through a pointer to its field
   before the function has set all its fields (`Certificate.localsReason`, [§Locals](#locals)).
 
@@ -374,6 +377,13 @@ set has `e<i>`. The arguments that `f_fix` and `f_sound` decode have it already.
 theorem is false: the generated accessor of `undef_f` throws `.unspecified` where the interpreter is
 stuck.
 
+**In memory.** `Stored.union` relates the generated `Zig.Enc.tagged` with its arms to the interpreter's
+dictionary (`unionEnc`), field by field (`StoredAlts.last`, `StoredAlts.cons`): the tag's bytes, the payload at its
+offset, and nothing for a `void` payload. The generated type owes one equation per constructor, each by `rfl`.
+The dictionaries agree on the values of the type only: the generated store of `undef_f` writes the tag, and no
+AIR value has these bytes. What a load gives has a defined payload (`load_range`, `Stored.unionRange`), which the
+step after the load uses in place of a hypothesis `u<i>`.
+
 A `switch` on an enum or a union's tag is a `match` on constructors in the generated code and a comparison
 of tags in the interpreter. The step splits the generated `match`, and each case fixes the tag
 (`Certificate.enumSwitch`).
@@ -387,7 +397,8 @@ Excluded, each with its reason:
 * a union from a call, or from the payload of an optional, an error union or another union: nothing on
   the interpreter's side says that its payload is defined there, so `u` would have to be a result of the
   callee's certificate;
-* a union in memory, an item of a slice, and a register local of a union type in a loop;
+* a load of a value that holds a union without being one (an optional, a struct or a union of unions), an item of
+  a slice, and a register local of a union type in a loop;
 * a union built in place (`set_union_tag`, then a store through a field pointer): the translator holds it
   in a register, the interpreter in a block;
 * a payload whose kind is no value of the fragment (a `packed` struct).
@@ -412,12 +423,9 @@ slicing with runtime safety off has no comparison and no certificate.
 
 Excluded, each with its reason:
 
-* items that are tagged unions, of a slice or an array: the generated store of a union with an undefined
-  payload writes the tag, and the interpreter's writes undefined bytes, so `Stored` does not hold of all values;
+* items that are tagged unions, of a slice or an array;
 * a slicing with a sentinel (`s[a..b :0]`) in a function that calls the generic handler
   `sentinelMismatch__anon_<n>`;
-* items whose generated dictionary is not the registered instance: at Zig 0.17 an integer with padding bits
-  (`[5]u7`), whose padding is extended;
 * a `@memset` to a constant that is no number or `bool` (`@memset(s, .red)`);
 * an `unreachable` that no safety check guards (runtime safety off): reaching it is a panic in `Sem` and
   illegal behaviour in the generated code.
