@@ -175,6 +175,8 @@ def proto : Proto Tgt Gh where
   strict := true
   joins g := ∃ t, g.2 = .wt t
 
+instance : (proto I φ vtp fns wOf ctx b).ErrnoStable := (S I φ b).errnoStable rfl
+
 end
 
 /-! ## The relation's steps -/

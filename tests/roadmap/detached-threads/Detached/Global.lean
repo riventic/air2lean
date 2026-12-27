@@ -99,6 +99,9 @@ def proto : Proto Tgt Gh where
   fin g := (∃ rM, g = .post rM) ∨ ∃ r, g = .wk r true
   strict := true
 
+instance : proto.ErrnoStable :=
+  .of_fowned fun _ _ _ _ _ hi ho => ⟨hi.own.imp fun _ => ho _ _, hi.kid, hi.shape⟩
+
 /-- No handle is left: each thread is joined or detached. -/
 def NoHandle (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true
 

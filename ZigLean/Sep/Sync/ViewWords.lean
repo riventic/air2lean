@@ -402,6 +402,15 @@ theorem stop (hi : S.Inv G m) (t : ThreadId) : S.Inv G { m with current := t } :
   obtain ⟨rY, z, L, hY, hr, hf, h⟩ := hi
   exact ⟨rY, z, L, hY, hr.stop t, hf.mono (fun _ => rfl) fun _ => VClock.le_refl _, h⟩
 
+/-- The invariant reads no `errno` cell. -/
+theorem changeErrnoOf (hi : S.Inv G m) (t : ThreadId) : S.Inv G (m.changeErrnoOf t) := by
+  obtain ⟨rY, z, L, hY, hr, hf, h⟩ := hi
+  obtain ⟨hr', hh⟩ := hr.changeErrnoOf t
+  have hp : S.pend (m.changeErrnoOf t) L = S.pend m L := pend_congr fun q _ => by rw [hh]
+  obtain ⟨_, _, e⟩ := m.changeErrnoOf_eq t
+  rw [e] at hr' hh hp ⊢
+  exact ⟨rY, z, L, hY, by rw [hp]; exact hr', hf.mono hh fun _ => VClock.le_refl _, h⟩
+
 /-- **A step of `t` on its part**, which keeps the words' writes: what the steps of `Words.Rest` give,
 put together. -/
 private theorem of_step {r' rY : Res} {z : Views ι S.α} {L : List ((ι × Nat) × Res)}
@@ -419,6 +428,13 @@ private theorem of_step {r' rY : Res} {z : Views ι S.α} {L : List ((ι × Nat)
     rw [upd_snd] at this ⊢; rw [hth]; exact this
 
 end Inv
+
+/-- A spawn in the protocol may change the spawner's `errno`. -/
+theorem errnoStable {Tgt : Type} {P : Proto Tgt (Res × X)} (hP : P.inv = S.Inv) : P.ErrnoStable where
+  keeps t G m _ hi := by
+    rw [hP] at hi ⊢
+    rw [← Mem.changeErrnoOf_self]
+    exact (hi.stop t).changeErrnoOf t
 
 /-! ## The ops -/
 
