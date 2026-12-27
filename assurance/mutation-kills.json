@@ -4781,6 +4781,20 @@
       },
       "entry_sha256": "99f199225108bdcf7d3adf7290f3cafb7f9044dae4450170051f0bf6379bf267"
     },
+    "tests/roadmap/air-semantics/start_mutations.py#global-nan-little-endian": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/start_mutations.py"
+      },
+      "entry_sha256": "932470046ad0160eea068816cb605aead3c11b76f9e986b06a0f4ff18411291b"
+    },
+    "tests/roadmap/air-semantics/start_mutations.py#global-nan-words-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/start_mutations.py"
+      },
+      "entry_sha256": "bb548e6c211f93f80f5a073daaeeb69138b7db0d316b48f95c029cb5c1c10613"
+    },
     "tests/roadmap/air-semantics/start_mutations.py#global-noaddr-reach-ignored": {
       "killed_by": {
         "kind": "check",
@@ -4801,6 +4815,20 @@
         "target": "tests/roadmap/air-semantics/start_mutations.py"
       },
       "entry_sha256": "5519915eb2cca1812ae27eded78c8c56982c05fcab1344211eeefae7bc28e97a"
+    },
+    "tests/roadmap/air-semantics/start_mutations.py#global-packed-undef-extended": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/start_mutations.py"
+      },
+      "entry_sha256": "4713b8937184467a34ba2f0379e72bd7d5a778ab2e7341d4221bec37231809b8"
+    },
+    "tests/roadmap/air-semantics/start_mutations.py#global-slice-length-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/start_mutations.py"
+      },
+      "entry_sha256": "6f5d925337aae99421914bba0b1d395839b2df3a552bd855ab3cb9365bc28be3"
     },
     "tests/roadmap/air-semantics/start_mutations.py#global-tls-const-accepted": {
       "killed_by": {
@@ -4870,7 +4898,14 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/start_mutations.py"
       },
-      "entry_sha256": "273ea476fbf99711867cbf51664d47927f0b4de4a02c0c475b735cd2fab4c0ac"
+      "entry_sha256": "5170ff2c70640746271a537e963b846e36257175197e6412ff58094c4df88df9"
+    },
+    "tests/roadmap/air-semantics/start_mutations.py#global-vec-lanes-unreversed": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/start_mutations.py"
+      },
+      "entry_sha256": "8364ffd904dc06e9f4cfb38b5c8307de1ee5dd0ede4c766eb7308e0da0d9a963"
     },
     "tests/roadmap/air-semantics/test_lean.py#absdiff-gt-as-lt": {
       "killed_by": {
