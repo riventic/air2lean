@@ -24,7 +24,9 @@ MUTANT_FILE, CHECK = "tests/roadmap/spawn-failure/qualify.py", "tests/roadmap/sp
 # The rows without the change of the caller's `errno`, run and rejected by Errno.lean.
 ERRNO_FILE = "tests/roadmap/spawn-failure/Errno.lean"
 ERRNO_MUTANTS = ["spawn-keeps-errno", "refused-spawn-keeps-errno", "async-choice-keeps-errno",
-                 "deferred-task-keeps-errno", "refused-concurrent-keeps-errno"]
+                 "deferred-task-keeps-errno", "refused-concurrent-keeps-errno",
+                 "group-await-keeps-errno", "group-cancel-keeps-errno", "future-await-keeps-errno",
+                 "future-cancel-keeps-errno"]
 HEADER ="Thread assignment policy: fallible"
 HELPERS = runpy.run_path(str(ROOT / "scripts/normalize-generated.py"))
 def fresh_profile(records, version, names):
