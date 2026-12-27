@@ -739,5 +739,7 @@ theorem fits : S.Fits (proto semOf) U ok where
     holdLive := fun _ _ _ _ hi _ hv => FLock.holdLive_none (fun _ h => h) hi hv
     gather := .of_R fun _ => R_unshared _ }
 
+instance : (proto semOf).ErrnoStable := fits.errnoStable
+
 end SemCounter
 end Zig

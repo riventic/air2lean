@@ -3,7 +3,7 @@ import ZigLean.Sep.Core.Const
 import ZigLean.Sep.Core.Tame
 import ZigLean.Sep.Thread.ThreadStep
 import ZigLean.Sep.Fsym.AutoAttr
-import ZigLean.Os.Errno
+import ZigLean.Conc.Errno
 
 /-!
 # A libc call that may have changed `errno` (`ZigLean/Os/Errno.lean`)
@@ -37,36 +37,6 @@ theorem Block.ErrnoCell.set {blk : Block} {t : ThreadId} (h : blk.isErrnoOf t = 
     ({ blk with bytes := Enc.encode v } : Block).ErrnoCell t := by
   obtain ⟨hk, hl, -, ha⟩ := Block.isErrnoOf_iff.mp h
   exact ⟨Block.isErrnoOf_iff.mpr ⟨hk, hl, LawfulEnc.size_encode v, ha⟩, v, LawfulEnc.decode_encode v⟩
-
-/-- `errno` cell `b` with another value: its block, with 4 other bytes. -/
-theorem Mem.setErrno_cases (m : Mem) (b : BlockId) (v : BitVec 32) :
-    m.setErrno b v = m ∨ ∃ blk : Block, m.blocks[b]? = some blk ∧ blk.kind = .errno m.current ∧
-      blk.bytes.size = 4 ∧
-      m.setErrno b v = { m with blocks := m.blocks.set! b { blk with bytes := Enc.encode v } } := by
-  unfold Mem.setErrno
-  split
-  · rename_i blk hb
-    split
-    · rename_i h; exact .inr ⟨blk, hb, h.1, h.2, rfl⟩
-    · exact .inl rfl
-  · exact .inl rfl
-
-/-- A property of the memory after a change of `errno`: it holds for another position of the
-oracle, and for other bytes of the thread's cell. -/
-theorem Mem.changeErrno_ind {P : Mem → Prop} {m : Mem} (h0 : P m)
-    (hn : ∀ n, P { m with arbitraryNext := n })
-    (hb : ∀ n (b : BlockId) (blk : Block) (v : BitVec 32), m.blocks[b]? = some blk →
-      blk.kind = .errno m.current → blk.bytes.size = 4 → (Enc.encode v).size = 4 →
-      P { m with arbitraryNext := n, blocks := m.blocks.set! b { blk with bytes := Enc.encode v } }) :
-    P m.changeErrno := by
-  unfold Mem.changeErrno
-  split
-  · exact h0
-  · rename_i b _
-    rcases Mem.setErrno_cases ({ m with arbitraryNext := m.arbitraryNext + 1 } : Mem) b
-        ((m.arbitrary.getD m.arbitraryNext 0).setWidth 32) with e | ⟨blk, h1, h2, h3, e⟩
-    · rw [e]; exact hn _
-    · rw [e]; exact hb _ b blk _ h1 h2 h3 (LawfulEnc.size_encode _)
 
 /-- The heap has no byte of an `errno` cell, so other bytes there leave it as it is. -/
 theorem Mem.heap_errno {m m' : Mem} {b : BlockId} {blk nb : Block} {t : ThreadId}
@@ -105,23 +75,71 @@ theorem Holds.setErrnoCell {m : Mem} {r rF : Res} {b : BlockId} {blk : Block} {t
       (MemAuth.Keep.set (nb := { blk with bytes := Enc.encode v }) hb rfl rfl rfl
         (hv.trans hs.symm) rfl rfl rfl rfl)⟩
 
-/-- **No resource owns `errno`**: what a memory holds, it holds after a change of the cell. -/
-theorem Holds.changeErrno {m : Mem} {r rF : Res} (hh : Holds m r rF) :
-    Holds m.changeErrno r rF := by
-  refine Mem.changeErrno_ind (P := fun m' => Holds m' r rF) hh
+/-! ## The change of any thread's cell
+
+The rules of a libc call change the running thread's cell. A stop of another thread `t` that goes on
+after its call changes `t`'s: every fact below holds of any thread's cell, since each uses only
+that the cell is one. -/
+
+/-- `m` after a libc call of thread `t` may have changed `t`'s `errno` (`Mem.changeErrno`), with the
+running thread as it was. -/
+def _root_.Zig.Mem.changeErrnoOf (t : ThreadId) (m : Mem) : Mem :=
+  { ({ m with current := t } : Mem).changeErrno with current := m.current }
+
+theorem _root_.Zig.Mem.changeErrnoOf_self (m : Mem) : m.changeErrnoOf m.current = m.changeErrno := by
+  obtain ⟨_, _, e⟩ := m.changeErrno_eq
+  show { m.changeErrno with current := m.current } = m.changeErrno
+  rw [e]
+
+theorem _root_.Zig.Mem.changeErrnoOf_ind {t : ThreadId} {P : Mem → Prop} {m : Mem} (h0 : P m)
+    (hn : ∀ n, P { m with arbitraryNext := n })
+    (hb : ∀ n (b : BlockId) (blk : Block) (v : BitVec 32), m.blocks[b]? = some blk →
+      blk.kind = .errno t → blk.bytes.size = 4 → (Enc.encode v).size = 4 →
+      P { m with arbitraryNext := n, blocks := m.blocks.set! b { blk with bytes := Enc.encode v } }) :
+    P (m.changeErrnoOf t) :=
+  Mem.changeErrno_ind (m := { m with current := t })
+    (P := fun m' => P { m' with current := m.current }) h0 hn hb
+
+theorem _root_.Zig.Mem.changeErrnoOf_eq (m : Mem) (t : ThreadId) :
+    ∃ bs n, m.changeErrnoOf t = { m with blocks := bs, arbitraryNext := n } := by
+  obtain ⟨bs, n, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+  exact ⟨bs, n, by unfold Mem.changeErrnoOf; rw [e]⟩
+
+/-- The heap has no byte of an `errno` cell. -/
+theorem _root_.Zig.Mem.heap_changeErrnoOf (m : Mem) (t : ThreadId) :
+    (m.changeErrnoOf t).heap = m.heap :=
+  Mem.changeErrnoOf_ind (P := fun m' => m'.heap = m.heap) rfl (fun _ => rfl)
+    fun _ _ blk v hb hk hs hv =>
+      Mem.heap_errno (nb := { blk with bytes := Enc.encode v }) hb rfl hk hs hk hv
+
+/-- **No resource owns `errno`**: what a memory holds, it holds after a change of a cell. -/
+theorem Holds.changeErrnoOf {m : Mem} {r rF : Res} (hh : Holds m r rF) (t : ThreadId) :
+    Holds (m.changeErrnoOf t) r rF := by
+  refine Mem.changeErrnoOf_ind (P := fun m' => Holds m' r rF) hh
     (fun n => Holds.congrMem (m := m) rfl rfl hh) fun n b blk v hb hk hs hv => ?_
   exact (Holds.congrMem (m := m) (m' := { m with arbitraryNext := n }) rfl rfl hh).setErrnoCell hb hk hs v
 
-/-- A change of `errno` keeps the invariant of a sequential memory. -/
-theorem _root_.Zig.Mem.FSeq.changeErrno {m : Mem} (hs : m.FSeq) : m.changeErrno.FSeq := by
-  refine Mem.changeErrno_ind (P := Mem.FSeq) hs
-    (fun n => ⟨⟨hs.1.single⟩, hs.2.1, hs.2.2⟩) fun n b blk v hb _ hsz hv => ?_
-  exact ⟨⟨hs.1.single⟩, hs.2.1, LDMono.set (m := m) (nb := { blk with bytes := Enc.encode v }) hb id rfl
-    (Nat.le_of_eq (hv.trans hsz.symm)) rfl (Nat.le_refl _) hs.2.2⟩
+theorem Holds.changeErrno {m : Mem} {r rF : Res} (hh : Holds m r rF) :
+    Holds m.changeErrno r rF := m.changeErrnoOf_self ▸ hh.changeErrnoOf m.current
 
-theorem _root_.Zig.Mem.changeErrno_size (m : Mem) : m.changeErrno.blocks.size = m.blocks.size :=
-  Mem.changeErrno_ind (P := fun m' => m'.blocks.size = m.blocks.size) rfl (fun _ => rfl)
-    fun _ _ _ _ _ _ _ _ => by simp
+/-- A change of `errno` keeps the layout of the live blocks. -/
+theorem _root_.Zig.Mem.LiveLayout.changeErrnoOf {m : Mem} (h : m.LiveLayout) (t : ThreadId) :
+    (m.changeErrnoOf t).LiveLayout :=
+  Mem.changeErrnoOf_ind (P := Mem.LiveLayout) h (fun _ => h) fun n b blk v hb _ hsz hv =>
+    LDMono.set (m := m) (m' := { m with arbitraryNext := n, blocks := m.blocks.set! b _ })
+      (nb := { blk with bytes := Enc.encode v }) hb id rfl (Nat.le_of_eq (hv.trans hsz.symm)) rfl
+      (Nat.le_refl _) h
+
+/-- A change of `errno` keeps the invariant of a sequential memory. -/
+theorem _root_.Zig.Mem.FSeq.changeErrnoOf {m : Mem} (hs : m.FSeq) (t : ThreadId) :
+    (m.changeErrnoOf t).FSeq := by
+  obtain ⟨_, _, e⟩ := m.changeErrnoOf_eq t
+  have hl := hs.2.2.changeErrnoOf t
+  rw [e] at hl ⊢
+  exact ⟨⟨hs.1.single⟩, hs.2.1, hl⟩
+
+theorem _root_.Zig.Mem.FSeq.changeErrno {m : Mem} (hs : m.FSeq) : m.changeErrno.FSeq :=
+  m.changeErrnoOf_self ▸ hs.changeErrnoOf m.current
 
 theorem Os.errnoReturn_run {α : Type} (f : Mem → α) (m : Mem) :
     (Os.errnoReturn f).run m = pure (f m.changeErrno, m.changeErrno) := rfl
@@ -139,10 +157,10 @@ theorem FTotalTriple.bind_errnoReturn {α β : Type} {c : MemM α} {f : α → M
     FTotalTriple P (c >>= fun v => Os.errnoReturn (f v)) Q' :=
   FTotalTriple.bind hc fun v => FTotalTriple.errnoReturn (hq v)
 
-/-- A step of the thread for every frame that brings no byte to life. -/
-theorem _root_.Zig.Mem.changeErrno_step (m : Mem) {hF hR : Heap} :
-    FStepIn hF m m.changeErrno hR ∧ m.NoRevive m.changeErrno := by
-  refine Mem.changeErrno_ind (P := fun m' => FStepIn hF m m' hR ∧ m.NoRevive m') ?_ (fun n => ?_)
+/-- A step of the running thread, for every frame, that brings no byte to life. -/
+theorem _root_.Zig.Mem.changeErrnoOf_step (t : ThreadId) (m : Mem) {hF hR : Heap} :
+    FStepIn hF m (m.changeErrnoOf t) hR ∧ m.NoRevive (m.changeErrnoOf t) := by
+  refine Mem.changeErrnoOf_ind (P := fun m' => FStepIn hF m m' hR ∧ m.NoRevive m') ?_ (fun n => ?_)
     fun n b blk v hb hk hs hv => ?_
   · exact ⟨FStepIn.refl _ _, Mem.NoRevive.refl m⟩
   · exact ⟨.of_same fun _ h => h, fun _ _ _ h => h⟩
@@ -154,6 +172,10 @@ theorem _root_.Zig.Mem.changeErrno_step (m : Mem) {hF hR : Heap} :
           rw [e] at h1; cases hb.symm.trans h1; exact Nat.le_trans h2 (Nat.le_of_eq (hs.trans hv.symm))
     refine ⟨h1.trans h2, fun b' x _ h => ?_⟩
     rwa [Mem.heap_errno (nb := { blk with bytes := Enc.encode v }) hb rfl hk hs hk hv] at h
+
+theorem _root_.Zig.Mem.changeErrno_step (m : Mem) {hF hR : Heap} :
+    FStepIn hF m m.changeErrno hR ∧ m.NoRevive m.changeErrno :=
+  m.changeErrnoOf_self ▸ m.changeErrnoOf_step m.current
 
 theorem _root_.Zig.Mem.changeErrno_withFp (m : Mem) (F : Array FootprintEntry) :
     (m.withFp F).changeErrno = m.changeErrno.withFp F := by
@@ -210,6 +232,19 @@ theorem bind_errnoReturn {c : MemM α} {f : α → Mem → β} (hc : ThreadLocal
 
 end ThreadLocal
 
+/-- **The change of thread `t`'s `errno` as a step of the running thread** keeps every part: a
+protocol that keeps a thread's steps on its own part keeps the change (`FLock.Fits.errnoStable`). -/
+theorem FTTotalTriple.changeErrnoOf {P : FAssn} (t : ThreadId) :
+    FTTotalTriple P (modify (Mem.changeErrnoOf t) : MemM PUnit) (fun _ => P) := by
+  refine .ofSeq (FTotalTriple.of_run fun m r _ hh hp hs =>
+      ⟨⟨⟩, m.changeErrnoOf t, r, rfl, hh.changeErrnoOf t, hp, hs.changeErrnoOf t⟩)
+    (.intro fun m r rF _ _ _ _ => ⟨RunFp.modify' ?_, fun v m₀ e => ?_⟩)
+  · exact congrArg (fun m' : Mem => { m' with current := m.current })
+      (Mem.changeErrno_withFp { m.noFp with current := t } m.footprint)
+  · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj
+      (e : (modify (Mem.changeErrnoOf t) : MemM PUnit).run m.noFp = _))
+    exact m.noFp.changeErrnoOf_step t
+
 /-! ## The cell's address -/
 
 /-- The cell that `errnoBlock` finds is one of the running thread. -/
@@ -230,9 +265,6 @@ theorem _root_.Zig.Mem.changeErrno_kn {m : Mem} {b : BlockId} (h : m.errnoBlock 
   refine ⟨{ blk with bytes := Enc.encode ((m.arbitrary.getD m.arbitraryNext 0).setWidth 32) }, ?_, .set hc _⟩
   simp only [Mem.changeErrno, h, Mem.setErrno, hb, hk, hs, and_self, ite_true]
   rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt hlt]
-
-theorem _root_.Zig.Mem.changeErrno_current (m : Mem) : m.changeErrno.current = m.current :=
-  Mem.changeErrno_ind (P := fun m' => m'.current = m.current) rfl (fun _ => rfl) fun _ _ _ _ _ _ _ _ => rfl
 
 /-- The block of the running thread's new cell. -/
 def _root_.Zig.Mem.errnoNew (m : Mem) : Block :=

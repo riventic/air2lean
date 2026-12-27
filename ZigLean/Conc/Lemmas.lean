@@ -1,4 +1,4 @@
-import ZigLean.Conc.Logic
+import ZigLean.Conc.Errno
 import ZigLean.Mem.Lemmas
 
 /-!
@@ -450,8 +450,9 @@ theorem WP.callC {r : ConcM Tgt α} {s : σ} {Q : α × σ → (ThreadId → γ)
 
 /-- `Thread.spawn` of `tgt` in a proof for `available` environments (`Proto.spawnFails = false`):
 the new thread starts with the ghost value `g₀`. The turn cost of the new thread is reserved at this
-stop (`Proto.Reserves`, in `Proto.Charged`). -/
-theorem WP.spawnC_charged {tgt : Tgt} {s : σ}
+stop (`Proto.Reserves`, in `Proto.Charged`). The memory `m₁` of the fork already has the change of the
+caller's `errno` (`WP.syncErrno_charged`). -/
+theorem WP.spawnC_charged [P.ErrnoStable] {tgt : Tgt} {s : σ}
     {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
       P.Charged t (.spawn tgt) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
@@ -460,8 +461,8 @@ theorem WP.spawnC_charged {tgt : Tgt} {s : σ}
         Q (.ok child, s) (upd G₁ child g₀) m' k)
     (hsf : P.spawnFails = false := by rfl) :
     P.WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
-  show P.WP t (ConcM.sync (.spawn tgt) >>= fun a => pure (a, s)) Q G m n
-  refine WP.bind (WP.syncC fun k hk => ?_)
+  show P.WP t (ConcM.syncErrno (.spawn tgt) >>= fun a => pure (a, s)) Q G m n
+  refine WP.bind (WP.syncErrno_charged fun k hk => ?_)
   obtain ⟨g, hi, hch, hc⟩ := h k hk
   refine ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => ?_⟩
   obtain ⟨g₀, hg₀, hk'⟩ := hc G₁ m₁ hg hi₁
@@ -469,7 +470,7 @@ theorem WP.spawnC_charged {tgt : Tgt} {s : σ}
     fun child m' hf => WP.pure' (hk' child m' hf)⟩
 
 /-- `WP.spawnC_charged` without a turn cost. -/
-theorem WP.spawnC {tgt : Tgt} {s : σ} {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
+theorem WP.spawnC [P.ErrnoStable] {tgt : Tgt} {s : σ} {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
         (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
@@ -3203,6 +3204,23 @@ theorem BlkAt.write {m : Mem} {b o : Nat} {blk : Block} {bs : Array Byte}
 theorem BlkAt.congr {m m' : Mem} (h : m'.blocks = m.blocks) {b sz a : Nat} (hb : BlkAt m b sz a) :
     BlkAt m' b sz a := by
   unfold BlkAt; rw [h]; exact hb
+
+/-- `BlkAt.congr` and `curBytes_congr` from the one block that they read. -/
+theorem BlkAt.congr_at {m m' : Mem} {b sz a : Nat} (h : m'.blocks[b]? = m.blocks[b]?)
+    (hb : BlkAt m b sz a) : BlkAt m' b sz a := by
+  unfold BlkAt; rw [h]; exact hb
+
+theorem curBytes_congr_at {m m' : Mem} {b : Nat} (h : m'.blocks[b]? = m.blocks[b]?) (o len : Nat) :
+    curBytes m' b o len = curBytes m b o len := by
+  unfold curBytes; rw [h]
+
+/-- A stack block is no `errno` cell: it stays when a spawn of `t` changes one
+(`Proto.ErrnoStable`). -/
+theorem BlkAt.changeErrno {m : Mem} {b sz a : Nat} (hb : BlkAt m b sz a) (t : ThreadId) :
+    ({ m with current := t } : Mem).changeErrno.blocks[b]? = m.blocks[b]? := by
+  obtain ⟨blk, h, -, -, hk, -⟩ := hb
+  rw [h]
+  exact Mem.changeErrno_block (m := { m with current := t }) h fun e => by rw [hk] at e; cases e
 
 /-- A new stack block is `BlkAt` its id, at an address aligned to its alignment: all that holds
 for every placement (`Mem.allocAddr_mod`). -/
