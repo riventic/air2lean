@@ -400,7 +400,8 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       decVar := fun i => s!"v{i}.toBool",
       decT := fun t => s!"(Value.toBool {t})", encF := "Value.bool", decF := "Value.toBool" }
   | some (.ptr ..) =>
-    if f.ptrTy t then some <| valOk "valOk_ptr (hs := by decide)" {
+    -- A pointer to bits or to a lane is the address of its host: a pointer too.
+    if f.ptrTy t || f.placeTy t then some <| valOk "valOk_ptr (hs := by decide)" {
       lean := "Zig.Ptr", enc := fun v => s!"(Value.ptr {v})",
       dec := fun i => s!"((args.getD {i} .void).toPtr)",
       decVar := fun i => s!"v{i}.toPtr",
@@ -712,9 +713,22 @@ def atomicOpt (f : Func) (t : TyId) : Bool :=
 def enumConst (f : Func) (t : TyId) (n : Int) : Bool :=
   isEnumTy f t && match f.types[t]? with | some (.enum _ _ _ fields) => fields.any (·.2 == n) | _ => false
 
+/-- Do the bits of the type `t` have a rule that relates their two dictionaries (`packedVia?`)? -/
+def packedTy (f : Func) (t : TyId) : Bool :=
+  isIntTy f t || f.types[t]? matches some .bool || (Sem.floatTy? f t).isSome || isEnumTy f t
+
+/-- Why an access of type `c` through a pointer of the type `t` that names a place (`Sem.place?`) is outside the
+fragment, or `none`. -/
+def placeReason? (f : Func) (t c : TyId) : Option String :=
+  if Sem.pointee? f t != some c then some "of another type than the pointer's"
+  else match Sem.place? f t with
+    | none => some "that names no place"
+    | some (.bits ..) => if packedTy f c then none else some "to the bits of a type outside the fragment"
+    | some (.cell ..) => if memTy f c then none else some s!"to a lane of a type outside the fragment{memNote f c}"
+
 /-- A pointer constant into a global that has a block. -/
 def globalPtr (f : Func) : Val → Bool
-  | .ptrConst t g _ => f.ptrTy t && ((f.globals[g]?).bind Global.block).isSome
+  | .ptrConst t g _ => (f.ptrTy t || f.placeTy t) && ((f.globals[g]?).bind Global.block).isSome
   | _ => false
 
 /-- An operand the certificate fragment reads: an instruction, an integer, a named tag of an enum, `bool`
@@ -841,8 +855,21 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   let ptrOf (v : Val) : Option TyId := match v with
     | .inst x => (tyOfInst x).filter f.ptrTy
     | .ptrNull t => if f.nullPtr t then some t else none
-    | v@(.ptrConst t ..) => if globalPtr f v then some t else none
+    | v@(.ptrConst t ..) => if f.ptrTy t && globalPtr f v then some t else none
     | _ => none
+  -- A pointer operand whose type names a place: bits, or a lane of a vector (`Func.placeTy`).
+  let placeOf (v : Val) : Option TyId := match v with
+    | .inst x => (tyOfInst x).filter f.placeTy
+    | v@(.ptrConst t ..) => if f.placeTy t && globalPtr f v then some t else none
+    | _ => none
+  let placeVal (t c : TyId) : Except String Unit := match placeReason? f t c with
+    | some r => throw s!"inst {i.id}: an access through a pointer {r}"
+    | none => pure ()
+  -- `&v[k]`: the type of the result names the lane (`Sem.lanePtrAt`).
+  let laneVal (v idx : Val) : Except String Unit := do
+    let some t := ptrOf v | throw s!"inst {i.id}: a lane behind a pointer outside the fragment"
+    unless (Sem.lanePtr? f t i.ty).any (·.any (Sem.laneIdx · idx)) do
+      throw s!"inst {i.id}: a pointer to a lane known only at run time"
   let ptrVal (v : Val) : Except String TyId := do
     let some t := ptrOf v | throw s!"inst {i.id}: an access through a pointer outside the fragment: {operandWord f (match v with | .inst x => tyOfInst x | _ => none) v}"
     pure t
@@ -950,6 +977,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       throw s!"inst {i.id}: a comparison of values that are no integers, enums, floats or pointers"
     vals [a, b]
   | .load p => do
+    if let some t := placeOf p then return ← placeVal t i.ty
     let _ ← ptrVal p
     unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment{memNote f i.ty}"
     unless isReg p || !hasUnion f i.ty || definedLoad f i.ty do
@@ -961,6 +989,15 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     unless isReg p || !hasUnion f t || definedLoad f t do
       throw s!"inst {i.id}: a load of a value that holds a tagged union"
   | .store p v => do
+    if let some t := placeOf p then
+      let some c := v.constTy? <|> (match v with | .inst x => tyOfInst x | .bool _ => Sem.pointee? f t | _ => none)
+        | throw s!"inst {i.id}: a store of a value of unknown type"
+      placeVal t c
+      unless v matches .undef _ do
+        vals [v]
+        -- The bits of a NaN are undefined on both sides (`Zig.writeLane`); a cell gets the constant's own.
+        if Sem.place? f t matches some (.cell ..) then nanFree v
+      return
     let _ ← ptrVal p
     let outside (t : TyId) := s!"inst {i.id}: a store of a type outside the fragment{storeNote f t}"
     match v with
@@ -971,10 +1008,15 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       unless typed (fun t => cellTy p t && (isReg p || !hasDeclaredErr f t)) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
       nanFree v
   | .fieldPtr b idx => do
+    -- From or to a pointer to bits: the offset that the two types give (`placeFacts`).
+    if let some t := (placeOf b).or (if f.placeTy i.ty then ptrOf b else none) then
+      if !isReg b && (Sem.fieldPtrOffset? f t idx i.ty).isSome then return
     let t ← ptrVal b
     unless f.ptrTy i.ty && (f.fieldOffset? t idx).isSome do
       throw s!"inst {i.id}: a field pointer outside the fragment: {fieldPtrWord t}"
   | .bitcast _ a => do
+    -- Zig 0.17.1's `&v[k]`.
+    if f.laneTy i.ty then return ← laneVal a .void
     -- A pointer `bitcast`, or `@bitCast` between integers of one width (`Sem.evalPure`).
     let width (t : TyId) : Option Nat := match f.types[t]? with | some (.int _ w) => some w | _ => none
     let enumWidth (t : TyId) : Option Nat := if isEnumTy f t then (Sem.enumTag? f t).map (·.2) else none
@@ -1018,6 +1060,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       let t ← ptrVal a
       unless f.ptrTy i.ty || (f.nullPtr t && (Sem.nullCast? f t i.ty).isSome) do throw s!"inst {i.id}: a bitcast outside the fragment"
   | .ptrAdd _ p n | .elemPtr p n => do
+    if f.laneTy i.ty && i.op matches .elemPtr .. then return ← laneVal p n
     -- `slice_elem_ptr`: both sides check the index against the length (`Zig.checkIndex`).
     if (sliceOf p).isNone || i.op matches .ptrAdd .. then
       let _ ← ptrVal p
@@ -1226,11 +1269,28 @@ def inMemory (f : Func) : Val → Bool :=
   let cells := cellPtrs f
   fun | .inst x => !cells.contains x | _ => true
 
+/-- The pointer types that name a place (`Func.placeTy`) which `f` loads and stores through. -/
+def placeTys (f : Func) : Array TyId :=
+  let tys := instTys f
+  ((allInsts f.body).filterMap fun i => match i.op with
+    | .load p | .store p _ => (valTy? tys p).filter f.placeTy
+    | _ => none).toList.eraseDups.toArray
+
+/-- Is `p` a pointer to bits (`Sem.Place.bits`)? The dictionary in memory of the pointee's type is not theirs. -/
+def toBits (f : Func) (tys : Std.HashMap InstId TyId) (p : Val) : Bool :=
+  ((valTy? tys p).bind (Sem.place? f)).any (· matches .bits ..)
+
+/-- The types whose values `f` loads from bits or stores to them. -/
+def bitsTys (f : Func) : Array TyId :=
+  ((placeTys f).filter fun t => Sem.place? f t matches some (.bits ..)).filterMap (Sem.pointee? f)
+    |>.toList.eraseDups.toArray
+
 /-- The types with a dictionary of their own (`memDict`) that `f` loads from memory, the items of its slices
 included. -/
 def readTys (f : Func) : Array TyId :=
-  let inMem := inMemory f
   let tys := instTys f
+  let mem := inMemory f
+  let inMem (p : Val) : Bool := mem p && !toBits f tys p
   let retTy : Val → Option TyId
     | .inst x => (tys[x]?).bind (Sem.retLoadTy? f)
     | _ => none
@@ -1243,8 +1303,9 @@ def readTys (f : Func) : Array TyId :=
 
 /-- The types with a dictionary of their own (`memDict`) that `f` stores to memory. -/
 def writtenTys (f : Func) : Array TyId :=
-  let inMem := inMemory f
   let tys := instTys f
+  let mem := inMemory f
+  let inMem (p : Val) : Bool := mem p && !toBits f tys p
   let written := (allInsts f.body).filterMap fun i => match i.op with
     | .store p v => if inMem p then valTy? tys v else none
     | _ => none
@@ -1302,11 +1363,15 @@ partial def hasKind (f : Func) (p : Ty → Bool) (t : TyId) : Bool :=
 def hasStored (f : Func) : Bool :=
   (readTys f ++ writtenTys f ++ memsetTys f).any (hasKind f (· matches .errorSet _ | .errorUnion .. | .vector .. | .union ..))
 
+/-- Has `f` an access through a pointer whose type names its place, or an instruction that makes one? -/
+def hasPlaces (f : Func) : Bool :=
+  !(placeTys f).isEmpty || (allInsts f.body).any fun i => i.op matches .fieldPtr .. | .elemPtr .. | .bitcast .. && f.placeTy i.ty
+
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
-structs, unions, arrays and vectors, the conversions to its enums, what its floats' operations and a capped
+structs, unions, arrays and vectors, the places that its pointers name, the conversions to its enums, what its floats' operations and a capped
 target's integers read from its dialect, and the classes of its `alloc`s (`localFacts`), which `simp` would not
 find once the function is open. -/
-def folded (f : Func) : Bool := !(factTys f).isEmpty || !(enumCasts f).isEmpty ||
+def folded (f : Func) : Bool := !(factTys f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f ||
   !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome ||
   (allInsts f.body).any (·.op matches .alloc)
 
@@ -1329,7 +1394,7 @@ there. -/
 def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
-    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ readTys f ++ writtenTys f ++ memsetTys f
+    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ readTys f ++ writtenTys f ++ bitsTys f ++ memsetTys f
     for t in ts.map (payloadTy f) ++ (structTys f ++ arrayTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
         if isEnumTy f t && !out.any (·.1 == n) then out := out.push (n, f, t)
@@ -2755,12 +2820,109 @@ def arrayFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
   let all := " ".intercalate names
   return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
 
+/-- The dictionary over `Value`s of the bits of the scalar type `t` (`Sem.packable?`) as a term, and the proof
+that the generated instance is it (`Sem.Cert.PackedVia`): one rule per kind of type. -/
+def packedVia (c : StructCtx) (f : Func) (t : TyId) : Option (String × String) := do
+  match ← f.types[t]? with
+  | .int s w => some (s!"(intPacked {bool s} {w})", s!"Cert.PackedVia.int {bool s} {w}")
+  | .bool => some ("boolPacked", "Cert.PackedVia.bool")
+  | .float _ => (Sem.floatTy? f t).map fun fmt => (s!"(floatPacked {floatFmt fmt})", s!"Cert.PackedVia.float {floatFmt fmt}")
+  | ty@(.enum n _ exhaustive fields) =>
+    let (s, w) ← Sem.enumTag? f t
+    let (_, lean) ← c.structNames.find? (·.1 == n)
+    let (e, E) := (enumName n, s!"{c.ns}.{lean}")
+    let hn := helperLookup ty (c.structNames.map (·.2))
+    some (s!"(enumPacked {bool s} {w} {bool exhaustive} {arr (fun (a, v) => s!"({str a}, {v})") fields})",
+      if exhaustive then
+        s!"Cert.PackedVia.enum (name := {str n}) (tag := 0) (bits := {e}.bits) (dec := {e}.ofBits) (ofInt := {E}.{hn "ofInt?"}) (dflt := default)\n" ++
+          s!"    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => {e}.named e) (fun b => named_tree {E}.{hn "tags"} (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => {e}.inv h)"
+      else s!"Cert.PackedVia.openEnum (bits := {e}.bits) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)")
+  | _ => none
+
+/-- The theorem `{air}_packed{t}` of `packedVia`. -/
+def packedFact (c : StructCtx) (f : Func) (air : String) (t : TyId) : Array String := Id.run do
+  let (some (D, via), some sc) := (packedVia c f t, scalar? f t) | return #[]
+  return #[s!"theorem {air}_packed{t} : Cert.PackedVia {D} (inferInstance : Zig.Packed ({sc.lean}) ({D}).bits) {sc.encF} :=\n  {via}"]
+
+/-- What a step of `f` rewrites its accesses through places by (`Air2Lean/CertPlace.lean`): the place that each
+pointer type names (`Sem.place?`), which the kernel evaluates; a load from it and a store to it as the generated
+operation, at the target's byte order (`Zig.loadBits`, `Zig.loadBitsOf .big`, `Zig.loadBitsExt`, `Zig.loadLane`, …),
+or as a load and a store of the lane's own cell; and the lane or the field that a pointer to one is made for. -/
+def placeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
+  unless hasPlaces f do return #[]
+  let mut out := (bitsTys f).flatMap (packedFact c f air)
+  let mut names : List String := []
+  let tys := instTys f
+  let order := if f.dialect.bigEndian then ".big" else ".little"
+  for t in placeTys f do
+    let (some place, some a, some ct) := (Sem.place? f t, Sem.ptrAlignOf f t, Sem.pointee? f t) | continue
+    let some sc := scalar? f ct | continue
+    match place with
+    | .bits rule host off _ =>
+      let some (D, _) := packedVia c f ct | continue
+      let x := s!"({sc.lean})"
+      let (R, size) := match rule with
+        | .field => (".field", host)
+        | .padded size => (s!"(.padded {size})", size)
+        | .lane => (".lane", host)
+      -- The generated operation (`Emit.lean`'s `FCtx.hostAccess`).
+      let op (name : String) := match rule with
+        | .padded _ => s!"Zig.{name}Bits" ++ s!"Ext {order} {host}"
+        | .field => s!"Zig.{name}Bits" ++ if f.dialect.bigEndian then "Of .big" else ""
+        | .lane => s!"Zig.{name}Lane" ++ if f.dialect.bigEndian then "Of .big" else ""
+      let at_ := s!"{size} {a} {off}"
+      out := out ++ #[
+        s!"def {air}_place{t} : Place := .bits {R} {host} {off} {D}",
+        s!"theorem {air}_placeOf{t} : place? {air} {t} = some {air}_place{t} := rfl",
+        s!"theorem {air}_loadPlace{t} (q : Zig.Ptr) : loadPlace {air} {air}_place{t} {a} q = {sc.encF} <$> {op "load"} {x} {at_} q :=\n  Cert.loadPlace_via {air}_packed{ct} (fun _ => rfl) q",
+        s!"theorem {air}_storePlace{t} (env : Env) (q : Zig.Ptr) (v : Val) (hv : v.isUndef = false) :\n    storePlace {air} env {air}_place{t} {a} q v = (do Cert.putPlace {air} {air}_place{t} {a} q (← StateT.lift (operand {air} env v))) :=\n  Cert.storePlace_put {air} env rfl {a} q hv",
+        s!"theorem {air}_putPlace{t} (q : Zig.Ptr) (w : Value) (hw : Encodes {sc.encF} {sc.decF} w) :\n    Cert.putPlace {air} {air}_place{t} {a} q w = {op "store"} (α := {x}) {at_} q ({sc.decF} w) :=\n  Cert.putPlace_via {air}_packed{ct} (fun _ _ => rfl) q hw"]
+      names := names ++ ["placeOf", "loadPlace", "storePlace", "putPlace"].map (s!"{air}_{·}{t}")
+      -- The generated code has no store of `undefined` to a lane (`Check.lean`).
+      unless rule matches .lane do
+        let undef := match rule with
+          | .padded _ => s!"Zig.storeUndefBitsExt {order} {host}"
+          | _ => if f.dialect.bigEndian then "Zig.storeUndefBitsOf .big" else "Zig.storeUndefBits"
+        out := out.push s!"theorem {air}_undefPlace{t} (env : Env) (q : Zig.Ptr) (u : TyId) :\n    storePlace {air} env {air}_place{t} {a} q (.undef u) = {undef} ({D}).bits {at_} q := rfl"
+        names := names ++ [s!"{air}_undefPlace{t}"]
+    | .cell ct off =>
+      -- The lane's address: the vector's own at offset 0, as the generated code writes it (`FCtx.accessAt`).
+      let (q, load, store) := if off == 0 then
+          ("q", "congrArg (loadAs _ _ · _) q.add_zero", "congrArg (storeAs _ env · _ v) q.add_zero")
+        else (s!"(q.add {off})", "rfl", "rfl")
+      let al := Nat.gcd a off
+      out := out ++ #[
+        s!"def {air}_place{t} : Place := .cell {ct} {off}",
+        s!"theorem {air}_placeOf{t} : place? {air} {t} = some {air}_place{t} := rfl",
+        s!"theorem {air}_loadPlace{t} (q : Zig.Ptr) : loadPlace {air} {air}_place{t} {a} q = loadAs {air} {ct} {q} {al} := {load}",
+        s!"theorem {air}_storePlace{t} (env : Env) (q : Zig.Ptr) (v : Val) :\n    storePlace {air} env {air}_place{t} {a} q v = storeAs {air} env {q} {al} v := {store}"]
+      names := names ++ ["placeOf", "loadPlace", "storePlace"].map (s!"{air}_{·}{t}")
+  let mut made : List (String × TyId × TyId) := []
+  for i in allInsts f.body do
+    let some (kind, idx, p) := (match i.op with
+      | .elemPtr p _ | .bitcast _ p => if f.laneTy i.ty then some ("lane", 0, p) else none
+      | .fieldPtr p idx => some ("bitField", idx, p)
+      | _ => none : Option (String × Nat × Val)) | continue
+    let some t := valTy? tys p | continue
+    unless f.placeTy t || f.placeTy i.ty do continue
+    let n := if kind == "lane" then s!"{air}_lane{t}_{i.ty}" else s!"{air}_bitField{t}_{idx}_{i.ty}"
+    if made.contains (n, t, i.ty) then continue
+    let some fact := (if kind == "lane" then (Sem.lanePtr? f t i.ty).join.map fun k => s!"lanePtr? {air} {t} {i.ty} = some (some {k})"
+      else (Sem.fieldPtrOffset? f t idx i.ty).map fun off => s!"fieldPtrOffset? {air} {t} {idx} {i.ty} = some {off}") | continue
+    made := made ++ [(n, t, i.ty)]
+    names := names ++ [n]
+    out := out.push s!"theorem {n} : {fact} := rfl"
+  if names.isEmpty then return out
+  -- `↓`: before the simp set unfolds `place?`, `lanePtr?` and `fieldPtrOffset?`.
+  return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
+
 /-- What every proof about the AIR `air` of a `folded` function `f` rewrites by: its fields, and the facts
 of its structs, arrays, floats and vectors. Nothing for another function. -/
 def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
   unless folded f do return #[]
   return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
-    structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air
+    structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air ++
+    placeFacts c f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
@@ -2808,11 +2970,8 @@ def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array S
       | _ => none : Option (Sem.AtomicUse × String × Val)) | continue
     let some c := (valTy? tys p).bind (Sem.pointee? f) | continue
     unless uses.any (fun (_, s, t) => s == su && t == c) do uses := uses.push (u, su, c)
-  let enumDict (t : TyId) : Option String := match f.types[t]? with
-    | some (.enum _ tag true fields) => match f.types[tag]? with
-      | some (.int s w) => some s!"(enumPacked {bool s} {w} true {arr (fun (a, v) => s!"({str a}, {v})") fields})"
-      | _ => none
-    | _ => none
+  let enumDict (t : TyId) : Option String :=
+    if f.types[t]? matches some (.enum _ _ true _) then (packedVia c f t).map (·.1) else none
   let kind (t : TyId) : Sem.AtomicKind → String
     | .int s w cell => s!".int {bool s} {w} {cell}"
     | .bits _ cell arith => s!".bits {(enumDict t).getD "boolPacked"} {cell} {bool arith}"  -- `atomicPtr`: an enum or `bool`
@@ -2836,10 +2995,9 @@ def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array S
     let cm (x : String) := s!"Zig.CM Tgt Frame {x}"
     let (enc, dec, via) := (sc.encF, sc.decF, s!"{air}_packed{t}")
     let enc' (w : String) := s!"({w} : Value) (h{w} : Encodes {enc} {dec} {w})"
+    -- `placeFacts` has the rule of a type that `f` reads through a pointer to bits.
+    unless (bitsTys f).contains t do out := out ++ packedFact c f air t
     out := out ++ #[
-      s!"theorem {via} : Cert.PackedVia {D} (inferInstance : Zig.Packed {e} {w}) {enc} :=",
-      s!"  Cert.PackedVia.enum (name := {str n}) (tag := 0) (bits := {e}.bits) (dec := {e}.ofBits) (ofInt := {E}.{hn "ofInt?"}) (dflt := default)",
-      s!"    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => {e}.named e) (fun b => named_tree {E}.{hn "tags"} (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => {e}.inv h)",
       s!"theorem {air}_packedOk{t} {enc' "w"} : PackedDict.ok {D} w = true := Cert.packed_ok {via} hw",
       s!"theorem {air}_loadBits{t} \{Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :",
       s!"    (atomicLoadBits {o} (some r) a p {D} : {cm "Value"}) = {enc} <$> Zig.atomicLoadAsC{big} {e} r a p := Cert.atomicLoadBits_via {via} {o} r a p",
@@ -4718,6 +4876,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       "\nimport Air2Lean.SemLocals" ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if frag.any (fun f => concFuncs.contains f.name && hasPackedAtomic f) then "\nimport Air2Lean.SemPackedAtomic" else "") ++
+      (if frag.any hasPlaces then "\nimport Air2Lean.CertPlace" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
