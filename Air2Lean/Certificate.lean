@@ -358,11 +358,11 @@ def argFuel (f : Func) (t : TyId) : Nat := f.types.size + 1 - typeDepth f t
 mutual
 
 /-- The type of a field of a struct, or the payload of an optional or error union in one: a `scalar?`
-type, `void`, an optional or an error union. An error only of an inferred set or `anyerror`: the
-Lean type `Zig.ErrName` has every name, so a structure with an error of a declared set would encode a
-value that is none of the type. -/
+type, `void`, an optional or an error union. The Lean type `Zig.ErrName` has every name, so one with an error
+of a declared set (`hasDeclaredErr`) can encode a value that is none of the type: no parameter has such a type,
+and memory gets no value of one. -/
 partial def fieldScalar? (f : Func) (t : TyId) : Option Scalar :=
-  let anyErr (e : TyId) : Bool := f.types[e]? matches some (.errorSet none)
+  let isErr (e : TyId) : Bool := f.types[e]? matches some (.errorSet _)
   let wrap (ty enc dec : String) (c : TyId) : Option Scalar := (fieldScalar? f c).map fun sc =>
     let decT := fun v => s!"({dec} (fun x => {sc.decT "x"}) {v})"
     { lean := s!"{ty} ({sc.lean})", enc := fun v => s!"({enc} (fun x => {sc.enc "x"}) {v})", decT,
@@ -373,8 +373,7 @@ partial def fieldScalar? (f : Func) (t : TyId) : Option Scalar :=
       lean := "Unit", enc := fun _ => "Value.void", dec := fun _ => "()", decVar := fun _ => "()",
       ignoresValue := true, encF := "(fun _ => Value.void)", decF := "(fun _ => ())" }
   | some (.optional c) => if Sem.optTy f t then wrap "Option" "Value.ofOpt" "Value.toOpt" c else none
-  | some (.errorUnion e c) => if anyErr e then wrap "Except Zig.ErrName" "Value.ofExcept" "Value.toExcept" c else none
-  | some (.errorSet _) => if anyErr t then scalar? f t else none
+  | some (.errorUnion e c) => if isErr e then wrap "Except Zig.ErrName" "Value.ofExcept" "Value.toExcept" c else none
   -- A handle has no memory encoding (`Sem.memReason`), nor a law of `Sem.Typed`.
   | some .thread | some .io => none
   | _ => scalar? f t
@@ -499,8 +498,7 @@ partial def structReason (f : Func) (t : TyId) : Option String :=
     else fields.findSome? fun (name, c) => if (fieldScalar? f c).isSome then none else
       some <| match structReason f c, f.types[c]? with
       | some r, _ => r
-      | _, some (.errorSet (some _)) | _, some (.errorUnion ..) =>
-        s!"the struct `{n}`, whose field `{name}` has an error of a declared set or a payload outside the fragment"
+      | _, some (.errorUnion ..) => s!"the struct `{n}`, whose field `{name}` has a payload outside the fragment"
       | _, _ => s!"the struct `{n}`, whose field `{name}` has a type outside the fragment"
   | some (.array _ c _) => if hasUnion f c then some "an array of tagged unions" else structReason f c
   | some (.optional c) | some (.errorUnion _ c) => structReason f c
@@ -659,7 +657,7 @@ partial def noPtrTy (f : Func) (t : TyId) : Bool :=
 holds. -/
 def memTy (f : Func) (t : TyId) : Bool := memValTy f t || memDict f t
 
-/-- What the reason for a store of a value of the type `t` adds (`memNote`). -/
+/-- What the reason for a store or a viewed item of a value of the type `t` adds (`memNote`). -/
 def storeNote (f : Func) (t : TyId) : String :=
   if memTy f t && hasDeclaredErr f t then ": an error of a declared set" else memNote f t
 
@@ -686,9 +684,9 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
     -- The translator's `Zig.index` has no item at the length.
     if f.sentinelTy p then throw "a slice parameter with a sentinel"
     let some item := Sem.pointee? f p | throw "a slice parameter without an item type"
-    let outside := s!"a slice parameter whose items hold a pointer or have a type outside the fragment{memNote f item}"
+    let outside := s!"a slice parameter whose items hold a pointer or have a type outside the fragment{storeNote f item}"
     let some sc := scalar? f item | throw outside
-    unless memTy f item && noPtrTy f item do throw outside
+    unless memTy f item && noPtrTy f item && !hasDeclaredErr f item do throw outside
     let some arg := f.body.find? (fun i => match i.op with | .arg j => j == idx | _ => false)
       | throw "a slice parameter without its `arg`"
     let some pa := Sem.ptrAlignOf f p | throw "a slice parameter without an alignment"
@@ -1780,6 +1778,8 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
     if let some r := structReason f p then throw s!"a parameter of {r}"
     unless (scalar? f p).isSome do
       throw "a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these"
+    unless f.types[p]? matches some (.errorSet _) || !hasDeclaredErr f p do
+      throw "a parameter that holds an error of a declared set"
     if hasUnion f (payloadTy f p) && payloadTy f p != p then
       throw "a parameter of a tagged union in an optional or error union"
   if !mem then
