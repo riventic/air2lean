@@ -933,6 +933,7 @@ theorem bitAccess_ofBits {f : Func} {o : Option TyId} {host off : Nat} {d : Pack
     · cases hb
   · cases hb
 
+omit h in
 /-- A load of bytes that reads the dictionary's bits from them (`g`) gives a value of its bits. -/
 theorem loadBitsBy_ok {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b))
     (g : Array Zig.Byte → Option (BitVec d.bits)) (size align : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
