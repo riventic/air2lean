@@ -215,7 +215,13 @@ theorem execBody_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.cal
       | (try simp only [*, ↓reduceIte, Bool.false_eq_true]
          refine Rl.bind_right fun _ => ?_
          first | (apply_assumption; done) | (refine Rl.bind_right fun _ => ?_; apply_assumption; done))
-      | trace_state
+      | (repeat' (first
+          | assumption
+          | (apply_assumption; done)
+          | exact Rl.refl _
+          | refine Rl.ite ?_ ?_
+          | refine Rl.bind_right fun _ => ?_
+          | split))
 
 /-- A function runs in the relation of its call oracles. -/
 theorem execFunc_oracle (p : Prog) {o o' : Oracle M} (h : ∀ n args, RlM r (o n args) (o' n args)) (f : Func)
@@ -244,14 +250,12 @@ end Oracle
 
 /-! ## Bound functions and linked programs -/
 
-open Renumber (Oracle.CellFree LoopMonad)
-
 /-- `f` runs in the relation `r` to `g`, in every body monad, program and full memory, under every oracle that
 keeps the contract of a program's own (`Oracle.CellFree`). -/
 def Bound (r : Rel) (f g : Func) : Prop :=
   ∀ {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
     [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M] (p : Prog) (o : Oracle M),
-    Oracle.CellFree o → ∀ args, RlM r (execFunc p o f args) (execFunc p o g args)
+    Renumber.Oracle.CellFree o → ∀ args, RlM r (execFunc p o f args) (execFunc p o g args)
 
 /-- Each function of `names` has a body in both programs, and the first program's is bound to the second's. -/
 def Linked (r : Rel) (p q : Prog) : List String → Prop
@@ -262,7 +266,9 @@ def Linked (r : Rel) (p q : Prog) : List String → Prop
 def SamePolicy (p q : Prog) (names : List String) : Prop := ∀ n ∈ names, p.tickPolicy n = q.tickPolicy n
 
 theorem lookup_name {p : Prog} {n : String} {f : Func} (h : p.lookup n = some f) : f.name = n :=
-  beq_iff_eq.mp (Array.find?_some h)
+  by
+  have := Array.find?_some (p := fun f : Func => f.name == n) h
+  exact beq_iff_eq.mp this
 
 /-- One policy for each name that both policy tables have with one entry. -/
 theorem samePolicy_of_tables {r : Rel} {p q : Prog} {names : List String} {xs ys : Array (String × TickPolicy)}
@@ -308,7 +314,7 @@ theorem Linked.get (h : Linked r p q names) {n : String} (hn : n ∈ names) :
 /-- The two bodies of a name run in the relation, each in its own program. -/
 theorem Linked.exec {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
     [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M] (h : Linked r p q names)
-    (hp : SamePolicy p q names) {n : String} (hn : n ∈ names) (o : Oracle M) (ho : Oracle.CellFree o) :
+    (hp : SamePolicy p q names) {n : String} (hn : n ∈ names) (o : Oracle M) (ho : Renumber.Oracle.CellFree o) :
     ∃ f g, p.lookup n = some f ∧ q.lookup n = some g ∧
       ∀ args, RlM r (execFunc p o f args) (execFunc q o g args) := by
   obtain ⟨f, g, hf, hg, hb⟩ := h.get hn
