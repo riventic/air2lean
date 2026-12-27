@@ -4453,9 +4453,9 @@ def osChecks : List Check := [
     ⟨6, tSlice, .errPayload (.inst 5)⟩, ⟨7, tU8, .sliceElemVal (.inst 6) (cIdx 0)⟩, ret 8 (.inst 7)]) (.val (u8 7)),
   -- `errno` is one cell of the thread, in both forms of libc.
   osCheck "os.errno" #[ocall 0 tPI32 "extern:__errno_location" #[], store 1 0 (.int tI32 5),
-    ocall 2 tPI32 "extern:__errno_location" #[], load 3 tI32 2, ⟨4, tU8, .intcast false (.inst 3)⟩, ret 5 (.inst 4)] (.val (u8 5)),
+    ocall 2 tPI32 "extern:__errno_location" #[], load 3 tI32 2, ⟨4, tU8, .intCast false (.inst 3)⟩, ret 5 (.inst 4)] (.val (u8 5)),
   osCheck "os.errno.macos" #[ocall 0 tPI32 "extern:__error" #[], store 1 0 (.int tI32 5),
-    ocall 2 tPI32 "extern:__error" #[], load 3 tI32 2, ⟨4, tU8, .intcast false (.inst 3)⟩, ret 5 (.inst 4)] (.val (u8 5)) "macos",
+    ocall 2 tPI32 "extern:__error" #[], load 3 tI32 2, ⟨4, tU8, .intCast false (.inst 3)⟩, ret 5 (.inst 4)] (.val (u8 5)) "macos",
   -- A row of the scheduler has no meaning in a body over memory.
   osCheck "os.yield.sequential" #[ocall 0 tU64 "os.linux.sched_yield" #[], ret 1 (cU8 0)] .stuck]
 
@@ -4463,7 +4463,7 @@ def osChecks : List Check := [
 `Zig.Os.Env.example` are 0 and 1. -/
 def clockTwice (t : TyId) (name : String) (clk : Int) : Array Inst :=
   let get (k : InstId) := bcall k t name #[.agg (at' 18) #[cU32 clk], .inst 1]
-  #[get 10, get 11, ⟨12, tMany, .bitcast false (.inst 1)⟩, ⟨13, tPU8, .ptrElemPtr (.inst 12) (cIdx 8)⟩,
+  #[get 10, get 11, ⟨12, tMany, .bitcast false (.inst 1)⟩, ⟨13, tPU8, .elemPtr (.inst 12) (cIdx 8)⟩,
     load 14 tU8 13, ret 15 (.inst 14)]
 
 def lockCall (id : InstId) (t : TyId) (name : String) : Inst := bcall id t ("extern:os_unfair_lock_" ++ name) #[.inst 0]

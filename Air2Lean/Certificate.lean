@@ -1025,7 +1025,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .br _ v | .ret v => vals [v]
   | .call (.func n _ worker) args =>
     match Sem.boundFn? f n with
-    | some (.os _) => throw s!"inst {i.id}: a call of the OS primitive `{n}`, which has no certificate rule"
+    | some (.os _) => throw s!"inst {i.id}: calls `{n}`, an OS primitive without a certificate rule"
     | some (.thread fn) => do
       -- The configuration of `Thread.spawn` is not read (`Sem.evalBound`).
       for (v, k) in (args.toList.zipIdx).drop (if fn == .spawn then 1 else 0) do
