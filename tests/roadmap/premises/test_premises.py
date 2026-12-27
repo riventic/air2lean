@@ -2224,7 +2224,8 @@ class CompiledTests(unittest.TestCase):
         with mock.patch.object(premises, 'derive', return_value={'TRU-01': []}) as derive:
             bounds = premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
         self.assertEqual([id(call.args[1]) for call in derive.call_args_list], [id(parent), id(other)])
-        self.assertEqual(bounds, {'Asm.wrap.eq_1': {'TRU-01'}})
+        # (and what a statement rule finds in `wrap`, a part of which the equation states)
+        self.assertEqual(bounds, {'Asm.wrap.eq_1': {'TRU-01', 'ASM-01', 'ASM-02'}})
         repo.table['Asm.wrap'] = [alias, foreign]
         with mock.patch.object(premises, 'derive') as derive:
             self.assertEqual(premises.helper_source_bounds(
