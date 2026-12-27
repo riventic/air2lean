@@ -770,7 +770,8 @@ program: the statement it makes is a goal of the same judgment.
 * **A path in another form** (`refold?`). A path that opened an atom, or that a call left with a region in
   pieces, has atoms without a partner. The planner then proves the update from its state to the state where the
   paths begin, at other values: the data of the atoms that changed are unknowns, the addresses are not. The
-  path keeps its own form if there is no plan, or if no more paths join.
+  path keeps its own form if there is no plan, or if no more paths join. The first path without a plan ends the
+  attempt for that join, so a join that gains nothing costs at most two failed plans.
 * **Values that depend on each other** (`joinDerived`). If a value is the same term of the others in every path
   (the size of an array that differs), the joined state has that term and no variable for it.
 * **What the joined walk knows.** A fact of one path that the others have too, or prove by arithmetic

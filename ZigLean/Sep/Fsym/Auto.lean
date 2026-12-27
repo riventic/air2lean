@@ -11330,6 +11330,7 @@ def refold? (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (xs : 
   let some (_, vals) ← joinRest? Φ | return none
   let ats := atoms (← instantiateMVars P)
   let changed := (atoms P₀).filter fun a => !ats.contains (a.replaceFVars xs vals)
+  if changed.isEmpty then return some p
   -- (a proof that the state names is about the values as they were)
   for f in (Lean.collectFVars {} P₀).fvarIds do
     -- (the path's context may not have the local: a split replaced it)
@@ -11385,7 +11386,8 @@ def refold? (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (xs : 
   return some { p with goal := g.mvarId!, type := ty }
 
 /-- The paths `ps` in groups that may join (`joinGroups`), those without a partner in the form of the state
-where the paths begin (`refold?`) if that joins more of them. -/
+where the paths begin (`refold?`) if that joins more of them. The first path that has no such form ends the
+attempt: a plan that fails costs as much as a step, and the paths of one command often fail alike. -/
 def refoldGroups (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) (P₀ : Expr)
     (ps : Array JoinPath) : TacticM (Array (Array PathView)) := do
   let views (ps : Array JoinPath) : TacticM (Array PathView) := ps.filterMapM fun p => pathView? Φ outer xs p
@@ -11413,19 +11415,21 @@ def refoldGroups (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (
   let plans ← cs.plans.get
   let splits ← cs.splits.get
   let wanted ← cs.wanted.get
+  let mut failed := false
   let mut ps' := #[]
   for (g, i) in groups.zipIdx do
     for v in g do
       let p := v.path
-      if !apart.contains i then ps' := ps'.push p; continue
+      if failed || !apart.contains i then ps' := ps'.push p; continue
       let mut p' := p
+      failed := true
       for fixed in if named.isEmpty then #[#[]] else #[named, #[]] do
         let s1 ← saveState
         -- (each path was left with substitutions of its own)
         cs.substs.set p.substs
         if let some q ← (try refold? Φ outer insts xs P₀ fixed p catch ex => do
             trace[fsym.join] "refold: {ex.toMessageData}"; pure none) then
-          p' := q; break
+          p' := q; failed := false; break
         -- (with the caches: they may hold proofs of the attempt that is undone)
         s1.restore; restore
       ps' := ps'.push p'
