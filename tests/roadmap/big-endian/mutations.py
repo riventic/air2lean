@@ -46,7 +46,9 @@ padding encoding):
   given back, or another of its bytes is read. `BigEndian.HeapWord.V0_17_1.Proofs`
   (`heapWord_spec`) fails;
 * `BigEndian/HeapWordRun/V0_17_1/S390x/Gen.lean` (`heap_word_run.zig`): the atomic store at the
-  little-endian order. `BigEndian.HeapWordRun.V0_17_1.Diff` (its `#guard`s) fails.
+  little-endian order. `BigEndian.HeapWordRun.V0_17_1.Diff` (its `#guard`s) fails;
+* `BigEndian/ErrCasts/V0_15_2/S390x/Gen.lean` (`err_casts.zig`): the code of an optional error in a
+  `@bitCast` at the little-endian order. `BigEndian.ErrCasts.V0_15_2.Proofs` (`casts_s390x`) fails.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
@@ -73,6 +75,7 @@ PADDED = "BigEndian/PaddedPacked/V0_17_1/S390x/Gen.lean"
 NAMES = "BigEndian/Names/V0_17_1/S390x/Gen.lean"
 HEAP = "BigEndian/HeapWord/V0_17_1/X64/Gen.lean"
 HEAP_RUN = "BigEndian/HeapWordRun/V0_17_1/S390x/Gen.lean"
+ERRORS = "BigEndian/ErrCasts/V0_15_2/S390x/Gen.lean"
 PROOFS = {GEN: "BigEndian.V0_17_1.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
           PADDED: "BigEndian.PaddedPacked.V0_17_1.Proofs",
           LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs",
@@ -81,7 +84,8 @@ PROOFS = {GEN: "BigEndian.V0_17_1.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1
           FUTEX_S390X: "BigEndian.Conc.V0_15_2.S390x.Futex",
           FUTEX_MIPS: "BigEndian.Conc.V0_15_2.Mips64.Futex",
           HEAP: "BigEndian.HeapWord.V0_17_1.Proofs",
-          HEAP_RUN: "BigEndian.HeapWordRun.V0_17_1.Diff"}
+          HEAP_RUN: "BigEndian.HeapWordRun.V0_17_1.Diff",
+          ERRORS: "BigEndian.ErrCasts.V0_15_2.Proofs"}
 
 # name -> (file, old, new): each `old` occurs exactly once in the retained translation `file`.
 MUTANTS = {
@@ -170,6 +174,9 @@ MUTANTS = {
         HEAP, "      let _i16 ← Zig.callC (mem_Allocator_destroy__anon_7fa4accb9a56 p0 v3)\n", ""),
     "heap-word-other-byte": (HEAP, "(i9.elem 1 (3 : BitVec 64))", "(i9.elem 1 (2 : BitVec 64))"),
     "heap-word-store-little-order": (HEAP_RUN, "Zig.atomicStoreCOf .big", "Zig.atomicStoreCOf .little"),
+    "error-code-little-order": (
+        ERRORS, "(o := .big)); Zig.reprCast (Vector (Option (Zig.ErrName)) 2)",
+        "(o := .little)); Zig.reprCast (Vector (Option (Zig.ErrName)) 2)"),
 }
 
 
