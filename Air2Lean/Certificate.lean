@@ -1046,6 +1046,11 @@ def registers (f : Func) : Array InstId :=
 /-- The type of each instruction of `f`. -/
 def instTys (f : Func) : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
 
+/-- The type of a value: an instruction's (`instTys`) or the constant's own. -/
+def valTy? (tys : Std.HashMap InstId TyId) : Val → Option TyId
+  | .inst k => tys[k]?
+  | v => v.constTy?
+
 /-- The functions that `f` calls. The task of an `Io.Group.async` is one: the caller can run it itself. -/
 def callsIn (f : Func) : Array String :=
   (allInsts f.body).flatMap fun i => match i.op with
@@ -1129,9 +1134,7 @@ def writtenTys (f : Func) : Array TyId :=
   let inMem := inMemory f
   let tys := instTys f
   let written := (allInsts f.body).filterMap fun i => match i.op with
-    | .store p v => if inMem p then (match v with
-        | .inst x => tys[x]?
-        | v => v.constTy?) else none
+    | .store p v => if inMem p then valTy? tys v else none
     | _ => none
   written.filter (memDict f)
 
@@ -1802,11 +1805,6 @@ def viewCallsOf (funcs : Array Func) (f : Func) : Except String (List Sem.ViewCa
     | _ => pure none
   pure (cs.foldl (init := []) fun seen c =>
     if seen.any fun s => s.name == c.name && s.slots == c.slots then seen else seen ++ [c])
-
-/-- The type of a value: an instruction's (`instTys`) or the constant's own. -/
-def valTy? (tys : Std.HashMap InstId TyId) : Val → Option TyId
-  | .inst k => tys[k]?
-  | v => v.constTy?
 
 /-- The type of the value that a futex wait expects in its word. -/
 def futexTy? (tys : Std.HashMap InstId TyId) (args : Array Val) : Option TyId :=

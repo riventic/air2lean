@@ -72,7 +72,7 @@ part (a switch on a tagged union, `if` on an error union), or a lane shares its 
 `Interp.lean` compares the AIR interpreter's memory at program start (`Sem.withGlobals`,
 [AIR semantics](../../../docs/air-semantics.md)) with `mem0`, block by block, and runs each root in both.
 A difference fails the check. `interp.txt` lists what the interpreter leaves out: the globals without bytes
-(at a 32-bit or big-endian target every one of `parts.zig`, as no type has a memory encoding there yet) and
+(at a 32-bit or big-endian target 24 of the 26 of `parts.zig`, whose types have no memory encoding there yet) and
 the roots that are stuck.
 
 `mutants.py` changes the start bytes: an `undefined` part that is 0, one at a wrong place, a wrong
