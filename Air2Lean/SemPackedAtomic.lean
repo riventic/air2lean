@@ -157,8 +157,8 @@ end
 /-- An enum: its tag's bits. The hypotheses are those of `Typed.enum` and `Stored.enum` about the generated type. -/
 theorem PackedVia.enum {E : Type} {name : String} {tag : TyId} {fields : Array (String × Int)} {s : Bool} {w : Nat}
     {i : Zig.Packed E w} {bits : E → BitVec w} {dec : BitVec w → E} {ofInt : Int → Option E} {dflt : E}
-    (hto : ∀ a, i.toBits a = bits a) (hm : ∀ a, i.mask a = BitVec.allOnes w) (hof : ∀ b, i.ofBits b = (ofInt (Zig.val s b)).getD dflt)
-    (hvalid : ∀ b, i.valid b = (ofInt (Zig.val s b)).isSome)
+    (hto : ∀ a, i.toBits a = bits a) (hm : ∀ a, i.mask a = BitVec.allOnes w)
+    (hof : ∀ b, i.ofBits b = (ofInt (Zig.val s b)).getD dflt) (hvalid : ∀ b, i.valid b = (ofInt (Zig.val s b)).isSome)
     (hok : ∀ a, valOk (.enum name tag true fields) (.int s w (bits a)) = true)
     (hnamed : ∀ b, (Value.int s w b).named fields = (ofInt (Zig.val s b)).isSome)
     (hd : ∀ b, dec b = (ofInt (Zig.val s b)).getD dflt)

@@ -3008,10 +3008,7 @@ def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array S
     out := out.push s!"theorem {air}_atomic{n} : atomicFor? {air} {su} {c} = some ({kind c k}) := rfl"
   for t in (uses.map (·.2.2)).toList.eraseDups do
     let (some D, some (.enum n _ _ _), some sc) := (enumDict t, f.types[t]?, scalar? f t) | continue
-    let some (_, w) := Sem.enumTag? f t | continue
-    let some (_, lean) := c.structNames.find? (·.1 == n) | continue
-    let (e, E) := (enumName n, s!"{c.ns}.{lean}")
-    let hn := helperLookup (f.types[t]?.getD .void) (c.structNames.map (·.2))
+    let e := enumName n
     let (o, big) := if f.dialect.bigEndian then (".big", "Of .big") else (".little", "")
     let names' := ["packed", "packedOk", "loadBits", "loadBitsU", "storeBits", "storeBitsU", "rmwBits", "casBits", "casWeakBits"].map
       fun m => s!"{air}_{m}{t}"
