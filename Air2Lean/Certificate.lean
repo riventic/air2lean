@@ -558,39 +558,52 @@ def isIntTy (f : Func) (t : TyId) : Bool :=
 def memValTy (f : Func) (t : TyId) : Bool :=
   isIntTy f t || f.plainPtr t || f.types[t]? matches some .bool
 
-/-- Is the dictionary that the generated code uses for the type `t` in memory its registered instance? A type
-with another one (an integer whose padding is extended, a nullable pointer) names it at each access. -/
-def registeredEnc (f : Func) (t : TyId) : Bool :=
-  (emitStorageEnc #[] f.types f.errorSetBits t f.layouts (ptrBits := f.dialect.ptrBytes * 8)
-    (intExt := f.dialect.intExtOrder?) (order := f.dialect.orderTerm)).isNone
+/-- The dictionary that the generated code names for the type `t` in memory at each access (`emitStorageEnc`), by the
+names `structNames` of the generated types; `none` for the registered instance. -/
+def namedDict? (structNames : Array (String × String)) (f : Func) (t : TyId) : Option String :=
+  emitStorageEnc structNames f.types f.errorSetBits t f.layouts (ptrBits := f.dialect.ptrBytes * 8)
+    (intExt := f.dialect.intExtOrder?) (order := f.dialect.orderTerm)
+
+/-- Why a value of the type `t` in memory, or a part of one, has no fact that the generated dictionary is the
+interpreter's (`storedTerm`), at the profile of `f`: the part's kind. `none`: it has one. -/
+partial def unstorable? (f : Func) (t : TyId) : Option String :=
+  let w64 := Sem.ptrWidth? f == some .w64
+  match f.types[t]? with
+  | some (.int s w) => if (Sem.intEnc f s w).isSome then none else some "an integer whose padding has no rule"
+  | some (.float w) => if (Sem.floatFmt? w).any fun fmt => (Sem.floatEnc f t fmt).isSome then none
+    else some "a float of another layout"
+  | some .bool | some .void => none
+  | some (.ptr ..) =>
+    if f.plainPtr t || f.nullPtr t then none
+    else if !f.sliceTy t then some "a pointer that is volatile, to bits or to a lane"
+    else if w64 then none else some "a slice of a 32-bit target"
+  | some (.array _ c _) => unstorable? f c
+  | some (.optional c) =>
+    if f.types[c]? matches some (.errorSet _) then some "an optional error"
+    else if f.plainPtr c || (f.plainSlice c && w64) then none
+    else if Sem.plainOpt f t then unstorable? f c else some "an optional of another kind"
+  | some (.enum _ tag _ _) => unstorable? f tag
+  | some (.struct _ layout fields) =>
+    if layout == "packed" then some "a packed struct"
+    else if fields.isEmpty then some "a struct without fields"
+    else if (Sem.layoutOf f t).isNone || !(f.layouts[t]?).any (·.offsets.size == fields.size) then
+      some "a struct without a layout"
+    else fields.findSome? fun (_, c) => unstorable? f c
+  | some (.vector ..) => some "a vector"
+  | some (.tuple _) => some "a tuple"
+  | some (.union _ _ (some _) _) => some "a tagged union"
+  | some (.union ..) => some "an `extern` or `packed` union"
+  | some (.errorSet _) => some "an error"
+  | some (.errorUnion ..) => some "an error union"
+  | _ => some "another type"
 
 /-- A type of a value in memory, or of a part of one: `storedTerm` states that the generated dictionary is
-the interpreter's. Not an error, an error union or a struct without fields (each has a dictionary of
-its own), nor a number under a profile's alignment cap (its layout is not its width's). -/
-partial def storable (f : Func) (t : TyId) : Bool :=
-  match f.types[t]? with
-  | some (.int s w) =>
-    (Sem.intEnc f s w).isSome && Sem.layoutOf f t == some (Zig.intSize w, Zig.intAlign w)
-  | some (.float w) => (Sem.floatFmt? w).any fun fmt =>
-    Sem.layoutOf f t == some (Zig.intSize fmt.width, Zig.intAlign fmt.width)
-  | some (.array _ c _) => storable f c && registeredEnc f c
-  | some .bool | some .void => true
-  | some (.ptr ..) => f.plainPtr t || f.plainSlice t || f.nullPtr t || f.nullSlice t
-  | some (.optional c) => f.plainPtr c || f.plainSlice c ||
-      (Sem.plainOpt f t && !(f.types[c]? matches some (.errorSet _)) && storable f c)
-  | some (.enum _ tag _ _) => storable f tag && Sem.layoutOf f t == Sem.layoutOf f tag
-  | some (.struct _ layout fields) =>
-    layout != "packed" && !fields.isEmpty && (Sem.layoutOf f t).isSome &&
-      ((f.layouts[t]?).any (·.offsets.size == fields.size)) && fields.all fun (_, c) => storable f c
-  | _ => false
+the interpreter's. -/
+def storable (f : Func) (t : TyId) : Bool := (unstorable? f t).isNone
 
 /-- A struct of the fragment (`scalar?`). -/
 def isStruct (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.struct ..) && (scalar? f t).isSome
-
-/-- The targets whose dictionaries a certificate relates: 64-bit pointers at little endian, where the
-dictionaries of the generated code are ZigLean's global instances (`Stored`). -/
-def leDicts (f : Func) : Bool := Sem.ptrWidth? f == some .w64 && !f.dialect.bigEndian
 
 /-- A tagged union of the fragment (`scalar?`). -/
 def isUnion (f : Func) (t : TyId) : Bool :=
@@ -603,11 +616,14 @@ def isArray (f : Func) (t : TyId) : Bool :=
 /-- A type whose values memory holds in the fragment through the type's own dictionary (`Sem.encOf`): any
 storable one but an integer, a `bool` or a plain pointer (`memValTy`). -/
 def memDict (f : Func) (t : TyId) : Bool :=
-  leDicts f && storable f t && registeredEnc f t && (scalar? f t).isSome && !memValTy f t
+  Sem.hasDicts f && storable f t && (scalar? f t).isSome && !memValTy f t
 
-/-- What a reason about a type in memory adds at a target where that excludes every such type. -/
-def noDictsNote (f : Func) : String :=
-  if leDicts f then "" else " (a certificate has only integers, `bool` and pointers in memory at this target)"
+/-- What a reason about the type `t` in memory adds: the part of it that has no rule. -/
+def memNote (f : Func) (t : TyId) : String :=
+  if !Sem.hasDicts f then " (32-bit pointers at big endian)"
+  else match unstorable? f t with
+    | some r => s!": {r}"
+    | none => if (scalar? f t).isSome then "" else ": a type whose values have no rule"
 
 /-- A value of the type `t` holds no pointer (`Sem.Value.noPtr`). -/
 partial def noPtrTy (f : Func) (t : TyId) : Bool :=
@@ -644,7 +660,7 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
     -- The translator's `Zig.index` has no item at the length.
     if f.sentinelTy p then throw "a slice parameter with a sentinel"
     let some item := Sem.pointee? f p | throw "a slice parameter without an item type"
-    let outside := s!"a slice parameter whose items hold a pointer or have a type outside the fragment{noDictsNote f}"
+    let outside := s!"a slice parameter whose items hold a pointer or have a type outside the fragment{memNote f item}"
     let some sc := scalar? f item | throw outside
     unless memTy f item && noPtrTy f item do throw outside
     let some arg := f.body.find? (fun i => match i.op with | .arg j => j == idx | _ => false)
@@ -848,20 +864,20 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     vals [a, b]
   | .load p => do
     let _ ← ptrVal p
-    unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment{noDictsNote f}"
+    unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment{memNote f i.ty}"
   -- The result, read from the return pointer: a register local, or memory.
   | .retLoad p => do
     let some t := Sem.retLoadTy? f (← ptrVal p) | throw s!"inst {i.id}: a result without bits, read through a pointer"
-    unless cellTy p t do throw s!"inst {i.id}: a load of a type outside the fragment{noDictsNote f}"
+    unless cellTy p t do throw s!"inst {i.id}: a load of a type outside the fragment{memNote f t}"
   | .store p v => do
     let _ ← ptrVal p
-    let outside := s!"inst {i.id}: a store of a type outside the fragment{noDictsNote f}"
+    let outside (t : TyId) := s!"inst {i.id}: a store of a type outside the fragment{memNote f t}"
     match v with
     -- `undefined`: a register's cell, and what a loop reads of one, has a value (`localsReason`).
-    | .undef t => unless memTy f t && !isReg p do throw outside
+    | .undef t => unless memTy f t && !isReg p do throw (outside t)
     | v => do
       vals [v]
-      unless typed (cellTy p) v do throw outside
+      unless typed (cellTy p) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
       nanFree v
   | .fieldPtr b idx => do
     let t ← ptrVal b
@@ -920,11 +936,11 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .ptrElemVal p n => do
     let t ← ptrVal p
     vals [n]
-    unless typed (isIntTy f) n && memTy f i.ty && ptr64 t do throw s!"inst {i.id}: an item load outside the fragment{noDictsNote f}"
+    unless typed (isIntTy f) n && memTy f i.ty && ptr64 t do throw s!"inst {i.id}: an item load outside the fragment{memNote f i.ty}"
   | .sliceElemVal sl n => do
     let _ ← sliceVal sl
     vals [n]
-    unless typed (isIntTy f) n && memTy f i.ty do throw s!"inst {i.id}: an item load outside the fragment{noDictsNote f}"
+    unless typed (isIntTy f) n && memTy f i.ty do throw s!"inst {i.id}: an item load outside the fragment{memNote f i.ty}"
   | .sliceLen sl => do
     let _ ← sliceVal sl
   | .slicePtr sl => do
@@ -942,8 +958,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       throw s!"inst {i.id}: a slicing outside the fragment"
   | .memset dst v => do
     let (t, c) ← itemsOf dst
-    unless Sem.countedTy f t && leDicts f && storable f c && registeredEnc f c && (scalar? f c).isSome do
-      throw s!"inst {i.id}: a `@memset` of items of a type outside the fragment{noDictsNote f}"
+    unless Sem.countedTy f t && Sem.hasDicts f && storable f c && (scalar? f c).isSome do
+      throw s!"inst {i.id}: a `@memset` of items of a type outside the fragment{memNote f c}"
     -- The step decides that a constant is the encoding of its decoding only where the two compute.
     unless v matches .undef _ | .inst _ | .int .. | .float .. | .bool _ do
       throw s!"inst {i.id}: a `@memset` to a constant that is no number or `bool`"
@@ -1350,33 +1366,41 @@ partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : T
       s!"{unionName n}.enc_ofSum {alts (fields.toList.map (·.2))})"
   | _ => "?"
 
+/-- The dictionary of the type `t` in the generated code, as a term of the type `Zig.Enc X`. -/
+def StructCtx.dict (c : StructCtx) (f : Func) (t : TyId) (X : String) : String :=
+  s!"({(namedDict? c.structNames f t).getD "inferInstance"} : Zig.Enc {X})"
+
 /-- The proof term of `Stored air.noBody (n + k) t _ _`, as `typedTerm`, for a `storable` type. -/
 partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
   let at_ := s!"(f := {air}.noBody) (n := n + {k - 1}) (t := {t})"
   let sub := storedTerm c f air (k - 1)
+  -- The rules of a pointer at another width, and of a slice at big endian, have the target as a hypothesis.
+  let (wide, hw) := if Sem.ptrWidth? f == some .w64 then ("", "") else ("At", " rfl")
+  let (big, hs) := if f.dialect.bigEndian then ("At", " rfl rfl") else ("", "")
   match f.types[t]? with
   | some (.int s w) => s!"(Stored.int {at_} (s := {bool s}) (w := {w}) rfl rfl)"
   | some .bool => s!"(Stored.bool {at_} rfl rfl)"
-  | some (.float _) => s!"(Stored.float {at_} rfl rfl (by decide))"
+  | some (.float _) => if f.dialect.bigEndian || (namedDict? #[] f t).isSome then s!"(Stored.floatAt {at_} rfl rfl rfl)"
+    else s!"(Stored.float {at_} rfl rfl (by decide))"
   | some (.array _ c _) => s!"(Stored.array {at_.replace "(n := " "(m := "} rfl rfl {sub c})"
   | some .void => s!"(Stored.void {at_} rfl)"
   | some (.ptr ..) =>
-    if f.plainPtr t then s!"(Stored.ptr {at_} rfl rfl)"
-    else if f.plainSlice t then s!"(Stored.slice {at_} rfl rfl rfl)"
-    else if f.nullPtr t then s!"(Stored.nullPtr {at_} rfl rfl rfl rfl)"
-    else s!"(Stored.nullSlice {at_} rfl rfl rfl rfl rfl)"
+    if f.plainPtr t then s!"(Stored.ptr{wide} {at_} rfl rfl{hw})"
+    else if f.plainSlice t then s!"(Stored.slice{big} {at_} rfl rfl rfl{hs})"
+    else if f.nullPtr t then s!"(Stored.nullPtr{wide} {at_} rfl rfl rfl rfl{hw})"
+    else s!"(Stored.nullSlice{big} {at_} rfl rfl rfl rfl rfl{hs})"
   | some ty@(.enum n _ exhaustive _) =>
     let e := enumName n
     let E := s!"{c.ns}.{((c.structNames.find? (·.1 == n)).map (·.2)).getD n}"
     let hn := helperLookup ty (c.structNames.map (·.2))
-    let head := s!"{at_} (g := (inferInstance : Zig.Enc {e})) (bits := {e}.bits) (dec := {e}.ofBits)"
+    let head := s!"{at_} (g := {c.dict f t e}) (bits := {e}.bits) (dec := {e}.ofBits)"
     if exhaustive then
       s!"(Stored.enum {head} (ofInt := {E}.{hn "ofInt?"}) (dflt := default) rfl rfl rfl rfl rfl (fun _ => rfl) " ++
         s!"(fun _ => bind_congr fun _ => by generalize {E}.{hn "ofInt?"} _ = x; cases x <;> rfl) (fun b => named_tree {E}.{hn "tags"} (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => {e}.inv h))"
     else s!"(Stored.openEnum {head} rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))"
   | some (.optional p) =>
-    if f.plainPtr p then s!"(Stored.optPtr {at_} rfl rfl)"
-    else if f.plainSlice p then s!"(Stored.optSlice {at_} rfl rfl rfl)"
+    if f.plainPtr p then s!"(Stored.optPtr{wide} {at_} rfl rfl{hw})"
+    else if f.plainSlice p then s!"(Stored.optSlice{big} {at_} rfl rfl rfl{hs})"
     else s!"(Stored.opt {at_} rfl rfl rfl rfl rfl {sub p})"
   | some ty@(.struct n _ fields) =>
     let (to, of) := c.maps f n ty fields
@@ -1535,7 +1559,14 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     let isParam := laws.contains t && f.params.contains t
     let sets := memsets.contains t
     let stores := written.contains t || sets
+    let dict := c.dict f t x
+    -- The access through the generated dictionary: `Zig.<op>` at the registered instance, or at the named one.
+    let access (op : String) := if (namedDict? c.structNames f t).isSome then s!"@Zig.{op} {x} {dict}"
+      else s!"Zig.{op}"
     let encFor := "(encFor_dict rfl rfl rfl)"
+    let undefOp := if (namedDict? c.structNames f t).isSome then access "storeUndef" else s!"Zig.storeUndef {x}"
+    let setOp := if (namedDict? c.structNames f t).isSome then access "memset" else s!"Zig.memset (α := {x})"
+    let loadOp := if (namedDict? c.structNames f t).isSome then access "load" else s!"Zig.load {x}"
     if isArray f t then
       out := out ++ #[
         s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  toArr_ofArr (fun _ => by first | rfl | simp only [air_sem]) v",
@@ -1546,26 +1577,26 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
       out := out.push s!"theorem {air}_ok{t} (w : Value) (h : Encodes {enc} {dec} w) : {argTest air t "w"} :=\n  ({air}_typed{t} {argFuel f t}).ok_of h"
       names := names ++ [s!"{air}_ok{t}"]
     if read.contains t || stores then
-      out := out.push s!"theorem {air}_stored{t} (n : Nat) :\n    Stored {air}.noBody (n + {d}) {t} {enc} (inferInstance : Zig.Enc {x}) :=\n  ({storedTerm c f air d t} : _)"
+      out := out.push s!"theorem {air}_stored{t} (n : Nat) :\n    Stored {air}.noBody (n + {d}) {t} {enc} {dict} :=\n  ({storedTerm c f air d t} : _)"
     let fuel := argFuel f t
     if read.contains t then
-      out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al = (fun v => {enc} v) <$> Zig.load {x} al p :=\n  Stored.loadEnc ({air}_stored{t} {fuel}) {encFor} p al"
+      out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al = (fun v => {enc} v) <$> {loadOp} al p :=\n  Stored.loadEnc ({air}_stored{t} {fuel}) {encFor} p al"
       names := names ++ [s!"{air}_load{t}"]
     if written.contains t then
       out := out ++ #[
-        s!"theorem {air}_store{t} (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes {enc} {dec} w) :\n    storeEnc {air} (some {t}) p al w = Zig.store al p ({dec} w) :=\n  Stored.storeEnc ({air}_stored{t} {fuel}) {encFor} ({air}_typed{t} {fuel}) p al h",
-        s!"theorem {air}_storeUndef{t} (p : Zig.Ptr) (al : Nat) : storeUndefEnc {air} {t} p al = Zig.storeUndef {x} al p :=\n  Stored.storeUndefEnc ({air}_stored{t} {fuel}) {encFor} p al"]
+        s!"theorem {air}_store{t} (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes {enc} {dec} w) :\n    storeEnc {air} (some {t}) p al w = {access "store"} al p ({dec} w) :=\n  Stored.storeEnc ({air}_stored{t} {fuel}) {encFor} ({air}_typed{t} {fuel}) p al h",
+        s!"theorem {air}_storeUndef{t} (p : Zig.Ptr) (al : Nat) : storeUndefEnc {air} {t} p al = {undefOp} al p :=\n  Stored.storeUndefEnc ({air}_stored{t} {fuel}) {encFor} p al"]
       names := names ++ [s!"{air}_store{t}", s!"{air}_storeUndef{t}"]
       -- The semantics stores an enum as its tag.
-      if let some (_, w) := Sem.enumTag? f t then
-        out := out.push s!"theorem {air}_storeTag{t} (p : Zig.Ptr) (al : Nat) (v : {x}) :\n    Zig.store al p v = Zig.store (α := BitVec {w}) al p ({x}.bits v) := rfl"
+      if let some (_, w) := Sem.enumTag? f t then if let some (.enum _ tag _ _) := f.types[t]? then
+        out := out.push s!"theorem {air}_storeTag{t} (p : Zig.Ptr) (al : Nat) (v : {x}) :\n    Zig.store al p v = @Zig.store (BitVec {w}) {c.dict f tag s!"(BitVec {w})"} al p ({x}.bits v) := rfl"
         names := names ++ [s!"{air}_storeTag{t}"]
     if sets then
       let mem := s!"({air}_stored{t} {fuel})"
       out := out ++ #[
         s!"theorem {air}_memset{t} (env : Env) (p : Zig.Ptr) (k : BitVec 64) (al : Nat) (v : Val) : memsetAs {air} env {t} p k al v =\n    (do memsetItem {air} {t} p k al (← StateT.lift (cellVal {air} env v))) :=\n  memsetAs_item ({mem}.itemEnc_isSome rfl) env p k al v",
-        s!"theorem {air}_memsetTo{t} (p : Zig.Ptr) (k : BitVec 64) (al : Nat) (w : Value) (h : Encodes {enc} {dec} w) :\n    memsetItem {air} {t} p k al (some w) = Zig.memset al p k (some ({dec} w)) :=\n  {mem}.memset rfl ({air}_typed{t} {fuel}) p k al h",
-        s!"theorem {air}_memsetUndef{t} (p : Zig.Ptr) (k : BitVec 64) (al : Nat) :\n    memsetItem {air} {t} p k al none = Zig.memset (α := {x}) al p k none :=\n  {mem}.memset_undef rfl p k al"]
+        s!"theorem {air}_memsetTo{t} (p : Zig.Ptr) (k : BitVec 64) (al : Nat) (w : Value) (h : Encodes {enc} {dec} w) :\n    memsetItem {air} {t} p k al (some w) = {access "memset"} al p k (some ({dec} w)) :=\n  {mem}.memset rfl ({air}_typed{t} {fuel}) p k al h",
+        s!"theorem {air}_memsetUndef{t} (p : Zig.Ptr) (k : BitVec 64) (al : Nat) :\n    memsetItem {air} {t} p k al none = {setOp} al p k none :=\n  {mem}.memset_undef rfl p k al"]
       names := names ++ [s!"{air}_memset{t}", s!"{air}_memsetTo{t}", s!"{air}_memsetUndef{t}"]
   -- `↓`: before the simp set unfolds `valOkIn`, `loadEnc` and `storeEnc`.
   unless names.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate names}"
@@ -4496,7 +4527,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "set_option linter.unusedSimpArgs false", ""] ++
     -- The proofs recurse over the error table, the names and the types, one level per entry (`Emit.vectorLit`).
     (if entries ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 8 * entries}", ""]) ++ #[
-    s!"namespace {ns}.AirCert", "", "open Air2Lean Air2Lean.Sem", "",
+    s!"namespace {ns}.AirCert", "", "open Air2Lean Air2Lean.Sem"] ++ (profileOpens funcs).toArray ++ #["",
     "/-! Certified: " ++ (if frag.isEmpty then "(none)" else ", ".intercalate (frag.toList.map (s!"`{·.name}`"))),
     "", "Outside the certificate fragment:", ""]
   for (n, r) in out do lines := lines.push s!"* `{n}`: {r}"
