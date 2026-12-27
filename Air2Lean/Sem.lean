@@ -3426,7 +3426,8 @@ termination_by structural vs => vs
 
 end
 
-/-- Is the constant `v` not `undefined` but has an `undefined` part? -/
+/-- Is the constant `v` not `undefined` but has an `undefined` part? The translator asks the same with
+`Val.hasNestedUndef`; this one recurses on the structure, so a certificate evaluates it. -/
 def partUndef (v : Val) : Bool := !v.isUndef && undefIn v
 
 /-- Store the constant `v` of the type `t`, which has an `undefined` part, by its bytes (`constBytes`). -/
@@ -6933,7 +6934,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  onlyUses cellStep fieldOf cellField? alignedAt cellFields? regUse clearOf clearOfs
+  onlyUses cellStep fieldOf cellField? alignedAt cellFields? regUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
