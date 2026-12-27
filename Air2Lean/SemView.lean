@@ -908,9 +908,9 @@ theorem copyIn_copyOf {f : Func} (hd : ∀ t e, itemEnc? f.noBody t = some e →
       · next ht => simp only [ht] at hsf; exact copyIn_items (ih _ hsf) _ _
       · next ht =>
         simp only [ht] at hsf
-        split
-        · exact copyIn_leaf hl.1 hl.2
-        · exact copyIn_option (ih _ hsf) _ _
+        split <;> split <;> first
+          | exact copyIn_leaf hl.1 hl.2
+          | exact copyIn_option (ih _ hsf) _ _
       · next ht =>
         simp only [ht] at hsf
         split
@@ -1038,8 +1038,9 @@ theorem carriedMade_in {R : Zig.Ptr → Prop} {f : Func} {rt : TyId} {m : Carrie
   split at hr
   · cases hr
   next t _ =>
-  obtain ⟨l, hl, hr⟩ := Result.bind_ok hr
-  have hl := hvs l hl
+  obtain ⟨l, hvl, hr⟩ := Result.bind_ok hr
+  have hl := hvs l hvl
+  clear hvl
   have hmade : ∀ v, v.PtrsIn R → (match shell? f.noBody t with
       | some s => pure (.bytes (s.encode v))
       | none => stuck : Result Value).run = some (.ok r) → r.PtrsIn R := by
@@ -1049,14 +1050,15 @@ theorem carriedMade_in {R : Zig.Ptr → Prop} {f : Func} {rt : TyId} {m : Carrie
     · cases hr
   dsimp only at hr
   split at hr
-  · next c ht _ =>
+  · next c ht =>
+    have h1 := hl _ (List.mem_singleton.2 rfl)
     split at hr
     · cases hr
     · next hok =>
       simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true] at hok
       split at hr
       · split at hr
-        · cases hr; exact hl _ (by simp)
+        · cases hr; exact h1
         · next v e hnb he =>
           cases hr
           have hs : sliceFree f.noBody (f.types.size + 1) c = true := by
@@ -1065,27 +1067,29 @@ theorem carriedMade_in {R : Zig.Ptr → Prop} {f : Func} {rt : TyId} {m : Carrie
             split at h
             · exact absurd rfl (hnb _)
             · exact (Bool.and_eq_true_iff.1 h).1
-          exact encIn_itemEnc (m := f.types.size + 2) he (by rw [sliceFree]; simpa [Func.noBody, ht] using hs) _
-            (hl _ (by simp) : Value.PtrsIn R (.optSome _))
+          exact encIn_itemEnc (m := f.types.size + 2) he (by rw [sliceFree]; simpa [Func.noBody, ht] using hs)
+            (.optSome v) h1
         · cases hr
-      · exact hmade (.optSome _) (hl _ (by simp)) hr
-  · split at hr
-    · exact hmade (.errOk _) (hl _ (by simp)) hr
+      · exact hmade (.optSome _) h1 hr
+  · have h1 := hl _ (List.mem_singleton.2 rfl)
+    split at hr
+    · exact hmade (.errOk _) h1 hr
     · cases hr
-  · split at hr
+  · have h1 := hl _ (List.mem_singleton.2 rfl)
+    split at hr
     · split at hr
-      · exact hmade _ ((ptrsIn_partWise R).pair ((ptrsIn_partWise R).unionTagVal ‹_›) (hl _ (by simp))) hr
+      · exact hmade _ ((ptrsIn_partWise R).pair ((ptrsIn_partWise R).unionTagVal ‹_›) h1) hr
       · cases hr
     · split at hr
       · split at hr
         · cases hr
         · split at hr
-          · exact rawInit_ptrsIn _ _ _ _ _ (hl _ (by simp)) hr
+          · exact rawInit_ptrsIn _ _ _ _ _ h1 hr
           · split at hr
             · cases hr
-            · cases hr; exact BytesIn.ofArray (hl _ (by simp)) _
+            · cases hr; exact BytesIn.ofArray h1 _
       · split at hr
-        · exact rawInit_ptrsIn _ _ _ _ _ (hl _ (by simp)) hr
+        · exact rawInit_ptrsIn _ _ _ _ _ h1 hr
         · cases hr
     · cases hr
   · split at hr
