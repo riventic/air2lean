@@ -81,8 +81,11 @@ theorem Program.fnTable_map (p q : Program) (g : Func → Func) (hq : q.funcs = 
     simp only [Program.lookup, hq, Array.find?_map, Function.comp_def, hname, Option.isNone_map]
   have hr (f : Func) : q.fnRow? (g f) = p.fnRow? f := by
     funext x; simp only [Program.fnRow?, htypes, hio, hl]
+  have hrows : q.fnRows = p.fnRows := by
+    simp only [Program.fnRows, hq, Array.toList_map, List.flatMap_map, hglobals, hr]
+  have hconv (tn : String) : q.converts tn = p.converts tn := by
+    simp only [Program.converts, hq, Array.toList_map, List.any_map, Function.comp_def, habi]
   funext tn
-  simp only [Program.fnTable, Program.converts, Program.fnRows, hq, Array.toList_map, List.any_map,
-    List.flatMap_map, Function.comp_def, hglobals, habi, hr]
+  simp only [Program.fnTable, hrows, hconv]
 
 end Air2Lean

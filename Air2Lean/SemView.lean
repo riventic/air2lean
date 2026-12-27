@@ -1319,6 +1319,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
   | .call (.func n ..) as => (panicOf? n).isSome || S.any (·.fits f V n as)
+  | .call .. => false
   | _ => true
 
 /-- Every instruction that the body runs is `roInst`. -/
@@ -2976,6 +2977,11 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     refine sim_bind (sim_liftR _ fun vs hvs => ViewCall.fits_args henv hfit hvs) fun vs hvs => ?_
     exact sim_bind (sim_call fun m hm => hcall c hc vs m hvs hm) fun v hv =>
       ih v hrest (henv.set _ _ _ hv hid)
+  case case30 =>
+    intro i rest env callee args hnf hop ih hro hrest henv
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hri := Walk.everyInst_self hro
+    cases callee <;> first | exact (hnf _ _ _ rfl).elim | simp [roInst] at hri
   case case21 =>
     intro i rest env n hop ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -3066,7 +3072,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     | errErr n => exact iherr hro.2 henv
     | _ => exact sim_liftR _ fun _ h => by cases h
   case case31 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 h19 h20 h21 h22 ih hro
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 h19 h20 h21 h22 h23 ih hro
       hrest henv
     obtain ⟨id, ty, op⟩ := i
     have hri := Walk.everyInst_self hro
@@ -3097,6 +3103,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       | (exfalso; apply h20; rfl)
       | (exfalso; apply h21; rfl)
       | (exfalso; apply h22; rfl)
+      | (exfalso; apply h23; rfl)
       | (simp only [execInst, evalStep_memM]
          exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
@@ -3175,11 +3182,12 @@ A certificate states a function without memory for the program restricted to its
 The composition needs the answers of the program itself (`run`), which are the same when the
 names are closed under calls. -/
 
-/-- The instruction calls no function outside `names` (a panic handler is no call: it throws). An
-indirect call has no answer in the interpreter. -/
+/-- The instruction calls no function outside `names` (a panic handler is no call: it throws). A
+call through a pointer is none here: it can reach every function of the pointer's type. -/
 def callsIn (names : List String) (i : Inst) : Bool :=
   match i.op with
   | .call (.func n ..) _ => (panicOf? n).isSome || names.contains n
+  | .call .. => false
   | _ => true
 
 /-- A body reads its oracle only at the functions that it calls. -/
@@ -3233,6 +3241,11 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     simp only [callsIn, he, Option.isSome_none, Bool.false_or, List.contains_iff_mem] at hi
     simp only [execInst, he, callValue_memM, h name hi]
     exact bind_congr fun v => ih v hrest
+  case case30 =>
+    intro i rest env callee args hnf hop ih hc hrest
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hi := Walk.everyInst_self hc
+    cases callee <;> first | exact (hnf _ _ _ rfl).elim | simp [callsIn] at hi
   all_goals
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *

@@ -5072,7 +5072,7 @@ def opVals : Op → List Val
   | .switchBr v cases _ | .loopSwitchBr v cases _ =>
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .switchDispatch _ v => [v]
-  | .call _ args => args.toList
+  | .call callee args => callee :: args.toList
   | .aggregateInit elems => elems.toList
   | .memset a b | .memcpy _ a b | .slice a b => [a, b]
   | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a => [a]

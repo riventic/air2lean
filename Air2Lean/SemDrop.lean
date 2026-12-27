@@ -875,6 +875,17 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [dropInst, execBody, execInst, dctx, hn]
       exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
     · exact absurd hD (okBody_live hok rfl)
+  case case30 =>
+    intro i rest env callee args hnf hop ih
+    refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    cases hD : D id
+    · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
+      rw [dropBody_keep D F rest hD hF]
+      simp only [dropInst, execBody]
+      rw [execInst_call hnf, execInst_call hnf]
+      exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
+    · exact absurd hD (okBody_live hok rfl)
   case case21 =>
     intro i rest env n hop ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -968,7 +979,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       all_goals exact Rl.refl _
     · exact absurd hD (okBody_live hok rfl)
   case case31 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih
     refine ⟨fun henv hok => ?_, fun p hp => (h12 p hp).elim⟩
     obtain ⟨id, ty, op⟩ := i
     cases hD : D id
@@ -982,7 +993,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           obtain ⟨hr, hform, hTx, hfree, hrest⟩ := okBody_alone hok hfu
           subst hr
           rw [dropBody_alone D F rest hD hF,
-            Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19
+            Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19
               h20 h21 h22]
           have he : (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
               liftMem (evalMem c.func env ⟨id, ty, op⟩) := by

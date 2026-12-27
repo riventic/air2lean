@@ -917,6 +917,22 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
         callValue c env name sp args from
       callValue_congr c name sp (renVal (ren R)) args fun v hv => ha v (by simp only [topVals]; exact List.mem_cons_of_mem _ hv)]
     exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
+  case case30 =>
+    intro i rest env callee args hnf hop ih R env' h hok
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hs : step S c.func R ⟨id, ty, .call callee args⟩ = none := rfl
+    obtain ⟨hi, hrest⟩ := okBody_kept hs hok
+    have hf := okInst_fresh hi
+    simp only [okInst, Bool.and_eq_true] at hi
+    have ha := h.agrees c.func hi.2
+    rw [fwdBody_kept hs]
+    simp only [fwdInst, renFlat, execBody]
+    rw [execInst_call hnf, execInst_call (renVal_not_func hnf)]
+    rw [show (callPtr (Drop.dctx c b) env' (renVal (ren R) callee) (args.map (renVal (ren R))) : StateT Frame M Value) =
+        callPtr c env callee args from
+      callPtr_congr c (renVal (ren R)) callee args (ha _ (List.mem_cons_self ..)) fun v hv =>
+        ha v (List.mem_cons_of_mem _ hv)]
+    exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
   case case21 =>
     intro i rest env n hop ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -1000,10 +1016,11 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     case errErr n => exact ihe R env' h hi.2.2
     all_goals exact Rl.refl _
   case case31 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih R env' h
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih R
+      env' h
       hok
     obtain ⟨id, ty, op⟩ := i
-    rw [execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22]
+    rw [execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22]
     cases hs : step S c.func R ⟨id, ty, op⟩ with
     | some R' =>
       rw [fwdBody_dropped hs]

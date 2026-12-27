@@ -796,7 +796,8 @@ theorem tickPolicy_renumber (p q : Prog) (σ : Func → InstId → InstId) (hσ 
 theorem run_renumber (p q : Prog) (σ : Func → InstId → InstId) (hσ : ∀ f, Inj (σ f))
     (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f) (hm : q.models = p.models) :
     run q = run p :=
-  run_map p q _ hq (fun _ => rfl) (tickPolicy_renumber p q σ hσ hq hm) fun o ho f args => by
+  run_map p q _ hq (fun _ => rfl) (tickPolicy_renumber p q σ hσ hq hm)
+    (Program.fnTable_map p q _ hq (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
     rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (run_cellFree _) f args
 
 /-- `run_renumber` for a certified subprogram's semantics. -/
@@ -804,7 +805,8 @@ theorem runOn_renumber (p q : Prog) (names : List String) (σ : Func → InstId 
     (hσ : ∀ f, Inj (σ f)) (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f)
     (hm : q.models = p.models) :
     runOn q names = runOn p names :=
-  runOn_map p q names _ hq (fun _ => rfl) (tickPolicy_renumber p q σ hσ hq hm) fun o ho f args => by
+  runOn_map p q names _ hq (fun _ => rfl) (tickPolicy_renumber p q σ hσ hq hm)
+    (Program.fnTable_map p q _ hq (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
     rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runOn_cellFree _ names) f args
 
 /-- `run_renumber` for a certified subprogram with concurrent functions: after every schedule. -/
@@ -814,6 +816,7 @@ theorem runConc_renumber (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) (names con
     (hm : q.models = p.models) :
     runConc Tgt q names conc = runConc Tgt p names conc :=
   runConc_map Tgt p q names conc _ hq (fun _ => rfl) (tickPolicy_renumber p q σ hσ hq hm)
+    (Program.fnTable_map p q _ hq (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
     (runOn_renumber p q names σ hσ hq hm) fun o ho f args => by
       rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runConc_cellFree Tgt _ names conc) f args
 

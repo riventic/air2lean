@@ -990,6 +990,13 @@ theorem execBody_walk
     have hq := everyInst_self hi
     simp only [inst, execInst, wctx, hn]
     exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
+  case case30 =>
+    intro i rest env callee args hnf hop ih hI hi hrest
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hq := everyInst_self hi
+    simp only [inst]
+    rw [execInst_call hnf, execInst_call hnf]
+    exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
   case case21 =>
     intro i rest env n hop ih hI _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -1042,16 +1049,12 @@ theorem execBody_walk
     case errErr n => exact ihe hI hi.2
     all_goals exact Rl.refl _
   case case31 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih hI hi
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih hI hi
       hrest
     obtain ⟨id, ty, op⟩ := i
     have hq := everyInst_self hi
     cases op
-    case call cv args =>
-      cases cv <;> first
-        | exact (h14 _ _ _ _ rfl).elim
-        | (simp only [inst, execInst, wctx, evalStep_withBody]
-           exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
+    case call cv args => exact (h23 _ _ rfl).elim
     case sliceElemVal sv idx =>
       cases sv <;> first
         | exact (h18 _ _ rfl).elim
