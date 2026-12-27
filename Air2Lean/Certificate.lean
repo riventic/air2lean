@@ -1001,7 +1001,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       nanFree v
   | .fieldPtr b idx => do
     let t ← ptrVal b
-    unless f.ptrTy i.ty && (f.fieldOffset? t idx).isSome do
+    -- The field of a struct, or of a union or a packed struct in memory at a byte offset (`placeFacts`).
+    unless f.ptrTy i.ty && ((f.fieldOffset? t idx).isSome || (!isReg b && (Sem.fieldPtrOffset? f t idx i.ty).isSome)) do
       throw s!"inst {i.id}: a field pointer outside the fragment: {fieldPtrWord t}"
   -- The flag, the error code and the payload of an optional or error union behind a pointer
   -- (`Air2Lean/SemPayloadPtr.lean`).
@@ -1389,14 +1390,20 @@ def payloadPtrs (f : Func) : Array (String × TyId) :=
     | .tryPtr p _ => (pointee p).map ("tryAt", ·)
     | _ => none
 
-/-- What `f`'s tag writes, parent pointers and pointers to `threadlocal` globals read from its types and globals: per
-fact its name, its left side and its value. -/
+/-- What `f`'s tag writes, pointers to fields of a union or a packed struct, parent pointers and pointers to
+`threadlocal` globals read from its types and globals: per fact its name, its left side and its value. -/
 def placeFacts (f : Func) : Array (String × String × String) :=
+  let tys := instTys f
   (tagUnions f).flatMap (fun u => match Sem.unionOffsets? f u with
     | some (t, p) => #[(s!"tagOffset{u}", s!"Sem.unionOffsets? · {u}", s!"some ({t}, {p})"),
         (s!"tagged{u}", s!"Sem.unionTy · {u}", "true")]
     | none => #[]) ++
   (allInsts f.body).flatMap fun i => match i.op with
+    | .fieldPtr b idx => match (valTy? tys b).filter (fun t => (f.fieldOffset? t idx).isNone) with
+      | some t => match Sem.fieldPtrOffset? f t idx i.ty with
+        | some off => #[(s!"field{t}_{idx}_{i.ty}", s!"Sem.fieldPtrOffset? · {t} {idx} {i.ty}", s!"some {off}")]
+        | none => #[]
+      | none => #[]
     | .fieldParentPtr .. => match Sem.pointee? f i.ty with
       | some c => match Sem.parentCheck? f c with
         | some none => #[(s!"parent{c}", s!"Sem.parentCheck? · {c}", "some none")]
