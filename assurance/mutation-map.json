@@ -207,6 +207,8 @@
         {"name": "agg-struct-offsets-swapped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "agg-tag-padding-undefined", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-store-u80-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "f80-nan-global-one-integer", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "f80-nan-memset-one-integer", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-load-words-swapped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-optional-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
