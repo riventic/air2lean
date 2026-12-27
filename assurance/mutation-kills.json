@@ -13200,14 +13200,14 @@
         "kind": "check",
         "target": "tests/roadmap/undef-operands/check.sh"
       },
-      "block_sha256": "9447b9d810e5087a75eb02f0289ea19d481ae18f821351311c997889c1668037"
+      "block_sha256": "63d0eda0c978b901f789d629cff75310f54a6fd0c3c6a4e025a808c6d7d0306b"
     },
     "tests/roadmap/undef-operands/check.sh#undef-null-test-by-constructor": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/undef-operands/check.sh"
       },
-      "block_sha256": "9447b9d810e5087a75eb02f0289ea19d481ae18f821351311c997889c1668037"
+      "block_sha256": "63d0eda0c978b901f789d629cff75310f54a6fd0c3c6a4e025a808c6d7d0306b"
     },
     "tests/roadmap/undef-values/check.sh#undef-constant-as-filler": {
       "killed_by": {
