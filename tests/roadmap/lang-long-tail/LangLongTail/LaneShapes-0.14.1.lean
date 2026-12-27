@@ -55,17 +55,20 @@ def byteLocal (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
     let _i17 ← Zig.store (α := BitVec 32) 4 i14 i16
     let i18 ← Zig.callM (Zig.ptrProject i2 (·.elem 4 (3 : BitVec 64)))
     let _i19 ← Zig.store (α := BitVec 32) 4 i18 p1
-    let i20 ← Zig.callM (Zig.load (BitVec 32) 4 (i2.elem 4 (0 : BitVec 64)))
-    let i21 ← Zig.load (BitVec 32) 4 i14
-    let i22 ← pure (Zig.mulWrap i21 (3 : BitVec 32))
-    let i23 ← pure (i20 ^^^ i22)
-    let i24 ← Zig.callM (Zig.load (BitVec 32) 4 (i2.elem 4 (2 : BitVec 64)))
-    let i25 ← pure (Zig.mulWrap i24 (5 : BitVec 32))
-    let i26 ← pure (i23 ^^^ i25)
-    let i27 ← Zig.callM (Zig.load (BitVec 32) 4 (i2.elem 4 (3 : BitVec 64)))
-    let i28 ← pure (Zig.mulWrap i27 (7 : BitVec 32))
-    let i29 ← pure (i26 ^^^ i28)
-    pure (.ret i29)) : Zig.MM byteLocalLocals byteLocalExit).run' { (default : byteLocalLocals) with v := s2 }
+    let i20 ← Zig.load (Zig.Vec (BitVec 32) 4) 16 i2
+    let i21 ← Zig.callR (Zig.vindex i20.lanes (0 : BitVec 64))
+    let i22 ← Zig.load (BitVec 32) 4 i14
+    let i23 ← pure (Zig.mulWrap i22 (3 : BitVec 32))
+    let i24 ← pure (i21 ^^^ i23)
+    let i25 ← Zig.load (Zig.Vec (BitVec 32) 4) 16 i2
+    let i26 ← Zig.callR (Zig.vindex i25.lanes (2 : BitVec 64))
+    let i27 ← pure (Zig.mulWrap i26 (5 : BitVec 32))
+    let i28 ← pure (i24 ^^^ i27)
+    let i29 ← Zig.load (Zig.Vec (BitVec 32) 4) 16 i2
+    let i30 ← Zig.callR (Zig.vindex i29.lanes (3 : BitVec 64))
+    let i31 ← pure (Zig.mulWrap i30 (7 : BitVec 32))
+    let i32 ← pure (i28 ^^^ i31)
+    pure (.ret i32)) : Zig.MM byteLocalLocals byteLocalExit).run' { (default : byteLocalLocals) with v := s2 }
   Zig.free s2
   match e with
   | .ret v => pure v

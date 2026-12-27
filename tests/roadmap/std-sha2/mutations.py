@@ -7,8 +7,8 @@
 Each generated function (`init`, `hash`, `update`, `final`, `round` and its tail calls of about six rounds) has
 its own theorem, in Proofs.lean, Stream.lean or Hash.lean. So one copy of the 0.17.1 translation carries one
 fault in each of several functions of one of the modules, and that unchanged module must fail in exactly the theorems of
-those functions: a mutant that passes, or an error elsewhere, is a finding. A loop's fault shows in the
-function that enters it, so two faults of one theorem are in two copies.
+those functions: a mutant that passes, or an error elsewhere, is a finding. A loop's fault shows in its own
+contract, or else in the function that enters it, so two faults of one theorem are in two copies.
 """
 from pathlib import Path
 import re
@@ -34,8 +34,9 @@ def number(change):
 
 
 # The module that must fail and the faults of each copy: name -> (family member, function, its last text, the
-# text in its place). The function is `init`, `hash`, `update`, `final` or a tail call `partN` of `round`, whose own theorem
-# must fail, or `loopN in F`, a loop and the function that enters it, whose theorem must fail. The last text of a tail call is in its last round, so that
+# text in its place). The function is `init`, `hash`, `update`, `final`, a tail call `partN` of `round` or a loop `loopN` that
+# fills its schedule, whose own theorem must fail, or `loopN in F`, a loop and the function that enters it, whose theorem
+# must fail. The last text of a tail call is in its last round, so that
 # the walk reaches the call of the next part, whose contract does not fit.
 COPIES = [
     ("Proofs", {
@@ -47,15 +48,13 @@ COPIES = [
         "round-word-repeated": ("256", "part1723", r"(i2\.elem 4 \()(\d+)( )", number(lambda n: n - 1)),
         "sum-as-difference": ("256", "part1461", r"Zig\.addWrap", "Zig.subWrap"),
         "register-shifted": ("256", "part1146", r"\.elem 4 \(5 : BitVec 64\)", ".elem 4 (4 : BitVec 64)"),
-        "small-sigma0-shift": ("256", "loop38 in round", r"\(3 : BitVec 5\)", "(4 : BitVec 5)"),
+        "small-sigma0-shift": ("256", "loop38", r"\(3 : BitVec 5\)", "(4 : BitVec 5)"),
         "constant-truncated": ("512", "part3692", r"(Zig\.addWrap i\d+ \()(\d{12,})( )",
                                number(lambda n: n % 2**32)),
         "big-sigma1-amount-512": ("512", "part3380", r"\(41 : BitVec 64\)", "(25 : BitVec 64)"),
-        "block-word-unswapped": ("512", "loop7 in round", r"Zig\.byteSwap (i\d+)", r"\1"),
-    }),
-    ("Proofs", {
-        "block-index-fixed": ("256", "loop8 in round", r"i6 \(·\.elem 4 (i\d+)\)", "i6 (·.elem 4 0)"),
-        "schedule-lag": ("512", "loop46 in round", r"\(15 : BitVec 64\)", "(14 : BitVec 64)"),
+        "block-word-unswapped": ("512", "loop7", r"Zig\.byteSwap (i\d+)", r"\1"),
+        "block-index-fixed": ("256", "loop8", r"i6 \(·\.elem 4 (i\d+)\)", "i6 (·.elem 4 0)"),
+        "schedule-lag": ("512", "loop46", r"\(15 : BitVec 64\)", "(14 : BitVec 64)"),
     }),
     ("Stream", {
         "buffer-not-emptied": ("256", "update", r"(Zig\.store \(α := BitVec 8\) 1 i\d+ \()0 ", r"\g<1>1 "),

@@ -11208,10 +11208,12 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
         if pfs.size == vs.size then facts := facts.push (ψ, pfs)
     let mut forgets := false
     for (v, i) in vs.zipIdx do
-      let own := st.vars.foldl (init := {}) fun s y => if y.isProof then s else Lean.collectFVars s y.vals[i]!
-      let own := own.fvarIds.filter fun f => v.locals.any (·.fvarId == f)
+      let named := st.vars.foldl (init := {}) fun s y => if y.isProof then s else Lean.collectFVars s y.vals[i]!
+      let own := named.fvarIds.filter fun f => v.locals.any (·.fvarId == f)
+      -- (by its type: a path may have one fact twice)
+      let kept := v.locals.filter fun d => facts.any (·.2[i]! == d.toExpr)
       for d in v.locals do
-        if own.any (d.type.containsFVar ·) && !facts.any (·.2[i]! == d.toExpr) then
+        if own.any (d.type.containsFVar ·) && !kept.any (·.type == d.type) then
           if ← withLCtx v.lctx v.insts (isArithProp d.type) then forgets := true
     -- what each path knows
     let mut cases := #[]
@@ -11642,7 +11644,8 @@ walks the paths of the goal it is given, `g` with the continuation marked. The p
 mark are joined by groups (`joinGroups`, `joinGoal?`); one that joins no other goes on alone. No join
 where the rest does not split again: walking it per path costs less than the join. The outermost rest that
 splits is marked first, then the ones inside it: paths that leave blocks in blocks at several places end
-apart in the inner one and still join at the outer end. -/
+apart in the inner one and still join at the outer end, unless they know more of their values than the joined
+state would (`JoinGoal.forgets`). -/
 partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
     (split : MVarId → TacticM (List MVarId)) : TacticM (List MVarId) := g.withContext do
   let (g, B, α, P, c, Q) ← view g

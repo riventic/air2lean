@@ -144,5 +144,46 @@ class Compare(unittest.TestCase):
         self.assertEqual(conformance.stage_of('harness: an input field other than bufs and args'), 'harness')
 
 
+class Targets(unittest.TestCase):
+    """The replay of the native observations of other targets (`--targets`)."""
+    PROGRAMS = [{'name': 'x/s390x-linux', 'cases': [{'fn': 'm.f', 'args': [1]}, {'fn': 'm.f', 'args': [2]},
+                                                     {'fn': 'm.g', 'args': []}], 'native': ['10', '20', '7']}]
+
+    def compare(self, *rows):
+        return conformance.compare_targets(self.PROGRAMS, rows, io.StringIO())
+
+    def test_every_row_as_natively(self):
+        self.assertEqual(self.compare({'row': '10'}, {'row': '20'}, {'row': '7'}),
+                         (['x/s390x-linux:m.f', 'x/s390x-linux:m.g'], []))
+
+    def test_another_value_or_a_failed_run_disagrees(self):
+        for changed in ({'row': '21'}, {'error': 'stuck'}):
+            agree, differ = self.compare({'row': '10'}, changed, {'row': '7'})
+            self.assertEqual(len(differ), 1)
+            self.assertIn('m.f [2]', differ[0])
+            # A function with a case that disagrees is not one that agrees.
+            self.assertEqual(agree, ['x/s390x-linux:m.g'])
+
+    def test_a_function_outside_the_coverage_does_not_agree(self):
+        outside = {'error': 'outside the coverage: a reason'}
+        self.assertEqual(self.compare({'row': '10'}, {'row': '20'}, outside), (['x/s390x-linux:m.f'], []))
+
+    def test_a_missing_or_extra_row_is_refused(self):
+        for rows in ([{'row': '10'}, {'row': '20'}], [{'row': '10'}, {'row': '20'}, {'row': '7'}, {'row': '7'}]):
+            with self.assertRaises(SystemExit):
+                self.compare(*rows)
+
+    def test_native_calls_are_read_at_the_targets_width(self):
+        source = ('    p("a: {d}\\n", .{m.f(3, max)});\n'
+                  '    p("b: {d}\\n", .{@intFromBool(m.g(1.5))});\n')
+        self.assertEqual(conformance.named_cases(source, 32),
+                         {'a': ('f', [3, 2 ** 32 - 1]), 'b': ('g', [0x3FC00000])})
+        self.assertEqual(conformance.named_cases(source, 64)['a'], ('f', [3, 2 ** 64 - 1]))
+
+    def test_a_native_call_that_is_not_understood_is_refused(self):
+        with self.assertRaises(SystemExit):
+            conformance.named_cases('    p("a: {s}\\n", .{m.f(3)});\n', 32)
+
+
 if __name__ == '__main__':
     unittest.main()

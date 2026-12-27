@@ -67,4 +67,6 @@ pub fn main() void {
     row("okPointerArg false", values.okPointerArg(false));
     row("okPointerArg true", values.okPointerArg(true));
     row("badPointerArg", values.badPointerArg());
+    row("okFilled 7", values.okFilled(7));
+    row("badFilled 7", values.badFilled(7));
 }

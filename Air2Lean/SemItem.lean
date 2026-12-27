@@ -325,7 +325,8 @@ theorem loadAs_undef (f : Func) (t : TyId) {q : Zig.Ptr} (a : Nat) (hu : q.isUnd
   · unfold withBoolEnc
     split <;> exact .inr (hl _ _)
   · split
-    · exact .inr (hl _ _)
+    · exact withPtrEnc_ind (motive := fun x : MemM Value =>
+        (x.run m).run = none ∨ (x.run m).run = some (.error .illegal)) (.inl rfl) fun _ => .inr (hl _ _)
     · exact henc
   · exact henc
 
@@ -476,6 +477,13 @@ theorem castPtr_silent (f : Func) (env : Env) (a : Val) (b : Nat) : Silent (cast
   split
   · exact Silent.pure _
   · exact Silent.bind (Silent.lift (ptrOperand_run f env a)) fun _ => alignTo_silent _ _ _
+
+theorem tlsPtr_silent (key : Zig.BlockId) : Silent (Zig.tlsPtr key) := fun m => by
+  unfold Zig.tlsPtr
+  simp only [StateT.run_bind, StateT.run_get, pure_bind]
+  split
+  · exact .inr (.inr ⟨_, rfl⟩)
+  · exact .inr (.inl rfl)
 
 theorem ptrRequireNonNull_silent (q : Zig.Ptr) : Silent (Zig.ptrRequireNonNull q) := by
   unfold Zig.ptrRequireNonNull

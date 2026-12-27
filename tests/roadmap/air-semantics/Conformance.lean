@@ -462,14 +462,16 @@ def scheduleOf (line : String) : Except String (Array Nat) := do
 /-- One corpus function: its record for `conformance.py`. `model`: the directory of the model's outcomes,
 to run the function on its inputs (else only its coverage is recorded). An input that the harness cannot
 hand to the interpreter is a reason of its own, never a dropped line. `start`: the memory at program
-start. -/
-def runFunction (p : Program) (start : Zig.Mem) (ex fn : String) (inputs : System.FilePath)
+start; `none` for a program with an `extern` global, whose value no input gives. -/
+def runFunction (p : Program) (start : Option Zig.Mem) (ex fn : String) (inputs : System.FilePath)
     (model : Option System.FilePath) : IO Json := do
   let some f := p.lookup s!"{ex}.{fn}"
     | return skipRecord ex fn
         #[(s!"{ex}.{fn}", "harness: the corpus function is not an AIR function of the example", 0)]
   let rs := reasons p f
   unless rs.isEmpty do return skipRecord ex fn rs
+  let some start := start
+    | return skipRecord ex fn #[(f.name, "harness: no input gives the value of an `extern` global", 0)]
   let mut prepared := #[]
   for line in ← IO.FS.lines inputs do
     if line.trimAscii.isEmpty then continue
@@ -490,6 +492,13 @@ def runFunction (p : Program) (start : Zig.Mem) (ex fn : String) (inputs : Syste
   return Json.mkObj [("example", str ex), ("fn", str fn), ("status", str "run"),
     ("outcomes", Json.arr out)]
 
+/-- The program with its globals' blocks and its memory at program start. Without them (`withGlobals` fails)
+the memory starts empty and every pointer constant is outside the coverage (`globalReason`). -/
+def programStart (funcs : Array Func) : Program × Option Zig.Mem :=
+  match withGlobals ⟨funcs, #[]⟩ with
+  | .ok s => (s.prog, s.mem .fresh)
+  | .error _ => (⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
+
 def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")
   let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
@@ -503,18 +512,83 @@ def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle)
   let (_, texts) := Anon.renumberAllWithNames texts
   let records ← match texts.mapM (decode floatSemantics noLibc) with
     | .ok funcs =>
-      -- The globals' blocks; without them (`withGlobals` fails) the memory starts empty and
-      -- every pointer constant is outside the coverage (`globalReason`).
-      let (p, blocks) : Program × List (Array Zig.Byte × Nat × Zig.BlockKind) :=
-        match withGlobals ⟨funcs, #[]⟩ with
-        | .ok r => r
-        | .error _ => (⟨funcs, #[]⟩, [])
-      let start := Zig.Mem.ofGlobals .fresh blocks
+      let (p, start) := programStart funcs
       fns.mapM fun fn =>
         runFunction p start name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") model
     | .error e => pure (fns.map fun fn =>
         skipRecord name fn #[(name, s!"harness: the example's AIR does not decode: {e}", 0)])
   for record in records do out.putStrLn record.compress
+  out.flush
+
+/-! ## Other targets
+
+Runs of a committed AIR export on cases whose native outcome was observed on its target
+(`conformance.py --targets`): a case is a function and its arguments as integers in a row (an array's
+items one by one, a float's bits), and its outcome the result's integers in a row. -/
+
+def rowArg (f : Func) : Nat → TyId → List Int → Except String (Value × List Int)
+  | 0, _, _ => throw "an argument type nested too deep"
+  | n + 1, t, xs =>
+    match f.types[t]?, xs with
+    | some (.int s w), x :: xs => pure (.int s w (BitVec.ofInt w x), xs)
+    | some .bool, x :: xs => pure (.bool (x != 0), xs)
+    | some (.float w), x :: xs => do
+      let some fmt := floatFmt? w | throw s!"a float of {w} bits"
+      pure (.float fmt (Zig.Float.ofBits (BitVec.ofInt fmt.width x)), xs)
+    | some (.array len c false), _ => do
+      let mut vs := #[]
+      let mut rest := xs
+      for _ in [:len] do
+        let (v, xs) ← rowArg f n c rest
+        vs := vs.push v
+        rest := xs
+      pure (.ofList vs.toList, rest)
+    | _, _ => throw "an argument that is no row of integers"
+
+def rowOf : Nat → Value → Except String (List Int)
+  | 0, _ => throw "a result nested too deep"
+  | n + 1, v => match v with
+    | .int s _ x => pure [Zig.val s x]
+    | .bool b => pure [if b then 1 else 0]
+    | .float _ x => pure [x.bits.toNat]
+    | v => do
+      let some vs := v.items? | throw "a result that is no row of integers"
+      pure (← vs.mapM (rowOf n)).flatten
+
+def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String := do
+  let fn ← case.getObjValAs? String "fn"
+  let args ← case.getObjValAs? (Array Int) "args"
+  let some f := p.lookup fn | throw "no function of the export"
+  let rs := reasons p f |>.filter fun (_, r, _) => !r.startsWith "result: harness:"
+  unless rs.isEmpty do throw s!"outside the coverage: {"; ".intercalate (rs.map (·.2.1)).toList}"
+  let mut vs := #[]
+  let mut rest := args.toList
+  for t in f.params do
+    let (v, xs) ← rowArg f 3 t rest
+    vs := vs.push v
+    rest := xs
+  unless rest.isEmpty do throw "more arguments than parameters"
+  match ((run p f.name vs.toList).run start).run with
+  | none => throw "stuck"
+  | some (.error e) => throw (reprStr e)
+  | some (.ok (v, _)) => pure (" ".intercalate ((← rowOf 4 v).map toString))
+
+def targetExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
+  let name ← IO.ofExcept (ex.getObjValAs? String "name")
+  let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
+  let cases ← IO.ofExcept (ex.getObjValAs? (Array Json) "cases")
+  let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
+  let (_, texts) := Anon.renumberAllWithNames texts
+  let funcs ← IO.ofExcept ((texts.mapM (decode .ieee false)).mapError (s!"{name}: {·}"))
+  let (p, start) := programStart funcs
+  for case in cases do
+    let result : Except String String := do
+      let some m := start | throw "no memory at program start"
+      runCase p m case
+    let (key, text) := match result with
+      | .ok row => ("row", row)
+      | .error e => ("error", e)
+    out.putStrLn (Json.mkObj [("example", str name), (key, str text)]).compress
   out.flush
 
 end Conformance
@@ -526,7 +600,9 @@ def main (args : List String) : IO UInt32 := do
   let examples ← IO.ofExcept (j.getObjValAs? (Array Json) "examples")
   let outPath ← IO.ofExcept (j.getObjValAs? String "out")
   let model := (j.getObjValAs? String "model").toOption.map System.FilePath.mk
+  let targets := (j.getObjValAs? Bool "targets").toOption.getD false
   IO.FS.withFile outPath .write fun out => do
     for ex in examples do
-      Conformance.runExample ex model out
+      if targets then Conformance.targetExample ex out
+      else Conformance.runExample ex model out
   return 0

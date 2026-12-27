@@ -74,6 +74,8 @@ structure Run where
   loops : Bool := false
   /-- The opaque commands: the unknown result and the command. -/
   cmds : Array (Expr × Expr) := #[]
+  /-- The indices that the path has checked, each with the length it is checked against (`Zig.checkIndex`). -/
+  bounds : Array (Expr × Expr) := #[]
   /-- The body of the loop at which the run ends. -/
   stop? : Option Name := none
   /-- The run has reached that loop: its body's arguments there. -/
@@ -88,7 +90,8 @@ def Run.subst (r : Run) (m v : Expr) : Run :=
   let ops := r.ops.map fun (x, n, a, b) => (x, n, f a, f b)
   let call? := r.call?.map fun c => { c with cmd := f c.cmd, stores := c.stores.map st, res := f c.res }
   let cmds := r.cmds.map fun (x, c) => (f x, f c)
-  { r with locals := f r.locals, res := f r.res, conds, ops, stores := r.stores.map st, call?, cmds }
+  let bounds := r.bounds.map fun (i, n) => (f i, f n)
+  { r with locals := f r.locals, res := f r.res, conds, ops, stores := r.stores.map st, call?, cmds, bounds }
 
 /-- The outcome of the path's test of the optional pointer `x` for null (`true`: it is null). -/
 def Run.nullTest? (r : Run) (x : Expr) : Option Bool :=
@@ -194,7 +197,8 @@ partial def steps (contracts : Array (Name × Name)) (e : Expr) (r : Run) : Meta
   | ``liftM, _ | `Zig.callM, _ | `Zig.callMC, _ | `Zig.callC, _ | `Zig.callR, _ | `Zig.callRC, _ =>
     steps contracts args.back! r
   | `Zig.tick, _ => return #[{ r with res := unit, tick := true }]
-  | `Zig.checkSliceEnd, _ | `Zig.checkIndex, _ => ret unit
+  | `Zig.checkSliceEnd, _ => ret unit
+  | `Zig.checkIndex, 3 => return #[{ r with res := unit, bounds := r.bounds.push (← norm args[2]!, ← norm args[1]!) }]
   | `Zig.ptrProject, 2 => ret (.app args[1]! args[0]!)
   | `Zig.add, 5 | `Zig.sub, 5 =>
     let x ← unknown (mkApp (mkConst ``BitVec) args[0]!)

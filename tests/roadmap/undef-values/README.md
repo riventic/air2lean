@@ -7,7 +7,8 @@ parts"): a copy keeps the undefined bytes, and a read decodes only the part that
 
 `values.zig` has one function per kind of value (struct, array, tuple, nested struct, struct with a pointer, optional,
 error union, tagged union, scalar) and one per way that it goes (a comptime-known or a run-time result, a parameter,
-a result passed on, a block result, copies between locals, a field of another value, a function pointer). Each `ok*`
+a result passed on, a block result, copies between locals, a field of another value, a function pointer, an array
+that a loop fills from its own earlier items). Each `ok*`
 root reads defined parts only. Each `bad*` root reads the undefined part.
 
 | Check | What it shows |
