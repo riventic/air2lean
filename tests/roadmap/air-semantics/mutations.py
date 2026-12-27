@@ -1365,6 +1365,12 @@ SEM = {
     'const-opt-type-unchecked': one('  | .optSome t v => if optTy f t then do pure (.optSome (← constAgg f.noBody v)) else stuck',
                                     '  | .optSome t v => if true then do pure (.optSome (← constAgg f.noBody v)) else stuck',
                                     'const.opt.type'),
+    # A store of a constant with an `undefined` part (`storeConst`), which only a block holds.
+    'const-part-store-by-value': one('  | v => if undefIn v then storeConst f (operandTy env v) p align v else do\n',
+                                     '  | v => if false then storeConst f (operandTy env v) p align v else do\n',
+                                     'store.part.struct store.part.opt.flag store.part.local'),
+    'const-part-store-in-register': one('  | .store _ v => clearOf a v && !partUndef v\n',
+                                        '  | .store _ v => clearOf a v\n', 'store.part.local store.part.local.undef'),
     'global-unassigned-block-zero': one(
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with\n',
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',

@@ -7594,6 +7594,8 @@
         {"name": "const-slice-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "const-slice-length-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "const-opt-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "const-part-store-by-value", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "const-part-store-in-register", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "global-unassigned-block-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "global-other-offset", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "global-other-block", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
