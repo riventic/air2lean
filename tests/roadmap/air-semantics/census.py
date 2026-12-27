@@ -544,6 +544,14 @@ def print_rises(tables, rises):
             print(f'  {line(translation, name, detail)}')
 
 
+def print_trusted(tables):
+    """Print each function with a canonicalizer step that no theorem binds; their number."""
+    found = [entry for groups in tables['trusted-canon'].values() for group in groups.values() for entry in group]
+    for entry in found:
+        print(f'  {line(*entry)}')
+    return len(found)
+
+
 def line(translation, name, reason):
     return f'{key_of(translation)}: {name.removesuffix(".json")}: {reason}'
 
@@ -614,6 +622,10 @@ def main(argv=None):
             print_rises(tables, rises)
             print('census: these counts may only fall. Cover the functions, or raise the bound after review '
                   '(census.py update --accept-rise)')
+            return 1
+        if trusted := print_trusted(tables):
+            print(f'census: {trusted} trusted canonicalizer steps, 0 allowed: every step is bound to a theorem '
+                  '(CanonCertificate.boundRel); --accept-rise does not raise this')
             return 1
         if args.command == 'update':
             write_pin(PIN, tables)

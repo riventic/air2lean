@@ -37,14 +37,14 @@ stays trusted:
 * `slices.failName` trusted-Canon: none
 * `slices.fill` trusted-Canon: none
 * `slices.indexOfScalar` trusted-Canon: none
-* `slices.lenOr` trusted-Canon: forwardReadOnlyCopies
+* `slices.lenOr` trusted-Canon: none
 * `slices.localArr` trusted-Canon: none
 * `slices.prevItem` trusted-Canon: none
-* `slices.reverse` trusted-Canon: forwardReadOnlyCopies
+* `slices.reverse` trusted-Canon: none
 * `slices.second` trusted-Canon: none
 * `slices.sentinelArr` trusted-Canon: none
 * `slices.subZ` trusted-Canon: none
-* `slices.sumMid` trusted-Canon: forwardReadOnlyCopies
+* `slices.sumMid` trusted-Canon: none
 * `slices.sumSlice` trusted-Canon: none
 * `slices.sumZ` trusted-Canon: none
 * `slices.total` trusted-Canon: none

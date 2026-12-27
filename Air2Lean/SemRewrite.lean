@@ -31,7 +31,7 @@ open Zig
 theorem copyAlloc_eq (f : Func) (a : InstId) (pt : TyId) :
     copyAlloc f a pt = (f.plainPtr pt && cntBody (fun i => copyStore a i.op) f.body.toList == 1 &&
       cntBody (fun i => !copyUse f a pt i) f.body.toList == 0 &&
-      cntBody (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
+      cntBody (fun i => copyCast a i.op && !onlyUses readUses f (f.types.size + 1) i.id i.ty)
         f.body.toList == 0) := rfl
 
 /-- `f` with the body `b`, everything else unchanged but, if the body has other instruction IDs, the
@@ -77,9 +77,11 @@ theorem cellWrite_withBody : cellWrite (f.withBody b raw) = cellWrite f := by
 
 theorem cellField_withBody : cellField? (f.withBody b raw) = cellField? f := rfl
 
+theorem partStep_withBody (u : Uses) : partStep u (f.withBody b raw) = partStep u f := rfl
+
 /-- An address has only the uses that `u` admits in `f` with the body `b` exactly when it has in `f`, if the
-tests of its uses count alike, each under the hypothesis that the uses of the field pointers agree. -/
-theorem onlyUses_congr (u : InstId → Op → Bool)
+tests of its uses count alike, each under the hypothesis that the uses of the pointers to parts agree. -/
+theorem onlyUses_congr (u : Uses)
     (h : ∀ n, (∀ a t, onlyUses u (f.withBody b raw) n a t = onlyUses u f n a t) → ∀ a t,
       cntBody (notUse u (f.withBody b raw) n a t) b.toList = cntBody (notUse u f n a t) f.body.toList) :
     ∀ n a t, onlyUses u (f.withBody b raw) n a t = onlyUses u f n a t

@@ -2188,22 +2188,27 @@ def certModel (program : Program) (name : String) : Except String CertModel := d
   return { index, source, func }
 
 /-- Split the functions into the certificate fragment (closed under direct calls) and the
-others, each with a reason. -/
-def fragment (program : Program) (spawn : CertSpawn)
-    (shapes : Array (String × CertShape)) : Array Func × Array (String × String) := Id.run do
+others, each with a reason. `canonFired`: as in `emit`. A certificate is over the canonical AIR, so a function
+that a Canon rewrite made without a theorem that binds it (`CanonCertificate.boundRel`) has none. -/
+def fragment (program : Program) (spawn : CertSpawn) (shapes : Array (String × CertShape))
+    (canonFired : Array (String × Array String × Array String)) :
+    Array Func × Array (String × String) := Id.run do
   let funcs := program.funcs
   let concFuncs := program.concFuncs
   -- A concurrent function runs over memory too (`isView`).
   let memFuncs := program.memFuncs ++ concFuncs
   let models : Std.HashMap String (Except String CertModel) := .ofList <|
     (program.modelNames.filter program.isModel).toList.map fun n => (n, certModel program n)
+  let trustedOf : Std.HashMap String (Array String) := .ofList (canonFired.toList.map fun (n, fired, _) => (n, fired))
   let mut out : Array (String × String) := #[]
   let mut cands : Array (Func × Array String) := #[]
   for f in funcs do
+    let trusted := (trustedOf[f.name]?).getD #[]
     let reason : Except String (Array String) :=
+      if !trusted.isEmpty then .error s!"a canonicalizer step without a theorem ({", ".intercalate trusted.toList})"
       -- The semantics passes a call's values unchanged; the C-ABI conversion of a bound extern
       -- call (`Func.abiCalls`, `Zig.abiPtr`) is not in it.
-      if !f.abiCalls.isEmpty then .error "a call with a C-ABI conversion (`Func.abiCalls`)"
+      else if !f.abiCalls.isEmpty then .error "a call with a C-ABI conversion (`Func.abiCalls`)"
       else match shapes.find? (·.1 == f.name) with
         -- Fail closed: without the emitter's shape, its locals and loops are unknown.
         | none => .error "no emitted certificate shape (`Emit.CertShape`)"
@@ -5014,7 +5019,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let memFuncs := program.memFuncs ++ concFuncs
   let declNames := parts.declNames
   let shapes := parts.shapes
-  let (frag, out) := fragment program parts.spawn shapes
+  let (frag, out) := fragment program parts.spawn shapes canonFired
   let leanDecl (n : String) : String := (declNames.find? (·.1 == n)).map (·.2) |>.getD n
   -- The stem of every certificate name derived from a function (`air_<d>`, `<d>_step`, …): the
   -- generated name without `«»` quoting, other characters as `_`, so a suffix keeps it valid.

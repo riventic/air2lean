@@ -946,6 +946,31 @@ theorem okR_stuck {α : Type} {P : α → Prop} : OkR P (stuck : Result α) := b
 theorem okR_throw {α : Type} {P : α → Prop} {e : Zig.Error} : OkR P (throw e : Result α) := by
   intro b hb; cases hb
 
+/-- The length of a slice is an integer. -/
+theorem lenAs_cases (f : Func) (c : TyId) (v : Value) :
+    v.lenAs f c = stuck ∨ ∃ s w n, v.lenAs f c = pure (.int s w n) := by
+  cases v <;> try exact .inl rfl
+  simp only [Value.lenAs]
+  split
+  · exact .inr ⟨_, _, _, rfl⟩
+  · split
+    · exact .inr ⟨_, _, _, rfl⟩
+    · exact .inl rfl
+
+/-- The field of a copied value is that of the value (`fieldVal`), or stuck. -/
+theorem copyPart_cases (f : Func) (t : TyId) (idx : Nat) (v : Value) :
+    copyPart f t idx v = stuck ∨ ∃ w, fieldVal f t idx v = pure w ∧ copyPart f t idx v = pure w := by
+  unfold copyPart
+  split
+  · next w h => exact .inr ⟨w, ExceptT.ext h, rfl⟩
+  · exact .inl rfl
+
+theorem okR_copyPart {P : Value → Prop} {f : Func} {t : TyId} {idx : Nat} {v : Value}
+    (h : OkR P (fieldVal f t idx v)) : OkR P (copyPart f t idx v) := by
+  rcases copyPart_cases f t idx v with e | ⟨w, hw, e⟩ <;> rw [e]
+  · exact okR_stuck
+  · exact okR_pure (h w (by rw [hw]; rfl))
+
 theorem okR_bind {α β : Type} {P : β → Prop} {x : Result α} {f : α → Result β}
     (h : ∀ a, OkR P (f a)) : OkR P (x >>= f) := by
   intro b hb
@@ -1916,6 +1941,15 @@ theorem rawFieldVal_ptrsIn {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) (f : Fun
       (fun _ _ h => h.ofArray _) f t idx bs hw
   all_goals (unfold rawFieldVal; split <;> first | exact okR_stuck | contradiction)
 
+theorem fieldVal_ptrsIn {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) (f : Func) (t : TyId) (idx : Nat)
+    {w : Value} (hw : w.PtrsIn R) : OkR (·.PtrsIn R) (fieldVal f t idx w) := by
+  unfold fieldVal
+  split
+  · exact fun r hr => (ptrsIn_partWise R).field _ _ hw r hr
+  · split
+    · exact (ptrsIn_partWise R).unionField _ _ _ _ hw
+    · exact rawFieldVal_ptrsIn h0 _ _ _ hw
+
 theorem rawInit_okR {R : Zig.Ptr → Prop} (f : Func) (t : TyId) (idx : Nat)
     {v : Value} (hv : v.PtrsIn R) : OkR (·.PtrsIn R) (rawInit f t idx v) :=
   fun r hr => rawInit_ptrsIn f t idx v r hv hr
@@ -2477,12 +2511,15 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
       · exact memFree_lift okR_stuck
     · split
       · simp only [Value.PtrsIn] at hw
-        exact memFree_liftBind (fun r hr => (ptrsIn_partWise _).field _ _ hw r hr) fun _ hv => memFree_pure hv
+        exact memFree_liftBind (okR_copyPart (fieldVal_ptrsIn (.null _) _ _ _ hw)) fun _ hv => memFree_pure hv
       · exact memFree_lift okR_stuck
     · refine memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq => ?_
       split
       · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
-      · exact memFree_lift okR_stuck
+      · unfold undefField
+        split
+        · exact memFree_lift (okR_pure hq)
+        · exact memFree_lift okR_stuck
   case bitcast s a =>
     split
     · exact memFree_lanePtrAt h _ _ _
@@ -2528,12 +2565,20 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
         memFree_bind (memFree_checkParentOf _ _ _) fun _ _ => memFree_pure hr
     · exact memFree_lift okR_stuck
   case sliceFieldPtr len p =>
-    refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+    refine memFree_liftBind (operand_ptrsIn h _) fun w hw => ?_
     split
     · split
-      · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
+      · refine memFree_liftBind (P := Value.PtrsIn _) ?_ fun _ hv => memFree_pure hv
+        rcases lenAs_cases f _ _ with e | ⟨_, _, _, e⟩ <;> rw [e]
+        · exact okR_stuck
+        · exact okR_pure trivial
       · exact memFree_lift okR_stuck
-    · exact memFree_lift okR_stuck
+    · refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+      split
+      · split
+        · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
+        · exact memFree_lift okR_stuck
+      · exact memFree_lift okR_stuck
   case slice p len =>
     split
     · refine memFree_liftBind (optPtrOperand_in h _) fun ⟨o, _⟩ _ => ?_
