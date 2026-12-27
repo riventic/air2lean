@@ -4646,6 +4646,13 @@ def passChecks : List Check :=
   passed "carry.local" { crFn #[] #[⟨0, tPP, .alloc⟩, store 1 0 part, load 2 tP 0,
       ⟨3, tU8, .structFieldVal (.inst 2) 0⟩, ret 4 (.inst 3)] with raw := { insts := #[2], locals := #[0] } }
     (crFn #[] #[ret 0 (cU8 0)]) (.val (u8 3)),
+  passed "carry.local.undef" { crFn #[] #[⟨0, tPU32, .alloc⟩, store 1 0 (.undef tU32), load 2 tU32 0,
+      ⟨3, tP, .aggregateInit #[cU8 3, .inst 2]⟩, ⟨4, tU8, .structFieldVal (.inst 3) 0⟩, ret 5 (.inst 4)] with
+      raw := { insts := #[2, 3], locals := #[0] } }
+    (crFn #[] #[ret 0 (cU8 0)]) (.val (u8 3)),
+  passed "carry.local.value" { crFn #[] #[call0 tP, ⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), load 3 tP 1,
+      ⟨4, tU8, .structFieldVal (.inst 3) 0⟩, ret 5 (.inst 4)] with
+      raw := { insts := #[0, 3], locals := #[1], callees := #["c.f"] } } (giver part) (.val (u8 3)),
   passed "carry.retload" (taker true 0 tU8) { crFn #[] #[⟨0, tPP, .alloc⟩, store 1 0 part, ⟨2, tNoret, .retLoad (.inst 0)⟩]
       with ret := tP, raw := { insts := #[2], locals := #[0], ret := true, callees := #["c.f"] } } (.val (u8 3))]
 

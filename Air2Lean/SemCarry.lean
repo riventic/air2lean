@@ -266,9 +266,9 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
   let undefArg := insts.any fun i => match i.op with
     | .call _ as => as.any (·.hasUndefExcept f.admitsUndefPtr)
     | _ => false
-  let used : Std.HashSet InstId := insts.foldl (init := {}) fun s i => match i.op with
-    | .dbg .. => s
-    | op => s.insertMany ((placeOperands op).flatMap Val.insts)
+  -- A debug name is no use: `placeOperands` has none.
+  let used : Std.HashSet InstId := insts.foldl (init := {}) fun s i =>
+    s.insertMany ((placeOperands i.op).flatMap Val.insts)
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   -- An ordinary access: a device access and one of a packed field's bits stay loads of their type.
   let unused : Std.HashSet InstId := .ofArray <| insts.filterMap fun i => match i.op with

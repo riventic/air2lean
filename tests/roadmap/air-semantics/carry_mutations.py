@@ -72,7 +72,11 @@ CARRIED = {
     'load-flag-decoded': one('match ← orUndef e (s.decode bs) with', 'match ← s.decode bs with', 'carried.load.flag'),
     'store-undefined-zero': one('    | .bytes bs => pure bs\n    | v => match shell? f t with',
                                 '    | .bytes bs => pure (bs.map fun | .undef => .int 0 | b => b)\n    | v => match shell? f t with',
-                                'carried.store.parts carried.store.undef carried.load.flag'),
+                                'carried.load.flag carried.make.extern'),
+    'store-undefined-part-zero': one(
+        '      | .bytes bs => (Zig.Raw.ofArray e.size bs).toArray\n      | v => e.encode v',
+        '      | .bytes bs => (Zig.Raw.ofArray e.size bs).toArray.map fun | .undef => .int 0 | b => b\n'
+        '      | v => e.encode v', 'carried.store.parts carried.store.undef'),
 }
 
 # name -> the edit of Air2Lean/SemCarry.lean, and the SemArms checks that must fail.
@@ -81,14 +85,14 @@ PASS = {
                               'carry.arg.unread carry.arg.part carry.result'),
     'carry-unread-parameter-plain': one('if a.hasUndefExcept f.admitsUndefPtr || a.insts', 'if a.insts', 'carry.arg.unread'),
     'carry-result-kept': one('    if raw || !targets.any c.facts.rets.contains then', '    if true then',
-                             'carry.result.decoded carry.result.decoded.value'),
+                             'carry.result.decoded'),
     'carry-try-swapped': one('.condBr err (← body e) ok', '.condBr err ok (← body e)', 'carry.try.value carry.try.err'),
     'carry-retload-left': one('  | .retLoad p =>\n    if !raw then', '  | .retLoad p =>\n    if true then', 'carry.retload'),
-    'carry-local-register': one('    if c.blocks.contains i.id then', '    if false then', 'carry.local'),
-    # A load that nothing uses: no value, but an access; a debug name is no use.
+    'carry-local-register': one('    if c.blocks.contains i.id then', '    if false then',
+                                'carry.local.undef carry.local.value'),
+    # A load that nothing uses: no value, but an access.
     'carry-unused-load-decoded': one('if c.unused.contains i.id then', 'if false then',
                                      'carry.load.unused carry.load.unused.debug'),
-    'carry-debug-as-use': one('    | .dbg .. => s\n    | op =>', '    | op =>', 'carry.load.unused.debug'),
     'carry-used-load-as-unused': one('      if !used.contains i.id && ', '      if ', 'carry.load.used'),
 }
 
