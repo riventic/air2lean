@@ -131,13 +131,17 @@ theorem finiteErrIsErrAtW_sixteen (dom : ErrorDomain) (a : Nat) (q : Ptr) :
     | ok o => cases o with
       | none => rfl
       | some x =>
+        show (do let _ ← (StateT.lift (if dom.names.contains x = true then pure x else throw Zig.Error.unspecified) :
+              MemM ErrName); pure true) =
+          (do let r ← (StateT.lift (if dom.names.contains x = true then pure (some x)
+              else throw Zig.Error.unspecified) : MemM (Option ErrName)); pure r.isSome)
         by_cases hx : dom.names.contains x = true <;>
-        simp only [requireError, hx, ↓reduceIte, Bool.false_eq_true] <;> rfl
+          simp only [hx, ↓reduceIte, Bool.false_eq_true] <;> rfl
 
 theorem optionalErrorIsSomeW_sixteen (dom : ErrorDomain) (a : Nat) (q : Ptr) :
     Zig.optionalErrorIsSomeW 16 dom a q = Zig.optionalErrorIsSome dom a q := by
-  simp only [optionalErrorIsSomeW, optionalErrorIsSome, optionalErrorEncW_sixteen, errCodeSize_sixteen]
-  rfl
+  simp only [optionalErrorIsSomeW, optionalErrorIsSome, errCodeSize_sixteen]
+  rw [optionalErrorEncW_sixteen]
 
 end
 
