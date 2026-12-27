@@ -2180,7 +2180,7 @@ structure RunMode where
 /-- The options of every `simp` call of a concurrent function's step. `simp` leaves out the proof of a
 rewrite by `rfl`; the kernel then finds it again at each of the nested binds around it, in time
 exponential in their number. -/
-def explicitProofs : String := " (implicitDefEqProofs := false)
+def explicitProofs : String := " (implicitDefEqProofs := false)"
 
 def RunMode.simpOpt (rm : RunMode) : String := if rm.conc.isSome then explicitProofs else ""
 
