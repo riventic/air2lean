@@ -459,7 +459,8 @@ class FixtureTests(unittest.TestCase):
                                 ({"models": {}}, "not a model registry")):
             with self.assertRaisesRegex(ValueError, f"fresh/registry.json: {reason}"):
                 errors(registry(json.dumps({**self.REGISTRY, **changed})))
-        for entry in ("", {"source": "x"}, {"source": "x", "registry": "y", "premises": ["EXT-03"]}):
+        for entry in ("", {"source": "x"}, {"source": "x", "registry": "y", "premises": ["EXT-03"]},
+                      {"source": "x", "like": "y"}, {"source": "x", "like": []}, {"source": "x", "registry": ["y"]}):
             with self.assertRaisesRegex(ValueError, "generated_imports.Fresh.Gen needs its source"):
                 errors(lambda f: f.config["generated_imports"].update({"Fresh.Gen": entry}))
 
@@ -467,7 +468,7 @@ class FixtureTests(unittest.TestCase):
         """`like` shows what the body of a gate-time translation brings; the profile stays PRF-03."""
         self.gate_import()
         config = self.fixture.config["generated_imports"]
-        config["Plain.Gen"] = {"source": "plain/check.sh", "like": "Proofs/Asm/Gen.lean"}
+        config["Plain.Gen"] = {"source": "plain/check.sh", "like": ["Proofs/Asm/Gen.lean"]}
         self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
             '"correspondence"', '"admission":"no-libc","correspondence"') + textwrap.dedent(
             self.fixture.files["Proofs/Asm/Gen.lean"]).replace(
@@ -484,9 +485,26 @@ class FixtureTests(unittest.TestCase):
             theorem unbound_spec (x : Nat) : Asm.plain x = Asm.plain x := rfl
             """
         self.assertLessEqual({"PRF-02", "PRF-03"}, set(self.written()["unbound_spec"]["premises"]))
-        for path in ("Proofs/Asm/Proofs.lean", "Proofs/Gone/Gen.lean"):
-            config["Plain.Gen"]["like"] = path
-            self.assertIn(f"generated_imports.Plain.Gen: {path} is no committed translation", self.fixture.check()[0])
+        config["Plain.Gen"]["like"] = ["Proofs/Gone/Gen.lean"]
+        self.assertIn("generated_imports.Plain.Gen: Proofs/Gone/Gen.lean is no committed Lean file", self.fixture.check()[0])
+
+    def test_gate_import_like_the_files_it_is_assembled_from(self):
+        """A stand-in may be a source: it brings its declarations, the gate-time modules that it sees and
+        the body of its translation, without that one's profile."""
+        self.gate_import()
+        config = self.fixture.config["generated_imports"]
+        config["Plain.Gen"] = {"source": "plain/check.sh", "like": ["Proofs/Stand/Spec.lean"]}
+        self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE + textwrap.dedent(
+            self.fixture.files["Proofs/Asm/Gen.lean"]).replace(
+            "def plain", '-- air2lean-premises: {"IOM-01":[0]}\ndef plain')
+        self.fixture.files["Proofs/Stand/Spec.lean"] = """\
+            import Fresh.Gen
+            import Proofs.Asm.Gen
+            def Stand.used := Asm.plain
+            """
+        entry = self.written()["unbound_spec"]
+        self.assertLessEqual({"PRF-03", "IOM-01", "EXT-03", "EXT-05", "THR-01"}, set(entry["premises"]))
+        self.assertNotIn("PRF-02", entry["premises"])
 
     def test_gate_declaration_needs_an_indexed_theorem(self):
         self.gate_import()
@@ -1357,7 +1375,7 @@ class CompiledTests(unittest.TestCase):
             "theorems": [{"name": n, "module": "Proofs", "axioms": []} for n in ("fresh_spec", "fresh_spec._simp_1")]}
         config = premises.load_config(self.fixture.root / premises.CONFIG)
         repo = premises.load_repository(self.fixture.root, config)
-        return lambda: premises.compare_gate(repo, report, "Proofs", "Proofs/Fresh/Proofs.lean", gate), gate
+        return lambda report=report: premises.compare_gate(repo, report, "Proofs", "Proofs/Fresh/Proofs.lean", gate), gate
 
     def test_gate_index_lacks_no_compiled_premise(self):
         """What only the body of a gate-time translation brings: missing in the index, it fails the gate."""
@@ -1375,10 +1393,18 @@ class CompiledTests(unittest.TestCase):
         # A committed translation of the same source shows it; what that one has beyond is only counted.
         self.fixture.files["Proofs/Asm/Gen.lean"] = textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"]).replace(
             "def wrap", '-- air2lean-premises: {"IOM-01":[0]}\ndef wrap')
-        run, gate = self.gate_report(marked, like="Proofs/Asm/Gen.lean")
+        run, gate = self.gate_report(marked, like=["Proofs/Asm/Gen.lean"])
         result = run()
         self.assertEqual((result["status"], result["errors"]), ("pass", []))
         self.assertEqual(result["wider"], {"fresh_spec": ["ASM-01"]})
+        # What Lean makes for a definition of the translation counts as a theorem that sees the module.
+        run, gate = self.gate_report(marked)
+        report = run.__defaults__[0]
+        report["nodes"].append(self.node("Fresh.wrap.match_1.eq_1", "Proofs", "theorem", ["Fresh.wrap"]))
+        report["theorems"] = [{"name": "Fresh.wrap.match_1.eq_1", "module": "Proofs", "axioms": []}]
+        self.assertEqual(run()["errors"], ["Proofs/Fresh/Proofs.lean: the premise index lacks premises of "
+                                           "Fresh.wrap.match_1.eq_1: IOM-01 (marker on Fresh.wrap (parameters 0))"])
+        run, gate = self.gate_report(marked, like=["Proofs/Asm/Gen.lean"])
         (gate / "Fresh/Gen.lean").unlink()
         self.assertIn(f"Proofs/Fresh/Proofs.lean: no source of Fresh.Gen in {gate}, so what it brings is unknown",
                       run()["errors"])
@@ -1609,10 +1635,10 @@ class CompiledTests(unittest.TestCase):
                 mock.patch.object(theorem_universe, 'compilation_plan', return_value=[unit]):
             files = premises.compiled_source_files(report, self.fixture.root)
         nodes = {node['name']: node for node in report['nodes']}
-        bounds = premises.equation_source_bounds(repo, nodes, report['theorems'], source_files=files)
-        self.assertIn(('Asm.Gen', 'Asm.wrap'), bounds)
+        bounds = premises.helper_source_bounds(repo, nodes, report['theorems'], source_files=files)
+        self.assertIn('Asm.wrap.eq_1', bounds)
         nodes['Asm.wrap']['module'] = 'Other.Gen'
-        self.assertEqual(premises.equation_source_bounds(
+        self.assertEqual(premises.helper_source_bounds(
             repo, nodes, report['theorems'], source_files=files), {})
         report = self.report()
         report['nodes'][0]['module'] = report['theorems'][0]['module'] = 'Other.Proofs'
@@ -1764,8 +1790,8 @@ class CompiledTests(unittest.TestCase):
         report['nodes'].append(helper)
         report['theorems'].append({'name': helper['name'], 'module': helper['module'], 'axioms': []})
         nodes = {n['name']: n for n in report['nodes']}
-        bounds = premises.equation_source_bounds(repo, nodes, report['theorems'])
-        self.assertIn(('Proofs.Asm.Gen', 'Asm.wrap'), bounds)
+        bounds = premises.helper_source_bounds(repo, nodes, report['theorems'])
+        self.assertIn('Asm.wrap.eq_1', bounds)
         result = premises.compiled(report, self.fixture.root, self.config, source, bounds)
         self.assertEqual(result['errors'], [])
         self.assertEqual(result['source_gap_count'], 0)
@@ -1777,7 +1803,7 @@ class CompiledTests(unittest.TestCase):
         self.assertIn('EXT-02', equation['source_gaps'])
         self.assertEqual(result['source_gap_count'], 1)
         # A suffix alone, or an actual parent without a source declaration, supplies no bound.
-        for origins in ({}, {('Other.Module', 'Asm.wrap'): set(bounds[('Proofs.Asm.Gen', 'Asm.wrap')])}):
+        for origins in ({}, {'Asm.wrap': bounds['Asm.wrap.eq_1']}):
             result = premises.compiled(report, self.fixture.root, self.config, source, origins)
             self.assertTrue(any(e.startswith('Asm.wrap.eq_1: source comparison unavailable:')
                                 for e in result['errors']))
@@ -1785,11 +1811,29 @@ class CompiledTests(unittest.TestCase):
         auxiliary = self.node('NotIndexed.eq_1', 'Proofs.Asm.Proofs', 'theorem', ['NotIndexed'])
         report['nodes'] += [unindexed, auxiliary]
         report['theorems'].append({'name': auxiliary['name'], 'module': auxiliary['module'], 'axioms': []})
-        bounds = premises.equation_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
-        self.assertNotIn(('Proofs.Asm.Proofs', 'NotIndexed'), bounds)
+        bounds = premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
+        self.assertNotIn('NotIndexed.eq_1', bounds)
         result = premises.compiled(report, self.fixture.root, self.config, source, bounds)
         self.assertTrue(any(e.startswith('NotIndexed.eq_1: source comparison unavailable:')
                             for e in result['errors']))
+
+    def test_helper_bound_is_of_what_it_is_named_after(self):
+        """`_proof_1`, `match_1.eq_1`: Lean's lemmas for a definition, whose graph need not name it."""
+        self.fixture.write()
+        repo = premises.load_repository(self.fixture.root, self.config)
+        errors, source = premises.check(self.fixture.root, write=True, repo=repo)
+        self.assertEqual(errors, [])
+        for name, module, reached in (('Asm.wrap._proof_1', 'Proofs.Asm.Gen', 'Zig.Result'),
+                                      ('Asm.wrap.match_1.eq_1', 'Proofs.Asm.Proofs', 'Asm.wrap.match_1')):
+            for extra, gaps in (([], 0), (['Fixture.extra'], 1)):
+                report = {'schema_version': 1, 'status': 'pass', 'nodes': [
+                    self.node('Zig.Result', 'ZigLean.Basic'), self.node('Asm.wrap.match_1', 'Proofs.Asm.Gen'),
+                    self.node('Fixture.extra', 'Proofs.Bad.Proofs', 'axiom'),
+                    self.node(name, module, 'theorem', [reached, *extra])],
+                    'theorems': [{'name': name, 'module': module, 'axioms': []}]}
+                bounds = premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
+                result = premises.compiled(report, self.fixture.root, self.config, source, bounds)
+                self.assertEqual((result['errors'], result['source_gap_count']), ([], gaps), name)
 
     def test_equation_parent_bounds_include_own_runtime_generated_profile_and_markers(self):
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(
@@ -1807,8 +1851,8 @@ class CompiledTests(unittest.TestCase):
                 report = {'schema_version': 1, 'status': 'pass', 'nodes': [
                     self.node(name, module), self.node(helper, 'Proofs.Other', 'theorem', [name])],
                     'theorems': [{'name': helper, 'module': 'Proofs.Other', 'axioms': []}]}
-                bounds = premises.equation_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
-                self.assertLessEqual(expected, bounds[(module, name)])
+                bounds = premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
+                self.assertLessEqual(expected, bounds[helper])
                 result = premises.compiled(report, self.fixture.root, self.config, source, bounds)
                 self.assertEqual(result['errors'], [])
                 self.assertEqual(result['source_gap_count'], 0)
@@ -1828,12 +1872,12 @@ class CompiledTests(unittest.TestCase):
         report['nodes'].append(self.node('Asm.wrap.eq_1', 'Proofs.Other', 'theorem'))
         report['theorems'] = [{'name': 'Asm.wrap.eq_1', 'module': 'Proofs.Other'}]
         with mock.patch.object(premises, 'derive', return_value={'TRU-01': []}) as derive:
-            bounds = premises.equation_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
+            bounds = premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
         self.assertEqual([id(call.args[1]) for call in derive.call_args_list], [id(parent), id(other)])
-        self.assertEqual(bounds, {('Proofs.Asm.Gen', 'Asm.wrap'): {'TRU-01'}})
+        self.assertEqual(bounds, {'Asm.wrap.eq_1': {'TRU-01'}})
         repo.table['Asm.wrap'] = [alias, foreign]
         with mock.patch.object(premises, 'derive') as derive:
-            self.assertEqual(premises.equation_source_bounds(
+            self.assertEqual(premises.helper_source_bounds(
                 repo, {n['name']: n for n in report['nodes']}, report['theorems']), {})
         derive.assert_not_called()
 
@@ -1939,7 +1983,7 @@ class CompiledTests(unittest.TestCase):
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
         audit_path.write_text(premises.assurance_report.dumps(self.report()))
         diagnostics = io.StringIO()
-        with mock.patch.object(premises, 'equation_source_bounds',
+        with mock.patch.object(premises, 'helper_source_bounds',
                                side_effect=ValueError('equation parent source unavailable')), \
                 contextlib.redirect_stderr(diagnostics):
             status = premises.main(['--root', str(self.fixture.root), 'compiled', '--assurance',
