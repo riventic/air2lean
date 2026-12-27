@@ -74,6 +74,10 @@ DOT_FIELD_RE = re.compile(r"·\.(" + IDENT + r")")
 # `{ x with f := v }`, and a field of the structure that it copies.
 UPDATE_RE = re.compile(r"\{\s*(" + IDENT + r"(?:\." + IDENT + r")*)\s+with\b")
 FIELD_RE = re.compile(r"^\s+(" + IDENT + r"(?:\s+" + IDENT + r")*)[^:\n]*:", re.M)
+# `(c x).f`: a parenthesis, the head of what it holds, and the fields after it (`applied_fields`).
+PAREN_RE = re.compile(r"[()]")
+HEAD_RE = re.compile(r"[\s@]*(" + IDENT + r"(?:\." + IDENT + r")*)?")
+APPLIED_RE = re.compile(r"\)((?:\." + IDENT + r")+)")
 # The clause `deriving Repr, DecidableEq` that ends a structure or an inductive.
 DERIVING_RE = re.compile(r"\sderiving\s+([^\n]+)\s*\Z")
 # `(a b : T ...)`, `{a : T}`, `[a : T]`, `⦃a : T⦄`: bound names and the head token of their type.
@@ -591,6 +595,7 @@ class Decl:
     markers: dict = field(default_factory=dict)  # premise ID -> parameter indices
     variables: str = ""  # the binders of the `variable` commands in scope
     derived: set = field(default_factory=set)  # the instances that its `deriving` clause makes
+    applied: set = field(default_factory=set)  # (c, f, ...) of each `(c x).f...` (`applied_fields`)
 
 
 @dataclass
@@ -627,6 +632,28 @@ def module_name(rel: Path) -> str:
 def binders(text: str) -> list[tuple[str, str]]:
     """(name, type head) of every explicit binder group in `text`."""
     return [(name, match.group(2)) for match in BINDER_RE.finditer(text) for name in match.group(1).split()]
+
+
+def applied_fields(text: str) -> set[tuple[str, ...]]:
+    """`(c, f, ...)` for each field access on an application in parentheses: `(c x).f`, and
+    `((c x).f y).g`, which gives `(c, f, g)`."""
+    if not APPLIED_RE.search(text):
+        return set()
+    found, opened, paths = set(), [], {}  # `paths`: by the index of the `(` that starts the access
+    for match in PAREN_RE.finditer(text):
+        if match.group() == "(":
+            opened.append(match.start())
+        elif opened:
+            start = opened.pop()
+            head = HEAD_RE.match(text, start + 1)
+            path = paths.get(head.end()) if head.group(1) is None else (head.group(1),)
+            access = APPLIED_RE.match(text, match.start())
+            if path and access:
+                path += tuple(access.group(1)[1:].split("."))
+                found.add(path)
+            if path:
+                paths[start] = path
+    return found
 
 
 def derived_instance(class_name: str, type_name: str, namespaces: tuple[str, ...]) -> str:
@@ -717,8 +744,8 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             classes, _, types = rest.strip().removeprefix("instance ").partition(" for ")
             if types:  # `deriving instance C for T`: a declaration of its own
                 opens = tuple(file_opens + [o for s in scopes for o in s[2]])
-                lean.decls += [Decl(derived_instance(c, t, namespaces), "instance", lean, number, body, namespaces, opens,
-                                    tokens=name_tokens(body)) for c in TOKEN_RE.findall(classes)
+                lean.decls += [Decl(derived_instance(c, t, namespaces), "instance", lean, number, body, namespaces,
+                                    opens, tokens=name_tokens(body)) for c in TOKEN_RE.findall(classes)
                                for t in TOKEN_RE.findall(types)]
             elif lean.decls:  # the clause of the type above, on a line of its own
                 lean.decls[-1].derived |= {derived_instance(c, lean.decls[-1].name, namespaces)
@@ -770,6 +797,7 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
                 decl.tokens |= extra
             decl.dot_ctors = set(DOT_CTOR_RE.findall(body))
             decl.dot_fields = set(DOT_FIELD_RE.findall(body))
+            decl.applied = applied_fields(body)
             for name, head in [*file_vars, *(b for s in scopes for b in s[3]), *binders(body)]:
                 decl.binders.setdefault(name, set()).add(head)
             if keyword in {"theorem", "lemma", "example"}:
@@ -1007,10 +1035,12 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
         local, _, rest = token.partition(".")
         if not rest or local not in decl.binders or depth > 2:
             return []
-        hits, owners = [], []
-        for head in decl.binders[local]:
-            owners += typed(head, depth + 1) or lookup(head)
-        parts = rest.split(".")
+        owners = [t for head in decl.binders[local] for t in typed(head, depth + 1) or lookup(head)]
+        return projected(owners, rest.split("."))
+
+    def projected(owners: list[Decl], parts: list[str]) -> list[Decl]:
+        """`f`, then `g`, of `x.f.g` on an `x` whose type is one of `owners`."""
+        hits = []
         for number, field_name in enumerate(parts):
             fields = [t for owner in owners for t in repo.table.get(f"{owner.name}.{field_name}", ())
                       if t.file.rel in visible]
@@ -1032,6 +1062,11 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
         # (the receiver type is unknown in source; `compiled` sees the elaborated constant).
         found.update((id(t), t) for t in repo.table.get(f"Zig.Ptr.{name}", ())
                      if t.file.rel in visible and t is not decl)
+    for head, *path in decl.applied:
+        # `(c x).f`: `T.f`, for the type `T` that the declaration `c` returns.
+        owners = [owner for hit in typed(head) or lookup(head) if (name := type_head(hit, allow_parameters=True))
+                  for owner in lookup(name, hit)]
+        found.update((id(t), t) for t in projected(owners, path) if t is not decl)
     for token in decl.tokens:
         found.update((id(t), t) for t in typed(token) if t is not decl)
         # An unresolved dotted name may be a field or projection: retry its owner.
@@ -1811,7 +1846,8 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
 EQUATION_RE = re.compile(r"\.(?:eq_\d+|eq_def|eq_unfold)$")
 # The last name of a theorem that Lean makes for a declaration. Any other theorem without an index row
 # is an error, so a theorem that the source parser misses is not taken for a helper.
-HELPER_RE = re.compile(r"\.(?:_[A-Za-z]\w*|eq_\d+|eq_def|eq_unfold|else_eq|congr_simp|inj|injEq|sizeOf_spec)$")
+HELPER_RE = re.compile(r"\.(?:_[A-Za-z]\w*|eq_\d+|eq_def|eq_unfold|else_eq|congr_simp|inj|injEq|sizeOf_spec"
+                       r"|ofNat_ctorIdx)$")
 
 
 def equation_parent(node: dict, nodes: dict) -> dict | None:

@@ -547,6 +547,28 @@ class FixtureTests(unittest.TestCase):
         for name, expected in (("constant", True), ("bound", True), ("other", False)):
             self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
 
+    def test_field_of_an_application_in_parentheses(self):
+        """`(Host.make n).send` is `Wire.send` for the type `Wire` that `Host.make` returns."""
+        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "Wire\\.send$"})
+        self.fixture.files["Proofs/Asm/Host.lean"] = """\
+            structure Host where
+              h : Nat
+            structure Wire where
+              w : Nat
+            def Wire.send (w : Wire) (n : Nat) : Host := sorry
+            def Wire.first (w : Wire) (n : Nat) : Host := sorry
+            def Host.make (n : Nat) : Wire := sorry
+            def Host.wire (h : Host) : Wire := sorry
+            def Host.send (h : Host) : Nat := 0
+            theorem direct : (Host.make 1).send 2 = x := rfl
+            theorem chained : ((Host.make 1).first 2).wire.send 3 = x := rfl
+            theorem other : (Host.make 1).first 2 = x := rfl
+            theorem host : ((Host.make 1).first 2).send = x := rfl
+            """
+        entries = self.written()
+        for name, expected in (("direct", True), ("chained", True), ("other", False), ("host", False)):
+            self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
+
     def test_gate_declaration_needs_an_indexed_theorem(self):
         self.gate_import()
         for name in ("Proofs", "Client"):
@@ -1903,6 +1925,35 @@ class CompiledTests(unittest.TestCase):
         report['nodes'].append(self.node('Asm.wrap.missed', 'Proofs.Asm.Proofs', 'theorem', ['Zig.Result']))
         self.assertEqual(premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, [
             {'name': 'Asm.wrap.missed', 'module': 'Proofs.Asm.Proofs'}]), {})
+
+    def test_helper_bound_of_a_derived_instance_is_of_its_type(self):
+        self.fixture.files["Proofs/Asm/Types.lean"] = """\
+            import Proofs.Asm.Gen
+            namespace Asm
+            structure page_layout where
+              x : Asm.Word
+              deriving Repr, DecidableEq
+            inductive Phase where
+              | a | b
+            deriving DecidableEq
+            deriving instance BEq for Phase
+            theorem uses : True := trivial
+            end Asm
+            """
+        self.fixture.write()
+        repo = premises.load_repository(self.fixture.root, self.config)
+        module = 'Proofs.Asm.Types'
+
+        def bounds(*names):
+            nodes = {n: self.node(n, module, 'theorem') for n in names}
+            nodes['Asm.Phase'] = self.node('Asm.Phase', module)
+            return premises.helper_source_bounds(repo, nodes, [{'name': n, 'module': module} for n in names])
+
+        derived = ('Asm.instReprPage_layout.repr.match_1.eq_1', 'Asm.instDecidableEqPage_layout.decEq._proof_1',
+                   'Asm.instDecidableEqPhase._proof_1', 'Asm.instBEqPhase.beq.match_1.eq_1', 'Asm.Phase.ofNat_ctorIdx')
+        self.assertEqual(set(bounds(*derived)), set(derived))
+        # An instance that no clause makes, and a theorem of a derived one that Lean does not make.
+        self.assertEqual(bounds('Asm.instHashablePhase._proof_1', 'Asm.instReprPage_layout.missed'), {})
 
     def test_equation_parent_bounds_include_own_runtime_generated_profile_and_markers(self):
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(
