@@ -34,7 +34,18 @@ theorem constAgg_clear (a : InstId) (f : Func) :
     ∀ v : Val, OkR (fun _ => clearOf a v = true) (constAgg f v)
   | .int .. | .float .. | .bool _ | .void | .optNull _ | .err .. | .errUnionErr .. | .enumTag ..
   | .undef _ | .func .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => fun _ _ => rfl
-  | .inst _ | .sliceConst .. => Renumber.rok_stuck
+  | .inst _ => Renumber.rok_stuck
+  | .sliceConst _ p n => by
+    intro r hr
+    simp only [constAgg] at hr
+    obtain ⟨s, h, _⟩ := Option.map_eq_some_iff.1 (constOf_ok hr)
+    unfold sliceInit at h
+    split at h
+    · split at h
+      · obtain ⟨q, hq, _⟩ := Option.map_eq_some_iff.1 h
+        cases p <;> first | rfl | cases hq
+      · cases h
+    · cases h
   | .optSome _ v | .errUnionOk _ v => by
     simp only [constAgg]
     split
@@ -69,18 +80,16 @@ end
 `a` is clear of `a`. So the test loses no local of a function that `Sem` runs. -/
 theorem clearOf_of_value {a : InstId} {f : Func} {env : Env} {v : Val} {w : Value}
     (hv : freeVal a v = true) (hw : (operand f env v).run = some (.ok w)) : clearOf a v = true := by
-  have hc : ∀ u : Val, OkR (fun _ => clearOf a u = true) (constVal f u) := fun u => by
-    cases u <;> first | exact fun _ _ => rfl | exact Renumber.rok_stuck
   cases v
   case inst b => exact hv
   case optSome t u | errUnionOk t u =>
     simp only [operand] at hw
     split at hw
-    · obtain ⟨x, hx, _⟩ := Result.bind_ok hw; exact hc u x hx
+    · obtain ⟨x, hx, _⟩ := Result.bind_ok hw; exact constAgg_clear a _ u x hx
     · cases hw
   case agg t elems => exact constAgg_clear a _ _ w hw
   case unionVal t k u => exact constAgg_clear a _ _ w hw
-  case sliceConst t p n => cases hw
+  case sliceConst t p n => exact constAgg_clear a _ _ w hw
   all_goals rfl
 
 /-- What is clear of `a` is no reference to `a`: `Sem` reads it the same without the binding of `a`
@@ -204,11 +213,14 @@ theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) 
     | rfl
     | simp only [storeAs, operand_off h f hv, operandTy_off h hv]
 
-theorem storeBitsAs_off {v : Val} (hv : freeVal x v = true) (d : PackedDict) (host a o : Nat)
-    (q : Zig.Ptr) : storeBitsAs f env d host a o q v = storeBitsAs f env' d host a o q v := by
-  cases v <;> first
-    | rfl
-    | simp only [storeBitsAs, operand_off h f hv]
+theorem storePlace_off {v : Val} (hv : freeVal x v = true) (pl : Place) (a : Nat) (q : Zig.Ptr) :
+    storePlace f env pl a q v = storePlace f env' pl a q v := by
+  cases pl with
+  | cell t off => exact storeAs_off h f hv _ _
+  | bits r host off d =>
+    cases v <;> first
+      | rfl
+      | simp only [storePlace, operand_off h f hv]
 
 theorem errUnionOperand_off {v : Val} (hv : freeVal x v = true) :
     errUnionOperand f env v = errUnionOperand f env' v := by
@@ -234,7 +246,11 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
   case store p v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, ptrOperand, fieldBaseOperand, operand_off h f hf.1, operandTy_off h hf.1,
-      storeAs_off h f hf.2, storeBitsAs_off h f hf.2]
+      storeAs_off h f hf.2, storePlace_off h f hf.2]
+  case vectorStoreElem p idx v =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, indexOperand_off h f hf.2.1,
+      storePlace_off h f hf.2.2]
   case setUnionTag p tag =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]

@@ -220,6 +220,18 @@ def Program.lookup (p : Program) (name : String) : Option Func :=
 def Program.modelNames (p : Program) : Array String :=
   p.models.map (·.symbol)
 
+/-- `name` is a function that a registry model stands for: a name of the registry without a body in
+the program. -/
+def Program.isModel (p : Program) (name : String) : Bool :=
+  p.modelNames.contains name && (p.lookup name).isNone
+
+/-- The type of a call of `name`, with the function whose type table it is of: the program's first
+direct call. The registry's validation gives every other call of a model the same type. -/
+def Program.callRet? (p : Program) (name : String) : Option (Func × TyId) :=
+  p.funcs.findSome? fun f => f.allInsts.findSome? fun i => match i.op with
+    | .call (.func callee ..) _ => if callee == name then some (f, i.ty) else none
+    | _ => none
+
 def Program.memFuncs (p : Program) : Array String :=
   memoryFunctions p.funcs p.modelNames
 

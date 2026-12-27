@@ -386,61 +386,76 @@ theorem lookup_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.map 
     q.lookup name = (p.lookup name).map g := by
   simp only [Program.lookup, hq, Array.find?_map, Function.comp_def, hname]
 
+/-- Two programs have the same registry models with the same answers. -/
+structure SameModels (p q : Prog) [Models p] [Models q] : Prop where
+  isModel : ∀ name, q.isModel name = p.isModel name
+  modelCall : ∀ name args, modelCall q name args = modelCall p name args
+
+/-- A rewrite of the functions that keeps the names and the types of the calls (`hret`: the type table is
+the original one) keeps the registry's models, if both programs have the same oracle. -/
+theorem SameModels.of_map (p q : Prog) [Models p] [Models q] (g : Func → Func) (hq : q.funcs = p.funcs.map g)
+    (hname : ∀ f, (g f).name = f.name) (hm : q.models = p.models) (hext : Models.ext q = Models.ext p)
+    (hret : ∀ name v, modelValue q name v = modelValue p name v) : SameModels p q := by
+  have hi (name) : q.isModel name = p.isModel name := by
+    simp only [Program.isModel, Program.modelNames, hm, lookup_map p q g hq hname, Option.isNone_map]
+  exact ⟨hi, fun name args => by simp only [Sem.modelCall, hi, hext, hret]⟩
+
 open Lean.Order in
-/-- **A whole-program rewrite preserves the program's semantics** when it keeps the names and
-tick policies and preserves each function's execution under both programs' own oracles. -/
-theorem run_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
-    (hname : ∀ f, (g f).name = f.name) (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name)
+/-- **A whole-program rewrite preserves the program's semantics** when it keeps the names, the registry
+models and the tick policies and preserves each function's execution under both programs' own oracles. -/
+theorem run_map (p q : Prog) [Models p] [Models q] (g : Func → Func) (hq : q.funcs = p.funcs.map g)
+    (hname : ∀ f, (g f).name = f.name) (hmod : SameModels p q)
+    (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name)
     (hexec : ∀ o, (o = run p ∨ o = run q) → ∀ f args, execFunc q o (g f) args = execFunc q o f args) :
     run q = run p := by
   apply PartialOrder.rel_antisymm
-  · apply run_le_of_fixpoint q (run p)
-    intro name f' args hf' _
-    rw [lookup_map p q g hq hname] at hf'
-    obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
-    rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _), run_of_lookup hf]
-  · apply run_le_of_fixpoint p (run q)
-    intro name f args hf _
-    have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
-    rw [run_of_lookup hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+  · refine run_le_of_fixpoint q (run p) (fun name f' args hf' _ => ?_) fun name args h => rel_of_eq ?_
+    · rw [lookup_map p q g hq hname] at hf'
+      obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
+      rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _), run_of_lookup hf]
+    · rw [run_of_model (hmod.isModel name ▸ h), hmod.modelCall]
+  · refine run_le_of_fixpoint p (run q) (fun name f args hf _ => ?_) fun name args h => rel_of_eq ?_
+    · have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
+      rw [run_of_lookup hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+    · rw [run_of_model ((hmod.isModel name).trans h), hmod.modelCall]
 
 open Lean.Order in
 /-- `run_map` for a certified subprogram's semantics. -/
-theorem runOn_map (p q : Prog) (names : List String) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
-    (hname : ∀ f, (g f).name = f.name) (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name)
+theorem runOn_map (p q : Prog) [Models p] [Models q] (names : List String) (g : Func → Func)
+    (hq : q.funcs = p.funcs.map g) (hname : ∀ f, (g f).name = f.name) (hmod : SameModels p q) (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name)
     (hexec : ∀ o, (o = runOn p names ∨ o = runOn q names) → ∀ f args,
       execFunc q o (g f) args = execFunc q o f args) :
     runOn q names = runOn p names := by
   apply PartialOrder.rel_antisymm
-  · apply runOn_le_of_fixpoint q names (runOn p names)
-    intro name f' args hn hf' _
-    rw [lookup_map p q g hq hname] at hf'
-    obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
-    rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _), runOn_of_lookup hn hf]
-  · apply runOn_le_of_fixpoint p names (runOn q names)
-    intro name f args hn hf _
-    have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
-    rw [runOn_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+  · refine runOn_le_of_fixpoint q names (runOn p names) (fun name f' args hn hf' _ => ?_) fun name args h => rel_of_eq ?_
+    · rw [lookup_map p q g hq hname] at hf'
+      obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
+      rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _), runOn_of_lookup hn hf]
+    · rw [runOn_of_model (hmod.isModel name ▸ h), hmod.modelCall]
+  · refine runOn_le_of_fixpoint p names (runOn q names) (fun name f args hn hf _ => ?_) fun name args h => rel_of_eq ?_
+    · have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
+      rw [runOn_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+    · rw [runOn_of_model ((hmod.isModel name).trans h), hmod.modelCall]
 
 open Lean.Order in
 /-- `runOn_map` with concurrent functions: the rewrite also preserves the semantics of the functions in
 `conc`, for every scheduler and every memory at each sync op. -/
-theorem runConc_map (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) (names conc : List String)
-    (g : Func → Func)
-    (hq : q.funcs = p.funcs.map g) (hname : ∀ f, (g f).name = f.name)
+theorem runConc_map (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) [Models p] [Models q]
+    (names conc : List String) (g : Func → Func)
+    (hq : q.funcs = p.funcs.map g) (hname : ∀ f, (g f).name = f.name) (hmod : SameModels p q)
     (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name) (hon : runOn q names = runOn p names)
     (hexec : ∀ o, (o = runConc Tgt p names conc ∨ o = runConc Tgt q names conc) → ∀ f args,
       execFunc q o (g f) args = execFunc q o f args) :
     runConc Tgt q names conc = runConc Tgt p names conc := by
   apply PartialOrder.rel_antisymm
   · refine runConc_le_of_fixpoint q names conc _ (runOn p names) (hon ▸ PartialOrder.rel_refl) ?_
-      fun _ args hn => runConc_of_not_mem hn args
+      fun name args => by rw [hmod.isModel]; exact runConc_lifts p names conc name args
     intro name f' args hn hf' _
     rw [lookup_map p q g hq hname] at hf'
     obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
     rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _), runConc_of_lookup hn hf]
   · refine runConc_le_of_fixpoint p names conc _ (runOn q names) (hon ▸ PartialOrder.rel_refl) ?_
-      fun _ args hn => runConc_of_not_mem hn args
+      fun name args => by rw [← hmod.isModel]; exact runConc_lifts q names conc name args
     intro name f args hn hf _
     have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
     rw [runConc_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
