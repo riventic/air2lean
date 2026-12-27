@@ -19414,6 +19414,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 1360 in
 def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
