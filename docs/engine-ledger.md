@@ -4273,9 +4273,9 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V02, claude/v02-cheap-certs (2026-12-27).
 
-Progress: Each called function type has a theorem of its own (`policies_targets_i`, `Eval.targets_of` in Air2Lean/PolicyEval.lean), so its memory is freed before the next. A table that gives each name a number, checked by `rfl`, was measured and not kept: 4 s in the kernel, but 17 s in Lean's elaborator for each table.
+Progress: Each called function type has a theorem of its own (`policies_targets_i`, `Eval.targets_of` in Air2Lean/PolicyEval.lean), so its memory is freed before the next. It compares the called type with the taken functions as they are found (`Eval.refs`), no longer the names of the taken functions with one another (2026-12-27; tests/roadmap/global-init on air-threaded: from more than 12 GB to 5.6 GB). A table that gives each name a number, checked by `rfl`, was measured and not kept: 4 s in the kernel, but 17 s in Lean's elaborator for each table.
 
-Request: The kernel turns a string literal into bytes by nested `List.concat`, so reading the first characters of a name of n characters takes about n steps for each. `Eval.targetsIn` compares the name of a called function type with the names of all address-taken functions: in tests/roadmap/io-threaded (Zig 0.17.1, 114 names of up to 478 characters) 14 s and 3 GB for each called type. Programs with `Io.VTable` are affected (6 of the 1273 different certificates of 2026-12-27). Wanted: type names compared by an index into one table of names, in the quoted program or beside it.
+Request: The kernel turns a string literal into bytes by nested `List.concat`, so reading the first characters of a name of n characters takes about n steps for each. `Eval.targetsIn` compares the name of a called function type with the names of all address-taken functions: in tests/roadmap/io-threaded (Zig 0.17.1, 114 names of up to 478 characters) 13 to 21 s for each called type, 66 s and 5.2 GB for all policies together. Programs with `Io.VTable` are affected (6 of the 1273 different certificates of 2026-12-27). Wanted: type names compared by an index into one table of names, in the quoted program or beside it.
 
 Deletion plan: With an index the theorems `policies_targets_i` go, and `Eval.tickPolicies_of` evaluates the targets itself.
 
