@@ -128,13 +128,14 @@ Four more runners report kills of mutants that are not edits of a retained trans
   must fail the `carried.*` or `carry.*` checks of `SemArms.lean` that it names.
 - `tests/roadmap/air-semantics/indirect_mutations.py` (V01, V02): mutants of the function that a
   call through a pointer runs, and of the calls that are outside (`Air2Lean/SemIndirect.lean`), and of the
-  C-ABI conversions of a call (`Sem.abiConv`, `Sem.callFn`). Each must fail the `fn.*`, `abi.*` or `ab.*`
-  checks of `SemArms.lean` that it names.
+  C-ABI conversions of a call (`Sem.abiConv`, `Sem.callFn`), and of the calls of the environment's functions
+  (`Sem.openCall`). Each must fail the `fn.*`, `abi.*`, `ab.*` or `open.*` checks of `SemArms.lean` that it names.
 - `tests/roadmap/air-semantics/indirect_certificates.py` (V01, V02): changes of the generated calls
   through a pointer (`tests/roadmap/indirect-calls`): another function in an arm, an arm dropped,
   another address, an address inside a function, a call at an address that is no function; and of the
   C-ABI conversions (`tests/roadmap/extern-abi/air-fnptr`): a conversion, its alignment or its sentinel
-  dropped, another sentinel, a null result admitted. The
+  dropped, another sentinel, a null result admitted; and of the calls that the environment answers
+  (`tests/roadmap/interfaces`): no call, two calls, another pointer, other arguments. The
   certificate must fail, first at the step theorem of the changed function.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make

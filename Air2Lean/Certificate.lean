@@ -4606,6 +4606,17 @@ def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Arr
     "/-- What the registry models of the program do: the definitions that the generated code calls. -/",
     "instance : Models program := ⟨models⟩", ""] ++ equations
 
+/-- The parameters of `f` that are enums: the index, the name of the enum's certificate definitions, and whether its
+tag type is signed and its width. -/
+def enumParams (f : Func) : Array (Nat × String × Bool × Nat) := f.params.zipIdx.filterMap fun (t, i) => do
+  let .enum n tag _ _ ← f.types[t]? | none
+  let .int s w ← f.types[tag]? | none
+  return (i, enumName n, s, w)
+
+/-- The equation that a step rewrites a call of the open type `func` with: for an enum argument also at a constant tag. -/
+def CertModel.openCall (o : CertModel) : String :=
+  s!"{openStem o.index}_{if (enumParams o.func).isEmpty then "call" else "tags"}"
+
 /-- The environment of the program's open interfaces (`Sem.Environment`), from the parameter `Ext` of the
 certificate: for each open type that the certified functions call, the equation `<d>_call` for all pointers and
 arguments. Stuck for any other name. `T`: the program's spawn targets. -/
@@ -4639,6 +4650,25 @@ def environmentCert (program : Program) (opens : Array CertModel) (T ns : String
       s!"theorem {d}_call {s.binders} :",
       s!"    openCall {T} program {str f.name} [{s.encArgs}] = {res s.argNames} :=",
       s!"  openCall_of_ext {d}_isOpen {d}_type (environment_{d} {s.argNames}) fun v => by first | rfl | (cases v <;> rfl)", ""]
+    -- A constant enum argument is a literal tag in the AIR, a constructor in the generated call.
+    let enums := enumParams f
+    unless enums.isEmpty do
+      let at_ (i : Nat) := enums.find? (·.1 == i)
+      let binders := s.ps.toList.map fun (i, sc) => match at_ i with
+        | some (_, e, _, w) => s!"(p{i} : BitVec {w}) (h{i} : {e}.bits ({e}.ofBits p{i}) = p{i})"
+        | none => s!"(p{i} : {sc.lean})"
+      let encs := s.ps.toList.map fun (i, sc) => match at_ i with
+        | some (_, _, sgn, w) => s!"(Value.int {bool sgn} {w} p{i})"
+        | none => sc.enc s!"p{i}"
+      let gens := " ".intercalate <| s.ps.toList.map fun (i, _) => match at_ i with
+        | some (_, e, _, _) => s!"({e}.ofBits p{i})"
+        | none => s!"p{i}"
+      equations := equations ++ #[
+        s!"/-- `{d}_call` for the tags of the enum arguments, each the tag of a value. -/",
+        s!"theorem {d}_tags {" ".intercalate binders} :",
+        s!"    openCall {T} program {str f.name} [{", ".intercalate encs}] = {res gens} := by",
+        s!"  have h := {d}_call {gens}",
+        s!"  rwa [{", ".intercalate (enums.toList.map fun (i, _) => s!"h{i}")}] at h", ""]
   return out ++ #["/-- The environment's functions as an oracle (arguments decoded by type). -/",
     s!"def environment : {O}"] ++ arms ++ #["  | _, _ => Zig.ConcM.liftMem (StateT.lift stuck)", "",
     "/-- What the environment does in the program: any `Ext`. -/",
@@ -5059,7 +5089,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     let oracle := if calls then "genC" else "call"
     -- The AIR stays opaque: a step rewrites its fields and the facts of `concFacts` only.
     let (factNames, facts) := concFacts c f (airName f)
-    let factNames := factNames ++ (opens.filter (callees.contains ·.func.name)).toList.map (s!"{openStem ·.index}_call") ++
+    let factNames := factNames ++ (opens.filter (callees.contains ·.func.name)).toList.map (·.openCall) ++
       if (spawnsIn f).isEmpty then [] else
       ["spawn_policy", "Option.toList_none", "Value.items?_ofList"] ++
         (covered.toList.filter fun t => (tasksIn f).any fun (w, fn) => w == t.f.name && t.group == (fn != .spawn)).flatMap fun t =>
