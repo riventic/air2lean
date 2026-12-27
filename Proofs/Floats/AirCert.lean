@@ -8501,7 +8501,7 @@ theorem dot_loop15_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.
     ⟨32, 7, (.repeat 15)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4)))).run m =
       (fun r => ((enc_dot r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 r.2.s))) 4 (some (Value.int false 64 r.2.local4)))), m)) <$> (Floats.dot.loop15 a0 a1 x6).run s := by
   conv => rhs; rw [Floats.dot.loop15]
-  simp only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h6, h2, h4, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h6, h2, h4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -8586,12 +8586,12 @@ theorem dot_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (Zig.F64)) (hs0 : 
     (execFuncV program call (view_dot a0 a1) air_dot [Value.slice p0, Value.slice p1]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.dot a0 a1 := by
   conv => rhs; rw [Floats.dot]
-  simp only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => dot_loop15_exits a0 a1 p0 hs0 p1 hs1 _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -8690,7 +8690,7 @@ theorem fitness_loop17_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (
     ⟨38, 7, (.repeat 17)⟩]) env).run (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6)))).run m =
       (fun r => ((enc_fitness r.1, (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 r.2.s))) 6 (some (Value.int false 64 r.2.local6)))), m)) <$> (Floats.fitness.loop17 a0 a1 x2 x3 x8).run s := by
   conv => rhs; rw [Floats.fitness.loop17]
-  simp only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h2, h3, h8, h4, h6, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h2, h3, h8, h4, h6, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -8793,12 +8793,12 @@ theorem fitness_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (Zig.F64)) (hs
     (execFuncV program call (view_fitness a0 a1) air_fitness [Value.slice p0, Value.slice p1, (Value.float Zig.FloatFmt.f64 p2), (Value.float Zig.FloatFmt.f64 p3)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.fitness a0 a1 p2 p3 := by
   conv => rhs; rw [Floats.fitness]
-  simp only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => fitness_loop17_exits a0 a1 p0 hs0 p1 hs1 _ _ _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)

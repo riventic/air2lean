@@ -4605,13 +4605,13 @@ theorem sumDigits_loop7_body (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.
     ⟨28, 7, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3)))).run m =
       (fun r => ((enc_sumDigits r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.total))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Errors.sumDigits.loop7 a0 x5).run s := by
   conv => rhs; rw [Errors.sumDigits.loop7]
-  simp only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 theorem sumDigits_loop7_comm (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
@@ -4698,16 +4698,16 @@ theorem sumDigits_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 8))
     (execFuncV program (viewGen m₀) (view_sumDigits a0) air_sumDigits [Value.slice p0]).run m =
       (fun v => ((Value.ofExcept (fun x => (Value.int false 32 x)) v), m)) <$> Errors.sumDigits a0 := by
   conv => rhs; rw [Errors.sumDigits]
-  simp only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumDigits_loop7_exits m₀ a0 p0 hs0 r0 _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 /-- `errors.sumDigits` at a caller: when its calls answer as `viewGen`, so does the function. -/

@@ -13196,7 +13196,7 @@ theorem sumTo_loop6_body (args : List Value) (slots : List (InstId × Zig.Ptr)) 
     ⟨18, 5, (.repeat 6)⟩]) env).run (Frame.setCell st 3 (some (Value.int false 32 s.i)))).run m =
       ((fun r => (enc_sumTo r.1, (Frame.setCell st 3 (some (Value.int false 32 r.2.i))))) <$> (Pointers.sumTo.loop6 x0 x1).run s).run m := by
   conv => rhs; rw [Pointers.sumTo.loop6]
-  simp only [air_sumTo_name, air_sumTo_dialect, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sumTo_ioModel, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, bound_1, typed_addTo_ok, callGen, h0, h1, h3, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumTo_name, air_sumTo_dialect, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sumTo_ioModel, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, bound_1, typed_addTo_ok, callGen, h0, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -13270,12 +13270,12 @@ theorem sumTo_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program callGen air_sumTo [(Value.int false 32 p0)]).run m =
       (fun r => ((Value.int false 64 r.1), r.2)) <$> (Pointers.sumTo p0).run m := by
   conv => rhs; rw [Pointers.sumTo]
-  simp only [air_sumTo_name, air_sumTo_dialect, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sumTo_ioModel, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, bound_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumTo_name, air_sumTo_dialect, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sumTo_ioModel, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, bound_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumTo_loop6_exits _ _ _ _ r hr) ?_
        rintro ⟨⟨e, s⟩, m⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumTo_name, air_sumTo_dialect, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sumTo_ioModel, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, bound_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumTo_name, air_sumTo_dialect, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sumTo_ioModel, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, bound_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)

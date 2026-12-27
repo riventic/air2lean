@@ -46139,7 +46139,7 @@ theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
     ⟨45, 14, (.repeat 12)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.h))) =
       (fun r => (enc_push r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.h))))) <$> (Atomics.push.loop12 x0).run s := by
   conv => rhs; rw [Atomics.push.loop12]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -46272,12 +46272,12 @@ theorem push_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_push [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.push p0 := by
   conv => rhs; rw [Atomics.push]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_returns (push_loop12_exits _ _) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_4, push_loop12, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)

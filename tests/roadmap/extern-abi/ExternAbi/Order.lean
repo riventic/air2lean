@@ -2599,9 +2599,9 @@ def sort_pdq_pdqContext__anon_91b5e0202444.loop21 (p0 : BitVec 64) (p2 : zigc_c_
   | e => pure e
 
 def sort_pdq_pdqContext__anon_91b5e0202444 (p0 : BitVec 64) (p1 : BitVec 64) (p2 : zigc_c_stdlib_qsort_r_Context) : Zig.MemM (Unit) := do
+  let s12 ← Zig.allocStack 2048 8
   let s79 ← Zig.allocStack 8 8
   let s163 ← Zig.allocStack 8 8
-  let s12 ← Zig.allocStack 2048 8
   let e ← ((do
     match ← ((do
       let i4 ← pure (p1)
@@ -2625,10 +2625,10 @@ def sort_pdq_pdqContext__anon_91b5e0202444 (p0 : BitVec 64) (p1 : BitVec 64) (p2
       | .br20 => (do
         pure .ret)
       | e => pure e)
-    | e => pure e) : Zig.MM sort_pdq_pdqContext__anon_91b5e0202444Locals sort_pdq_pdqContext__anon_91b5e0202444Exit).run' { (default : sort_pdq_pdqContext__anon_91b5e0202444Locals) with pivot := s79, mid := s163, stack := s12 }
-  Zig.free s12
+    | e => pure e) : Zig.MM sort_pdq_pdqContext__anon_91b5e0202444Locals sort_pdq_pdqContext__anon_91b5e0202444Exit).run' { (default : sort_pdq_pdqContext__anon_91b5e0202444Locals) with stack := s12, pivot := s79, mid := s163 }
   Zig.free s163
   Zig.free s79
+  Zig.free s12
   match e with
   | .ret => pure ()
   | _ => throw .panic

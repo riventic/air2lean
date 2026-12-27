@@ -274,8 +274,8 @@ def check_native_binding():
 
 SLICES_CERTIFIED = ['slices.at', 'slices.bump', 'slices.bumpAt', 'slices.clear', 'slices.colorName', 'slices.copy',
                     'slices.copyWithin', 'slices.factorial', 'slices.failName', 'slices.fill',
-                    'slices.indexOfScalar', 'slices.lenOr', 'slices.localArr', 'slices.prevItem', 'slices.second',
-                    'slices.subZ', 'slices.sumMid', 'slices.sumSlice', 'slices.sumZ', 'slices.total']
+                    'slices.indexOfScalar', 'slices.lenOr', 'slices.localArr', 'slices.prevItem', 'slices.reverse',
+                    'slices.second', 'slices.subZ', 'slices.sumMid', 'slices.sumSlice', 'slices.sumZ', 'slices.total']
 
 
 def reject_mutant(name, source, old, new, theorem, scope, tmp):

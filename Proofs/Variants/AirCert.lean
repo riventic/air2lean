@@ -15952,7 +15952,7 @@ theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)
     ⟨20, 5, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))).run m =
       (fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Variants.advance.loop7 x1).run s := by
   conv => rhs; rw [Variants.advance.loop7]
-  simp only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, h1, h2, h4, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, h1, h2, h4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -16029,12 +16029,12 @@ theorem advance_step (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_advance [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 := by
   conv => rhs; rw [Variants.advance]
-  simp only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => advance_loop7_exits _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)

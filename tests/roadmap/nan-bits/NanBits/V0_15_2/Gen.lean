@@ -102,8 +102,8 @@ inductive copyBytesExit where
   | br17
 
 def copyBytes (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 32) := do
-  let s6 ← Zig.allocStack 4 4
   let s3 ← Zig.allocStack 4 4
+  let s6 ← Zig.allocStack 4 4
   let e ← ((do
     let i2 ← pure (Zig.Float.div p0 p1)
     let i3 ← pure (← get).local3
@@ -129,9 +129,9 @@ def copyBytes (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 32) := do
       let _i22 ← Zig.callM (Zig.memcpy 1 1 1 i8 i9 (4 : BitVec 64) (4 : BitVec 64))
       let i23 ← Zig.load (BitVec 32) 4 i6
       pure (.ret i23))
-    | e => pure e) : Zig.MM copyBytesLocals copyBytesExit).run' { (default : copyBytesLocals) with i := s6, local3 := s3 }
-  Zig.free s3
+    | e => pure e) : Zig.MM copyBytesLocals copyBytesExit).run' { (default : copyBytesLocals) with local3 := s3, i := s6 }
   Zig.free s6
+  Zig.free s3
   match e with
   | .ret v => pure v
   | _ => throw .panic

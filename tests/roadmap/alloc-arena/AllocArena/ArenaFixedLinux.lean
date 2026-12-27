@@ -5567,8 +5567,8 @@ inductive session_arena_cross_freeExit where
   | br7 (v : Zig.Ptr)
 
 def session_arena_cross_free (p0 : BitVec 8) : Zig.ConcM Tgt (BitVec 8) := do
-  let s4 ← Zig.allocStack 32 8
   let s1 ← Zig.allocStack 24 8
+  let s4 ← Zig.allocStack 32 8
   let e ← ((do
     let i1 ← pure (← get).log
     let i2 ← Zig.callMC (heap_FixedBufferAllocator_init (⟨(⟨some 19, 0⟩ : Zig.Ptr), (16 : BitVec 64)⟩ : Zig.Slice))
@@ -5591,9 +5591,9 @@ def session_arena_cross_free (p0 : BitVec 8) : Zig.ConcM Tgt (BitVec 8) := do
       let i17 ← Zig.callMC (heap_FixedBufferAllocator_allocator i1)
       let _i18 ← Zig.callC (mem_Allocator_destroy__anon_43960e27cc71 i17 v7)
       pure (.ret p0))
-    | e => pure e) : Zig.CM Tgt session_arena_cross_freeLocals session_arena_cross_freeExit).run' { (default : session_arena_cross_freeLocals) with arena := s4, log := s1 }
-  Zig.free s1
+    | e => pure e) : Zig.CM Tgt session_arena_cross_freeLocals session_arena_cross_freeExit).run' { (default : session_arena_cross_freeLocals) with log := s1, arena := s4 }
   Zig.free s4
+  Zig.free s1
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -5730,9 +5730,9 @@ inductive session_twoRequestsExit where
 def session_twoRequests (p0 : session_Scope) (p1 : BitVec 8) : Zig.ConcM Tgt (BitVec 64) := do
   let s2 ← Zig.allocStack 3 1
   let s7 ← Zig.allocStack 24 8
+  let s16 ← Zig.allocStack 24 8
   let s26 ← Zig.allocStack 24 8
   let s35 ← Zig.allocStack 32 8
-  let s16 ← Zig.allocStack 24 8
   let s43 ← Zig.allocStack 32 8
   let e ← ((do
     let i2 ← pure (← get).text
@@ -5811,11 +5811,11 @@ def session_twoRequests (p0 : session_Scope) (p1 : BitVec 8) : Zig.ConcM Tgt (Bi
         let i71 ← pure (v54 ||| i70)
         pure (.ret i71))
       | e => pure e)
-    | e => pure e) : Zig.CM Tgt session_twoRequestsLocals session_twoRequestsExit).run' { (default : session_twoRequestsLocals) with text := s2, second := s7, third := s26, last := s35, first := s16, head := s43 }
+    | e => pure e) : Zig.CM Tgt session_twoRequestsLocals session_twoRequestsExit).run' { (default : session_twoRequestsLocals) with text := s2, second := s7, first := s16, third := s26, last := s35, head := s43 }
   Zig.free s43
-  Zig.free s16
   Zig.free s35
   Zig.free s26
+  Zig.free s16
   Zig.free s7
   Zig.free s2
   match e with
