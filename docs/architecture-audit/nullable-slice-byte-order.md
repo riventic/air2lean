@@ -1,6 +1,6 @@
 # Soundness finding: a stored `[]allowzero T` had a little-endian length at big-endian targets
 
-Class: SOUNDNESS (the generated model disagreed with native code, T03). Status: fixed (branch
+Class: SOUNDNESS (the generated model disagreed with native code, T03). Status: fixed (#1607,
 `claude/t03-nullable-slice-order`). Found by reading the emitter while the interpreter got its
 dictionaries for big-endian targets (V01).
 

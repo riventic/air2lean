@@ -979,6 +979,13 @@ given back every region. -/
 @[fsym_atom] def noGrants (t : STag) (γ e : Nat) : FAssn :=
   (gauthP γ e GMap.empty t ⋆ LedgerRcpts γ e GMap.empty) ⋆ Junk
 
+/-- **Nobody holds a grant of a ledger with no grant**: a grant's token names a grant of the ledger's map. -/
+theorem noGrants_gfrag_false {i : Nat} {g : GRegion} {X : FAssn} {m : Mem} {r rF : Res} (hh : Holds m r rF) (hs : m.FSeq)
+    (h : (noGrants t γ e ⋆ (gfrag γ e i g ⋆ X)) r) : False := by
+  have hi := ledger_grant_fact (M := GMap.empty) (t := t) (i := i) (g := g)
+    (X := X ⋆ (LedgerRcpts γ e GMap.empty ⋆ Junk)) m r rF hh (of_eq (by simp only [noGrants]; ac_rfl) h) hs
+  cases hi
+
 /-- `bumps_nil` from the ledger with no grant. -/
 theorem bumps_restart : EUpd (noGrants t γ e) (bumps L t [] γ e 0) :=
   EUpd.trans (EUpd.of_imp fun _ h => sep_ex.mp (sep_comm h)) <| EUpd.exAll fun _ =>
