@@ -235,11 +235,6 @@ def itemField (t : TyId) : RawFunc :=
   fn .v0_16_0 #[tSliceStruct] #[arg 0 tSliceStruct 0, inst 1 "slice_elem_ptr" t #[.inst 0, .int tU64 0],
     inst 2 "struct_field_ptr_index_0" tPU8 #[.inst 1], inst 3 "load" tU8 #[.inst 2], ret 4 (.inst 3)]
 
-/-- `itemField` as the item read, then the field of its value. -/
-def itemFieldRead : RawFunc :=
-  fn .v0_16_0 #[tSliceStruct] #[arg 0 tSliceStruct 0, inst 1 "slice_elem_val" tStruct #[.inst 0, .int tU64 0],
-    { inst 2 "struct_field_val" tU8 #[.inst 1] with index := some 0 }, ret 4 (.inst 2)]
-
 /-- The check `0 <= x` of a signed `x`: false for a negative one. -/
 def signedCheck : RawFunc :=
   fn .v0_15_2 #[tI32] #[arg 0 tI32 0, inst 1 "cmp_lte" tBool #[.int tI32 0, .inst 0], check 2 1,
@@ -408,9 +403,10 @@ def checks : List (String × Bool) := [
   ("laneElemPtrs.lane", laneElemPtrs (onVec .v0_17_1 #[inst 2 "ptr_cast" tLaneOne #[.inst 0]]) ==
     onVec .v0_17_1 #[inst 2 "ptr_elem_ptr" tLaneOne #[.inst 0, .void]]),
   unchanged "laneElemPtrs.not.lane" laneElemPtrs (onVec .v0_17_1 #[inst 2 "ptr_cast" tPU8 #[.inst 0]]),
-  -- An item read as a whole is left to `itemReads`.
+  -- An item of a slice is in no copy: one read as a whole is left to `itemReads`, and a read of a
+  -- part of one keeps its pointers, as a read of the whole item reads the other parts too.
   unchanged "forwardReadOnlyCopies.slice.item" forwardReadOnlyCopies (itemPair "slice_elem_ptr" tSliceAligned tPU8),
-  ("forwardReadOnlyCopies.slice.item.field", forwardReadOnlyCopies (itemField tPStruct) == itemFieldRead),
+  unchanged "forwardReadOnlyCopies.slice.item.field" forwardReadOnlyCopies (itemField tPStruct),
   unchanged "forwardReadOnlyCopies.slice.stricter.align" forwardReadOnlyCopies (itemField tPStructAligned),
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
   unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,

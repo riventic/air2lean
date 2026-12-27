@@ -61,6 +61,11 @@ theorem foldUp_succ {f : Nat → α → α} {lo hi : Nat} {a : α} (h : lo ≤ h
     xs[k]! = xs[k] :=
   getElem!_pos xs k h
 
+/-- `getElem!_eq_item` for a list (the items that an owned slice holds). -/
+@[fsym_arith] theorem getElem!_eq_item_list [Inhabited α] {xs : List α} {k : Nat} (h : k < xs.length) :
+    xs[k]! = xs[k] :=
+  getElem!_pos xs k h
+
 /-- A step that reads only the item at the counter, over all items: the fold of the array. -/
 theorem foldUp_items {β : Type} [Inhabited β] (g : α → β → α) (xs : Array β) (a : α) :
     foldUp (fun u y => g y xs[u]!) 0 xs.size a = xs.foldl g a := by

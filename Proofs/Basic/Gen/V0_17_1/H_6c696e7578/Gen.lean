@@ -10,6 +10,15 @@ structure Job where
   weight : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
+instance : Zig.Enc Job :=
+  Zig.Enc.record 12 4 (fun (v : Job) => (v.duration, v.due, v.weight)) (fun t => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : Job)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 8)))))
+
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
+
 structure absDiffLocals where
   deriving Inhabited
 
@@ -212,67 +221,69 @@ def totalWeightedTardiness.again8 : totalWeightedTardinessExit → Bool
   | .rep8 => true
   | _ => false
 
-def totalWeightedTardiness.loop8 (p0 : Array (Job)) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit := do
+def totalWeightedTardiness.loop8 (p0 : Zig.Slice) : Zig.MM totalWeightedTardinessLocals totalWeightedTardinessExit := do
+  Zig.callM Zig.tick
   match ← ((do
     let i10 ← pure ((← get).i)
-    let i11 ← pure (Zig.len p0)
+    let i11 ← pure p0.len
     let i12 ← pure (i10)
     let i13 ← pure (i11)
     let i14 ← pure (Zig.lt false i12 i13)
     if i14 then (do
       let i16 ← pure ((← get).cost)
       let i17 ← pure ((← get).i)
-      let i18 ← pure (Zig.len p0)
+      let i18 ← pure p0.len
       let i19 ← pure (Zig.lt false i17 i18)
       match ← ((do
         if i19 then (do
           pure .br20)
         else (do
-          throw (.site totalWeightedTardinessLocals 23 .outOfBounds))) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit) with
+          throw (.site totalWeightedTardinessLocals 23 .outOfBounds))) : Zig.MM totalWeightedTardinessLocals totalWeightedTardinessExit) with
       | .br20 => (do
-        let i25 ← Zig.call (Zig.index p0 i17)
+        let i25 ← Zig.callM (Zig.checkIndex p0.len i17 >>= fun _ => Zig.load (Job) 4 (p0.ptr.elem 12 i17))
         let i26 ← pure ((← get).t)
-        let i27 ← Zig.call (weightedTardiness i25 i26)
+        let i27 ← Zig.callR (weightedTardiness i25 i26)
         let i28 ← Zig.intCast false false 64 i27 (safe := false)
         let i29 ← Zig.add false i16 i28
         let _i30 ← modify (fun s => { s with cost := i29 })
         let i31 ← pure ((← get).t)
         let i32 ← pure ((← get).i)
-        let i33 ← pure (Zig.len p0)
+        let i33 ← pure p0.len
         let i34 ← pure (Zig.lt false i32 i33)
         match ← ((do
           if i34 then (do
             pure .br35)
           else (do
-            throw (.site totalWeightedTardinessLocals 38 .outOfBounds))) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit) with
+            throw (.site totalWeightedTardinessLocals 38 .outOfBounds))) : Zig.MM totalWeightedTardinessLocals totalWeightedTardinessExit) with
         | .br35 => (do
-          let i40 ← Zig.call (Zig.index p0 i32)
-          let i41 ← pure ((i40).duration)
-          let i42 ← Zig.add false i31 i41
-          let _i43 ← modify (fun s => { s with t := i42 })
-          let i44 ← pure ((← get).i)
-          let i45 ← Zig.add false i44 (1 : BitVec 64)
-          let _i46 ← modify (fun s => { s with i := i45 })
+          let i40 ← Zig.callM (Zig.checkIndex p0.len i32) >>= fun _ => Zig.callM (Zig.ptrProject p0.ptr (·.elem 12 i32))
+          let i41 ← pure i40
+          let i42 ← Zig.load (BitVec 32) 4 i41
+          let i43 ← Zig.add false i31 i42
+          let _i44 ← modify (fun s => { s with t := i43 })
+          let i45 ← pure ((← get).i)
+          let i46 ← Zig.add false i45 (1 : BitVec 64)
+          let _i47 ← modify (fun s => { s with i := i46 })
           pure .br9)
         | e => pure e)
       | e => pure e)
     else (do
-      pure .br7)) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit) with
+      pure .br7)) : Zig.MM totalWeightedTardinessLocals totalWeightedTardinessExit) with
   | .br9 => (do
     pure .rep8)
   | e => pure e
 
-def totalWeightedTardiness (p0 : Array (Job)) : Zig.Result (BitVec 64) := do
+def totalWeightedTardiness (p0 : Zig.Slice) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let _i2 ← modify (fun s => { s with t := (0 : BitVec 32) })
     let _i4 ← modify (fun s => { s with cost := (0 : BitVec 64) })
     let _i6 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
-      Zig.loop (totalWeightedTardiness.loop8 p0) totalWeightedTardiness.again8) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit) with
+      Zig.loop (totalWeightedTardiness.loop8 p0) totalWeightedTardiness.again8) : Zig.MM totalWeightedTardinessLocals totalWeightedTardinessExit) with
     | .br7 => (do
-      let i50 ← pure ((← get).cost)
-      pure (.ret i50))
-    | e => pure e) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit).run' (default : totalWeightedTardinessLocals)
+      let i51 ← pure ((← get).cost)
+      pure (.ret i51))
+    | e => pure e) : Zig.MM totalWeightedTardinessLocals totalWeightedTardinessExit).run' (default : totalWeightedTardinessLocals)
   match e with
   | .ret v => pure v
   | _ => throw .panic
