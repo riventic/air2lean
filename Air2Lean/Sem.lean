@@ -3168,8 +3168,8 @@ def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Na
 
 /-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` of the union that a pointer
 of type `t` points to. Both are `Func.ptrTy`: a tagged union's payload (`unionOffsets?`); byte 0 of an
-`extern` union, and of a `packed` one (every field starts at bit 0), at a big-endian target only for a
-field of the union's width (a narrower one is not in the union's first bytes). Or both are
+`extern` union, and of a `packed` one (every field starts at bit 0), at a big-endian target only where
+every field has the union's width (`packedOf`: a narrower one is not in the union's first bytes). Or both are
 bit-pointers with the same host and bit offset, to a `packed` union inside a packed struct and its
 field: the same address (the compiler's `Type.packedStructFieldPtrInfo` for the union, bit 0 for its
 field). -/
@@ -3177,13 +3177,13 @@ def unionFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat
   if f.ptrTy t && f.ptrTy rt then
     match (pointee? f t).map fun u => (u, tyOf f u) with
     | some (u, .union _ layout tag fields) =>
-      match fields[idx]? with
-      | some (_, ft) => match tag with
+      if idx < fields.size then
+        match tag with
         | some _ => if unionTy f u then (unionOffsets? f u).map (·.2) else none
         | none =>
-          if layout == "extern" || (layout == "packed" && (!f.dialect.bigEndian ||
-              (packable? f u).any fun d => (packable? f ft).any (·.bits == d.bits))) then some 0 else none
-      | none => none
+          if layout == "extern" || (layout == "packed" && (!f.dialect.bigEndian || (packable? f u).isSome))
+          then some 0 else none
+      else none
     | _ => none
   else match bitPtr? f t, bitPtr? f rt, (pointee? f t).map (tyOf f) with
     | some b, some b', some (.union _ "packed" none fields) =>
