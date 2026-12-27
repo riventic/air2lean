@@ -5697,12 +5697,14 @@ one that steps on state of the operating system. In a concurrent function the in
 stops before the model runs (`ConcM.shared`), as the generated call does (`Zig.callSharedC`). -/
 
 /-- What the registry models of `p` do. The class has the program as its parameter, so the oracles of
-two programs cannot be taken for each other. -/
+two programs cannot be taken for each other. It has no default instance: a stuck run is below every other,
+so an oracle that a certificate forgot would make its inequalities hold of nothing. -/
 class Models (p : Prog) where
   ext : Oracle
 
-/-- Without an oracle a call of a model is stuck. -/
-instance (priority := low) noModels (p : Prog) : Models p := ⟨fun _ _ => StateT.lift stuck⟩
+/-- The oracle of a program without a registry. No program with a model has it. -/
+@[instance_reducible] def Models.empty {p : Prog} (_ : p.models = #[]) : Models p :=
+  ⟨fun _ _ => StateT.lift stuck⟩
 
 /-- The value `v` if it is one of the type of the calls of `name`. -/
 def modelValue (p : Prog) (name : String) (v : Value) : MemM Value :=
@@ -5718,11 +5720,6 @@ def modelCall (p : Prog) [Models p] (name : String) (args : List Value) : MemM V
 theorem modelCall_stuck {p : Prog} [Models p] {name : String} (h : p.isModel name = false)
     (args : List Value) : modelCall p name args = StateT.lift stuck := by
   simp only [modelCall, h, Bool.false_eq_true, ite_false]
-
-theorem modelCall_noModels {p : Prog} (name : String) (args : List Value) :
-    @modelCall p (noModels p) name args = StateT.lift stuck := by
-  unfold modelCall
-  split <;> rfl
 
 theorem isModel_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f) :
     p.isModel name = false := by

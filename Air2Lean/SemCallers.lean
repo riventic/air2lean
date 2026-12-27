@@ -657,10 +657,6 @@ class ModelsCongr (p : Prog) [Models p] : Prop where
 theorem ModelsCongr.of_empty {p : Prog} [Models p] (h : p.models = #[]) : ModelsCongr p :=
   ⟨fun name _ hm => by rw [isModel_of_empty h name] at hm; cases hm⟩
 
-/-- Without an oracle every model is stuck. -/
-instance (priority := low) (p : Prog) : @ModelsCongr p (noModels p) :=
-  @ModelsCongr.mk p (noModels p) fun _ _ _ => by rw [modelCall_noModels]; exact .stuck
-
 theorem modelCall_congr (p : Prog) [Models p] [ModelsCongr p] (name : String) (args : List Value) :
     ReadCongr (modelCall p name args) := by
   cases h : p.isModel name with
