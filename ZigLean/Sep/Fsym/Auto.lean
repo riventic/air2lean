@@ -11332,7 +11332,8 @@ def refold? (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (xs : 
   let changed := (atoms P₀).filter fun a => !ats.contains (a.replaceFVars xs vals)
   -- (a proof that the state names is about the values as they were)
   for f in (Lean.collectFVars {} P₀).fvarIds do
-    if ← withLCtx outer insts (isProp (← f.getType)) then return none
+    -- (the path's context may not have the local: a split replaced it)
+    if ← withLCtx outer insts do isProp (← f.getType) then return none
   let mut us := vals
   let mut open' := #[]
   for (x, i) in xs.zipIdx do

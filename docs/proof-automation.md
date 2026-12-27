@@ -752,8 +752,10 @@ decide, an `if` of the state), the rest `f` is walked **once** where the paths a
 (`Auto.joinWalk`; ledger #join-state-from-paths). It works in every backend that walks a memory
 program: the statement it makes is a goal of the same judgment.
 
-* **The paths end at a mark.** The walk of `x` runs with `f` as `atJoin n f` (the identity); `f` is the
-  innermost continuation that the branches share, also below `StateT.run` (`joinCont?`). A path
+* **The paths end at a mark.** The walk of `x` runs with `f` as `atJoin n f` (the identity); `f` is a
+  continuation that the branches share, also below `StateT.run` (`joinConts`). Each one is marked, from the
+  outermost that splits to the innermost: paths that leave a block in a block at different places end the inner
+  one apart and still join at the outer end. A path
   whose program is `atJoin n f v` normalizes `f v` and waits. A path whose rest only returns, or panics,
   or ends a path of the join around it, goes on at once.
   A join point that the program names itself (`have k := f`, which `do` makes where both branches go on
@@ -765,6 +767,12 @@ program: the statement it makes is a goal of the same judgment.
   that two paths share, because they split after a common part, becomes a variable too. The value of a
   variable that the paths split is that variable again. Paths that end at
   different exits of a labelled block have different programs, so they are never joined.
+* **A path in another form** (`refold?`). A path that opened an atom, or that a call left with a region in
+  pieces, has atoms without a partner. The planner then proves the update from its state to the state where the
+  paths begin, at other values: the data of the atoms that changed are unknowns, the addresses are not. The
+  path keeps its own form if there is no plan, or if no more paths join.
+* **Values that depend on each other** (`joinDerived`). If a value is the same term of the others in every path
+  (the size of an array that differs), the joined state has that term and no variable for it.
 * **What the joined walk knows.** A fact of one path that the others have too, or prove by arithmetic
   (at most `maxJoinProbes` tries), is a hypothesis; so is a fact of the context about a value that
   became a variable, if every path proves it of its own value. All that each path knows is one case of
