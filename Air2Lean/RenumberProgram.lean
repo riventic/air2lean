@@ -817,7 +817,9 @@ theorem sameModels_renumber (p q : Prog) [Models p] [Models q] (σ : Func → In
     simp only [modelValue, callRet?_renumber p q σ hq]
     rcases p.callRet? name with _ | ⟨f, t⟩
     · rfl
-    · simp only [Option.map_some, renFunc, valOkIn_withBody, Func.withBody]
+    · simp only [Option.map_some]
+      rw [show renFunc (σ f) f = f.withBody _ _ from rfl, valOkIn_withBody]
+      rfl
 
 /-- **Renaming every function of a program preserves the program** (V02, Canon `renumber`):
 `q` is `p` with each function `f` renamed by an injective `σ f`. -/

@@ -4469,7 +4469,7 @@ instance (callee : String) : Models (modelProg callee) where
   ext
     | "m.succ", [.int _ _ n] => pure (u8 (n.toNat + 1))
     -- A model with an effect on the memory: a word of the oracle.
-    | "m.word", _ => do pure (u8 (← Zig.arbitraryWord))
+    | "m.word", _ => do pure (u8 (← Zig.arbitraryWord).toNat)
     | "m.panic", _ => StateT.lift (throw .panic)
     | "m.bool", _ => pure (.bool true)
     | "m.unregistered", _ => pure (u8 1)
