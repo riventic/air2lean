@@ -40,6 +40,7 @@ stays trusted:
 * `iogroup.groupCounter` trusted-Canon: none
 -/
 
+set_option maxRecDepth 2456 in
 def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -20671,6 +20672,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2440 in
 def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -43073,6 +43075,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2432 in
 def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -63148,6 +63151,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2384 in
 def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -81713,6 +81717,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2472 in
 def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -101865,6 +101870,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2472 in
 def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
