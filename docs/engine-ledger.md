@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 363 rows, 99 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 364 rows, 99 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -392,6 +392,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 | [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
 | [cached-set-lost-lemma](#row-cached-set-lost-lemma) | a simp set cached by a run names an auxiliary lemma that a restore dropped |
+| [emit-f80-nan-constant-words](#row-emit-f80-nan-constant-words) | A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17 |
 
 ## Shared mechanisms
 
@@ -4251,5 +4252,16 @@ Status: **open**. Requester: V02, coordinator (2026-12-27).
 Progress: Not started. Two cases are known, both on main: `wide_align` of tests/roadmap/big-endian (Zig 0.17.1, x86_64-linux; the generated file does not check: names of the struct `SF` are used and not emitted, and the steps of `i128FromBytes`, `enumTag` and `structField` do not close), and `observe` of tests/roadmap/undef-operands (`inMemory_step`, `itemOfItem_step`).
 
 Request: `air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-emit-f80-nan-constant-words"></a>
+### #emit-f80-nan-constant-words A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17
+
+Status: **closed**. Requester: claude/v01-globals (2026-12-27).
+
+Historical note: Fixed: `Zig.wordsEncOf` (ZigLean/Endian.lean) gives the bits of a constant in the words of `floatEncOf`, and `floatEncOf_decode_wordsEncOf` proves that a load gives the constant. The emitter uses it for a store, a global's initial value, a field and `@memset`, the interpreter's initial memory uses the same definition.
+
+Request: Zig 0.17 stores an `f80` at big endian as a 64-bit word and a 16-bit word, and the emitter wrote a NaN constant as one 80-bit integer. A program that looks at the bytes, or loads the constant, got another value than the native one. Reproducer: `nanStore`, `nanGlobal`, `nanField` and `nanMemset` of tests/roadmap/big-endian/f80.zig, with native observations for 0.14.1 to 0.17.1.
 
 Deletion plan: None: nothing works around it.
