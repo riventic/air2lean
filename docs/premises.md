@@ -53,7 +53,8 @@ the tool:
    above a `def` fails the check.
 5. Closes the set under the `implies` table and adds TRU-01 to every theorem.
 
-The check fails if a runtime module with declarations has no mapping, if any ID is not
+The check fails if a runtime module with declarations has no mapping, if a tactic that one declares
+is not in `tactic_modules`, if any ID is not
 defined here, if a defined premise is referenced by no rule/module/report, if an import is
 neither resolvable nor an allowed generated import, if `generated_imports` names a module that no
 file imports, or if the committed index is stale.
@@ -106,9 +107,17 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   the union of every `@[fsym]` rule module (THR-01, ORD-01, OSM-01, THR-08, SEM-04 for the
   concurrent and mmap rules).
 - A registered simp set (`simp only [air_sem]`) is the lemmas that visible files outside the library
-  tag with it. The library's own sets are left to its modules' premises and the import fallback.
+  tag with it. From the library's own sets (`simp only [fsym_norm]`) it may use a tagged lemma that is
+  about what the theorem reaches: the module of that lemma joins the import fallback.
 - `{ x with f := v }` copies the other fields of `x`, so its term names their projections: closure
   rules see every field of the structure that `x` has.
+- An instance argument of a library declaration (`Zig.load T` needs `[Enc T]`) counts its class as named, so
+  the instance for `T` is used; a type of the project must be the one that the closure reaches, not a
+  namesake.
+- `.f` with an expected type is `T.f` for a type `T` that the declaration names. `x.f` on a variable
+  whose type is left out (`fun x => x.f`) may be the library's `T.f` for any `T` that a named declaration
+  mentions; that guess joins the import fallback only.
+- `open A B` opens `A.B`, and a `notation` stands for what its body names.
 - `(c x).f` is `T.f` for the type `T` that the declaration or the bound function `c` returns.
 - `nonvacuity_witness T := proof` (also `liveness_witness`, `reachability_witness`) declares the theorem
   `T.nonvacuous` (`T.returns`, `T.reachable`). It has an index row of its own, its statement is that of `T`,
