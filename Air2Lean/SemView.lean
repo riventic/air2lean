@@ -2004,7 +2004,11 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
     · unfold storeUndefEnc; split
       · exact hs _ _
       · exact memFree_lift okR_stuck
-  · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun w _ => ?_
+  · split
+    · unfold storeConst; split
+      · exact hs _ _
+      · exact memFree_lift okR_stuck
+    refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun w _ => ?_
     split
     · unfold storeInt; split
       · exact hs _ _
