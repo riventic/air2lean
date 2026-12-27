@@ -79,8 +79,6 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 SELF = 'tests/roadmap/air-semantics/test_lean.py'
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
-# The renaming of `basic.scale`'s instructions, up to its third entry.
-RAW_RENAME = 'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
 # designated mutants of assurance/mutation-map.json (V01; `sum-view-key` V02).
 MUTATIONS = {
@@ -127,9 +125,14 @@ MUTATIONS = {
     # equality), the step policies, and the names, which must be closed under calls.
     'raw-body-other-mode': ('Basic', '⟨4, 0, (.arith .mul .checked (.inst 0) (.inst 3))⟩',
                             '⟨4, 0, (.arith .mul .wrap (.inst 0) (.inst 3))⟩', 'raw_chain_3', 'once'),
-    'raw-step-other-id': ('Basic', f'{RAW_RENAME}.nil 2 5 .nil)) 3 2', f'{RAW_RENAME}.nil 2 5 .nil)) 3 3', 'raw_chain_3', 'once'),
-    'raw-step-ids-collapsed': ('Basic', f'{RAW_RENAME}.nil 2 5 .nil)) 3 2', f'{RAW_RENAME}.nil 2 2 .nil)) 3 2',
-                               'raw_chain_3', 'once'),
+    'raw-step-other-id': ('Basic', 'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
+                          '.nil 2 5 .nil)) 3 2',
+                          'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
+                          '.nil 2 5 .nil)) 3 3', 'raw_chain_3', 'once'),
+    'raw-step-ids-collapsed': ('Basic', 'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
+                               '.nil 2 5 .nil)) 3 2',
+                               'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
+                               '.nil 2 2 .nil)) 3 2', 'raw_chain_3', 'once'),
     'raw-step-missing': ('Slices', 'def rawSteps_0 : List Step := [(.copies [2, 3, 4, 6]), ', 'def rawSteps_0 : List Step := [',
                          'raw_chain_0', 'once'),
     'raw-relation-too-strong': ('Slices', 'theorem raw_chain_0 : Step.chain .ub ', 'theorem raw_chain_0 : Step.chain .eq ',
