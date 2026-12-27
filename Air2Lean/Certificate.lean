@@ -1936,7 +1936,7 @@ def openAir (f : Func) (air : String) : List String := (if folded f then [] else
 partial def copyDepth (f : Func) (t : TyId) : Nat :=
   1 + (copyParts f t).foldl (fun n c => max n (copyDepth f c)) 0
 
-/-- `<air>_copy<t>` for the type `t` and its parts (`copyParts`), those first: the interpreter's copy of a value from
+/-- `<air>_copyOf<t>` for the type `t` and its parts (`copyParts`), those first: the interpreter's copy of a value from
 its bytes in memory (`Sem.copyOf`) is the generated one (`FCtx.copyTerm`), whose leaves name the generated
 dictionaries. `done`: the types that have theirs. The second result is the generated copy as a term. -/
 partial def copyFacts (c : StructCtx) (f : Func) (air : String) (done : Array (TyId × String)) (t : TyId) :
