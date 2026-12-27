@@ -1488,6 +1488,17 @@ closed. (Of a vector with float lanes there is a dictionary, and no `Value` yet:
 def vecEncOf (f : Func) (t : TyId) (n : Nat) (c : TyId) : Option (Zig.Enc Value) :=
   (vecLaneEnc f (f.layouts[t]?.getD {}) n c).filter fun e => layoutOf f t == some (e.size, e.align)
 
+/-- The type `t` is a single pointer whose type names the bits or bytes behind it, counted from its address: a
+bit-pointer into a packed struct (an export that does not tell it from a lane pointer has none), or a
+pointer to a comptime-known lane of a vector (`lanePtrTy`). Not `volatile` or `allowzero`. Its value is the
+address of the host or the vector. -/
+def _root_.Air2Lean.Func.placeTy (f : Func) (t : TyId) : Bool :=
+  match f.types[t]?, f.layouts[t]? with
+  | some (.ptr size _ _), some l =>
+    size == "one" && !l.isVolatile && !l.allowzero &&
+      if l.isLanePtr then l.laneBitPtr || l.laneStridePtr else l.hostSize != 0 && l.vectorIndexExported
+  | _, _ => false
+
 /-- The memory dictionary of the AIR type `t`, or `none` for a type that has no value in memory
 here. The fuel bounds the nesting of the type. -/
 def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
@@ -1502,7 +1513,7 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
     | some .bool => some (encVia (boolEnc f) .bool fun | .bool b => some b | _ => none)
     | some .void => some (encVia (inferInstance : Zig.Enc Unit) (fun _ => .void) fun | .void => some () | _ => none)
     | some (.ptr ..) =>
-      if f.plainPtr t then ptrValEnc f
+      if f.plainPtr t || f.placeTy t then ptrValEnc f
       else if f.plainSlice t then sliceValEnc f
       else if f.nullPtr t then nullPtrEnc f
       else if f.nullSlice t then nullSliceEnc f
@@ -1705,17 +1716,6 @@ def initCount? (f : Func) (t : TyId) : Option Nat :=
   match f.types[t]? with
   | some (.array n _ true) => (sentinelValue? f t).map fun _ => n
   | _ => aggCount? f t
-
-/-- The type `t` is a single pointer whose type names the bits or bytes behind it, counted from its address: a
-bit-pointer into a packed struct (an export that does not tell it from a lane pointer has none), or a
-pointer to a comptime-known lane of a vector (`lanePtrTy`). Not `volatile` or `allowzero`. Its value is the
-address of the host or the vector. -/
-def _root_.Air2Lean.Func.placeTy (f : Func) (t : TyId) : Bool :=
-  match f.types[t]?, f.layouts[t]? with
-  | some (.ptr size _ _), some l =>
-    size == "one" && !l.isVolatile && !l.allowzero &&
-      if l.isLanePtr then l.laneBitPtr || l.laneStridePtr else l.hostSize != 0 && l.vectorIndexExported
-  | _, _ => false
 
 /-- An operand's value. -/
 def operand (f : Func) (env : Env) : Val → Result Value

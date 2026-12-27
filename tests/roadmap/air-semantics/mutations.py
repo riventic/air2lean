@@ -1295,6 +1295,8 @@ SEM = {
     'place-volatile-accepted': one('    size == "one" && !l.isVolatile && !l.allowzero &&\n      if l.isLanePtr then l.laneBitPtr',
                                    '    size == "one" && !l.allowzero &&\n      if l.isLanePtr then l.laneBitPtr',
                                    'place.lane.volatile'),
+    'place-held-no-encoding': one('if f.plainPtr t || f.placeTy t then ptrValEnc f', 'if f.plainPtr t then ptrValEnc f',
+                                  'place.lane.held'),
     'place-cell-first-lane': one('      | some k, some (size, _) => some (.cell c (k * size))',
                                  '      | some _, some (_, _) => some (.cell c 0)', 'lane.load place.cell.load'),
     'place-cell-load-vector-align': one('  | .cell t off => loadAs f t (q.add off) (Nat.gcd align off)',

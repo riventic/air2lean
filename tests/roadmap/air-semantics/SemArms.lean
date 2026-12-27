@@ -3619,7 +3619,21 @@ def lpCell (name : String) (body : Array Inst) (want : Outcome) : Check :=
     Zig.store 2 (p.elem 2 1) (0x1234 : BitVec 16)
     exec (lpFn leD #[lp 6] body) [.ptr p], want⟩
 
+/-- Load the item of `[1]*T` from memory, where it is the address of the four bytes, then the lane behind it.
+`t`: the pointer type. -/
+def lpHeld (name : String) (t : TyId) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => do
+    let q ← Zig.allocStack 8 8
+    Zig.store 8 q p
+    let g := lpFn leD #[types.size + lpTypes.size + 1]
+      #[load 1 (types.size + lpTypes.size) 0, ⟨2, t, .arrayElemVal (.inst 1) (cIdx 0)⟩, load 3 lpU9 2, ret 4 (.inst 3)]
+    exec { g with
+      types := g.types ++ #[.array 1 t false, .ptr "one" false (types.size + lpTypes.size)],
+      layouts := g.layouts ++ #[{ size := some 8, align := some 8 }, ptrLayout 8] } [.ptr q], want⟩
+
 def lanePlaceChecks : List Check := [
+  lpHeld "place.lane.held" (lp 2) (.val (pkInt 9 266)),
+  lpHeld "place.lane.held.volatile" (lp 8) .stuck,
   lpLoad "place.lane.low" leD (lp 1) lpU9 (.val (pkInt 9 10)),
   lpLoad "place.lane.mid" leD (lp 2) lpU9 (.val (pkInt 9 266)),
   lpLoad "place.lane.high" leD (lp 3) lpU9 (.val (pkInt 9 7)),

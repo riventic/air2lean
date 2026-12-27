@@ -1047,8 +1047,7 @@
    "effect": "value",
    "constructor": "errorsLenLe"},
   {"tag": "vector_store_elem",
-   "sem_outside_reason":
-   "a store of a vector's lane at a runtime index through the vector's pointer (stage 5)",
+   "sem_outside_reason": null,
    "runtime_reason": null,
    "exporter_reason": null,
    "emit": "straight-line",
