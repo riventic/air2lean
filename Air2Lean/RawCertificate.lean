@@ -325,7 +325,7 @@ private def withSection (text : String) (program : Program) (frag : Array Func) 
   for (i, rel, whole) in bounds do
     lines := lines ++ #[s!"theorem raw_bound_{i} : Bound .{relName rel} raw_{i} source_{i} :=",
       s!"  Step.bound_of_chain _ _ {fact s!"raw_chain_{i}"} {if whole then "rfl" else fact s!"raw_end_{i}"}", ""]
-  lines := lines.push "/-- The exported program's step policy. -/" ++ Certificate.policiesCert "rawPolicies" "rawProgram" raw
+  lines := lines.push "-- The exported program's step policy." ++ Certificate.policiesCert "rawPolicies" "rawProgram" raw
   let run := "run rawProgram"
   for r in [Rel.eq, .le, .ub] do
     unless used r mems do continue
