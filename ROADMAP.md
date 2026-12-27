@@ -93,26 +93,26 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 20,734 functions of the committed exports that the translator accepts, the semantics covers 17,203 and
-7,067 have a certificate (2026-12-27; an upper bound: not every one of them has been elaborated by Lean,
-[certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)); of the 146 example functions, 117. The largest groups
-without a certificate are translations with a model registry (3,562); without semantics, for one reason only, indirect calls (832), casts (584),
-`@returnAddress` (421), functions outside the program (228), `undefined` pointer operands (166) and fields of packed
-structs and unions (137).
+Of the 21,086 functions of the committed exports that the translator accepts, the semantics covers 18,682
+(2026-12-27), and the certificate generator covers 10,159. How many of those certificates Lean accepts on this tree is
+still being measured; #1618 (da969df82f), with fewer rules, had 5,744 of 6,714 functions accepted and 970 rejected, 934 of them
+for memory ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)).
+The largest groups without semantics are calls of an open interface (692), casts (595), functions outside the program (228),
+`undefined` pointer operands (173) and fields of packed structs and unions (164); a function can count in several.
 
 | Step | What is left | Branch |
 |---|---|---|
 | 1 | Census of what is missing on both sides | done |
-| 2 | Unions in memory, from a call or a payload ([cert-union-memory](docs/engine-ledger.md#row-cert-union-memory), [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call)) | `claude/v02-memory-rules` |
-| 3 | One definition of copies and field projections (SEM-06): the length of a read-only copy of a slice | `claude/v02-copy-length` |
-| 4 | One kind of canonicalizer step is still trusted, the slice length of a copy: prove it, or stop the rewrite (the folds `s[i].f` and of a whole-array item are stopped, #1611 and #1615) | `claude/v02-copy-length` (740 functions) |
+| 2 | Unions from a call or a payload ([cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call)); unions in memory: done (#1639), but for untagged ones | `claude/v02-memory-rules` |
+| 3 | One definition of copies and field projections: the length of a read-only copy of a slice (#1622) | done, but for the text of SEM-06, which the maintainer decides |
+| 4 | No canonicalizer step is trusted (#1622) | done |
 | 5 | A certificate states its theorem about the raw function, checked in the kernel | `claude/v02-raw-theorem` |
 | 6 | Globals, function addresses, `threadlocal`, `extern` (#1591) | done, but for certificates of a spawn in a program with `threadlocal` globals |
-| 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | `claude/v01-indirect-calls` for a, `claude/v01-externals` for b and c |
+| 7 | Calls: registry models, libm, `@returnAddress` (#1624, #1632) and calls through a pointer (#1634, #1644): done. Open: open interfaces ([sem-open-interface-call](docs/engine-ledger.md#row-sem-open-interface-call)), converted arguments ([sem-converted-indirect-call](docs/engine-ledger.md#row-sem-converted-indirect-call)), OS rows, futures, assembly | OS rows: `claude/v01-os-rows` |
 | 8 | Values in memory at every pointer width and byte order (#1593), pointers to vector lanes, big-endian bit-pointers and runtime lane stores (#1627). Open: `volatile` pointers (10 functions, [v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | done, but for the 10 functions |
-| 9 | Remaining instruction arms: casts, comparisons, packed and union fields, flagged floats, operands with undefined parts (constants with parts: done, #1623 and #1629) | `claude/v01-casts`, `claude/v01-undef-operands`, `claude/v01-nan-const-stores` |
-| 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), atomics on enums (d), `std.Io` in memory (e) | `claude/v02-memory-rules` for c and d; handoff `claude/v02-arrays` for b; bit-pointers, lane pointers and packed structs: `claude/v02-place-rules` |
-| 11 | Certificates for translations with a model registry; for `layout`, `lists`, `sync`, `threadsync`, `floatops` (187 functions), then the fixtures | `claude/v02-registry-certs` |
+| 9 | Remaining instruction arms: casts, comparisons, packed and union fields, flagged floats (operands with undefined parts: #1640, NaN constants: #1641) | `claude/v01-casts` |
+| 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), atomics on packed structs (d), `std.Io` in memory (e). Done: every type with a dictionary in memory (#1639), bit-pointers and lane pointers (#1642) | `claude/v02-memory-rules` for c and d; handoff `claude/v02-arrays` for b |
+| 11 | Certificates for translations with a model registry (#1630) | done; what is left has reasons of its own ([air-certificate-registries](docs/engine-ledger.md#row-air-certificate-registries)) |
 | 12 | Elaborate every certificate that the census counts ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)) | `claude/v02-cert-check` |
 | 13 | Refresh the trust report and close | last |
 

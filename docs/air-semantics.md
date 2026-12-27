@@ -1894,12 +1894,11 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-27: 21702 functions in 1443 translations, 716 of them rejected and 20986 accepted. `Sem` covers
-17449 of the accepted ones. The generator certifies 7791, 322 of them in modules with a recursive
+On 2026-12-27: 21802 functions in 1447 translations, 716 of them rejected and 21086 accepted. `Sem` covers
+18682 of the accepted ones. The generator certifies 10159, 489 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. Of the other certificates only those that Lean accepts are
-counted ([below](#checked-certificates)); no run elaborates the 304. These counts are from before certificates of
-translations with a [model registry](#model-registries): its 3562 functions had none.
+counted ([below](#checked-certificates)); no run elaborates the 489.
 
 Of the 199 AIR tags that decode to an operation, 176 have an arm in `Sem` and 23 a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
@@ -2081,16 +2080,15 @@ instruction. Each theorem unfolds only its own function.
 ## Next fragments
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-27 (a function counts
-under each of its reasons; in parentheses: by this reason only): indirect calls 1323 (836),
-`@returnAddress` 900 (421), the remaining casts 595 (584; up to Zig
-0.16 a `@bitCast` of an aggregate reinterprets memory), calls out of the program 228 (228), an `undefined`
-pointer in an operand (an arbitrary address, `Zig.undefPtr`) 173 (166), fields of packed
-structs and unions (and of tuples in memory) 164 (141). A `volatile` pointer, whose access is a
-device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside. A global without a block keeps 24 (24) outside.
+under each of its reasons; in parentheses: by this reason only): calls through a pointer of an open interface 692
+(692), the remaining casts 595 (584; up to Zig 0.16 a `@bitCast` of an aggregate reinterprets memory), calls out of the
+program 228 (228), an `undefined` pointer in an operand (an arbitrary address, `Zig.undefPtr`) 173 (172), fields of packed
+structs and unions (and of tuples in memory) 164 (141), inline assembly 105 (97), calls through a pointer with converted
+arguments 105 (104). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
+A global without a block keeps 24 (24) outside.
 
-Missing certificates, by the first reason of each function, without the 3562 of translations with a
-[model registry](#model-registries), which have reasons of their own since: a callee outside the fragment 1297, an instruction outside it 1129, an access through a pointer outside
-it 1075, an operand outside it 834, a store of a type outside it 823.
+Missing certificates, by the first reason of each function: a callee outside the fragment 2509, an instruction outside it
+1369, an access through a pointer outside it 1236, an operand outside it 1174, a store of a type outside it 905.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 
