@@ -28,7 +28,7 @@ def functions (dir : System.FilePath) : IO (Array Func) := do
   let paths := ((← dir.readDir).filter (·.fileName.endsWith ".json")).qsort (·.fileName < ·.fileName)
   let (names, texts) := Anon.renumberAllWithNames (← paths.mapM (IO.FS.readFile ·.path))
   let funcs ← texts.mapM fun text => IO.ofExcept do
-    let f ← normalize (← Raw.parseFile text .default)
+    let f ← normalize (← Raw.parseFile text)
     check f
     pure f
   pure (((names.map (· ++ ".json")).zip funcs).qsort (·.1 < ·.1) |>.map (·.2))
@@ -52,9 +52,8 @@ def compareStart (dir : System.FilePath) (stem : String) (rows : List Row) (m₀
   for ((a, b), k) in (own.zip gen).zipIdx do
     if reached.contains k && !(decide (a = b)) then
       IO.eprintln s!"block {k}: {repr a}\n  generated {repr b}"; bad := bad + 1
-  let shown (l : List (Zig.BlockId × Array Zig.Byte × Nat)) := l.map fun (k, bs, a) => (k, bs.toList, a)
-  unless decide (shown s.tls = shown tls) do
-    IO.eprintln s!"thread-locals {repr (shown s.tls)}\n  generated {repr (shown tls)}"; bad := bad + 1
+  unless decide (s.tls = tls) do
+    IO.eprintln s!"thread-locals {repr s.tls}\n  generated {repr tls}"; bad := bad + 1
   -- The roots, each from the generated side's memory.
   let mut m := m₀
   let mut stuck := #[]

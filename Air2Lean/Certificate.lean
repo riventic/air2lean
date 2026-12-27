@@ -1154,10 +1154,11 @@ def factTys (f : Func) : Array TyId :=
 def hasAggregates (f : Func) : Bool :=
   !(factTys f).isEmpty || (valueTypes f).any fun t => (Sem.overflowTy? f t).isSome
 
-/-- Has `f` a value or an instruction with rules in `SemArray`: an array, a `@memset`, `@memcpy` or `@memmove`,
-or a slicing? -/
+/-- Has `f` a value, a type with facts (`factTys`) or an instruction with rules in `SemArray`: an array, a
+`@memset`, `@memcpy` or `@memmove`, or a slicing? -/
 def hasArrays (f : Func) : Bool :=
-  !(arrayTys f).isEmpty || (allInsts f.body).any (·.op matches .memset .. | .memcpy .. | .slice ..)
+  !(arraysIn f (factTys f)).isEmpty ||
+    (allInsts f.body).any (·.op matches .memset .. | .memcpy .. | .slice ..)
 
 /-- The formats of the floats among `f`'s values: of its parameters, its result, its instructions and its
 constants. -/
@@ -1802,11 +1803,14 @@ def viewCallsOf (funcs : Array Func) (f : Func) : Except String (List Sem.ViewCa
   pure (cs.foldl (init := []) fun seen c =>
     if seen.any fun s => s.name == c.name && s.slots == c.slots then seen else seen ++ [c])
 
+/-- The type of a value: an instruction's (`instTys`) or the constant's own. -/
+def valTy? (tys : Std.HashMap InstId TyId) : Val → Option TyId
+  | .inst k => tys[k]?
+  | v => v.constTy?
+
 /-- The type of the value that a futex wait expects in its word. -/
 def futexTy? (tys : Std.HashMap InstId TyId) (args : Array Val) : Option TyId :=
-  args[2]?.bind fun v => match v with
-    | .inst k => tys[k]?
-    | v => v.constTy?
+  args[2]?.bind (valTy? tys)
 
 /-- The dictionary of a futex word of type `t` as a term, with the rules for it (`Sem.Cert.futexWait_int`,
 `futexWait_enum`). -/
@@ -2301,13 +2305,19 @@ def flatStep (f : Func) (set : String) (opt : String := "") : Array String :=
 /-- `f`'s `--io-model`, which selects the bound concurrent calls (`Sem.boundFn?`). -/
 def ioModelT (f : Func) : String := match f.ioModel with | .std => ".std" | .translated => ".translated"
 
+/-- The globals of `f` with a block, by index, and their blocks. -/
+def globalBlocks (f : Func) : List (Nat × Nat) :=
+  f.globals.toList.zipIdx.filterMap fun (g, j) => g.block.map (j, ·)
+
 /-- The rewrites of a function's fields (`airFields`): they keep the function folded, in a loop's contexts
 and in a concurrent function's step. `{air}_name`: the step policy (`program.ticked {air}.name`) reads the
 name, which the `policy_`/`entry_` lemmas state for the name's literal. -/
-def fieldLemmas (air : String) : List String :=
-  ["name", "dialect", "body", "types", "layouts", "params", "ioModel"].map (s!"{air}_{·}")
+def fieldLemmas (f : Func) (air : String) : List String :=
+  (["name", "dialect", "body", "types", "layouts", "params", "ioModel"] ++
+    (globalBlocks f).map (s!"global{·.1}")).map (s!"{air}_{·}")
 
-/-- The theorems `fieldLemmas` of `f`'s AIR `air`. -/
+/-- The theorems `fieldLemmas` of `f`'s AIR `air`: its fields but for the globals, of which a step reads the
+blocks only (`Sem.operand`). -/
 def airFields (f : Func) (air : String) : Except String (Array String) := do
   return #[
     s!"theorem {air}_name : {air}.name = {str f.name} := rfl",
@@ -2316,7 +2326,9 @@ def airFields (f : Func) (air : String) : Except String (Array String) := do
     s!"theorem {air}_types : {air}.types = {arr printTy f.types} := rfl",
     s!"theorem {air}_layouts : {air}.layouts = {arr printLayout f.layouts} := rfl",
     s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl",
-    s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"]
+    s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"] ++
+    (globalBlocks f).toArray.map fun ((g, b) : Nat × Nat) =>
+      s!"theorem {air}_global{g} : ({air}.globals[{g}]?).bind Global.block = some {b} := rfl"
 
 /-- `airFields` where a proof needs them: a `folded` function has them for all its proofs
 (`openFacts`). -/
@@ -2519,7 +2531,7 @@ def arrayFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
 of its structs, arrays, floats and vectors. Nothing for another function. -/
 def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
   unless folded f do return #[]
-  return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas air)}", ""] ++
+  return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ floatFacts f air ++ vecFacts f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
@@ -2558,9 +2570,7 @@ def concFacts (f : Func) (air : String) : List String × Array String := Id.run 
       | .atomicRmw op _ p _ => some (.rmw op, s!"(.rmw {rmwOp op})", p)
       | .cmpxchg _ p .. => some (.cmpxchg, ".cmpxchg", p)
       | _ => none : Option (Sem.AtomicUse × String × Val)) | continue
-    let some c := (match p with
-      | .inst k => tys[k]?
-      | _ => none).bind (Sem.pointee? f) | continue
+    let some c := (valTy? tys p).bind (Sem.pointee? f) | continue
     unless uses.any (fun (_, s, t) => s == su && t == c) do uses := uses.push (u, su, c)
   let kind : Sem.AtomicKind → String
     | .int s w cell => s!".int {bool s} {w} {cell}"
@@ -2664,7 +2674,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let viewSet (cvs : Array ViewParam) := if rm.views.isEmpty then [] else
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
       [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
-  let baseSet := fieldLemmas air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
+  let baseSet := fieldLemmas f air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
     calleeLemmas ++ (if calls then gens else [])
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
   -- exit, restricted to the exits the loop has (`bind_congr_ok`).
@@ -3295,7 +3305,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   -- With a loop the function stays folded, as in `loopCert`.
   let definitions := ["air_sem", "id_map'"] ++
     (if decl.shape.loops.isEmpty then openAir decl.source air else
-      fieldLemmas air ++ [s!"enc_{sd}"] ++ switchRules decl.source) ++
+      fieldLemmas decl.source air ++ [s!"enc_{sd}"] ++ switchRules decl.source) ++
     [s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++ e.lemmasOf decl.source ++ e.answers decl ++ views ++
     decl.loopHypNameArray.toList ++ adapters ++ ["Env.val", "Frame.cell"]
   let simpSet := ", ".intercalate definitions
@@ -4334,7 +4344,7 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
         loopCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns (genName f) (airName f) d calls
           (factNames ++ lemmasOf f) { mem := true, conc := some T }
       else do
-        pure ((← fieldFacts f (airName f)).push "", flatStep f (", ".intercalate (fieldLemmas (airName f) ++ ["air_sem", s!"policy_{d}",
+        pure ((← fieldFacts f (airName f)).push "", flatStep f (", ".intercalate (fieldLemmas f (airName f) ++ ["air_sem", s!"policy_{d}",
           s!"entry_{d}", s!"frame_{d}"] ++ factNames ++ lemmasOf f ++ s.hypRules ++
           (if calls then ["genC", "gen"] else []))) explicitProofs)
     out := out ++ facts ++ loops ++ stmt ++ proof ++ #["",
