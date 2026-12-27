@@ -11,7 +11,8 @@ What `--semantics-census-json` writes for one accepted translation, per function
 * `trusted_canon`: the Canon rewrites on the function's `trusted-Canon` line.
 
 Both reasons are of the function alone: a callee outside `Sem` counts at the callee. A certificate
-is generated here, not kernel-checked, and only where that needs no Lean run (`certificates`).
+is generated here, not kernel-checked (`certificate_check.py` does that), and only where that needs no
+Lean run (`certificates`).
 `tests/roadmap/air-semantics/census.py` counts the records of every committed AIR export
 (docs/air-semantics.md §Census).
 -/

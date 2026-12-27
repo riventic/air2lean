@@ -2136,6 +2136,10 @@ def floatChecks : List Check := [
     (d 0x3C30000000000000),
   -- `f16`: through `f64` from Zig 0.17.1 (the legacy profile: x86_64's routine), through `f32` before.
   good "float.muladd.f16.f64" (mulAdd tF16) [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4687),
+  -- `@mod` of 7 and -2: the remainder 1 with LLVM; the self-hosted backend adds the divisor once.
+  good "float.mod.llvm" (withDialect (x86At .v0_17_1) (fdiv .mod)) [d 0x401C000000000000, d 0xC000000000000000] d1,
+  good "float.mod.self" (withDialect (x86At .v0_17_1 "stage2_x86_64") (fdiv .mod))
+    [d 0x401C000000000000, d 0xC000000000000000] (d 0xBFF0000000000000),
   good "float.muladd.f16.f32" (withDialect (x86At .v0_16_0 "stage2_x86_64") (mulAdd tF16))
     [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4688),
   -- An aarch64 Debug build of 0.17.1 takes either route: no value where they differ.
