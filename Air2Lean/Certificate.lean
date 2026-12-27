@@ -4212,8 +4212,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (s
     for f in group do
       let d := stem f
       let s := sig f
-      let calleeLemmas := lemmasOf f ++ ((callsOf f).toList.flatMap fun g =>
-        [s!"typed_{stem g}_ok"]).eraseDups
+      let calleeLemmas := (lemmasOf f ++ (callsOf f).toList.map fun g => s!"typed_{stem g}_ok").eraseDups
       let stmt := stepBudget f ++ #[
         s!"/-- `{f.name}`: the AIR semantics of the decoded function, with `callGen` answering its calls,",
         "equals the generated definition. -/",
@@ -4470,7 +4469,7 @@ def concCert (conc frag : Array Func) (models : Array CertModel) (registry : Boo
       out := out.push s!"  | {str f.name}, args => Zig.ConcM.liftMem (gen {str f.name} args)"
   for m in models do
     if conc.any (usesIn · |>.contains m.func.name) then
-      out := out.push s!"  | {str m.func.name}, args => Zig.ConcM.shared (gen {str m.func.name} args)"
+      out := out.push s!"  | {str m.func.name}, args => Zig.ConcM.shared (models {str m.func.name} args)"
   out := out.push <| "  | name, args => " ++ (if registry then "if program.isModel name then Zig.ConcM.shared (gen name args) else " else "") ++
     "Zig.ConcM.liftMem (gen name args)\n"
   let mut fixes : Array String := #[]

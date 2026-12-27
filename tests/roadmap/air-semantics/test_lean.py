@@ -56,10 +56,10 @@ their panic handler calls back into the program with an argument, which no compi
     offset (`GLOBAL_MUTANTS`).
 (r) certificate_check.py (the runner over the census's certificates) reports a good certificate as checked and
     a broken one with its failing theorems.
-(s) Translations with a model registry (docs/external-models.md, docs/interfaces.md): the functions that call
-    no registry function certify at every Zig version, one that does is rejected with its reason, and the
-    fresh certificates of the last one check: over a program with models, and over one with an open interface,
-    whose concurrent functions are for every environment (`Ext`). None of `REGISTRY_MUTANTS` checks.
+(s) Translations with a model registry (docs/external-models.md, docs/interfaces.md): the functions certify at
+    every Zig version, with the equation of each model that they call, and the fresh certificates of the last
+    one check: over a program with models, and over one with an open interface, whose concurrent functions are
+    for every environment (`Ext`). None of `REGISTRY_MUTANTS`, `MODEL_MUTANTS` and `MODEL_DEFINITIONS` checks.
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -1006,15 +1006,25 @@ def check_dispatcher(tmp):
         print(f'mutant {name}: {", ".join(sorted(failed))} rejected')
 
 
-# The functions of env-boundaries/air/<version> that certify; those of `REGISTRY_CALLERS` call a function that
-# the registry binds. The names of `errno` have the number of an instance.
-REGISTRY_CERTIFIED = {
-    '0.14.1': ['posix.errno', 'posix.unexpectedErrno'],
-    '0.15.2': ['posix.errno', 'posix.unexpectedErrno'],
-    '0.16.0': ['Io.Threaded.recoverableOsBugDetected', 'os.linux.errno', 'posix.unexpectedErrno'],
-    '0.17.1': ['Io.Threaded.recoverableOsBugDetected', 'os.linux.errno', 'posix.unexpectedErrno'],
+# The functions of env-boundaries/air/<version> that certify, and the models that they call. The names of `errno`
+# have the number of an instance.
+FILES_CERTIFIED = ['fs.File.close', 'fs.File.read', 'fs.File.write', 'posix.close', 'posix.errno', 'posix.read',
+                   'posix.unexpectedErrno', 'posix.write'], ['close', 'read', 'write']
+THREADED_CERTIFIED = ['Io.Threaded.closeFd', 'Io.Threaded.recoverableOsBugDetected', 'os.linux.errno',
+                      'posix.unexpectedErrno'], ['close']
+REGISTRY_CERTIFIED = {'0.14.1': FILES_CERTIFIED, '0.15.2': FILES_CERTIFIED, '0.16.0': THREADED_CERTIFIED,
+                      '0.17.1': THREADED_CERTIFIED}
+# Mutants of the certificate of extern-calls' `absSum`, which calls the model `extern:abs`: text, mutated text, the
+# theorem that must break. The first oracle has no answer, which satisfies every inequality; the second reads
+# another argument.
+MODEL_MUTANTS = {
+    'model-oracle-stuck': ('⟨models⟩', '⟨fun _ _ => StateT.lift stuck⟩', 'air2lean_model_0_call'),
+    'model-other-decoder': ('air2lean_model_0 ((args.getD 0 .void).toBV 32)', 'air2lean_model_0 ((args.getD 1 .void).toBV 32)',
+                            'models_air2lean_model_0'),
 }
-REGISTRY_CALLERS = {'Io.Threaded.closeFd': 'os.linux.close', 'std_io16.readClose': 'posix.read'}
+MODEL_DEFINITIONS = {
+    'model-other-argument': ('trusted_absSum', 'air2lean_model_0 p1', 'air2lean_model_0 p0', 'trusted_absSum_step'),
+}
 # The functions of interfaces/air/<version>/pair that certify, and two of atomic-arms: in one program with
 # the open interface, they are concurrent and their generated definitions take the environment.
 OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'pair.swap']
@@ -1030,12 +1040,13 @@ REGISTRY_MUTANTS = {
 def check_registry(binary, tmp):
     plain = lambda names: [name.split('__anon_')[0] for name in names]
     fixtures = ROOT / 'tests/roadmap'
-    for version, expected in REGISTRY_CERTIFIED.items():
+    for version, (expected, called) in REGISTRY_CERTIFIED.items():
         namespace = 'Models' + version.replace('.', '')
         registry = fixtures / f"env-boundaries/registry/std{version.split('.')[1]}.json"
         models, cert, certified = certify(binary, fixtures / 'env-boundaries/air' / version, tmp, namespace, 'std_io16.',
                                           '--model-registry', str(registry))
         assert plain(certified) == expected, (version, certified)
+        assert equations(cert) == [f'os.linux.{name}' for name in called], (version, equations(cert))
         air, here = tmp / f'open-{version}', f'Open{version.replace(".", "")}'
         shutil.copytree(fixtures / 'interfaces/air' / version / 'pair', air)
         for name in OPEN_CONCURRENT:
@@ -1045,17 +1056,39 @@ def check_registry(binary, tmp):
         assert plain(certified) == OPEN_CONCURRENT + OPEN_CERTIFIED, (version, certified)
         assert f'\nvariable [{here}.Ext]\n' in open_cert.read_text(), open_cert
     source = cert.read_text()
-    for caller, callee in REGISTRY_CALLERS.items():
-        assert f'* `{caller}`: calls `{callee}`, which is outside the fragment\n' in source, caller
     check_module(models, cert, tmp)
     check_module(gen, open_cert, tmp)
-    print(f'model registries: {len(REGISTRY_CERTIFIED[version])} certified functions beside models and {len(certified)} '
+    print(f'model registries: {len(expected)} certified functions beside models and {len(certified)} '
           'beside an open interface check')
     # The program of the certificate without its models: a call of one is no step on memory any more.
     dropped, count = re.subn(r'(?s)(\ndef program : _root_\.Air2Lean\.Program := ⟨#\[[^\]]*\], ).*?⟩\n\n', r'\1#[]⟩\n\n', source)
     assert count == 1, source[:2000]
-    together([(reject_first, 'registry-models-dropped', dropped, 'policies', tmp),
+    together([(reject_first, 'registry-models-dropped', dropped, 'air2lean_model_0_isModel', tmp),
               (reject_definitions, gen, open_cert, REGISTRY_MUTANTS, tmp)])
+    check_model_calls(binary, tmp)
+
+
+def equations(cert):
+    """The registry models whose equation the certificate states."""
+    return sorted(json.loads(name) for name in re.findall(
+        r'^theorem air2lean_model_\d+_call .*:\n    modelCall program ("[^"]*") ', cert.read_text(), re.M))
+
+
+def check_model_calls(binary, tmp):
+    fixture = ROOT / 'tests/roadmap/extern-calls'
+    (tmp / 'ExternModel.lean').write_text((fixture / 'Model.lean').read_text())
+    compile_module(tmp / 'ExternModel.lean', tmp)
+    gen, cert, certified = certify(binary, fixture / 'air/0.16.0-trusted/trusted.absSum.json', tmp, 'ModelCalls',
+                                   'trusted.', '--model-registry', str(fixture / 'registry.json'))
+    source = cert.read_text()
+    assert certified == ['trusted.absSum'] and equations(cert) == ['extern:abs'], (certified, equations(cert))
+    assert 'theorem trusted_absSum_run ' in source, 'an equality with the generated definition'
+    check_module(gen, cert, tmp)
+    for old, _, _ in MODEL_MUTANTS.values():
+        assert source.count(old) == 1, old
+    together([(reject_first, name, source.replace(old, new), theorem, tmp)
+              for name, (old, new, theorem) in MODEL_MUTANTS.items()] +
+             [(reject_definitions, gen, cert, MODEL_DEFINITIONS, tmp)])
 
 
 def check_modeled_panic_cycle(binary, tmp):

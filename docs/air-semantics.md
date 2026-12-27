@@ -794,18 +794,29 @@ and a plain pointer. An enum, a packed struct and an optional pointer are outsid
 
 ### Model registries
 
-A translation with a [model registry](external-models.md) or [open interfaces](interfaces.md) gets a
-certificate for each function that calls nothing the registry binds:
+A translation with a [model registry](external-models.md) or [open interfaces](interfaces.md) gets
+certificates like any other:
 
 * The certificate's `program` quotes the registry's bindings (`Program.models`) beside the functions. Their
   names decide which functions are steps on memory (`Program.memFuncs`) and which pay a tick, on both sides.
-* The semantics has no meaning for a bound function: a call of one is stuck there, and a caller has the reason
-  "calls `f`, which is outside the fragment".
+* A call of a bound function without a body is `Sem.modelCall`, whose answers are the oracle `Sem.Models.ext`
+  of the program. The certificate defines it as `models`, from the definitions `air2lean_model_<i>` that the
+  generated code calls, for each model that a certified function calls. For any other name it is stuck. The
+  `instance : Models program` of the file is what `run program` and `runConc` in its theorems use.
+* A stuck run is below every other run, so an inequality would hold of an oracle without an answer. For each
+  of these models the certificate therefore proves the equation `air2lean_model_<i>_call`, for all arguments:
+  `modelCall` of the encoded arguments is the encoded run of `air2lean_model_<i>`. A model without this equation
+  has no certificate for its callers.
+* Such a model has parameters and a result of plain types. One with an aggregate, an optional or an error union, one
+  that does not return and one called with a C-ABI conversion is the reason of its callers.
+* A caller of a function with a viewed slice needs that every model does the same from memories up to reads
+  (`Sem.ModelsCongr`), which no certificate proves yet. It has a reason in a program whose functions call a model.
 * In a program with an open interface the generated concurrent definitions take the environment `[Ext]`. The
   theorems about concurrent functions are for every environment. A function that calls through a pointer has
   the reason "an indirect call".
 
-A certificate uses neither a model's definition nor its evidence, so it adds no premise.
+A certificate uses a model's definition and not its evidence, so it adds no premise: that the bound function
+does what the model says is the registry's claim ([external models](external-models.md)).
 
 ### Canonicalization (V02)
 

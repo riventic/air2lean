@@ -102,4 +102,6 @@ theorem ModelsBelow.of_ext {p : Prog} [Models p] {G : Oracle}
     (ConcM.shared (g <$> x) : ConcM Tgt β) = g <$> ConcM.shared x := by
   simp only [ConcM.shared, Cert.liftMem_map, map_bind]
 
+attribute [air_sem] Zig.callSharedC
+
 end Air2Lean.Sem
