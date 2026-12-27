@@ -16,8 +16,8 @@ import ZigLean.Sep.Mem.Typed
   in-bounds item `p.elem (Enc.size T) i` at the type's alignment, keeping the whole array, and
   `arr_load_zero`/`arr_store_zero` of item `0` through `p` itself (the form `fsym_norm` gives
   `p.elem _ 0`, `Norm.elem_zero`); `arr_loadField…`/`arr_storeField…` of one field of an item
-  (`xs[i].f`), which touch that field's bytes only; `arr_ptrProjectOf` (the pointer to an item, one past the end
-  and the empty array included);
+  (`xs[i].f`), which touch that field's bytes only; `arr_ptrProjectOf` (the pointer to an item,
+  one past the end and the empty array included);
   `arr_memset` (all items) and `arr_memmove` (ranges that may overlap), both from the rules on
   owned bytes (`arr_of`); the facts of an array (`facts_arr`) and its extent for pointer
   formation `&xs[i]` (`Live.arr`); in a thread the rules apply with the locality of the item's

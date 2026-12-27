@@ -2542,7 +2542,7 @@
       "namespace": "Basic",
       "prefix": "basic.",
       "translate_args": [],
-      "reference_gen": "Proofs/Basic/Gen.lean",
+      "reference_gen": "tests/golden/0.17.1/basic/Gen.lean",
       "proof_modules": [],
       "budget": {
         "recorded": {
