@@ -215,7 +215,7 @@ def formed (f : Func) (T : InstId → Option TyId) (undefs : Std.HashSet InstId)
   | .elemPtr p idx =>
     f.plainPtr i.ty || ((Sem.valTy T p).bind (Sem.lanePtr? f · i.ty)).any fun k => k.all (Sem.laneIdx · idx)
   | .fieldPtr p idx => ((Sem.valTy T p).bind (Sem.fieldPtrOffset? f · idx i.ty)).isSome ||
-      p matches .inst b && undefs.contains b && (Sem.ptrAlignOf f i.ty).isSome
+      (match p with | .inst b => undefs.contains b | _ => false) && (Sem.ptrAlignOf f i.ty).isSome
   | .bitcast _ (.int t n) => Sem.placeholder f i.ty (.int t n)
   | _ => f.plainPtr i.ty
 

@@ -1628,7 +1628,7 @@ CERT = {
     # A pointer whose formation is stuck counts as a `≼` binding.
     'ub-stuck-formation-bound': one(' || formed pre (types[·]?) undefs i', ' || true', 'lines.lanePtr.array.trusted'),
     # A field pointer of a placeholder that is no pointer of `Sem` counts as a `≼` binding.
-    'ub-stuck-field-bound': one(' && undefs.contains b && (Sem.ptrAlignOf f i.ty).isSome', ' && undefs.contains b',
+    'ub-stuck-field-bound': one(' && (Sem.ptrAlignOf f i.ty).isSome', '',
                                 'lines.placeholder.field.type.trusted'),
     # 0.17.1's cast to a lane pointer without the binding to its theorem.
     'lane-cast-unbound': one(' || lanesBound pre post', '', 'lines.laneCast.bound'),
