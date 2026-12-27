@@ -7371,7 +7371,7 @@
         {"name": "place-cell-other-lane", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "packed-place-other-bit", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "packed-store-other-alignment", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
-        {"name": "packed-value-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "packed-constant-other-bits", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "packed-bits-other-offset", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "packed-read-other-offset", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "packed-tag-untested", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},

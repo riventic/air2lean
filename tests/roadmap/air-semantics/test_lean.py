@@ -852,7 +852,7 @@ PLACE_EXCLUDED = {'getChoice': 'a result of the packed struct'}
 PLACE_FLOAT_LANE = {'setFloatLane': r'32-bit pointers'}
 # Mutants of the generated modules of Zig 0.17.1, as in `BIT_MUTANTS`, per target: another first bit, host or
 # alignment, more undefined bits, a lane read without the rule of its undefined bits, a NaN's bits kept,
-# another tag, a nested field without its base's offset, and of packed structs another first bit, alignment, field
+# another tag, a nested field without its base's offset, and of packed structs another first bit, alignment
 # and constant; at big endian a host without its padding and a lane in little-endian order.
 PLACE_MUTANTS = {
     'x86_64-linux': {
@@ -867,7 +867,7 @@ PLACE_MUTANTS = {
         'place-nested-base-offset': ('setInner', '(α := BitVec 9) 3 4 7 i3 p1', '(α := BitVec 9) 3 4 4 i3 p1'),
         'packed-place-other-bit': ('wholeInner', 'Zig.loadBits (Inner) 3 4 3 i1', 'Zig.loadBits (Inner) 3 4 4 i1'),
         'packed-store-other-alignment': ('setParts', '(α := P) 4 p0 p1', '(α := P) 2 p0 p1'),
-        'packed-value-other-field': ('partsCount', '((i1).count)', '((i1).delta.setWidth 5)'),
+        'packed-constant-other-bits': ('firstParts', 'Zig.Packed.ofBits (4212 : ', 'Zig.Packed.ofBits (4213 : '),
     },
     's390x-linux': {
         'place-padded-load-value-bytes': ('getDelta', 'Zig.loadBitsExt .big 3 (BitVec 6) 4 4 11 i1',
