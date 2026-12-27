@@ -190,6 +190,7 @@ partial def printOp : Op → Option String
   | .tagName a => some s!"(.tagName {printVal a})"
   | .errorName a => some s!"(.errorName {printVal a})"
   | .errorsLenLe a => some s!"(.errorsLenLe {printVal a})"
+  | .retAddr => some ".retAddr"
   | .structFieldVal a idx => some s!"(.structFieldVal {printVal a} {idx})"
   | .aggregateInit elems => some s!"(.aggregateInit {arr printVal elems})"
   | .unionTag a => some s!"(.unionTag {printVal a})"
@@ -1004,6 +1005,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .errorsLenLe a =>
     unless typed (fun t => (Sem.errInt? f t).isSome && f.errorTable.isSome) a do
       throw s!"inst {i.id}: an error code outside the fragment"
+  -- `@returnAddress`: both sides read the next word of the oracle.
+  | .retAddr => unless (Sem.usizeOf? f i.ty).isSome do throw s!"inst {i.id}: a return address outside the fragment"
   | .boolAnd a b | .boolOr a b => vals [a, b]
   | .not a => vals [a]
   | .intCast _ a => do

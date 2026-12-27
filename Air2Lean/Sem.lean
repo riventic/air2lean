@@ -3818,6 +3818,11 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   | .runtimeNavPtr g => match navKey? f g i.ty with
     | some key => do pure (.ptr (← Zig.tlsPtr key))
     | none => StateT.lift stuck
+  -- `@returnAddress`: the next word of the oracle of arbitrary words, at the target's width.
+  | .retAddr => match usizeOf? f i.ty with
+    | some .w64 => do pure (.int false 64 (← Zig.returnAddress))
+    | some .w32 => do pure (.int false 32 (← Zig.returnAddressOf .w32))
+    | none => StateT.lift stuck
   -- The null tests and the unwrap of a C or `allowzero` pointer: its address (`Zig.ptrIsNull`).
   | .isNull a =>
     if (operandTy env a).any f.nullPtr then do
@@ -4902,9 +4907,9 @@ def outside? : Op → Option String
   -- Atomic ops (stage 6, `evalAtomic`), in a concurrent body (`Zig.ConcM`).
   | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => none
   | .runtimeNavPtr .. => none
-  -- Assembly and the return-address oracle.
+  -- Assembly, and `@returnAddress`: a word of the oracle `Zig.returnAddress`.
   | .asm .. => some "inline assembly: its meaning is the A01 effect contract (not staged)"
-  | .retAddr => some "`@returnAddress`: the return-address oracle `Zig.returnAddress` (not staged)"
+  | .retAddr => none
 
 /-! ## Coverage: why an instruction is outside the fragment
 

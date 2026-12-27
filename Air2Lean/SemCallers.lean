@@ -320,6 +320,8 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact checkParentOf ..
       | with_reducible exact ptrNonnull ..
       | with_reducible exact tlsPtr ..
+      | with_reducible exact returnAddress
+      | with_reducible exact returnAddressOf ..
       | with_reducible exact ptrIsNull ..
       | with_reducible exact ptrRequireNonNull ..
       | with_reducible exact optPtrEqAddr ..

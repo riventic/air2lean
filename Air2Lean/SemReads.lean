@@ -675,6 +675,15 @@ theorem ptrIsNull (p : Ptr) : ReadCongr (Zig.ptrIsNull p) := (ptrAddr p).bind fu
 theorem ptrRequireNonNull (p : Ptr) : ReadCongr (Zig.ptrRequireNonNull p) :=
   .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _))
 
+/-- A word of the oracle: its position is no footprint and no clock. -/
+theorem arbitraryWord : ReadCongr Zig.arbitraryWord :=
+  of_update (fun m => Pure.pure (m.arbitrary.getD m.arbitraryNext 0, { m with arbitraryNext := m.arbitraryNext + 1 }))
+    (fun _ => rfl) (fun _ _ _ => rfl) fun m p hp => by cases hp; exact ⟨rfl, rfl, rfl⟩
+
+theorem returnAddress : ReadCongr Zig.returnAddress := arbitraryWord
+
+theorem returnAddressOf (w : PtrWidth) : ReadCongr (Zig.returnAddressOf w) := returnAddress.map _
+
 /-- The current thread's instance of a `threadlocal` global: its record, not its clock. -/
 theorem tlsPtr (key : BlockId) : ReadCongr (Zig.tlsPtr key) :=
   of_read (fun m => match m.tlsInstance m.current key with
