@@ -4280,6 +4280,10 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2], (@_
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+instance : ModelsCongr program := .of_empty rfl
+
 theorem policies : program.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),

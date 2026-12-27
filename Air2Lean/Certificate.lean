@@ -4407,7 +4407,7 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
     "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
     "result, panic and stop at a sync op that it has is the generated definition's. -/",
     s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC := by",
-    "  refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_",
+    "  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl fun name args h => ?_)",
     "  unfold genC",
     "  split <;> first | rfl | exact absurd (by decide) h", ""]
   if spawn.outside.isNone then out := out ++ dispatchCert T ns covered others declOf
@@ -4540,6 +4540,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let models ← Reify.models program.models
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"
   lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := ⟨{arr id sources}, {models}⟩\n"
+  -- Fails to elaborate for a program with a model: its oracle must be the generated definitions'.
+  lines := lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\ninstance : ModelsCongr program := .of_empty rfl\n"
   -- The step policy table (`Program.tickPolicies`: the call groups and classifications computed
   -- once) in ONE kernel evaluation; each certified function's lemmas read its entry
   -- (`Program.tickPolicy_of_tickPolicies`). The table is `funcs.map`: a function's index in it is

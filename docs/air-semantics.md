@@ -57,6 +57,7 @@ decoded AIR:
 | Memory | ZigLean's `Zig.Mem` (`Zig.MemM`); the state of a body is its `Frame`, the cells of its register locals; its stack blocks are allocated at entry and freed at `ret` ([§Locals](#locals)). An integer is loaded and stored through `Sem.intEnc`, the dictionary the generated code uses at the function's dialect: one with padding bits (`u7`, `u24`) is stored extended where the backend does so (`Zig.intEncExt`, `Dialect.intPadding`), with unspecified padding where it does not, and is stuck where the backend's rule is unknown ([architecture-audit/padded-int-interpreter.md](architecture-audit/padded-int-interpreter.md)) |
 | Function | `execFunc p call f args`: arguments checked against the parameter types at any nesting (`argsOk`), with the complete original program's execution policy |
 | Program | `Program` contains the original functions and validated model inputs; `run p` is the least fixpoint (`partial_fixpoint`) of `execFunc` over its actual lookup |
+| Registry models | A call of a name that the model registry has and the program has no body for (`Program.isModel`) runs the oracle `Models.ext` (`modelCall`), which a certificate gives from the generated `air2lean_model_<i>`: the interpreter has no model of its own. It is in `Zig.MemM`, the type of every generated model, pure or with effects on the memory or the operating system's state; `runConc` stops before the call (`ConcM.shared`), as `Zig.callSharedC` does. Any other name without a body, a model without an answer and an answer that has not the type of the call are stuck |
 | Bottom | `stuck` (`Option.none`): non-termination and every out-of-fragment or ill-typed step |
 
 Why a function: a decoded AIR function is deterministic given the memory, and ZigLean already
@@ -134,6 +135,19 @@ The file then contains:
   unrestricted `run program` remains the meaning of the complete source program.
 * A function in `Zig.MemM` that calls certified functions is not in `table`: its `f_run` is the equality
   with `run program` itself ([§Callers with memory](#callers-with-memory)).
+
+**What a stuck run hides.** A stuck run is below every other run, so an inequality (`run_le_gen`,
+`runConc_le_gen`, `f_sound`) holds of an interpreter without an answer; an equality (`f_run`,
+`f_complete` with `f_eq`) does not. A registry model's answer comes from the certificate itself, so two
+conditions apply to it:
+
+* A certificate cannot forget the oracle. `Models` has no default instance, and `Models.empty`, which the
+  generator writes, needs a proof that the program has no registry (`models_not_forgotten` in
+  `tests/roadmap/air-semantics/SemArms.lean`).
+* A certificate of a program with a registry must prove, for each model that a certified function
+  reaches, the equation `modelCall program name args = enc <$> air2lean_model_<i> …`. An oracle that is stuck
+  or decodes its arguments wrongly satisfies the inequalities, but not this equation. The generator does not
+  make such certificates yet (it refuses a translation with a registry), so the census counts none.
 
 The proofs are generic: one `simp only` with the `air_sem` simp set (`Air2Lean/SemAttr.lean`)
 after one unfolding of the generated definition, and fixpoint induction over a generated
