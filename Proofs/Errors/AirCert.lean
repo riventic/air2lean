@@ -4936,7 +4936,7 @@ theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
 theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),

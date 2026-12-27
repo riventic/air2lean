@@ -9129,7 +9129,7 @@ theorem raw_bound_5 : Bound .eq raw_5 source_5 :=
 theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("floats.celsius", { loop := false, entry := false, frame := false }),
       ("floats.clamp", { loop := false, entry := false, frame := false }),

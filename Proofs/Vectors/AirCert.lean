@@ -25792,7 +25792,7 @@ theorem raw_bound_28 : Bound .eq raw_28 source_28 :=
 theorem raw_bound_30 : Bound .eq raw_30 source_30 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("vectors.addTo", { loop := true, entry := false, frame := false }),

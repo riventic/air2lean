@@ -47517,7 +47517,7 @@ theorem raw_bound_9 : Bound .le raw_9 source_9 :=
 theorem raw_bound_10 : Bound .le raw_10 source_10 :=
   Step.bound_of_chain _ _ raw_steps_8 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
       ("atomics.mpRelAcq", { loop := true, entry := false, frame := false }),

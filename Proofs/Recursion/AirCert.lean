@@ -4386,7 +4386,7 @@ theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
 theorem raw_bound_3 : Bound .eq raw_3 source_3 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("recursion.fact", { loop := false, entry := false, frame := false }),
       ("recursion.gcd", { loop := false, entry := false, frame := false }),

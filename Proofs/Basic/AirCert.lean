@@ -10826,7 +10826,7 @@ theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
 theorem raw_bound_7 : Bound .eq raw_7 source_7 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("basic.absDiff", { loop := false, entry := false, frame := false }),
       ("basic.clampAdd", { loop := false, entry := false, frame := false }),

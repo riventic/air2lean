@@ -15972,7 +15972,7 @@ theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
 theorem raw_bound_11 : Bound .eq raw_11 source_11 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("pointers.addDown", { loop := true, entry := true, frame := true }),
       ("pointers.addTo", { loop := true, entry := false, frame := false }),

@@ -19387,7 +19387,7 @@ theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
 theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("variants.advance", { loop := false, entry := false, frame := false }),
       ("variants.area", { loop := false, entry := false, frame := false }),

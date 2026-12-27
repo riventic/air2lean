@@ -48005,7 +48005,7 @@ theorem raw_bound_20 : Bound .ub raw_20 source_20 :=
 theorem raw_bound_21 : Bound .eq raw_21 source_21 :=
   Step.bound_of_chain _ _ raw_steps_5.2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("slices.at", { loop := true, entry := false, frame := false }),

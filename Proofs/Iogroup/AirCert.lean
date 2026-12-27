@@ -123352,7 +123352,7 @@ theorem raw_bound_3 : Bound .le raw_3 source_3 :=
 theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
   Step.bound_of_chain _ _ raw_steps_2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
       ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),

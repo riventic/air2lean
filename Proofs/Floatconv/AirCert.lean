@@ -6839,7 +6839,7 @@ theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
 theorem raw_bound_9 : Bound .eq raw_9 source_9 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
-/-- The exported program's step policy. -/
+-- The exported program's step policy.
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("floatconv.bits32", { loop := false, entry := false, frame := false }),
       ("floatconv.f16ToF128", { loop := false, entry := false, frame := false }),
