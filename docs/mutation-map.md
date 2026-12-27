@@ -123,6 +123,9 @@ Four more runners report kills of mutants that are not edits of a retained trans
   at program start (`Air2Lean/SemGlobals.lean`): one per rule about the bytes of an initial value,
   the blocks, `extern` and `threadlocal` globals. Each must fail the `init.*`, `global.*` or
   `bound.tls.*` checks of `SemArms.lean` that it names.
+- `tests/roadmap/air-semantics/indirect_mutations.py` (V01, V02): mutants of the function that a
+  call through a pointer runs, and of the calls that are outside (`Air2Lean/SemIndirect.lean`). Each
+  must fail the `fn.*` checks of `SemArms.lean` that it names.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make
   the `unordered` load or store of `ZigLean/Mem/Unordered.lean` stronger or weaker (`MODEL_MUTANTS`:
