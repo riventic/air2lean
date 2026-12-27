@@ -178,6 +178,8 @@ def check_example(binary, ex, work):
     trusted = claim_trusted(text, needs_le=True)
     assert sorted(trusted) == names, ex
     assert not [name for name, passes in trusted.items() if 'renumber' in passes], ex
+    # No canonicalizer step is without a theorem (census.py checks every other committed export).
+    assert not any(trusted_canon(text).values()), (ex, trusted_canon(text))
     # The Canon trace (scripts/gen-integrity.py's rewrite coverage) leaves the Lean output alone
     # and names every rewrite that fired: the trusted ones (on either line) and the natively
     # bound ones (`CanonCertificate.bound`), which only a rewrite with a theorem in
