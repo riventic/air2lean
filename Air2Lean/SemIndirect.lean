@@ -53,7 +53,7 @@ def Program.fnAt (p : Program) (f : Func) (ty : Option TyId) (q : Zig.Ptr) : Zig
   match (ty.bind (fnPtrTyName? f.types)).bind fun tn => (p.fnTable tn).map (tn, ·) with
   | none => ExceptT.mk none
   | some (tn, table) =>
-    match (if q.off == 0 then q.block else none).bind table.lookup with
+    match (if q.off == 0 then q.block else none).bind (List.lookup · table) with
     | some name => pure name
     | none => if f.openFnTys.contains tn then ExceptT.mk none else throw .illegal
 
