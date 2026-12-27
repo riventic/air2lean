@@ -79,6 +79,8 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 SELF = 'tests/roadmap/air-semantics/test_lean.py'
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
+# The renaming of `basic.scale`'s instructions, up to its third entry.
+RAW_RENAME = 'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
 # designated mutants of assurance/mutation-map.json (V01; `sum-view-key` V02).
 MUTATIONS = {
@@ -121,22 +123,22 @@ MUTATIONS = {
     'area-other-field': ('Variants', '(.structFieldVal (.inst 0) 0)', '(.structFieldVal (.inst 0) 2)', 'area_step', 'def'),
     'isround-other-tag': ('Variants', '(.enumTag 3 (0 : Int))', '(.enumTag 3 (3 : Int))', 'isRound_step', 'def'),
     # The chain from the exported function to the canonical one, a mutant per link: the exported body, a step's
-    # data (another ID, two IDs made one), the relation of the steps (an item read is no equality), the step
-    # policies, and the set of names, which must be closed under calls.
+    # data (another ID, two IDs made one, a rewrite left out), the relation of the steps (an item read is no
+    # equality), the step policies, and the names, which must be closed under calls.
     'raw-body-other-mode': ('Basic', '⟨4, 0, (.arith .mul .checked (.inst 0) (.inst 3))⟩',
-                            '⟨4, 0, (.arith .mul .wrap (.inst 0) (.inst 3))⟩', 'raw_bound_3', 'once'),
-    'raw-step-other-id': ('Basic', '[(0, 0), (1, 1), (2, 5), (3, 2), (4, 3), (5, 6), (6, 4)]',
-                          '[(0, 0), (1, 1), (2, 5), (3, 3), (4, 2), (5, 6), (6, 4)]', 'raw_bound_3', 'once'),
-    'raw-step-ids-collapsed': ('Basic', '[(0, 0), (1, 1), (2, 5), (3, 2), (4, 3), (5, 6), (6, 4)]',
-                               '[(0, 0), (1, 1), (2, 5), (3, 2), (4, 3), (5, 6), (6, 4), (7, 4)]', 'raw_bound_3', 'once'),
-    'raw-relation-too-strong': ('Slices', 'theorem raw_bound_0 : Bound .ub ', 'theorem raw_bound_0 : Bound .eq ',
-                                'raw_bound_0', 'once'),
+                            '⟨4, 0, (.arith .mul .wrap (.inst 0) (.inst 3))⟩', 'raw_chain_3', 'once'),
+    'raw-step-other-id': ('Basic', f'{RAW_RENAME}.nil 2 5 .nil)) 3 2', f'{RAW_RENAME}.nil 2 5 .nil)) 3 3', 'raw_chain_3', 'once'),
+    'raw-step-ids-collapsed': ('Basic', f'{RAW_RENAME}.nil 2 5 .nil)) 3 2', f'{RAW_RENAME}.nil 2 2 .nil)) 3 2',
+                               'raw_chain_3', 'once'),
+    'raw-step-missing': ('Slices', 'def rawSteps_0 : List Step := [(.copies [2, 3, 4, 6]), ', 'def rawSteps_0 : List Step := [',
+                         'raw_chain_0', 'once'),
+    'raw-relation-too-strong': ('Slices', 'theorem raw_chain_0 : Step.chain .ub ', 'theorem raw_chain_0 : Step.chain .eq ',
+                                'raw_chain_0', 'once'),
     'raw-policy-other': ('Basic', 'rawProgram.tickPolicies =\n    #[("basic.absDiff", { loop := false',
                          'rawProgram.tickPolicies =\n    #[("basic.absDiff", { loop := true', 'rawPolicies', 'once'),
-    'raw-names-not-closed': ('Basic', 'def rawNames_eq : Table := ["basic.absDiff", "basic.clampAdd", "basic.classify", '
-                             '"basic.scale", "basic.sum", "basic.tardiness", ',
-                             'def rawNames_eq : Table := ["basic.absDiff", "basic.clampAdd", "basic.classify", '
-                             '"basic.scale", "basic.sum", ', 'raw_run_eq', 'once'),
+    'raw-names-not-closed': ('Basic', "(callsTo [\"debug.FullPanic((function 'defaultPanic')).outOfBounds\", "
+                             '"basic.weightedTardiness"]) raw_6.', "(callsTo [\"debug.FullPanic((function 'defaultPanic'))"
+                             '.outOfBounds"]) raw_6.', 'raw_calls_6', 'once'),
     'lenor-null-as-nonnull': ('Slices', '(.isNonNull (.inst 0))', '(.isNull (.inst 0))', 'lenOr_step', 'def'),
 }
 

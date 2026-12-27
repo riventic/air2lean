@@ -7824,6 +7824,11 @@
           "category": "other"
         },
         {
+          "name": "raw-step-missing",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
           "name": "raw-relation-too-strong",
           "path": "tests/roadmap/air-semantics/test_lean.py",
           "category": "other"

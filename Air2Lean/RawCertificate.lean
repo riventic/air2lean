@@ -39,6 +39,11 @@ private structure Chain where
 private def relName : Rel → String
   | .eq => "eq" | .le => "le" | .ub => "ub"
 
+/-- A function has its theorem in a relation that `p` admits. -/
+private def bound? (p : Rel → Bool) : Except String Rel → Bool
+  | .ok r => p r
+  | .error _ => false
+
 private def join (a b : Rel) : Rel := if a.within b then b else a
 
 /-- The steps, evaluated. -/
@@ -217,12 +222,12 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
   let plain := frag.filter fun f => !conc.any (·.name == f.name) && !views.any (·.name == f.name) && !caller f
   let mems := frag.filter fun f => !conc.any (·.name == f.name)
   let relOf (f : Func) : Except String Rel := rels[index f.name]!
-  let rel? (f : Func) : Option Rel := match relOf f with | .ok r => some r | .error _ => none
-  let within (r : Rel) (fs : Array Func) := fs.filter fun f => (rel? f).any (·.within r)
+  let has? (f : Func) : Bool := bound? (fun _ => true) (relOf f)
+  let within (r : Rel) (fs : Array Func) := fs.filter fun f => bound? (·.within r) (relOf f)
   let names (fs : Array Func) := list (str ·.name) fs
   let links (fs : Array Func) := linked (fs.map (index ·.name))
   let calls (side : String) (fs : Array Func) := called side (fs.map (index ·.name))
-  let used (r : Rel) (fs : Array Func) := fs.any fun f => (rel? f).any (· == r)
+  let used (r : Rel) (fs : Array Func) := fs.any fun f => bound? (· == r) (relOf f)
   -- A concurrent function of a program with other relations runs over smaller tables: only `⊑` then.
   let whole := (within .ub (plain ++ conc)).size == (plain ++ conc).size
   let concRel : Rel := if !whole then .ub else
@@ -232,7 +237,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
   lines := lines.push <| note <| frag.map fun f => s!"* `{f.name}` raw: " ++ match relOf f with
     | .ok .eq => "an equality" | .ok .le => "`⊑`" | .ok .ub => "`≼`, up to illegal behaviour before"
     | .error e => s!"no theorem ({e})"
-  if frag.all fun (f : Func) => (rel? f).isNone then
+  if frag.all fun (f : Func) => !has? f then
     return body ++ "\n".intercalate lines.toList ++ "\n" ++ tail
   for g in raw.funcs, i in [:raw.funcs.size] do
     let some f := program.funcs[i]? | continue
@@ -252,7 +257,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
     if mems.any (·.name == f.name) then
       size := size + f.allInsts.size
       facts := facts.push (callsFact "source" f f)
-    if (rel? f).isNone then continue
+    if !has? f then continue
     let .ok c := chains[i]! | continue
     let some g := raw.funcs[i]? | continue
     size := size + g.allInsts.size
@@ -294,7 +299,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
       s!"  run_linked (r := .{n}) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))",
       s!"    (closed_of_calls {calls "raw" fs})", s!"    (closed_of_calls {calls "source" fs}) hn args", ""]
   -- The canonical program answers the names of `table` as `table` does, where these are closed under calls.
-  if plain.any fun f => (rel? f).isSome then
+  if plain.any fun f => has? f then
     lines := lines ++ #["theorem rawClosedTable : Closed program table = true :=",
       s!"  closed_of_calls {calls "source" plain}", ""]
   for f in mems do
@@ -318,7 +323,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
       #[s!"    exact {t.proof}"] ++ proof ++ [""]
   let T := s!"{ns}.Tgt"
   for r in [Rel.eq, .le, .ub] do
-    unless conc.any fun f => (rel? f).any (concOf · == r) do continue
+    unless conc.any fun f => bound? (concOf · == r) (relOf f) do continue
     let n := relName r
     let full := whole && concRel.within r
     let (ps, cs) := (within r plain, within r conc)
