@@ -2362,13 +2362,13 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
     unless r.expr.hasExprMVar do
       for f in facts do
         if ← withReducible (isDefEq (← inferType f) r.expr) then close f; return true
-    let h0 ← IO.getNumHeartbeats
     -- the plain facts alone first: they decide most targets, and one that they refute (`8 ∣ 1`; equal offsets
     -- of one pointer, `¬p.off + 16 + 8 = p.off + 24`) follows only from contradictory facts, which are left to
     -- the refutation of the context (the target `False`). The rest asks `omega` a question for each power, mask
     -- and remainder of the context, whatever the target (ledger #refuted-target-case-search)
     if let some pf ← omegaFacts facts r.expr (cases := false) then close pf; return true
     if !tgt0.consumeMData.isFalse && (← refuted facts r.expr) then s.restore; return false
+    let h0 ← IO.getNumHeartbeats
     let extra ← extraFacts facts r.expr
     let all := facts ++ extra
     trace[fsym.prof] "extra {((← IO.getNumHeartbeats) - h0) / 1000} facts {facts.size}+{extra.size}"

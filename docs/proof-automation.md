@@ -789,7 +789,7 @@ program: the statement it makes is a goal of the same judgment.
   arithmetic fact about such a value and the joined state has not (`JoinGoal.forgets`), an outer rest is walked per
   path: every later bound on the value would need the cases again. At the innermost rest the paths join all the
   same. A `Paths` of an older join that every path opened is cleared, because the new one says it again.
-  Regressions, each at its limit: `tests/roadmap/alloc-budget/AllocBudget/Fba.lean` (`fba_alloc`),
+  Regressions: `rounds_8` and `offset_spec` in `SepAuto/Joins.lean`; at their limits `tests/roadmap/alloc-budget/AllocBudget/Fba.lean` (`fba_alloc`),
   `tests/roadmap/alloc-translated/PageAlloc.lean` (`alloc_total`).
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
   (`splitsWalk`: no conditional, `match`, loop, call of the program or of a program that is a variable before
@@ -1266,7 +1266,12 @@ the plain facts neither prove nor refute the target, and never for the planner's
 a carve (`n = sz`, `n ≤ sz`, `sz ≤ n`: the disjointness of other regions does not bound a
 region's size, and a failed search through them is exponential: 1.8M heartbeats for a node of
 `n ≥ 24` bytes against its 24 joined header bytes in a state of three blocks, ledger
-#carve-size-probes). A **probe** (a quick `arith`, a rewrite's side condition in the discharger,
+#carve-size-probes). Nor for the questions that **the solver asks itself**: a rewrite's side condition in the
+discharger, and what step 3 asks for each power, mask and remainder of the context, whatever the target
+(`3 ≤ k`, `(a + o) % 8 = 0`). No fact decides most of them, they are asked again for every goal, and their
+searches were 9.3M of the first 12M heartbeats of the arena's `alloc` step. The plain facts therefore also answer the
+target before step 3: one that they refute (`((p.add 16).add 8).off ≠ (p.add 24).off`) fails at once (ledger
+#refuted-target-case-search; regression in `SepAuto/Arith.lean`). A **probe** (a quick `arith`,
 the offsets' equation when two pointers are compared) searches the case facts within
 `probeCaseBudget` heartbeats of its own and fails past them: a probe may ask what no fact
 decides (two offsets in blocks of unknown addresses), and its failure only withholds a step
