@@ -207,15 +207,24 @@ def lanesBound (pre post : Func) : Bool :=
 
 /-- `Sem` gives the instruction `i` of `f`, which makes a pointer, a value where its operands have one,
 by the static types `T`: its result type is a pointer type of `Sem`, or that of a pointer to the lane
-`idx` of the vector that the base points to; a field pointer's field has an offset; and an integer constant
-is Sema's placeholder. -/
-def formed (f : Func) (T : InstId → Option TyId) (i : Inst) : Bool :=
+`idx` of the vector that the base points to; a field pointer's field has an offset, or its base is one of
+`undefs` (`Sem.undefField`); and an integer constant is Sema's placeholder. -/
+def formed (f : Func) (T : InstId → Option TyId) (undefs : Std.HashSet InstId) (i : Inst) : Bool :=
   match i.op with
   | .elemPtr p idx =>
     f.plainPtr i.ty || ((Sem.valTy T p).bind (Sem.lanePtr? f · i.ty)).any fun k => k.all (Sem.laneIdx · idx)
-  | .fieldPtr p idx => ((Sem.valTy T p).bind (Sem.fieldPtrOffset? f · idx i.ty)).isSome
+  | .fieldPtr p idx => ((Sem.valTy T p).bind (Sem.fieldPtrOffset? f · idx i.ty)).isSome ||
+      p matches .inst b && undefs.contains b && (Sem.ptrAlignOf f i.ty).isSome
   | .bitcast _ (.int t n) => Sem.placeholder f i.ty (.int t n)
   | _ => f.plainPtr i.ty
+
+/-- The instructions of `f` whose value in `Sem` is an `undefined` pointer: Sema's placeholders
+(`Sem.placeholder`) and the field pointers of one. -/
+def undefIds (f : Func) : Std.HashSet InstId :=
+  f.allInsts.foldl (init := {}) fun s i => match i.op with
+    | .bitcast _ (.int t n) => if Sem.placeholder f i.ty (.int t n) then s.insert i.id else s
+    | .fieldPtr (.inst b) _ => if s.contains b then s.insert i.id else s
+    | _ => s
 
 /-- `dropBound .ub` where the drop rests on no step that `Sem` leaves stuck on every run that
 reaches it (`formed`), so that `≼` says something about those runs. On a stuck step the function
@@ -223,8 +232,9 @@ before is outside the fragment (SEM-06), and the relation is vacuous there. -/
 def ubDropBound (pre post : Func) : Bool :=
   let (dead, folds) := dropSets .ub pre post
   let types := typeTable pre
+  let undefs := undefIds pre
   dropBoundWith .ub pre post dead folds &&
-    pre.allInsts.all fun i => !(folds[i.id]? matches some .alone) || formed pre (types[·]?) i
+    pre.allInsts.all fun i => !(folds[i.id]? matches some .alone) || formed pre (types[·]?) undefs i
 
 /-- `f` without its debug information, where `Drop.execFunc_noDebug` covers that
 (`Drop.noDebugOk`). -/

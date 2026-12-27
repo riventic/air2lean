@@ -234,7 +234,10 @@ theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op
     · refine Silent.bind (Silent.lift (fieldBaseOperand_run f env base)) fun qa => ?_
       split
       · exact Silent.bind (projectTo_silent _ _ _ _ _) fun _ => Silent.pure _
-      · exact Silent.lift (.inl rfl)
+      · unfold undefField
+        split
+        · exact Silent.lift (.inr ⟨_, rfl⟩)
+        · exact Silent.lift (.inl rfl)
   case ptrAdd sub p n =>
     simp only [evalMem]
     refine Silent.bind (Silent.lift (ptrOperand_run f env p)) fun qa =>

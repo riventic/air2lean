@@ -2408,7 +2408,10 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     · refine memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq => ?_
       split
       · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
-      · exact memFree_lift okR_stuck
+      · unfold undefField
+        split
+        · exact memFree_lift (okR_pure hq)
+        · exact memFree_lift okR_stuck
   case bitcast s a =>
     split
     · exact memFree_lanePtrAt h _ _ _

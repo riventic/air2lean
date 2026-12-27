@@ -2552,14 +2552,14 @@ theorem evalMem_field_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (en
       let (q, _) ← StateT.lift (fieldBaseOperand f env x)
       match (operandTy env x).bind (fieldPtrOffset? f · idx ty) with
       | some off => do pure (.ptr (← projectTo f ((operandTy env x).getD 0) ty q (·.add off)))
-      | none => StateT.lift stuck) → y = renV ρ <$> y := by
+      | none => StateT.lift (undefField f ty q)) → y = renV ρ <$> y := by
     rintro y rfl
     rw [map_bind]
     refine bind_congr fun ⟨q, a⟩ => ?_
     dsimp only
     split
     · simp only [map_bind, map_pure, renV]
-    · rfl
+    · unfold undefField; split <;> rfl
   rcases result_split (operand f env x) with h | ⟨e, h⟩ | ⟨w, h⟩
   · rw [h]; rfl
   · rw [h]; rfl

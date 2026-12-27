@@ -3590,6 +3590,13 @@ def navKey? (f : Func) (g : Nat) (rt : TyId) : Option Nat :=
   | some gl => if gl.threadlocal && f.plainPtr rt && pointee? f rt == some gl.ty then gl.tlsKey else none
   | none => none
 
+/-- A field pointer of the type `rt` whose field has no offset (`fieldPtrOffset?`), from the base `q`: a
+part of an `undefined` pointer is `undefined`, wherever the field is. Sema leaves such field pointers of
+its placeholder (`placeholder`) behind, also one typed as a field of an optional's payload; of any
+other base it is stuck. -/
+def undefField (f : Func) (rt : TyId) (q : Zig.Ptr) : Result Value :=
+  if q.isUndef && (ptrAlignOf f rt).isSome then pure (.ptr q) else stuck
+
 /-- The value of an instruction that may access memory but has no control flow and makes no
 call: the straight-line operations (`evalLanes`), `load`, `store`, `struct_field_ptr`, the
 pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`), pointer comparisons, bulk
@@ -3671,7 +3678,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       let (q, _) ← StateT.lift (fieldBaseOperand f env base)
       match (operandTy env base).bind (fieldPtrOffset? f · idx i.ty) with
       | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) i.ty q (·.add off)))
-      | none => StateT.lift stuck
+      | none => StateT.lift (undefField f i.ty q)
   -- `set_union_tag`: the tag of the tagged union at `p`, at its offset (`unionOffsets?`), the
   -- payload's bytes kept (`Emit.lean`'s `setUnionTag`). Old AIR's vestigial write to an `extern` or
   -- `packed` union, which has no tag, does nothing.
@@ -6690,7 +6697,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
   callValue_call callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
-  bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound

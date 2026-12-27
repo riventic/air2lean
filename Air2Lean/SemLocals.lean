@@ -224,7 +224,7 @@ def fieldPtrAt (f : Func) (env : Env) (base : Val) (idx : Nat) (rt : TyId) (w : 
     let (q, _) ← StateT.lift (fieldBaseOperand f env base)
     match (operandTy env base).bind (fieldPtrOffset? f · idx rt) with
     | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) rt q (·.add off)))
-    | none => StateT.lift stuck
+    | none => StateT.lift (undefField f rt q)
 
 section
 variable (f : Func) (env : Env) (id : InstId) (ty : TyId) (base : Val) (idx : Nat)
@@ -247,7 +247,7 @@ theorem fieldPtrAt_ptr (p : Zig.Ptr) : fieldPtrAt f env base idx ty (.ptr p) = (
     let (q, _) ← StateT.lift (fieldBaseOperand f env base)
     match (operandTy env base).bind (fieldPtrOffset? f · idx ty) with
     | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) ty q (·.add off)))
-    | none => StateT.lift stuck) := rfl
+    | none => StateT.lift (undefField f ty q)) := rfl
 
 /-- What `ptr_slice_len_ptr` and `ptr_slice_ptr_ptr` do at the value `w` of their base (`evalMem`), as
 `fieldPtrAt`. -/

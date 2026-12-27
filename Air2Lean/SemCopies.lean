@@ -89,13 +89,16 @@ def step (S : Inst → Bool) (f : Func) (R : Roles) (i : Inst) : Option Roles :=
   | .dbg _ (some (.inst j)) => if (R.lookup j).isSome then some R else none
   | _ => none
 
-/-- What the rewrite makes of `i`, a pointer to a field of a dropped copy: the field of the copy's value,
-in the place of the pointer. The slot of `i` then holds what the pointer's address held (`ref`). -/
+/-- What the rewrite makes of `i`, a pointer to a part of a dropped copy, a field or the length of a slice: that
+part of the copy's value, in the place of the pointer. The slot of `i` then holds what the pointer's address
+held (`ref`). -/
 def proj (f : Func) (R : Roles) (i : Inst) : Option Inst :=
-  match i.op with
-  | .fieldPtr (.inst a) idx => match R.lookup a with
-    | some (.ref y) => (pointee? f i.ty).map fun c => ⟨i.id, c, .structFieldVal (.inst y) idx⟩
+  let part (a : InstId) (op : InstId → Op) : Option Inst := match R.lookup a with
+    | some (.ref y) => (pointee? f i.ty).map fun c => ⟨i.id, c, op y⟩
     | _ => none
+  match i.op with
+  | .fieldPtr (.inst a) idx => part a fun y => .structFieldVal (.inst y) idx
+  | .sliceFieldPtr true (.inst a) => part a fun y => .sliceLen (.inst y)
   | _ => none
 
 section Rewrite
@@ -413,9 +416,13 @@ theorem step_load {p : Val} (h : step S f R ⟨id, ty, .load p⟩ = some R') :
     exact ⟨a, y, rfl, hR, rfl⟩
   · cases h
 
-theorem proj_field {op : Op} {i' : Inst} (h : proj f R ⟨id, ty, op⟩ = some i') :
-    ∃ a idx y c, op = .fieldPtr (.inst a) idx ∧ R.lookup a = some (.ref y) ∧ pointee? f ty = some c ∧
-      i' = ⟨id, c, .structFieldVal (.inst y) idx⟩ := by
+/-- The operation `op` is a pointer to a part of the place `a`, and `op'` is that part of the value of `y`. -/
+def PartOf (a y : InstId) (op op' : Op) : Prop :=
+  (∃ idx, op = .fieldPtr (.inst a) idx ∧ op' = .structFieldVal (.inst y) idx) ∨
+    (op = .sliceFieldPtr true (.inst a) ∧ op' = .sliceLen (.inst y))
+
+theorem proj_part {op : Op} {i' : Inst} (h : proj f R ⟨id, ty, op⟩ = some i') :
+    ∃ a y c op', PartOf a y op op' ∧ R.lookup a = some (.ref y) ∧ pointee? f ty = some c ∧ i' = ⟨id, c, op'⟩ := by
   cases op <;> try (cases h; done)
   case fieldPtr p idx =>
     cases p <;> try (cases h; done)
@@ -424,7 +431,16 @@ theorem proj_field {op : Op} {i' : Inst} (h : proj f R ⟨id, ty, op⟩ = some i
     split at h
     · rename_i y hR
       obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
-      exact ⟨a, idx, y, c, rfl, hR, hc, rfl⟩
+      exact ⟨a, y, c, _, .inl ⟨idx, rfl, rfl⟩, hR, hc, rfl⟩
+    · cases h
+  case sliceFieldPtr len p =>
+    cases len <;> cases p <;> try (cases h; done)
+    rename_i a
+    simp only [proj] at h
+    split at h
+    · rename_i y hR
+      obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact ⟨a, y, c, _, .inr ⟨rfl, rfl⟩, hR, hc, rfl⟩
     · cases h
 
 theorem step_dbg {n : Option String} {v : Option Val} (h : step S f R ⟨id, ty, .dbg n v⟩ = some R') :
@@ -458,7 +474,7 @@ theorem structTy_of_cellField {f : Func} {u t rt c : TyId} {idx : Nat} (hu : poi
 
 /-- A field of the value that a dropped copy holds is the same before the rewrite, as the address of the
 field, and after it. -/
-theorem evalMem_proj {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : TyId} {v : Value} {idx : Nat}
+theorem evalMem_field {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : TyId} {v : Value} {idx : Nat}
     (ha : env a = some (u, .ref t v)) (hy : env' y = some (t, v)) (hc : pointee? f ty = some c) :
     evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift stuck ∨ ∃ w, v.field idx = pure w ∧
       evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift (pure (.ref c w)) ∧
@@ -483,6 +499,73 @@ theorem evalMem_proj {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : T
       · exact .inl (by rw [hw]; rfl)
     · cases hs
   · exact .inl rfl
+
+/-- The slice that a pointer to its length points into has a length that `Sem` reads, a `usize` of the target. -/
+theorem sliceTy_of_lenPart {f : Func} {u t rt c : TyId} (hu : pointee? f u = some t) (h : lenPart? f u rt = some c) :
+    f.sliceTy t = true ∧ (ptrAlignOf f t).isSome = true ∧ pointee? f rt = some c ∧
+      intTy? f c = some (false, 8 * f.dialect.ptrBytes) := by
+  unfold lenPart? at h
+  split at h
+  · rename_i hc
+    obtain ⟨h, hi⟩ := Option.filter_eq_some_iff.mp h
+    simp only [hu, Option.any_some, Bool.and_eq_true] at hc
+    exact ⟨hc.1.2.1, hc.1.2.2, h, by simpa using hi⟩
+  · cases h
+
+/-- The length of the slice that a dropped copy holds is the same before the rewrite, as the address of the
+length, and after it. -/
+theorem evalMem_len {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : TyId} {v : Value}
+    (ha : env a = some (u, .ref t v)) (hy : env' y = some (t, v)) (hc : pointee? f ty = some c) :
+    evalMem f env ⟨id, ty, .sliceFieldPtr true (.inst a)⟩ = StateT.lift stuck ∨ ∃ w, v.lenAs f c = pure w ∧
+      evalMem f env ⟨id, ty, .sliceFieldPtr true (.inst a)⟩ = StateT.lift (pure (.ref c w)) ∧
+      evalMem f env' ⟨id, c, .sliceLen (.inst y)⟩ = StateT.lift (pure w) := by
+  have ho : operand f env (.inst a) = pure (.ref t v) := by simp only [operand, ha]
+  have hty : operandTy env (.inst a) = some u := by simp only [operandTy, ha, Option.map_some]
+  have ho' : operand f env' (.inst y) = pure v := by simp only [operand, hy]
+  have hty' : operandTy env' (.inst y) = some t := by simp only [operandTy, hy, Option.map_some]
+  have e : ∀ g : Value → MemM Value, (StateT.lift (pure (.ref t v) : Result Value) >>= g) = g (.ref t v) :=
+    fun _ => rfl
+  simp only [evalMem, ho, hty, e, Option.bind_some, Bool.true_and]
+  split
+  · rename_i c' hs
+    split at hs
+    · rename_i hu
+      obtain ⟨hst, hal, hc', hi⟩ := sliceTy_of_lenPart (by simpa using hu) hs
+      obtain rfl : c' = c := Option.some.inj (hc'.symm.trans hc)
+      obtain ⟨al, hal⟩ := Option.isSome_iff_exists.mp hal
+      cases v
+      case slice s =>
+        have hso : sliceOperand f env' (.inst y) = pure (s, al) := by
+          simp only [sliceOperand, hty', hst, hal, ho', pure_bind]
+        simp only [Value.lenAs, hso]
+        by_cases h64 : intTy? f c' = some (false, 64)
+        · refine .inr ⟨.int false 64 s.len, ?_, ?_, ?_⟩ <;> simp only [h64, beq_self_eq_true, ↓reduceIte] <;> rfl
+        · by_cases h32 : intTy? f c' = some (false, 32)
+          · have hp : f.dialect.ptrBytes = 4 := by
+              rw [h32] at hi
+              simp only [Option.some.injEq, Prod.mk.injEq, true_and] at hi
+              omega
+            have hz : usizeOf? f c' = some .w32 := by simp [usizeOf?, h32, hp]
+            refine .inr ⟨.int false 32 (s.len.setWidth 32), ?_, ?_, ?_⟩ <;>
+              simp only [h32, hz, beq_self_eq_true, ↓reduceIte] <;> rfl
+          · exact .inl (by simp only [beq_iff_eq, h64, h32, ↓reduceIte]; rfl)
+      all_goals exact .inl rfl
+    · cases hs
+  · exact .inl rfl
+
+/-- A part of the value that a dropped copy holds is the same before the rewrite, as the address of the part, and
+after it. -/
+theorem evalMem_proj {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : TyId} {v : Value} {op op' : Op}
+    (hop : PartOf a y op op') (ha : env a = some (u, .ref t v)) (hy : env' y = some (t, v)) (hv : v.noCell = true)
+    (hc : pointee? f ty = some c) :
+    evalMem f env ⟨id, ty, op⟩ = StateT.lift stuck ∨ ∃ w, w.noCell = true ∧
+      evalMem f env ⟨id, ty, op⟩ = StateT.lift (pure (.ref c w)) ∧
+      evalMem f env' ⟨id, c, op'⟩ = StateT.lift (pure w) := by
+  rcases hop with ⟨idx, rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact (evalMem_field ha hy hc).imp_right fun ⟨w, hw, h⟩ =>
+      ⟨w, noCell_partWise.field idx v hv w (by rw [hw]; rfl), h⟩
+  · exact (evalMem_len ha hy hc).imp_right fun ⟨w, hw, h⟩ =>
+      ⟨w, rok_lenAs f c v w (by rw [hw]; rfl), h⟩
 
 /-! ## The simulation -/
 
@@ -1032,19 +1115,26 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     | some i' =>
       rw [fwdBody_proj hs hp]
       obtain ⟨hf, hrest⟩ := okBody_proj hs hp hok
-      obtain ⟨a, idx, y, ct, rfl, hR, hct, rfl⟩ := proj_field hp
+      obtain ⟨a, y, ct, op', hop, hR, hct, rfl⟩ := proj_part hp
       have ha := h a
       rw [hR] at ha
       obtain ⟨u, t, v, h1, h2, h3⟩ := ha
-      rcases evalMem_proj (id := id) (idx := idx) h1 h2 hct with he | ⟨w, hw, he, he'⟩
-      · show Rl .le (liftMem (evalMem c.func env _) >>= _) _
-        rw [he]; exact Rl.stuck (by decide) _ _
-      · simp only [execBody, execInst, Drop.dctx, evalStep_withBody]
-        show Rl .le (liftMem (M := M) (evalMem c.func env _) >>= _) (liftMem (M := M) (evalMem c.func env' _) >>= _)
-        rw [he, he']
+      have hev := evalMem_proj (id := id) hop h1 h2 h3 hct
+      have hat : atomicOp op = false := by rcases hop with ⟨_, rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
+      have hst : (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) = liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
+        simp only [evalStep, hat, Bool.false_eq_true, ↓reduceIte]
+      rw [hst]
+      rcases hev with he | ⟨w, hw, he, he'⟩
+      · rw [he]; exact Rl.stuck (by decide) _ _
+      · have hr : execBody (Drop.dctx c b) (⟨id, ct, op'⟩ :: fwdBody S c.func ((id, .ref id) :: R) rest) env' =
+            liftMem (evalMem c.func env' ⟨id, ct, op'⟩) >>= fun v =>
+              execBody (Drop.dctx c b) (fwdBody S c.func ((id, .ref id) :: R) rest) (env'.set id ct v) := by
+          rcases hop with ⟨_, -, rfl⟩ | ⟨-, rfl⟩ <;>
+            simp only [execBody, execInst, Drop.dctx, evalStep_withBody] <;> rfl
+        rw [hr, he, he']
         show Rl .le (liftR (M := M) (pure (Value.ref ct w)) >>= _) (liftR (M := M) (pure w) >>= _)
         rw [liftR_pure_bind, liftR_pure_bind]
-        exact ih (.ref ct w) _ _ (h.proj hf ty ct (noCell_partWise.field idx v h3 w (by rw [hw]; rfl))) hrest
+        exact ih (.ref ct w) _ _ (h.proj hf ty ct hw) hrest
     | none =>
       obtain ⟨hi, hrest⟩ := okBody_kept hs hok hp
       have hf := okInst_fresh hi
