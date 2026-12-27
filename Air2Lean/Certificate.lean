@@ -579,7 +579,8 @@ partial def unstorable? (f : Func) (t : TyId) : Option String :=
     else if w64 then none else some "a slice of a 32-bit target"
   | some (.array _ c _) => unstorable? f c
   | some (.optional c) =>
-    if f.types[c]? matches some (.errorSet _) then some "an optional error"
+    if f.types[c]? matches some (.errorSet _) then
+      if (Sem.optErr? f t).isSome then none else some "an optional error of no declared set"
     else if f.plainPtr c || (f.plainSlice c && w64) then none
     else if Sem.plainOpt f t then unstorable? f c else some "an optional of another kind"
   | some (.enum _ tag _ _) => unstorable? f tag
@@ -589,12 +590,15 @@ partial def unstorable? (f : Func) (t : TyId) : Option String :=
     else if (Sem.layoutOf f t).isNone || !(f.layouts[t]?).any (·.offsets.size == fields.size) then
       some "a struct without a layout"
     else fields.findSome? fun (_, c) => unstorable? f c
-  | some (.vector ..) => some "a vector"
+  | some (.vector n c) => if (Sem.vecEncOf f t n c).isSome then none else some "a vector of another layout"
   | some (.tuple _) => some "a tuple"
   | some (.union _ _ (some _) _) => some "a tagged union"
   | some (.union ..) => some "an `extern` or `packed` union"
-  | some (.errorSet _) => some "an error"
-  | some (.errorUnion ..) => some "an error union"
+  | some (.errorSet _) => if (Sem.errSetEncOf f t).isSome then none else some "an error of no declared set"
+  | some (.errorUnion s p) => match unstorable? f p with
+    | some r => some r
+    | none => if (Sem.errUnionEncOf f t s (Sem.encOf f.noBody (f.types.size + 1) p)).isSome then none
+      else some "an error union of another layout"
   | _ => some "another type"
 
 /-- A type of a value in memory, or of a part of one: `storedTerm` states that the generated dictionary is
@@ -725,13 +729,44 @@ def vecTys (f : Func) : Array TyId :=
   (f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty)).foldl (init := #[]) fun out t =>
     if (Sem.vecTy? f t).isSome && !out.contains t then out.push t else out
 
+/-- The constructor name of an operation, for a reason. -/
+def opWord (op : Op) : String := (((toString (repr op)).splitOn " ")[0]?.getD "").replace "Air2Lean.Op." "" |>.replace "(" "" |>.trimAscii.toString
+
+/-- The kind of the operand `v`, a constant or an instruction of the type `t`, that no rule reads: for a reason. -/
+def operandWord (f : Func) (t : Option TyId) (v : Val) : String :=
+  match v with
+  | .inst _ => match t with
+    | none => "a value of unknown type"
+    | some t =>
+      if (Sem.bitPtr? f t).isSome || (f.layouts[t]?).any (·.hostSize != 0) then "a pointer to bits"
+      else if f.laneTy t then "a pointer to a lane"
+      else if (f.layouts[t]?).any (·.isVolatile) then "a volatile pointer"
+      else match f.types[t]? with
+        | some (.ptr size ..) => if size == "slice" then "a slice" else "a pointer of another kind"
+        | _ => "a value that is no pointer"
+  | .undef _ => "an `undefined` constant"
+  | .ptrConst t g _ => if !f.ptrTy t then "a constant pointer of another kind" else
+      if ((f.globals[g]?).bind Global.block).isSome then "a constant pointer" else "a pointer to a global without a block"
+  | .ptrNull _ => "a null pointer"
+  | .ptrOther .. => "a pointer constant without a base"
+  | .ptrInt .. => "an address constant"
+  | .sliceConst .. => "a slice constant"
+  | .func .. => "a function"
+  | .agg t _ => if (f.types[t]? matches some (.vector ..)) then "a vector constant" else "an aggregate constant"
+  | .unionVal .. => "a union constant"
+  | .optSome .. | .optNull _ => "an optional constant"
+  | .errUnionOk .. | .errUnionErr .. | .err .. => "an error constant"
+  | .enumTag .. => "an enum constant"
+  | _ => "another constant"
+
 /-- Why one instruction is outside the certificate fragment (nested bodies are checked by
 `localReason`, which visits every instruction). A lane-wise operation on vectors is in it if its scalar
 arm on the lanes' types is. -/
 partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array InstId) (i : Inst) :
     Except String Unit := do
   let vals (vs : List Val) : Except String Unit :=
-    unless vs.all (simpleVal f) do throw s!"inst {i.id}: an operand outside the fragment"
+    if let some v := vs.find? (!simpleVal f ·) then
+      throw s!"inst {i.id}: an operand outside the fragment: {operandWord f none v}"
   -- The type of a spawn's captured tuple; any other aggregate of the fragment is a struct.
   let captured (t : TyId) : Except String Unit := do
     unless (match f.types[t]? with | some (.tuple ts) => ts.all fun t => (scalar? f t).isSome | _ => false) do
@@ -775,7 +810,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     | v@(.ptrConst t ..) => if globalPtr f v then some t else none
     | _ => none
   let ptrVal (v : Val) : Except String TyId := do
-    let some t := ptrOf v | throw s!"inst {i.id}: an access through a pointer outside the fragment"
+    let some t := ptrOf v | throw s!"inst {i.id}: an access through a pointer outside the fragment: {operandWord f (match v with | .inst x => tyOfInst x | _ => none) v}"
     pure t
   -- A slice operand: an instruction of a slice type.
   let sliceOf (v : Val) : Option TyId := match v with
@@ -785,6 +820,16 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     unless (sliceOf v).isSome do throw s!"inst {i.id}: a slice outside the fragment"
   -- 64-bit pointers: the translator's `Ptr.elem` (other widths use `Ptr.elemOf`).
   let ptr64 (_ : TyId) : Bool := ptrBytesOf f.layouts == 8
+  -- The kind of a field pointer without a rule.
+  let fieldPtrWord (t : TyId) : String :=
+    if !f.ptrTy i.ty then operandWord f (some i.ty) (.inst i.id)
+    else match (Sem.pointee? f t).bind (f.types[·]?) with
+      | some (.struct _ "packed" _) => "of a packed struct"
+      | some (.union _ _ (some _) _) => "of a tagged union"
+      | some (.union ..) => "of an `extern` or `packed` union"
+      | some (.tuple _) => "of a tuple"
+      | some (.ptr ..) => "of a slice"
+      | _ => "of another type"
   -- A register local's cell holds any value of `scalar?`; memory only a `memTy`.
   let isReg : Val → Bool
     | .inst x => regs.contains x
@@ -798,9 +843,16 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     let some t := (sliceOf v).or (ptrOf v) | throw s!"inst {i.id}: a bulk memory operation outside the fragment"
     let some c := Sem.itemsTy? f t | throw s!"inst {i.id}: a bulk memory operation outside the fragment"
     pure (t, c)
+  let typeWord (t : TyId) : String := match f.types[t]? with
+    | some (.enum ..) => "an enum"
+    | some (.optional _) => "an optional pointer"
+    | some (.struct ..) => "a packed struct"
+    | some (.ptr ..) => "a pointer of another kind"
+    | some (.float _) => "a float"
+    | _ => "another type"
   let atomicPtr (u : Sem.AtomicUse) (p : Val) : Except String Unit := do
     let some c := Sem.pointee? f (← ptrVal p) | throw s!"inst {i.id}: an atomic op on no pointer"
-    unless memValTy f c do throw s!"inst {i.id}: an atomic op on a type outside the fragment"
+    unless memValTy f c do throw s!"inst {i.id}: an atomic op on a type outside the fragment: {typeWord c}"
     unless (Sem.atomicFor? f u c).isSome do
       throw s!"inst {i.id}: an atomic op that has no meaning in `Sem` (`Sem.atomicFor?`)"
   match i.op with
@@ -882,7 +934,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .fieldPtr b idx => do
     let t ← ptrVal b
     unless f.ptrTy i.ty && (f.fieldOffset? t idx).isSome do
-      throw s!"inst {i.id}: a field pointer outside the fragment"
+      throw s!"inst {i.id}: a field pointer outside the fragment: {fieldPtrWord t}"
   | .bitcast _ a => do
     -- A pointer `bitcast`, or `@bitCast` between integers of one width (`Sem.evalPure`).
     let width (t : TyId) : Option Nat := match f.types[t]? with | some (.int _ w) => some w | _ => none
@@ -932,7 +984,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       let _ ← ptrVal p
     vals [n]
     unless typed (isIntTy f) n && f.ptrTy i.ty && ptr64 i.ty do
-      throw s!"inst {i.id}: pointer arithmetic outside the fragment"
+      throw s!"inst {i.id}: pointer arithmetic outside the fragment{if ptr64 i.ty then "" else " (32-bit pointers)"}"
   | .ptrElemVal p n => do
     let t ← ptrVal p
     vals [n]
@@ -1057,7 +1109,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .atomicRmw op _ p v => do atomicPtr (.rmw op) p; vals [v]
   | .cmpxchg _ p a b _ _ => do atomicPtr .cmpxchg p; vals [a, b]
   | .loop _ | .«repeat» _ | .alloc => pure ()  -- checked with the function's shape (`localsReason`)
-  | _ => throw s!"inst {i.id}: an instruction outside the fragment"
+  | op => throw s!"inst {i.id}: an instruction outside the fragment: `{opWord op}`"
 
 /-- The registers (`Sem.regAlloc`) of `f`, by id. -/
 def registers (f : Func) : Array InstId :=
@@ -1199,6 +1251,17 @@ def enumCasts (f : Func) : Array TyId :=
   ((allInsts f.body).filterMap fun i => match i.op with
     | .intCast .. | .bitcast .. => if isEnumTy f i.ty then some i.ty else none
     | _ => none).toList.eraseDups.toArray
+
+/-- Is the kind `p` that of the type `t` or of a part of its values? -/
+partial def hasKind (f : Func) (p : Ty → Bool) (t : TyId) : Bool :=
+  (f.types[t]?).any fun ty => p ty || match ty with
+    | .struct _ _ fields | .union _ _ _ fields => fields.any fun (_, c) => hasKind f p c
+    | .optional c | .errorUnion _ c | .array _ c _ | .vector _ c => hasKind f p c
+    | _ => false
+
+/-- Has `f` a type in memory with a rule of `SemStored`? -/
+def hasStored (f : Func) : Bool :=
+  (readTys f ++ writtenTys f ++ memsetTys f).any (hasKind f (· matches .errorSet _ | .errorUnion .. | .vector ..))
 
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
 structs, unions, arrays and vectors, the conversions to its enums, what its floats' operations and a capped
@@ -1378,6 +1441,7 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
   let sub := storedTerm c f air (k - 1)
   -- The rules of a pointer at another width, and of a slice at big endian, have the target as a hypothesis.
   let (wide, hw) := if Sem.ptrWidth? f == some .w64 then ("", "") else ("At", " rfl")
+  let w16 := if f.errorSetBits == 16 then "16" else ""
   let (big, hs) := if f.dialect.bigEndian then ("At", " rfl rfl") else ("", "")
   match f.types[t]? with
   | some (.int s w) => s!"(Stored.int {at_} (s := {bool s}) (w := {w}) rfl rfl)"
@@ -1401,7 +1465,9 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
         s!"(fun _ => bind_congr fun _ => by generalize {E}.{hn "ofInt?"} _ = x; cases x <;> rfl) (fun b => named_tree {E}.{hn "tags"} (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => {e}.inv h))"
     else s!"(Stored.openEnum {head} rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))"
   | some (.optional p) =>
-    if f.plainPtr p then s!"(Stored.optPtr{wide} {at_} rfl rfl{hw})"
+    if f.types[p]? matches some (.errorSet _) then
+      s!"(Stored.optErr{w16} {at_} rfl rfl (by decide) (by decide) rfl rfl rfl)"
+    else if f.plainPtr p then s!"(Stored.optPtr{wide} {at_} rfl rfl{hw})"
     else if f.plainSlice p then s!"(Stored.optSlice{big} {at_} rfl rfl rfl{hs})"
     else s!"(Stored.opt {at_} rfl rfl rfl rfl rfl {sub p})"
   | some ty@(.struct n _ fields) =>
@@ -1413,6 +1479,20 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
     let l := (f.layouts[t]?).getD {}
     s!"(Stored.struct {at_} (toFields := {to}) (ofFields := {of}) (fields := {arr (fun (a, p) => s!"({str a}, {p})") fields}) " ++
       s!"(l := {printLayout l}) rfl rfl rfl rfl rfl rfl (fun _ => rfl) {go (fields.toList.map (·.2))})"
+  -- The rules of `Air2Lean/SemStored.lean`: the default width of the error integer has dictionaries of its own names.
+  | some (.vector _ p) =>
+    let (proj, lane) := match f.types[p]?.getD .void with
+      | .int s w => (s!"(intLane {w})", s!"(intLane_int {bool s} {w})")
+      | .float w => match Sem.floatFmt? w with
+        | some fmt => (s!"(floatLane {floatFmt fmt})", s!"(floatLane_float {floatFmt fmt})")
+        | none => ("?", "?")
+      | _ => ("boolLane", "boolLane_bool")
+    s!"(Stored.vec {at_} {proj} rfl rfl (by decide) {lane})"
+  | some (.errorSet _) => s!"(Stored.err{w16} {at_} rfl (by decide) (by decide) rfl)"
+  | some (.errorUnion e p) =>
+    let any := if f.types[e]? matches some (.errorSet none) then "Any" else ""
+    let names := if any.isEmpty then " (by decide)" else ""
+    s!"(Stored.errUnion{any}{w16} {at_} rfl rfl (by decide){names} (by decide) (by decide) {sub p})"
   | _ => "?"
 
 /-- The encoding and decoding of the struct type `t` of `f`, a structure of the generated code. A
@@ -4522,6 +4602,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any hasArrays then "\nimport Air2Lean.SemArray" else "") ++
+      (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
       (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
       (if frag.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else ""),
     s!"import {genModule}", "",
