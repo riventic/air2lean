@@ -648,9 +648,24 @@ theorem agrees_adm {α : Type} {E : Error → Prop} {r : Bool} (y : MemM α) :
   apply admissible_pi; intro m; apply admissible_pi; intro m'; apply admissible_imp
   exact admissible_apply (fun _ (x : Result (α × Mem)) => RelN E true r x _) m (relN_adm_left _)
 
+/-- The registry models of `p` do the same from memories up to the reads of the running thread. The
+interpreter cannot know it of a model, so a certificate that uses the congruence of the program proves it
+for its models (`of_empty`: there are none). -/
+class ModelsCongr (p : Prog) [Models p] : Prop where
+  congr : ∀ name args, p.isModel name = true → ReadCongr (modelCall p name args)
+
+theorem ModelsCongr.of_empty {p : Prog} [Models p] (h : p.models = #[]) : ModelsCongr p :=
+  ⟨fun name _ hm => by rw [isModel_of_empty h name] at hm; cases hm⟩
+
+theorem modelCall_congr (p : Prog) [Models p] [ModelsCongr p] (name : String) (args : List Value) :
+    ReadCongr (modelCall p name args) := by
+  cases h : p.isModel name with
+  | true => exact ModelsCongr.congr name args h
+  | false => rw [modelCall_stuck h]; exact .stuck
+
 /-- **The congruence of a whole run**: every function of a program does the same from memories up to
 the reads of the running thread, and leaves two such memories. -/
-theorem run_congr (p : Prog) (n : String) (args : List Value) : ReadCongr (run p n args) := by
+theorem run_congr (p : Prog) [Models p] [ModelsCongr p] (n : String) (args : List Value) : ReadCongr (run p n args) := by
   refine .of_agrees ?_
   revert n args
   apply run.fixpoint_induct p (motive := fun o => ∀ n args, Agrees (fun _ => False) true false (o n args) (run p n args))
@@ -658,10 +673,10 @@ theorem run_congr (p : Prog) (n : String) (args : List Value) : ReadCongr (run p
     exact admissible_apply (fun _ (o : List Value → MemM Value) => Agrees _ true false (o args) _) n
       (admissible_apply (fun _ (x : MemM Value) => Agrees _ true false x _) args (agrees_adm _))
   · intro o ih n args
-    show Agrees _ true false (match p.lookup n with | some f => execFunc p o f args | none => StateT.lift stuck) _
+    show Agrees _ true false (match p.lookup n with | some f => execFunc p o f args | none => modelCall p n args) _
     rw [run]
     rcases p.lookup n with _ | f
-    · exact ReadCongr.stuck.agrees
+    · exact (modelCall_congr p n args).agrees
     · exact execFunc_agrees p f args ih
 
 end Run
@@ -731,12 +746,12 @@ theorem RelN.answer {le : Bool} {x : MemM Value} {y : Result α} {enc : α → V
       | exact ⟨h.1, (Near.of_upToReads h.2.2.1 hn.left hw.2.left).symm.trans hn⟩
 
 /-- A function that is `G`'s answer agrees with it. -/
-theorem Agrees.of_run_eq {p : Prog} {n : String} {G : Oracle} (h : ∀ args, run p n args = G n args)
+theorem Agrees.of_run_eq {p : Prog} [Models p] [ModelsCongr p] {n : String} {G : Oracle} (h : ∀ args, run p n args = G n args)
     (args : List Value) : Agrees E l r (run p n args) (G n args) :=
   .of_eq (run_congr p n args) fun m => by rw [h]
 
 /-- A function whose behaviours are `G`'s agrees with it where it has one. -/
-theorem Agrees.of_run_le {p : Prog} {n : String} {G : Oracle}
+theorem Agrees.of_run_le {p : Prog} [Models p] [ModelsCongr p] {n : String} {G : Oracle}
     (h : ∀ args, Lean.Order.PartialOrder.rel (run p n args) (G n args)) (args : List Value) :
     Agrees E true r (run p n args) (G n args) := by
   intro m m' hn'
@@ -754,7 +769,7 @@ theorem Agrees.of_run_le {p : Prog} {n : String} {G : Oracle}
     · rw [hx] at hc'; exact hc'.elim
   | refl => exact .inr (.inr (.inr hc'))
 
-theorem agrees_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
+theorem agrees_illTyped {p : Prog} [Models p] {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
     (h : ¬argsOk f f.params.toList args = true) : Agrees E l r (run p n args) (StateT.lift stuck) := by
   rw [run_illTyped hf h]; exact ReadCongr.stuck.agrees
 
@@ -792,7 +807,7 @@ theorem agrees_execFunc {p : Prog} {n : String} {f : Func} {names : List String}
     Agrees E l r (execFunc p o f args) (G n args) :=
   hfix args ▸ execFunc_agrees_calls hc hcall args
 
-theorem agrees_run {p : Prog} {n : String} {f : Func} {names : List String} {G : Oracle}
+theorem agrees_run {p : Prog} [Models p] {n : String} {f : Func} {names : List String} {G : Oracle}
     (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
     (hfix : ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (run p c args) (G c args)) (args : List Value) :
@@ -803,10 +818,11 @@ theorem agrees_run {p : Prog} {n : String} {f : Func} {names : List String} {G :
 open Lean.Order in
 /-- **Recursive callers.** The functions `ns` call each other and `names`, which answer as `G` does:
 where they have a behaviour, so do the functions `ns`. -/
-theorem agrees_recursive {p : Prog} {ns names : List String} {G : Oracle}
+theorem agrees_recursive {p : Prog} [Models p] {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
       Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
-    (hcall : ∀ c ∈ names, ∀ args, Agrees E true r (run p c args) (G c args)) :
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E true r (run p c args) (G c args))
+    (hb : NoModel p ns := by decide) :
     ∀ n ∈ ns, ∀ args, Agrees E true r (run p n args) (G n args) := by
   refine (run.fixpoint_induct p (motive := fun o => o ⊑ run p ∧
     ∀ n ∈ ns, ∀ args, Agrees E true r (o n args) (G n args)) ?_ ?_).2
@@ -817,15 +833,15 @@ theorem agrees_recursive {p : Prog} {ns names : List String} {G : Oracle}
         (admissible_apply (fun _ (x : MemM Value) => Agrees E true r x _) args (agrees_adm _))
   · rintro o ⟨hle, ih⟩
     refine ⟨fun n args => ?_, fun n hn args => ?_⟩
-    · show (match p.lookup n with | some f => execFunc p o f args | none => StateT.lift stuck) ⊑ run p n args
+    · show (match p.lookup n with | some f => execFunc p o f args | none => modelCall p n args) ⊑ run p n args
       rw [run]
       rcases p.lookup n with _ | f
       · exact PartialOrder.rel_refl
       · exact execFunc_le hle p f args
     · show Agrees E true r (match p.lookup n with
-        | some f => execFunc p o f args | none => StateT.lift stuck : MemM Value) _
+        | some f => execFunc p o f args | none => modelCall p n args : MemM Value) _
       rcases hf : p.lookup n with _ | f
-      · exact fun m _ _ => .inl ⟨rfl, rfl⟩
+      · rw [modelCall_of_noModel hb hn]; exact fun m _ _ => .inl ⟨rfl, rfl⟩
       · obtain ⟨hc, hx⟩ := hfix n hn f hf
         refine agrees_execFunc hc hx (fun c hc args => ?_) args
         by_cases h : c ∈ ns
@@ -860,7 +876,7 @@ theorem execFunc_le_calls {p : Prog} {f : Func} {names : List String} {o A : Ora
   · simp only [Oracle.only, h, ite_false]; exact PartialOrder.rel_refl
 
 /-- **One caller, exactly.** -/
-theorem run_eq {p : Prog} {n : String} {f : Func} {names : List String} {G : Oracle}
+theorem run_eq {p : Prog} [Models p] {n : String} {f : Func} {names : List String} {G : Oracle}
     (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
     (hfix : ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, run p c args = G c args) (args : List Value) :
@@ -868,10 +884,11 @@ theorem run_eq {p : Prog} {n : String} {f : Func} {names : List String} {G : Ora
   rw [run_of_lookup hf, execFunc_calls hc fun c hc => funext (hcall c hc), hfix]
 
 /-- **Recursive callers: soundness.** -/
-theorem run_le_recursive {p : Prog} {ns names : List String} {G : Oracle}
+theorem run_le_recursive {p : Prog} [Models p] {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
       Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
-    (hcall : ∀ c ∈ names, ∀ args, run p c args ⊑ G c args) :
+    (hcall : ∀ c ∈ names, ∀ args, run p c args ⊑ G c args)
+    (hb : NoModel p ns := by decide) :
     ∀ n ∈ ns, ∀ args, run p n args ⊑ G n args := by
   refine (run.fixpoint_induct p (motive := fun o => o ⊑ run p ∧ ∀ n ∈ ns, ∀ args, o n args ⊑ G n args) ?_ ?_).2
   · apply admissible_and
@@ -881,15 +898,15 @@ theorem run_le_recursive {p : Prog} {ns names : List String} {G : Oracle}
         (admissible_apply (fun _ (x : MemM Value) => x ⊑ _) args (adm_le _))
   · rintro o ⟨hle, ih⟩
     refine ⟨fun n args => ?_, fun n hn args => ?_⟩
-    · show (match p.lookup n with | some f => execFunc p o f args | none => StateT.lift stuck) ⊑ run p n args
+    · show (match p.lookup n with | some f => execFunc p o f args | none => modelCall p n args) ⊑ run p n args
       rw [run]
       rcases p.lookup n with _ | f
       · exact PartialOrder.rel_refl
       · exact execFunc_le hle p f args
     · show (match p.lookup n with
-        | some f => execFunc p o f args | none => StateT.lift stuck : MemM Value) ⊑ _
+        | some f => execFunc p o f args | none => modelCall p n args : MemM Value) ⊑ _
       rcases hf : p.lookup n with _ | f
-      · exact fun m => FlatOrder.rel.bot
+      · rw [modelCall_of_noModel hb hn]; exact fun m => FlatOrder.rel.bot
       · obtain ⟨hc, hx⟩ := hfix n hn f hf
         show execFunc p o f args ⊑ _
         rw [← hx]
@@ -899,10 +916,11 @@ theorem run_le_recursive {p : Prog} {ns names : List String} {G : Oracle}
         · exact PartialOrder.rel_trans (hle c args) (hcall c ((List.mem_append.1 h).resolve_left hn) args)
 
 /-- A certified function of the closed table `t` that has soundness only. -/
-theorem run_le_table {p : Prog} {t : Table} {G : Oracle} (hG : runOn p t ⊑ G)
-    (hc : (t.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn t) f.body.toList) = true)
-    {n : String} (hn : n ∈ t) (args : List Value) : run p n args ⊑ G n args := by
-  rw [← runOn_eq_run hc hn]; exact hG n args
+theorem run_le_table {p : Prog} [Models p] {t cs : Table} {G : Oracle} (hG : runOn p t ⊑ G)
+    (hc : (t.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn cs) f.body.toList) = true)
+    {n : String} (hn : n ∈ t) (args : List Value)
+    (hcs : ∀ c ∈ cs, c ∈ t ∨ p.isModel c = true := by exact fun _ h => .inl h) : run p n args ⊑ G n args := by
+  rw [← runOn_eq_run hc hn args hcs]; exact hG n args
 
 /-- No behaviour is below every run. -/
 theorem stuck_le_run {x : MemM Value} : (StateT.lift stuck : MemM Value) ⊑ x := fun _ => FlatOrder.rel.bot
@@ -915,34 +933,36 @@ theorem map_le_run {α : Type} {enc : α → Value} {x : MemM α} {y : MemM Valu
 
 /-- **Recursive callers, exactly.** `G` is the least oracle on the functions `ns` that their bodies do not
 leave (`hleast`), so it is their run. -/
-theorem run_eq_recursive {p : Prog} {ns names : List String} {G : Oracle}
+theorem run_eq_recursive {p : Prog} [Models p] {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
       Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, run p c args = G c args)
     (hleast : ∀ o : Oracle,
       (∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args) →
-      (∀ c ∈ names, ∀ args, o c args = G c args) → ∀ n ∈ ns, ∀ args, G n args ⊑ o n args) :
+      (∀ c ∈ names, ∀ args, o c args = G c args) → ∀ n ∈ ns, ∀ args, G n args ⊑ o n args)
+    (hb : NoModel p ns := by decide) :
     ∀ n ∈ ns, ∀ args, run p n args = G n args := fun n hn args =>
-  PartialOrder.rel_antisymm (run_le_recursive hfix (fun c hc args => rel_of_eq (hcall c hc args)) n hn args)
+  PartialOrder.rel_antisymm (run_le_recursive hfix (fun c hc args => rel_of_eq (hcall c hc args)) hb n hn args)
     (hleast (run p) (fun _ _ _ hf args => rel_of_eq (run_of_lookup hf args).symm) hcall n hn args)
 
 open Classical in
 /-- `G`, where an answer for a function of `ns` agrees with the program from every memory up to reads.
 Elsewhere it has no behaviour. -/
-noncomputable def agreeing (E : Error → Prop) (p : Prog) (ns : List String) (G : Oracle) : Oracle :=
+noncomputable def agreeing (E : Error → Prop) (p : Prog) [Models p] (ns : List String) (G : Oracle) : Oracle :=
   fun n args m' => if n ∈ ns → ∀ m, Near m m' → RelN E false false ((run p n args).run m) ((G n args).run m')
     then (G n args).run m' else stuck
 
 /-- **Recursive callers up to reads, exactly.** `G` is below every oracle on `ns` that their bodies do not
 leave (`hleast`), and `agreeing` is one. -/
-theorem agrees_eq_recursive {p : Prog} {ns names : List String} {G : Oracle}
+theorem agrees_eq_recursive {p : Prog} [Models p] {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
       Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E false false (run p c args) (G c args))
     (hns : ∀ c ∈ names, c ∉ ns)
     (hleast : ∀ o : Oracle,
       (∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args) →
-      (∀ c ∈ names, ∀ args, o c args = G c args) → ∀ n ∈ ns, ∀ args, G n args ⊑ o n args) :
+      (∀ c ∈ names, ∀ args, o c args = G c args) → ∀ n ∈ ns, ∀ args, G n args ⊑ o n args)
+    (hb : NoModel p ns := by decide) :
     ∀ n ∈ ns, ∀ args, Agrees E false false (run p n args) (G n args) := by
   have hout : ∀ c ∈ names, ∀ args, agreeing E p ns G c args = G c args := fun c hc args => by
     funext m'
@@ -962,7 +982,7 @@ theorem agrees_eq_recursive {p : Prog} {ns names : List String} {G : Oracle}
     · exact FlatOrder.rel.bot
   have hle := hleast (agreeing E p ns G) (fun n hn f hf args m' => ?_) hout
   · intro n hn args
-    refine fun m m' hm => (agrees_recursive hfix (fun c hc args => (hcall c hc args).weaken) n hn args m m' hm).both ?_
+    refine fun m m' hm => (agrees_recursive hfix (fun c hc args => (hcall c hc args).weaken) hb n hn args m m' hm).both ?_
     rcases Result.stuck_or_eq (hle n hn args m') with h | h
     · exact .inr (.inl ⟨rfl, congrArg ExceptT.run h⟩)
     · have := hin n hn args m m' hm

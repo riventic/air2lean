@@ -1233,6 +1233,11 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
       split
       · exact mok_bind fun _ => mok_pure rfl
       · exact mok_lift rok_stuck
+  case libm op a =>
+    simp only [evalMem]
+    split
+    · exact mok_bind fun _ => mok_libmLanes _ _ _ _
+    · exact mok_bind fun _ => mok_libmScalar _ _ _ _
   all_goals simp only [evalMem, lanePtrAt, loadAs, withBoolEnc, withPtrEnc, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _
@@ -1243,8 +1248,6 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     | with_reducible exact mok_nullCast _ _ _ _
     | with_reducible exact mok_sliceCast _ _ _ _
     | with_reducible exact mok_optPtrOfAddr _ _
-    | with_reducible exact mok_libmScalar _ _ _ _
-    | with_reducible exact mok_libmLanes _ _ _ _
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact mok_lift (rok_bind fun _ _ => rok_tagNameOf _ _ _ _)
     | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)
@@ -3257,33 +3260,51 @@ theorem cellFree_adm : admissible (fun o : Oracle M => Oracle.CellFree o) := by
   apply admissible_apply (fun _ (o : List Value → M Value) => Returns (Value.noCell · = true) (o vs)) name
   exact admissible_apply (fun _ (x : M Value) => Returns (Value.noCell · = true) x) vs (LoopMonad.returns_adm _)
 
+/-- A registry model's call keeps the oracle contract, whatever the oracle: its value has the type of the
+call (`modelValue`), and no type has a register cell's name. -/
+theorem modelCall_cellFree (p : Prog) [Models p] : Oracle.CellFree (modelCall p) := by
+  intro name vs _
+  unfold modelCall
+  split
+  · refine LoopMonad.returns_bind (M := MemM) (LoopMonad.returns_true _) fun v _ => ?_
+    unfold modelValue
+    split
+    · split
+      · exact LoopMonad.returns_pure (M := MemM) (noCell_of_valOkIn _ _ _ _ ‹_›)
+      · exact returns_stuck (M := MemM)
+    · exact returns_stuck (M := MemM)
+  · exact returns_stuck (M := MemM)
+
 /-- The program's own semantics keeps the oracle contract: `run p` never returns a register
 cell's name. -/
-theorem run_cellFree (p : Prog) : Oracle.CellFree (run p) := by
+theorem run_cellFree (p : Prog) [Models p] : Oracle.CellFree (run p) := by
   apply run.fixpoint_induct p (motive := fun o => Oracle.CellFree o) cellFree_adm
-  intro o ho name vs _
+  intro o ho name vs hvs
   dsimp only
   split
   · exact execFunc_cellFree p ho _ vs
-  · exact returns_stuck (M := MemM)
+  · exact modelCall_cellFree p name vs hvs
 
 /-- `runOn p names` keeps the oracle contract too. -/
-theorem runOn_cellFree (p : Prog) (names : List String) : Oracle.CellFree (runOn p names) := by
+theorem runOn_cellFree (p : Prog) [Models p] (names : List String) : Oracle.CellFree (runOn p names) := by
   apply runOn.fixpoint_induct p names (motive := fun o => Oracle.CellFree o) cellFree_adm
-  intro o ho name vs _
+  intro o ho name vs hvs
   dsimp only
   split
   · split
     · exact execFunc_cellFree p ho _ vs
     · exact returns_stuck (M := MemM)
-  · exact returns_stuck (M := MemM)
+  · exact modelCall_cellFree p name vs hvs
 
 /-- The semantics with concurrent functions keeps the oracle contract, after every schedule. -/
-theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc : List String) :
+theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Models p] (names conc : List String) :
     Oracle.CellFree (runConc Tgt p names conc) := by
   apply runConc.fixpoint_induct Tgt p names conc (motive := fun o => Oracle.CellFree o) cellFree_adm
   intro o ho name vs hvs
   dsimp only
+  split
+  · exact LoopMonad.returns_bind (M := Zig.ConcM Tgt) (LoopMonad.returns_true _)
+      fun _ _ => LoopMonad.returns_mem (M := Zig.ConcM Tgt) (modelCall_cellFree p name vs hvs)
   split
   · split
     · exact execFunc_cellFree p ho _ vs
@@ -3293,13 +3314,13 @@ theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc 
 end Fixpoint
 
 /-- `execFunc_rename` under the program's own semantics. -/
-theorem execFunc_rename_run {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) (f : Func) (args : List Value) :
+theorem execFunc_rename_run {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) [Models p] (f : Func) (args : List Value) :
     execFunc p (run p) (renFunc ρ f) args = execFunc p (run p) f args :=
   execFunc_rename hρ p (run_cellFree p) f args
 
 /-- `execFunc_rename` for a concurrent function. -/
 theorem execFunc_rename_runConc {ρ : InstId → InstId} (hρ : Inj ρ) (Tgt : Type) [SpawnTargets Tgt] (p : Prog)
-    (names conc : List String) (f : Func) (args : List Value) :
+    [Models p] (names conc : List String) (f : Func) (args : List Value) :
     execFunc p (runConc Tgt p names conc) (renFunc ρ f) args = execFunc p (runConc Tgt p names conc) f args :=
   execFunc_rename hρ p (runConc_cellFree Tgt p names conc) f args
 
@@ -3357,7 +3378,7 @@ theorem zipRen_inj (pairs : List (InstId × InstId)) (h : (pairs.map (·.2)).Nod
   · subst hxy; exact eq_of_mem_nodup pairs h x y _ (lookup_mem pairs x _ hx) (lookup_mem pairs y _ hy)
 
 /-- `execFunc_rename` under a certified subprogram's semantics. -/
-theorem execFunc_rename_runOn {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) (names : List String)
+theorem execFunc_rename_runOn {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) [Models p] (names : List String)
     (f : Func) (args : List Value) :
     execFunc p (runOn p names) (renFunc ρ f) args = execFunc p (runOn p names) f args :=
   execFunc_rename hρ p (runOn_cellFree p names) f args

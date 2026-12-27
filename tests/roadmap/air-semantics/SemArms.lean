@@ -4415,6 +4415,7 @@ def libmInst (dl : Dialect) (op : LibmOp) (t : TyId) (v : Value) : Zig.MemM Valu
 /-- A build whose compiler computes no call itself (`Dialect.libmFolds`). -/
 def selfHosted : Dialect := { Dialect.ofVersion .v0_17_1 with backend := "stage2_x86_64" }
 
+set_option maxRecDepth 8000 in
 def libmChecks : List (String × Bool) := [
   ("libm.scalar", by first
     | exact sameRun (x := libmInst (.ofVersion .v0_17_1) .sin tF64 d1)
@@ -4441,8 +4442,63 @@ def libmChecks : List (String × Bool) := [
         (y := StateT.lift (throw .unspecified)) fun _ => rfl
     | exact false)]
 
+/-! ## Registry models
+
+`arms.caller(x: u8) u8` calls one function by name. The registry names the functions `m.*` below but
+`m.unregistered`; `m.body` has a body as well. -/
+
+def modelCaller (callee : String) : Func :=
+  { fn #[tU8] #[⟨1, tU8, .call (.func callee false none) #[.inst 0]⟩, ret 2 (.inst 1)] with name := "arms.caller" }
+
+def modelBinding (symbol : String) : ModelBinding :=
+  { symbol, profile := { name := "arms", schema := 11, zigVersion := "0.17.1" }, params := #[], ret := .null,
+    importModule := "", implementation := "", contract := "", proof := none, termination := "total",
+    errors := #[], effects := "", dependencies := #[] }
+
+def modelProg (callee : String) : Prog where
+  funcs := #[modelCaller callee, { fn #[tU8] #[ret 1 (cU8 9)] with name := "m.body" }]
+  models := #["m.succ", "m.word", "m.panic", "m.bool", "m.missing", "m.body"].map modelBinding
+
+/-- A certificate of a program with a model cannot forget its oracle: there is no default, and the oracle
+of a program without a registry does not elaborate. -/
+theorem models_not_forgotten : True := by
+  fail_if_success have : Models (modelProg "m.succ") := inferInstance
+  fail_if_success have : Models (modelProg "m.succ") := .empty rfl
+  trivial
+
+instance (callee : String) : Models (modelProg callee) where
+  ext
+    | "m.succ", [.int _ _ n] => pure (u8 (n.toNat + 1))
+    -- A model with an effect on the memory: a word of the oracle.
+    | "m.word", _ => do pure (u8 (← Zig.arbitraryWord).toNat)
+    | "m.panic", _ => StateT.lift (throw .panic)
+    | "m.bool", _ => pure (.bool true)
+    | "m.unregistered", _ => pure (u8 1)
+    | "m.body", _ => pure (u8 1)
+    | _, _ => StateT.lift Sem.stuck
+
+def runModel (callee : String) : Zig.MemM Value := run (modelProg callee) "arms.caller" [u8 3]
+
+def modelChecks : List Check := [
+  ⟨"model.call", runModel "m.succ", .val (u8 4)⟩,
+  ⟨"model.effect", withWords #[7] (runModel "m.word"), .val (u8 7)⟩,
+  ⟨"model.error", runModel "m.panic", .err .panic⟩,
+  -- The names of a certified subprogram do not hold the model's.
+  ⟨"model.call.on", runOn (modelProg "m.succ") ["arms.caller"] "arms.caller" [u8 3], .val (u8 4)⟩,
+  -- A body of the program is its meaning.
+  ⟨"model.body", runModel "m.body", .val (u8 9)⟩,
+  ⟨"model.type", runModel "m.bool", .stuck⟩,
+  ⟨"model.missing", runModel "m.missing", .stuck⟩,
+  ⟨"model.unregistered", runModel "m.unregistered", .stuck⟩]
+
+/-- In a concurrent function another thread can run before the model does. -/
+def modelStops : Bool :=
+  match runConc Empty (modelProg "m.succ") [] ["arms.caller"] "arms.caller" [u8 3] 8 {} with
+  | .sync .yield _ _ => true
+  | _ => false
+
 def checks : List Check :=
-  oracleChecks ++ targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  oracleChecks ++ modelChecks ++ targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks
@@ -4477,7 +4533,7 @@ def main (args : List String) : IO Unit := do
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
   let results := results ++ SemArms.boundChecks.map (fun check => (check.name, check.passes)) ++
-    SemArms.libmChecks ++ [("panic.tables.agree", SemArms.panicTablesAgree)]
+    SemArms.libmChecks ++ [("model.stop", SemArms.modelStops), ("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
   for (name, passed) in results do
     if passed then IO.println s!"check ok {name}"
