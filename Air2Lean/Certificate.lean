@@ -2,6 +2,7 @@ import Air2Lean.Air.Op
 import Air2Lean.Emit
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
+import Air2Lean.SemGlobals
 import Air2Lean.SemUnion
 import Air2Lean.SemArray
 import Air2Lean.CertBounds
@@ -586,6 +587,10 @@ partial def storable (f : Func) (t : TyId) : Bool :=
 def isStruct (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.struct ..) && (scalar? f t).isSome
 
+/-- The targets whose dictionaries a certificate relates: 64-bit pointers at little endian, where the
+dictionaries of the generated code are ZigLean's global instances (`Stored`). -/
+def leDicts (f : Func) : Bool := Sem.ptrWidth? f == some .w64 && !f.dialect.bigEndian
+
 /-- A tagged union of the fragment (`scalar?`). -/
 def isUnion (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.union ..) && (scalar? f t).isSome
@@ -597,11 +602,11 @@ def isArray (f : Func) (t : TyId) : Bool :=
 /-- A type whose values memory holds in the fragment through the type's own dictionary (`Sem.encOf`): any
 storable one but an integer, a `bool` or a plain pointer (`memValTy`). -/
 def memDict (f : Func) (t : TyId) : Bool :=
-  Sem.hasDicts f && storable f t && registeredEnc f t && (scalar? f t).isSome && !memValTy f t
+  leDicts f && storable f t && registeredEnc f t && (scalar? f t).isSome && !memValTy f t
 
 /-- What a reason about a type in memory adds at a target where that excludes every such type. -/
 def noDictsNote (f : Func) : String :=
-  if Sem.hasDicts f then "" else " (memory has only integers, `bool` and pointers at this target: `Sem.hasDicts`)"
+  if leDicts f then "" else " (a certificate has only integers, `bool` and pointers in memory at this target)"
 
 /-- A value of the type `t` holds no pointer (`Sem.Value.noPtr`). -/
 partial def noPtrTy (f : Func) (t : TyId) : Bool :=
@@ -656,9 +661,14 @@ def isEnumTy (f : Func) (t : TyId) : Bool :=
 def enumConst (f : Func) (t : TyId) (n : Int) : Bool :=
   isEnumTy f t && match f.types[t]? with | some (.enum _ _ _ fields) => fields.any (·.2 == n) | _ => false
 
+/-- A pointer constant into a global that has a block. -/
+def globalPtr (f : Func) : Val → Bool
+  | .ptrConst t g _ => f.ptrTy t && ((f.globals[g]?).bind Global.block).isSome
+  | _ => false
+
 /-- An operand the certificate fragment reads: an instruction, an integer, a named tag of an enum, `bool`
-or `void`, an optional or error-union constant of one (`Sem.constVal`), or a constant of a struct or array type
-of the fragment (`Sem.constAgg`; one with an undefined part has no value). -/
+or `void`, a pointer into a global, an optional or error-union constant of one (`Sem.constVal`), or a constant
+of a struct or array type of the fragment (`Sem.constAgg`; one with an undefined part has no value). -/
 def simpleVal (f : Func) : Val → Bool
   | .inst _ | .bool _ | .void => true
   | .err t n => Sem.errIn f t n
@@ -667,6 +677,7 @@ def simpleVal (f : Func) : Val → Bool
   | .enumTag t n => enumConst f t n
   | .optNull t => Sem.optTy f t
   | .ptrNull t => f.nullPtr t
+  | v@(.ptrConst ..) => globalPtr f v
   | .optSome t v => Sem.plainOpt f t && (Sem.constVal f v).run.isSome
   | .errUnionOk t v => Sem.isErrorUnion f t && (Sem.constVal f v).run.isSome
   | v@(.agg t _) => (isStruct f t || isArray f t) && (Sem.constAgg f.noBody v).run.isSome
@@ -739,10 +750,12 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   let numRes : Except String Unit := unless isFloat i.ty do intRes
   let floatRes : Except String Unit :=
     unless isFloat i.ty do throw s!"inst {i.id}: a float operation on a type outside the fragment"
-  -- A pointer operand: an instruction of a pointer type (`Func.ptrTy`), or address zero.
+  -- A pointer operand: an instruction of a pointer type (`Func.ptrTy`), address zero, or a pointer
+  -- into a global.
   let ptrOf (v : Val) : Option TyId := match v with
     | .inst x => (tyOfInst x).filter f.ptrTy
     | .ptrNull t => if f.nullPtr t then some t else none
+    | v@(.ptrConst t ..) => if globalPtr f v then some t else none
     | _ => none
   let ptrVal (v : Val) : Except String TyId := do
     let some t := ptrOf v | throw s!"inst {i.id}: an access through a pointer outside the fragment"
@@ -928,7 +941,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       throw s!"inst {i.id}: a slicing outside the fragment"
   | .memset dst v => do
     let (t, c) ← itemsOf dst
-    unless Sem.countedTy f t && Sem.hasDicts f && storable f c && registeredEnc f c && (scalar? f c).isSome do
+    unless Sem.countedTy f t && leDicts f && storable f c && registeredEnc f c && (scalar? f c).isSome do
       throw s!"inst {i.id}: a `@memset` of items of a type outside the fragment{noDictsNote f}"
     -- The step decides that a constant is the encoding of its decoding only where the two compute.
     unless v matches .undef _ | .inst _ | .int .. | .float .. | .bool _ do
@@ -1037,6 +1050,11 @@ def registers (f : Func) : Array InstId :=
 /-- The type of each instruction of `f`. -/
 def instTys (f : Func) : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
 
+/-- The type of a value: an instruction's (`instTys`) or the constant's own. -/
+def valTy? (tys : Std.HashMap InstId TyId) : Val → Option TyId
+  | .inst k => tys[k]?
+  | v => v.constTy?
+
 /-- The functions that `f` calls. The task of an `Io.Group.async` is one: the caller can run it itself. -/
 def callsIn (f : Func) : Array String :=
   (allInsts f.body).flatMap fun i => match i.op with
@@ -1120,9 +1138,7 @@ def writtenTys (f : Func) : Array TyId :=
   let inMem := inMemory f
   let tys := instTys f
   let written := (allInsts f.body).filterMap fun i => match i.op with
-    | .store p v => if inMem p then (match v with
-        | .inst x => tys[x]?
-        | v => v.constTy?) else none
+    | .store p v => if inMem p then valTy? tys v else none
     | _ => none
   written.filter (memDict f)
 
@@ -1145,10 +1161,11 @@ def factTys (f : Func) : Array TyId :=
 def hasAggregates (f : Func) : Bool :=
   !(factTys f).isEmpty || (valueTypes f).any fun t => (Sem.overflowTy? f t).isSome
 
-/-- Has `f` a value or an instruction with rules in `SemArray`: an array, a `@memset`, `@memcpy` or `@memmove`,
-or a slicing? -/
+/-- Has `f` a value, a type with facts (`factTys`) or an instruction with rules in `SemArray`: an array, a
+`@memset`, `@memcpy` or `@memmove`, or a slicing? -/
 def hasArrays (f : Func) : Bool :=
-  !(arrayTys f).isEmpty || (allInsts f.body).any (·.op matches .memset .. | .memcpy .. | .slice ..)
+  !(arraysIn f (factTys f)).isEmpty ||
+    (allInsts f.body).any (·.op matches .memset .. | .memcpy .. | .slice ..)
 
 /-- The formats of the floats among `f`'s values: of its parameters, its result, its instructions and its
 constants. -/
@@ -1591,6 +1608,9 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
         throw "a function with a slice parameter and a pointer parameter"
       if let some why := restricted? f then
         throw s!"a function with a slice parameter and a parameter of {why}"
+      -- Its statement is for every memory (`GlobalsRo.of_noBlocks`).
+      if f.globals.any (·.block.isSome) then
+        throw "a function with a slice parameter that names a global (its block is an assumption on the memory, `Sem.GlobalsRo`)"
       -- The view runs only where the function reads memory through its viewed slices (`roBody`).
       -- `fragment` checks the slices that a call passes on (`viewCall`), once the callees are known.
       let keys := views.map (·.arg)
@@ -1792,9 +1812,7 @@ def viewCallsOf (funcs : Array Func) (f : Func) : Except String (List Sem.ViewCa
 
 /-- The type of the value that a futex wait expects in its word. -/
 def futexTy? (tys : Std.HashMap InstId TyId) (args : Array Val) : Option TyId :=
-  args[2]?.bind fun v => match v with
-    | .inst k => tys[k]?
-    | v => v.constTy?
+  args[2]?.bind (valTy? tys)
 
 /-- The dictionary of a futex word of type `t` as a term, with the rules for it (`Sem.Cert.futexWait_int`,
 `futexWait_enum`). -/
@@ -1835,6 +1853,18 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
       pure ()
     | .futureAsync | .futureAwait | .futureCancel =>
       throw s!"calls `{n}`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)"
+
+/-- The certificate's program: with the blocks of the memory at program start (`Sem.withGlobals`), where
+the emitter's table (`ids`) gives every global of a pointer constant the same one. Else without blocks:
+then no such constant and no name has a value, and the functions that use one are outside. -/
+def withBlocks (program : Program) (ids : Array (String × Array Nat)) : Program :=
+  match Sem.withGlobals program with
+  | .ok s =>
+    let same := s.prog.funcs.all fun f =>
+      let own := ((ids.find? (·.1 == f.name)).map (·.2)).getD #[]
+      f.globals.toList.zipIdx.all fun (g, j) => (g.block <|> g.tlsKey).all fun b => own[j]? == some b
+    if same then s.prog else program
+  | .error _ => program
 
 /-- Split the functions into the certificate fragment (closed under direct calls) and the
 others, each with a reason. -/
@@ -2277,13 +2307,19 @@ def flatStep (f : Func) (set : String) (opt : String := "") : Array String :=
 /-- `f`'s `--io-model`, which selects the bound concurrent calls (`Sem.boundFn?`). -/
 def ioModelT (f : Func) : String := match f.ioModel with | .std => ".std" | .translated => ".translated"
 
+/-- The globals of `f` with a block, by index, and their blocks. -/
+def globalBlocks (f : Func) : List (Nat × Nat) :=
+  f.globals.toList.zipIdx.filterMap fun (g, j) => g.block.map (j, ·)
+
 /-- The rewrites of a function's fields (`airFields`): they keep the function folded, in a loop's contexts
 and in a concurrent function's step. `{air}_name`: the step policy (`program.ticked {air}.name`) reads the
 name, which the `policy_`/`entry_` lemmas state for the name's literal. -/
-def fieldLemmas (air : String) : List String :=
-  ["name", "dialect", "body", "types", "layouts", "params", "ioModel"].map (s!"{air}_{·}")
+def fieldLemmas (f : Func) (air : String) : List String :=
+  (["name", "dialect", "body", "types", "layouts", "params", "ioModel"] ++
+    (globalBlocks f).map (s!"global{·.1}")).map (s!"{air}_{·}")
 
-/-- The theorems `fieldLemmas` of `f`'s AIR `air`. -/
+/-- The theorems `fieldLemmas` of `f`'s AIR `air`: its fields but for the globals, of which a step reads the
+blocks only (`Sem.operand`). -/
 def airFields (f : Func) (air : String) : Except String (Array String) := do
   return #[
     s!"theorem {air}_name : {air}.name = {str f.name} := rfl",
@@ -2292,7 +2328,9 @@ def airFields (f : Func) (air : String) : Except String (Array String) := do
     s!"theorem {air}_types : {air}.types = {arr printTy f.types} := rfl",
     s!"theorem {air}_layouts : {air}.layouts = {arr printLayout f.layouts} := rfl",
     s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl",
-    s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"]
+    s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"] ++
+    (globalBlocks f).toArray.map fun ((g, b) : Nat × Nat) =>
+      s!"theorem {air}_global{g} : ({air}.globals[{g}]?).bind Global.block = some {b} := rfl"
 
 /-- `airFields` where a proof needs them: a `folded` function has them for all its proofs
 (`openFacts`). -/
@@ -2495,7 +2533,7 @@ def arrayFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
 of its structs, arrays, floats and vectors. Nothing for another function. -/
 def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
   unless folded f do return #[]
-  return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas air)}", ""] ++
+  return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ floatFacts f air ++ vecFacts f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
@@ -2534,9 +2572,7 @@ def concFacts (f : Func) (air : String) : List String × Array String := Id.run 
       | .atomicRmw op _ p _ => some (.rmw op, s!"(.rmw {rmwOp op})", p)
       | .cmpxchg _ p .. => some (.cmpxchg, ".cmpxchg", p)
       | _ => none : Option (Sem.AtomicUse × String × Val)) | continue
-    let some c := (match p with
-      | .inst k => tys[k]?
-      | _ => none).bind (Sem.pointee? f) | continue
+    let some c := (valTy? tys p).bind (Sem.pointee? f) | continue
     unless uses.any (fun (_, s, t) => s == su && t == c) do uses := uses.push (u, su, c)
   let kind : Sem.AtomicKind → String
     | .int s w cell => s!".int {bool s} {w} {cell}"
@@ -2640,7 +2676,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let viewSet (cvs : Array ViewParam) := if rm.views.isEmpty then [] else
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
       [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
-  let baseSet := fieldLemmas air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
+  let baseSet := fieldLemmas f air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
     calleeLemmas ++ (if calls then gens else [])
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
   -- exit, restricted to the exits the loop has (`bind_congr_ok`).
@@ -3271,7 +3307,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   -- With a loop the function stays folded, as in `loopCert`.
   let definitions := ["air_sem", "id_map'"] ++
     (if decl.shape.loops.isEmpty then openAir decl.source air else
-      fieldLemmas air ++ [s!"enc_{sd}"] ++ switchRules decl.source) ++
+      fieldLemmas decl.source air ++ [s!"enc_{sd}"] ++ switchRules decl.source) ++
     [s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++ e.lemmasOf decl.source ++ e.answers decl ++ views ++
     decl.loopHypNameArray.toList ++ adapters ++ ["Env.val", "Frame.cell"]
   let simpSet := ", ".intercalate definitions
@@ -4240,6 +4276,8 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
     others.map fun c => s!"  | .{c} .. => exact liftMem_stuck_le _"
   out := out ++ #[s!"theorem dispatch_le (t : {T}) : Lean.Order.PartialOrder.rel (runTask genC t) ({ns}.dispatch t) := by"] ++
     (if arms.isEmpty then #["  cases t"] else #["  match t with"] ++ arms) ++ #["",
+    "/-- No global is `threadlocal`: a child starts with its function. -/",
+    "theorem tls_none : tlsOf program = [] := rfl", "",
     "/-- Whole runs, children included: each run of the AIR semantics of the certified functions that has a",
     "result, with every child run by the semantics too, has that result in the generated program. -/",
     "theorem whole_sound (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Zig.Mem) (name : String)",
@@ -4247,7 +4285,7 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
     "    (h : (Zig.Sched.run env (Sem.dispatch program table concTable) fuel o",
     s!"      (runConc {T} program table concTable name args) m₀).run = some r) :",
     s!"    (Zig.Sched.run env {ns}.dispatch fuel o (genC name args) m₀).run = some r :=",
-    "  program_le runConc_le_gen dispatch_le env fuel o m₀ name args h", ""]
+    "  program_le runConc_le_gen (fun t => by rw [tls_none]; exact dispatch_le t) env fuel o m₀ name args h", ""]
   return out
 
 /-- The certificates of the concurrent functions `conc` (`Air2Lean/SemConc.lean`): for every depth,
@@ -4308,7 +4346,7 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
         loopCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns (genName f) (airName f) d calls
           (factNames ++ lemmasOf f) { mem := true, conc := some T }
       else do
-        pure ((← fieldFacts f (airName f)).push "", flatStep f (", ".intercalate (fieldLemmas (airName f) ++ ["air_sem", s!"policy_{d}",
+        pure ((← fieldFacts f (airName f)).push "", flatStep f (", ".intercalate (fieldLemmas f (airName f) ++ ["air_sem", s!"policy_{d}",
           s!"entry_{d}", s!"frame_{d}"] ++ factNames ++ lemmasOf f ++ s.hypRules ++
           (if calls then ["genC", "gen"] else []))) explicitProofs)
     out := out ++ facts ++ loops ++ stmt ++ proof ++ #["",
@@ -4363,7 +4401,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     throw "compiler fixpoint metadata has missing or unexpected executable cliques"
   for group in parts.declGroups do
     if group.recursive then discard <| compiledGroupFor compiled ns group
-  let program := Sem.withNames program
+  let program := withBlocks program parts.globalIds
   let funcs := program.funcs
   let concFuncs := program.concFuncs
   let memFuncs := program.memFuncs ++ concFuncs

@@ -11,6 +11,7 @@ import ZigLean.Sep.Mem.ArrVec
 import ZigLean.Sep.Inv.ArrFlip
 import ZigLean.Sep.Inv.ArrMove
 import ZigLean.Sep.Inv.Prefix
+import ZigLean.Sep.Inv.Fill
 import ZigLean.Sep.Mem.Typed
 import ZigLean.Sep.Thread.Share
 import ZigLean.Sep.Mem.Try
@@ -23,6 +24,7 @@ import ZigLean.Sep.Alloc.Region
 import ZigLean.Sep.Atomic.AtomicBytes
 import ZigLean.Sep.Mem.Items
 import ZigLean.Sep.Mem.ItemCells
+import ZigLean.Sep.Mem.ItemCopy
 import ZigLean.Sep.Alloc.TryRegion
 import ZigLean.Sep.Mem.RegionRead
 import ZigLean.Sep.Mem.Slice

@@ -3,6 +3,7 @@ import Air2Lean.InvGenBranch
 import Air2Lean.InvGenConsume
 import Air2Lean.InvGenKeep
 import Air2Lean.InvGenSwept
+import Air2Lean.InvGenIndexed
 import Air2Lean.InvGenRetry
 import Air2Lean.InvGenSwap
 import Air2Lean.Revision
@@ -102,7 +103,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
           { module := `ZigLean.Sep.Iface.AllocHolding },
           { module := `ZigLean.Sep.Inv.NodeBump }, { module := `ZigLean.Sep.Inv.Walked },
           { module := `ZigLean.Sep.Inv.Swept }, { module := `ZigLean.Sep.Inv.Consumed },
-          { module := `ZigLean.Sep.Inv.Fold }, { module := `ZigLean.Sep.Inv.Prefix },
+          { module := `ZigLean.Sep.Inv.Fold }, { module := `ZigLean.Sep.Inv.Fill },
+          { module := `ZigLean.Sep.Inv.Prefix },
           { module := `ZigLean.Sep.Inv.TSum }] ++
         specNames.map fun (m : Name) => ({ module := m } : Import)
     let env ← importModules imports {} (loadExts := true)
@@ -116,7 +118,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
           specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
           #[Air2Lean.InvGen.retryFamily, Air2Lean.InvGen.sweptFamily, Air2Lean.InvGen.keepFamily,
             Air2Lean.InvGen.offerFamily, Air2Lean.InvGen.consumeFamily,
-            Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily]).run'.toIO
+            Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily,
+            Air2Lean.InvGen.indexedFamily]).run'.toIO
         { fileName := "<air2lean-invgen>", fileMap := default } { env }
     for (item, why) in skipped do
       IO.eprintln s!"air2lean-invgen: {item}: no invariant: {why}"
