@@ -1,4 +1,6 @@
-import Air2Lean.Main
+import Air2Lean
+import Air2Lean.Air.Anon
+import Air2Lean.Emit
 import Air2Lean.RawCertificate
 
 /-!
@@ -31,7 +33,7 @@ def main : IO UInt32 := do
   let text := section_.replace "\nimport Air2Lean.CanonChain" "" ++ ending
   let files := (← golden.readDir).filter (·.fileName.endsWith ".json")
   let (_, texts) := Anon.renumberAllWithNames (← files.mapM (IO.FS.readFile ·.path))
-  let funcs ← texts.mapM fun t => IO.ofExcept (processOne t)
+  let funcs ← texts.mapM fun t => IO.ofExcept (Raw.parseFile t >>= normalize)
   let program : Program := ⟨funcs, #[]⟩
   let run (text : String) (exported : Except String (Array Exported)) : String :=
     extend text program exported "basic" (emitParts funcs "basic.") (funcs.map fun f => (f.name, #[], #[]))
