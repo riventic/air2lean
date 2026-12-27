@@ -706,6 +706,19 @@ theorem storeAs_ofOpt {α : Type} {motive : Type} (g : α → Value) (o : Option
     storeAs.match_1 (motive := fun _ => motive) (Value.ofOpt g o) int bool ptr other = other (Value.ofOpt g o) := by
   cases o <;> rfl
 
+/-- The arms of `optCast` at an optional pointer of memory or of a register: the cast keeps it. -/
+theorem optCast_ofOptPtr {motive : Type} (o : Option Zig.Ptr) (ptr : Zig.Ptr → motive) (slice : Zig.Slice → motive)
+    (x : motive) (other : Value → motive) :
+    optCast.match_1 (motive := fun _ => motive) (Value.ofOpt .ptr o) ptr slice (fun _ => x) (fun _ => x) (fun _ => x) other =
+      x := by
+  cases o <;> rfl
+
+theorem optCast_ofOptSlice {motive : Type} (o : Option Zig.Slice) (ptr : Zig.Ptr → motive) (slice : Zig.Slice → motive)
+    (x : motive) (other : Value → motive) :
+    optCast.match_1 (motive := fun _ => motive) (Value.ofOpt .slice o) ptr slice (fun _ => x) (fun _ => x) (fun _ => x) other =
+      x := by
+  cases o <;> rfl
+
 /-- `constAgg` at an array of parts as the certificate writes it. -/
 theorem constAgg_agg (f : Func) (t : TyId) (elems : List Val) : constAgg f (.agg t elems.toArray) =
     if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck := rfl
@@ -735,7 +748,7 @@ attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 c
 attribute [air_sem ↓] encodes_eq
 attribute [air_sem] valOk_ofOpt valOk_ofExcept
 attribute [air_sem] undefIn_agg nanIn_agg ptrInit sliceInit globalBlock constOf noBody_globals constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
-  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt structTy aggCount? initCount?
+  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt optCast_ofOptPtr optCast_ofOptSlice structTy aggCount? initCount?
   sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
 /-- An undefined struct in a register local, once a store sets a field of it (`Value.setPart`): the list of its

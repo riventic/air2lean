@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemArray
@@ -37599,8 +37600,31 @@ theorem policies : program.tickPolicies =
       ("slices.sumMid", { loop := true, entry := false, frame := false }),
       ("slices.sumSlice", { loop := false, entry := false, frame := false }),
       ("slices.sumZ", { loop := true, entry := false, frame := false }),
-      ("slices.total", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("slices.total", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 98
+    [⟨"slices.at", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.bump", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.bumpAt", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.clear", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.colorName", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.copy", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.copyWithin", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.factorial", #[], #[], #[], false, false, false, false⟩,
+      ⟨"slices.failName", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.fill", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.indexOfScalar", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.lenOr", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.localArr", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.prevItem", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.reverse", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.second", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.sentinelArr", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.subZ", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.sumMid", #["slices.sumSlice"], #["slices.sumSlice"], #[], true, false, false, false⟩,
+      ⟨"slices.sumSlice", #[], #[], #[], false, false, false, false⟩,
+      ⟨"slices.sumZ", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.total", #["slices.sumSlice"], #["slices.sumSlice"], #[], true, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `slices.at` in the original program. -/
 def air_at : _root_.Air2Lean.Func := source_0

@@ -40,29 +40,26 @@ def semReasons (p : Program) (f : Func) : List String :=
 kernel-checked), or `selected` (`Certificate.fragment` only: the proofs of a recursive declaration
 group need Lean's compiler metadata of the generated module, which a census does not make). With the
 reason of each function that gets no certificate. -/
-def certificates (program : Program) (ns : String) (parts : EmitParts) (registry : Bool)
+def certificates (program : Program) (ns : String) (parts : EmitParts)
     (canonFired : Array (String × Array String × Array String)) : String × Array (String × String) :=
   let all (reason : String) := program.funcs.map fun f => (f.name, reason)
-  if registry then
-    ("refused", all "a translation with a model registry (`--air-certificate` takes none)")
-  else
-    let out := (Certificate.fragment (Certificate.withBlocks program parts.globalIds) parts.spawn parts.shapes).2
-    if parts.declGroups.any (·.recursive) then ("selected", out)
-    else match Certificate.emit program ns parts "Census"
-        (Json.mkObj [("fixpoint_groups", .arr #[])]) canonFired with
-      | .ok _ => ("built", out)
-      | .error e => ("failed", all s!"the certificate generator fails: {e}")
+  let out := (Certificate.fragment (Certificate.withBlocks program parts.globalIds) parts.spawn parts.shapes).2
+  if parts.declGroups.any (·.recursive) then ("selected", out)
+  else match Certificate.emit program ns parts "Census"
+      (Json.mkObj [("fixpoint_groups", .arr #[])]) canonFired with
+    | .ok _ => ("built", out)
+    | .error e => ("failed", all s!"the certificate generator fails: {e}")
 
 /-- The report of one accepted translation. `files`: each function's AIR file. `canonFired`: as in
 `Certificate.emit`. -/
 def report (program : Program) (files : Array (String × String)) (ns : String) (parts : EmitParts)
-    (registry : Bool) (canonFired : Array (String × Array String × Array String)) : Json :=
+    (canonFired : Array (String × Array String × Array String)) : Json :=
   -- The interpreter's program: with its global blocks, else each pointer to a global has a reason.
   -- Its values with undefined parts are carried as bytes (`Sem.carryProgram`).
   let p := Sem.carryProgram (match Sem.withGlobals program with
     | .ok s => s.prog
     | .error _ => program)
-  let (stage, out) := certificates program ns parts registry canonFired
+  let (stage, out) := certificates program ns parts canonFired
   let reasonOf : Std.HashMap String String := .ofList out.toList
   let firedOf : Std.HashMap String (Array String × Array String) := .ofList canonFired.toList
   let fileOf : Std.HashMap String String := .ofList files.toList

@@ -112,9 +112,13 @@ terms (`Reify`), including bodies outside the proof fragment. The complete `prog
 lookup and derived classification. For each selected function `f`, `air_f` names that original
 function; native round-trip checks compare the complete program to the decoded golden AIR.
 One theorem `policies` states the step-policy table `program.tickPolicies` (every function's
-loop and entry ticks, the call groups and classifications computed once) in a single kernel
-evaluation; each function's `policy_f`/`entry_f` reads its entry
-(`Program.tickPolicy_of_tickPolicies`). The emitter reads the same table.
+loop and entry ticks, the call groups and classifications computed once); each function's
+`policy_f`/`entry_f` reads its entry (`Program.tickPolicy_of_tickPolicies`). The emitter reads the
+same table. The kernel evaluates the bodies once, for the facts that the analyses read (callees,
+memory, sync and shared steps: `FuncFacts`, `Air2Lean/ProgramFacts.lean`), which the proof gives as
+a literal table, and then evaluates the analyses on that table (`Program.tickPolicies_of_facts`).
+Evaluated on the bodies, the analyses take more than 12 GB for a program of 46 functions with
+2,800 instructions; on the table the certificate checks in 5.5 GB.
 
 A requested certificate that cannot be built at all (the compiler metadata of a recursive
 group, an inconsistent proof clique) fails the
@@ -819,6 +823,32 @@ both sides. A lane at its own stride is a load and a store of its cell. Such a p
 memory (`Stored.placePtr`). Outside: the bits of any other type (a packed struct, a packed union, a vector), and a
 pointer to a lane known only at run time. `tests/roadmap/air-semantics/places/places.zig` has a function per rule
 and kind of value, exported at every Zig version for x86_64, s390x and wasm32.
+
+### Model registries
+
+A translation with a [model registry](external-models.md) or [open interfaces](interfaces.md) gets
+certificates like any other:
+
+* The certificate's `program` quotes the registry's bindings (`Program.models`) beside the functions. Their
+  names decide which functions are steps on memory (`Program.memFuncs`) and which pay a tick, on both sides.
+* A call of a bound function without a body is `Sem.modelCall`, whose answers are the oracle `Sem.Models.ext`
+  of the program. The certificate defines it as `models`, from the definitions `air2lean_model_<i>` that the
+  generated code calls, for each model that a certified function calls. For any other name it is stuck. The
+  `instance : Models program` of the file is what `run program` and `runConc` in its theorems use.
+* A stuck run is below every other run, so an inequality would hold of an oracle without an answer. For each
+  of these models the certificate therefore proves the equation `air2lean_model_<i>_call`, for all arguments:
+  `modelCall` of the encoded arguments is the encoded run of `air2lean_model_<i>`. A model without this equation
+  has no certificate for its callers.
+* Such a model has parameters and a result of plain types. One with an aggregate, an optional or an error union, one
+  that does not return and one called with a C-ABI conversion is the reason of its callers.
+* A caller of a function with a viewed slice needs that every model does the same from memories up to reads
+  (`Sem.ModelsCongr`), which no certificate proves yet. It has a reason in a program whose functions call a model.
+* In a program with an open interface the generated concurrent definitions take the environment `[Ext]`. The
+  theorems about concurrent functions are for every environment. A function that calls through a pointer has
+  the reason "an indirect call".
+
+A certificate uses a model's definition and not its evidence, so it adds no premise: that the bound function
+does what the model says is the registry's claim ([external models](external-models.md)).
 
 ### Canonicalization (V02)
 
@@ -1833,8 +1863,8 @@ On 2026-12-27: 21702 functions in 1443 translations, 716 of them rejected and 20
 17449 of the accepted ones. The generator certifies 7791, 322 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. Of the other certificates only those that Lean accepts are
-counted ([below](#checked-certificates)); no run elaborates the 322. A translation with a model
-registry gets no certificate at all (3562 functions).
+counted ([below](#checked-certificates)); no run elaborates the 304. These counts are from before certificates of
+translations with a [model registry](#model-registries): its 3562 functions had none.
 
 Of the 199 AIR tags that decode to an operation, 168 have an arm in `Sem` and 31 a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
@@ -2024,9 +2054,9 @@ pointer in an operand (an arbitrary address, `Zig.undefPtr`) 173 (166), fields o
 structs and unions (and of tuples in memory) 164 (141). A `volatile` pointer, whose access is a
 device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside. A global without a block keeps 24 (24) outside.
 
-Missing certificates, by the first reason of each function: a translation with a model registry
-3562, a callee outside the fragment 1300, an instruction outside it 1129, an access through a pointer outside
-it 1077, an operand outside it 820, a store of a type outside it 823.
+Missing certificates, by the first reason of each function, without the 3562 of translations with a
+[model registry](#model-registries), which have reasons of their own since: a callee outside the fragment 1297, an instruction outside it 1129, an access through a pointer outside
+it 1075, an operand outside it 834, a store of a type outside it 823.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 

@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemSched
 import Air2Lean.SemStruct
 import Proofs.Atomics.Gen
@@ -45012,8 +45013,20 @@ theorem policies : program.tickPolicies =
       ("atomics.sbRelaxed", { loop := true, entry := false, frame := false }),
       ("atomics.stackPush", { loop := true, entry := false, frame := false }),
       ("atomics.twoPlusTwoW", { loop := true, entry := false, frame := false }),
-      ("atomics.ww", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("atomics.ww", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 117
+    [⟨"atomic.Value(u32).init", #[], #[], #[], false, false, false, false⟩,
+      ⟨"atomics.mpRelAcq", #["atomic.Value(u32).init", "Thread.spawn__anon_ae7cf9c7699f", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriter"], #["atomics.mpWriter"], true, true, false, false⟩,
+      ⟨"atomics.mpRelaxed", #["atomic.Value(u32).init", "Thread.spawn__anon_4c903273ea32", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriterRelaxed"], #["atomics.mpWriterRelaxed"], true, true, false, false⟩,
+      ⟨"atomics.mpWriter", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.mpWriterRelaxed", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.push", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sb", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sbRelaxed", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_f596b82cf015", "Thread.spawn__anon_f596b82cf015", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.sb"], #["atomics.sb", "atomics.sb"], true, true, false, false⟩,
+      ⟨"atomics.stackPush", #["atomic.Value(u32).init", "Thread.spawn__anon_26267c27c875", "Thread.spawn__anon_26267c27c875", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.push"], #["atomics.push", "atomics.push"], true, true, false, false⟩,
+      ⟨"atomics.twoPlusTwoW", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_99d3205b4060", "Thread.spawn__anon_99d3205b4060", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.ww"], #["atomics.ww", "atomics.ww"], true, true, false, false⟩,
+      ⟨"atomics.ww", #[], #[], #[], true, true, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `atomic.Value(u32).init` in the original program. -/
 def air_atomic_Value_u32_init : _root_.Air2Lean.Func := source_0
