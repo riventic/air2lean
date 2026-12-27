@@ -640,6 +640,14 @@ class ModelsCongr (p : Prog) [Models p] : Prop where
 theorem ModelsCongr.of_empty {p : Prog} [Models p] (h : p.models = #[]) : ModelsCongr p :=
   ⟨fun name _ hm => by rw [isModel_of_empty h name] at hm; cases hm⟩
 
+/-- No function of a certificate calls a model: every model's call is stuck. -/
+theorem ModelsCongr.of_stuck {p : Prog} [Models p] (h : ∀ name args, Models.ext p name args = StateT.lift Sem.stuck) :
+    ModelsCongr p :=
+  ⟨fun name args hm => by
+    have : modelCall p name args = StateT.lift Sem.stuck := by
+      simp only [modelCall, hm, ite_true, h]; rfl
+    rw [this]; exact .stuck⟩
+
 theorem modelCall_congr (p : Prog) [Models p] [ModelsCongr p] (name : String) (args : List Value) :
     ReadCongr (modelCall p name args) := by
   cases h : p.isModel name with
