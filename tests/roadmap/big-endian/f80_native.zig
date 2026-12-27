@@ -19,7 +19,7 @@ fn line(name: []const u8, args: anytype, result: anytype) void {
 
 pub fn main() void {
     // 1.0 + 2^-63, -2.5 * 2^100 with a low mantissa byte (every byte differs), 4.0, -0.0 and the
-    // smallest denormal: no NaN, whose bits the model leaves undetermined.
+    // smallest denormal: no NaN, whose bits the model leaves undetermined at run time.
     const xs = [_]u80{ 0x3fff_8000_0000_0000_0001, 0xc063_a1b2_c3d4_e5f6_0718, 0x4001_8000_0000_0000_0000, 1 << 79, 1 };
     for (xs) |x| {
         line("f80Bytes", .{x}, f.f80Bytes(@bitCast(x)));
@@ -39,4 +39,9 @@ pub fn main() void {
         .{ 0x80, 0, 0, 0, 0, 0, 0, 0x80, 0x3f, 0xff },
     };
     for (tens) |b| line("f80FromBytes", b, f.f80FromBytes(b));
+    // A NaN constant's bytes: its bits are determined.
+    line("nanStore", .{}, f.nanStore());
+    line("nanGlobal", .{}, f.nanGlobal());
+    line("nanField", .{}, f.nanField());
+    line("nanMemset", .{}, f.nanMemset());
 }

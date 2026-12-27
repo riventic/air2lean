@@ -67,9 +67,8 @@ GLOBALS = {
                                         'init.be.packed.undef.extended'),
     'global-slice-length-unchecked': one(" && f.sliceTy t && sliceFits f v then", ' && f.sliceTy t then',
                                          'init.32.slice.length'),
-    'global-nan-words-ignored': one('(f.layouts[t]?.getD {}).floatWords.isEmpty', 'true', 'init.be.f80.nan'),
-    'global-nan-little-endian': one('(Zig.intBytesOf (byteOrder f) (BitVec.ofNat', '(Zig.intBytesOf .little (BitVec.ofNat',
-                                    'init.be.nan'),
+    'global-nan-words-ignored': one('l.floatWords).encode', '[]).encode', 'init.be.f80.nan'),
+    'global-nan-little-endian': one('(Zig.wordsEncOf (byteOrder f)', '(Zig.wordsEncOf .little', 'init.be.nan init.be.f80.nan'),
     # A NaN's exact bits: where the generated code has them, and nowhere else.
     'global-nan-bits-dropped': one('      if exact && sameTy f t\' t', '      if false && sameTy f t\' t', 'init.nan'),
     'global-nan-bits-under-optional': one('      if exact && sameTy f t\' t', '      if sameTy f t\' t', 'init.nan.opt'),
