@@ -1258,9 +1258,9 @@ def probe (key : Expr) (n : Nat) (run : MetaM (Option Expr)) : MetaM (Option Exp
   return r
 
 /-- The search `run` for `key` from the facts `base`, its failures cached in `cache` (`detFail`,
-`dischFail`): not retried where it failed before with a superset of `base` (a search
-that proves nothing from fewer facts, plain `omega`), in any context (the facts are proofs: the same term is the same proposition). A failure under a limit is not
-recorded (`limitedRun`). -/
+`dischFail`): not retried where it failed before with a superset of `base` (a search that proves
+nothing from fewer facts, plain `omega`), in any context (the facts are proofs: the same term is
+the same proposition). A failure under a limit is not recorded (`limitedRun`). -/
 def failCached (cache : RunCaches → IO.Ref (Std.HashMap Expr (Array (Std.HashSet Expr))))
     (key : Expr) (base : Array Expr) (run : MetaM (Option Expr)) : MetaM (Option Expr) := do
   let failed := ((← (cache (← caches)).get).get? key).getD #[]
@@ -2327,10 +2327,11 @@ def assumptionR (g : MVarId) : MetaM Bool := g.withContext do
 /-- The arithmetic solver on one goal: its hypotheses as facts in `fsym_arith` normal form
 (values of words and pointers as natural numbers, no wrap-around where it cannot happen, user
 definitions of values unfolded), the target in normal form, facts about symbolic powers of two
-and masks (`extraFacts`) unless the plain facts decide it, then `omega`; unless `quick`, also the congruence of remainders
-(`modCongr`); unless a probe (`quick` or `budget`), `omega` again with the relevant facts each
-normalized against all the facts (`renormFacts`) and the congruence of atoms (`atomCongr`). Without `cases`, no search through the
-case facts (`omegaFacts`); a probe (`quick` or `budget`) searches them within `probeCaseBudget`. -/
+and masks (`extraFacts`) unless the plain facts decide it, then `omega`; unless `quick`, also the
+congruence of remainders (`modCongr`); unless a probe (`quick` or `budget`), `omega` again with the
+relevant facts each normalized against all the facts (`renormFacts`) and the congruence of atoms
+(`atomCongr`). Without `cases`, no search through the case facts (`omegaFacts`); a probe (`quick` or
+`budget`) searches them within `probeCaseBudget`. -/
 def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
     (speculative := false) : TacticM Bool :=
     g.withContext do
