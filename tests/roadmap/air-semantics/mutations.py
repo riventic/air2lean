@@ -661,12 +661,14 @@ SEM = {
     'copy-use-aggregate': one('  | .aggregateInit elems => elems.toList.all (clearOf a ·)\n',
                               '  | .aggregateInit _ => true\n', 'copy.class.aggregate reg.class.use.aggregate'),
     # `regUse` has a row for every operation: one that forgets an operand.
-    'reg-use-bulk-any': one('.slice x y | .memset x y |', '.slice x y |', 'reg.class.use.memset'),
+    'reg-use-bulk-any': one('.slice x y | .memset x y | .memcpy _ x y | .fastBin _ x y =>\n    clearOf a x && clearOf a y\n',
+                            '.slice x y | .memcpy _ x y | .fastBin _ x y =>\n    clearOf a x && clearOf a y\n  | .memset .. => true\n',
+                            'reg.class.use.memset'),
     # The pointer to the length of a copied slice (`lenPart?`): which ones the class has, then its value.
-    'copy-len-block': one('partStep u f a t i && onlyUses', 'cellStep f a t i && onlyUses', 'copy.len copy.len.32'),
+    'copy-len-block': one('(copyStep f a t i || lenStep f a t i)', '(copyStep f a t i)', 'copy.len copy.len.32'),
     'reg-len-in-class': one('def regUses : Uses := ⟨regUse, false⟩', 'def regUses : Uses := ⟨regUse, true⟩', 'reg.class.len'),
     'copy-len-item-pointer': one('  | .sliceFieldPtr true (.inst b) => b == a\n', '  | .sliceFieldPtr _ (.inst b) => b == a\n',
-                                 'copy.class.len.items'),
+                                 'copy.class.len.items.length'),
     'copy-len-width-any': one('filter fun c => intTy? f c == some (false, 8 * f.dialect.ptrBytes)', 'filter fun _ => true',
                               'copy.class.len.narrow copy.class.len.wide.32 copy.class.len.signed'),
     'copy-len-offset-unchecked': one('alignedAt f t rt f.dialect.ptrBytes', 'alignedAt f t rt 0',
