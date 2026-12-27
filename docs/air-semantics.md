@@ -1803,7 +1803,7 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 ```
 
 On 2026-12-27: 21366 functions in 1431 translations, 700 of them rejected and 20666 accepted. `Sem` covers
-15567 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
+15644 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
 kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
@@ -1952,7 +1952,7 @@ Missing arms, by the functions they keep outside in the [census](#census) of 202
 under each of its reasons; in parentheses: by this reason only): indirect calls 1323 (439),
 `@returnAddress` 900 (421), pointers to a lane of a vector 652 (646), the remaining casts 580 (563; up to Zig
 0.16 a `@bitCast` of an aggregate reinterprets memory), optional and error-union constants with other payloads
-524 (106), calls out of the program 305 (305), slice constants 305 (294), fields of packed structs and unions
+524 (106), calls out of the program 228 (228), slice constants 305 (294), fields of packed structs and unions
 218 (93), aggregate constants with an `undefined` part 180 (163), `undefined` operands 175 (164), pointer
 constants to a bit or a lane 155 (149). A global without a block keeps 22 (22) outside.
 
