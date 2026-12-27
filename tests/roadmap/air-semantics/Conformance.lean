@@ -420,6 +420,8 @@ def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : Lis
     Zig.Result (Value × Zig.Mem) :=
   if h : p.models.isEmpty then
   letI : Models p := .empty (Array.isEmpty_iff.1 h)
+  -- Nor has an open interface an environment.
+  letI : Environment Target p := ⟨fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)⟩
   match schedule with
   | none => (run p f.name args).run m0
   | some choices =>

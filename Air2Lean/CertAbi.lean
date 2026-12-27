@@ -59,7 +59,7 @@ def abiFacts (program : Program) (f : Func) (callees : Array String) (air : Stri
     | none => "none"
   let mut calls := callees.toList.map fun n => (n, none)
   for (_, t) in indirectTys f do
-    let (some tn, some rows) := (fnPtrTyName? f.types t, program.fnRowsAt f t) | continue
+    let (some tn, some (rows, _)) := (fnPtrTyName? f.types t, program.fnRowsAt f t) | continue
     out := out.push s!"theorem {air}_via{t} : {air}.viaTy? (some {t}) = some {tn.quote} := by decide +kernel"
     names := s!"{air}_via{t}" :: names
     calls := calls ++ rows.filterMap fun (_, name) => name.map (·, some tn)

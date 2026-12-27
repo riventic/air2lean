@@ -5117,6 +5117,7 @@ def modelChecks : List Check := [
 
 /-- In a concurrent function another thread can run before the model does. -/
 def modelStops : Bool :=
+  letI : Environment Empty (modelProg "m.succ") := .empty (by decide +kernel)
   match runConc Empty (modelProg "m.succ") [] ["arms.caller"] "arms.caller" [u8 3] 8 {} with
   | .sync .yield _ _ => true
   | _ => false
@@ -5263,6 +5264,35 @@ def fnCmp (name : String) (ty : Ty) (op : CmpOp) (x : Value) (want : Bool) : Che
     { f with types := f.types.push ty, layouts := (f.layouts.set! tPF1 word).push word } }
   ⟨name, runStart p "fp.main" [x, y], .val (u8 (if want then 1 else 0))⟩
 
+/-- An environment of `fnProg`: the function of the open type `fn (u8) u8` at the address `a` adds `a`; the one
+at 1 gives a value of another type, the one at 2 panics, and the one at the data block 3 is `x * 3`. -/
+def openEnv (p : Program) : Environment Empty p where
+  ext tn args := Zig.ConcM.liftMem (match tn, args with
+    | "fn (u8) u8", [.ptr ⟨none, 1⟩, .int ..] => pure (.bool true)
+    | "fn (u8) u8", [.ptr ⟨none, 2⟩, .int ..] => StateT.lift (throw .panic)
+    | "fn (u8) u8", [.ptr ⟨none, .ofNat a⟩, .int _ _ x] => pure (u8 (x.toNat + a))
+    | "fn (u8) u8", [.ptr ⟨some 3, 0⟩, .int _ _ x] => pure (u8 (x.toNat * 3))
+    | _, _ => StateT.lift Sem.stuck)
+
+/-- `fnParam` in a concurrent function of a program that opens `fn (u8) u8`, with the environment `openEnv`.
+`rename`: the program names `fp.wide` so. -/
+def fnOpen (name : String) (q : Zig.Ptr) (want : Outcome) (rename : String := "fp.wide") : Check :=
+  let p := fnProg { params := #[tPF1, tU8], opens := #["fn (u8) u8"] }
+    #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]
+  let p := { p with funcs := p.funcs.map fun f => if f.name == "fp.wide" then { f with name := rename } else f }
+  ⟨name, match withGlobals p with
+    | .ok s => fun m => match (s.mem .fresh).run with
+      | some (.ok (_, m₀)) =>
+        if h : s.prog.models.size = 0 then
+          letI : Models s.prog := .empty (Array.size_eq_zero_iff.1 h)
+          letI := openEnv s.prog
+          match runConc Empty s.prog (s.prog.funcs.toList.map (·.name)) ["fp.main"] "fp.main" [.ptr q, u8 5] 8 m₀ with
+          | .leaf r => ExceptT.mk r
+          | .sync .. => Sem.stuck
+        else Sem.stuck
+      | _ => Sem.stuck
+    | .error _ => StateT.lift Sem.stuck, want⟩
+
 /-- `vt.b(5)`: the pointer is loaded from a field of a constant table. -/
 def fnField (name : String) (d : Dialect) : Check :=
   ⟨name, fnRun { d } #[⟨1, tPPF1, .fieldPtr (gptr tPV 4) 1⟩, load 2 tPF1 1, ⟨3, tU8, .call (.inst 2) #[.inst 0]⟩,
@@ -5291,6 +5321,12 @@ def fnChecks : List Check :=
   -- An open interface: the program's functions are its own, any other address is the environment's.
   fnParam "fn.open.own" ⟨some 1, 0⟩ (.val (u8 10)) { opens := #["fn (u8) u8"] },
   fnParam "fn.open.other" ⟨some 2, 0⟩ .stuck { opens := #["fn (u8) u8"] },
+    -- That was a run over memory, which has no environment; `fp.main` as a concurrent function has one.
+    fnOpen "open.env" ⟨none, 20⟩ (.val (u8 25)), fnOpen "open.env.data" ⟨some 3, 0⟩ (.val (u8 15)),
+    fnOpen "open.own" ⟨some 1, 0⟩ (.val (u8 10)), fnOpen "open.env.type" ⟨none, 1⟩ .stuck,
+    fnOpen "open.env.panic" ⟨none, 2⟩ (.err .panic), fnOpen "open.env.unknown" ⟨some 99, 0⟩ .stuck,
+    -- A function with the type's name: a call by that name would be the function's.
+    fnOpen "open.name" ⟨none, 20⟩ .stuck (rename := "fn (u8) u8"),
   fnParam "fn.open.elsewhere" ⟨some 2, 0⟩ (.err .illegal) { opens := #["fn (u32) u8"] },
   -- A function of another type, whose pointer an extern call converted to this type or to another one.
   fnParam "fn.converted" ⟨some 2, 0⟩ (.val (u8 77)) { abi := #[via], wide := tU8 },
@@ -5312,7 +5348,7 @@ def fnChecks : List Check :=
   fnParam "fn.no.blocks" ⟨some 0, 0⟩ .stuck { bare := true },
   fnOutside "fn.reason.none" {} false, fnOutside "fn.reason.gone" {} true (gone := true),
   fnOutside "fn.reason.cut" { io := .translated } false (gone := true),
-  fnOutside "fn.reason.open" { opens := #["fn (u8) u8"] } true, fnOutside "fn.reason.converted" { abi := #[via] } false,
+  fnOutside "fn.reason.open" { opens := #["fn (u8) u8"] } false, fnOutside "fn.reason.converted" { abi := #[via] } false,
   fnOutside "fn.reason.blocks" { bare := true } true] ++
   [("0.14.1", llvm .v0_14_1), ("0.15.2", llvm .v0_15_2), ("0.16.0", llvm .v0_16_0), ("0.17.1", llvm .v0_17_1),
     ("be", be64), ("32", le32)].map fun (n, d) => fnField s!"fn.field.{n}" d

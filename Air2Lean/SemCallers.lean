@@ -664,6 +664,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_callFn prog f args slots h _ _ _
+      | with_reducible exact agreesS_lift (h _ _)
       | with_reducible refine agreesS_bind ?_ fun _ => ?_
       | (apply_assumption <;> first | rfl | assumption; done)
       | split)

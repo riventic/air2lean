@@ -5667,13 +5667,15 @@ theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option St
 
 /-- The value of a call through the function pointer `callee`: the function that its address is
 (`Program.fnAt`, by the pointer's function type) on the values of the arguments, as a direct call of it
-but for the conversions of a converted pointer (`callFn`). -/
+but for the conversions of a converted pointer (`callFn`). A function of the environment is asked for by its
+open type, with its address before the arguments (`openCall`). -/
 def callPtr [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
     StateT Frame M Value := do
   let q ← liftR (do (← operand c.func env callee).asPtr)
   let vs ← liftR (args.toList.mapM (operand c.func env))
-  let name ← liftR (c.prog.fnAt c.func (operandTy env callee) q)
-  callFn c (c.func.viaTy? (operandTy env callee)) name vs
+  match ← liftR (c.prog.fnAt c.func (operandTy env callee) q) with
+  | .fn name => callFn c (c.func.viaTy? (operandTy env callee)) name vs
+  | .env tn => StateT.lift (c.call tn (.ptr q :: vs))
 
 section Exec
 
@@ -6598,7 +6600,9 @@ theorem monotone_callPtr [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List
   unfold callPtr
   dsimp only
   repeat refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => ?_)
-  exact monotone_callFn _ _ _ _ _ _ _
+  split
+  · exact monotone_callFn _ _ _ _ _ _ _
+  · exact monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
 
 /-- `Zig.monotone_loop` for a body over any monad. -/
 theorem monotone_loopOf {ε γ : Type} [PartialOrder γ] (f : γ → M ε) (again : ε → Bool)
@@ -6784,6 +6788,54 @@ theorem isModel_of_empty {p : Prog} (h : p.models = #[]) (name : String) : p.isM
 
 theorem NoModel.of_empty {p : Prog} {names : List String} (h : p.models = #[]) : NoModel p names :=
   List.all_eq_true.2 fun name _ => by rw [isModel_of_empty h name]; rfl
+
+/-! ## Calls of the environment
+
+A function type that the model registry opens (docs/interfaces.md) has implementations outside the program.
+What such a function does is the parameter `Environment.ext`, as a registry model's answer is `Models.ext`: the
+interpreter assumes nothing of it, and what a proof needs is the interface's contract (EXT-05). The oracle is
+in `ConcM`, since the environment's function can stop, spawn and run other threads' steps between. -/
+
+/-- What the environment's functions do in `p`: `ext tn (.ptr q :: args)` runs the one at `q`, of the open type
+`tn`. No default instance, as `Models`. -/
+class Environment (Tgt : Type) (p : Prog) where
+  ext : Oracle (ConcM Tgt)
+
+/-- The environment of a program without open types, which never asks it. -/
+@[instance_reducible] def Environment.empty {Tgt : Type} {p : Prog} (_ : p.funcs.all (·.openFnTys.isEmpty) = true) :
+    Environment Tgt p := ⟨fun _ _ => ConcM.liftMem (StateT.lift stuck)⟩
+
+/-- The value `v` if it is one of the result type of the open type `tn`. -/
+def openValue (p : Prog) (tn : String) (v : Value) : MemM Value :=
+  match p.openRet? tn with
+  | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
+  | none => StateT.lift stuck
+
+/-- A call of the environment's function of the open type `tn`, by its address and arguments. Any other name
+and a result that has not the type of the call are stuck. -/
+def openCall (Tgt : Type) (p : Prog) [Environment Tgt p] (tn : String) (args : List Value) : ConcM Tgt Value :=
+  if p.isOpen tn then Environment.ext p tn args >>= fun v => ConcM.liftMem (openValue p tn v)
+  else ConcM.liftMem (StateT.lift stuck)
+
+theorem isOpen_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f) :
+    p.isOpen name = false := by
+  simp only [Program.isOpen, h, Option.isNone_some, Bool.and_false, Bool.false_and]
+
+theorem isOpen_of_isModel {p : Prog} {name : String} (h : p.isModel name = true) : p.isOpen name = false := by
+  simp only [Program.isOpen, h, Bool.not_true, Bool.and_false]
+
+theorem isModel_of_isOpen {p : Prog} {name : String} (h : p.isOpen name = true) : p.isModel name = false :=
+  Bool.eq_false_iff.mpr fun hm => by simp [isOpen_of_isModel hm] at h
+
+/-- A program without open types asks the environment nothing. -/
+theorem isOpen_of_empty {p : Prog} (h : p.funcs.all (·.openFnTys.isEmpty) = true) (tn : String) :
+    p.isOpen tn = false := by
+  have : p.funcs.any (·.openFnTys.contains tn) = false := by
+    rw [Array.any_eq_false]
+    intro i hi
+    have := Array.all_eq_true.1 h i hi
+    rw [Array.isEmpty_iff.1 this]; simp
+  simp only [Program.isOpen, this, Bool.false_and]
 
 /-- Does a direct call of `name` have a meaning in `p`? `name` has a body, or it is a registry model that
 the program calls (`modelValue`). -/

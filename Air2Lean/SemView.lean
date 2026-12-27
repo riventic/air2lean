@@ -3348,8 +3348,11 @@ theorem callPtr_calls (prog : Prog) (f : Func) (args : List Value) (view : InstI
     (callPtr ⟨prog, f, args, o₁, view, slots⟩ env callee vals : SM Value) =
       callPtr ⟨prog, f, args, o₂, view, slots⟩ env callee vals := by
   simp only [callPtr]
-  refine bind_congr fun q => bind_congr fun vs => liftR_bind_congr _ fun n hn => ?_
-  simp only [callFn, h n (Program.fnAt_mem hn)]
+  refine bind_congr fun q => bind_congr fun vs => liftR_bind_congr _ fun c hc => ?_
+  have hn := h _ (Program.fnAt_mem hc)
+  cases c with
+  | fn name => simp only [callFn, show o₁ name = o₂ name from hn]
+  | env tn => simp only [show o₁ tn = o₂ tn from hn]
 
 /-- A body reads its oracle only at the functions that it calls. -/
 theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)

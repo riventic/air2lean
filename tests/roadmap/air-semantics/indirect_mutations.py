@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mutants of the calls through a function pointer (`Air2Lean/SemIndirect.lean`, V01) and of the C-ABI
-conversions of a call (`Sem.abiConv`, `Sem.callFn`); Q02, docs/mutation-map.md.
+conversions of a call (`Sem.abiConv`, `Sem.callFn`), and of the calls of an open interface's environment
+(`Sem.openCall`); Q02, docs/mutation-map.md.
 
     python3 -B tests/roadmap/air-semantics/indirect_mutations.py [--list] [--only NAME]... [--jobs N]
 
@@ -24,11 +25,12 @@ FUNCTIONS = {
                                   'fn.signature'),
     'fn-offset-unchecked': one('match (if q.off == 0 then q.block else none).bind',
                                'match (if true then q.block else none).bind', 'fn.offset'),
-    'fn-other-address-stuck': one('then ExceptT.mk none else throw .illegal\n',
-                                  'then ExceptT.mk none else ExceptT.mk none\n',
+    'fn-other-address-stuck': one('      else throw .illegal\n', '      else ExceptT.mk none\n',
                                   'fn.signature fn.offset fn.data fn.null fn.address fn.dangling'),
-    'fn-open-interface-illegal': one('if f.openFnTys.contains tn then ExceptT.mk none',
-                                     'if false then ExceptT.mk none', 'fn.open.other'),
+    'fn-open-interface-illegal': one('      if f.openFnTys.contains tn then if p.isOpen tn',
+                                     '      if false then if p.isOpen tn', 'fn.open.other open.env open.env.data'),
+    'open-name-unchecked': one('(·.openFnTys.contains tn) && (p.lookup tn).isNone &&', '(·.openFnTys.contains tn) &&',
+                               'open.name'),
     # A pointer that an extern call converted to the call's type.
     'fn-converted-dropped': one('(taken ++ p.funcs.toList.flatMap fun f => f.abiCalls.toList.filterMap (·.fnRow? taken)).eraseDups',
                                 'taken.eraseDups', 'fn.converted ab.via ab.via.second ab.result.via'),
@@ -54,6 +56,11 @@ CONVERSIONS = {
     'abi-result-unconverted': one('liftMem (abiConv? a.ret r)', 'liftMem (pure r)', 'ab.result ab.result.null'),
     'abi-pointer-call-unconverted': one('callFn c (c.func.viaTy? (operandTy env callee)) name vs',
                                         'callFn c none name vs', 'ab.via ab.via.null ab.result.via'),
+}# name -> the edit of Air2Lean/Sem.lean about the environment's functions, and the checks.
+ENVIRONMENT = {
+    'open-pointer-dropped': one('c.call tn (.ptr q :: vs)', 'c.call tn vs', 'open.env open.env.data'),
+    'open-arguments-dropped': one('c.call tn (.ptr q :: vs)', 'c.call tn [.ptr q]', 'open.env open.env.data'),
+    'open-type-unchecked': one('ConcM.liftMem (openValue p tn v)', 'ConcM.liftMem (pure v)', 'open.env.type'),
 }
 
 # mutations.py's runner over these families alone.
@@ -62,7 +69,7 @@ ARMS = 'tests/roadmap/air-semantics/SemArms.lean'
 mutations.GROUPS = {'fn': ('Air2Lean/SemIndirect.lean', ARMS), 'abi': ('Air2Lean/Sem.lean', ARMS)}
 mutations.COMPILED = [source for source, _ in mutations.GROUPS.values()]
 mutations.MUTANTS = {**{name: ('fn', mutant) for name, mutant in FUNCTIONS.items()},
-                     **{name: ('abi', mutant) for name, mutant in CONVERSIONS.items()}}
+                     **{name: ('abi', mutant) for name, mutant in {**CONVERSIONS, **ENVIRONMENT}.items()}}
 
 
 if __name__ == '__main__':

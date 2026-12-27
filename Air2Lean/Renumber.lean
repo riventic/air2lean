@@ -2371,7 +2371,10 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
 theorem ok_callPtr (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (callee : Val)
     {args : Array Val} (ho : ∀ v ∈ args.toList, OkR (Value.noCell · = true) (operand c.func env v)) :
     Ok (Value.noCell · = true) (callPtr c env callee args : StateT Frame M Value) :=
-  ok_bind fun _ => ok_bind' (ok_lift (rok_mapM _ ho)) fun vs hvs => ok_bind fun _ => ok_callFn c hcf _ _ hvs
+  ok_bind fun _ => ok_bind' (ok_lift (rok_mapM _ ho)) fun vs hvs => ok_bind fun callee => by
+    cases callee with
+    | fn name => exact ok_callFn c hcf _ _ hvs
+    | env tn => exact ok_call (hcf tn _ (by simpa only [List.all_cons, Value.noCell, Bool.true_and] using hvs))
 
 /-- What `evalStep` gives an instruction's slot. -/
 theorem evalStep_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
@@ -3113,7 +3116,10 @@ theorem sim_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option S
 theorem sim_callPtr (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
     Sim (M := M) ρ id (callPtr c env callee args) (callPtr c env callee args) :=
   sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ =>
-    sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_callFn c _ _ _
+    sim_bind (sim_liftR_eq rfl) (ok_true _) fun callee _ => by
+      cases callee with
+      | fn name => exact sim_callFn c _ _ _
+      | env tn => exact sim_lift _
 
 theorem sim_iteration {α β : Type} {g : β → α} (c : Ctx M) {x : StateT Frame M α} {y : StateT Frame M β}
     (h : Sim ρ g x y) :
@@ -3743,6 +3749,23 @@ theorem modelCall_cellFree (p : Prog) [Models p] : Oracle.CellFree (modelCall p)
     · exact returns_stuck (M := MemM)
   · exact returns_stuck (M := MemM)
 
+/-- So does a call of the environment, whatever it is: its value has the type of the call (`openValue`). -/
+theorem openCall_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Environment Tgt p] :
+    Oracle.CellFree (openCall Tgt p) := by
+  intro tn vs _
+  have hv (v : Value) : Returns (M := MemM) (Value.noCell · = true) (openValue p tn v) := by
+    unfold openValue
+    split
+    · split
+      · exact LoopMonad.returns_pure (M := MemM) (noCell_of_valOkIn _ _ _ _ ‹_›)
+      · exact returns_stuck (M := MemM)
+    · exact returns_stuck (M := MemM)
+  unfold openCall
+  split
+  · exact LoopMonad.returns_bind (M := Zig.ConcM Tgt) (LoopMonad.returns_true _) fun v _ =>
+      LoopMonad.returns_mem (M := Zig.ConcM Tgt) (hv v)
+  · exact returns_stuck (M := Zig.ConcM Tgt)
+
 /-- The program's own semantics keeps the oracle contract: `run p` never returns a register
 cell's name. -/
 theorem run_cellFree (p : Prog) [Models p] : Oracle.CellFree (run p) := by
@@ -3765,7 +3788,7 @@ theorem runOn_cellFree (p : Prog) [Models p] (names : List String) : Oracle.Cell
   · exact modelCall_cellFree p name vs hvs
 
 /-- The semantics with concurrent functions keeps the oracle contract, after every schedule. -/
-theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Models p] (names conc : List String) :
+theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Models p] [Environment Tgt p] (names conc : List String) :
     Oracle.CellFree (runConc Tgt p names conc) := by
   apply runConc.fixpoint_induct Tgt p names conc (motive := fun o => Oracle.CellFree o) cellFree_adm
   intro o ho name vs hvs
@@ -3773,6 +3796,8 @@ theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Models p] (
   split
   · exact LoopMonad.returns_bind (M := Zig.ConcM Tgt) (LoopMonad.returns_true _)
       fun _ _ => LoopMonad.returns_mem (M := Zig.ConcM Tgt) (modelCall_cellFree p name vs hvs)
+  split
+  · exact openCall_cellFree Tgt p name vs hvs
   split
   · split
     · exact execFunc_cellFree p ho _ vs
@@ -3788,7 +3813,7 @@ theorem execFunc_rename_run {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) [
 
 /-- `execFunc_rename` for a concurrent function. -/
 theorem execFunc_rename_runConc {ρ : InstId → InstId} (hρ : Inj ρ) (Tgt : Type) [SpawnTargets Tgt] (p : Prog)
-    [Models p] (names conc : List String) (f : Func) (args : List Value) :
+    [Models p] [Environment Tgt p] (names conc : List String) (f : Func) (args : List Value) :
     execFunc p (runConc Tgt p names conc) (renFunc ρ f) args = execFunc p (runConc Tgt p names conc) f args :=
   execFunc_rename hρ p (runConc_cellFree Tgt p names conc) f args
 
