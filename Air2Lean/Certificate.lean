@@ -2939,10 +2939,10 @@ def placeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.ru
         names := names ++ [s!"{air}_undefPlace{t}"]
     | .cell ct off =>
       -- The lane's address: the vector's own at offset 0, as the generated code writes it (`FCtx.accessAt`).
-      let (q, load, store) := if off == 0 then
-          ("q", "congrArg (loadAs _ _ · _) q.add_zero", "congrArg (storeAs _ env · _ v) q.add_zero")
-        else (s!"(q.add {off})", "rfl", "rfl")
       let al := Nat.gcd a off
+      let (q, load, store) := if off == 0 then
+          ("q", s!"congrArg (loadAs {air} {ct} · {al}) q.add_zero", s!"congrArg (storeAs {air} env · {al} v) q.add_zero")
+        else (s!"(q.add {off})", "rfl", "rfl")
       out := out ++ #[
         s!"def {air}_place{t} : Place := .cell {ct} {off}",
         s!"theorem {air}_placeOf{t} : place? {air} {t} = some {air}_place{t} := rfl",
