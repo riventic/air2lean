@@ -89,6 +89,8 @@ FIRST = [
      'Items.Gen', 'Items'),
     ('tests/roadmap/loop-tactics/indexed/Indexed/Inv.lean', 'tests/roadmap/loop-tactics/indexed',
      'Indexed.Gen', 'Indexed'),
+    ('tests/roadmap/loop-tactics/digest/Digest/Inv.lean', 'tests/roadmap/loop-tactics/digest',
+     'Digest.Gen', 'Digest'),
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
@@ -123,6 +125,7 @@ FIRST = [
       for part in ['WalkInv', 'HeadsInv', 'RetainInv']),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
+    ('tests/roadmap/asm-crc32/Crc32/Inv.lean', 'tests/roadmap/asm-crc32', 'Crc32.Gen', 'Crc32'),
     *((f'tests/roadmap/std-sha2/StdSha2/{inv}.lean', 'tests/roadmap/std-sha2', 'StdSha2.Gen', 'StdSha2')
       for inv in ('Inv', 'CallsInv')),
     *((f'tests/roadmap/env-boundaries/{ns}/{inv}.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
@@ -203,6 +206,8 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/items': ('tests/roadmap/loop-tactics/items/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/indexed': ('tests/roadmap/loop-tactics/indexed/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/digest': ('tests/roadmap/loop-tactics/digest/variants',
+                                          ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',

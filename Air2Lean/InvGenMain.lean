@@ -4,6 +4,7 @@ import Air2Lean.InvGenConsume
 import Air2Lean.InvGenKeep
 import Air2Lean.InvGenSwept
 import Air2Lean.InvGenIndexed
+import Air2Lean.InvGenDigest
 import Air2Lean.InvGenRetry
 import Air2Lean.InvGenSwap
 import Air2Lean.Revision
@@ -119,7 +120,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
           #[Air2Lean.InvGen.retryFamily, Air2Lean.InvGen.sweptFamily, Air2Lean.InvGen.keepFamily,
             Air2Lean.InvGen.offerFamily, Air2Lean.InvGen.consumeFamily,
             Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily,
-            Air2Lean.InvGen.indexedFamily]).run'.toIO
+            Air2Lean.InvGen.indexedFamily]
+          (last := #[Air2Lean.InvGen.digestFamily])).run'.toIO
         { fileName := "<air2lean-invgen>", fileMap := default } { env }
     for (item, why) in skipped do
       IO.eprintln s!"air2lean-invgen: {item}: no invariant: {why}"

@@ -176,6 +176,22 @@ def vectorFrom [Inhabited T] (xs : List T) (k n : Nat) : Vector T n := Vector.of
     (vectorFrom xs k n)[j] = xs[k + j] := by
   rw [vectorFrom, Vector.getElem_ofFn, getElem!_pos xs (k + j) h]
 
+/-- Items loaded at once, as a list. -/
+theorem vectorFrom_toList [Inhabited T] {xs : List T} {k n : Nat} (h : k + n ≤ xs.length) :
+    (vectorFrom xs k n).toList = (xs.drop k).take n := by
+  refine List.ext_getElem (by simp; omega) fun j h1 h2 => ?_
+  have hj : j < n := by simpa using h1
+  rw [Vector.getElem_toList, vectorFrom_getElem hj (by omega), List.getElem_take, List.getElem_drop]
+
+/-- **A step that reads the next `c` items at once** and folds them one by one: the fold of the items passed. -/
+theorem foldUp_vectorFrom {β : Type} [Inhabited T] (g : β → T → β) (xs : List T) (c : Nat) (a : β) (hn : c * n ≤ xs.length) :
+    foldUp (fun u y => (vectorFrom xs (c * u) c).toList.foldl g y) 0 n a = (xs.take (c * n)).foldl g a := by
+  induction n with
+  | zero => rw [foldUp_of_le (Nat.le_refl 0)]; rfl
+  | succ n ih =>
+    rw [Nat.mul_succ] at hn ⊢
+    rw [foldUp_succ (Nat.zero_le n), ih (by omega), vectorFrom_toList hn, ← List.foldl_append, ← List.take_add]
+
 /-- The store at a place inside the array. -/
 @[fsym_arith] theorem vector_setIfInBounds_eq {xs : Vector T n} {k : Nat} {x : T} (h : k < n) :
     xs.setIfInBounds k x = xs.set k x := by

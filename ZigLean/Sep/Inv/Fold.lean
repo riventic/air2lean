@@ -66,19 +66,33 @@ theorem foldUp_succ {f : Nat → α → α} {lo hi : Nat} {a : α} (h : lo ≤ h
     xs[k]! = xs[k] :=
   getElem!_pos xs k h
 
-/-- A step that reads only the item at the counter, over all items: the fold of the array. -/
+/-- Steps that agree on the counter's values fold to the same value. -/
+theorem foldUp_congr {f g : Nat → α → α} {lo hi : Nat} {a : α} (h : ∀ u x, lo ≤ u → u < hi → f u x = g u x) :
+    foldUp f lo hi a = foldUp g lo hi a := by
+  induction hi with
+  | zero => rw [foldUp_of_le (Nat.zero_le _), foldUp_of_le (Nat.zero_le _)]
+  | succ hi ih =>
+    by_cases hl : lo ≤ hi
+    · rw [foldUp_succ hl, foldUp_succ hl, ih fun u x h1 h2 => h u x h1 (Nat.lt_succ_of_lt h2),
+        h _ _ hl (Nat.lt_succ_self hi)]
+    · rw [foldUp_of_le (by omega), foldUp_of_le (by omega)]
+
+/-- A step that reads only the item at the counter: the fold of the items passed. -/
+theorem foldUp_take {β : Type} [Inhabited β] (g : α → β → α) (xs : List β) (a : α) {n : Nat} (hn : n ≤ xs.length) :
+    foldUp (fun u y => g y xs[u]!) 0 n a = (xs.take n).foldl g a := by
+  induction n with
+  | zero => rw [foldUp_of_le (Nat.le_refl 0)]; rfl
+  | succ n ih =>
+    rw [foldUp_succ (Nat.zero_le n), ih (Nat.le_of_succ_le hn), getElem!_pos xs n hn,
+      List.take_succ_eq_append_getElem hn, List.foldl_append]
+    rfl
+
+/-- `foldUp_take` over all items of an array. -/
 theorem foldUp_items {β : Type} [Inhabited β] (g : α → β → α) (xs : Array β) (a : α) :
     foldUp (fun u y => g y xs[u]!) 0 xs.size a = xs.foldl g a := by
-  have key : ∀ n, n ≤ xs.size →
-      foldUp (fun u y => g y xs[u]!) 0 n a = (xs.toList.take n).foldl g a := by
-    intro n
-    induction n with
-    | zero => intro _; rw [foldUp_of_le (Nat.le_refl 0)]; rfl
-    | succ n ih =>
-      intro hn
-      rw [foldUp_succ (Nat.zero_le n), ih (by omega), getElem!_pos xs n hn,
-        List.take_succ_eq_append_getElem (by simpa using Nat.lt_of_succ_le hn), List.foldl_append]
-      simp
-  rw [key _ (Nat.le_refl _), List.take_of_length_le (by simp), Array.foldl_toList]
+  have h := foldUp_take g xs.toList a (n := xs.size) (by simp)
+  rw [List.take_of_length_le (by simp), Array.foldl_toList] at h
+  rw [← h]
+  exact foldUp_congr fun u x _ hu => by rw [getElem!_pos xs u hu, getElem!_pos xs.toList u (by simpa using hu)]; simp
 
 end Zig
