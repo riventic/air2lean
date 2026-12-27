@@ -2837,7 +2837,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         "  unfold execLoop",
         s!"  exact loop_comm _ _ (Exit.again {n}) {again} {enc} (fun s : {L} => {F "st" "s"})",
         (if rm.conc.isSome then s!"    (fun s => {d}_loop{n}_body {bodyArgs} s)"
-         else s!"    (fun s => by funext m; exact {d}_loop{n}_body {bodyArgs} s m)"),
+         else s!"    (fun s => StateT.ext fun m => {d}_loop{n}_body {bodyArgs} s m)"),
         "    (by intro e; cases e <;> rfl) s", ""]
     else
       out := out ++ #[
@@ -4581,7 +4581,7 @@ def policiesCert (name prog : String) (program : Program) : Array String := Id.r
   for (ty, index) in calleeTys.zipIdx do
     let names := (refs.filter (·.1 == ty)).map (str ·.2)
     lines := lines.push (s!"{heartbeats}theorem {name}_targets_{index} :\n    _root_.Air2Lean.Eval.targetsIn " ++
-      s!"(_root_.Air2Lean.Eval.refs {prog}.funcs).1.toList {str ty} =\n      [{", ".intercalate names.toList}] :=\n" ++
+      s!"(_root_.Air2Lean.Eval.refs {prog}.funcs) {str ty} =\n      [{", ".intercalate names.toList}] :=\n" ++
       "  _root_.Air2Lean.Eval.targets_of (by decide +kernel)\n")
   let targets := (List.range calleeTys.length).foldr (fun index rest => s!"(.cons {name}_targets_{index} {rest})") ".nil"
   let entry (p : String × TickPolicy) : String :=
