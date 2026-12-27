@@ -4487,7 +4487,7 @@ def fieldChecks : List Check := [
   fdAt "parent.union.outside" 0 (fdfn #[unPU32] #[⟨1, unPU, .fieldParentPtr (.inst 0) 0⟩, ret 2 (cU8 0)]) (.err .illegal),
   fdAt "parent.extern.union" 1 (fdfn #[unPU8] #[⟨1, unPE, .fieldParentPtr (.inst 0) 1⟩, ⟨2, unPU8, .fieldPtr (.inst 1) 1⟩,
     load 3 tU8 2, ret 4 (.inst 3)]) (.val (u8 20)),
-  fdAt "parent.packed.struct" 0 (fdfn #[tPU8] #[⟨1, pkPW, .fieldParentPtr (.inst 0) 2⟩, ret 2 (cU8 0)]) .stuck,
+  fdAt "parent.packed.struct" 1 (fdfn #[tPU8] #[⟨1, pkPW, .fieldParentPtr (.inst 0) 2⟩, ret 2 (cU8 0)]) .stuck,
   -- A field of a packed union inside a packed struct has the union's bit-pointer: 20 = 0x14.
   fdAt "packed.bitptr.union" 1 (fdfn #[fdPX] #[⟨1, fdBpNib, .fieldPtr (.inst 0) 1⟩, ⟨2, fdBpU4, .fieldPtr (.inst 1) 0⟩,
     load 3 pkU4 2, ret 4 (.inst 3)]) (.val (pkInt 4 1)),
