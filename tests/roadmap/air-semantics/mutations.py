@@ -1493,6 +1493,14 @@ SEM = {
     'libm-lanes-reversed': one('pure (.ofList (ys.map (.float fmt)))', 'pure (.ofList (ys.reverse.map (.float fmt)))',
                                'libm.lanes'),
     'libm-f80-unchecked': one('    StateT.lift (softF80 f [v] (pure ()))\n', '', 'libm.f80.unnormal.aarch64'),
+    'os-target-macos-is-linux': one('  | "macos" => some .macos\n', '  | "macos" => some .linux\n',
+                                    'os.mmap.macos os.mmap.macos.flags'),
+    'os-munmap-skipped': one('BodyMonad.shared (Zig.Os.munmap os s)', 'BodyMonad.shared (let _ := (os, s); pure ())',
+                             'os.munmap.use'),
+    'os-clock-linux-is-darwin': one('BodyMonad.conc (Zig.Os.Linux.clock_gettime os clock tp)',
+                                    'do let _ ← BodyMonad.conc (Zig.Os.Darwin.clock_gettime os clock tp); pure 0',
+                                    'os.clock os.clock.number'),
+    'os-env-dropped': one('  osEnv := osEnv\n', '  osEnv := none\n', 'os.clock os.clock.macos'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
