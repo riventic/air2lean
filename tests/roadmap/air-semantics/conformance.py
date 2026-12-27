@@ -31,7 +31,11 @@ Nothing is skipped silently. Each function outside the coverage is counted under
 reasons (an instruction kind without an arm, a value kind without a value, a call out of the
 program), and the table of reasons is printed: it is the work list of stages 4 to 6.
 `conformance/<V>.txt` pins the functions that run; `--update` rewrites it. `--coverage-only`
-stops after that check and needs no native side.
+stops after that check and needs no native outcome.
+
+The runner links the archive of the transcendental functions that `scripts/diff.sh` built; when
+there is none (`--diff-out`, tests/diff/out/libm), it is built here with the stock Zig (AIR2LEAN_ZIG,
+default `zig`).
 
 The whole corpus (the heavy run; under scripts/build-guard.py on a shared machine):
 
@@ -59,6 +63,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -71,6 +76,7 @@ from example_args import example_args  # noqa: E402
 HERE = Path(__file__).resolve().parent
 # The compiled Conformance.lean (tests/roadmap/lakefile.toml).
 RUNNER = 'air-semantics-conformance'
+LIBM = 'air2lean_libm.a'
 
 
 def load_script(name):
@@ -128,7 +134,7 @@ def dialect_options(example):
     return {'float_semantics': semantics, 'no_libc': '--assume-no-libc' in words}
 
 
-def interpret(version, examples, air_dir, model, log):
+def interpret(version, examples, air_dir, model, diff_out, log):
     """Run Conformance.lean on each example's exported AIR (`air_dir/<ex>/*.json`, the
     AIR2LEAN_OUT_DIR of scripts/check.sh; None: exported here): {(example, fn): record}.
     `model`: the directory of the generated model's outcomes, to run the functions inside the coverage on
@@ -153,7 +159,8 @@ def interpret(version, examples, air_dir, model, log):
                      'functions': functions, 'inputs': f'tests/diff/{example}/inputs',
                      **dialect_options(example)}
             manifest.append(entry)
-        for record in run_runner({'examples': manifest, **({'model': str(model)} if model else {})}, tmp, log):
+        for record in run_runner({'examples': manifest, **({'model': str(model)} if model else {})}, diff_out,
+                                 tmp, log):
             records[record['example'], record['fn']] = record
     for entry in manifest:
         for fn in entry['functions']:
@@ -162,8 +169,31 @@ def interpret(version, examples, air_dir, model, log):
     return records
 
 
-def run_runner(manifest, tmp, log):
+def libm_archive(diff_out, tmp, log):
+    """Put the archive of the transcendental functions where the runner links it from
+    (tests/roadmap/lakefile.toml, `[[input_file]] libm`): `scripts/diff.sh`'s own copy in `diff_out`,
+    so that the interpreter and the model run the same routines; else the one already there; else
+    built here with the stock Zig (`scripts/diff.sh --build-only`)."""
+    linked = ROOT / 'tests/diff/out/libm' / LIBM
+    source = diff_out / 'libm' / LIBM
+    if not source.is_file():
+        if linked.is_file():
+            return
+        source = Path(tmp) / 'native' / LIBM
+        command = ['bash', str(ROOT / 'scripts/diff.sh'), '--build-only', str(source.parent)]
+        run = subprocess.run(command, cwd=ROOT, env=dict(os.environ, AIR2LEAN_EXAMPLES='basic'), text=True,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if run.returncode != 0 or not source.is_file():
+            print(run.stdout, file=log)
+            sys.exit('conformance: scripts/diff.sh --build-only built no libm archive')
+    if not linked.is_file() or linked.read_bytes() != source.read_bytes():
+        linked.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, linked)
+
+
+def run_runner(manifest, diff_out, tmp, log):
     """Build Conformance.lean and run it on `manifest`: its records, in order."""
+    libm_archive(diff_out, tmp, log)
     out = Path(tmp) / 'out.jsonl'
     (Path(tmp) / 'manifest.json').write_text(json.dumps({'out': str(out), **manifest}))
     for command in ([sys.executable, '-B', str(ROOT / 'scripts/fixtures.py'), 'build', RUNNER],
@@ -289,12 +319,12 @@ def compare_targets(programs, rows, log):
     return sorted(agree), differ
 
 
-def targets(update, log):
+def targets(update, diff_out, log):
     """Run the interpreter on the cases that were observed natively on other targets."""
     programs = target_programs()
     with tempfile.TemporaryDirectory(prefix='air2lean-targets.') as tmp:
         rows = run_runner({'targets': True, 'examples': [
-            {k: p[k] for k in ('name', 'air', 'cases')} for p in programs]}, tmp, log)
+            {k: p[k] for k in ('name', 'air', 'cases')} for p in programs]}, diff_out, tmp, log)
     agree, differ = compare_targets(programs, rows, log)
     return check_pin('targets', agree, update, log) and not differ
 
@@ -452,23 +482,23 @@ def main():
     ap.add_argument('--diff-out', default=str(ROOT / 'tests/diff/out'),
                     help="scripts/diff.sh's output directory (in the check tree, when check.sh used one)")
     ap.add_argument('--diff-report', help="scripts/diff.sh's summary (default: DIR/report.json)")
-    ap.add_argument('--coverage-only', action='store_true', help='check the coverage only (no native side needed)')
+    ap.add_argument('--coverage-only', action='store_true', help='check the coverage only (no native outcome needed)')
     ap.add_argument('--update', action='store_true', help='rewrite the pinned coverage (all examples only)')
     ap.add_argument('--report', help='write the coverage table, the counts and the disagreements as JSON')
     ap.add_argument('--targets', action='store_true',
                     help='run the committed exports of other targets on the cases observed natively there '
-                    '(no compiler needed)')
+                    '(no patched compiler needed)')
     args = ap.parse_args()
+    diff_out = Path(args.diff_out).resolve()
     if args.targets:
-        return 0 if targets(args.update, sys.stdout) else 1
+        return 0 if targets(args.update, diff_out, sys.stdout) else 1
     version = args.zig_version or json.loads((ROOT / 'compatibility.json').read_text())['zig']['default']
     requested = args.examples.split()
     host = f'{platform.system()}-{platform.machine()}'
     log = sys.stdout
     examples, excluded = examples_of(version, host, requested)
-    diff_out = Path(args.diff_out).resolve()
     records = interpret(version, examples, Path(args.air_dir).resolve() if args.air_dir else None,
-                        None if args.coverage_only else diff_out / 'lean', log)
+                        None if args.coverage_only else diff_out / 'lean', diff_out, log)
     run, skip, table = print_coverage(records, excluded, log)
     ok = True
     if requested:

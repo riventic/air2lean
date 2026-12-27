@@ -81,7 +81,7 @@ def stillOp : Op → Bool
   | .arith .. | .div .. | .divFloat .. | .minMax .. | .withOverflow .. | .shlWithOverflow ..
   | .countBits .. | .permuteBits .. | .splat .. | .select .. | .reduce .. | .shuffle ..
   | .arrayToVector .. | .bit .. | .not .. | .neg .. | .abs .. | .shift .. | .cmp .. | .boolAnd ..
-  | .boolOr .. | .intCast .. | .trunc .. | .floatRound .. | .sqrt .. | .libm .. | .mulAdd ..
+  | .boolOr .. | .intCast .. | .trunc .. | .floatRound .. | .sqrt .. | .mulAdd ..
   | .floatConv .. | .floatFromInt .. | .intFromFloat .. | .isNull .. | .isNonNull ..
   | .optPayload .. | .wrapOptional .. | .isErr .. | .isNonErr .. | .errPayload .. | .errCode ..
   | .wrapErrPayload .. | .wrapErr .. | .isNamedEnum .. | .unionTag .. | .unionInit ..

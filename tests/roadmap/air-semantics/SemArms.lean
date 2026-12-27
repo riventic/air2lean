@@ -5121,8 +5121,72 @@ def modelStops : Bool :=
   | .sync .yield _ _ => true
   | _ => false
 
+/-! ## Words of the oracle (`Mem.arbitrary`)
+
+`@returnAddress()` is the next word. A transcendental function is an opaque function of the operand and
+the next word, which `lean --run` cannot compute: `libmChecks` compares the two computations when this
+file is elaborated. -/
+
+def withWords (words : Array (BitVec 64)) (x : Zig.MemM Value) : Zig.MemM Value := do
+  modify ({ · with arbitrary := words })
+  x
+
+/-- `f() = @returnAddress()` at the result type `t`. -/
+def retAddrBody (t : TyId) : Array Inst := #[⟨0, t, .retAddr⟩, ret 1 (.inst 0)]
+
+def oracleChecks : List Check := [
+  -- Each call reads a new word: `9 - 4`.
+  ⟨"retaddr.words", withWords #[9, 4] (exec (fn #[] #[⟨0, tU64, .retAddr⟩, ⟨1, tU64, .retAddr⟩,
+    ⟨2, tU64, .arith .sub .wrap (.inst 0) (.inst 1)⟩, ret 3 (.inst 2)]) []), .val (u64 5)⟩,
+  -- On a 32-bit target it is the low half.
+  ⟨"retaddr.w32", withWords #[0x500000007] (exec (fn32 #[] (retAddrBody tU32)) []), .val (u32 7)⟩,
+  -- Its type is the target's `usize`.
+  stuckOn "retaddr.width" (fn #[] (retAddrBody tU32)) [],
+  stuckOn "retaddr.w32.width" (fn32 #[] (retAddrBody tU64)) []]
+
+/-- The two computations are the same in every memory. -/
+def sameRun {x y : Zig.MemM Value} (_ : ∀ m, x.run m = y.run m) : Bool := true
+
+def zigF64 (bits : Nat) : Zig.Float .f64 := ⟨BitVec.ofNat _ bits⟩
+def zigF32 (bits : Nat) : Zig.Float .f32 := ⟨BitVec.ofNat _ bits⟩
+
+/-- The one instruction `op` at the type `t` of a function with the libm key `k`, on the operand `v`. -/
+def libmInst (dl : Dialect) (op : LibmOp) (t : TyId) (v : Value) : Zig.MemM Value :=
+  evalMem { withDialect dl (un t t (.libm op)) with libmKey := some "k" } (Env.set (fun _ => none) 0 t v)
+    ⟨1, t, .libm op (.inst 0)⟩
+
+/-- A build whose compiler computes no call itself (`Dialect.libmFolds`). -/
+def selfHosted : Dialect := { Dialect.ofVersion .v0_17_1 with backend := "stage2_x86_64" }
+
+set_option maxRecDepth 8000 in
+def libmChecks : List (String × Bool) := [
+  ("libm.scalar", by first
+    | exact sameRun (x := libmInst (.ofVersion .v0_17_1) .sin tF64 d1)
+        (y := do pure (.float .f64 (← Zig.Float.libmCall ⟨"k", true⟩ .sin (zigF64 0x3FF0000000000000))))
+        fun _ => rfl
+    | exact false),
+  ("libm.no.folds", by first
+    | exact sameRun (x := libmInst selfHosted .log2 tF64 d2)
+        (y := do pure (.float .f64 (← Zig.Float.libmCall ⟨"k", false⟩ .log2 (zigF64 0x4000000000000000))))
+        fun _ => rfl
+    | exact false),
+  -- One call for each lane, lane 0 first.
+  ("libm.lanes", by first
+    | exact sameRun (x := libmInst (.ofVersion .v0_17_1) .exp tV2F32 (vS32 [s1, s2]))
+        (y := do
+          let a ← Zig.Float.libmCall ⟨"k", true⟩ .exp (zigF32 s1)
+          let b ← Zig.Float.libmCall ⟨"k", true⟩ .exp (zigF32 s2)
+          pure (.ofList [.float .f32 a, .float .f32 b]))
+        fun _ => rfl
+    | exact false),
+  -- A noncanonical `f80` is unspecified where `f80` is soft-float (no call then).
+  ("libm.f80.unnormal.aarch64", by first
+    | exact sameRun (x := libmInst aarch64 .sin tF80 (fv .f80 0x3FFF0000000000000000))
+        (y := StateT.lift (throw .unspecified)) fun _ => rfl
+    | exact false)]
+
 def checks : List Check :=
-  modelChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  modelChecks ++ oracleChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
@@ -5158,7 +5222,7 @@ def main (args : List String) : IO Unit := do
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
   let results := results ++ SemArms.boundChecks.map (fun check => (check.name, check.passes)) ++
-    [("model.stop", SemArms.modelStops), ("panic.tables.agree", SemArms.panicTablesAgree)]
+    SemArms.libmChecks ++ [("model.stop", SemArms.modelStops), ("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
   for (name, passed) in results do
     if passed then IO.println s!"check ok {name}"

@@ -114,6 +114,9 @@ def reduceOp : ReduceOp → String
 def permuteOp : BitPermuteOp → String | .byteSwap => ".byteSwap" | .bitReverse => ".bitReverse"
 def roundOp : FloatRoundOp → String
   | .floor => ".floor" | .ceil => ".ceil" | .trunc => ".trunc" | .round => ".round"
+def libmOp : LibmOp → String
+  | .sin => ".sin" | .cos => ".cos" | .tan => ".tan" | .exp => ".exp"
+  | .exp2 => ".exp2" | .log => ".log" | .log2 => ".log2" | .log10 => ".log10"
 def cmpOp : CmpOp → String
   | .lt => ".lt" | .le => ".le" | .eq => ".eq" | .ne => ".ne" | .ge => ".ge" | .gt => ".gt"
 
@@ -191,6 +194,8 @@ partial def printOp : Op → Option String
   | .tagName a => some s!"(.tagName {printVal a})"
   | .errorName a => some s!"(.errorName {printVal a})"
   | .errorsLenLe a => some s!"(.errorsLenLe {printVal a})"
+  | .retAddr => some ".retAddr"
+  | .libm op a => some s!"(.libm {libmOp op} {printVal a})"
   | .structFieldVal a idx => some s!"(.structFieldVal {printVal a} {idx})"
   | .aggregateInit elems => some s!"(.aggregateInit {arr printVal elems})"
   | .unionTag a => some s!"(.unionTag {printVal a})"
@@ -943,6 +948,11 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .divFloat a b => do floatRes; vals [a, b]
   | .mulAdd a b c => do floatRes; vals [a, b, c]
   | .neg a | .sqrt a | .floatRound _ a => do floatRes; vals [a]
+  -- A transcendental function: both sides call `Zig.Float.libmCall` of the profile (`Sem.libmScalar`).
+  | .libm _ a => do
+    if (Sem.vecTy? f i.ty).isSome then throw s!"inst {i.id}: a transcendental function on vectors"
+    floatRes
+    vals [a]
   | .floatConv a => do
     floatRes
     vals [a]
@@ -1157,6 +1167,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .errorsLenLe a =>
     unless typed (fun t => (Sem.errInt? f t).isSome && f.errorTable.isSome) a do
       throw s!"inst {i.id}: an error code outside the fragment"
+  -- `@returnAddress`: both sides read the next word of the oracle.
+  | .retAddr => unless (Sem.usizeOf? f i.ty).isSome do throw s!"inst {i.id}: a return address outside the fragment"
   | .boolAnd a b | .boolOr a b => vals [a, b]
   | .not a => vals [a]
   | .intCast _ a => do
@@ -2718,6 +2730,11 @@ def floatFacts (f : Func) (air : String) : Array String := Id.run do
       ("rt017", s!"({air}.dialect.version.compilerRt == .v017)", bool (d.version.compilerRt == .v017))] ++
     (if ops.any (· matches .mulAdd ..) then
         #[("f16Fused", s!"({air}.dialect.f16MulAdd == .fused)", bool (d.f16MulAdd == .fused))]
+      else #[]) ++
+    (if ops.any (· matches .libm ..) then
+        #[("libm", s!"libmImpl? {air}", match Sem.libmImpl? f with
+          | none => "none"
+          | some impl => s!"some \{ key := {str impl.key}, folds := {bool impl.folds} }")]
       else #[]) ++
     (if ops.any (· matches .div .mod ..) then
         #[("modAddOnce", s!"({air}.dialect.floatModLowering? == some .addOnce)", bool (d.floatModLowering? == some .addOnce))]
@@ -5190,6 +5207,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   -- The semantics has the error numbering itself, the generated code its definition.
   if (errorTableOf funcs).isSome then
     lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]
+  -- What computes the transcendental calls: the semantics has it from each function's profile.
+  if (libmDecl funcs).isSome then
+    lines := lines ++ #[s!"attribute [local air_sem] {ns}.libmImpl", ""]
   if errorNames then if let some f := frag[0]? then lines := lines ++ errorNameDecls f ns
   -- Functions with a viewed slice parameter, the callers in memory, and the program of the others.
   let views := frag.filter (isView · memFuncs)

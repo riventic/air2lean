@@ -301,6 +301,19 @@ theorem caseHit (f : Func) (env : Env) (x : Value) (sc : SwitchCase) : ReadCongr
   · exact .ite ((mapM (fun _ => (lift _).bind fun _ => ptrEqAddr ..) _).bind fun _ => .pure _) .stuck
   · exact .ite (.lift _) .stuck
 
+theorem libmScalar (f : Func) (op : Air2Lean.LibmOp) (t : TyId) (v : Value) : ReadCongr (Sem.libmScalar f op t v) := by
+  unfold Sem.libmScalar
+  split
+  · exact (lift _).bind fun _ => (lift _).bind fun _ => (libmCall ..).bind fun _ => .pure _
+  · exact .stuck
+
+theorem libmLanes (f : Func) (op : Air2Lean.LibmOp) (c : TyId) (vs : List Value) :
+    ReadCongr (Sem.libmLanes f op c vs) := by
+  unfold Sem.libmLanes
+  split
+  · exact (lift _).bind fun _ => (lift _).bind fun _ => (mapM (fun _ => libmCall ..) _).bind fun _ => .pure _
+  · exact .stuck
+
 theorem lanePtrAt (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) :
     ReadCongr (Sem.lanePtrAt f env p rt idx) := by
   unfold Sem.lanePtrAt
@@ -350,6 +363,10 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact checkParentOf ..
       | with_reducible exact ptrNonnull ..
       | with_reducible exact tlsPtr ..
+      | with_reducible exact returnAddress
+      | with_reducible exact returnAddressOf ..
+      | with_reducible exact libmScalar ..
+      | with_reducible exact libmLanes ..
       | with_reducible exact ptrIsNull ..
       | with_reducible exact ptrRequireNonNull ..
       | with_reducible exact optPtrEqAddr ..
