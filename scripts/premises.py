@@ -39,7 +39,9 @@ FIELDS = ("Kind", "Statement", "Derived from", "Sources")
 EXTERNAL_IMPORTS = ("Lean", "Init", "Std", "Lake")
 DECL_KW = {"def", "theorem", "lemma", "abbrev", "instance", "structure", "inductive",
            "class", "opaque", "axiom", "example"}
-CMD_KW = DECL_KW | {"namespace", "section", "end", "open", "variable", "universe", "set_option",
+# `nonvacuity_witness T := proof` declares the theorem `T.nonvacuous` (ZigLean/Witness.lean).
+WITNESSES = {"nonvacuity_witness": "nonvacuous", "liveness_witness": "returns", "reachability_witness": "reachable"}
+CMD_KW = DECL_KW | WITNESSES.keys() | {"namespace", "section", "end", "open", "variable", "universe", "set_option",
                     "attribute", "mutual", "macro", "macro_rules", "syntax", "elab", "elab_rules",
                     "notation", "infix", "infixl", "infixr", "prefix", "postfix", "import",
                     "register_simp_attr", "initialize", "builtin_initialize", "deriving", "export",
@@ -54,6 +56,7 @@ LEADING_ATTRS_RE = re.compile(r"^\s*" + ATTRS)
 ATTR_ONLY_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)+$")
 IDENT = r"[A-Za-z_À-ɏͰ-Ͽἀ-῿][A-Za-z_0-9'!?À-ɏͰ-Ͽἀ-῿₀-ₜ]*"
 TOKEN_RE = re.compile(IDENT + r"(?:\." + IDENT + r")*")
+QUOTED_RE = re.compile("«(" + IDENT + ")»")  # a keyword as a name, `def «until»`: its kernel name is `until`
 
 
 def name_tokens(text: str) -> set[str]:
@@ -595,6 +598,7 @@ class Decl:
     markers: dict = field(default_factory=dict)  # premise ID -> parameter indices
     variables: str = ""  # the binders of the `variable` commands in scope
     derived: set = field(default_factory=set)  # the instances that its `deriving` clause makes
+    witness: str = ""  # a witness command: the theorem that it names, as written
     applied: set = field(default_factory=set)  # (c, f, ...) of each `(c x).f...` (`applied_fields`)
 
 
@@ -632,6 +636,19 @@ def module_name(rel: Path) -> str:
 def binders(text: str) -> list[tuple[str, str]]:
     """(name, type head) of every explicit binder group in `text`."""
     return [(name, match.group(2)) for match in BINDER_RE.finditer(text) for name in match.group(1).split()]
+
+
+def returned_types(text: str, name: str) -> list[str]:
+    """The heads of what a bound function returns: `(G : ThreadId → Gh)` gives `Gh` for `G`."""
+    heads = []
+    inside = r"[^:()\[\]{}⦃⦄]*"
+    for match in re.finditer(r"[(\[{⦃]" + inside + r"(?<![\w.'])" + re.escape(name) + r"(?![\w.'])" + inside
+                             + r":(?!=)", text):
+        kind = (leading_group(text[match.start():]) or ("", ""))[0].partition(":")[2]
+        while (arrow := top_level(kind, "→")) >= 0:
+            kind = kind[arrow + 1:]
+        heads += [head.group(0) for head in [TOKEN_RE.search(kind)] if head]
+    return heads
 
 
 def applied_fields(text: str) -> set[tuple[str, ...]]:
@@ -692,7 +709,7 @@ def parse_file(path: Path, root: Path) -> LeanFile:
 
 def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
     raw = path.read_text()
-    text = strip_comments(raw)
+    text = QUOTED_RE.sub(r"\1", strip_comments(raw))
     rel = path.relative_to(root)
     lean = LeanFile(path, rel.as_posix(), module_name(rel),
                     [m.group(1) for m in IMPORT_RE.finditer(text)],
@@ -762,7 +779,7 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
                 if word != "scoped":
                     names.append(word)
             (scopes[-1][2] if scopes else file_opens).extend(names)
-        elif keyword in DECL_KW:
+        elif keyword in DECL_KW or keyword in WITNESSES:
             opens = tuple(file_opens + [o for s in scopes for o in s[2]])
             name = ""
             if keyword != "example":
@@ -777,6 +794,8 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             else:
                 full = ".".join([*namespaces, name]) if name else ""
             decl = Decl(full, keyword, lean, number, body, namespaces, opens)
+            if keyword in WITNESSES:  # `name_witnesses` completes it
+                decl.name, decl.kind, decl.witness = f"{name}.{WITNESSES[keyword]}", "theorem", name
             if keyword == "def" and number in markers:
                 decl.markers = markers.pop(number)
             lean.decls.append(decl)
@@ -962,11 +981,41 @@ def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInvent
         pending += targets[rel]
     for rel, lean in files.items():
         lean.resolved_imports += [files[target.relative_to(root).as_posix()] for target in targets[rel]]
+    errors += name_witnesses(files)
     errors += [f"generated_imports names {module}, which no file imports as a gate-time module"
                for module in sorted(set(config["generated_imports"]) - set(gates))]
     errors += [f"generated_imports.{module}: {rel} is no committed Lean file"
                for module, registry in sorted(gates.items()) for rel in registry.like if rel not in files]
     return SourceInventory(config, files, errors)
+
+
+def name_witnesses(files: dict[str, LeanFile]) -> list[str]:
+    """Complete each witness `T.nonvacuous`: `T` is the theorem that its command's scope sees, and what
+    the witness states is computed from the statement of `T`. A `T` that Lean made for a declaration
+    `d` (a field `S.f`, `d.eq_1`) states no more than the text of `d`."""
+    table: dict[str, Decl] = {}
+    for lean in files.values():
+        table |= {d.name: d for d in lean.decls if not d.witness}
+    errors = []
+
+    def named(decl: Decl) -> tuple[Decl, str] | None:
+        root = decl.witness.startswith("_root_.")
+        parts = decl.witness.removeprefix("_root_.").split(".")
+        for n in range(len(parts), 0, -1):
+            for base in [""] if root else scope_bases(decl):
+                if found := table.get(".".join([*([base] if base else []), *parts[:n]])):
+                    return found, ".".join([found.name, *parts[n:]])
+        return None
+
+    for decl in [d for lean in files.values() for d in lean.decls if d.witness]:
+        if (found := named(decl)) is None:
+            errors.append(f"{decl.file.rel}:{decl.line}: a witness command names {decl.witness}, which no file declares")
+            continue
+        theorem, name = found
+        decl.name = f"{name}.{decl.name.rsplit('.', 1)[-1]}"
+        decl.statement, decl.variables = theorem.statement or theorem.text, theorem.variables
+        decl.binders = {**theorem.binders, **decl.binders}
+    return errors
 
 
 def load_repository(root: Path, config: dict) -> Repository:
@@ -1063,9 +1112,11 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
         found.update((id(t), t) for t in repo.table.get(f"Zig.Ptr.{name}", ())
                      if t.file.rel in visible and t is not decl)
     for head, *path in decl.applied:
-        # `(c x).f`: `T.f`, for the type `T` that the declaration `c` returns.
+        # `(c x).f`: `T.f`, for the type `T` that the declaration or the bound function `c` returns.
         owners = [owner for hit in typed(head) or lookup(head) if (name := type_head(hit, allow_parameters=True))
                   for owner in lookup(name, hit)]
+        if head in decl.binders:
+            owners = [t for name in returned_types(f"{decl.variables} {decl.text}", head) for t in lookup(name)]
         found.update((id(t), t) for t in projected(owners, path) if t is not decl)
     for token in decl.tokens:
         found.update((id(t), t) for t in typed(token) if t is not decl)
@@ -1867,7 +1918,8 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
     """Conservative source bounds for the theorems of `roots` that Lean made and the source does not
     state (`d.eq_1`, `d.match_1.eq_1`, `d._proof_1`, `S.mk.injEq`): what the source shows of the
     declaration `d` that the helper is named after, or of the type for whose `deriving` clause Lean
-    made `d` (`instReprT.repr.match_1.eq_1`). That one is of the module of the longest prefix
+    made `d` (`instReprT.repr.match_1.eq_1`). A field of a proposition (`structure S : Prop`) is a theorem
+    `S.f` that Lean made for `S`. `d` is of the module of the longest prefix
     in the graph, else of the helper's own. A definition of a module that a gate made (`made`) has no
     source: what the index gives to any theorem that sees the module. One of Lean's own brings nothing
     of the project, so its helper may rest on the universal premises only."""
@@ -1885,10 +1937,17 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
 
     for theorem in roots:
         name, own = nodes[theorem["name"]].get("user_name", theorem["name"]), theorem["module"]
-        if is_runtime(own) or not HELPER_RE.search(name) or declared(name, own):
-            continue
         parts = name.split(".")
+        projection = any(parts[-1] in structure_fields(d) for d in declared(".".join(parts[:-1]), own)
+                         if d.kind in {"structure", "class"})
+        if is_runtime(own) or not (projection or HELPER_RE.search(name)) or declared(name, own):
+            continue
         prefixes = [".".join(parts[:n]) for n in range(len(parts) - 1, 0, -1)]
+        # Lean ends the name of an instance for another package's type with the module's root:
+        # `deriving instance DecidableEq for Except` in `Runtime` makes `instDecidableEqExcept_runtime`.
+        suffix = f"_{own[:1].lower()}{own.split('.')[0][1:]}"
+        stated = [".".join(q.removesuffix(suffix) if q.startswith("inst") else q for q in p.split("."))
+                  for p in prefixes]
         parent = equation_parent(nodes[theorem["name"]], nodes)
         module = parent["module"] if parent else next((modules[p] for p in prefixes if p in modules), own)
         client = (source_files or {}).get(own, files.get(own))
@@ -1898,7 +1957,7 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
         if module in made and client in repo.files:
             key, owners = client, [Decl("", "theorem", repo.files[client], 0, "", (), ())]
         else:
-            key, owners = next((((module, p), found) for p in prefixes if (found := declared(p, module))), (None, []))
+            key, owners = next((((module, p), found) for p in stated if (found := declared(p, module))), (None, []))
         if owners:
             if key not in known:
                 known[key] = {p for decl in owners for p in derive(repo, decl)}
