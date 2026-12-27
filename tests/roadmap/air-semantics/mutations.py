@@ -1484,6 +1484,11 @@ SEM = {
     'valok-thread-any-handle': one('  | .thread, .handle (.thread _) => true\n', '  | .thread, .handle _ => true\n',
                                    'bound.arg.thread.wrong', proof=['valOk_thread']),
     'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),
+    # Registry models: a name that the registry does not have, and a value of another type.
+    'model-name-unchecked': one('  if p.isModel name then do modelValue p name (← Models.ext p name args) else StateT.lift stuck\n',
+                                '  do modelValue p name (← Models.ext p name args)\n', '', proof=['modelCall_stuck']),
+    'model-type-unchecked': one('if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck', 'let _ := (f, t); pure v',
+                                'model.type'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check

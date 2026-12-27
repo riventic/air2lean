@@ -409,9 +409,11 @@ instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args 
 def scheduleFuel : Nat := 100000
 
 /-- A run of `f`: over memory, or with a `schedule` the whole concurrent program at its choices, in the
-environment of `tests/diff/Concurrent.lean`. -/
+environment of `tests/diff/Concurrent.lean`. A program with a registry model has no oracle here. -/
 def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : List Value) (m0 : Zig.Mem) :
     Zig.Result (Value × Zig.Mem) :=
+  if h : p.models.isEmpty then
+  letI : Models p := .empty (Array.isEmpty_iff.1 h)
   match schedule with
   | none => (run p f.name args).run m0
   | some choices =>
@@ -419,6 +421,7 @@ def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : Lis
     let conc := p.concFuncs.toList
     Zig.Sched.run ⟨.any, .available⟩ (dispatch p names conc) scheduleFuel (choices.getD · 0)
       (runConc Target p names conc f.name args) m0
+  else stuck
 
 /-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:
 a returned value without a rendering, which the result's reason should have excluded). -/
@@ -568,7 +571,7 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
     vs := vs.push v
     rest := xs
   unless rest.isEmpty do throw "more arguments than parameters"
-  match ((run p f.name vs.toList).run start).run with
+  match (execute p f none vs.toList start).run with
   | none => throw "stuck"
   | some (.error e) => throw (reprStr e)
   | some (.ok (v, _)) => pure (" ".intercalate ((← rowOf 4 v).map toString))

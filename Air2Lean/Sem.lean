@@ -5643,13 +5643,80 @@ theorem execFunc_mono {γ : Type} [PartialOrder γ] (prog : Prog) (g : γ → Or
 end Monotone
 
 
+/-! ## Calls of registry models
+
+A function outside the program has a meaning only if the model registry names it: then a call runs
+the definition that the generated code calls (`air2lean_model_<i>`, `Emit.emitModel`), through the
+oracle `Models.ext`. The interpreter has no model of its own. A certificate gives the oracle from the
+generated definitions, so it adds no premise beyond those of the registry.
+
+The oracle is in `Zig.MemM`, which is every model's type: a pure model, one that reads or writes memory, and
+one that steps on state of the operating system. In a concurrent function the interpreter
+stops before the model runs (`ConcM.shared`), as the generated call does (`Zig.callSharedC`). -/
+
+/-- What the registry models of `p` do. The class has the program as its parameter, so the oracles of
+two programs cannot be taken for each other. It has no default instance: a stuck run is below every other,
+so an oracle that a certificate forgot would make its inequalities hold of nothing. -/
+class Models (p : Prog) where
+  ext : Oracle
+
+/-- The oracle of a program without a registry. No program with a model has it. -/
+@[instance_reducible] def Models.empty {p : Prog} (_ : p.models = #[]) : Models p :=
+  ⟨fun _ _ => StateT.lift stuck⟩
+
+/-- The value `v` if it is one of the type of the calls of `name`. -/
+def modelValue (p : Prog) (name : String) (v : Value) : MemM Value :=
+  match p.callRet? name with
+  | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
+  | none => StateT.lift stuck
+
+/-- A call of a function without a body: the oracle's answer for a registry model. Any other name and
+a value that has not the type of the call are stuck. -/
+def modelCall (p : Prog) [Models p] (name : String) (args : List Value) : MemM Value :=
+  if p.isModel name then do modelValue p name (← Models.ext p name args) else StateT.lift stuck
+
+theorem modelCall_stuck {p : Prog} [Models p] {name : String} (h : p.isModel name = false)
+    (args : List Value) : modelCall p name args = StateT.lift stuck := by
+  simp only [modelCall, h, Bool.false_eq_true, ite_false]
+
+theorem isModel_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f) :
+    p.isModel name = false := by
+  simp only [Program.isModel, h, Option.isNone_some, Bool.and_false]
+
+theorem lookup_of_isModel {p : Prog} {name : String} (h : p.isModel name = true) : p.lookup name = none :=
+  Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.1 h).2
+
+open Lean.Order in
+/-- What holds of a registry model's answer holds of `modelCall`: every other answer is no behaviour. -/
+theorem modelCall_le {p : Prog} [Models p] {name : String} {args : List Value} {y : MemM Value}
+    (h : p.isModel name = true → modelCall p name args ⊑ y) : modelCall p name args ⊑ y := by
+  cases hm : p.isModel name with
+  | true => exact h hm
+  | false => rw [modelCall_stuck hm]; intro m; exact FlatOrder.rel.bot
+
+/-- No name of `names` is a registry model's. A certificate decides it of the functions that it is about. -/
+abbrev NoModel (p : Prog) (names : List String) : Prop := names.all (!p.isModel ·) = true
+
+theorem modelCall_of_noModel {p : Prog} [Models p] {names : List String} (h : NoModel p names) {name : String}
+    (hn : name ∈ names) (args : List Value) : modelCall p name args = StateT.lift stuck :=
+  modelCall_stuck (by simpa using List.all_eq_true.1 h name hn) args
+
+/-- A program without a registry has no model. -/
+theorem isModel_of_empty {p : Prog} (h : p.models = #[]) (name : String) : p.isModel name = false := by
+  simp [Program.isModel, Program.modelNames, h]
+
+/-- Does a direct call of `name` have a meaning in `p`? `name` has a body, or it is a registry model that
+the program calls (`modelValue`). -/
+def callOk (p : Prog) (name : String) : Bool :=
+  (p.lookup name).isSome || p.isModel name && (p.callRet? name).isSome
+
 /-- The semantics of a program: the least oracle that each function's body satisfies (the
 least fixpoint of `execFunc`, in `Zig.MemM`'s order where non-termination and stuck states
-are the bottom). A call to a name outside the program is stuck. -/
-def run (p : Prog) (name : String) (args : List Value) : MemM Value :=
+are the bottom). A call to a name outside the program is `modelCall`'s: stuck, but for a registry model. -/
+def run (p : Prog) [Models p] (name : String) (args : List Value) : MemM Value :=
   match p.lookup name with
   | some f => execFunc p (run p) f args
-  | none => StateT.lift stuck
+  | none => modelCall p name args
 partial_fixpoint
 
 open Lean.Order in
@@ -5657,14 +5724,15 @@ open Lean.Order in
 well-typed arguments (`execFunc p G f args = G name args`), the program semantics is below it.
 So every terminating AIR behaviour (a value or a panic) is `G`'s behaviour too
 (`Result.eq_of_le`). -/
-theorem run_le_of_fixpoint (p : Prog) (G : Oracle)
+theorem run_le_of_fixpoint (p : Prog) [Models p] (G : Oracle)
     (hG : ∀ name f args, p.lookup name = some f → argsOk f f.params.toList args = true →
-      execFunc p G f args = G name args) :
+      execFunc p G f args = G name args)
+    (hM : ∀ name args, p.isModel name = true → modelCall p name args ⊑ G name args) :
     run p ⊑ G := by
   apply run.fixpoint_induct p (motive := fun r => r ⊑ G)
   · exact fun c hc h => csup_le hc h
   · intro r hr name args
-    show (match p.lookup name with | some f => execFunc p r f args | none => StateT.lift stuck) ⊑ G name args
+    show (match p.lookup name with | some f => execFunc p r f args | none => modelCall p name args) ⊑ G name args
     split
     · rename_i f hf
       by_cases ht : argsOk f f.params.toList args = true
@@ -5672,56 +5740,66 @@ theorem run_le_of_fixpoint (p : Prog) (G : Oracle)
         exact execFunc_mono p (fun o : Oracle => o) monotone_id f args _ _ hr
       · simp only [execFunc, ht]
         intro m; exact FlatOrder.rel.bot
-    · intro m; exact FlatOrder.rel.bot
+    · exact modelCall_le (hM name args)
 
-theorem run_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f)
+theorem run_of_lookup {p : Prog} [Models p] {name : String} {f : Func} (h : p.lookup name = some f)
     (args : List Value) : run p name args = execFunc p (run p) f args := by
   rw [run]; simp only [h]
 
+/-- A registry model's call. -/
+theorem run_of_model {p : Prog} [Models p] {name : String} (h : p.isModel name = true) (args : List Value) :
+    run p name args = modelCall p name args := by
+  rw [run]; simp only [lookup_of_isModel h]
+
 /-- A call whose arguments do not match the parameters is stuck. -/
-theorem run_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
+theorem run_illTyped {p : Prog} [Models p] {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
     (h : ¬argsOk f f.params.toList args = true) : run p n args = StateT.lift stuck := by
   rw [run_of_lookup hf, execFunc, ite_eq_right h, mem_memM]
 
 /-- Execute a certified subprogram's names while retaining the complete original program
 for every MM/CM and recursion decision. Restricting the lookup domain never rebuilds its
-call graph or supplies replacement bodies for functions outside the fragment. -/
-def runOn (p : Prog) (names : List String) (name : String) (args : List Value) : MemM Value :=
-  if names.contains name then
-    match p.lookup name with
-    | some f => execFunc p (runOn p names) f args
-    | none => StateT.lift stuck
-  else StateT.lift stuck
+call graph or supplies replacement bodies for functions outside the fragment. A registry model has no
+body, so its call has its meaning whatever the names are. -/
+def runOn (p : Prog) [Models p] (names : List String) (name : String) (args : List Value) : MemM Value :=
+  match p.lookup name with
+  | some f => if names.contains name then execFunc p (runOn p names) f args else StateT.lift stuck
+  | none => modelCall p name args
 partial_fixpoint
 
 open Lean.Order in
-theorem runOn_le_of_fixpoint (p : Prog) (names : List String) (G : Oracle)
+theorem runOn_le_of_fixpoint (p : Prog) [Models p] (names : List String) (G : Oracle)
     (hG : ∀ name f args, name ∈ names → p.lookup name = some f →
-      argsOk f f.params.toList args = true → execFunc p G f args = G name args) :
+      argsOk f f.params.toList args = true → execFunc p G f args = G name args)
+    (hM : ∀ name args, p.isModel name = true → modelCall p name args ⊑ G name args) :
     runOn p names ⊑ G := by
   apply runOn.fixpoint_induct p names (motive := fun r => r ⊑ G)
   · exact fun c hc h => csup_le hc h
   · intro r hr name args
-    show (if names.contains name then
-      match p.lookup name with | some f => execFunc p r f args | none => StateT.lift stuck
-      else StateT.lift stuck) ⊑ G name args
+    show (match p.lookup name with
+      | some f => if names.contains name then execFunc p r f args else StateT.lift stuck
+      | none => modelCall p name args) ⊑ G name args
     split
-    · rename_i hn
+    · rename_i f hf
       split
-      · rename_i f hf
+      · rename_i hn
         by_cases ht : argsOk f f.params.toList args = true
         · rw [← hG name f args (List.contains_iff_mem.mp hn) hf ht]
           exact execFunc_mono p (fun o : Oracle => o) monotone_id f args _ _ hr
         · simp only [execFunc, ht]
           intro m; exact FlatOrder.rel.bot
       · intro m; exact FlatOrder.rel.bot
-    · intro m; exact FlatOrder.rel.bot
+    · exact modelCall_le (hM name args)
 
-theorem runOn_of_lookup {p : Prog} {names : List String} {name : String} {f : Func}
+theorem runOn_of_lookup {p : Prog} [Models p] {names : List String} {name : String} {f : Func}
     (hn : name ∈ names) (hf : p.lookup name = some f) (args : List Value) :
     runOn p names name args = execFunc p (runOn p names) f args := by
   rw [runOn]
   simp only [List.contains_iff_mem.mpr hn, ite_true, hf]
+
+/-- A registry model's call in a certified subprogram. -/
+theorem runOn_of_model {p : Prog} [Models p] {names : List String} {name : String} (h : p.isModel name = true)
+    (args : List Value) : runOn p names name args = modelCall p name args := by
+  rw [runOn]; simp only [lookup_of_isModel h]
 
 open Lean.Order in
 /-- In `Zig.Result`'s order a defined result is maximal: below means equal. -/
@@ -6370,9 +6448,18 @@ def Fixpoint (p : Prog) (G : Oracle) : Table → Prop
     (∀ f args, p.lookup n = some f → argsOk f f.params.toList args = true →
       execFunc p G f args = G n args) ∧ Fixpoint p G t
 
-theorem run_le_of_table {p : Prog} {t : Table} {G : Oracle} (h : Fixpoint p G t) :
+/-- `G` answers the calls of the registry models of `p`: where a model has a behaviour, it is `G`'s. -/
+def ModelsBelow (p : Prog) [Models p] (G : Oracle) : Prop :=
+  ∀ name args, p.isModel name = true → Lean.Order.PartialOrder.rel (modelCall p name args) (G name args)
+
+/-- A program without a registry asks nothing of `G`. -/
+theorem ModelsBelow.of_empty {p : Prog} [Models p] {G : Oracle} (h : p.models = #[]) : ModelsBelow p G :=
+  fun name _ hm => by rw [isModel_of_empty h name] at hm; cases hm
+
+theorem run_le_of_table {p : Prog} [Models p] {t : Table} {G : Oracle} (h : Fixpoint p G t)
+    (hM : ModelsBelow p G := by exact ModelsBelow.of_empty rfl) :
     Lean.Order.PartialOrder.rel (runOn p t) G := by
-  apply runOn_le_of_fixpoint
+  refine runOn_le_of_fixpoint p t G ?_ hM
   intro name f args hmem hp
   induction t with
   | nil => cases hmem
