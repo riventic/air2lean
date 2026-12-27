@@ -3184,12 +3184,12 @@ A certificate states a function without memory for the program restricted to its
 The composition needs the answers of the program itself (`run`), which are the same when the
 names are closed under calls. -/
 
-/-- The instruction, of the function `f`, calls no function outside `names` (a panic handler is no call: it
-throws). A call through a pointer can run every function of `Program.fnTargets`. -/
-def callsIn (prog : Prog) (f : Func) (names : List String) (i : Inst) : Bool :=
+/-- The instruction calls no function outside `names` (a panic handler is no call: it throws). A call through
+a pointer can run every function of `targets`, the `Program.fnTargets` of the instruction's function. -/
+def callsIn (targets names : List String) (i : Inst) : Bool :=
   match i.op with
   | .call (.func n ..) _ => (panicOf? n).isSome || names.contains n
-  | .call .. => (prog.fnTargets f).all names.contains
+  | .call .. => targets.all names.contains
   | _ => true
 
 /-- A step after a scalar computation needs to be known at that computation's result only. -/
@@ -3216,19 +3216,19 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     (view : InstId → Option (Array Value)) (slots : List (InstId × Zig.Ptr)) {names : List String}
     {o₁ o₂ : Oracle}
     (h : ∀ n ∈ names, o₁ n = o₂ n) :
-    ∀ l env, Walk.everyBody (callsIn prog f names) l = true →
+    ∀ l env, Walk.everyBody (callsIn (prog.fnTargets f) names) l = true →
       execBody ⟨prog, f, args, o₁, view, slots⟩ l env = execBody ⟨prog, f, args, o₂, view, slots⟩ l env := by
   apply execBody.induct ⟨prog, f, args, o₁, view, slots⟩
-    (motive2 := fun i rest env => Walk.everyInst (callsIn prog f names) i = true →
-      Walk.everyBody (callsIn prog f names) rest = true →
+    (motive2 := fun i rest env => Walk.everyInst (callsIn (prog.fnTargets f) names) i = true →
+      Walk.everyBody (callsIn (prog.fnTargets f) names) rest = true →
       execInst ⟨prog, f, args, o₁, view, slots⟩ i rest env = execInst ⟨prog, f, args, o₂, view, slots⟩ i rest env)
-    (motive4 := fun x cs el env => Walk.everyCases (callsIn prog f names) cs = true →
-      Walk.everyBody (callsIn prog f names) el.toList = true →
+    (motive4 := fun x cs el env => Walk.everyCases (callsIn (prog.fnTargets f) names) cs = true →
+      Walk.everyBody (callsIn (prog.fnTargets f) names) el.toList = true →
       execSwitch ⟨prog, f, args, o₁, view, slots⟩ x cs el env = execSwitch ⟨prog, f, args, o₂, view, slots⟩ x cs el env)
-    (motive5 := fun id body env => Walk.everyBody (callsIn prog f names) body.toList = true →
+    (motive5 := fun id body env => Walk.everyBody (callsIn (prog.fnTargets f) names) body.toList = true →
       execLoop ⟨prog, f, args, o₁, view, slots⟩ id body env = execLoop ⟨prog, f, args, o₂, view, slots⟩ id body env)
-    (motive3 := fun id cs el env => Walk.everyCases (callsIn prog f names) cs.toList = true →
-      Walk.everyBody (callsIn prog f names) el.toList = true →
+    (motive3 := fun id cs el env => Walk.everyCases (callsIn (prog.fnTargets f) names) cs.toList = true →
+      Walk.everyBody (callsIn (prog.fnTargets f) names) el.toList = true →
       execDispatch ⟨prog, f, args, o₁, view, slots⟩ id cs el env =
         execDispatch ⟨prog, f, args, o₂, view, slots⟩ id cs el env)
   case case1 => intros; simp only [execBody]
@@ -3289,10 +3289,10 @@ open Lean.Order in
 /-- The program restricted to names that are closed under calls answers them as the program. -/
 theorem runOn_eq_run {p : Prog} {names : List String}
     (hc : (names.all fun n => (p.lookup n).all fun f =>
-      Walk.everyBody (callsIn p f names) f.body.toList) = true)
+      Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList) = true)
     {n : String} (hn : n ∈ names) (args : List Value) : runOn p names n args = run p n args := by
   replace hc : ∀ n ∈ names, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn p f names) f.body.toList = true := fun n hn f hf => by
+      Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList = true := fun n hn f hf => by
     simpa only [hf, Option.all_some] using List.all_eq_true.1 hc n hn
   have hle : runOn p names ⊑ run p := by
     apply runOn.fixpoint_induct p names (motive := fun r => r ⊑ run p)

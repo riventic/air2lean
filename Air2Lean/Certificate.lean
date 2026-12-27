@@ -3650,7 +3650,7 @@ def closedCert (table : Array Func) (air stem : Func → String) (lemmasOf : Fun
     (table.toList.flatMap fun f => [s!"lookup_{stem f}"] ++ openAir f (air f) ++ lemmasOf f).eraseDups
   #["/-- The certified functions of `table` call only each other. -/",
     "theorem closed : (table.all fun n => (program.lookup n).all fun f =>",
-    "    Walk.everyBody (callsIn program f table) f.body.toList) = true := by",
+    "    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by",
     s!"  simp only [{", ".intercalate set}]", ""]
 
 /-- The declarations of a recursive clique of functions: its compiler group with the members in the
@@ -4105,7 +4105,9 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
         "    simp only [air_sem]",
         "  · simp only [callGen, h, Bool.false_eq_true, ite_false]",
         "    rw [execFunc]", "    split", "    · exact absurd ‹_› h", "    · rfl", "",
-        s!"theorem {d}_calls : Walk.everyBody (callsIn program {air f} {list (own ++ outer)}) {air f}.body.toList = true := by",
+        s!"theorem {d}_calls : Walk.everyBody (callsIn (program.fnTargets {air f}) {list (own ++ outer)}) {air f}.body.toList = true := by",
+        -- Before `simp` opens the function in its targets.
+        if callsIndirect f then s!"  rw [{air f}_targets]" else s!"  generalize program.fnTargets {air f} = targets",
         s!"  simp only [{", ".intercalate (["Walk.everyBody", "Walk.everyInst", "Walk.everyCases", "callsIn", "air_sem",
           air f] ++ lemmasOf f)}]", ""]
     let hcall : Array String := if outer.isEmpty then #["intro c hc", "cases hc"] else

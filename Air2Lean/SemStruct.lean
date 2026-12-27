@@ -617,9 +617,9 @@ theorem encFor_dict (hu : untaggedUnion f t = false) (hd : hasDicts f = true)
 
 A certificate unfolds a structure's encoding to the aggregate of its fields' values. -/
 
-theorem sentinelValue?_struct {name layout : String} {fields : Array (String × TyId)}
-    (h : f.types[t]? = some (.struct name layout fields)) : sentinelValue? f t = none := by
-  simp only [sentinelValue?, arraySentinel?, h, Option.join_none]
+/-- The first part of an aggregate. Its proof is not `rfl`, so a structure of pointers or `Bool`s decoded from
+its encoding (`typed_<d>_ok`'s hypothesis) gets a proof whose type is the statement: `simp` takes no other. -/
+theorem first_aggCons (a b : Value) : (Value.aggCons a b).first = a := by cases a <;> rfl
 
 /-! A predicate of an optional's or error union's value, as one of its payload: without a hypothesis about
 the payload, whose proof `simp` would have to find under a binder. -/
@@ -663,8 +663,9 @@ attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 c
   constAgg.eq_6 constAgg.eq_7 constAgg.eq_8 constAgg.eq_9 constAgg.eq_10 constAgg.eq_12
 attribute [air_sem] constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
   toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true valOk_ofOpt valOk_ofExcept storeAs_ofOpt structTy aggCount? initCount?
-  sentinelValue?_struct Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
+  sentinelValue? arraySentinel? Option.join_none Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
+attribute [air_sem ↓] first_aggCons
 /-- An undefined struct in a register local, once a store sets a field of it (`Value.setPart`): the list of its
 fields. A `@splat` keeps its `List.replicate`. -/
 theorem replicate_undef_zero : List.replicate 0 Value.undef = [] := rfl

@@ -20,15 +20,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_lean  # noqa: E402
 
 # The functions of tests/roadmap/indirect-calls without a certificate, and why: a word of the reason.
-EXCLUDED = {}
+EXCLUDED = {'applyOp': 'an operand outside the fragment'}  # a constant array of function pointers
 # The certified ones in parts, each with every function that its calls can reach.
 PARTS = [
-    ['addPlain', 'addTwice', 'apply', 'applyOp', 'applyOr', 'applyTwice', 'bump', 'bumpKind', 'callCurrent',
+    ['addPlain', 'addTwice', 'apply', 'applyOr', 'applyTwice', 'bump', 'bumpKind', 'callCurrent',
      'compose', 'composeAt', 'countdown', 'double', 'down', 'getPlain', 'isOdd', 'oddPointer', 'pick',
      'pickAndCall', 'pred', 'repeat', 'setCurrent', 'square', 'step', 'testWith'],
 ]
 # name -> (text of the generated module, its replacement, the theorem that fails first).
-MUTANTS = {}
+MUTANTS = {
+    'fnptr-other-function': ('then Zig.callM (addTwice i5 p1)', 'then Zig.callM (addPlain i5 p1)', 'bump_step'),
+    'fnptr-arm-dropped': ('else if i4 == (⟨some 4, 0⟩ : Zig.Ptr) then Zig.callM (addPlain i5 p1) ', '', 'bump_step'),
+    'fnptr-other-address': ('if p0 == (⟨some 8, 0⟩ : Zig.Ptr)', 'if p0 == (⟨some 6, 0⟩ : Zig.Ptr)', 'testWith_step'),
+    'fnptr-inner-address': ('if p0 == (⟨some 8, 0⟩ : Zig.Ptr)', 'if p0 == (⟨some 8, 1⟩ : Zig.Ptr)', 'testWith_step'),
+    'fnptr-no-function-called': ('Zig.callR (isOdd p1) else throw .illegal', 'Zig.callR (isOdd p1) else Zig.callR (isOdd p1)',
+                                 'testWith_step'),
+}
 
 test_lean.SELF = 'tests/roadmap/air-semantics/indirect_certificates.py'
 
