@@ -2861,9 +2861,9 @@ def vecChecks : List Check := floatVecChecks ++ [
   good "vec.bitcast.fromArray" (un tArr tV4U8 (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
   good "vec.bitcast.toArray" (un tV4U8 tArr (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
   stuckOn "vec.bitcast.length" (un tArr tV2U8 (.bitcast false)) [vU8 [1, 2, 3, 4]],
-  -- Up to Zig 0.16 a `@bitCast` of a vector to an integer reinterprets its memory: no meaning here.
-  stuckOn "vec.bitcast.int.memory" { un tV4U8 tU32 (.bitcast false) with dialect := .ofVersion .v0_16_0 }
-    [vU8 [1, 2, 3, 4]],
+  -- Up to Zig 0.16 a `@bitCast` of a vector to an integer reinterprets its memory.
+  good "vec.bitcast.int.memory" { un tV4U8 tU32 (.bitcast false) with dialect := .ofVersion .v0_16_0 }
+    [vU8 [1, 2, 3, 4]] (u32 0x04030201),
   good "vec.item" (un tV4U8 tU8 (.arrayElemVal · (cIdx 2))) [vU8 [1, 2, 3, 4]] (u8 3),
   bad "vec.item.bounds" (un tV4U8 tU8 (.arrayElemVal · (cIdx 4))) [vU8 [1, 2, 3, 4]] .illegal,
   -- In memory: the lanes one after the other (`u8`), bit-packed (`u7` with the LLVM backend,
@@ -3134,8 +3134,8 @@ def bitsChecks : List Check := [
   -- A sentinel's bits have no single meaning, a pointer's none.
   stuckOn "bits.cast.sentinel" (lun unU16 tArrZ) [u16v 0x0201],
   stuckOn "bits.cast.pointer" (lun lbArrP tU64) [.ofList [.ptr ⟨none, 8⟩]],
-  -- Up to Zig 0.16 the cast reinterprets memory: no meaning here.
-  stuckOn "bits.cast.memory" { lun tArr tU32 with dialect := .ofVersion .v0_16_0 } [vU8 [1, 2, 3, 4]]]
+  -- Up to Zig 0.16 the cast reinterprets memory.
+  good "bits.cast.memory" { lun tArr tU32 with dialect := .ofVersion .v0_16_0 } [vU8 [1, 2, 3, 4]] (u32 0x04030201)]
 
 /-- `f(a) = op a` for a pointer into `withBytes`'s bytes made by `arg`, compared with `want p`. -/
 def castIs (name : String) (f : Func) (arg want : Zig.Ptr → Value) : Check :=
@@ -4325,17 +4325,82 @@ def targetChecks : List Check := [
   good "index.32.array" { un tArr2 tU8 (.arrayElemVal · (.int tU32 1)) with dialect := le32 } [two (u8 3) (u8 4)]
     (u8 4),
   -- `@bitCast` of `0x3421` to `[2]u8`: the logical bits from Zig 0.17, the bytes before, which at big endian
-  -- are not the bits in order (no arm).
+  -- are not the bits in order.
   good "cast.be.array.logical" { pun pkO tArr2 (.bitcast false) with dialect := be64 }
     [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))] (two (u8 0x21) (u8 0x34)),
   good "cast.le.array.memory" { pun pkO tArr2 (.bitcast false) with dialect := llvm .v0_16_0 }
     [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))] (two (u8 0x21) (u8 0x34)),
-  stuckOn "cast.be.array.memory" { pun pkO tArr2 (.bitcast false) with
-      dialect := { llvm .v0_16_0 with endian := .big } } [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))],
+  good "cast.be.array.memory" { pun pkO tArr2 (.bitcast false) with
+      dialect := { llvm .v0_16_0 with endian := .big } } [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))]
+    (two (u8 0x34) (u8 0x21)),
   -- No dictionary: 32-bit pointers at big endian, and a pointer width without a model.
   noBytes "bytes.be32" { le32 with endian := .big } tSlice,
   noBytes "bytes.be32.struct" { le32 with endian := .big } tP,
   noBytes "bytes.16.pointer" { le32 with ptrBytes := 2 } tPU8]
+
+/-! ## Representation casts and coercions in memory (`reprCast`, `coerces`)
+
+The error numbering is `A = 1`, `B = 2`, `C = 3`; an error's code is a `u16`. -/
+
+def rcTy (k : Nat) : TyId := types.size + k
+def rcArrE : TyId := rcTy 0
+def rcArrOpt : TyId := rcTy 1
+def rcArrOptE : TyId := rcTy 2
+def rcArrEU : TyId := rcTy 3
+def rcU128 : TyId := rcTy 4
+def rcArrABC : TyId := rcTy 5
+def rcOptEU : TyId := rcTy 6
+def rcOptABC : TyId := rcTy 7
+def rcTup : TyId := rcTy 8
+def rcPC : TyId := rcTy 9
+def rcTupC : TyId := rcTy 10
+
+/-- `[2]E`, `[2]?u8`, `[2]?E`, `[1](E!u8)`, `u128`, `[2]error{A, B, C}`, `?(E!u8)`, `?(error{A, B, C}!u8)`, the
+tuples `{ *u8 }` and `{ *const u8 }`, and `*const u8`. -/
+def rcTypes : Array Ty := #[
+  .array 2 tSet false, .array 2 tOpt false, .array 2 tOptE false, .array 1 tEU false, .int false 128,
+  .array 2 tSetABC false, .optional tEU, .optional tEUABC, .tuple #[tPU8], .ptr "one" true tU8, .tuple #[rcPC]]
+
+def rcLayouts : Array Layout := #[
+  { size := some 4, align := some 2 }, { size := some 4, align := some 1 }, { size := some 4, align := some 2 },
+  { size := some 4, align := some 2 }, { size := some 16, align := some 16 }, { size := some 4, align := some 2 },
+  { size := some 6, align := some 2 }, { size := some 6, align := some 2 },
+  { size := some 8, align := some 8, offsets := #[0] }, ptrLayout 1, { size := some 8, align := some 8, offsets := #[0] }]
+
+/-- `@bitCast` from `pt` to `rt` at the target `d`. -/
+def rcun (pt rt : TyId) (d : Dialect := llvm .v0_15_2) : Func :=
+  { numbered (un pt rt (.bitcast false)) with dialect := d, types := types ++ rcTypes, layouts := layouts ++ rcLayouts }
+
+def rcBig : Dialect := { llvm .v0_15_2 with endian := .big }
+
+def reprChecks : List Check := [
+  -- Errors are their codes, at the target's byte order.
+  good "repr.errors.to.int" (rcun rcArrE tU32) [two (.errName "A") (.errName "B")] (u32 0x00020001),
+  good "repr.errors.to.int.big" (rcun rcArrE tU32 rcBig) [two (.errName "A") (.errName "B")] (u32 0x00010002),
+  good "repr.errors.of.int" (rcun tU32 rcArrE) [u32 0x00020001] (two (.errName "A") (.errName "B")),
+  bad "repr.errors.zero" (rcun tU32 rcArrE) [u32 0x00020000] .unspecified,
+  bad "repr.errors.outside" (rcun tU32 rcArrE) [u32 0x00020003] .unspecified,
+  stuckOn "repr.errors.no.table" { rcun tU32 rcArrE with errorTable := none } [u32 0x00020001],
+  good "repr.opt.errors" (rcun tU32 rcArrOptE) [u32 0x00020000] (two .optNone (.optSome (.errName "B"))),
+  good "repr.errunion.ok" (rcun tU32 rcArrEU) [u32 0xFF070000] (.ofList [.errOk (u8 7)]),
+  good "repr.errunion.err" (rcun tU32 rcArrEU) [u32 0xFF070001] (.ofList [.errErr "A"]),
+  bad "repr.errunion.padding" (rcun rcArrEU tU32) [.ofList [.errOk (u8 7)]] .unspecified,
+  -- An optional: the payload, then a flag, which must be 0 or 1. A null's payload bytes are not looked at.
+  good "repr.opt" (rcun tU32 rcArrOpt) [u32 0x00090105] (two (.optSome (u8 5)) .optNone),
+  bad "repr.opt.flag" (rcun tU32 rcArrOpt) [u32 0x00000205] .unspecified,
+  -- An `extern` struct with two bytes of padding, and an array of `auto` structs at the export's offsets.
+  good "repr.extern" (rcun tU64 tS) [u64 0x0403020100000201] (.ofList [u8 1, u8 2, u32 0x04030201]),
+  bad "repr.extern.padding" (rcun tS tU64) [.ofList [u8 1, u8 2, u32 3]] .unspecified,
+  good "repr.auto" (rcun rcU128 tArrP) [.int false 128 (1 ||| 2 <<< 32 ||| 3 <<< 64 ||| 4 <<< 96)]
+    (two (pair 2 1) (pair 4 3)),
+  -- Zig 0.17 has no such cast.
+  stuckOn "repr.logical" (rcun tU32 rcArrE (llvm .v0_17_1)) [u32 0x00020001],
+  -- A coercion keeps the value: into a larger error set and a pointer with fewer rights, not back.
+  good "coerce.array" (rcun rcArrE rcArrABC) [two (.errName "A") (.errName "B")] (two (.errName "A") (.errName "B")),
+  stuckOn "coerce.array.narrow" (rcun rcArrABC rcArrE (llvm .v0_17_1)) [two (.errName "A") (.errName "B")],
+  good "coerce.opt" (rcun rcOptEU rcOptABC) [.optSome (.errErr "A")] (.optSome (.errErr "A")),
+  good "coerce.tuple.const" (rcun rcTup rcTupC) [.ofList [.ptr ⟨none, 8⟩]] (.ofList [.ptr ⟨none, 8⟩]),
+  stuckOn "coerce.tuple.mutable" (rcun rcTupC rcTup) [.ofList [.ptr ⟨none, 8⟩]]]
 
 /-- The bytes of the constant `v` in a global of the type `t` at the target `d` (`constBytes`). -/
 def constAre (name : String) (d : Dialect) (t : TyId) (v : Val) (bs : List Value) : Check :=
@@ -4382,7 +4447,8 @@ def checks : List Check :=
   targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
+  reprChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
