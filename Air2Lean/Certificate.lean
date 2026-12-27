@@ -554,9 +554,10 @@ def panicCallee? (name : String) : Option String :=
 def isIntTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with | some (.int ..) => true | _ => false
 
-/-- A value type that memory holds in the fragment as one scalar: an integer, `bool` or plain pointer. -/
+/-- A value type that memory holds in the fragment as one scalar: an integer, `bool` or plain pointer, also one to
+bits or to a lane. -/
 def memValTy (f : Func) (t : TyId) : Bool :=
-  isIntTy f t || f.plainPtr t || f.types[t]? matches some .bool
+  isIntTy f t || f.plainPtr t || f.placeTy t || f.types[t]? matches some .bool
 
 /-- The dictionary that the generated code names for the type `t` in memory at each access (`emitStorageEnc`), by the
 names `structNames` of the generated types; `none` for the registered instance. -/
@@ -574,8 +575,8 @@ partial def unstorable? (f : Func) (t : TyId) : Option String :=
     else some "a float of another layout"
   | some .bool | some .void => none
   | some (.ptr ..) =>
-    if f.plainPtr t || f.nullPtr t then none
-    else if !f.sliceTy t then some "a pointer that is volatile, to bits or to a lane"
+    if f.plainPtr t || f.nullPtr t || f.placeTy t then none
+    else if !f.sliceTy t then some "a pointer that is volatile or whose type does not place its bits or lane"
     else if w64 then none else some "a slice of a 32-bit target"
   | some (.array _ c _) => unstorable? f c
   | some (.optional c) =>
@@ -1561,6 +1562,7 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
   | some .void => s!"(Stored.void {at_} rfl)"
   | some (.ptr ..) =>
     if f.plainPtr t then s!"(Stored.ptr{wide} {at_} rfl rfl{hw})"
+    else if f.placeTy t then s!"(Stored.placePtr{wide} {at_} rfl{hw})"
     else if f.plainSlice t then s!"(Stored.slice{big} {at_} rfl rfl rfl{hs})"
     else if f.nullPtr t then s!"(Stored.nullPtr{wide} {at_} rfl rfl rfl rfl{hw})"
     else s!"(Stored.nullSlice{big} {at_} rfl rfl rfl rfl rfl{hs})"

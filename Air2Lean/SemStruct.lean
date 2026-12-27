@@ -330,6 +330,15 @@ theorem Stored.ptr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some
     Stored f (n + 1) t Value.ptr (inferInstance : Zig.Enc Zig.Ptr) := by
   rw [← ptrEnc_w64]; exact .ptrAt h hp hw
 
+/-- A pointer to bits or to a lane of a vector (`Func.placeTy`): the address of its host, in memory as any pointer. -/
+theorem Stored.placePtrAt {w : PtrWidth} {t : TyId} (he : encOf f (n + 1) t = ptrValEnc f) (hw : ptrWidth? f = some w) :
+    Stored f (n + 1) t Value.ptr (Zig.ptrEnc w) :=
+  .of_via (proj := ptrOf?) (he.trans (ptrValEnc_of hw)) fun _ => rfl
+
+theorem Stored.placePtr {t : TyId} (he : encOf f (n + 1) t = ptrValEnc f) (hw : ptrWidth? f = some .w64 := by rfl) :
+    Stored f (n + 1) t Value.ptr (inferInstance : Zig.Enc Zig.Ptr) := by
+  rw [← ptrEnc_w64]; exact .placePtrAt he hw
+
 theorem Stored.sliceAt {o : Zig.ByteOrder} {size : String} {c : Bool} {u : TyId}
     (h : f.types[t]? = some (.ptr size c u)) (hp : f.plainPtr t = false) (hs : f.plainSlice t = true)
     (hw : ptrWidth? f = some .w64) (ho : byteOrder f = o) :
