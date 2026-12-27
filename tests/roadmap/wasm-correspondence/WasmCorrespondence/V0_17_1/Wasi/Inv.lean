@@ -1,6 +1,7 @@
--- air2lean-invgen: {"contracts":["WasmCorrespondence.V0_17_1.Wasi.before_eq"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","3b0b89e8b254cda99c9503d26a8b02857943f231b1103b160b0020d9c49f2c1e"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenHeap","73e37f1a49abaab1f640f141807812c39a0eee4edefbddbb4cc4992517e7a570"],["Air2Lean.InvGenIndexed","7fea97e8ddfc64a03b9ff879334c7c8f71218571a9cf90f7ef7e4f03a7c40b6e"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","92459a9ea0d0c7b5eac7a90c718f2265c2c07d18b9411a8028bba5bda7123044"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","63a66d54b463e86e1e864465851a93e1930caea0c304747f739f5862401acba0"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"f4a6b24a3616c1221558af9f2b266389d91a8adebc0d595dff72409992139ec6"},"inputs":[["tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Wasi/Gen.lean","012231a3bb70ee6955b170835a728b5630ae4cb7207ae87cc1994d1f97ca9f4d"],["tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Wasi/Order.lean","3d19e94e5abe5a2e999942b1121bee54662dc0d6e27f99407e889210a3e0b994"]],"loops":[{"fingerprint":"81c4ec17c9b936224c9f28dd9369b4241f148a53bfb53a387ae8a010f84807ca","function":"des_queue_drain","loop":"des_queue_drain.loop131","none":"a nested loop without generated definitions: #[des_queue_drain.loop155]"},{"fingerprint":"81c4ec17c9b936224c9f28dd9369b4241f148a53bfb53a387ae8a010f84807ca","function":"des_queue_drain","loop":"des_queue_drain.loop14","none":"a nested loop without generated definitions: #[des_queue_drain.loop57]"},{"fingerprint":"81c4ec17c9b936224c9f28dd9369b4241f148a53bfb53a387ae8a010f84807ca","function":"des_queue_drain","loop":"des_queue_drain.loop155","none":"a store to no item of an array"},{"fingerprint":"81c4ec17c9b936224c9f28dd9369b4241f148a53bfb53a387ae8a010f84807ca","function":"des_queue_drain","loop":"des_queue_drain.loop57","none":"a store to no item of an array"}],"module":"WasmCorrespondence.V0_17_1.Wasi.Gen","namespace":"WasmCorrespondence.V0_17_1.Wasi","output":"91a8a09f674cae9ee6eb19e70f650434ffd1374bb6cb0bb7f7e9b3e0136ad15b","specs":["WasmCorrespondence.V0_17_1.Wasi.Order"],"version":3}
+-- air2lean-invgen: {"contracts":["WasmCorrespondence.V0_17_1.Wasi.before_eq"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","3b0b89e8b254cda99c9503d26a8b02857943f231b1103b160b0020d9c49f2c1e"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenHeap","73e37f1a49abaab1f640f141807812c39a0eee4edefbddbb4cc4992517e7a570"],["Air2Lean.InvGenIndexed","88e165d2db9662b4ca3b920ffb1c90b812800cf706720c63c01649b1609767ef"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","92459a9ea0d0c7b5eac7a90c718f2265c2c07d18b9411a8028bba5bda7123044"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","63a66d54b463e86e1e864465851a93e1930caea0c304747f739f5862401acba0"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"63acb931e8455d05cafbf1fa839416341395129463e14a16db70265248fa9efb"},"inputs":[["tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Wasi/Gen.lean","012231a3bb70ee6955b170835a728b5630ae4cb7207ae87cc1994d1f97ca9f4d"],["tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Wasi/Order.lean","3d19e94e5abe5a2e999942b1121bee54662dc0d6e27f99407e889210a3e0b994"]],"loops":[{"fingerprint":"81c4ec17c9b936224c9f28dd9369b4241f148a53bfb53a387ae8a010f84807ca","function":"des_queue_drain","loop":"des_queue_drain.loop131","none":"a load through a pointer that is not a loop parameter"},{"fingerprint":"81c4ec17c9b936224c9f28dd9369b4241f148a53bfb53a387ae8a010f84807ca","function":"des_queue_drain","loop":"des_queue_drain.loop14","none":"a pointer projection of a parameter that is not an item at a literal index"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"81c4ec17c9b936224c9f28dd9369b4241f148a53bfb53a387ae8a010f84807ca","function":"des_queue_drain","loop":"des_queue_drain.loop155","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"81c4ec17c9b936224c9f28dd9369b4241f148a53bfb53a387ae8a010f84807ca","function":"des_queue_drain","loop":"des_queue_drain.loop57","pruned":[]}],"module":"WasmCorrespondence.V0_17_1.Wasi.Gen","namespace":"WasmCorrespondence.V0_17_1.Wasi","output":"ea1d5a1a6e45fb510165c9b405dafc8fda4f78b213623f79ca00b245c286543c","specs":["WasmCorrespondence.V0_17_1.Wasi.Order"],"version":3}
 import WasmCorrespondence.V0_17_1.Wasi.Gen
 import WasmCorrespondence.V0_17_1.Wasi.Order
+import ZigLean.Sep.Inv.Sift
 import ZigLean.Sep.Core.Ghost
 import ZigLean.Sep.Fsym.AutoAttr
 import ZigLean.Sep.Inv.ListSeg
@@ -15,5 +16,69 @@ set_option linter.unusedVariables false
 namespace WasmCorrespondence.V0_17_1.Wasi
 open Zig Zig Zig.FAssn
 
+/-- The invariant of `des_queue_drain.loop155`, a loop that exchanges item `i_air2lean1` of `i2` with a least child until none is before it. `s0` holds the locals at loop entry.
+Nothing is said of `m`, which an iteration changes. -/
+@[fsym_inv] def des_queue_drain.loop155.inv (i2 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (s0 s : des_queue_drainLocals) : FAssn :=
+  FAssn.ex fun i_air2lean1' : BitVec 32 =>
+  FAssn.ex fun m' : BitVec 32 =>
+  FAssn.ex fun w0 : Array Byte =>
+  ⟪s0.len.toNat ≤ 32 ∧
+      16 * 32 ≤ h0.size ∧
+      HasItems Event h0 (s0.len.toNat) ∧
+      s.i_air2lean1.toNat ≤ s0.len.toNat ∧
+      w0.size = h0.size ∧
+      KeepsItems Event h0 w0 ∧
+      SiftDown (byKey key) s0.len.toNat (itemAt Event h0) s0.i_air2lean1.toNat (itemAt Event w0) s.i_air2lean1.toNat ∧
+      s = { s0 with i_air2lean1 := i_air2lean1', m := m' }⟫ ⋆
+    up (regionIn i2 A0 S0 K0 8 w0) ⋆
+    unmetered
+
+/-- The exit of `des_queue_drain.loop155`: the item is in its place. -/
+@[fsym_inv] def des_queue_drain.loop155.post (i2 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (s0 : des_queue_drainLocals) (r : des_queue_drainExit × des_queue_drainLocals) : FAssn :=
+  FAssn.ex fun i_air2lean1' : BitVec 32 =>
+  FAssn.ex fun m' : BitVec 32 =>
+  FAssn.ex fun w0 : Array Byte =>
+  ⟪r.1 = des_queue_drainExit.br154 ∧
+      r.2 = { s0 with i_air2lean1 := i_air2lean1', m := m' } ∧
+      w0.size = h0.size ∧
+      KeepsItems Event h0 w0 ∧
+      SiftedDown (byKey key) s0.len.toNat (itemAt Event h0) s0.i_air2lean1.toNat (itemAt Event w0)⟫ ⋆
+    up (regionIn i2 A0 S0 K0 8 w0) ⋆
+    unmetered
+
+/-- The measure of `des_queue_drain.loop155`. -/
+@[fsym_inv] def des_queue_drain.loop155.meas (i2 : Ptr) (s : des_queue_drainLocals) : Nat :=
+  s.len.toNat - s.i_air2lean1.toNat
+
+/-- The invariant of `des_queue_drain.loop57`, a loop that exchanges item `i` of `i2` with its parent until it is not before it. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def des_queue_drain.loop57.inv (i2 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (s0 s : des_queue_drainLocals) : FAssn :=
+  FAssn.ex fun i' : BitVec 32 =>
+  FAssn.ex fun w0 : Array Byte =>
+  ⟪s0.i.toNat + 1 ≤ 32 ∧
+      16 * 32 ≤ h0.size ∧
+      HasItems Event h0 (s0.i.toNat + 1) ∧
+      s.i.toNat ≤ s0.i.toNat ∧
+      w0.size = h0.size ∧
+      KeepsItems Event h0 w0 ∧
+      SiftUp (byKey key) (itemAt Event h0) s0.i.toNat (itemAt Event w0) s.i.toNat ∧
+      s = { s0 with i := i' }⟫ ⋆
+    up (regionIn i2 A0 S0 K0 8 w0) ⋆
+    unmetered
+
+/-- The exit of `des_queue_drain.loop57`: the item is in its place. -/
+@[fsym_inv] def des_queue_drain.loop57.post (i2 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (s0 : des_queue_drainLocals) (r : des_queue_drainExit × des_queue_drainLocals) : FAssn :=
+  FAssn.ex fun i' : BitVec 32 =>
+  FAssn.ex fun w0 : Array Byte =>
+  ⟪r.1 = des_queue_drainExit.br56 ∧
+      r.2 = { s0 with i := i' } ∧
+      w0.size = h0.size ∧
+      KeepsItems Event h0 w0 ∧
+      SiftedUp (byKey key) (itemAt Event h0) s0.i.toNat (itemAt Event w0)⟫ ⋆
+    up (regionIn i2 A0 S0 K0 8 w0) ⋆
+    unmetered
+
+/-- The measure of `des_queue_drain.loop57`. -/
+@[fsym_inv] def des_queue_drain.loop57.meas (i2 : Ptr) (s : des_queue_drainLocals) : Nat :=
+  s.i.toNat
 
 end WasmCorrespondence.V0_17_1.Wasi
