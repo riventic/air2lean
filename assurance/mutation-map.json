@@ -7977,6 +7977,11 @@
           "category": "other"
         },
         {
+          "name": "copy-local-address-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
           "name": "copy-read-before-store-forwarded",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "forwarding"

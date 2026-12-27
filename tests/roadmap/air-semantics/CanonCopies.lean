@@ -484,6 +484,20 @@ def rawWith (is : Array RawInst) (extra : Array RawInst := #[]) : RawFunc :=
   rawFn #[3] 3 (#[arg 3, inst 1 "alloc" 6, inst 2 "store" 0 #[.inst 1, .inst 0]] ++ is ++ extra ++
     #[inst 7 "ret" 1 #[.inst 4]])
 
+/-- `const p = &x; return p.f;` for the field `idx`, of the type `ft`, of a parameter of the type `t`: a tagged union
+`U = union(enum(u8)) { a: u8, b: bool }` (18) or a `packed struct { lo: u4, hi: u4 }` (22), whose field `hi` has a
+bit-pointer. `pt` and `ct` are the pointers to `t`, `rt` that to the field. -/
+def rawPart (t pt ct rt ft : TyId) (idx : Nat) : RawFunc :=
+  let one : Layout := { size := some 1, align := some 1 }
+  { rawFn #[t] ft #[arg t, inst 1 "alloc" pt, inst 2 "store" 0 #[.inst 1, .inst 0], inst 3 "bitcast" ct #[.inst 1],
+      { inst 8 "struct_field_ptr" rt #[.inst 3] with index := some idx }, inst 4 "load" ft #[.inst 8],
+      inst 7 "ret" 1 #[.inst 4]] with
+    types := types ++ #[.enum "T" 2 true #[("a", 0), ("b", 1)], .union "U" "auto" (some 17) #[("a", 2), ("b", 5)],
+      .ptr "one" false 18, .ptr "one" true 18, .int false 4, .struct "Q" "packed" #[("lo", 21), ("hi", 21)],
+      .ptr "one" false 22, .ptr "one" true 22, .ptr "one" true 21],
+    layouts := layouts ++ #[one, { one with size := some 2 }, ptrLayout, ptrLayout, one, one, ptrLayout, ptrLayout,
+      { ptrLayout with hostSize := 1, bitOffset := 4, vectorIndexExported := true }] }
+
 def cast (ty : TyId) (id : InstId := 3) : RawInst := inst id "bitcast" ty #[.inst 1]
 def read (tag : String := "load") : RawInst := inst 4 tag 3 #[.inst 3]
 
@@ -510,6 +524,18 @@ def main : IO Unit := do
       (CanonCertificate.sameFunction pre pre' && CanonCertificate.sameFunction post post')
     expect s!"{label}: the binding" bound (CanonCertificate.copyBound pre' post')
     expect s!"{label}: the relation" bound (CanonCertificate.boundRel pre' post' == some .le)
+  -- A field of a copied union or `packed` struct: bound, and both sides have the field's value.
+  for (label, raw, arg, want) in [
+      ("a union's field read through the copy", rawPart 18 19 20 8 2 0,
+        Sem.Value.ofList [.int false 8 0, .int false 8 7], Sem.Value.int false 8 7),
+      ("a packed struct's field read through the copy", rawPart 22 23 24 25 21 1,
+        .ofList [.int false 4 5, .int false 4 9], .int false 4 9)] do
+    let (pre, post) ← IO.ofExcept (decoded raw)
+    expect s!"{label}: the rewrite" true (Raw.forwardReadOnlyCopies raw != raw)
+    expect s!"{label}: the relation" true (CanonCertificate.boundRel pre post == some .le)
+    for f in [pre, post] do
+      expect s!"{label}: its value" true (match outcome (Sem.execFunc { funcs := #[] } voids f [arg]) mem with
+        | some (.ok v) => v == want | _ => false)
   let (escaped, kept) ← IO.ofExcept (decoded rawEscaped)
   expect "an address written through is the kernel-checked instance" true
     (CanonCertificate.sameFunction escapedBefore escaped && CanonCertificate.sameFunction escapedBefore kept)

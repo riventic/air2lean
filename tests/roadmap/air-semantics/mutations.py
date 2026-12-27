@@ -1566,6 +1566,9 @@ CANON = {
          '        | some i => i.tag == "bitcast" || i.tag == "slice_elem_ptr" ||\n')],
         'forwardReadOnlyCopies.slice.item forwardReadOnlyCopies.slice.item.field '
         'forwardReadOnlyCopies.slice.stricter.align'),
+    # forwardReadOnlyCopies: a copy of a local's address goes, and with it the local's memory block.
+    'copy-local-address-forwarded': one('    if holds.isEmpty then break\n', '    if true then break\n',
+                                        'forwardReadOnlyCopies.local.address'),
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
