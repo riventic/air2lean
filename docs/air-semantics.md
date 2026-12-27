@@ -1944,7 +1944,7 @@ normalization and its callees' argument inversions (completeness), so recursion 
 instruction. Each theorem unfolds only its own function.
 
 The theorems about the exported functions add, on the same machine (2026-12-27, whole certificate before and
-after): `Basic` (8 functions) 18.5 s to 27 s, `Iogroup` 11 s to 18 s, `Slices` (19 of its 21) 84 s to 135 s. `cbv`
+after): `Basic` (8 functions) 18.5 s to 18 s, `Iogroup` 11 s to 17 s, `Slices` (19 of its 21) 84 s to 124 s. `cbv`
 costs about 4 s per proof for its own preparation, so small functions share one (`raw_steps_<k>`). It evaluates
 both sides of an `&&`; the laws that decide the first one early (`Cert.notUse_inst`, `Cert.castUsed_inst`) keep the
 walk over the uses of a local from growing exponentially.
