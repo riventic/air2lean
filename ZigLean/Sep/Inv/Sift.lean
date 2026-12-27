@@ -72,12 +72,12 @@ theorem HeapOrder.root_le [WeakOrder lt] (h : HeapOrder lt f n) (hi : i < n) : l
 
 /-- An item after the last one of a heap. -/
 theorem HeapOrder.push (h : HeapOrder lt f n) (hg : ∀ k, k < n → g k = f k) : HeapUp lt g (n + 1) n where
-  par j h0 hj hne := by rw [hg _ (by omega), hg j (by omega)]; exact h.par j h0 (by omega)
+  par j h0 hj hne := by rw [hg j (by omega), hg _ (by omega)]; exact h.par j h0 (by omega)
   skip j h0 hj hp := by omega
 
 /-- Any item in the place of the first one. -/
 theorem HeapOrder.pop (h : HeapOrder lt f m) (hm : n ≤ m) (hg : ∀ k, k < n → k ≠ 0 → g k = f k) : HeapDown lt g n 0 where
-  par j h0 hj hp := by rw [hg _ (by omega) hp, hg j hj (by omega)]; exact h.par j h0 (by omega)
+  par j h0 hj hp := by rw [hg j hj (by omega), hg _ (by omega) hp]; exact h.par j h0 (by omega)
   skip j h0 hj hp h00 := by omega
 
 /-! ## Exchanges -/
@@ -201,7 +201,7 @@ theorem UpPath.heapUp [WeakOrder lt] (h : UpPath lt f₀ i₀ f i) (hi : i₀ < 
 /-- The items after a sift up are those before it. -/
 theorem SiftedUp.perm (h : SiftedUp lt f₀ i₀ f) (hi : i₀ < n) :
     ((List.range n).map f).Perm ((List.range n).map f₀) := by
-  obtain ⟨i, h, -⟩ := h.path
+  obtain ⟨i, h, -⟩ := h
   induction h with
   | start => exact .refl _
   | swap h h0 _ ih =>
@@ -237,30 +237,37 @@ structure SiftedDown (lt : T → T → Bool) (n : Nat) (f₀ : Nat → T) (i₀ 
 
 @[fsym] theorem SiftDown.stop_left (h : SiftDown lt n f₀ i₀ f i) (hr : n ≤ 2 * i + 2) (hl : j = 2 * i + 1)
     (hle : lt (f j) (f i) = false) : SiftedDown lt n f₀ i₀ f :=
-  ⟨i, h.path, fun k _ hk => .inl <| by rcases hk with rfl | rfl; exacts [hl ▸ hle, by omega]⟩
+  ⟨i, h.path, fun k hn hk => .inl <| by
+    subst hl
+    rcases hk with rfl | rfl
+    · exact hle
+    · omega⟩
 
 @[fsym] theorem SiftDown.stop (h : SiftDown lt n f₀ i₀ f i) (hl : j = 2 * i + 1) (hr : m = 2 * i + 2)
     (h1 : lt (f j) (f i) = false) (h2 : lt (f m) (f i) = false) : SiftedDown lt n f₀ i₀ f :=
-  ⟨i, h.path, fun k _ hk => .inl <| by rcases hk with rfl | rfl; exacts [hl ▸ h1, hr ▸ h2]⟩
+  ⟨i, h.path, fun k _ hk => .inl <| by
+    subst hl hr
+    rcases hk with rfl | rfl
+    · exact h1
+    · exact h2⟩
 
 /-- The left child is a least one, and not before the item. -/
 @[fsym] theorem SiftDown.stop_least_left (h : SiftDown lt n f₀ i₀ f i) (hl : j = 2 * i + 1) (hr : m = 2 * i + 2)
     (h1 : lt (f j) (f i) = false) (h2 : lt (f m) (f j) = false) : SiftedDown lt n f₀ i₀ f :=
   ⟨i, h.path, fun k _ hk => by
+    subst hl hr
     rcases hk with rfl | rfl
-    exacts [.inl (hl ▸ h1), .inr ⟨j, h1, .inl (hr ▸ h2)⟩]⟩
+    · exact .inl h1
+    · exact .inr ⟨_, h1, .inl h2⟩⟩
 
 /-- The right child is before the left one, and not before the item. -/
 @[fsym] theorem SiftDown.stop_least_right (h : SiftDown lt n f₀ i₀ f i) (hl : j = 2 * i + 1) (hr : m = 2 * i + 2)
     (h1 : lt (f m) (f i) = false) (h2 : lt (f m) (f j) = true) : SiftedDown lt n f₀ i₀ f :=
   ⟨i, h.path, fun k _ hk => by
+    subst hl hr
     rcases hk with rfl | rfl
-    exacts [.inr ⟨m, h1, .inr (hl ▸ h2)⟩, .inl (hr ▸ h1)]⟩
-
-theorem DownPath.lt (h : DownPath lt n f₀ i₀ f i) : i = i₀ ∨ i < n := by
-  induction h with
-  | start => exact .inl rfl
-  | swap _ hm _ _ _ _ => exact .inr hm
+    · exact .inr ⟨_, h1, .inr h2⟩
+    · exact .inl h1⟩
 
 theorem DownPath.heapDown [WeakOrder lt] (h : DownPath lt n f₀ i₀ f i) (hd : HeapDown lt f₀ n i₀) :
     HeapDown lt f n i := by
@@ -295,7 +302,7 @@ theorem DownPath.heapDown [WeakOrder lt] (h : DownPath lt n f₀ i₀ f i) (hd :
 /-- The items after a sift down are those before it. -/
 theorem SiftedDown.perm (h : SiftedDown lt n f₀ i₀ f) :
     ((List.range n).map f).Perm ((List.range n).map f₀) := by
-  obtain ⟨i, h, -⟩ := h.path
+  obtain ⟨i, h, -⟩ := h
   induction h with
   | start => exact .refl _
   | swap h hm hp _ _ ih => exact (perm_swapAt (by omega) hm).trans ih
@@ -337,6 +344,9 @@ theorem itemBytes_write_out {cs : Array Byte} (hfit : o + cs.size ≤ bs.size)
   · rw [ite_eq_right (by omega)]
   · rfl
 
+theorem itemAt_congr (h : itemBytes T bs i = itemBytes T bs₀ i) : itemAt T bs i = itemAt T bs₀ i := by
+  unfold itemAt HasItem; rw [h]
+
 variable [LawfulEnc T]
 
 /-- The bytes after the items at `i` and `j` are stored in each other's place. -/
@@ -368,7 +378,7 @@ theorem region_swap (ho : o = Enc.size T * i) (ho' : o' = Enc.size T * j) (hij :
     · subst hi'; rw [swapAt_left]; exact itemAt_of_decode di
     · by_cases hj' : k = j
       · subst hj'; rw [swapAt_right]; exact itemAt_of_decode dj
-      · rw [swapAt_other hi' hj']; unfold itemAt HasItem; rw [dk k hi' hj']
+      · rw [swapAt_other hi' hj']; exact itemAt_congr (dk k hi' hj')
   · by_cases hi' : k = i
     · subst hi'; exact .of_decode di
     · by_cases hj' : k = j

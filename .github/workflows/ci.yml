@@ -1589,7 +1589,7 @@ jobs:
           # Loops that write an array by index: fills, recurrences and updates in place (P09).
           bash tests/roadmap/loop-tactics/indexed/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Indexed.log"
           # Loops that repair the order of a binary heap, up and down (P09).
-          bash tests/roadmap/loop-tactics/heap/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Heap.log"
+          bash tests/roadmap/loop-tactics/sift/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Sift.log"
           # Loops that try a compare-exchange until it succeeds, the retry loop (P09).
           bash tests/roadmap/loop-tactics/retry/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Retry.log"
           # List walks that give each node away by a call, the consuming walk (P09).
