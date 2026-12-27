@@ -149,13 +149,15 @@ def boolFlip (p0 : BitVec 16) : Zig.MemM (BitVec 16) := do
     let i12 ← Zig.loadLane (Bool) 2 2 3 i11
     let i13 ← pure (!i12)
     let _i14 ← Zig.storeLane (α := Bool) 2 2 3 i11 i13
-    let i15 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elem 1 (0 : BitVec 64)))
-    let i16 ← Zig.intCast false false 16 i15 (safe := false)
-    let i17 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elem 1 (1 : BitVec 64)))
-    let i18 ← Zig.intCast false false 16 i17 (safe := false)
-    let i19 ← pure (Zig.shl i18 (8 : BitVec 4))
-    let i20 ← pure (i16 ||| i19)
-    pure (.ret i20)) : Zig.MM boolFlipLocals boolFlipExit).run' { (default : boolFlipLocals) with buf := s1 }
+    let i15 ← Zig.load (Vector (BitVec 8) 2) 2 i1
+    let i16 ← Zig.callR (Zig.vindex i15 (0 : BitVec 64))
+    let i17 ← Zig.intCast false false 16 i16 (safe := false)
+    let i18 ← Zig.load (Vector (BitVec 8) 2) 2 i1
+    let i19 ← Zig.callR (Zig.vindex i18 (1 : BitVec 64))
+    let i20 ← Zig.intCast false false 16 i19 (safe := false)
+    let i21 ← pure (Zig.shl i20 (8 : BitVec 4))
+    let i22 ← pure (i17 ||| i21)
+    pure (.ret i22)) : Zig.MM boolFlipLocals boolFlipExit).run' { (default : boolFlipLocals) with buf := s1 }
   Zig.free s1
   match e with
   | .ret v => pure v
@@ -221,15 +223,17 @@ def isizeNeg (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
     let _i5 ← Zig.store (α := BitVec 64) 8 i4 p0
     let i6 ← Zig.callM (Zig.ptrProject i3 (·.elem 8 (1 : BitVec 64)))
     let _i7 ← Zig.store (α := BitVec 64) 8 i6 p1
-    let i8 ← Zig.callM (Zig.load (Zig.Vec (BitVec 64) 2) 16 (i2.elem 16 (0 : BitVec 64)))
-    let i9 ← pure (Zig.Vec.map2 Zig.subWrap ((⟨#v[(0 : BitVec 64), (0 : BitVec 64)]⟩) : Zig.Vec (BitVec 64) 2) i8)
-    let i10 ← pure i2
-    let _i11 ← Zig.store (α := Zig.Vec (BitVec 64) 2) 16 i10 i9
-    let i12 ← Zig.callM (Zig.load (Zig.Vec (BitVec 64) 2) 16 (i2.elem 16 (0 : BitVec 64)))
-    let i13 ← pure (i12 : Zig.Vec (BitVec 64) 2).lanes
-    let i14 ← Zig.callR (Zig.vindex i13 (1 : BitVec 64))
-    let i15 ← pure (i14)
-    pure (.ret i15)) : Zig.MM isizeNegLocals isizeNegExit).run' { (default : isizeNegLocals) with v := s2 }
+    let i8 ← Zig.load (Vector (Zig.Vec (BitVec 64) 2) 1) 16 i2
+    let i9 ← Zig.callR (Zig.vindex i8 (0 : BitVec 64))
+    let i10 ← pure (Zig.Vec.map2 Zig.subWrap ((⟨#v[(0 : BitVec 64), (0 : BitVec 64)]⟩) : Zig.Vec (BitVec 64) 2) i9)
+    let i11 ← pure i2
+    let _i12 ← Zig.store (α := Zig.Vec (BitVec 64) 2) 16 i11 i10
+    let i13 ← Zig.load (Vector (Zig.Vec (BitVec 64) 2) 1) 16 i2
+    let i14 ← Zig.callR (Zig.vindex i13 (0 : BitVec 64))
+    let i15 ← pure (i14 : Zig.Vec (BitVec 64) 2).lanes
+    let i16 ← Zig.callR (Zig.vindex i15 (1 : BitVec 64))
+    let i17 ← pure (i16)
+    pure (.ret i17)) : Zig.MM isizeNegLocals isizeNegExit).run' { (default : isizeNegLocals) with v := s2 }
   Zig.free s2
   match e with
   | .ret v => pure v

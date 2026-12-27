@@ -1173,9 +1173,10 @@ def aggChecks : List Check := [
   good "mem.agg.int.extended" (paddedByte (llvm .v0_17_1)) [s7] (u8 127),
   bad "mem.agg.int.loose" (paddedByte (llvm .v0_16_0)) [s7] .unspecified,
   stuckOn "mem.agg.int.unknown" (paddedByte (.ofVersion .v0_17_1)) [s7],
-  -- The dictionaries are little-endian: a big-endian target has no aggregate in memory.
-  stuckOn "mem.agg.bigendian" { roundTrip tP tPP with dialect := { llvm .v0_17_1 with endian := .big } }
-    [pair 7 9]]
+  -- At a big-endian target the fields have the target's byte order: the first byte of `P { 7, 9 }` is the
+  -- highest of `y`.
+  good "mem.agg.bigendian" { aggLocal tP tPP #[store 3 2 (.inst 0), ⟨4, tPU8, .bitcast false (.inst 2)⟩,
+    load 5 tU8 4, ret 6 (.inst 5)] with dialect := { llvm .v0_17_1 with endian := .big } } [pair 7 9] (u8 0)]
 
 /-! ## `ret_load`: the result through the return pointer -/
 
@@ -1879,7 +1880,7 @@ def packedChecks : List Check := [
   -- 2-byte host (`10, 20`): the byte 20.
   ⟨"packed.bitptr.nested", withBytes fun p => exec (pfn #[pkPO] #[⟨1, pkBpI, .fieldPtr (.inst 0) 1⟩,
     ⟨2, pkBpIb, .fieldPtr (.inst 1) 1⟩, load 3 tU8 2, ret 4 (.inst 3)]) [.ptr p], .val (u8 20)⟩,
-  -- At a big-endian target a bit-pointer has no meaning here (the dictionaries are little-endian).
+  -- At a big-endian target a bit-pointer has no meaning here (`bitPtr?`).
   ⟨"packed.bitptr.bigendian", withBytes fun p => exec { pfn #[pkPQ] #[⟨1, pkBpU4, .fieldPtr (.inst 0) 2⟩,
     load 2 pkU4 1, ret 3 (.inst 2)] with dialect := { llvm .v0_17_1 with endian := .big } }
     [.ptr (p.elem 1 3)], .stuck⟩]
@@ -2328,6 +2329,7 @@ def unNib : TyId := un0 25
 def unU16 : TyId := un0 26
 def unH : TyId := un0 27
 def unPNib : TyId := un0 28
+def unHO : TyId := un0 29
 
 def unTypes : Array Ty := #[
   .enum "UTag" tU8 true #[("a", 0), ("b", 1), ("c", 2)],
@@ -2345,7 +2347,8 @@ def unTypes : Array Ty := #[
   .union "PU" "extern" none #[("p", tPU8), ("w", unWE)], .ptr "one" false unPUn, .ptr "one" false unWE,
   .union "SU" "extern" none #[("s", tSlice)],
   .union "Nib" "packed" none #[("u", pkU4), ("t", pkI3)], .int false 16,
-  .union "H" "packed" none #[("h", unU16), ("b", tU8)], .ptr "one" false unNib]
+  .union "H" "packed" none #[("h", unU16), ("b", tU8)], .ptr "one" false unNib,
+  .union "HO" "packed" none #[("h", unU16), ("o", pkO)]]
 
 def unLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 8, align := some 4 }, ptrLayout 4, ptrLayout 4,
@@ -2356,7 +2359,8 @@ def unLayouts : Array Layout := #[
   { size := some 2, align := some 1 }, ptrLayout 1,
   { size := some 8, align := some 4, offsets := #[0, 4] }, { size := some 8, align := some 8 },
   ptrLayout 8, ptrLayout 4, { size := some 16, align := some 8 }, { size := some 1, align := some 1 },
-  { size := some 2, align := some 2 }, { size := some 2, align := some 2 }, ptrLayout 1]
+  { size := some 2, align := some 2 }, { size := some 2, align := some 2 }, ptrLayout 1,
+  { size := some 2, align := some 2 }]
 
 def ufn (params : Array TyId) (body : Array Inst) : Func :=
   { fn params body with types := types ++ pkTypes ++ unTypes, layouts := layouts ++ pkLayouts ++ unLayouts }
@@ -2460,7 +2464,7 @@ def onPtrIs (name : String) (f : Func) (want : Zig.Ptr → Value) : Check :=
 undefined. The pointer 4 is `*const E`, or `*E` (the copy is a block). -/
 def copyOfUnion (block : Bool) (rest : Array Inst) : Func :=
   let f := ufn #[tU8] (#[⟨1, unE, .unionInit 1 (.inst 0)⟩, ⟨2, unPE, .alloc⟩, store 3 2 (.inst 1),
-    ⟨4, if block then unPE else un0 29, .bitcast false (.inst 2)⟩] ++ rest)
+    ⟨4, if block then unPE else un0 30, .bitcast false (.inst 2)⟩] ++ rest)
   { f with types := f.types.push (.ptr "one" true unE), layouts := f.layouts.push (ptrLayout 4) }
 
 def rawUnionChecks : List Check := [
@@ -2506,12 +2510,15 @@ def rawUnionChecks : List Check := [
   ⟨"union.extern.ptr.write.hi", withBytes fun p => exec (puWrite #[load 8 unPUn 3,
     ⟨9, unWE, .structFieldVal (.inst 8) 1⟩, ⟨10, tU32, .structFieldVal (.inst 9) 1⟩, ret 11 (.inst 10)])
     [.ptr p], .err .unspecified⟩,
-  -- A field with a slice (no Zig type) and a field of an `extern` union at a target without the
-  -- memory dictionaries: stuck.
+  -- A field with a slice (no Zig type), and a field at a target without the memory dictionaries (32-bit
+  -- pointers at big endian): stuck.
   ⟨"union.extern.slice", withBytes fun p => exec (ufn #[tSlice] #[⟨1, unSU, .unionInit 0 (.inst 0)⟩,
     ret 2 (.inst 1)]) [whole p], .stuck⟩,
-  stuckOn "union.extern.field.bigendian" { ufn #[unE] #[⟨1, tU32, .structFieldVal (.inst 0) 0⟩,
-    ret 2 (.inst 1)] with dialect := bigEndian } [ib [1, 2, 3, 4]],
+  stuckOn "union.extern.field.be32" { ufn #[unE] #[⟨1, tU32, .structFieldVal (.inst 0) 0⟩,
+    ret 2 (.inst 1)] with dialect := { bigEndian with ptrBytes := 4 } } [ib [1, 2, 3, 4]],
+  -- A field is read at the target's byte order: `0x01020304`.
+  good "union.extern.field.bigendian" { ufn #[unE] #[⟨1, tU32, .structFieldVal (.inst 0) 0⟩,
+    ret 2 (.inst 1)] with dialect := bigEndian } [ib [1, 2, 3, 4]] (u32 0x01020304),
   -- `packed`: every field is the low bits of the backing integer.
   good "union.packed.init" (ufn #[pkU4] #[⟨1, unNib, .unionInit 0 (.inst 0)⟩, ret 2 (.inst 1)])
     [pkInt 4 5] (.bytes #[.part 4 5]),
@@ -2536,13 +2543,16 @@ def rawUnionChecks : List Check := [
   -- A store writes the union's bits, not the padding of the bytes it was loaded from.
   good "union.packed.mem.copy.padding" (onU unNib unPNib #[load 4 unNib 2, ret 5 (.inst 4)])
     [ib [0xA5]] (.bytes #[.part 4 5]),
-  -- The low bits are the backing integer's: its first byte little-endian, its last big-endian.
+  -- A field's bits are the backing integer's lowest, its first byte little-endian. At big endian every field
+  -- has the integer's width; a narrower one has no place there (`checkBigEndian` rejects it).
   good "union.packed.field.little" (ufn #[unH] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)])
     [ib [0x12, 0x34]] (u8 0x12),
-  good "union.packed.field.big" { ufn #[unH] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)]
-    with dialect := bigEndian } [ib [0x12, 0x34]] (u8 0x34),
-  good "union.packed.init.big" { ufn #[tU8] #[⟨1, unH, .unionInit 1 (.inst 0)⟩, ret 2 (.inst 1)]
-    with dialect := bigEndian } [u8 7] (.bytes #[.undef, .int 7])]
+  good "union.packed.field.big" { ufn #[unHO] #[⟨1, unU16, .structFieldVal (.inst 0) 0⟩, ret 2 (.inst 1)]
+    with dialect := bigEndian } [ib [0x12, 0x34]] (pkInt 16 0x1234),
+  good "union.packed.init.big" { ufn #[unU16] #[⟨1, unHO, .unionInit 0 (.inst 0)⟩, ret 2 (.inst 1)]
+    with dialect := bigEndian } [pkInt 16 0x1234] (ib [0x12, 0x34]),
+  stuckOn "union.packed.field.big.narrow" { ufn #[unH] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)]
+    with dialect := bigEndian } [ib [0x12, 0x34]]]
 
 /-! ## Pointer optionals and optionals in memory -/
 
@@ -2872,6 +2882,11 @@ def vecChecks : List Check := floatVecChecks ++ [
     ret 2 (.inst 1)]) [.ptr p], .val (u8 30)⟩,
   good "vec.item.ptr.strided" (aggLocal tV3U8s tPV3U8s #[store 3 2 (.inst 0),
     ⟨4, tU8, .ptrElemVal (.inst 2) (cIdx 2)⟩, ret 5 (.inst 4)]) [vU8 [1, 2, 3]] (u8 3),
+  -- An `f32` fills its lane: the bytes 10, 20, 30, 40.
+  ⟨"vec.item.ptr.float", withBytes fun p =>
+    let f := fn #[types.size] #[⟨1, tF32, .ptrElemVal (.inst 0) (cIdx 0)⟩, ret 2 (.inst 1)]
+    exec { f with types := types.push (.ptr "one" false tV3F32), layouts := layouts.push (ptrLayout 4) } [.ptr p],
+    .val (s32 0x281E140A)⟩,
   -- At the LLVM dialect, whose `u7` in memory has a dictionary: the byte 20 would read as `u7 20`.
   ⟨"vec.item.ptr.bits", withBytes fun p => exec { fn #[tPV4U7] #[⟨1, tU7, .ptrElemVal (.inst 0) (cIdx 1)⟩,
     ret 2 (.inst 1)] with dialect := llvm .v0_17_1 } [.ptr p], .stuck⟩,
@@ -4194,8 +4209,135 @@ def nativeRows : List String :=
     | .val v => (nativeText v).map (s!"{c.name} {·}")
     | _ => none
 
+/-! ## The bytes of a value at every target (`encOf`)
+
+Each check stores a value of a type at a target and compares the image with bytes written out by hand,
+then reads it back. The targets: a big-endian one with 64-bit pointers (s390x, which also caps the alignment
+of a wide integer at 8), x86_64, and one with 32-bit pointers (wasm32). Three more types: `u136`, `f80` as
+s390x lays it out, and the 20-bit `packed struct { a: u4, b: u16 }` with a byte of padding. -/
+
+def tgU136 : TyId := types.size + pkTypes.size + unTypes.size
+def tgF80 : TyId := tgU136 + 1
+def tgPad : TyId := tgU136 + 2
+
+def tgTypes : Array Ty := #[
+  .int false 136, .float 80, .struct "Pad" "packed" #[("a", pkU4), ("b", unU16)]]
+
+def tgLayouts : Array Layout := #[
+  { size := some 24, align := some 8 },
+  { size := some 16, align := some 8, alignCap := some 8, floatWords := [8, 2] },
+  { size := some 4, align := some 4 }]
+
+def be64 : Dialect := { llvm .v0_17_1 with arch := "s390x", os := "linux", endian := .big }
+def le64 : Dialect := { llvm .v0_17_1 with arch := "x86_64", os := "linux" }
+def le32 : Dialect := { llvm .v0_17_1 with arch := "wasm32", os := "freestanding", ptrBytes := 4 }
+
+/-- A byte as a value: a `u8`, `void` for an undefined one, an `i8` for byte `i` of a pointer, and a pair for
+one with only its low `m` bits defined. -/
+def imageByte : Zig.Byte → Value
+  | .int b => .int false 8 b
+  | .undef => .void
+  | .ptrFrag _ i => i8 i.val
+  | .part m b => two (u8 m) (.int false 8 b)
+  | _ => .optNone
+
+/-- Integer bytes, undefined ones, and the first `n` bytes of a pointer. -/
+def ints (ns : List Nat) : List Value := ns.map u8
+def zeros (n : Nat) : List Value := List.replicate n (u8 0)
+def undefs (n : Nat) : List Value := List.replicate n .void
+def ptrBytes (n : Nat) : List Value := (List.range n).map fun (i : Nat) => i8 i
+
+/-- The bytes of the value `v p` of the type `t` at the target `d`, for a pointer `p` to a block, and
+whether they read back as that value. -/
+def image (d : Dialect) (t : TyId) (v : Zig.Ptr → Value) : Zig.MemM Value := do
+  let p ← Zig.allocStack 4 4
+  let base := ufn #[] #[]
+  let f := { base with dialect := d, types := base.types ++ tgTypes, layouts := base.layouts ++ tgLayouts }
+  match itemEnc? f t with
+  | some e => do
+    let bs := e.encode (v p)
+    let w ← StateT.lift (e.decode bs)
+    pure (.ofList [.ofList (bs.toList.map imageByte), .bool (w == v p)])
+  | none => StateT.lift Sem.stuck
+
+def bytesAre (name : String) (d : Dialect) (t : TyId) (v : Zig.Ptr → Value) (bs : List Value) : Check :=
+  ⟨name, image d t v, .val (.ofList [.ofList bs, .bool true])⟩
+
+def noBytes (name : String) (d : Dialect) (t : TyId) : Check := ⟨name, image d t fun _ => .void, .stuck⟩
+
+def slice3 (p : Zig.Ptr) : Value := .slice ⟨p, 3⟩
+
+def targetChecks : List Check := [
+  -- Scalars at big endian: the highest byte first.
+  bytesAre "bytes.be.int" be64 tU32 (fun _ => u32 0x01020304) (ints [1, 2, 3, 4]),
+  bytesAre "bytes.le.int" le64 tU32 (fun _ => u32 0x01020304) (ints [4, 3, 2, 1]),
+  bytesAre "bytes.be.int.padded" be64 tU12 (fun _ => pkInt 12 0xABC) (ints [0x0A, 0xBC]),
+  -- `u136` under s390x's alignment cap: 24 bytes, where the reference's alignment 16 makes 32.
+  bytesAre "bytes.be.int.capped" be64 tgU136 (fun _ => pkInt 136 5) (zeros 23 ++ ints [5]),
+  bytesAre "bytes.be.float" be64 tF64 (fun _ => dHalf3) (ints [0x3F, 0xF8] ++ zeros 6),
+  bytesAre "bytes.le.float" le64 tF64 (fun _ => dHalf3) (zeros 6 ++ ints [0xF8, 0x3F]),
+  -- An `f80` from 0.17: the mantissa's word, then the sign and exponent, each highest byte first.
+  bytesAre "bytes.be.f80" be64 tgF80 (fun _ => fv .f80 0x3FFF8000000000000000)
+    (ints [0x80] ++ zeros 7 ++ ints [0x3F, 0xFF] ++ undefs 6),
+  bytesAre "bytes.be.enum" be64 unTT (fun _ => u32 7) (ints [0, 0, 0, 7]),
+  -- Aggregates: the offsets are the export's, each part at the target's byte order.
+  bytesAre "bytes.be.struct" be64 tP (fun _ => pair 7 9) (ints [0, 0, 0, 9, 7] ++ undefs 3),
+  bytesAre "bytes.be.union" be64 unTU (fun _ => two (u32 7) (u8 9)) (ints [0, 0, 0, 7, 9] ++ undefs 3),
+  bytesAre "bytes.be.errunion" be64 tEU32 (fun _ => .errOk (u32 9)) (ints [0, 0, 0, 9, 0, 0] ++ undefs 2),
+  -- Packed: the first field has the lowest bits, `{ lo = 1, mid = { a = 2, b = 0x34 } }` is `0x3421`.
+  bytesAre "bytes.be.packed" be64 pkO (fun _ => two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))) (ints [0x34, 0x21]),
+  bytesAre "bytes.le.packed" le64 pkO (fun _ => two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))) (ints [0x21, 0x34]),
+  -- `0x01342`, 20 bits in 4 bytes: at big endian the byte of padding comes first, and is zero.
+  bytesAre "bytes.be.packed.padded" be64 tgPad (fun _ => two (pkInt 4 2) (pkInt 16 0x134))
+    (ints [0, 0, 0x13, 0x42]),
+  bytesAre "bytes.le.packed.padded" le64 tgPad (fun _ => two (pkInt 4 2) (pkInt 16 0x134))
+    (ints [0x42, 0x13] ++ [two (u8 4) (u8 0)] ++ undefs 1),
+  -- A vector's lane 0 is at the lowest address at both byte orders.
+  bytesAre "bytes.be.vector" be64 tV4U8 (fun _ => vU8 [1, 2, 3, 4]) (ints [1, 2, 3, 4]),
+  bytesAre "bytes.be.vector.wide" be64 tV4U32 (fun _ => .ofList [u32 1, u32 2, u32 3, u32 4])
+    (ints [0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4]),
+  -- Pointers keep their fragments; a slice's length is an integer at the target's byte order.
+  bytesAre "bytes.be.pointer" be64 tPU8 .ptr (ptrBytes 8),
+  bytesAre "bytes.be.slice" be64 tSlice slice3 (ptrBytes 8 ++ zeros 7 ++ ints [3]),
+  bytesAre "bytes.be.slice.nullable" be64 tAzSl slice3 (ptrBytes 8 ++ zeros 7 ++ ints [3]),
+  bytesAre "bytes.be.slice.nullable.zero" be64 tAzSl (fun _ => .slice ⟨.null, 3⟩) (zeros 15 ++ ints [3]),
+  bytesAre "bytes.be.slice.optional" be64 tOptSl (fun p => .optSome (slice3 p)) (ptrBytes 8 ++ zeros 7 ++ ints [3]),
+  bytesAre "bytes.le.slice.nullable" le64 tAzSl slice3 (ptrBytes 8 ++ ints [3] ++ zeros 7),
+  -- 32-bit pointers: 4 bytes each, and a `u32` length.
+  bytesAre "bytes.32.pointer" le32 tPU8 .ptr (ptrBytes 4),
+  bytesAre "bytes.32.pointer.nullable" le32 tCP .ptr (ptrBytes 4),
+  bytesAre "bytes.32.pointer.nullable.zero" le32 tCP (fun _ => .ptr .null) (zeros 4),
+  bytesAre "bytes.32.pointer.optional" le32 tOptP (fun p => .optSome (.ptr p)) (ptrBytes 4),
+  bytesAre "bytes.32.pointer.optional.null" le32 tOptP (fun _ => .optNone) (zeros 4),
+  bytesAre "bytes.32.slice" le32 tSlice slice3 (ptrBytes 4 ++ ints [3, 0, 0, 0]),
+  bytesAre "bytes.32.slice.nullable" le32 tAzSl slice3 (ptrBytes 4 ++ ints [3, 0, 0, 0]),
+  bytesAre "bytes.32.slice.optional" le32 tOptSl (fun p => .optSome (slice3 p)) (ptrBytes 4 ++ ints [3, 0, 0, 0]),
+  bytesAre "bytes.32.slice.optional.null" le32 tOptSl (fun _ => .optNone) (zeros 4 ++ undefs 4),
+  -- A slice whose length is no `usize` of the target is no value there.
+  ⟨"bytes.32.slice.length", do
+    let p ← Zig.allocStack 4 4
+    exec { roundTrip tSlice tPSlice with dialect := le32 } [.slice ⟨p, 0x100000000⟩], .stuck⟩,
+  -- An index is a `u32` there; a C pointer's is signed at that width.
+  ⟨"index.32.c.signed", withBytes fun p => exec { fn #[tCP] #[
+    ⟨1, tU8, .ptrElemVal (.inst 0) (.int tU32 0xFFFFFFFF)⟩, ret 2 (.inst 1)] with dialect := le32 } [third p],
+    .val (u8 20)⟩,
+  good "index.32.array" { un tArr2 tU8 (.arrayElemVal · (.int tU32 1)) with dialect := le32 } [two (u8 3) (u8 4)]
+    (u8 4),
+  -- `@bitCast` of `0x3421` to `[2]u8`: the logical bits from Zig 0.17, the bytes before, which at big endian
+  -- are not the bits in order (no arm).
+  good "cast.be.array.logical" { pun pkO tArr2 (.bitcast false) with dialect := be64 }
+    [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))] (two (u8 0x21) (u8 0x34)),
+  good "cast.le.array.memory" { pun pkO tArr2 (.bitcast false) with dialect := llvm .v0_16_0 }
+    [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))] (two (u8 0x21) (u8 0x34)),
+  stuckOn "cast.be.array.memory" { pun pkO tArr2 (.bitcast false) with
+      dialect := { llvm .v0_16_0 with endian := .big } } [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))],
+  -- No dictionary: 32-bit pointers at big endian, and a pointer width without a model.
+  noBytes "bytes.be32" { le32 with endian := .big } tSlice,
+  noBytes "bytes.be32.struct" { le32 with endian := .big } tP,
+  noBytes "bytes.16.pointer" { le32 with ptrBytes := 2 } tPU8]
+
 def checks : List Check :=
-  arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks

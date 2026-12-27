@@ -55,7 +55,8 @@
 # hypotheses, arithmetic and other lemmas; a false premise, too deep a nesting and an equation
 # rejected)
 # and items through a pointer that moved or has a signed index (ItemPtr; a pointer outside the array
-# or between two items, and an item of another index, rejected).
+# or between two items, and an item of another index, rejected; a field of an item in place, and
+# rejected past the end, at padding, at a stricter alignment and with another field's value).
 # and registered ghost updates (RegisteredUpd: `@[fsym_upd]` over a small family, its unknowns read
 # off the return; a wrong index, a region too small, and theorems that are no update rejected).
 # and returns that an update closes only in some cases (PostSplit: split on an undecided `if` or `match` of the

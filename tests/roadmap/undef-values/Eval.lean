@@ -75,7 +75,9 @@ def rows : List (String × (Mem → Option (Except Error (BitVec 32)))) := [
   ("badPointer true", Root.run (UndefValues.badPointer true)),
   ("okPointerArg false", Root.run (UndefValues.okPointerArg false)),
   ("okPointerArg true", Root.run (UndefValues.okPointerArg true)),
-  ("badPointerArg", Root.run (UndefValues.badPointerArg))]
+  ("badPointerArg", Root.run (UndefValues.badPointerArg)),
+  ("okFilled 7", Root.run (UndefValues.okFilled 7)),
+  ("badFilled 7", Root.run (UndefValues.badFilled 7))]
 
 def outcome : Option (Except Error (BitVec 32)) → String
   | some (.ok v) => toString v.toNat

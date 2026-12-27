@@ -587,6 +587,10 @@ partial def storable (f : Func) (t : TyId) : Bool :=
 def isStruct (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.struct ..) && (scalar? f t).isSome
 
+/-- The targets whose dictionaries a certificate relates: 64-bit pointers at little endian, where the
+dictionaries of the generated code are ZigLean's global instances (`Stored`). -/
+def leDicts (f : Func) : Bool := Sem.ptrWidth? f == some .w64 && !f.dialect.bigEndian
+
 /-- A tagged union of the fragment (`scalar?`). -/
 def isUnion (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.union ..) && (scalar? f t).isSome
@@ -598,11 +602,11 @@ def isArray (f : Func) (t : TyId) : Bool :=
 /-- A type whose values memory holds in the fragment through the type's own dictionary (`Sem.encOf`): any
 storable one but an integer, a `bool` or a plain pointer (`memValTy`). -/
 def memDict (f : Func) (t : TyId) : Bool :=
-  Sem.hasDicts f && storable f t && registeredEnc f t && (scalar? f t).isSome && !memValTy f t
+  leDicts f && storable f t && registeredEnc f t && (scalar? f t).isSome && !memValTy f t
 
 /-- What a reason about a type in memory adds at a target where that excludes every such type. -/
 def noDictsNote (f : Func) : String :=
-  if Sem.hasDicts f then "" else " (memory has only integers, `bool` and pointers at this target: `Sem.hasDicts`)"
+  if leDicts f then "" else " (a certificate has only integers, `bool` and pointers in memory at this target)"
 
 /-- A value of the type `t` holds no pointer (`Sem.Value.noPtr`). -/
 partial def noPtrTy (f : Func) (t : TyId) : Bool :=
@@ -937,7 +941,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       throw s!"inst {i.id}: a slicing outside the fragment"
   | .memset dst v => do
     let (t, c) ← itemsOf dst
-    unless Sem.countedTy f t && Sem.hasDicts f && storable f c && registeredEnc f c && (scalar? f c).isSome do
+    unless Sem.countedTy f t && leDicts f && storable f c && registeredEnc f c && (scalar? f c).isSome do
       throw s!"inst {i.id}: a `@memset` of items of a type outside the fragment{noDictsNote f}"
     -- The step decides that a constant is the encoding of its decoding only where the two compute.
     unless v matches .undef _ | .inst _ | .int .. | .float .. | .bool _ do

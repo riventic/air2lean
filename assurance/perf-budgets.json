@@ -346,11 +346,11 @@
           "Proofs.Slices.Sep"
         ],
         "accepted_output": {
-          "bytes": 30211,
-          "sha256": "6a27c870f7b6eb37ed703edbfefae8374985d4e54658f8ce856c2881572461b9",
+          "bytes": 30281,
+          "sha256": "6b43c33375d7b16ceeb675f789f140fe1ade137a2ec2e4e5003bdae57450363f",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"znver4\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"adx\",\"aes\",\"allow_light_256_bit\",\"avx\",\"avx2\",\"avx512bf16\",\"avx512bitalg\",\"avx512bw\",\"avx512cd\",\"avx512dq\",\"avx512f\",\"avx512ifma\",\"avx512vbmi\",\"avx512vbmi2\",\"avx512vl\",\"avx512vnni\",\"avx512vpopcntdq\",\"bmi\",\"bmi2\",\"branchfusion\",\"clflushopt\",\"clwb\",\"clzero\",\"cmov\",\"crc32\",\"cx16\",\"cx8\",\"evex512\",\"f16c\",\"fast_15bytenop\",\"fast_bextr\",\"fast_dpwssd\",\"fast_imm16\",\"fast_lzcnt\",\"fast_movbe\",\"fast_scalar_fsqrt\",\"fast_scalar_shift_masks\",\"fast_variable_perlane_shuffle\",\"fast_vector_fsqrt\",\"fma\",\"fsgsbase\",\"fsrm\",\"fxsr\",\"gfni\",\"idivq_to_divl\",\"invpcid\",\"lzcnt\",\"macrofusion\",\"mmx\",\"movbe\",\"mwaitx\",\"nopl\",\"pclmul\",\"pku\",\"popcnt\",\"prfchw\",\"rdpid\",\"rdpru\",\"rdrnd\",\"rdseed\",\"sahf\",\"sbb_dep_breaking\",\"sha\",\"shstk\",\"slow_shld\",\"smap\",\"smep\",\"sse\",\"sse2\",\"sse3\",\"sse4_1\",\"sse4_2\",\"sse4a\",\"ssse3\",\"vaes\",\"vpclmulqdq\",\"vzeroupper\",\"wbnoinvd\",\"x87\",\"xsave\",\"xsavec\",\"xsaveopt\",\"xsaves\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"znver4\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"adx\",\"aes\",\"allow_light_256_bit\",\"avx\",\"avx2\",\"avx512bf16\",\"avx512bitalg\",\"avx512bw\",\"avx512cd\",\"avx512dq\",\"avx512f\",\"avx512ifma\",\"avx512vbmi\",\"avx512vbmi2\",\"avx512vl\",\"avx512vnni\",\"avx512vpopcntdq\",\"bmi\",\"bmi2\",\"branchfusion\",\"clflushopt\",\"clwb\",\"clzero\",\"cmov\",\"crc32\",\"cx16\",\"cx8\",\"evex512\",\"f16c\",\"fast_15bytenop\",\"fast_bextr\",\"fast_dpwssd\",\"fast_imm16\",\"fast_lzcnt\",\"fast_movbe\",\"fast_scalar_fsqrt\",\"fast_scalar_shift_masks\",\"fast_variable_perlane_shuffle\",\"fast_vector_fsqrt\",\"fma\",\"fsgsbase\",\"fsrm\",\"fxsr\",\"gfni\",\"idivq_to_divl\",\"invpcid\",\"lzcnt\",\"macrofusion\",\"mmx\",\"movbe\",\"mwaitx\",\"nopl\",\"pclmul\",\"pku\",\"popcnt\",\"prfchw\",\"rdpid\",\"rdpru\",\"rdrnd\",\"rdseed\",\"sahf\",\"sbb_dep_breaking\",\"sha\",\"shstk\",\"slow_shld\",\"smap\",\"smep\",\"sse\",\"sse2\",\"sse3\",\"sse4_1\",\"sse4_2\",\"sse4a\",\"ssse3\",\"vaes\",\"vpclmulqdq\",\"vzeroupper\",\"wbnoinvd\",\"x87\",\"xsave\",\"xsavec\",\"xsaveopt\",\"xsaves\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}",
+          "revision": "798b24c85ce6336a43500a15c1da1b85f680206a"
         }
       }
     },
@@ -2542,7 +2542,7 @@
       "namespace": "Basic",
       "prefix": "basic.",
       "translate_args": [],
-      "reference_gen": "Proofs/Basic/Gen.lean",
+      "reference_gen": "tests/golden/0.17.1/basic/Gen.lean",
       "proof_modules": [],
       "budget": {
         "recorded": {
@@ -2606,11 +2606,11 @@
           }
         },
         "accepted_output": {
-          "bytes": 9271,
-          "sha256": "108c56a3632490f328e6ad3ccea7101c089463e52390b9614988fd6e9e583392",
+          "bytes": 10196,
+          "sha256": "54e342821fb0244115627bb3f86defa34882f0d897871ee945d95a6864898baf",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}",
+          "revision": "8e8de2cc9ecd0a2f53dfb87db189ebc38dac8200"
         }
       }
     },
@@ -4584,6 +4584,39 @@
         "atomics-0.17.1",
         "lists-0.17.1",
         "threads-0.17.1"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "8252168135",
+      "effect": "the reference translation of the workload is now `tests/golden/0.17.1/basic/Gen.lean`, the case of Zig 0.17.1, instead of the public `Proofs/Basic/Gen.lean`",
+      "commits": [
+        "8252168135c881371274702d9262018800003644"
+      ],
+      "workloads": [
+        "basic-0.17.1"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "98f472d4a9",
+      "effect": "`totalWeightedTardiness` takes a slice in memory (`Zig.Slice`, in `Zig.MemM`) instead of an array by value: `jobs[i].duration` is a pointer into the item and a load of the field, no longer a read of the whole item, and the module gets `Enc Job`, `globals0` and `mem0`",
+      "commits": [
+        "98f472d4a9d661cde884c8825d65ec7402f67c21"
+      ],
+      "workloads": [
+        "basic-0.17.1"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "2fbf4ae9be",
+      "effect": "a load of a whole array and an item of the loaded value stay two steps (`Zig.load (Vector T n)`, `Zig.vindex`) instead of one load of the item",
+      "commits": [
+        "2fbf4ae9bee1786c227bffe4e81f1ca63a70c07d"
+      ],
+      "workloads": [
+        "slices"
       ]
     }
   ]

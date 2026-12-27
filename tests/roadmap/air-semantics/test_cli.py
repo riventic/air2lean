@@ -394,9 +394,8 @@ def check_bound_rewrites(binary, work):
         want_ub = {f'{ex}.{name}': ['itemReads'] for name in UB_ITEM_READS[version, ex]}
         got_ub = report_line(text, 'ub-refined-Canon')
         assert got_ub == want_ub, (version, ex, got_ub, want_ub)
-        unbound = {f'{ex}.{name}' for name in TRUSTED_ITEM_READS.get((version, ex), ())}
-        assert {n for n, ps in trusted.items() if 'itemReads' in ps} == unbound, (version, ex, trusted)
-        assert {n for n, ps in fired.items() if 'itemReads' in ps} == unbound | set(want_ub), (version, ex, fired)
+        assert not any('itemReads' in ps for ps in trusted.values()), (version, ex, trusted)
+        assert {n for n, ps in fired.items() if 'itemReads' in ps} == set(want_ub), (version, ex, fired)
         strong, defined = claim_trusted(text, needs_le=True), claim_trusted(text, needs_le=False)
         for name, ub in want_ub.items():
             assert set(ub) <= set(strong[name]), (version, ex, name)
@@ -416,15 +415,9 @@ UB_ITEM_READS = {
     ('0.17.1', 'slices'): SLICE_ITEMS,
 }
 
-# localArr and wordByte fold whole-array loads with array_elem_val, outside Drop.pairOk; in wordByte
-# the index's bounds check stands between the two. The rewrite leaves
-# lowByte of layout alone on 0.16.0 and 0.17.1: its item pointer has alignment 4, the item read
+# The rewrite leaves the whole-array loads of localArr and wordByte on 0.14.1 and 0.15.2 alone, and
+# lowByte of layout on 0.16.0 and 0.17.1: its item pointer has alignment 4, the item read
 # min(4, 1) (itemPtrAligned).
-TRUSTED_ITEM_READS = {
-    ('0.14.1', 'layout'): ('wordByte',),
-    ('0.15.2', 'layout'): ('wordByte',),
-    ('0.15.2', 'slices'): ('localArr',),
-}
 
 
 def check_error_traces(binary, work):

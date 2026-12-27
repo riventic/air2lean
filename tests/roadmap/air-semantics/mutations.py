@@ -94,7 +94,7 @@ def one(old, new, kills, cert=None, proof=(), view_proof=(), view=(), local=()):
 
 
 def both(edits, kills, cert=None):
-    """An arm of `callValue` and a proof about it changed alike."""
+    """Several edits: an arm of `callValue` and a proof about it changed alike, or a rewrite's parts."""
     return dict(one(*edits[0], kills, cert), edits=list(edits))
 
 
@@ -426,8 +426,8 @@ SEM = {
                                   'float.bitcast.nan'),
     'float-soft-f80-dropped': one('  if f.dialect.floatRules == .aarch64 then\n    Zig.Float.softF80Chk',
                                   '  if false then\n    Zig.Float.softF80Chk', 'float.f80.unnormal.aarch64'),
-    'float-enc-capped': one('  if layoutOf f t == some (Zig.intSize fmt.width, Zig.intAlign fmt.width) then',
-                            '  if true then', 'float.mem.capped'),
+    'float-enc-capped': one('  if layoutOf f t == some (e.size, e.align) then some (encVia e (.float fmt)',
+                            '  if true then some (encVia e (.float fmt)', 'float.mem.capped'),
     'float-const-zero': one('    | some fmt => pure (.float fmt (Zig.Float.ofBits (BitVec.ofNat fmt.width bits)))',
                             '    | some fmt => pure (.float fmt (Zig.Float.ofBits 0))', 'float.const float.const.opt'),
     'float-arg-any-format': one('  | .float n, .float fmt _ => floatFmt? n == some fmt',
@@ -816,9 +816,54 @@ SEM = {
     'agg-store-type-unchecked': one(
         '      if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w\n',
         '      if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
-    'agg-endian-guard-dropped': one(
-        'if !hasDicts f then none\n  else if (aggCount? f t)',
-        'if f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)', 'mem.agg.bigendian'),
+    'agg-endian-guard-dropped': one('  | some .w32 => !f.dialect.bigEndian\n', '  | some .w32 => true\n',
+                                    'bytes.be32.struct'),
+    'union-packed-narrow-big-endian': one('          if f.dialect.bigEndian && ds.any (·.bits != w) then none\n',
+                                          '          if false then none\n', 'union.packed.field.big.narrow'),
+    'cast-memory-bits-big-endian': one('          (!f.dialect.bigEndian || !(lanedTy f src || lanedTy f dst)))) &&',
+                                       '          (true || !(lanedTy f src || lanedTy f dst)))) &&',
+                                       'cast.be.array.memory'),
+    'agg-item-index-any-width': one('(← operand f env a).item (← indexOperand f env k) else stuck',
+                                    '(← operand f env a).item (← (← operand f env k).asInt 64) else stuck',
+                                    'index.32.array'),
+    # The dictionaries at the target's pointer width and byte order, one property and one kind each: the
+    # literal bytes of `targetChecks` see a width or an order that another kind has right.
+    'mem-ptr-width-ignored': one('  | some .w32 => k (Zig.ptrEnc .w32)\n', '  | some .w32 => k inferInstance\n',
+                                 'bytes.32.pointer'),
+    'mem-nullable-ptr-width-ignored': one(
+        '  | some .w32 => some (encVia (Zig.nullablePtrEncOf .w32) .ptr ptrOf?)\n',
+        '  | some .w32 => some (encVia Zig.nullablePtrEnc .ptr ptrOf?)\n',
+        'bytes.32.pointer.nullable bytes.32.pointer.nullable.zero'),
+    'mem-optional-ptr-width-ignored': one(
+        '  | some .w32 => some (encVia (Zig.optPtrEnc .w32) (Value.ofOpt .ptr) (optProj ptrOf?))\n',
+        '  | some .w32 => some (encVia (inferInstance : Zig.Enc (Option Zig.Ptr)) (Value.ofOpt .ptr) (optProj ptrOf?))\n',
+        'bytes.32.pointer.optional bytes.32.pointer.optional.null'),
+    'mem-slice-length-little-endian': one(
+        ':= sliceEncBy f Zig.sliceEncOf (Zig.sliceEnc .w32)\n',
+        ':= sliceEncBy f (fun _ => Zig.sliceEncOf .little) (Zig.sliceEnc .w32)\n', 'bytes.be.slice'),
+    'mem-nullable-slice-length-little-endian': one(
+        '  sliceEncBy f Zig.nullableSliceEncAt (Zig.nullableSliceEncOf .w32)\n',
+        '  sliceEncBy f (fun _ => Zig.nullableSliceEnc) (Zig.nullableSliceEncOf .w32)\n',
+        'bytes.be.slice.nullable bytes.be.slice.nullable.zero'),
+    'mem-optional-slice-length-little-endian': one(
+        'some (encVia (Zig.optSliceEncOf o) (Value.ofOpt .slice) (optProj sliceOf?))',
+        'some (encVia (Zig.optSliceEncOf .little) (Value.ofOpt .slice) (optProj sliceOf?))', 'bytes.be.slice.optional'),
+    'mem-slice-length-any-width': one('  f.dialect.ptrBytes == 8 || match v with\n    | .slice s =>',
+                                      '  true || match v with\n    | .slice s =>', 'bytes.32.slice.length'),
+    'mem-index-sign-bit-63': one('  if f.dialect.ptrBytes == 4 then (k.setWidth 32).signExtend 64 else k\n', '  k\n',
+                                 'index.32.c.signed'),
+    'mem-int-alignment-cap-ignored': one('  if Zig.intAlign w ≤ 8 then none else f.dialect.intAlignCap\n',
+                                         '  if Zig.intAlign w ≤ 8 then none else none\n', 'bytes.be.int.capped'),
+    'mem-float-little-endian': one('  Zig.floatEncOf (byteOrder f) fmt (capBelow', '  Zig.floatEncOf .little fmt (capBelow',
+                                   'bytes.be.float'),
+    'mem-f80-words-ignored': one('(capBelow l.alignCap (Zig.intAlign fmt.width)) l.floatWords\n',
+                                 '(capBelow l.alignCap (Zig.intAlign fmt.width)) []\n', 'bytes.be.f80'),
+    'mem-packed-little-endian': one('  { order := byteOrder f, cap := intCap f w,', '  { order := .little, cap := intCap f w,',
+                                    'bytes.be.packed bytes.be.packed.padded'),
+    'mem-packed-padding-last': one('padFirst := packedPadFirst f w size }', 'padFirst := packedPadFirst f w size && false }',
+                                   'bytes.be.packed.padded'),
+    'mem-vector-little-endian': one('(Zig.Vec.packedEncOf o n w id id', '(Zig.Vec.packedEncOf .little n w id id',
+                                    'bytes.be.vector.wide'),
     'opt-dec-some-as-none': one(
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
@@ -860,26 +905,27 @@ SEM = {
     'cell-agg-address-unseen': one('  | .aggregateInit elems => elems.toList.all (clearOf a ·)\n',
                                    '  | .aggregateInit _ => true\n', 'mem.cell.agg.address'),
     # Integers with padding bits in memory: the dialect's rule (`intEnc`) and its three accesses.
-    'int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt (byteOrder f) s w)\n',
-                                         '    | .extended => some (intEncAt f w)\n',
+    'int-padding-extended-as-loose': one('      | .extended => some (Zig.intEncExt (byteOrder f) s w c)\n',
+                                         '      | .extended => some (intEncAt f w c)\n',
                                          'mem.int.padded.store.extended mem.int.padded.load.signed '
                                          'mem.agg.int.extended'),
-    'int-padding-loose-as-extended': one('    | .loose => some (intEncAt f w)\n',
-                                         '    | .loose => some (Zig.intEncExt (byteOrder f) s w)\n',
+    'int-padding-loose-as-extended': one('      | .loose => some (intEncAt f w c)\n',
+                                         '      | .loose => some (Zig.intEncExt (byteOrder f) s w)\n',
                                          'mem.int.padded.store.loose mem.int.padded.load.loose '
                                          'mem.agg.int.loose'),
     'int-padding-unknown-as-loose': one(
-        '    | .unknown => none\n', '    | .unknown => some (intEncAt f w)\n',
+        '      | .unknown => none\n', '      | .unknown => some (intEncAt f w c)\n',
         'mem.int.padded.store.unknown mem.int.padded.store.undef.unknown mem.int.padded.load.unknown '
         'mem.agg.int.unknown'),
-    'int-padding-signedness-flipped': one('    | .extended => some (Zig.intEncExt (byteOrder f) s w)\n',
-                                          '    | .extended => some (Zig.intEncExt (byteOrder f) (!s) w)\n',
+    'int-padding-signedness-flipped': one('      | .extended => some (Zig.intEncExt (byteOrder f) s w c)\n',
+                                          '      | .extended => some (Zig.intEncExt (byteOrder f) (!s) w c)\n',
                                           'mem.int.padded.store.signed mem.int.padded.load.signed'),
-    'int-big-endian-as-little': one('  | .big => Zig.BigEndian.encBitVec\n', '  | .big => Zig.instEncBitVec\n',
-                                    'mem.int.big'),
-    'int-padding-big-endian-as-little': one('    | .extended => some (Zig.intEncExt (byteOrder f) s w)\n',
-                                            '    | .extended => some (Zig.intEncExt .little s w)\n',
-                                            'mem.int.padded.big'),
+    'int-big-endian-as-little': one('  | .big, none => Zig.BigEndian.encBitVec\n', '  | .big, none => Zig.instEncBitVec\n',
+                                    'mem.int.big bytes.be.int bytes.be.enum bytes.be.struct bytes.be.union '
+                                    'bytes.be.errunion mem.agg.bigendian'),
+    'int-padding-big-endian-as-little': one('      | .extended => some (Zig.intEncExt (byteOrder f) s w c)\n',
+                                            '      | .extended => some (Zig.intEncExt .little s w c)\n',
+                                            'mem.int.padded.big bytes.be.int.padded'),
     'int-padding-load-plain': one('  | some e => do pure (.int s w (← @Zig.load (BitVec w) e align p))\n',
                                   '  | some _ => do pure (.int s w (← @Zig.load (BitVec w) Zig.instEncBitVec align p))\n',
                                   'mem.int.padded.load.signed'),
@@ -942,11 +988,13 @@ SEM = {
                                      'packed.bitcast.signed'),
     'bitptr-past-host-accepted': one('    | some d => if off + d.bits ≤ 8 * host then some (host, off, d) else none',
                                      '    | some d => some (host, off, d)', 'packed.bitptr.past.host'),
-    'packed-enc-padding-unchecked': one('    if padKnown || d.bits == 8 * Zig.intSize d.bits then',
-                                        '    if true then', 'packed.mem.padded.unknown'),
+    'packed-enc-padding-unchecked': one('    if (f.dialect.intPadding != .unknown || d.bits == 8 * size) && (size,',
+                                        '    if (size,', 'packed.mem.padded.unknown'),
     'bitptr-in-memory-no-value': one(
-        '  | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then do pure (.ptr (← Zig.load Zig.Ptr align p))',
-        '  | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p))',
+        '  | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then\n'
+        '      withPtrEnc f (StateT.lift stuck) fun e => do pure',
+        '  | .ptr .. => if f.plainPtr t then\n'
+        '      withPtrEnc f (StateT.lift stuck) fun e => do pure',
         'packed.bitptr.in.mem'),
     # Bulk memory, slicing and parent pointers; the sentinel of an `aggregate_init`.
     'memcpy-as-memmove': one(MOVE_OR_COPY, 'Zig.memmove size da sa dp sp n',
@@ -1080,7 +1128,7 @@ SEM = {
     'bits-union-as-determined': one('    | .bytes bs => bs.size == size\n    | _ => false\n  det := false\n',
                                     '    | .bytes bs => bs.size == size\n    | _ => false\n  det := true\n',
                                     'bits.union.undef'),
-    'packed-enc-nan-defined': one('  encode v := if d.det then Zig.Enc.encode', '  encode v := if d.det || true then Zig.Enc.encode',
+    'packed-enc-nan-defined': one('  encode v := if d.det then (backingEnc', '  encode v := if d.det || true then (backingEnc',
                                   'bits.float.mem.nan'),
     'atomic-bits-undetermined': one('  | .bits d cell arith => d.det && cellOk', '  | .bits d cell arith => cellOk',
                                     'bits.float.atomic'),
@@ -1145,12 +1193,10 @@ SEM = {
         'def nullPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr (1 + 0 * align) false n\n',
         'null.of.address.misaligned'),
     'c-add-unsigned': one(
-        'if sub then (·.elemSubSigned size k) else (·.elemSigned size k)\n',
-        'if sub then (·.elemSubSigned size k) else (·.elem size k)\n',
+        'else (·.elemSigned size (signedIndex f k))\n', 'else (·.elem size k)\n',
         'null.add.signed null.elem.signed'),
     'c-sub-unsigned': one(
-        'if sub then (·.elemSubSigned size k) else (·.elemSigned size k)\n',
-        'if sub then (·.elemSub size k) else (·.elemSigned size k)\n',
+        'if sub then (·.elemSubSigned size (signedIndex f k)) else', 'if sub then (·.elemSub size k) else',
         'null.sub.signed'),
     'null-project-unchecked': one(
         '  if f.nullable t && !f.nullable rt then Zig.ptrProjectNonnull q project else Zig.ptrProject q project\n',
@@ -1165,12 +1211,12 @@ SEM = {
         '      | .ne => do pure (.bool (← Zig.optPtrEqAddr p q))\n',
         'null.opt.ne.null'),
     'null-storage-plain': one(
-        '        some (encVia Zig.nullablePtrEnc .ptr fun | .ptr p => some p | _ => none)\n',
-        '        some (encVia (inferInstance : Zig.Enc Zig.Ptr) .ptr fun | .ptr p => some p | _ => none)\n',
+        '  | some .w64 => some (encVia Zig.nullablePtrEnc .ptr ptrOf?)\n',
+        '  | some .w64 => some (encVia (inferInstance : Zig.Enc Zig.Ptr) .ptr ptrOf?)\n',
         'null.mem.zero'),
     'null-slice-storage-plain': one(
-        '        some (encVia Zig.nullableSliceEnc .slice fun | .slice s => some s | _ => none)\n',
-        '        some (encVia (inferInstance : Zig.Enc Zig.Slice) .slice fun | .slice s => some s | _ => none)\n',
+        '  sliceEncBy f Zig.nullableSliceEncAt (Zig.nullableSliceEncOf .w32)\n',
+        '  sliceEncBy f Zig.sliceEncOf (Zig.nullableSliceEncOf .w32)\n',
         'null.mem.slice.zero'),
     'null-slice-unchecked': one(
         '      if (operandTy env p).any f.nullable && !f.nullable i.ty then do\n        let _ ← Zig.ptrNonnull q\n',
@@ -1272,10 +1318,12 @@ SEM = {
                                           '    if c = c\' ∧ vecLane f c then do pure (.ofList ((← v.lanes (m + if sentinel then 1 else 0)).take n))',
                                           'vec.bitcast.length'),
     'vec-lane-cast-sentinel-kept': one('.take n))\n    else stuck', '))\n    else stuck', 'vec.fromArray.sentinel'),
-    'vec-mem-any-lanes-packed': one('    else if l.packedLanes || w == 8 * Zig.intSize w then',
-                                    '    else if true then', 'vec.mem.nolayout'),
+    'vec-mem-any-lanes-packed': one('    if w != 0 && vecKnown f l (w == 8 * Zig.intSizeAt (intCap f w) w) then',
+                                    '    if w != 0 then', 'vec.mem.nolayout'),
     'vec-byte-lanes-all': one('  if byteLanes f t then checkBound f t k else do checkBound f t k; StateT.lift stuck',
                               '  checkBound f t k', 'vec.item.ptr.bits vec.item.ptr.bool'),
+    'vec-byte-lanes-no-float': one('      | some (.int _ w) | some (.float w) =>\n        (f.layouts[v]?.any',
+                                   '      | some (.int _ w) =>\n        (f.layouts[v]?.any', 'vec.item.ptr.float'),
     'vec-lane-any-kind': one('  f.types[c]? matches some (.int ..) || f.types[c]? matches some .bool || (floatTy? f c).isSome\n',
                              '  true\n', 'vec.lane.enum vec.lane.ptr'),
     'vec-float-reduce-other-order': one('(xs.foldlM (reduceStep f op) x)', '(xs.reverse.foldlM (reduceStep f op) x)',
@@ -1479,9 +1527,17 @@ CANON = {
                                  '(i.ty.bind (f.layouts[·]?)).any (·.runtimeLane)', 'dropDeadRuntimeLanePtrs.read'),
     # laneElemPtrs: a cast to a lane pointer is an item pointer to another lane.
     'lane-cast-other-lane': one('args := i.args.push .void }', 'args := i.args.push (.int 0 0) }', 'laneElemPtrs.lane'),
-    # forwardReadOnlyCopies: an item read as a whole is folded here, not by `itemReads`.
-    'copy-folds-whole-item': one("      if (users.getD i.id #[]).all (·.tag != \"load\") &&\n", '      if true &&\n',
-                                 'forwardReadOnlyCopies.slice.item'),
+    # forwardReadOnlyCopies: a read of a slice item, or of a part of one, becomes a read of the item.
+    'copy-folds-slice-item': both([
+        ('  | "ptr_slice_len_ptr" => some ("slice_len", none)\n',
+         '  | "ptr_slice_len_ptr" => some ("slice_len", none)\n  | "slice_elem_ptr" => some ("slice_elem_val", none)\n'),
+        ('    | "bitcast", some (.inst a) => if copyVal.contains a then ptrs := ptrs.insert i.id\n',
+         '    | "bitcast", some (.inst a) => if copyVal.contains a then ptrs := ptrs.insert i.id\n'
+         '    | "slice_elem_ptr", _ => ptrs := ptrs.insert i.id\n'),
+        ('        | some i => i.tag == "bitcast" ||\n',
+         '        | some i => i.tag == "bitcast" || i.tag == "slice_elem_ptr" ||\n')],
+        'forwardReadOnlyCopies.slice.item forwardReadOnlyCopies.slice.item.field '
+        'forwardReadOnlyCopies.slice.stricter.align'),
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
@@ -1501,52 +1557,23 @@ CANON = {
     # An item pointer that is more aligned than the item read loads with becomes that read, and its
     # alignment check is lost (docs/architecture-audit/2026-12-24-narrowed-reads.md, 2): one mutant
     # per pattern (`itemAligned`).
-    'copy-slice-stricter-align': one('!isVolatilePtr i.ty && itemAligned f tyOf i && adjacentRead', '!isVolatilePtr i.ty && adjacentRead',
-                                     'forwardReadOnlyCopies.slice.stricter.align'),
     'item-read-slice-stricter-align': one('if itemAligned f tyOf x && u.tag == "load"', 'if u.tag == "load"',
                                           'itemReads.slice.stricter.align'),
     'item-read-ptr-stricter-align': one('if !lane && itemAligned f tyOf x && u.tag', 'if !lane && u.tag',
                                         'itemReads.ptr.stricter.align'),
-    # itemReads: an item of a loaded array is read from memory after a later write.
-    'item-read-past-write': one(' && stretch[x.id]? == stretch[u.id]? then', ' then',
-                                'itemReads.write.between itemReads.write.after.check itemReads.barriers '
-                                'itemReads.item.in.loop'),
-    # itemReads: what may stand between a loaded array and its item (`readPassable`, `stretches`). One
-    # mutant per condition: a device read passes, a branch passes whatever it holds, and a body continues
-    # the stretch of the one before it.
-    'item-read-past-device-read': one('.bind (f.layouts[·]?)).any (!·.isVolatile)', '.bind (f.layouts[·]?)).isSome',
-                                      'itemReads.device.read.between'),
-    'item-read-past-any-branch': one('(controlTags.contains i.tag && nested.all (·.all (readPassable f tyOf)))',
-                                     'controlTags.contains i.tag', 'itemReads.barriers'),
-    'item-read-in-other-body': one('      unless pass i do n := n + 1\n    n := n + 1\n',
-                                   '      unless pass i do n := n + 1\n', 'itemReads.item.in.block'),
-    # itemReads: a loaded value with a second reader loses its load.
+    # itemReads: an item pointer with a second use is folded with its first one.
     'item-read-second-use': one('    | #[u] => some u\n    | _ => none\n  -- The non-debug',
-                                '    | us => us.back?\n  -- The non-debug', 'itemReads.second.use'),
-    # itemReads: a whole-array load that another thread's write can race with becomes the read of one
-    # item (docs/architecture-audit/2026-12-24-narrowed-reads.md). One mutant per condition: any
-    # pointer, a load of another type than the pointee, a base that a cast formed, a bit-pointer, a
-    # volatile one, any use of the address, an address that is not the pointer operand, and one that
-    # is a second operand too.
-    'item-read-any-pointer': one('      if isLocal && !packed', '      if !packed', 'itemReads.other.pointer'),
-    'item-read-other-type': one('(places[b]?).any (some · == x.ty)', '(places[b]?).isSome', 'itemReads.other.type'),
-    'item-read-cast-base': one('| some (.inst b) => allocAddressTags.contains i.tag && places.contains b',
-                               '| some (.inst b) => places.contains b', 'itemReads.cast.base'),
-    'item-read-bit-pointer': one('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with hostSize := 0 })) do',
-                                 'itemReads.bit.pointer'),
-    # A volatile load is also no read that an item may move past (`readPassable`), so both tests go.
-    'item-read-volatile': both([('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with isVolatile := false })) do'),
-                                ('.any (!·.isVolatile)', '.isSome')], 'itemReads.volatile'),
-    'item-read-any-use': one('(asPointer && (access || root.contains i.id))', 'asPointer',
-                             'itemReads.escape.call itemReads.escape.item.call itemReads.escape.int.call '
-                             'itemReads.escape.slice itemReads.escape.atomic'),
-    'item-read-stored-address': one('i.args[0]? == some (.inst p) && (i.uses.filter (· == p)).size == 1',
-                                    '(i.uses.filter (· == p)).size == 1', 'itemReads.escape.stored'),
-    'item-read-stored-in-itself': one('i.args[0]? == some (.inst p) && (i.uses.filter (· == p)).size == 1',
-                                      'i.args[0]? == some (.inst p)', 'itemReads.escape.stored.in.itself'),
-    # An address formed from the local's address is not followed.
-    'item-read-formed-address': one('unless isDbgTag i.tag || (asPointer', 'unless root[p]? != some p || isDbgTag i.tag || (asPointer',
-                                    'itemReads.escape.item.call itemReads.escape.int.call'),
+                                '    | us => us[0]?\n  -- The non-debug', 'itemReads.second.use'),
+    # itemReads: a whole-array load and its item become the read of the item
+    # (docs/architecture-audit/2026-12-24-narrowed-reads.md, 1).
+    'item-read-folds-whole-array': one(
+        '    | _, _, _, _ => pure ()\n  let body := rewriteBody',
+        '    | "load", some p, _, some u =>\n'
+        '      if u.tag == "array_elem_val" && u.args[0]? == some (.inst x.id) then\n'
+        '        if let some i := u.args[1]? then\n'
+        '          repl := repl.insert u.id ("ptr_elem_val", p, i); gone := gone.insert x.id\n'
+        '    | _, _, _, _ => pure ()\n  let body := rewriteBody',
+        'itemReads.whole.local itemReads.whole.checked itemReads.whole.parameter'),
     # dropTrueChecks: `0 <= x` counts as always true for a signed `x`.
     'true-check-signed-dropped': one('        | ("cmp_lte", #[.int t 0, _]) => unsigned (some t)',
                                      '        | ("cmp_lte", #[.int _ 0, _]) => true', 'dropTrueChecks.signed'),

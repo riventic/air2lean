@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 359 rows, 100 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 362 rows, 100 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -64,7 +64,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean`, `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean` | Move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. Then state the event clients' part once in `Proofs/Shared`, make `EventRounds` and `EventOnce` instances of it and delete the copies in `EventOnce`; `OnceCode.run_spec` and `run_safe` stay as they are. The threads' shape is the row `client-thread-shape`, which comes first. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
-| [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
 | [join-right-lock-families](#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | lane c07-step2 (C07, 2026-12-25) | `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean` | The three proofs state a protocol of their own for a program without a shared word. Prove them by `ForkJoin.Rights`, as `tests/roadmap/detached-threads/Detached/Rights.lean` does, once its results also tell the detached thread's record (`detachGlobal_result`), and delete the protocols. |
 | [hint-folded-statement](#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | P09 (claude/p09-host-loops, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`. |
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
@@ -97,8 +96,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [threaded-futex-turns](#row-threaded-futex-turns) | `Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns` | C13, claude/c13-event-budget (2026-12-26) | - | None: nothing works around it. |
 | [asm-stage2-block-registers](#row-asm-stage2-block-registers) | The self-hosted backend's register choice is judged per instruction, not per block | A02, claude/a02-x64-crypto (2026-12-26) | - | None: nothing works around it. |
 | [premise-index-committed-fixtures](#row-premise-index-committed-fixtures) | The compiled premises of the committed fixtures are not compared with the index | E03, claude/e03-compiled-premises (2026-12-26) | - | None: nothing works around it. |
-| [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it | V02, claude/v02-canon-rest (2026-12-26) | - | None: nothing works around it. |
-| [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted | V02, claude/v02-canon-rest (2026-12-26) | - | None: nothing works around it. |
 | [atomic-word-from-fresh-bytes](#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/session.zig` | make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`. |
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 | [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
@@ -124,6 +121,9 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
+| [invgen-memory-branch-loop](#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | V02, claude/v02-item-folds (2026-12-27) | `Proofs/Basic/TwtCases.lean` | When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean. |
+| [refuted-target-case-search](#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | P09, claude/p09-join-facts (2026-12-27) | - | None: nothing works around it. |
+| [sem-undefined-array-items](#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | V02, claude/v02-array-item (2026-12-27) | - | None: nothing works around it; the functions are counted by the census. |
 
 ## Closed rows
 
@@ -377,6 +377,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another |
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps |
 | [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated |
@@ -384,6 +385,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
+| [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it |
+| [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 | [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
@@ -2076,7 +2079,7 @@ Status: **open**. Requester: Task 04 premise attribution / coordinator.
 
 Note: Coordinator decision: https://github.com/riventic/air2lean/pull/418#issuecomment-6214104038. This records an assurance-tooling approximation, not a new proof judgment, tactic or per-client exception.
 
-Progress: PR #419 restores conservative source estimates without premise reductions. Declaration-level precision remains separate from this repair, tracked by draft PR #418 and its future fresh-main precision split. At 9faa5034b8, 3639 of the 3890 theorems with ENV-03 had it only from the import fallback of ZigLean.Sep.Fsym.AutoAll, wasm theorems among them.
+Progress: PR #419 restores conservative source estimates without premise reductions. Declaration-level precision remains separate from this repair, tracked by draft PR #418 and its future fresh-main precision split. At 9faa5034b8, 3639 of the 3890 theorems with ENV-03 had it only from the import fallback of ZigLean.Sep.Fsym.AutoAll, wasm theorems among them. `theorem_universe.py gate` counts the premises that the index lists beyond the kernel graph (`wider` in its premises.json, #1600).
 
 Request: Please add an engine-ledger row (slug id, e.g. `premise-runtime-fallback`), open, citing the precision PR as the plan, and label the tutorial additions as conservative estimates, as you propose.
 
@@ -3269,7 +3272,7 @@ Deletion plan: Deleted: the bound argument of `swept`'s handled items (`firstIte
 
 Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
 
-Progress: Engine part done (#1489): `joinWalk` walks the rest of a program once from the common state of the paths (atoms by head and address, differing values as variables, common facts), and keeps what each path knows as one case of `Paths`, used where the common state is not enough (docs/proof-automation.md, Joins of paths). Reproducer (SepAuto/Joins.lean, FTotalTriple, FTriple, CTriple, FTTotalTriple): n = 2: 1576 heartbeats, 4: 2782, 8: 5200, 16: 10096. Open: the client. No state of ArenaSpecFixed is deleted yet: the walk from `Searched` to the end of the give-back part (without `Placed` and `Roomy`, first node and end of the list fixed by hand) still exceeds 4000000 heartbeats, because paths around the `resize` call end with atoms that have no common form (one join keeps 2 of 3 walks, the one around it 2 of 2). Traced (`trace.fsym.join`): the path that called `resize` ends with the old bytes and, apart from them, `if len < n then (the grown bytes as a region of their own, and their claim) else emp`; the path without the call has the node's bytes in one region. Atoms are paired one by one, so no pairing exists; the two would need an entailment per path into one state, not equality up to AC. Smallest case: `SepAuto.Joins.pieces`. A join of the pieces alone is not shown to help: with `n` such calls on regions of their own, the paths that join (the grown region in one piece) cost 1586, 41594, 226823, 923202 heartbeats for n = 1 to 4, those that do not 2408, 27656, 176424, 833885. On the same engine the 12 walks of Alloc.lean take 8312774 heartbeats together, the largest 4345037 (the give-back of a node with neighbours on both sides); why that is more than the 3230385 measured for the request below is not known. `Upper`, `Taken` and `Pushed` are claude/fsym-grant-return's (#1482). Two gaps keep paths apart: paths that leave blocks at different depths (only the innermost shared rest is marked as a join), and a path that calls on a region ends with the region in pieces. A draft on claude/p09-join-state (3b4760b79d, not merged) lists the shared rests and joins at the outermost one, and plans a path without a partner back into the state where the paths begin: `leaves` has one walk at every join (3766 heartbeats for n = 4, 10804 for n = 8), `grows_2` joins (4528), `grows_4` joins at the first conditional only (then "unknown free variable"). A complete join may not be enough: joined by hand, 1 to 4 calls cost 1586, 41594, 226823 and 923202 heartbeats.
+Progress: Engine part done (#1489): `joinWalk` walks the rest of a program once from the common state of the paths (atoms by head and address, differing values as variables, common facts), and keeps what each path knows as one case of `Paths`, used where the common state is not enough (docs/proof-automation.md, Joins of paths). Reproducer (SepAuto/Joins.lean, FTotalTriple, FTriple, CTriple, FTTotalTriple): n = 2: 1576 heartbeats, 4: 2782, 8: 5200, 16: 10096. Open: the client. No state of ArenaSpecFixed is deleted yet: the walk from `Searched` to the end of the give-back part (without `Placed` and `Roomy`, first node and end of the list fixed by hand) still exceeds 4000000 heartbeats, because paths around the `resize` call end with atoms that have no common form (one join keeps 2 of 3 walks, the one around it 2 of 2). Traced (`trace.fsym.join`): the path that called `resize` ends with the old bytes and, apart from them, `if len < n then (the grown bytes as a region of their own, and their claim) else emp`; the path without the call has the node's bytes in one region. Atoms are paired one by one, so no pairing exists; the two would need an entailment per path into one state, not equality up to AC. Smallest case: `SepAuto.Joins.pieces`. A join of the pieces alone is not shown to help: with `n` such calls on regions of their own, the paths that join (the grown region in one piece) cost 1586, 41594, 226823, 923202 heartbeats for n = 1 to 4, those that do not 2408, 27656, 176424, 833885. On the same engine the 12 walks of Alloc.lean take 8312774 heartbeats together, the largest 4345037 (the give-back of a node with neighbours on both sides); why that is more than the 3230385 measured for the request below is not known. `Upper`, `Taken` and `Pushed` are claude/fsym-grant-return's (#1482). PR #1610: `joinWalk` joins at every shared rest that splits (`joinConts`), `refold?` plans a path back into the state where the paths begin, `joinDerived` keeps values that depend on each other. PR #1612: a `Paths` that every path opened is cleared, and paths stay apart at an outer rest if the joined state would lose an arithmetic fact about their own values (`JoinGoal.forgets`). `grows_8` 13161 and `leaves_8` 8506 heartbeats, one walk at each join. The client is open: with the hand-written states the 12 walks of `loop31_part` take 4316298 heartbeats together, the largest 950899; the step in one walk uses up 12000000. Dropping facts at a join does not help: it leaves goals open and still costs 12000000. 6570000 of these are 29 probes of one false question (row `refuted-target-case-search`). One join stays apart: the start holds `apts`, a path `wpts`.
 
 Request: At `x >>= f` each path of `x` carries its own copy of the continuation `f`, so `n` conditionals in sequence cost `2 ^ n` walks of what follows, also when every path reaches the join with the same state. An inferred post (P09-E2) is `∃ b : Bool, if b then Q₁ else Q₂`, which splits again at the next step. Reproducer (word `*p`, `n` times `if b i then *p = *p`, each branch ending in the same `up (pts p 8 v)`): FTotalTriple (up (pts p 8 v)) (writes p b n) (fun _ => up (pts p 8 v)), with `writes p b (n + 1) = do if b n then let v ← Zig.load (BitVec 64) 8 p; Zig.store (α := BitVec 64) 8 p v; writes p b n`, by `repeat unfold writes; fsym`. Heartbeats (`trace.fsym.total`): n = 1: 1055, 2: 2325, 4: 10413, 6: 43709, 8: 179980, a factor of 2 per conditional. Client: the body of `heap_ArenaAllocator_alloc.loop31` (ArenaSpecFixed/Alloc.lean), five parts in sequence with several paths each. Without the states between the parts, one `fsym` walk of that body does not finish in 40000000 heartbeats (about 45 minutes on p0); with them the 12 walks of Alloc.lean take 3230385 heartbeats together, the largest 549459. Wanted: where a branch or an exit `match` ends and the program goes on, compute one post from the posts of the paths: the atoms that all paths have (up to the terms that differ, which become existentials with the facts that all paths prove), checked by one entailment per path, and walk `f` once from it; when the paths have no common state beyond a disjunction, keep today's walk per path. Then no state between parts is written down.
 
@@ -3408,15 +3411,13 @@ Request: After a join of paths the result of a call that returns an error union 
 <a id="row-invgen-indexed-fill"></a>
 ### #invgen-indexed-fill invgen has no invariant for an array filled by index, nor for one array added into another
 
-Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
 
-Progress: 
+Historical note: Closed by #1587: loops that write an array by index have a generator family (Air2Lean/InvGenIndexed.lean, rules in ZigLean/Sep/Inv/Fill.lean). 24 hand-written definitions of SHA-2 are deleted; no workaround site is left.
 
 Request: `air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with "a pointer projection of a parameter that is not an item at a literal index" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: "the struct that parameter 0 points to is 2 translated structures, not one" (SHA-256 and SHA-512 have the same field names) and "an unsupported lifted step: @Zig.mul". Their loops are an upper bound on the blocks of a message done so far (`update`), the length written byte by byte from the end of the block, and the digest written word by word (`final`): each has a hand-written `.inv/.meas/.post` in Stream.lean, `Upto`, `LengthFrom` and `Digested` with the counter.
 
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean`
-
-Deletion plan: Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py).
+Deletion plan: Done; the loops of SHA-2 that are left belong to `invgen-store-from-end` and `invgen-fold-by-call`.
 
 <a id="row-union-payload-load-first"></a>
 ### #union-payload-load-first a load of an array item tries the tagged-union payload rule before the field rule
@@ -3853,18 +3854,18 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: E03, claude/e03-compiled-premises (2026-12-26).
 
-Progress: Not started; no concrete missing premise is known.
+Progress: #1613 (`claude/e03-audit-compare`), WIP.
 
-Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600, open) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
+Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
 
 Deletion plan: None: nothing works around it.
 
 <a id="row-canon-item-field-chain"></a>
 ### #canon-item-field-chain The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it
 
-Status: **open**. Requester: V02, claude/v02-canon-rest (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-canon-rest (2026-12-26).
 
-Progress: Not started. Recommended: stop the fold and emit the AIR as it is (a maintainer question).
+Historical note: DONE (#1611): `forwardReadOnlyCopies` leaves the pointers and the load of a slice item as the AIR has them (`forwardReadOnlyCopies.slice.item.field` in tests/roadmap/air-semantics/CanonRewrites.lean, mutant `copy-folds-slice-item`). fsym reads and writes a field of an item in place (`FTotalTriple.arr_loadFieldOf` and the rules after it, ZigLean/Sep/Mem/Arr.lean).
 
 Request: The fold turns `slice_elem_ptr`, a field pointer and a load into a read of the whole item and a field of its value. It reads undefined bytes of other fields and enters a larger read in the race record, so it is in none of `=`, `⊑`, `≼`. The alternative is a relation up to read entries. Reproducer: `itemField`, tests/roadmap/air-semantics/CanonRewrites.lean.
 
@@ -3873,9 +3874,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-canon-whole-array-item"></a>
 ### #canon-whole-array-item `itemReads`' fold of a whole-array load with its item is trusted
 
-Status: **open**. Requester: V02, claude/v02-canon-rest (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-canon-rest (2026-12-26).
 
-Progress: Not started. Same choice as `canon-item-field-chain`.
+Historical note: Closed by #1615: `itemReads` folds item pointers only; a whole-array load and its item stay (`itemReads.whole.*`, mutant `item-read-folds-whole-array`). Arrays that may have undefined items and of which only items are read are carried as bytes (`UndefFlow`, `Mem/ItemCopy.lean`). The limit left is row `sem-undefined-array-items`.
 
 Request: Zig 0.14.1 and 0.15.2 load an array and take one item; the fold reads the item only. The record of reads differs, and other items may be undefined. Reproducers: `whole_not_ub` (CanonConc.lean) and `local_undef` (CanonItemReads.lean), tests/roadmap/air-semantics.
 
@@ -4205,3 +4206,38 @@ Progress: Not started.
 Request: `ChildAlloc.cown` and the node resource hide the fraction of the child's fee that each node took. So after `deinit` a client knows the child's own state but not that its whole fee is back, and cannot reset or reuse the child through its own reset ledger. Wanted: the family counts the parts, and `arenaClosed` gives the whole fee back. Reproducer: `cown` in ZigLean/Sep/Inv/NodeBump.lean and `arenaDone` in tests/roadmap/alloc-arena/Session/Arena.lean.
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-invgen-memory-branch-loop"></a>
+### #invgen-memory-branch-loop air2lean-invgen has no family for a loop that reads its items from memory, calls and branches
+
+Status: **open**. Requester: V02, claude/v02-item-folds (2026-12-27).
+
+Progress: Not started.
+
+Request: `totalWeightedTardiness.loop8` at 0.16.0 and 0.17.1 reads `jobs[i].duration` in place, so its loop is a `Zig.MM` loop with a tick, loads of items and fields, and a call. The branch family (Air2Lean/InvGenBranch.lean) handles pure loops only. Wanted: `Branch.steps` reads `callM`, ticks and loads from an owned `arr`.
+
+Workaround sites: `Proofs/Basic/TwtCases.lean`
+
+Deletion plan: When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean.
+
+<a id="row-refuted-target-case-search"></a>
+### #refuted-target-case-search A target that normalizes to False still searches the case facts
+
+Status: **open**. Requester: P09, claude/p09-join-facts (2026-12-27).
+
+Progress: In progress: `claude/p09-refuted-target`.
+
+Request: `arithCore` (ZigLean/Sep/Fsym/Auto.lean) calls `extraFacts` with the case facts although the target is refuted already. In the one-walk step of the patched arena's `alloc` 29 probes of the false `((ctx.add 16).add 8).off ≠ (ctx.add 24).off` cost 6570000 of 12000000 heartbeats: about 5000 a probe at 61 facts, 1200000 at 100; `omega` takes 19000 of that. Wanted: a target that normalization decides is answered at once, and no question is searched twice in a walk. Without the search the cost moves to normalizing the hypotheses, so this alone may not bring the step below 4000000.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-undefined-array-items"></a>
+### #sem-undefined-array-items `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run
+
+Status: **open**. Requester: V02, claude/v02-array-item (2026-12-27).
+
+Progress: Not started.
+
+Request: A whole-array load in `Sem` succeeds only if every item decodes, while the translation carries an array that may have undefined items as bytes. The two disagree on such a run, so 14 functions of the fixtures undef-operands and lang-long-tail have no certificate. Needed: a loaded aggregate keeps its undefined items until one is used.
+
+Deletion plan: None: nothing works around it; the functions are counted by the census.

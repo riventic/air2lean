@@ -5978,6 +5978,23 @@
         {"name": "items-program-skips-items", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
         {"name": "items-program-one-call", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
         {"name": "items-program-stops-early", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "indexed-step-other-value", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-step-other-item", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-source-forgotten", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-one-item-more", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-bound-dropped", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-size-dropped", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-length-dropped", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-exit-one-item-more", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-update-overwrites", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-update-twice", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-chunk-other-place", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-measure-constant", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-program-other-value", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-program-other-item", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-program-skips-items", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-program-subtracts", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
+        {"name": "indexed-program-other-chunk", "path": "tests/roadmap/loop-tactics/indexed/mutants.json", "category": "other"},
         {"name": "sweep-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-exit-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-other-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
@@ -7346,6 +7363,23 @@
         {"name": "agg-store-undef-noop", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-store-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-endian-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "union-packed-narrow-big-endian", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "cast-memory-bits-big-endian", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "agg-item-index-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "mem-ptr-width-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-nullable-ptr-width-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-optional-ptr-width-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-slice-length-little-endian", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-nullable-slice-length-little-endian", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-optional-slice-length-little-endian", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-slice-length-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "mem-index-sign-bit-63", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "mem-int-alignment-cap-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-float-little-endian", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-f80-words-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-packed-little-endian", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-packed-padding-last", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "mem-vector-little-endian", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "opt-dec-some-as-none", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-bitless-loaded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "retload-no-layout-loaded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
@@ -7404,6 +7438,7 @@
         {"name": "vec-lane-cast-length-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "vec-lane-cast-sentinel-kept", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "vec-mem-any-lanes-packed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "vec-byte-lanes-no-float", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "vec-byte-lanes-all", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "vec-lane-any-kind", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "vec-float-reduce-other-order", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -7949,11 +7984,6 @@
           "category": "forwarding"
         },
         {
-          "name": "copy-slice-stricter-align",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "forwarding"
-        },
-        {
           "name": "item-read-slice-stricter-align",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
@@ -7964,72 +7994,12 @@
           "category": "other"
         },
         {
-          "name": "item-read-past-write",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-past-device-read",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-past-any-branch",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-in-other-body",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
           "name": "item-read-second-use",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
         {
-          "name": "item-read-any-pointer",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-other-type",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-cast-base",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-bit-pointer",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-volatile",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-any-use",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-stored-address",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-stored-in-itself",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "item-read-formed-address",
+          "name": "item-read-folds-whole-array",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
@@ -8079,9 +8049,9 @@
           "category": "other"
         },
         {
-          "name": "copy-folds-whole-item",
+          "name": "copy-folds-slice-item",
           "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
+          "category": "forwarding"
         },
         {
           "name": "copy-bound-unchecked",

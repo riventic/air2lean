@@ -23,53 +23,29 @@ Kernel-checked: `whole_race` in
 [`CanonItemReads.lean`](../../tests/roadmap/air-semantics/CanonItemReads.lean); PR #1410 has the later
 race and the concurrent function.
 
-**Fix.** The pair is folded only if the loaded address is a whole object in a local that no other thread
-can reach (`Raw.localPlaces`):
+**Fix (2026-12-27).** The rewrite does not fold this pair: a whole-array load and its item stay as the AIR has
+them. From 2026-12-24 it still folded the pair in a local whose address does not escape, where no other thread
+can race. That fold had no certificate relation either. The function before the fold decodes every item, so it
+stops (`.unspecified`) at an item that is undefined although nothing uses it, and the folded one returns
+(`local_undef`, kernel-checked); and the two race records differ. None of `=`, `⊑` and `≼` admits that.
 
-* The local is an `alloc` whose address does not escape (`Raw.unsharedAllocs`). Every address formed
-  from it (field and item pointers, pointer arithmetic, casts) is followed. An address may be the pointer
-  of a plain load or store, the base of another address, or named by a debug instruction. Every other
-  use is an escape, also of a tag the predicate does not know.
-* The base is the `alloc`, or a field or item pointer into such an object, and the loaded type is its
-  pointee. A cast or pointer arithmetic can point past the object: a `load` of `[8]u8` through a cast of
-  a `*[4]u8` is out of bounds, and the read of its item 0 is not. A bit-pointer is no item address, and
-  a volatile load is a device effect of every item.
+**What the unfolded load needs.** Loading an array with an undefined item is not a use of the item, so native
+code returns where the decoded load stops: SHA-2's `round` reads `w[i - 16]` from a load of `w`, whose later
+words are still undefined. The translation therefore carries such a load as its bytes and decodes the item
+where it is read (`itemLoads`, `Air2Lean/UndefFlow.lean`), if every use of the load is an item read and the
+address is a place in a local of which a byte may still be undefined. The load keeps the bounds, alignment
+and race record of the whole array (`Zig.loadCopy`). `fsym` walks both forms
+(`ZigLean/Sep/Mem/ArrVec.lean`, `ZigLean/Sep/Mem/ItemCopy.lean`).
 
-Every other whole-array load stays, and the model reads the whole array.
+**What still stops where native code does not** (never the other way round):
 
-**What the remaining fold changes.** The load is in bounds, aligned and in no data race, so it can fail
-only where an item has no value. The model decodes every item of a loaded array: an item that is
-undefined, or has a byte of a pointer where its type has none, ends the run (`.unspecified` or
-`.illegal`). After the fold only the item that is read is decoded. Native code has no illegal behaviour
-there (loading an array with an undefined item is not a use of the item), so the fold drops a stop that
-only the model has (`local_undef`).
+* `Sem` decodes every load whole, so a function that reads an item of a partly undefined array has no
+  certificate (`observe.arrayItem`, `observe.itemOfItem` and their callers on 0.14.1 and 0.15.2).
+* A load through a parameter or a loaded pointer is decoded: the function does not see which items the caller
+  left undefined.
+* A vector has no parts in `UndefFlow`, so the load of a vector with an undefined lane is decoded.
 
-**The item may be read later than the array.** Before `array_elem_val`, Zig 0.14.1 and 0.15.2 check
-the index: the `load` of the array, then a comparison and a branch, then the item (`w[i - 16]` in
-SHA-2's `round`, `layout.wordByte`). `Raw.itemReads` folds that pair too, since 2026-12-25, if:
-
-* the two instructions are in one body, and the `array_elem_val` is the only reader of the `load`;
-* the loaded address is a whole object in an unshared local, as above;
-* each instruction between them is `Raw.readPassable`: debug information, a safety check, an operation
-  that changes no memory (`sinkPassTags`, `valueTags`), a plain read that is not volatile, or a block or
-  branch of only such instructions. These are allow-lists. A store, a call, an atomic operation,
-  assembly, a `memset` or `memcpy`, a loop, an `alloc` and a tag that the predicate does not know stop
-  the fold.
-
-The item is read at the place of the `array_elem_val`, not of the `load`: only there is the index known,
-and only there has its check passed. An item read at the place of the `load` would be out of bounds for
-an index that the check rejects with a panic. The later place is sound because nothing between the two
-changes a byte of a block (`evalMem_keeps`, kernel-checked for the operations of the allow-lists), the
-local lives until the function returns, and no other thread has its address. What the fold drops is still
-only the stop at an item without a value, now also on a path where the check fails: the function before
-stopped at the `load`, and the function after panics, as the native code does (`checked_undef`,
-`check_fails`). If the item that is read has no value, the function after stops at the item. With a store
-or a call between the two, the item read would see the new bytes (`write_between`, `call_between`).
-
-**What the unfolded load costs.** Through a pointer the model now stops at such an item too, where native
-code does not: `var buf: [64]u8 = undefined; const n = fill(&buf); return buf[0];` on 0.14.1 and 0.15.2
-needs all 64 items defined. This is an over-approximation (it never accepts more). Zig 0.16.0 and later
-emit an item pointer and a `load`, and are not affected.
+Zig 0.16.0 and later emit an item pointer and a `load`, and are not affected.
 
 ## 2. An item read forgot the item pointer's own alignment (fixed)
 
@@ -97,7 +73,7 @@ the item pointer the item read would check more than the AIR. The condition is o
 * `itemReads`, `slice_elem_ptr` then `load`;
 * `forwardReadOnlyCopies`, a `slice_elem_ptr` chain. This rewrite runs first and folds most slice
   reads, so a condition in `itemReads` alone would miss them. A field pointer in the chain has an
-  alignment that follows from its item pointer's.
+  alignment that follows from its item pointer's. Since 2026-12-27 this rewrite folds no slice item.
 
 Such a pair stays an item pointer and a `load`, with the item pointer's alignment.
 
@@ -108,10 +84,11 @@ decoding are the four things a narrower read can lose.
 
 | Step | What it does | Lost | Sound because, or counterexample |
 |---|---|---|---|
-| `itemReads`, whole array | `load` of an array, then `array_elem_val`, is one item read, at the place of the `array_elem_val` | race record, bounds, alignment and decoding of the other items | only for a whole object in a local that no other thread can reach, and only past instructions that change no memory: finding 1 |
+| `itemReads`, whole array (until 2026-12-27; now kept as the AIR has it) | `load` of an array, then `array_elem_val`, was one item read | race record, bounds, alignment and decoding of the other items | no certificate relation holds: finding 1 |
+| `Emit`: a load of a partly undefined local of which only items are read (`UndefFlow`) | the load keeps the array's bytes, and an item is decoded where it is read | decoding of the items that nothing reads | it keeps the whole range's bounds, alignment and race record. An undefined item that is not used is legal natively |
 | `itemReads`, item pointer | `ptr_elem_ptr` or `slice_elem_ptr`, then `load`, is one item read | nothing of the read: same bytes, same alignment (finding 2). The item pointer's own check that the base is inside its block | known ([canon-drop-rewrites.md](canon-drop-rewrites.md), 4). The index check stays, in place |
 | `forwardReadOnlyCopies`, the copy | drops the `alloc`, its one store and the loads of a read-only copy | a write and reads of a block that only this function has | every use of the address is a load, a constant projection or debug information, so no other thread has it. The value is an SSA value. A stricter cast is refused ([canon-copy-cast](2026-12-24-canon-copy-cast.md)) |
-| `forwardReadOnlyCopies`, `slice_elem_ptr` chain | `&s[i]`, field pointers, `load` is `slice_elem_val`, then `struct_field_val` | nothing: it reads the whole item where the AIR reads a field | widening. The model can stop at a race or an undefined byte in another field where the AIR does not: an over-approximation. The chain is adjacent, so no write or call is passed. The item pointer's alignment is the item read's (finding 2) |
+| `forwardReadOnlyCopies`, `slice_elem_ptr` chain (until 2026-12-27; now kept as the AIR has it) | `&s[i]`, field pointers, `load` is `slice_elem_val`, then `struct_field_val` | nothing: it reads the whole item where the AIR reads a field | widening. The model can stop at a race or an undefined byte in another field where the AIR does not: an over-approximation. The chain is adjacent, so no write or call is passed. The item pointer's alignment is the item read's (finding 2) |
 | `dropTrueChecks` | drops a comparison and its check | no memory access: a pointer comparison reads block addresses, which are not in the race record | both comparisons read one memory ([canon-true-checks.md](canon-true-checks.md)) |
 | `sinkPastChecks` | moves a pointer formation past safety checks | no access moves: a formation reads and writes nothing, and a `load` is no formation | a formation that is `.illegal` comes after a check that panics ([canon-sink-rewrite.md](canon-sink-rewrite.md)) |
 | `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs` | drop pointer formations that nothing reads | no access. The lane pointer's index check | known ([canon-drop-rewrites.md](canon-drop-rewrites.md), 1 and 2) |
@@ -131,10 +108,8 @@ named in the row or in the linked report.
 
 ## Tests
 
-`CanonRewrites.lean` has a raw function on each side of every condition (`itemReads.local*`,
-`itemReads.other.*`, `itemReads.escape.*`, `itemReads.cast.base`, `itemReads.bit.pointer`,
-`itemReads.volatile`, `itemReads.past.*`, `itemReads.barriers`, `itemReads.device.read.between`,
-`itemReads.second.use`, `itemReads.item.in.*`), and
-`mutations.py` a mutant that removes each condition (`item-read-*`). For finding 2 the rows are
+For finding 1 `CanonRewrites.lean` has the rows `itemReads.whole.*` (a local, a local with the index's check
+between, a parameter), and `mutations.py` the mutant `item-read-folds-whole-array`, which folds such a pair.
+`tests/roadmap/undef-values` and `undef-operands` have the reads of a partly undefined array. For finding 2 the rows are
 `*.item.align` and `*.stricter.align`, and the mutants `item-read-ptr-stricter-align`,
 `item-read-slice-stricter-align` and `copy-slice-stricter-align`.

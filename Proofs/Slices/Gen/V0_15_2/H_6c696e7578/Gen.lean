@@ -442,10 +442,12 @@ def localArr (p0 : BitVec 64) : Zig.MemM (BitVec 8) := do
       let i11 ← Zig.load (BitVec 8) 1 i10
       let i12 ← Zig.add false i11 (1 : BitVec 8)
       let _i13 ← Zig.store (α := BitVec 8) 1 i10 i12
-      let i14 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elem 1 (0 : BitVec 64)))
-      let i15 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elem 1 (3 : BitVec 64)))
-      let i16 ← Zig.add false i14 i15
-      pure (.ret i16))
+      let i14 ← Zig.load (Vector (BitVec 8) 4) 1 i1
+      let i15 ← Zig.callR (Zig.vindex i14 (0 : BitVec 64))
+      let i16 ← Zig.load (Vector (BitVec 8) 4) 1 i1
+      let i17 ← Zig.callR (Zig.vindex i16 (3 : BitVec 64))
+      let i18 ← Zig.add false i15 i17
+      pure (.ret i18))
     | e => pure e) : Zig.MM localArrLocals localArrExit).run' { (default : localArrLocals) with a := s1 }
   Zig.free s1
   match e with

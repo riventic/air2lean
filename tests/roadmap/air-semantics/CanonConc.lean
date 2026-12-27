@@ -6,11 +6,10 @@ import Air2Lean.Air.Normalize
 The Canon rewrites in concurrent functions (V02): the boundaries of the theorems.
 
 The theorems about the rewrites hold in every body monad (`Sem.LawfulBody`), so in `Zig.ConcM` as in
-`Zig.MemM`. `Raw.itemReads` has a third pattern besides the item pointers of `Air2Lean/SemItem.lean`:
-a `load` of a whole array directly before the `array_elem_val` that reads one item of it becomes a
-`ptr_elem_val` of that item, only in a local that no other thread can reach (`Raw.localPlaces`,
-docs/architecture-audit/2026-12-24-narrowed-reads.md). At any other address the pair stays. The reason,
-with the pair of a parameter folded by hand (`wholeAfter`):
+`Zig.MemM`. `Raw.itemReads` folds the item pointers of `Air2Lean/SemItem.lean` only: a `load` of a whole
+array and the `array_elem_val` that reads one item of it stay
+(docs/architecture-audit/2026-12-24-narrowed-reads.md). The reason, with the pair of a parameter folded
+by hand (`wholeAfter`):
 
 * `whole_race`: another thread wrote item 1 without synchronisation. The function before the fold
   reads all four items, so it is a data race (`.illegal`); the function after it reads item 0 and
@@ -20,8 +19,7 @@ with the pair of a parameter folded by hand (`wholeAfter`):
   thread races with the function before the fold only (`later_race`). `whole_not_ubC` is the same in
   `Zig.ConcM`.
 
-The race record of a local differs in the same way, so no theorem in `=`, `⊑` or `≼` covers the pattern
-where it does fire, and the rewrite stays on the `trusted-Canon` line there (`main`).
+The race record of a local differs in the same way, so the pair stays there too (`main`).
 
 `sync_not_ub` is a boundary of `dropTrueChecks` that only a concurrent body has: a duplicate comparison
 of two pointers past an atomic op is in no relation, and the rewrite keeps it. `main` binds the
@@ -319,12 +317,12 @@ def main : IO Unit := do
     else throw (IO.userError s!"native conc binding: {label}")
   let decode (raw : Raw.RawFunc) := IO.ofExcept (normalizeCanonical raw)
   let same (a b : Func) := CanonCertificate.sameFunction a b
-  -- The whole-array load: the rewrite keeps it at a parameter, and the fold made by hand does not bind
-  -- (`whole_not_ubC`). In a local the rewrite fires and nothing binds it.
+  -- The whole-array load: the rewrite keeps it, and the fold made by hand does not bind
+  -- (`whole_not_ubC`).
   expect "conc.whole.input" (same (← decode rawWhole) wholeBefore)
   expect "conc.whole.kept" (Raw.itemReads rawWhole == rawWhole)
   expect "conc.whole.unbound" ((CanonCertificate.boundRel wholeBefore wholeAfter) == none)
-  expect "conc.local.trusted" ((← IO.ofExcept (rel Raw.itemReads rawLocal)) == none)
+  expect "conc.local.kept" (Raw.itemReads rawLocal == rawLocal)
   -- An item pointer and its `load` after a sync op: bound in `≼`. With the sync op between them the
   -- rewrite leaves them alone.
   expect "conc.pair.bound" ((← IO.ofExcept (rel Raw.itemReads rawPair)) == some .ub)

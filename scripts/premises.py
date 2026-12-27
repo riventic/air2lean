@@ -28,7 +28,7 @@ from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
 from example_args import example_args  # noqa: E402
 from premise_markers import (Binding, GeneratedMarkers, compiled_source_files, generated_module,  # noqa: E402
                              interface_binding, is_translation, markers as premise_markers, model_binding,
-                             module_path as generated_path, record_rows)
+                             module_path as generated_path, record_rows, shown_path)
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path("assurance/premises.json")
@@ -48,6 +48,9 @@ MODIFIERS = r"(?:(?:private|protected|public|meta|noncomputable|partial|unsafe|n
 ATTRS = r"(?:@\[[^\]]*\]\s*)*"
 COMMAND_RE = re.compile(r"^" + ATTRS + MODIFIERS + r"([#A-Za-z_][A-Za-z_0-9]*)")
 IMPORT_RE = re.compile(r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
+# `attribute [air_sem high] a b`, and the attributes before a declaration.
+ATTRIBUTE_RE = re.compile(r"attribute\s*\[([^\]]*)\]\s*")
+LEADING_ATTRS_RE = re.compile(r"^\s*" + ATTRS)
 ATTR_ONLY_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)+$")
 IDENT = r"[A-Za-z_À-ɏͰ-Ͽἀ-῿][A-Za-z_0-9'!?À-ɏͰ-Ͽἀ-῿₀-ₜ]*"
 TOKEN_RE = re.compile(IDENT + r"(?:\." + IDENT + r")*")
@@ -68,6 +71,9 @@ DOT_CTOR_RE = re.compile(r"(?<![\w.'!?)\]}⟩·])\.(" + IDENT + r")")
 # the projection argument `Ptr → Ptr` of pointer formation (`ptrProject p (·.add 8)`,
 # `ptrProjectDevice`, `BlkAt.proj (f := ·.elem …)`), so `f` elaborates to `Zig.Ptr.f`.
 DOT_FIELD_RE = re.compile(r"·\.(" + IDENT + r")")
+# `{ x with f := v }`, and a field of the structure that it copies.
+UPDATE_RE = re.compile(r"\{\s*(" + IDENT + r"(?:\." + IDENT + r")*)\s+with\b")
+FIELD_RE = re.compile(r"^\s+(" + IDENT + r"(?:\s+" + IDENT + r")*)[^:\n]*:", re.M)
 # `(a b : T ...)`, `{a : T}`, `[a : T]`, `⦃a : T⦄`: bound names and the head token of their type.
 BINDER_RE = re.compile(r"[(\[{⦃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*:(?!=)\s*@?("
                        + IDENT + r"(?:\." + IDENT + r")*)")
@@ -144,10 +150,13 @@ def load_config(path: Path) -> dict:
         if key not in config:
             raise ValueError(f"premise configuration lacks {key}")
     for module, entry in config["generated_imports"].items():
-        fields = entry if isinstance(entry, dict) else {"source": entry, "registry": "none"}
-        if set(fields) != {"source", "registry"} or not all(isinstance(t, str) and t for t in fields.values()):
-            raise ValueError(f"generated_imports.{module} needs its source as a text, or "
-                             '{"source": …, "registry": …} for a translation that binds registry rows')
+        fields = entry if isinstance(entry, dict) else {"source": entry}
+        like = fields.get("like", ["-"])
+        texts = [v for k, v in fields.items() if k != "like"] + (like if isinstance(like, list) and like else [None])
+        if ("source" not in fields or fields.keys() - GATE_FIELDS or fields is entry and len(fields) == 1
+                or not all(isinstance(t, str) and t for t in texts)):
+            raise ValueError(f"generated_imports.{module} needs its source: a text, or an object with the source and "
+                             "some of like (a list of files), no_record and registry")
     model = config["memory_model"]
     if (not isinstance(model, dict) or not isinstance(model.get("premise"), str)
             or not isinstance(model.get("concurrency"), list) or not model["concurrency"]
@@ -182,6 +191,11 @@ def load_config(path: Path) -> dict:
 # The names that a rule reads: every name of the closure, those of the theorem's own statement, or those
 # in the generated definitions that the closure reaches.
 RULE_SCOPES = {"closure", "statement", "generated"}
+# An entry of `generated_imports`: who makes the module; the registry it is translated with; the
+# committed files that show what its body brings (a translation of the same source, or the files that
+# the script copies or assembles it from); why it, or a module that the script makes for it, has no
+# `-- air2lean-profile:` record.
+GATE_FIELDS = {"source", "registry", "like", "no_record"}
 
 
 class Registry(NamedTuple):
@@ -192,14 +206,16 @@ class Registry(NamedTuple):
     path: str | None               # None: the translation binds nothing
     imports: frozenset[str]        # the modules of the rows' declarations
     bindings: frozenset[Binding]
+    like: tuple[str, ...] = ()     # the committed files that stand in for its body
 
 
 def gate_registry(root: Path, config: dict, module: str) -> Registry:
     """The registry that `generated_imports` declares for the gate-time `module`."""
     entry = config["generated_imports"][module]
-    if isinstance(entry, str):
-        return Registry(None, frozenset(), frozenset())
-    path = entry["registry"]
+    fields = entry if isinstance(entry, dict) else {}
+    path, like = fields.get("registry"), tuple(fields.get("like", ()))
+    if path is None:
+        return Registry(None, frozenset(), frozenset(), like)
     registry = json.loads((root / path).read_text())
     models, interfaces = registry.get("models"), registry.get("interfaces", [])
     if registry.get("schema") != 1 or not isinstance(models, list) or not isinstance(interfaces, list):
@@ -207,7 +223,7 @@ def gate_registry(root: Path, config: dict, module: str) -> Registry:
     if not models and not interfaces:
         raise ValueError(f"{path}: binds nothing (generated_imports.{module})")
     return Registry(path, frozenset(row["import"] for row in models),
-                    frozenset([*map(model_binding, models), *map(interface_binding, interfaces)]))
+                    frozenset([*map(model_binding, models), *map(interface_binding, interfaces)]), like)
 
 
 def gate_binding_errors(root: Path, config: dict, module: str, sources: Path) -> list[str]:
@@ -215,9 +231,14 @@ def gate_binding_errors(root: Path, config: dict, module: str, sources: Path) ->
     `generated_imports` declares for it. `sources` holds the modules that the gate made; those of
     `Proofs` are the repository's, and the library and the translator are no translations. A
     binding that is not declared would be a premise that no theorem lists, and a declared one that
-    the translation does not have a premise that no theorem needs."""
+    the translation does not have a premise that no theorem needs. The translator writes a profile
+    record into everything that it translates, so a module without one says nothing about what it
+    binds: a `Gen` is an error, any other module needs the reason `no_record`."""
     registry = gate_registry(root, config, module)
     declared = registry.path or "no registry"
+    entry = config["generated_imports"][module]
+    exempt = isinstance(entry, dict) and "no_record" in entry
+    unrecorded: list[str] = []
     errors: list[str] = []
     imports: set[str] = set()
     bound: set[Binding] = set()
@@ -234,6 +255,8 @@ def gate_binding_errors(root: Path, config: dict, module: str, sources: Path) ->
                 errors.append(f"{module}: no source of {current} in {sources}, so what it binds is unknown")
             continue
         text = path.read_text()
+        if top != "Proofs" and not text.startswith(PROFILE_MARKER):
+            unrecorded.append(current)
         models, interfaces = record_rows(text.split("\n"), str(path))
         bound |= {*map(model_binding, models), *map(interface_binding, interfaces)}
         found = IMPORT_RE.findall(strip_comments(text))
@@ -241,10 +264,16 @@ def gate_binding_errors(root: Path, config: dict, module: str, sources: Path) ->
         pending += found
 
     def described(binding: Binding) -> str:
-        return " ".join([binding.symbol, *(["to", ", ".join(binding.declarations)] if binding.declarations else []),
+        return " ".join([*(["assumed"] if binding.assumed else []), binding.symbol,
+                         *(["to", ", ".join(binding.declarations)] if binding.declarations else []),
                          *(["under", binding.premise] if binding.premise else [])])
 
     where = f"generated_imports.{module} ({declared})"
+    errors += [f"{module}: {m} has no air2lean-profile record, so what it binds is unknown"
+               for m in sorted(unrecorded) if not exempt or m.split(".")[-1] == "Gen"]
+    if exempt and not unrecorded:
+        errors.append(f"generated_imports.{module}: every module that the script makes has a profile record; "
+                      "drop no_record")
     errors += [f"{where} lacks a binding of the translation: {described(b)}"
                for b in sorted(bound - registry.bindings, key=str)]
     errors += [f"{where} declares a binding that the translation does not have: {described(b)}"
@@ -573,6 +602,10 @@ class LeanFile:
     resolved_imports: list["LeanFile"] = field(default_factory=list)
     # The gate-time modules it imports, each with what its translation binds.
     gate_imports: dict[str, Registry] = field(default_factory=dict)
+    # The simp sets that it registers, and what it tags with an attribute: a `Decl` with the
+    # attribute's name whose tokens are the tagged names.
+    simp_sets: set[str] = field(default_factory=set)
+    tagged: list[Decl] = field(default_factory=list)
 
     @property
     def runtime(self) -> bool:
@@ -664,6 +697,12 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             names = {n for n, _ in bindings}
             ambient_vars.append((len(scopes), names, name_tokens(body) - names - {"variable"},
                                  " ".join(body.split()).removeprefix("variable ")))
+        elif keyword == "register_simp_attr":
+            lean.simp_sets.add(rest.split()[0])
+        elif keyword == "attribute" and references and (match := ATTRIBUTE_RE.search(body)):
+            opens = tuple(file_opens + [o for s in scopes for o in s[2]])
+            lean.tagged += [Decl(name, "attribute", lean, number, body, namespaces, opens,
+                                 tokens=name_tokens(body[match.end():])) for name in sorted(name_tokens(match.group(1)))]
         elif keyword == "end":
             if scopes:
                 scopes.pop()
@@ -697,6 +736,9 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             if not references:
                 continue
             decl.tokens = name_tokens(body)
+            if full:
+                lean.tagged += [Decl(name, "attribute", lean, number, "", (), (), tokens={full}) for name in
+                                sorted(name_tokens(LEADING_ATTRS_RE.match(body).group()))]
             decl.variables = " ".join(binder for _, _, _, binder in ambient_vars)
             # A used section variable carries its whole declared type, including concrete
             # generated target parameters absent from this theorem's explicit telescope.
@@ -729,6 +771,7 @@ class Repository:
     errors: list[str]
     ctors: dict[str, list[Decl]] = field(default_factory=dict)  # constructor short name -> inductives
     _visible: dict[str, set[str]] = field(default_factory=dict)
+    _gate_scope: dict[str, tuple] = field(default_factory=dict)
     _instances: list | None = None
     _runtime_rules: dict[str, tuple] = field(default_factory=dict)
 
@@ -760,6 +803,23 @@ class Repository:
                     pending.extend(current.resolved_imports)
             self._visible[lean.rel] = seen
         return self._visible[lean.rel]
+
+    def gate_scope(self, lean: LeanFile) -> tuple[dict[str, Registry], set[str]]:
+        """The gate-time modules that `lean` sees, also through the files that stand in for one, and
+        the files that it and these stand-ins see (cached per file)."""
+        if lean.rel in self._gate_scope:
+            return self._gate_scope[lean.rel]
+        gates: dict[str, Registry] = {}
+        scope, pending = set(), [lean]
+        while pending:
+            seen = self.visible(pending.pop())
+            for rel in seen - scope:
+                gates |= self.files[rel].gate_imports
+            scope |= seen
+            pending += [self.files[rel] for registry in gates.values() for rel in registry.like
+                        if rel in self.files and rel not in scope]
+        self._gate_scope[lean.rel] = gates, scope
+        return gates, scope
 
 
 def lean_files(directory: Path):
@@ -854,6 +914,8 @@ def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInvent
         lean.resolved_imports += [files[target.relative_to(root).as_posix()] for target in targets[rel]]
     errors += [f"generated_imports names {module}, which no file imports as a gate-time module"
                for module in sorted(set(config["generated_imports"]) - set(gates))]
+    errors += [f"generated_imports.{module}: {rel} is no committed Lean file"
+               for module, registry in sorted(gates.items()) for rel in registry.like if rel not in files]
     return SourceInventory(config, files, errors)
 
 
@@ -862,7 +924,18 @@ def load_repository(root: Path, config: dict) -> Repository:
     files, errors = sources.files, sources.errors
     table: dict[str, list[Decl]] = {}
     ctors: dict[str, list[Decl]] = {}
+    # `simp [air_sem]` uses the lemmas that a visible file has tagged with this set. Being in the set is no
+    # use. What a runtime module tags is the library's own: its module's premises and the import
+    # fallback stand for it, as for the lemmas that a tactic applies.
+    simp_sets = {name for lean in files.values() for name in lean.simp_sets}
     for lean in files.values():
+        for tag in () if lean.runtime else lean.tagged:
+            if tag.name in simp_sets:
+                table.setdefault(tag.name, []).append(tag)
+        for decl in lean.decls:
+            for name in decl.tokens & simp_sets:
+                if name not in name_tokens(LEADING_ATTRS_RE.sub("", decl.text)):
+                    decl.tokens.discard(name)
         for decl in lean.decls:
             if decl.name:
                 table.setdefault(decl.name, []).append(decl)
@@ -893,15 +966,16 @@ def scope_bases(d: Decl) -> list[str]:
 
 
 def resolve(repo: Repository, decl: Decl) -> list[Decl]:
-    """Declarations named by `decl`, resolved against its own file's imports."""
+    """Declarations named by `decl`, resolved against its own file's imports and, for a gate-time
+    one, against what the files that stand in for it see."""
     if decl.targets is not None:
         return decl.targets
-    visible = repo.visible(decl.file)
+    visible = repo.gate_scope(decl.file)[1]
     bases = scope_bases(decl)
 
     def lookup(name: str, scope: Decl | None = None) -> list[Decl]:
         """`name` in `decl`'s scope, or in `scope`'s (its namespaces, opens and imports)."""
-        names, vis = (bases, visible) if scope is None else (scope_bases(scope), repo.visible(scope.file))
+        names, vis = (bases, visible) if scope is None else (scope_bases(scope), repo.gate_scope(scope.file)[1])
         return [t for base in names for t in repo.table.get(f"{base}.{name}" if base else name, ())
                 if t.file.rel in vis]
 
@@ -954,6 +1028,12 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
                                          if t.file.rel in visible and t is not decl)
                 break
             parts.pop()
+    for name in UPDATE_RE.findall(decl.text):
+        # The update copies the other fields, so its term names their projections.
+        owners = [owner for head in decl.binders.get(name, ()) for owner in lookup(head)] or \
+            [owner for hit in lookup(name) if (head := type_head(hit)) for owner in lookup(head, hit)]
+        decl.tokens |= {f"{owner.name}.{field_name}" for owner in owners if owner.kind in {"structure", "class"}
+                        for group in FIELD_RE.findall(owner.text) for field_name in group.split()}
     decl.targets = sorted(found.values(), key=lambda d: (d.file.rel, d.line))
     return decl.targets
 
@@ -1088,7 +1168,8 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     generated: set[str] = set()
     generated_tokens: set[str] = set()
     visible = repo.visible(theorem.file)
-    instances = [(d, need) for d, need in repo.instances() if d.file.rel in visible]
+    gates, scope = repo.gate_scope(theorem.file)
+    instances = [(d, need) for d, need in repo.instances() if d.file.rel in scope]
 
     def visit(target: Decl) -> None:
         if target.name:
@@ -1109,25 +1190,30 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
 
     # The starting declaration has runtime/generated/profile/marker facts of its own too.
     visit(theorem)
-    # What the source does not show of a gate-time translation: the model declarations that it names
-    # and the premises of its bindings. Any theorem that sees the module may rest on them.
-    gates = {module: registry for rel in visible for module, registry in repo.files[rel].gate_imports.items()}
+    # What the source does not show of a gate-time translation: the model declarations that it names,
+    # the premises of its bindings, and its body, for which committed files stand in. Any theorem that
+    # sees the module may rest on them.
     for module, registry in sorted(gates.items()):
         for bound in sorted(registry.bindings, key=str):
-            if bound.premise:
-                via.setdefault(bound.premise, []).append(
-                    f"gate-time import {module} ({registry.path} binds {bound.symbol})")
+            for premise in [*([bound.premise] if bound.premise else []),
+                            *(config["source_axiom"] if bound.assumed else [])]:
+                via.setdefault(premise, []).append(f"gate-time import {module} ({registry.path} binds {bound.symbol}"
+                                                   f"{', assumed' if bound.assumed else ''})")
             for name in bound.declarations:
                 for target in repo.table.get(name, ()):
-                    if target.file.rel in visible:
+                    if target.file.rel in scope:
                         visit(target)
+        for rel in registry.like:
+            for target in repo.files[rel].decls if rel in repo.files else ():
+                visit(target)
     while True:
         while pending:
             current = pending.pop()
+            targets = resolve(repo, current)  # (also completes `current.tokens`)
             tokens |= current.tokens
             if current.file.generated:
                 generated_tokens |= current.tokens
-            for target in resolve(repo, current):
+            for target in targets:
                 visit(target)
         # Instance arguments are implicit in source: assume every visible instance whose type
         # names only things the closure names is used.
@@ -1163,6 +1249,8 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     apply_rules(config, via, tokens, "closure")
     apply_rules(config, via, name_tokens(theorem.statement), "statement")
     apply_rules(config, via, generated_tokens, "generated")
+    stand_ins = generated - visible  # translations that only stand in for one that the gate makes
+    generated -= stand_ins
     for rel in sorted(generated):
         profile, reason = profile_premises(config, repo.files[rel])
         for premise in [*config["generated_premises"], *profile]:
@@ -1172,6 +1260,9 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     if gates:
         for premise in [*config["generated_premises"], config["profiles"]["gate-time"]]:
             via.setdefault(premise, []).append("gate-time generated import")
+        for like in sorted(stand_ins):  # its admissions and float semantics, not its target
+            for premise in profile_premises(config, repo.files[like])[0][1:]:
+                via.setdefault(premise, []).append(f"gate-time import like {like}")
     # An admission-only premise is an assumption that the translator admits per profile: a theorem
     # may assume it only over translations that all record the opt-in.
     for premise, admission in config.get("admission_only", {}).items():
@@ -1210,10 +1301,11 @@ def theorem_files(repo: Repository | SourceInventory) -> list[LeanFile]:
             and any(d.kind in THEOREM_KINDS for d in repo.files[rel].decls)]
 
 
-def build_index(repo: Repository) -> tuple[list[dict], list[str]]:
+def build_index(repo: Repository, files: list[LeanFile] | None = None) -> tuple[list[dict], list[str]]:
+    """The premises of every theorem of `files` (default: all the indexed ones)."""
     errors: list[str] = []
     entries = []
-    for lean in theorem_files(repo):
+    for lean in theorem_files(repo) if files is None else files:
         rel = lean.rel
         theorems = [d for d in lean.decls if d.kind in THEOREM_KINDS]
         names = set()
@@ -1431,6 +1523,16 @@ def fairness_errors(config: dict, repo: Repository) -> list[str]:
                               f"under {bad or 'an unparsed premise'} without a fairness premise "
                               f"({' or '.join(record['premises'])})")
     return errors
+
+
+def gate_reach_errors(repo: Repository) -> list[str]:
+    """What an entry of `generated_imports` declares beyond its source is compared with the translation
+    by the gate of an indexed theorem file, so it needs one that sees the module."""
+    seen = {module for lean in theorem_files(repo) for module in repo.gate_scope(lean)[0]}
+    return [f"generated_imports.{module} declares {', '.join(sorted(entry.keys() - {'source'}))}, but no indexed "
+            "theorem sees the module, so no gate compares it"
+            for module, entry in sorted(repo.config["generated_imports"].items())
+            if isinstance(entry, dict) and module not in seen]
 
 
 def runtime_errors(repo: Repository) -> list[str]:
@@ -1656,7 +1758,7 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
         errors.append(f"{CONFIG}: profiles must map absent, legacy-abi64-le, abi64-le-v1 and gate-time "
                       "(and optionally abi64-be-v1)")
     repo = repo if repo is not None else load_repository(root, config)
-    errors += repo.errors + runtime_errors(repo)
+    errors += repo.errors + runtime_errors(repo) + gate_reach_errors(repo)
     entries, index_errors = build_index(repo)
     errors += index_errors
     errors += memory_model_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
@@ -1684,6 +1786,9 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
 # ----------------------------------------------------------------------------- compiled graph
 
 EQUATION_RE = re.compile(r"\.(?:eq_\d+|eq_def|eq_unfold)$")
+# The last name of a theorem that Lean makes for a declaration. Any other theorem without an index row
+# is an error, so a theorem that the source parser misses is not taken for a helper.
+HELPER_RE = re.compile(r"\.(?:_[A-Za-z]\w*|eq_\d+|eq_def|eq_unfold|else_eq|congr_simp|inj|injEq|sizeOf_spec)$")
 
 
 def equation_parent(node: dict, nodes: dict) -> dict | None:
@@ -1698,32 +1803,53 @@ def defining_module(node: dict, nodes: dict) -> str:
     return (equation_parent(node, nodes) or node)["module"]
 
 
-def equation_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
-                           source_files: dict[str, str] | None = None) -> dict[tuple[str, str], set[str]]:
-    """Conservative source bounds for existing equation parents, not exact origin evidence."""
-    bounds = {}
+def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
+                         source_files: dict[str, str] | None = None, made=()) -> dict[str, set[str]]:
+    """Conservative source bounds for the theorems of `roots` that Lean made and the source does not
+    state (`d.eq_1`, `d.match_1.eq_1`, `d._proof_1`, `S.mk.injEq`): what the source shows of the
+    declaration `d` that the helper is named after. That one is of the module of the longest prefix
+    in the graph, else of the helper's own. A definition of a module that a gate made (`made`) has no
+    source: what the index gives to any theorem that sees the module. One of Lean's own brings nothing
+    of the project, so its helper may rest on the universal premises only."""
+    modules: dict[str, str] = {}
+    for node in nodes.values():
+        if node["module"]:
+            modules.setdefault(node.get("user_name", node["name"]), node["module"])
+    files = {lean.module: lean.rel for lean in repo.files.values()}
+    bounds, known = {}, {}
+
+    def declared(name: str, module: str) -> list[Decl]:
+        source_file = (source_files or {}).get(module)
+        return [d for d in repo.table.get(name, ()) if d.name == name and
+                (d.file.rel == source_file if source_file is not None else d.file.module == module)]
+
     for theorem in roots:
-        if is_runtime(theorem['module']):
+        name, own = nodes[theorem["name"]].get("user_name", theorem["name"]), theorem["module"]
+        if is_runtime(own) or not HELPER_RE.search(name) or declared(name, own):
             continue
-        parent = equation_parent(nodes[theorem['name']], nodes)
-        if parent is None:
+        parts = name.split(".")
+        prefixes = [".".join(parts[:n]) for n in range(len(parts) - 1, 0, -1)]
+        parent = equation_parent(nodes[theorem["name"]], nodes)
+        module = parent["module"] if parent else next((modules[p] for p in prefixes if p in modules), own)
+        client = (source_files or {}).get(own, files.get(own))
+        if module.split(".")[0] in EXTERNAL_IMPORTS:
+            bounds[theorem["name"]] = set(repo.config["universal"])
             continue
-        key = (parent["module"], parent.get("user_name", parent["name"]))
-        if key not in bounds:
-            source_file = (source_files or {}).get(key[0])
-            candidates = [decl for decl in repo.table.get(key[1], ())
-                          if decl.name == key[1] and (decl.file.rel == source_file if source_file is not None
-                                                    else decl.file.module == key[0])]
-            if candidates:
-                bound = {p for decl in candidates for p in derive(repo, decl)}
-                if bound:
-                    bounds[key] = bound
+        if module in made and client in repo.files:
+            key, owners = client, [Decl("", "theorem", repo.files[client], 0, "", (), ())]
+        else:
+            key, owners = next((((module, p), found) for p in prefixes if (found := declared(p, module))), (None, []))
+        if owners:
+            if key not in known:
+                known[key] = {p for decl in owners for p in derive(repo, decl)}
+            bounds[theorem["name"]] = known[key]
     return bounds
 
 
-def compiled_graph(report: dict, root: Path, config: dict, *,
-                   source_files: dict[str, str] | None = None) -> tuple[dict, dict, dict]:
-    """Derive every selected compiled root independently of the limited source index."""
+def compiled_graph(report: dict, root: Path, config: dict, *, source_files: dict[str, str] | None = None,
+                   made=()) -> tuple[dict, dict, dict]:
+    """Derive every selected compiled root independently of the limited source index. `made`: the modules
+    that a gate made, whose profile the client source does not fix (PRF-03)."""
     if report.get("schema_version") != 1 or report.get("status") not in {"pass", "fail"}:
         raise ValueError("assumption report is not a completed schema-1 audit")
     nodes = {n["name"]: n for n in report["nodes"]}
@@ -1802,7 +1928,9 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
                 if path.is_file():
                     header = profile_header(path.read_text())
                     profiles[module] = profile_premises(
-                        config, LeanFile(path, path.relative_to(root).as_posix(), module, [], header))
+                        config, LeanFile(path, shown_path(root, path), module, [], header))
+                    if module in made:
+                        profiles[module][0][0] = config["profiles"]["gate-time"]
                     targets[module] = recorded_target(header)
                 else:
                     profiles[module] = ([config["profiles"]["gate-time"]], "generated module not in repository")
@@ -1869,9 +1997,7 @@ def compare_compiled_source(result: dict, nodes: dict, reasons: dict, edges: dic
                 pending.extend((dependency, bound) for dependency in edges.get(name, ()))
         for theorem in missing:
             candidates = list(covered.get(theorem["name"], ()))
-            parent = equation_parent(nodes[theorem["name"]], nodes)
-            key = (parent["module"], parent.get("user_name", parent["name"])) if parent else None
-            bound = (origins or {}).get(key)
+            bound = (origins or {}).get(theorem["name"])
             if bound is not None:
                 candidates.append(bound)
             if candidates:
@@ -1884,7 +2010,7 @@ def compare_compiled_source(result: dict, nodes: dict, reasons: dict, edges: dic
                 compare(theorem, best)
             else:
                 result["errors"].append(f'{theorem["name"]}: source comparison unavailable: no indexed '
-                                        'theorem row, passing indexed root covering it, or equation-parent source bound')
+                                        'theorem row, passing indexed root covering it, or source bound of what it is named after')
     result["source_gap_count"] = sum(bool(t.get("source_gaps")) for t in result["theorems"])
     if result["errors"]:
         result["status"] = "fail"
@@ -1904,6 +2030,48 @@ def compiled(report: dict, root: Path, config: dict, source: list[dict] | None,
     if source is not None:
         compare_compiled_source(result, {n["name"]: n for n in report["nodes"]}, reasons, edges,
                                 source, source_origins, source_files=source_files)
+    return result
+
+
+def compare_gate(repo: Repository, report: dict, module: str, rel: str, sources: Path) -> dict:
+    """The compiled premises of the theorems of `rel`, which a gate audited as `module`, compared with
+    the source index. The kernel graph shows what the source does not: the body of a translation that
+    the gate made. `sources` has the modules that the gate made; every other one is the
+    repository's, and a module without a source is an error. `wider`: what the index lists beyond
+    the graph, per theorem, which its fallbacks may do."""
+    root, config, lean = repo.root, repo.config, repo.files[rel]
+    source_files, made, missing = {module: rel}, set(), []
+    for name in sorted({n["module"] for n in report["nodes"]} - {module, "", None}):
+        if is_runtime(name) or name.split(".")[0] in EXTERNAL_IMPORTS:
+            continue
+        path = generated_path(sources, name)
+        if path.is_file():
+            made.add(name)
+        else:
+            path = resolve_import(name, lean, root, config["import_roots"])
+        if path is None:
+            missing.append(f"{rel}: no source of {name} in {sources}, so what it brings is unknown")
+        else:
+            source_files[name] = shown_path(root, path)
+    result, reasons, edges = compiled_graph(report, root, config, source_files=source_files, made=made)
+    entries, errors = build_index(repo, [lean])
+    result["errors"] += missing + errors
+    nodes = {n["name"]: n for n in report["nodes"]}
+    compare_compiled_source(result, nodes, reasons, edges, entries,
+                            helper_source_bounds(repo, nodes, report["theorems"], source_files=source_files,
+                                                 made=made),
+                            source_files=source_files)
+    indexed = {e["theorem"]: set(e["premises"]) for e in entries}
+    result["wider"] = {}
+    for theorem in result["theorems"]:
+        name = nodes[theorem["name"]].get("user_name", theorem["name"])
+        if extra := sorted(indexed.get(name, set()) - set(theorem["premises"]), key=premise_key):
+            result["wider"][name] = extra
+        if theorem.get("source_gaps"):
+            result["errors"].append(f"{rel}: the premise index lacks premises of {name}: " + "; ".join(
+                f"{p} ({theorem['gap_via'][p][0]})" for p in theorem["source_gaps"]))
+    if result["errors"]:
+        result["status"] = "fail"
     return result
 
 
@@ -1942,8 +2110,7 @@ def main(argv: list[str] | None = None) -> int:
                 repo = load_repository(root, config)
                 index_errors, entries = check(root, repo=repo)
                 source_errors += index_errors
-                origins = equation_source_bounds(repo, nodes, audit['theorems'],
-                                                source_files=source_files)
+                origins = helper_source_bounds(repo, nodes, audit['theorems'], source_files=source_files)
             except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError, re.error) as error:
                 source_errors.append(f'source comparison unavailable: {error}')
             report["errors"] += source_errors
