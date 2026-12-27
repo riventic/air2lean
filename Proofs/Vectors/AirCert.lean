@@ -23175,6 +23175,10 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+instance : ModelsCongr program := .of_empty rfl
+
 theorem policies : program.tickPolicies =
     #[("vectors.addTo", { loop := true, entry := false, frame := false }),
       ("vectors.andLanes", { loop := false, entry := false, frame := false }),

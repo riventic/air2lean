@@ -44998,6 +44998,10 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+instance : ModelsCongr program := .of_empty rfl
+
 theorem policies : program.tickPolicies =
     #[("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
       ("atomics.mpRelAcq", { loop := true, entry := false, frame := false }),
@@ -46498,7 +46502,7 @@ theorem genC_fixpoint : FixpointC program genC concTable :=
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable) genC := by
-  refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_
+  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl fun name args h => ?_)
   unfold genC
   split <;> first | rfl | exact absurd (by decide) h
 
