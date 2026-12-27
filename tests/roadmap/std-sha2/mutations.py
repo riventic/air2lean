@@ -7,8 +7,8 @@
 Each generated function (`init`, `hash`, `update`, `final`, `round` and its tail calls of about six rounds) has
 its own theorem, in Proofs.lean, Stream.lean or Hash.lean. So one copy of the 0.17.1 translation carries one
 fault in each of several functions of one of the modules, and that unchanged module must fail in exactly the theorems of
-those functions: a mutant that passes, or an error elsewhere, is a finding. A loop's fault shows in the
-function that enters it, so two faults of one theorem are in two copies.
+those functions: a mutant that passes, or an error elsewhere, is a finding. A loop's fault shows in its own
+contract, or else in the function that enters it, so two faults of one theorem are in two copies.
 """
 from pathlib import Path
 import re
