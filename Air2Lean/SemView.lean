@@ -905,6 +905,17 @@ theorem okR_stuck {α : Type} {P : α → Prop} : OkR P (stuck : Result α) := b
 theorem okR_throw {α : Type} {P : α → Prop} {e : Zig.Error} : OkR P (throw e : Result α) := by
   intro b hb; cases hb
 
+/-- The length of a slice is an integer. -/
+theorem lenAs_cases (f : Func) (c : TyId) (v : Value) :
+    v.lenAs f c = stuck ∨ ∃ s w n, v.lenAs f c = pure (.int s w n) := by
+  cases v <;> try exact .inl rfl
+  simp only [Value.lenAs]
+  split
+  · exact .inr ⟨_, _, _, rfl⟩
+  · split
+    · exact .inr ⟨_, _, _, rfl⟩
+    · exact .inl rfl
+
 theorem okR_bind {α β : Type} {P : β → Prop} {x : Result α} {f : α → Result β}
     (h : ∀ a, OkR P (f a)) : OkR P (x >>= f) := by
   intro b hb
@@ -2443,12 +2454,20 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
         memFree_bind (memFree_checkParentOf _ _ _) fun _ _ => memFree_pure hr
     · exact memFree_lift okR_stuck
   case sliceFieldPtr len p =>
-    refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+    refine memFree_liftBind (operand_ptrsIn h _) fun w hw => ?_
     split
     · split
-      · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
+      · refine memFree_liftBind (P := Value.PtrsIn _) ?_ fun _ hv => memFree_pure hv
+        rcases lenAs_cases f _ _ with e | ⟨_, _, _, e⟩ <;> rw [e]
+        · exact okR_stuck
+        · exact okR_pure trivial
       · exact memFree_lift okR_stuck
-    · exact memFree_lift okR_stuck
+    · refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+      split
+      · split
+        · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
+        · exact memFree_lift okR_stuck
+      · exact memFree_lift okR_stuck
   case slice p len =>
     refine memFree_liftBind (ptrOperand_in h _) fun _ _ => ?_
     refine memFree_liftBind (hidx _) fun _ _ => ?_

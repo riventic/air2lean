@@ -538,7 +538,7 @@ theorem beq_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a b : InstId) : (ρ a =
 theorem regUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
     regUse (ρ a) (renInst ρ i).op = regUse a i.op := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp [renInst, renFlat, regUse, clearOf_ren hρ, List.all_map, Function.comp_def]
+  cases op <;> simp [renInst, renFlat, regUse, clearOf_ren hρ, renAsm, List.all_map, Option.all_map, Function.comp_def]
   case shuffle x y mask =>
     have hl : ∀ l, (laneVals (renLane ρ l)).all (clearOf (ρ a)) = (laneVals l).all (clearOf a) := by
       intro l; cases l <;> simp [renLane, laneVals, clearOf_ren hρ]
@@ -559,17 +559,23 @@ theorem readUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
   have hr := regUse_ren hρ a i
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [renInst, renFlat] at hr ⊢ <;>
-    first | exact hr | simp [readUse, clearOf_ren hρ, renAsm, List.all_map, Option.all_map, Function.comp_def]
+    first | exact hr | simp only [readUse, clearOf_ren hρ]
+
+theorem lenOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
+    lenOf (ρ a) (renInst ρ i).op = lenOf a i.op := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [renInst, renFlat, lenOf]
+  case sliceFieldPtr len p => cases len <;> cases p <;> simp only [renVal, lenOf, beq_ren hρ]
 
 /-- The uses of an address are renamed with it. -/
-theorem onlyUses_ren {u : InstId → Op → Bool} {ρ : InstId → InstId} (hρ : Inj ρ)
-    (hu : ∀ a i, u (ρ a) (renInst ρ i).op = u a i.op) (f : Func) :
+theorem onlyUses_ren {u : Uses} {ρ : InstId → InstId} (hρ : Inj ρ)
+    (hu : ∀ a i, u.use (ρ a) (renInst ρ i).op = u.use a i.op) (f : Func) :
     ∀ n a t, onlyUses u (renFunc ρ f) n (ρ a) t = onlyUses u f n a t
   | 0, _, _ => by simp only [onlyUses]
   | n + 1, a, t => by
     simp only [onlyUses, show (renFunc ρ f).body.toList = renBody ρ f.body.toList from rfl]
     rw [cntBody_ren _ (fun i => notUse u f n a t i) fun i => ?_]
-    simp only [notUse, cellStep, hu, fieldOf_ren hρ, show (renInst ρ i).id = ρ i.id by simp only [renInst],
+    simp only [notUse, partStep, cellStep, lenStep, hu, fieldOf_ren hρ, lenOf_ren hρ, show (renInst ρ i).id = ρ i.id by simp only [renInst],
       show (renInst ρ i).ty = i.ty by simp only [renInst], onlyUses_ren hρ hu f n]
     rfl
 
@@ -605,12 +611,12 @@ theorem copyAlloc_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (a : In
   have hu : ∀ i, copyUse (renFunc ρ f) (ρ a) pt (renInst ρ i) = copyUse f a pt i := fun i => by
     simp only [copyUse, copyStore_ren hρ, copyCast_ren hρ, otherUse_ren hρ, hty]
     rfl
-  have hr : ∀ i : Inst, onlyUses readUse (renFunc ρ f) (f.types.size + 1) (ρ i.id) i.ty =
-      onlyUses readUse f (f.types.size + 1) i.id i.ty := fun i => onlyUses_ren hρ (readUse_ren hρ) f _ _ _
+  have hr : ∀ i : Inst, onlyUses readUses (renFunc ρ f) (f.types.size + 1) (ρ i.id) i.ty =
+      onlyUses readUses f (f.types.size + 1) i.id i.ty := fun i => onlyUses_ren hρ (readUse_ren hρ) f _ _ _
   simp only [copyAlloc_eq, renFunc, Func.withBody, List.toList_toArray] at hu hr ⊢
   rw [cntBody_ren _ (fun i => copyStore a i.op) (copyStore_ren hρ a),
     cntBody_ren _ (fun i => !copyUse f a pt i) (fun i => congrArg _ (hu i)),
-    cntBody_ren _ (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
+    cntBody_ren _ (fun i => copyCast a i.op && !onlyUses readUses f (f.types.size + 1) i.id i.ty)
       fun i => by rw [copyCast_ren hρ, hid, hty, hr]]
   rfl
 
@@ -1197,19 +1203,62 @@ theorem evalMem_field_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) (idx 
     · exact mok_bind_lift (fun r hr => noCell_partWise.field _ _ hv r hr) fun w hw => mok_pure hw
     · exact mok_lift rok_stuck
 
+theorem rok_lenAs (f : Func) (c : TyId) (v : Value) : OkR (Value.noCell · = true) (v.lenAs f c) := by
+  rcases lenAs_cases f c v with h | ⟨_, _, _, h⟩ <;> rw [h]
+  · exact rok_stuck
+  · exact rok_pure rfl
+
+/-- The pointer to the length of a read-only copy of a slice is the address of that length. A register local
+has none. -/
+theorem evalMem_len_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) (len : Bool) {a : InstId}
+    {u : TyId} {v : Value} (hv : v.noCell = false) (ha : env a = some (u, v)) :
+    ∀ m, OkR (IsRef ∘ Prod.fst) ((evalMem f env ⟨id, ty, .sliceFieldPtr len (.inst a)⟩).run m) := by
+  have ho : operand f env (.inst a) = pure v := by simp only [operand, ha]
+  have hty : operandTy env (.inst a) = some u := by simp only [operandTy, ha, Option.map_some]
+  have hpo : (∀ q, v ≠ .ptr q) → ptrOperand f env (.inst a) = stuck := fun hq => by
+    simp only [ptrOperand, hty, ho, pure_bind]
+    split <;> first | rfl | exact absurd rfl (hq _)
+  have e : ∀ g : Value → MemM Value, (StateT.lift (pure v : Result Value) >>= g) = g v := fun _ => rfl
+  simp only [evalMem, ho, e]
+  cases v
+  case ref t w =>
+    dsimp only
+    split
+    · exact mok_bind_lift (rok_lenAs f _ w) fun w hw => mok_pure hw
+    · exact mok_lift rok_stuck
+  all_goals first
+    | (simp [Value.noCell] at hv; done)
+    | (simp only [hpo (by simp)]; exact mok_lift rok_stuck)
+
+/-- The base of a pointer to a part of a place: a field, or the item pointer or length of a slice. -/
+@[simp] def partBase? : Op → Option Val
+  | .fieldPtr a _ | .sliceFieldPtr _ a => some a
+  | _ => none
+
 /-- When `evalPure`'s and `evalLanes`' values have no cell names, neither has `evalMem`'s: its own
-arms load and build integers, `bool`s, pointers and errors, a cast may keep its operand, and a field
-pointer may be one into its operand. -/
+arms load and build integers, `bool`s, pointers and errors, a cast may keep its operand, and a pointer
+to a part may be one into its operand. -/
 theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = true) (evalPure f E i))
     (hl : OkR (Value.noCell · = true) (evalLanes f E i))
     (hb : ∀ s a, i.op = .bitcast s a → OkR (Value.noCell · = true) (operand f E a))
-    (hf : ∀ a k, i.op = .fieldPtr a k → OkR (Value.noCell · = true) (operand f E a)) :
+    (hf : ∀ a, partBase? i.op = some a → OkR (Value.noCell · = true) (operand f E a)) :
     ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
   cases op
+  case sliceFieldPtr len a =>
+    simp only [evalMem]
+    refine mok_bind_lift (hf _ rfl) fun w hw => ?_
+    split
+    · simp [Value.noCell] at hw
+    · refine mok_bind fun _ => ?_
+      split
+      · split
+        · exact mok_bind fun _ => mok_pure rfl
+        · exact mok_lift rok_stuck
+      · exact mok_lift rok_stuck
   case fieldPtr a k =>
     simp only [evalMem]
-    refine mok_bind_lift (hf _ _ rfl) fun w hw => ?_
+    refine mok_bind_lift (hf _ rfl) fun w hw => ?_
     split
     · simp [Value.noCell] at hw
     · simp [Value.noCell] at hw
@@ -1512,11 +1561,11 @@ read. -/
 /-- The slot `j` of `f` may hold the address of a read-only copy or of a part of one: `j` is the copy, or
 every use of `j` is the pointer of a `load`, as for every cast of a copy and every field pointer into it. -/
 def RefAt (f : Func) (j : InstId) : Prop :=
-  (∃ pt, copyAlloc f j pt = true) ∨ ∃ n t, onlyUses readUse f n j t = true
+  (∃ pt, copyAlloc f j pt = true) ∨ ∃ n t, onlyUses readUses f n j t = true
 
 /-- The slot `j` of `f` may hold the address of a register local, or of a part of one: every use of `j`
 is that of a register, as for the `alloc` and every field pointer into it. -/
-def RegAt (f : Func) (j : InstId) : Prop := ∃ n t, onlyUses regUse f n j t = true
+def RegAt (f : Func) (j : InstId) : Prop := ∃ n t, onlyUses regUses f n j t = true
 
 /-- The slot `a` of `f` may hold an address that names no memory. -/
 def Taken (f : Func) (a : InstId) : Prop := RegAt f a ∨ RefAt f a
@@ -1590,10 +1639,33 @@ theorem InstOk.switchBr {op : Op} {v : Val} {cs : Array SwitchCase} {e : Array I
 
 end BodyOk
 
-/-- An instruction uses an address as `u` admits, or is a pointer to a field that is used alike. -/
-theorem InstOk.only {f : Func} {i : Inst} (h : InstOk f i) {u : InstId → Op → Bool} {n : Nat} {a : InstId}
+/-- `op` is the pointer to a part of the place `a`, to the length of a slice only for the uses `u` that admit it. -/
+def IsPart (u : Uses) (a : InstId) (op : Op) : Prop :=
+  (∃ idx, op = .fieldPtr (.inst a) idx) ∨ (u.len = true ∧ op = .sliceFieldPtr true (.inst a))
+
+theorem partStep_isPart {u : Uses} {f : Func} {a : InstId} {t : TyId} {i : Inst} (h : partStep u f a t i = true) :
+    IsPart u a i.op := by
+  obtain ⟨id, ty, op⟩ := i
+  simp only [partStep, cellStep, lenStep, Bool.or_eq_true, Bool.and_eq_true] at h
+  rcases h with h | ⟨hl, h, _⟩
+  · cases op <;> try (simp [fieldOf] at h; done)
+    case fieldPtr p idx =>
+      cases p <;> try (simp [fieldOf] at h; done)
+      rename_i b
+      by_cases hb : b = a
+      · subst hb; exact .inl ⟨idx, rfl⟩
+      · simp [fieldOf, hb] at h
+  · cases op <;> try (simp [lenOf] at h; done)
+    case sliceFieldPtr len p =>
+      cases len <;> cases p <;> try (simp [lenOf] at h; done)
+      simp only [lenOf, beq_iff_eq] at h
+      subst h
+      exact .inr ⟨hl, rfl⟩
+
+/-- An instruction uses an address as `u` admits, or is a pointer to a part that is used alike. -/
+theorem InstOk.only {f : Func} {i : Inst} (h : InstOk f i) {u : Uses} {n : Nat} {a : InstId}
     {t : TyId} (ha : onlyUses u f n a t = true) :
-    u a i.op = true ∨ ((∃ idx, fieldOf a i.op = some idx) ∧ ∃ n t, onlyUses u f n i.id t = true) := by
+    u.use a i.op = true ∨ (IsPart u a i.op ∧ ∃ n t, onlyUses u f n i.id t = true) := by
   cases n with
   | zero => simp [onlyUses] at ha
   | succ n =>
@@ -1602,19 +1674,15 @@ theorem InstOk.only {f : Func} {i : Inst} (h : InstOk f i) {u : InstId → Op �
     simp only [notUse, Bool.not_eq_false', Bool.or_eq_true, Bool.and_eq_true] at hu
     rcases hu with hu | ⟨hs, hu⟩
     · exact .inl hu
-    · refine .inr ⟨?_, n, _, hu⟩
-      unfold cellStep at hs
-      cases hf : fieldOf a i.op with
-      | none => simp [hf] at hs
-      | some idx => exact ⟨idx, rfl⟩
+    · exact .inr ⟨partStep_isPart hs, n, _, hu⟩
 
 /-- How an instruction of `f` may use a slot that holds an address without memory. -/
 theorem InstOk.use {f : Func} {i : Inst} (h : InstOk f i) {a : InstId} (ha : Taken f a) :
     regUse a i.op = true ∨ readUse a i.op = true ∨ copyStore a i.op = true ∨
       (copyCast a i.op = true ∧ f.ptrTy i.ty = true ∧ RefAt f i.id) ∨
-      ∃ idx, fieldOf a i.op = some idx := by
+      ∃ u, IsPart u a i.op := by
   rcases ha with ⟨n, t, ha⟩ | ⟨pt, ha⟩ | ⟨n, t, ha⟩
-  · exact (h.only ha).imp id fun h => .inr (.inr (.inr h.1))
+  · exact (h.only ha).imp id fun h => .inr (.inr (.inr ⟨_, h.1⟩))
   · simp only [copyAlloc_eq, Bool.and_eq_true, beq_iff_eq] at ha
     have hu := h.head ha.1.2
     have hc := h.head ha.2
@@ -1629,25 +1697,27 @@ theorem InstOk.use {f : Func} {i : Inst} (h : InstOk f i) {a : InstId} (ha : Tak
       cases op <;> first | exact hu | rfl
   · rcases h.only ha with hu | hu
     · exact .inr (.inl hu)
-    · exact .inr (.inr (.inr (.inr hu.1)))
+    · exact .inr (.inr (.inr (.inr ⟨_, hu.1⟩)))
 
-/-- A field pointer into a register local is used as a register. -/
-theorem InstOk.fieldReg {f : Func} {id a : InstId} {ty : TyId} {idx : Nat}
-    (h : InstOk f ⟨id, ty, .fieldPtr (.inst a) idx⟩) (ha : RegAt f a) : RegAt f id := by
+/-- A pointer to a part of a register local is a pointer to a field, used as a register. -/
+theorem InstOk.partReg {f : Func} {id a : InstId} {ty : TyId} {op : Op}
+    (h : InstOk f ⟨id, ty, op⟩) (hb : partBase? op = some (.inst a)) (ha : RegAt f a) :
+    RegAt f id ∧ ∃ idx, op = .fieldPtr (.inst a) idx := by
   obtain ⟨n, t, ha⟩ := ha
-  rcases h.only ha with hu | ⟨_, hu⟩
-  · simp [regUse, clearOf] at hu
-  · exact hu
+  rcases h.only ha with hu | ⟨hp | ⟨hp, _⟩, hu⟩
+  · cases op <;> cases hb <;> simp [regUses, regUse, clearOf] at hu
+  · exact ⟨hu, hp⟩
+  · cases hp
 
-/-- A field pointer into a read-only copy is used as a cast of the copy. -/
-theorem InstOk.fieldRef {f : Func} {id a : InstId} {ty : TyId} {idx : Nat}
-    (h : InstOk f ⟨id, ty, .fieldPtr (.inst a) idx⟩) (ha : RefAt f a) : RefAt f id := by
+/-- A pointer to a part of a read-only copy is used as a cast of the copy. -/
+theorem InstOk.partRef {f : Func} {id a : InstId} {ty : TyId} {op : Op}
+    (h : InstOk f ⟨id, ty, op⟩) (hb : partBase? op = some (.inst a)) (ha : RefAt f a) : RefAt f id := by
   rcases ha with ⟨pt, ha⟩ | ⟨n, t, ha⟩
   · simp only [copyAlloc_eq, Bool.and_eq_true, beq_iff_eq] at ha
     have hu := h.head ha.1.2
-    simp [copyUse, copyStore, copyCast, otherUse, readUse, regUse, clearOf] at hu
+    cases op <;> cases hb <;> simp [copyUse, copyStore, copyCast, otherUse, readUse, regUse, clearOf] at hu
   · rcases h.only ha with hu | ⟨_, hu⟩
-    · simp [readUse, regUse, clearOf] at hu
+    · cases op <;> cases hb <;> simp [readUses, readUse, regUse, clearOf] at hu
     · exact .inr hu
 
 theorem InvEnv.setSlot {f : Func} {env : Env} (h : InvEnv f env) (j : InstId) (t : TyId) {v : Value}
@@ -1724,11 +1794,11 @@ theorem topVals_regUse {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀
     exact h
   all_goals simp_all [regUse, topVals]
 
-/-- Only a `load`, a `store`, a cast, a field pointer and a `ret_load` name a slot that may hold an address
+/-- Only a `load`, a `store`, a cast, a pointer to a part and a `ret_load` name a slot that may hold an address
 without memory. -/
 theorem topVals_clear {f : Func} {a : InstId} {i : Inst} (h : InstOk f i) (ha : Taken f a)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hb : ∀ s v, i.op ≠ .bitcast s v)
-    (hf : ∀ v k, i.op ≠ .fieldPtr v k) : ∀ v ∈ topVals i.op, clearOf a v = true := by
+    (hf : ∀ v, partBase? i.op ≠ some v) : ∀ v ∈ topVals i.op, clearOf a v = true := by
   have hu := h.use ha
   obtain ⟨id, ty, op⟩ := i
   simp only at hl hs hb hf hu ⊢
@@ -1740,7 +1810,7 @@ theorem topVals_clear {f : Func} {a : InstId} {i : Inst} (h : InstOk f i) (ha : 
       | simp_all [readUse, topVals]
   · cases op <;> first | exact absurd rfl (hs _ _) | simp [copyStore] at hu
   · cases op <;> first | exact absurd rfl (hb _ _) | simp [copyCast] at hu
-  · cases op <;> first | exact absurd rfl (hf _ _) | simp [fieldOf] at hu
+  · rcases hu with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact absurd rfl (hf _)
 
 /-- No stored value is an address without memory. -/
 theorem InstOk.store {f : Func} {a : InstId} {id : InstId} {ty : TyId} {p v : Val}
@@ -1751,7 +1821,7 @@ theorem InstOk.store {f : Func} {a : InstId} {id : InstId} {ty : TyId} {p v : Va
   · cases p <;> cases v <;> simp only [copyStore, Bool.false_eq_true, Bool.and_eq_true] at hu
     exact hu.2
   · simp [copyCast] at hu
-  · simp [fieldOf] at hu
+  · simp [IsPart] at hu
 
 /-- No case compares with an address without memory. -/
 theorem InstOk.casesClear {f : Func} {a : InstId} {id : InstId} {ty : TyId} {op : Op} {v : Val}
@@ -1765,7 +1835,7 @@ theorem InstOk.casesClear {f : Func} {a : InstId} {id : InstId} {ty : TyId} {op 
     | simpa only [readUse, regUse, Bool.and_eq_true] using hu
     | (simp [copyStore] at hu; done)
     | (simp [copyCast] at hu; done)
-    | (simp [fieldOf] at hu; done)
+    | (simp [IsPart] at hu; done)
 
 /-- A constant operand's value has no cell names. -/
 theorem rok_operand_const (f : Func) (env : Env) (v : Val) (hv : ∀ j, v ≠ .inst j) :
@@ -1865,7 +1935,7 @@ theorem operand_noCell {f : Func} {env : Env} (hinv : InvEnv f env) (v : Val)
 
 theorem operands_noCell {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hb : ∀ s v, i.op ≠ .bitcast s v)
-    (hf : ∀ v k, i.op ≠ .fieldPtr v k) :
+    (hf : ∀ v, partBase? i.op ≠ some v) :
     ∀ v ∈ topVals i.op, OkR (Value.noCell · = true) (operand f env v) :=
   fun v hv => operand_noCell hinv v fun _ ha => topVals_clear h ha hl hs hb hf v hv
 
@@ -1873,9 +1943,9 @@ theorem operands_noCell {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} 
 theorem cast_clear {f : Func} {id : InstId} {ty : TyId} {s : Bool} {x : Val}
     (h : InstOk f ⟨id, ty, .bitcast s x⟩) (a : InstId) (ha : RegAt f a) : clearOf a x = true := by
   obtain ⟨n, t, ha⟩ := ha
-  rcases h.only ha with hu | ⟨⟨_, hu⟩, _⟩
+  rcases h.only ha with hu | ⟨hu, _⟩
   · exact hu
-  · simp [fieldOf] at hu
+  · simp [IsPart] at hu
 
 /-- A cast's value is an ordinary value, or the address of a read-only copy in a slot that only
 `load`s read. -/
@@ -1885,7 +1955,7 @@ theorem cast_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
   have hplain : OkR (Value.noCell · = true) (operand f env x) → ∀ m,
       OkR (Slot f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, .bitcast s x⟩).run m) := fun hx m r hr =>
     .inl (evalMem_cf f env _ (evalPure_cf f env _ (by simpa [topVals] using hx))
-      (evalLanes_cf f env _ (by simpa [topVals] using hx)) (fun _ _ e => by cases e; exact hx) (fun _ _ e => by cases e) m r hr)
+      (evalLanes_cf f env _ (by simpa [topVals] using hx)) (fun _ _ e => by cases e; exact hx) (fun _ e => by cases e) m r hr)
   cases x
   case inst a =>
     cases ha : env a with
@@ -1902,38 +1972,43 @@ theorem cast_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
         · rcases evalMem_cast_ref f id s hw.addr ha ht with e | e <;> rw [e]
           · exact mok_lift rok_stuck
           · exact mok_lift (rok_pure (.inr ⟨hr', hw⟩))
-        · simp [fieldOf] at hu
+        · simp [IsPart] at hu
       · exact hno (cast_clear h a hr)
   all_goals exact hplain (rok_operand_const f env _ fun _ h => by cases h)
 
-/-- A field pointer's value is an ordinary value, or the address of a part of a register local in a slot
-that is used as a register. -/
-theorem field_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty : TyId}
-    {idx : Nat} {x : Val} (h : InstOk f ⟨id, ty, .fieldPtr x idx⟩) :
-    ∀ m, OkR (SlotOk f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, .fieldPtr x idx⟩).run m) := by
+/-- The value of a pointer to a part is an ordinary value, the address of a part of a register local in a slot
+that is used as a register, or that of a part of a read-only copy in a slot that only `load`s read. -/
+theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty : TyId}
+    {op : Op} {x : Val} (hb : partBase? op = some x) (h : InstOk f ⟨id, ty, op⟩) :
+    ∀ m, OkR (SlotOk f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := by
   have hplain : OkR (Value.noCell · = true) (operand f env x) → ∀ m,
-      OkR (SlotOk f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, .fieldPtr x idx⟩).run m) := fun hx m r hr =>
-    .inl (.inl (evalMem_cf f env _ (evalPure_cf f env _ (by simpa [topVals] using hx))
-      (evalLanes_cf f env _ (by simpa [topVals] using hx)) (fun _ _ e => by cases e)
-      (fun _ _ e => by cases e; exact hx) m r hr))
+      OkR (SlotOk f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, op⟩).run m) := fun hx m r hr => by
+    have hv : ∀ v ∈ topVals op, OkR (Value.noCell · = true) (operand f env v) := by
+      cases op <;> cases hb <;> simpa [topVals] using hx
+    exact .inl (.inl (evalMem_cf f env _ (evalPure_cf f env _ hv) (evalLanes_cf f env _ hv)
+      (fun _ _ e => by cases e; cases hb) (fun _ e => by cases hb.symm.trans e; exact hx) m r hr))
   cases x
   case inst a =>
     cases ha : env a with
     | none => exact hplain (by simp only [operand, ha]; exact rok_stuck)
     | some p =>
       obtain ⟨u, w⟩ := p
-      have hno : ∀ {P : Prop}, clearOf a (.inst a) = true → P := fun h => by simp [clearOf] at h
       rcases hinv a u w ha with (hw | ⟨hr, hw⟩) | ⟨hr, k, pt, path, rfl⟩
       · exact hplain (by simp only [operand, ha]; exact rok_pure hw)
-      · exact fun m r hr' => .inl (.inr ⟨h.fieldRef hr, evalMem_field_ref f id ty idx hw ha m r hr'⟩)
-      · rcases evalMem_field_cell f id ty idx ha with e | e <;> rw [e]
+      · refine fun m r hr' => .inl (.inr ⟨h.partRef hb hr, ?_⟩)
+        cases op <;> cases hb
+        · exact evalMem_field_ref f id ty _ hw ha m r hr'
+        · refine evalMem_len_ref f id ty _ ?_ ha m r hr'
+          rcases hw.addr with rfl | ⟨_, _, rfl⟩ <;> rfl
+      · obtain ⟨hr, idx, rfl⟩ := h.partReg hb hr
+        rcases evalMem_field_cell f id ty idx ha with e | e <;> rw [e]
         · exact mok_lift rok_stuck
-        · exact mok_lift (rok_pure (.inr ⟨h.fieldReg hr, _, _, _, rfl⟩))
+        · exact mok_lift (rok_pure (.inr ⟨hr, _, _, _, rfl⟩))
   all_goals exact hplain (rok_operand_const f env _ fun _ h => by cases h)
 
 /-- What `evalMem` gives an instruction's slot. -/
 theorem evalMem_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
-    (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hf : ∀ x k, i.op ≠ .fieldPtr x k) :
+    (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hf : ∀ v, partBase? i.op ≠ some v) :
     ∀ m, OkR (Slot f i.id ∘ Prod.fst) ((evalMem f env i).run m) := by
   by_cases hb : ∃ s x, i.op = .bitcast s x
   · obtain ⟨s, x, hb⟩ := hb
@@ -1942,7 +2017,7 @@ theorem evalMem_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h 
   · have hb : ∀ s x, i.op ≠ .bitcast s x := fun s x e => hb ⟨s, x, e⟩
     have ho := operands_noCell hinv h hl hs hb hf
     exact fun m r hr => .inl (evalMem_cf _ _ _ (evalPure_cf _ _ _ ho) (evalLanes_cf _ _ _ ho)
-      (fun s a e => absurd e (hb s a)) (fun a k e => absurd e (hf a k)) m r hr)
+      (fun s a e => absurd e (hb s a)) (fun a e => absurd e (hf a)) m r hr)
 
 theorem rok_mapM {f : Func} {env : Env} :
     ∀ (l : List Val), (∀ v ∈ l, OkR (Value.noCell · = true) (operand f env v)) →
@@ -2001,7 +2076,7 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
 
 /-- What `evalStep` gives an instruction's slot. -/
 theorem evalStep_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
-    (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hf : ∀ x k, i.op ≠ .fieldPtr x k) :
+    (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hf : ∀ v, partBase? i.op ≠ some v) :
     Ok (Slot f i.id) (evalStep f env i : StateT Frame M Value) := by
   unfold evalStep
   split
@@ -2009,15 +2084,16 @@ theorem evalStep_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h
     exact ok_liftC (ok_mono (evalAtomic_cf f env i) fun _ hv => Or.inl hv)
   · exact ok_liftMem (evalMem_slot hinv h hl hs hf)
 
-/-- `evalStep_slot` for every operation that has no arm of `execInst`, field pointers included. -/
+/-- `evalStep_slot` for every operation that has no arm of `execInst`, pointers to a part included. -/
 theorem evalStep_slotOk {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) :
     Ok (SlotOk f i.id) (evalStep f env i : StateT Frame M Value) := by
-  by_cases hf : ∃ x k, i.op = .fieldPtr x k
-  · obtain ⟨x, k, hf⟩ := hf
-    obtain ⟨id, ty, op⟩ := i; simp only at hf; subst hf
-    exact ok_liftMem (field_slot hinv h)
-  · exact ok_mono (evalStep_slot hinv h hl hs fun x k e => hf ⟨x, k, e⟩) fun _ hv => .inl hv
+  by_cases hf : ∃ x, partBase? i.op = some x
+  · obtain ⟨x, hf⟩ := hf
+    obtain ⟨id, ty, op⟩ := i
+    have hm := ok_liftMem (M := M) (part_slot hinv hf h)
+    cases op <;> cases hf <;> exact hm
+  · exact ok_mono (evalStep_slot hinv h hl hs fun x e => hf ⟨x, e⟩) fun _ hv => .inl hv
 
 end OkMem
 
@@ -2501,6 +2577,65 @@ theorem evalMem_field_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (en
       · simp only [map_bind, map_pure, renV]
         rw [field_renV]
         rcases result_split (v.field idx) with h | ⟨_, h⟩ | ⟨_, h⟩ <;> rw [h] <;> rfl
+      · rfl
+    all_goals exact hplain _ rfl
+
+theorem ptrOperand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (v : Val) :
+    ptrOperand f (renEnv ρ env) (renVal ρ v) = ptrOperand f env v := by
+  simp only [ptrOperand, operandTy_ren hρ, operand_ren hρ, operand_renVals]
+  cases operandTy env v with
+  | none => rfl
+  | some t =>
+    dsimp only
+    rcases result_split (operand f env v) with h | ⟨e, h⟩ | ⟨w, h⟩
+    · rw [h]; rfl
+    · rw [h]; rfl
+    · rw [h]; cases w <;> cases ptrAlignOf f t <;> cases f.ptrTy t <;> rfl
+
+theorem lenAs_renV (ρ : InstId → InstId) (f : Func) (c : TyId) (v : Value) :
+    (renV ρ v).lenAs f c = renV ρ <$> v.lenAs f c := by
+  have h : (renV ρ v).lenAs f c = v.lenAs f c := by cases v <;> rfl
+  rw [h]
+  rcases lenAs_cases f c v with h | ⟨_, _, _, h⟩ <;> rw [h] <;> rfl
+
+/-- The pointer to the item pointer or the length of a slice at a renamed local is the renamed address. -/
+theorem evalMem_len_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (id : InstId) (ty : TyId)
+    (len : Bool) (x : Val) :
+    evalMem f (renEnv ρ env) ⟨ρ id, ty, .sliceFieldPtr len (renVal ρ x)⟩ =
+      renV ρ <$> evalMem f env ⟨id, ty, .sliceFieldPtr len x⟩ := by
+  simp only [evalMem, operandTy_ren hρ, ptrOperand_ren hρ, operand_ren hρ, operand_renVals]
+  have hplain : ∀ y : MemM Value, y = (do
+      let (q, _) ← StateT.lift (ptrOperand f env x)
+      match (operandTy env x).bind (pointee? f), f.ptrTy ty with
+      | some s, true =>
+        if f.sliceTy s then do
+          pure (.ptr (← projectTo f ((operandTy env x).getD 0) ty q
+            (·.add (if len then (f.dialect.ptrBytes : Int) else 0))))
+        else StateT.lift stuck
+      | _, _ => StateT.lift stuck) → y = renV ρ <$> y := by
+    rintro y rfl
+    rw [map_bind]
+    refine bind_congr fun ⟨q, a⟩ => ?_
+    dsimp only
+    split
+    · split
+      · simp only [map_bind, map_pure, renV]
+      · rfl
+    · rfl
+  rcases result_split (operand f env x) with h | ⟨e, h⟩ | ⟨w, h⟩
+  · rw [h]; rfl
+  · rw [h]; rfl
+  · rw [h]
+    have e : ∀ (v : Value) (g : Value → MemM Value), (StateT.lift (pure v : Result Value) >>= g) = g v :=
+      fun _ _ => rfl
+    rw [show (renV ρ <$> (pure w : Result Value)) = pure (renV ρ w) from rfl, e, e]
+    cases w
+    case ref t v =>
+      simp only [renV]
+      split
+      · simp only [map_bind, map_pure, renV]
+        rw [lenAs_renV]
+        rcases result_split (v.lenAs f _) with h | ⟨_, h⟩ | ⟨_, h⟩ <;> rw [h] <;> rfl
       · rfl
     all_goals exact hplain _ rfl
 
@@ -3068,17 +3203,21 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         (execBody (renCtx ρ c) (renBody ρ rest) (renEnv ρ (env.set id ty v)))
         (execBody c rest (env.set id ty v)) :=
       fun v hv => ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2
-    by_cases hfp : ∃ x k, op = .fieldPtr x k
-    · obtain ⟨x, k, rfl⟩ := hfp
-      simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody]
-      refine sim_default hρ ?_ hok ih'
-      show Sim ρ (renV ρ) (liftMem (evalMem c.func (renEnv ρ env) ⟨ρ id, ty, .fieldPtr (renVal ρ x) k⟩))
-        (liftMem (evalMem c.func env ⟨id, ty, .fieldPtr x k⟩))
-      rw [evalMem_field_ren hρ]
-      exact sim_liftMem _ _
-    have hf : ∀ x k, op ≠ .fieldPtr x k := fun x k e => hfp ⟨x, k, e⟩
+    by_cases hfp : ∃ x, partBase? op = some x
+    · obtain ⟨x, hfp⟩ := hfp
+      cases op <;> cases hfp <;> simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody] <;>
+        refine sim_default hρ ?_ hok ih'
+      · show Sim ρ (renV ρ) (liftMem (evalMem c.func (renEnv ρ env) ⟨ρ id, ty, .fieldPtr (renVal ρ x) _⟩))
+          (liftMem (evalMem c.func env ⟨id, ty, .fieldPtr x _⟩))
+        rw [evalMem_field_ren hρ]
+        exact sim_liftMem _ _
+      · show Sim ρ (renV ρ) (liftMem (evalMem c.func (renEnv ρ env) ⟨ρ id, ty, .sliceFieldPtr _ (renVal ρ x)⟩))
+          (liftMem (evalMem c.func env ⟨id, ty, .sliceFieldPtr _ x⟩))
+        rw [evalMem_len_ren hρ]
+        exact sim_liftMem _ _
+    have hf : ∀ x, partBase? op ≠ some x := fun x e => hfp ⟨x, e⟩
     have hid : Ok (fun v => renV ρ v = v) (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) :=
-      ok_mono (evalStep_slot hinv hi (fun p e => h12 p e) (fun p v e => h13 p v e) fun x k e => hf x k e)
+      ok_mono (evalStep_slot hinv hi (fun p e => h12 p e) (fun p v e => h13 p v e) hf)
         fun _ => renV_of_slot ρ
     have hev : (evalStep c.func (renEnv ρ env) ⟨ρ id, ty, renFlat ρ op⟩ : StateT Frame M Value) =
         evalStep c.func env ⟨id, ty, op⟩ :=
@@ -3088,7 +3227,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
           simp only [topVals, List.mem_singleton] at hu; subst hu
           exact agree_of_reg hρ hinv u (cast_clear hi)
         · exact agree_of_clear hρ hinv u fun a ha => topVals_clear hi ha (fun p e => h12 p e)
-            (fun p v e => h13 p v e) (fun s x e => hb ⟨s, x, e⟩) (fun x k e => hf x k e) u hu
+            (fun p v e => h13 p v e) (fun s x e => hb ⟨s, x, e⟩) hf u hu
     clear hi hfp
     clear ih hreg hinv
     cases op

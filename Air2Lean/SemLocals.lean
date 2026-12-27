@@ -109,18 +109,18 @@ end
 def cntFlat (P : Inst → Bool) (xs : List Inst) : Nat := (xs.map fun i => if P i then 1 else 0).foldr (· + ·) 0
 
 /-- `onlyUses` on the instructions `xs` of the function `f`. -/
-def usesFlat (u : InstId → Op → Bool) (f : Func) (xs : List Inst) : Nat → InstId → TyId → Bool
+def usesFlat (u : Uses) (f : Func) (xs : List Inst) : Nat → InstId → TyId → Bool
   | 0, _, _ => false
-  | n + 1, a, t => cntFlat (fun i => !(u a i.op || (cellStep f a t i && usesFlat u f xs n i.id i.ty))) xs == 0
+  | n + 1, a, t => cntFlat (fun i => !(u.use a i.op || (partStep u f a t i && usesFlat u f xs n i.id i.ty))) xs == 0
 
 /-- `regAlloc` on the instructions `xs` of the function `f`. -/
 def regFlat (f : Func) (xs : List Inst) (a : InstId) (t : TyId) : Bool :=
-  usesFlat regUse f xs (f.types.size + 1) a t
+  usesFlat regUses f xs (f.types.size + 1) a t
 
 /-- `copyAlloc` on the instructions `xs` of the function `f`. -/
 def copyFlat (f : Func) (xs : List Inst) (a : InstId) (pt : TyId) : Bool :=
   f.plainPtr pt && cntFlat (givesCopy a) xs == 1 && cntFlat (notCopy f a pt) xs == 0 &&
-    cntFlat (fun i => copyCast a i.op && !usesFlat readUse f xs (f.types.size + 1) i.id i.ty) xs == 0
+    cntFlat (fun i => copyCast a i.op && !usesFlat readUses f xs (f.types.size + 1) i.id i.ty) xs == 0
 
 /-- `slotsOf` on the instructions `xs` of the function `f`. -/
 def slotsFlat (f : Func) (xs : List Inst) : List (InstId × Nat × Nat) :=
@@ -133,13 +133,13 @@ def slotsFlat (f : Func) (xs : List Inst) : List (InstId × Nat × Nat) :=
 variable {f : Func} (n : Nat)
 
 theorem onlyUses_flat {n : Nat} {xs : List Inst} (hx : flat n f.body.toList = some xs)
-    (u : InstId → Op → Bool) : ∀ m a t, onlyUses u f m a t = usesFlat u f xs m a t := by
+    (u : Uses) : ∀ m a t, onlyUses u f m a t = usesFlat u f xs m a t := by
   intro m
   induction m with
   | zero => intro a t; simp only [onlyUses, usesFlat]
   | succ m ih =>
     intro a t
-    have hn : notUse u f m a t = fun i => !(u a i.op || (cellStep f a t i && usesFlat u f xs m i.id i.ty)) :=
+    have hn : notUse u f m a t = fun i => !(u.use a i.op || (partStep u f a t i && usesFlat u f xs m i.id i.ty)) :=
       funext fun i => by simp only [notUse, ih]
     simp only [onlyUses, usesFlat, hn, cntBody_flat hx, cntFlat]
 
@@ -152,7 +152,7 @@ theorem copyAlloc_flat {a : InstId} {pt : TyId} {b : Bool}
     (h : (flat n f.body.toList).map (copyFlat f · a pt) = some b) : copyAlloc f a pt = b := by
   obtain ⟨xs, hx, rfl⟩ := Option.map_eq_some_iff.mp h
   have hb : ∀ P, cntBody P f.body.toList = cntFlat P xs := fun _ => cntBody_flat hx
-  have hc : castUsed f a = fun i => copyCast a i.op && !usesFlat readUse f xs (f.types.size + 1) i.id i.ty :=
+  have hc : castUsed f a = fun i => copyCast a i.op && !usesFlat readUses f xs (f.types.size + 1) i.id i.ty :=
     funext fun i => by simp only [castUsed, onlyUses_flat hx]
   simp only [copyAlloc, copyFlat, hc, hb]
 
@@ -249,6 +249,40 @@ theorem fieldPtrAt_ptr (p : Zig.Ptr) : fieldPtrAt f env base idx ty (.ptr p) = (
     | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) ty q (·.add off)))
     | none => StateT.lift stuck) := rfl
 
+/-- What `ptr_slice_len_ptr` and `ptr_slice_ptr_ptr` do at the value `w` of their base (`evalMem`), as
+`fieldPtrAt`. -/
+def slicePartAt (len : Bool) (w : Value) : MemM Value :=
+  match w with
+  | .ref t v => match (operandTy env base).bind fun u => if len && pointee? f u == some t then lenPart? f u ty else none with
+    | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+    | none => StateT.lift stuck
+  | _ => do
+    let (q, _) ← StateT.lift (ptrOperand f env base)
+    match (operandTy env base).bind (pointee? f), f.ptrTy ty with
+    | some s, true =>
+      if f.sliceTy s then do
+        pure (.ptr (← projectTo f ((operandTy env base).getD 0) ty q (·.add (if len then (f.dialect.ptrBytes : Int) else 0))))
+      else StateT.lift stuck
+    | _, _ => StateT.lift stuck
+
+theorem evalMem_slicePart (len : Bool) : evalMem f env ⟨id, ty, .sliceFieldPtr len base⟩ =
+    (StateT.lift (operand f env base) : MemM Value) >>= fun w => slicePartAt f env ty base len w := by
+  simp only [evalMem]; rfl
+
+theorem slicePartAt_ref (len : Bool) (t : TyId) (v : Value) : slicePartAt f env ty base len (.ref t v) =
+    match (operandTy env base).bind fun u => if len && pointee? f u == some t then lenPart? f u ty else none with
+    | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+    | none => StateT.lift stuck := rfl
+
+theorem slicePartAt_ptr (len : Bool) (p : Zig.Ptr) : slicePartAt f env ty base len (.ptr p) = (do
+    let (q, _) ← StateT.lift (ptrOperand f env base)
+    match (operandTy env base).bind (pointee? f), f.ptrTy ty with
+    | some s, true =>
+      if f.sliceTy s then do
+        pure (.ptr (← projectTo f ((operandTy env base).getD 0) ty q (·.add (if len then (f.dialect.ptrBytes : Int) else 0))))
+      else StateT.lift stuck
+    | _, _ => StateT.lift stuck) := rfl
+
 end
 
 section
@@ -317,8 +351,8 @@ end
 theorem ptrProject_elem_lit_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (·.elem size (BitVec.ofNat 64 0)) = pure p :=
   ptrProject_elem_zero p size
 
-attribute [air_sem ↓] evalMem_fieldPtr execInst_load execInst_store
-attribute [air_sem] fieldPtrAt_cell fieldPtrAt_ref fieldPtrAt_ptr loadAt_cell loadAt_ref loadAt_ptr
+attribute [air_sem ↓] evalMem_fieldPtr evalMem_slicePart execInst_load execInst_store
+attribute [air_sem] slicePartAt_ref slicePartAt_ptr fieldPtrAt_cell fieldPtrAt_ref fieldPtrAt_ptr loadAt_cell loadAt_ref loadAt_ptr
   storeAt_cell storeAt_refNew storeAt_ptr lift_pure ptrProject_elem_lit_zero Env.held run_pure_result
   cellRead_whole cellRead_part cellWrite_whole cellWrite_part Value.part Value.setPart
 
