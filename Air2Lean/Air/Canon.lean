@@ -528,8 +528,10 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
   let mut keep : Std.HashSet InstId := {}
   let mut (g, copies) := forwardCopies keep f
   repeat
+    let addrs := copies.filterMap fun (a, v) => (root byId.size v).map (a, ·)
+    if addrs.isEmpty then break
     let made := (forwardCopies {} g).2.map (·.1)
-    let holds := copies.filter fun (_, v) => (root byId.size v).any made.contains
+    let holds := addrs.filter (made.contains ·.2)
     if holds.isEmpty then break
     keep := holds.foldl (fun s (a, _) => s.insert a) keep
     (g, copies) := forwardCopies keep f
