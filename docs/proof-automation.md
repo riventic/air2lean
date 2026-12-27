@@ -784,6 +784,13 @@ program: the statement it makes is a goal of the same judgment.
   takes is tried in each case (`perPath`); those paths join again after that command.
   A step that is stuck in every case is stuck: no case is walked twice, and the views of the joined
   state are tried without the cases, as each case tried its own.
+* **What a join forgets.** Paths that leave a block at different places and meet at an outer rest have often
+  computed a value in different ways (an offset that is `0`, or aligned with an overflow check). If a path has an
+  arithmetic fact about such a value and the joined state has not (`JoinGoal.forgets`), an outer rest is walked per
+  path: every later bound on the value would need the cases again. At the innermost rest the paths join all the
+  same. A `Paths` of an older join that every path opened is cleared, because the new one says it again.
+  Regressions, each at its limit: `tests/roadmap/alloc-budget/AllocBudget/Fba.lean` (`fba_alloc`),
+  `tests/roadmap/alloc-translated/PageAlloc.lean` (`alloc_total`).
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
   (`splitsWalk`: no conditional, `match`, loop, call of the program or of a program that is a variable before
   the end of the join around it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the

@@ -11122,6 +11122,8 @@ structure JoinGoal where
   used : Nat
   /-- The outer hypotheses `Paths` whose cases every path opened: what the paths know says it again. -/
   opened : Array FVarId
+  /-- A path has an arithmetic fact about a value of its own that became a variable, and the joined state has not. -/
+  forgets : Bool
   /-- Its leading `∀`: the variables, the common facts, what the paths know. -/
   binders : Nat
   /-- For each path: the arguments of the statement, the joined precondition at them, and the proof
@@ -11204,6 +11206,13 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
             | break
           pfs := pfs.push pf
         if pfs.size == vs.size then facts := facts.push (ψ, pfs)
+    let mut forgets := false
+    for (v, i) in vs.zipIdx do
+      let own := st.vars.foldl (init := {}) fun s y => if y.isProof then s else Lean.collectFVars s y.vals[i]!
+      let own := own.fvarIds.filter fun f => v.locals.any (·.fvarId == f)
+      for d in v.locals do
+        if own.any (d.type.containsFVar ·) && !facts.any (·.2[i]! == d.toExpr) then
+          if ← withLCtx v.lctx v.insts (isArithProp d.type) then forgets := true
     -- what each path knows
     let mut cases := #[]
     let mut wits := #[]
@@ -11272,7 +11281,7 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
       if d.type.isAppOfArity ``Paths 1 && paths.all fun (v, _) =>
           !v.has.contains d.fvarId && v.locals.all (·.type != d.type)
         then some d.fvarId else none
-    return some { stmt, general, used := used.size, opened, paths, binders := ys.size + facts.size + (if known?.isSome then 1 else 0) }
+    return some { stmt, general, used := used.size, opened, forgets, paths, binders := ys.size + facts.size + (if known?.isSome then 1 else 0) }
   catch ex =>
     s.restore
     trace[fsym.join] "join: {ex.toMessageData}"
@@ -11286,6 +11295,15 @@ where
     | 0, _ => mkApp3 (mkConst ``Or.inl) a b <$> provePathCase a ws
     | i + 1, k + 1 => mkApp3 (mkConst ``Or.inr) a b <$> proveCase b i k ws
 
+/-- Two paths have one program and one post up to values, in one logic and with one type of results. -/
+def sameRest (outer : LocalContext) (xs : Array Expr) (v w : PathView) : MetaM Bool := do
+  unless v.B == w.B && v.α == w.α do return false
+  let same : JoinM Unit := do
+    discard <| joinTerm #[v, w] outer #[v.c, w.c]
+    discard <| joinTerm #[v, w] outer #[v.Q, w.Q]
+  try discard <| same.run { lctx := outer, memo := joinMemo xs #[v, w] }; return true
+  catch ex => trace[fsym.join] "join: the programs of two paths differ: {ex.toMessageData}"; return false
+
 /-- The paths in groups that may join: the same program and post up to values, atoms that match
 (`matchAtoms`), the same place in a recursive group. The paths of one group are in their order. -/
 def joinGroups (outer : LocalContext) (xs : Array Expr) (vs : Array PathView) : MetaM (Array (Array PathView)) := do
@@ -11294,16 +11312,10 @@ def joinGroups (outer : LocalContext) (xs : Array Expr) (vs : Array PathView) : 
     let mut found := none
     for (g, i) in groups.zipIdx do
       let w := g[0]!
-      unless w.B == v.B && w.α == v.α do continue
       unless w.path.boundary.map (fun b => (b.members, b.entered)) ==
         v.path.boundary.map (fun b => (b.members, b.entered)) do continue
       if (← matchAtoms outer w v).isNone then continue
-      let same : JoinM Unit := do
-        discard <| joinTerm #[w, v] outer #[w.c, v.c]
-        discard <| joinTerm #[w, v] outer #[w.Q, v.Q]
-      if ← (try discard <| same.run { lctx := outer, memo := joinMemo xs #[w, v] }; pure true catch ex => do
-          trace[fsym.join] "join: the programs of two paths differ: {ex.toMessageData}"; pure false) then
-        found := some i; break
+      if ← sameRest outer xs w v then found := some i; break
     groups := match found with
       | some i => groups.modify i (·.push v)
       | none => groups.push #[v]
@@ -11405,16 +11417,9 @@ def refoldGroups (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (
   unless vs.size == ps.size do return #[]
   let groups ← joinGroups outer xs vs
   -- (one program and one post up to values, but other atoms)
-  let sameRest (v w : PathView) : MetaM Bool := do
-    unless v.B == w.B && v.α == w.α do return false
-    let same : JoinM Unit := do
-      discard <| joinTerm #[v, w] outer #[v.c, w.c]
-      discard <| joinTerm #[v, w] outer #[v.Q, w.Q]
-    try discard <| same.run { lctx := outer, memo := joinMemo xs #[v, w] }; return true
-    catch ex => trace[fsym.join] "refold: the programs of two paths differ: {ex.toMessageData}"; return false
   let mut apart := #[]
   for (g, i) in groups.zipIdx do
-    if ← groups.zipIdx.anyM fun (h, j) => if i == j then pure false else sameRest g[0]! h[0]! then apart := apart.push i
+    if ← groups.zipIdx.anyM fun (h, j) => if i == j then pure false else sameRest outer xs g[0]! h[0]! then apart := apart.push i
   if apart.isEmpty then return groups
   -- the locals that give an address (a node, whose first field is its pointer): as they are first, then as unknowns
   let keys : Array Expr ← (atoms P₀).filterMapM fun a => atomKey? outer insts a
@@ -11688,7 +11693,10 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
   for group in groups do
     if group.size ≥ 2 then
       if splitsWalk (← getEnv) group[0]!.c == some true then
-        if let some J ← joinGoal? outer insts xs group then
+        let J? ← joinGoal? outer insts xs group
+        if i > 0 && J?.any (·.forgets) then
+          trace[fsym.join] "join {id}: {group.size} paths know more of their values than their common state"
+        else if let some J := J? then
           let k ← withLCtx outer insts (mkFreshExprSyntheticOpaqueMVar J.stmt)
           let (_, k') ← k.mvarId!.introNP J.binders
           let k' ← k'.tryClearMany J.opened
@@ -11698,7 +11706,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
           let p := group[0]!.path
           todo := todo.push (k', { p with substs, fuel := group.foldl (init := p.fuel) fun n v => Nat.min n v.path.fuel })
           continue
-        trace[fsym.join] "join {id}: {group.size} paths have no common state"
+        else trace[fsym.join] "join {id}: {group.size} paths have no common state"
     for v in group do todo := todo.push (← alone v.path)
   if groups.isEmpty then todo ← paths.mapM alone
   if paths.size ≥ 2 then
