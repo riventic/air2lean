@@ -1243,6 +1243,13 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
     s!"theorem {e}.beq (a b : {e}) : (a == b) = ({e}.bits a == {e}.bits b) := beq_bits {e}.ofBits_bits a b",
     s!"theorem {e}.bne (a b : {e}) : (a != b) = ({e}.bits a != {e}.bits b) := congrArg not ({e}.beq a b)",
     s!"theorem {e}.toBits (v : {e}) : {E}.{hn "toBits"} v = {e}.bits v := rfl"] ++
+    -- Decoding a tag gives its value: `Value.arrOf` decodes each item of an array.
+    (if exhaustive then #[] else #[s!"theorem {e}.bits_ofBits (x : BitVec {w}) : {e}.bits ({e}.ofBits x) = x := rfl",
+      s!"attribute [local air_sem] {e}.bits_ofBits"]) ++
+    (if fields.isEmpty then #[] else #[
+      s!"theorem {e}.ofTags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
+        s!"{e}.ofBits {(Sem.litBV w k).toNat}#{w} = {E}.{fm c}") ++ " := " ++ conjIntro (fields.toList.map fun _ => "rfl"),
+      s!"attribute [local air_sem] {e}.ofTags"]) ++
     (if fields.isEmpty then #[] else #[
       s!"theorem {e}.tags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
         s!"{e}.bits {E}.{fm c} = {(Sem.litBV w k).toNat}#{w}") ++ " := " ++ conjIntro (fields.toList.map fun _ => "rfl"),
@@ -4060,8 +4067,7 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
         s!"theorem {d}_fix (args : List Value) :",
         s!"    execFunc program callGen {air f} args = callGen {str f.name} args := by",
         s!"  by_cases h : typed_{d} args = true", "  ·"] ++ invertArgs f (air f) "    " ++ #[
-        "    funext m",
-        s!"    show (execFunc program callGen {air f} _).run m = (callGen _ _).run m",
+        "    refine StateT.ext fun m => ?_",
         s!"    rw [{d}_step {" ".intercalate (s.ps.toList.map fun (i, sc) => sc.decVar i)}, callGen_{d}]",
         "    simp only [air_sem]",
         "  · simp only [callGen, h, Bool.false_eq_true, ite_false]",
@@ -4597,8 +4603,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
       s!"    execFunc program gen {airName f} args = gen {str f.name} args := by"] ++
       invertArgs f (airName f) "  " ++ generalizeArgs f "  " false
-    let fix := fix ++ #["  funext m",
-      s!"  show (execFunc program gen {airName f} _).run m = (gen _ _).run m",
+    -- `StateT.ext` states both sides as runs without a unification that may evaluate the decoded arguments.
+    let fix := fix ++ #["  refine StateT.ext fun m => ?_",
       s!"  rw [{d}_step {if calls then "" else "gen "}{stepArgs f}]",
       s!"  simp only [{", ".intercalate ("gen" :: s.hypRules ++ ["air_sem"])}]", ""]
     lines := lines ++ fix

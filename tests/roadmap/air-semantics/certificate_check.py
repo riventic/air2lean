@@ -308,7 +308,8 @@ def command_of(directory, output):
 
 
 def elaborate_all(units, state, jobs, mem_mib):
-    """Elaborate the units without a result, large ones first. Lake builds the library modules before."""
+    """Elaborate the units without a result, small ones first: most functions are in them, and a large one runs
+    alone. Lake builds the library modules before."""
     par, deps = census.load('par'), census.load('lean-deps')
     todo = [unit for unit in units if not (state / f'{unit.key}.json').is_file()]
     print(f'certificate-check: {len(todo)} of {len(units)} units to elaborate', flush=True)
@@ -329,7 +330,7 @@ def elaborate_all(units, state, jobs, mem_mib):
         roots, imported = deps.lib_roots(), set().union(*(deps.imports(path) for path in sources))
         subprocess.run(['lake', 'build', *sorted(m for m in imported if m.split('.')[0] in roots)], cwd=ROOT,
                        check=True, stdout=sys.stderr)
-        order = sorted(range(len(todo)), key=lambda k: -todo[k].size)
+        order = sorted(range(len(todo)), key=lambda k: todo[k].size)
         par.run(work, par.workers(jobs), order=order, mem_budget_mib=mem_mib, progress=sys.stderr)
 
 

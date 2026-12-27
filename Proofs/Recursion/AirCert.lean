@@ -3897,8 +3897,7 @@ theorem fact_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_fact _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [fact_step (v0.toBV 32)]
   simp only [gen, air_sem]
 
@@ -3920,8 +3919,7 @@ theorem gcd_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_gcd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [gcd_step (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -3940,8 +3938,7 @@ theorem isEven_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_isEven _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isEven_step (v0.toBV 32)]
   simp only [gen, air_sem]
 
@@ -3960,8 +3957,7 @@ theorem isOdd_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_isOdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isOdd_step (v0.toBV 32)]
   simp only [gen, air_sem]
 

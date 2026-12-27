@@ -4362,8 +4362,7 @@ theorem digitOrZero_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_digitOrZero _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [digitOrZero_step (v0.toBV 8)]
   simp only [gen, air_sem]
 
@@ -4382,8 +4381,7 @@ theorem parseDigit_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_parseDigit _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [parseDigit_step gen (v0.toBV 8)]
   simp only [gen, air_sem]
 

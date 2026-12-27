@@ -41846,6 +41846,11 @@ theorem enum_threads'Phase.named (v : enum_threads'Phase) :
 theorem enum_threads'Phase.beq (a b : enum_threads'Phase) : (a == b) = (enum_threads'Phase.bits a == enum_threads'Phase.bits b) := beq_bits enum_threads'Phase.ofBits_bits a b
 theorem enum_threads'Phase.bne (a b : enum_threads'Phase) : (a != b) = (enum_threads'Phase.bits a != enum_threads'Phase.bits b) := congrArg not (enum_threads'Phase.beq a b)
 theorem enum_threads'Phase.toBits (v : enum_threads'Phase) : Threads.Phase.toBits v = enum_threads'Phase.bits v := rfl
+theorem enum_threads'Phase.ofTags :
+    enum_threads'Phase.ofBits 0#32 = Threads.Phase.idle ∧
+    enum_threads'Phase.ofBits 1#32 = Threads.Phase.busy ∧
+    enum_threads'Phase.ofBits 2#32 = Threads.Phase.done := ⟨rfl, rfl, rfl⟩
+attribute [local air_sem] enum_threads'Phase.ofTags
 theorem enum_threads'Phase.tags :
     enum_threads'Phase.bits Threads.Phase.idle = 0#32 ∧
     enum_threads'Phase.bits Threads.Phase.busy = 1#32 ∧
@@ -42223,8 +42228,7 @@ theorem atomic_Value_threads_Phase_init_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int false 32) v0 && valOk (.enum "threads.Phase" 6 true #[("idle", (0 : Int)), ("busy", (1 : Int)), ("done", (2 : Int))]) v0) = true := h0
   rw [enum_threads'Phase.inv h0]
-  funext m
-  show (execFunc program gen air_atomic_Value_threads_Phase_init _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [atomic_Value_threads_Phase_init_step gen (enum_threads'Phase.ofBits (v0.toBV 32))]
   simp only [gen, air_sem]
 
@@ -42243,8 +42247,7 @@ theorem atomic_Value_u32_init_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_atomic_Value_u32_init _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [atomic_Value_u32_init_step gen (v0.toBV 32)]
   simp only [gen, air_sem]
 
@@ -42263,8 +42266,7 @@ theorem writeFlag_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.ptr "one" false 8) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
-  funext m
-  show (execFunc program gen air_writeFlag _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [writeFlag_step gen v0.toPtr]
   simp only [gen, air_sem]
 
