@@ -2034,38 +2034,51 @@ def compiled(report: dict, root: Path, config: dict, source: list[dict] | None,
 
 
 def compare_gate(repo: Repository, report: dict, module: str, rel: str, sources: Path) -> dict:
-    """The compiled premises of the theorems of `rel`, which a gate audited as `module`, compared with
-    the source index. The kernel graph shows what the source does not: the body of a translation that
-    the gate made. `sources` has the modules that the gate made; every other one is the
-    repository's, and a module without a source is an error. `wider`: what the index lists beyond
-    the graph, per theorem, which its fallbacks may do."""
-    root, config, lean = repo.root, repo.config, repo.files[rel]
-    source_files, made, missing = {module: rel}, set(), []
-    for name in sorted({n["module"] for n in report["nodes"]} - {module, "", None}):
-        if is_runtime(name) or name.split(".")[0] in EXTERNAL_IMPORTS:
-            continue
+    """`compare_audit` of the theorems of `rel`, which a gate audited as `module`. The kernel graph shows
+    what the source does not: the body of a translation that the gate made. `sources` has the modules
+    that the gate made; every other one is the repository's."""
+    source_files, made = {module: rel}, set()
+    for name in project_modules(report) - {module}:
         path = generated_path(sources, name)
         if path.is_file():
             made.add(name)
         else:
-            path = resolve_import(name, lean, root, config["import_roots"])
-        if path is None:
-            missing.append(f"{rel}: no source of {name} in {sources}, so what it brings is unknown")
-        else:
-            source_files[name] = shown_path(root, path)
+            path = resolve_import(name, repo.files[rel], repo.root, repo.config["import_roots"])
+        if path is not None:
+            source_files[name] = shown_path(repo.root, path)
+    return compare_audit(repo, report, source_files, made)
+
+
+def project_modules(report: dict) -> set[str]:
+    """The modules of the graph of `report` that are neither the runtime's nor Lean's."""
+    return {name for n in report["nodes"] if (name := n["module"]) and not is_runtime(name)
+            and name.split(".")[0] not in EXTERNAL_IMPORTS}
+
+
+def compare_audit(repo: Repository, report: dict, source_files: dict[str, str], made=()) -> dict:
+    """The compiled premises of the audited theorems of `report`, compared with the source index of
+    their files. `source_files`: the source of each compiled module; a Lake module (`Proofs.*`) has its
+    own path, and a module without a source is an error. `made`: the modules that a gate made.
+    `wider`: what the index lists beyond the graph, per theorem, which its fallbacks may do."""
+    root, config = repo.root, repo.config
+    lake = {name: generated_path(Path(), name).as_posix() for name in project_modules(report) - source_files.keys()}
+    missing = [f"no source of {name}, so what it brings is unknown" for name, path in sorted(lake.items())
+               if path not in repo.files]
+    source_files = {**lake, **source_files}
     result, reasons, edges = compiled_graph(report, root, config, source_files=source_files, made=made)
-    entries, errors = build_index(repo, [lean])
+    audited = sorted({source_files[t["module"]] for t in result["theorems"]})
+    entries, errors = build_index(repo, [repo.files[rel] for rel in audited if rel in repo.files])
     result["errors"] += missing + errors
     nodes = {n["name"]: n for n in report["nodes"]}
     compare_compiled_source(result, nodes, reasons, edges, entries,
                             helper_source_bounds(repo, nodes, report["theorems"], source_files=source_files,
                                                  made=made),
                             source_files=source_files)
-    indexed = {e["theorem"]: set(e["premises"]) for e in entries}
+    indexed = {(e["file"], e["theorem"]): set(e["premises"]) for e in entries}
     result["wider"] = {}
     for theorem in result["theorems"]:
-        name = nodes[theorem["name"]].get("user_name", theorem["name"])
-        if extra := sorted(indexed.get(name, set()) - set(theorem["premises"]), key=premise_key):
+        name, rel = nodes[theorem["name"]].get("user_name", theorem["name"]), source_files[theorem["module"]]
+        if extra := sorted(indexed.get((rel, name), set()) - set(theorem["premises"]), key=premise_key):
             result["wider"][name] = extra
         if theorem.get("source_gaps"):
             result["errors"].append(f"{rel}: the premise index lacks premises of {name}: " + "; ".join(

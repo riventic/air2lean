@@ -1447,8 +1447,31 @@ class CompiledTests(unittest.TestCase):
                                            "Fresh.wrap.match_1.eq_1: IOM-01 (marker on Fresh.wrap (parameters 0))"])
         run, gate = self.gate_report(marked, like=["Proofs/Asm/Gen.lean"])
         (gate / "Fresh/Gen.lean").unlink()
-        self.assertIn(f"Proofs/Fresh/Proofs.lean: no source of Fresh.Gen in {gate}, so what it brings is unknown",
-                      run()["errors"])
+        self.assertIn("no source of Fresh.Gen, so what it brings is unknown", run()["errors"])
+
+    def test_audit_index_lacks_no_compiled_premise(self):
+        """`compare_audit` of committed files: a premise that only elaboration brings fails it."""
+        report, units = self.owned_generated_report()
+        self.fixture.write()
+        self.config["runtime_modules"]["ZigLean.Timer"] = ["TMR-01"]
+        repo = premises.load_repository(self.fixture.root, self.config)
+        files = {unit.module: unit.file for unit in units}
+        result = premises.compare_audit(repo, report, files)
+        self.assertEqual((result["status"], result["errors"]), ("pass", []))
+        report["nodes"][0]["dependencies"].append("Zig.now")  # what a tactic brings: no source names it
+        result = premises.compare_audit(repo, report, files)
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["errors"], ["Proofs/Asm/Proofs.lean: the premise index lacks premises of wrap_spec: "
+                                            "TMR-01 (runtime module ZigLean.Timer)"])
+        # A theorem that the source does not state and Lean does not make for a declaration has no bound.
+        report["nodes"][0]["dependencies"].remove("Zig.now")
+        report["nodes"].append(self.node("stray", "Asm.Proofs", "theorem", ["Asm.wrap"]))
+        report["theorems"].append({"name": "stray", "module": "Asm.Proofs", "axioms": []})
+        [error] = premises.compare_audit(repo, report, files)["errors"]
+        self.assertTrue(error.startswith("stray: source comparison unavailable"), error)
+        del report["theorems"][-1], files["Asm.Gen"]
+        self.assertIn("no source of Asm.Gen, so what it brings is unknown",
+                      premises.compare_audit(repo, report, files)["errors"])
 
     def owned_generated_report(self):
         import theorem_universe
