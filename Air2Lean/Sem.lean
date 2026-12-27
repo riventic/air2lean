@@ -5290,10 +5290,10 @@ def constReason (f : Func) (storeOk inAgg : Bool) : Val → Option String
   | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
   -- The type of an optional, an error union and a union is `kindReason`'s.
   | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constReason f storeOk true v
-  | .undef _ =>
+  | .undef t =>
     if storeOk then none
-    else if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
-    else some "`undefined` operands (not staged)"
+    else if f.admitsUndefPtr t then some "`undefined` pointers in an operand: an arbitrary address, `Zig.undefPtr` (not staged)"
+    else some "operands with an `undefined` part: `Zig.undefArg` or bytes, `Func.raw` (not staged)"
   | .func .. => some "function values: indirect calls (stage 6)"
   | .agg _ ⟨elems⟩ => constReasons f storeOk elems
   | v@(.ptrConst ..) | v@(.ptrNull _) | v@(.ptrInt ..) => globalReason f v
