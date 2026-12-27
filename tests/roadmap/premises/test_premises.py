@@ -513,8 +513,7 @@ class FixtureTests(unittest.TestCase):
             register_simp_attr asm_sem
             namespace Asm
             theorem tagged : Zig.Sched.run = Zig.Sched.run := rfl
-            @[asm_sem]
-            theorem own : True := trivial
+            @[asm_sem] theorem own : True := trivial
             attribute [asm_sem low] tagged
             end Asm
             """
