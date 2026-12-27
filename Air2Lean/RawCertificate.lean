@@ -201,8 +201,9 @@ private def withSection (text : String) (program : Program) (frag : Array Func) 
     let d := declOf f.name
     if conc.any (·.name == f.name) then
       unless has s!"{d}_run" || has s!"{d}_sound" do throw noFinal
-    else discard <| final f d "" "" has (memFuncs.contains f.name) (views.any (·.name == f.name))
-      (reaching.contains f.name) (caller f)
+    else
+      let isView := views.any (·.name == f.name)
+      discard <| final f d "" "" has (memFuncs.contains f.name) isView (reaching.contains f.name) (caller f)
   -- Each function's chain, then up to the calls: a function runs in the weakest relation of its callees.
   let mut status : Array (Except String Chain) := #[]
   for f in program.funcs, i in [:program.funcs.size] do
