@@ -42,6 +42,7 @@ stays trusted:
 * `iogroup.groupCounter` trusted-Canon: none
 -/
 
+set_option maxRecDepth 2456 in
 def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -20673,6 +20674,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2440 in
 def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -43075,6 +43077,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2432 in
 def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -63150,6 +63153,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2384 in
 def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -81715,6 +81719,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2472 in
 def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -101867,6 +101872,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 2472 in
 def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -122261,6 +122267,7 @@ def enc_Io_Mutex_lock : Iogroup.Io_Mutex_lockExit → Exit
   | .br26 => .br 26 .void
   | .rep27 => .rep 27
 
+set_option maxHeartbeats 800000 in
 theorem Io_Mutex_lock_loop27_body (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr) (x1 : Zig.Io)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) (s : Iogroup.Io_Mutex_lockLocals) :
     (execIteration ⟨program, air_Io_Mutex_lock, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨28, 4, (.block #[⟨66, 4, (.line 14)⟩,
@@ -122518,6 +122525,7 @@ def enc_Io_Mutex_lockUncancelable : Iogroup.Io_Mutex_lockUncancelableExit → Ex
   | .br22 => .br 22 .void
   | .rep23 => .rep 23
 
+set_option maxHeartbeats 600000 in
 theorem Io_Mutex_lockUncancelable_loop23_body (call : Oracle (Zig.ConcM Iogroup.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr) (x1 : Zig.Io)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (1, (Value.handle .io))) (s : Iogroup.Io_Mutex_lockUncancelableLocals) :
     (execIteration ⟨program, air_Io_Mutex_lockUncancelable, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨24, 2, (.block #[⟨57, 2, (.line 14)⟩,
