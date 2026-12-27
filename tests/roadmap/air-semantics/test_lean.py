@@ -56,6 +56,9 @@ their panic handler calls back into the program with an argument, which no compi
     offset (`GLOBAL_MUTANTS`).
 (r) certificate_check.py (the runner over the census's certificates) reports a good certificate as checked and
     a broken one with its failing theorems.
+(s) places/places.zig: the accesses through bit-pointers and lane pointers certify at every Zig version, both byte
+    orders and both pointer widths, all these certificates check, and none over a mutated generated module
+    (`PLACE_MUTANTS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -844,6 +847,58 @@ def check_bit_operations(binary, tmp):
         reject_together({name: m for name, m in BIT_MUTANTS.items() if m[0] in functions}, gen, cert, here)
 
 
+# The functions of places/places.zig without a certificate, and why: a word of the reason. Before Zig 0.17 a
+# lane of `f32` on wasm32 is an address of its own, not a place.
+PLACE_EXCLUDED = {'moveInner': 'to the bits of a type outside the fragment', 'wholeInner': 'a result of the packed struct'}
+PLACE_FLOAT_LANE = {'setFloatLane': r'32-bit pointers'}
+# Mutants of the generated modules of Zig 0.17.1, as in `BIT_MUTANTS`, per target: another first bit, host or
+# alignment, more undefined bits, a lane read without the rule of its undefined bits, a NaN's bits kept,
+# another tag, and a nested field without its base's offset; at big endian a host without its padding and
+# a lane in little-endian order.
+PLACE_MUTANTS = {
+    'x86_64-linux': {
+        'place-load-other-bit': ('getDelta', 'Zig.loadBits (BitVec 6) 3 4 11 i1', 'Zig.loadBits (BitVec 6) 3 4 10 i1'),
+        'place-store-other-bit': ('setCount', '(α := BitVec 5) 3 4 6 i2 p1', '(α := BitVec 5) 3 4 5 i2 p1'),
+        'place-store-other-host': ('setFlag', '(α := Bool) 3 4 0 i2 p1', '(α := Bool) 4 4 0 i2 p1'),
+        'place-load-other-alignment': ('getFlag', 'Zig.loadBits (Bool) 3 4 0 i1', 'Zig.loadBits (Bool) 3 2 0 i1'),
+        'place-undef-other-width': ('forgetCount', 'Zig.storeUndefBits 5 3 4 6 i1', 'Zig.storeUndefBits 6 3 4 6 i1'),
+        'place-lane-as-bits': ('getLane', 'Zig.loadLane (BitVec 3)', 'Zig.loadBits (BitVec 3)'),
+        'place-nan-bits-kept': ('setFloatLane', '(α := Zig.F32) 16 4 64 i2 p1', '(α := BitVec 32) 16 4 64 i2 p1.bits'),
+        'place-enum-other-tag': ('setHigh', '3 4 1 i1 Kind.high', '3 4 1 i1 Kind.mid'),
+        'place-nested-base-offset': ('setInner', '(α := BitVec 9) 3 4 7 i3 p1', '(α := BitVec 9) 3 4 4 i3 p1'),
+    },
+    's390x-linux': {
+        'place-padded-load-value-bytes': ('getDelta', 'Zig.loadBitsExt .big 3 (BitVec 6) 4 4 11 i1',
+                                          'Zig.loadBitsOf .big (BitVec 6) 3 4 11 i1'),
+        'place-padded-store-value-bytes': ('setCount', 'Zig.storeBitsExt .big 3 (α := BitVec 5) 4 4 6 i2 p1',
+                                           'Zig.storeBitsOf .big (α := BitVec 5) 3 4 6 i2 p1'),
+        'place-padded-undef-value-bytes': ('forgetCount', 'Zig.storeUndefBitsExt .big 3 5 4 4 6 i1',
+                                           'Zig.storeUndefBitsOf .big 5 3 4 6 i1'),
+        'place-lane-other-order': ('setLane', 'Zig.storeLaneOf .big (α := BitVec 3)', 'Zig.storeLane (α := BitVec 3)'),
+    },
+}
+
+
+def check_places(binary, tmp):
+    """Accesses through bit-pointers and lane pointers: at every version, both byte orders and both pointer
+    widths each function of places.zig but the excluded ones has a certificate, and all of them check."""
+    for air in sorted((ROOT / 'tests/roadmap/air-semantics/fixtures/places').glob('*/*')):
+        version, target = air.parts[-2:]
+        here = tmp / f'{version}-{target}'
+        here.mkdir()
+        gen, cert, certified = certify(binary, air, here, 'Places', 'places.')
+        excluded = PLACE_EXCLUDED | (PLACE_FLOAT_LANE if target.startswith('wasm32') and version != '0.17.1' else {})
+        names = {path.stem.removeprefix('places.') for path in air.glob('*.json')}
+        assert set(certified) == {f'places.{name}' for name in names - set(excluded)}, (version, target, certified)
+        text = cert.read_text()
+        for name, reason in excluded.items():
+            assert re.search(rf'^\* `places\.{name}`: .*{reason}', text, re.M), (version, target, name, reason)
+        check_module(gen, cert, here)
+        print(f'places {version} {target}: {len(certified)} certificates check')
+        if version == '0.17.1' and target in PLACE_MUTANTS:
+            reject_together(PLACE_MUTANTS[target], gen, cert, here)
+
+
 # Not certified: an atomic op on a packed struct (`Certificate.instReason`).
 ATOMIC_EXCLUDED = ['addPacked']
 # Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, and another
@@ -1082,7 +1137,8 @@ def main():
                  + [(apart, check, args.binary) for check in (
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_struct_values, check_union_values, check_array_values, check_bit_operations,
-                     check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle)])
+                     check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
+                     check_places)])
     print('AIR semantics Lean checks passed')
 
 

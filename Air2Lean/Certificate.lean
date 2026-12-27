@@ -714,7 +714,7 @@ def atomicOpt (f : Func) (t : TyId) : Bool :=
 def enumConst (f : Func) (t : TyId) (n : Int) : Bool :=
   isEnumTy f t && match f.types[t]? with | some (.enum _ _ _ fields) => fields.any (·.2 == n) | _ => false
 
-/-- Do the bits of the type `t` have a rule that relates their two dictionaries (`packedVia?`)? -/
+/-- Do the bits of the type `t` have a rule that relates their two dictionaries (`packedVia`)? -/
 def packedTy (f : Func) (t : TyId) : Bool :=
   isIntTy f t || f.types[t]? matches some .bool || (Sem.floatTy? f t).isSome || isEnumTy f t
 
@@ -1373,8 +1373,8 @@ def hasPlaces (f : Func) : Bool :=
     | _ => false
 
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
-structs, unions, arrays and vectors, the places that its pointers name, the conversions to its enums, what its floats' operations and a capped
-target's integers read from its dialect, and the classes of its `alloc`s (`localFacts`), which `simp` would not
+structs, unions, arrays and vectors, the places that its pointers name, the conversions to its enums, what its
+floats' operations and a capped target's integers read from its dialect, and the classes of its `alloc`s (`localFacts`), which `simp` would not
 find once the function is open. -/
 def folded (f : Func) : Bool := !(factTys f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f ||
   !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome ||
@@ -2878,10 +2878,12 @@ def placeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.ru
         | .padded _ => s!"Zig.{name}Bits" ++ s!"Ext {order} {host}"
         | .field => s!"Zig.{name}Bits" ++ if f.dialect.bigEndian then "Of .big" else ""
         | .lane => s!"Zig.{name}Lane" ++ if f.dialect.bigEndian then "Of .big" else ""
-      -- That it is the rule's: at a little-endian target the operation without a byte order is a definition of its
-      -- own, which `rfl` alone would open down to the bits.
-      let same (name : String) := if f.dialect.bigEndian then "rfl" else
-        s!"by exact Zig.{name}{if rule matches .lane then "Lane" else "Bits"}Of_little .."
+      -- That it is the rule's, by name: `rfl` alone would open both down to the bits. At a little-endian target the
+      -- operation without a byte order is a definition of its own.
+      let same (name : String) := "by exact " ++ match rule with
+        | .padded _ => s!"Cert.{name}Bits_padded .."
+        | .field => if f.dialect.bigEndian then s!"Cert.{name}Bits_field .." else s!"Zig.{name}BitsOf_little .."
+        | .lane => if f.dialect.bigEndian then s!"Cert.{name}Bits_lane .." else s!"Zig.{name}LaneOf_little .."
       let at_ := s!"{size} {a} {off}"
       out := out ++ #[
         s!"def {air}_place{t} : Place := .bits {R} {host} {off} {D}",
@@ -2930,7 +2932,9 @@ def placeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.ru
     | _ => #[]
   for (n, fact) in made.toList.eraseDups do
     names := names ++ [s!"{air}_{n}"]
-    out := out.push s!"theorem {air}_{n} : {fact} := rfl"
+    -- Not `rfl`: at big endian the bits of a packed struct depend on a test of all its fields
+    -- (`Sem.packedFieldsOk`), which the elaborator does not unfold.
+    out := out.push s!"theorem {air}_{n} : {fact} := by decide +kernel"
   if names.isEmpty then return out
   -- `↓`: before the simp set unfolds `place?`, `lanePtr?` and `fieldPtrOffset?`.
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]

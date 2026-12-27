@@ -92,6 +92,29 @@ theorem _root_.Air2Lean.Sem.BitRule.store_via (r : BitRule) (o : Zig.ByteOrder) 
   cases r <;> simp only [BitRule.store, Zig.storeBitsOf, Zig.storeBitsExt, Zig.storeLaneOf, Zig.writeLane,
     defBits?_via h]
 
+end
+
+/-! The operation that a rule selects, by name: `rfl` between the two at a concrete type opens them down to the
+bits. -/
+
+section
+variable {E : Type} {n : Nat} [Packed E n] (o : Zig.ByteOrder) (host align off : Nat) (p : Zig.Ptr) (a : E)
+
+theorem loadBits_field : BitRule.field.load o E host align off p = Zig.loadBitsOf o E host align off p := rfl
+theorem loadBits_padded (size : Nat) :
+    (BitRule.padded size).load o E host align off p = Zig.loadBitsExt o host E size align off p := rfl
+theorem loadBits_lane : BitRule.lane.load o E host align off p = Zig.loadLaneOf o E host align off p := rfl
+theorem storeBits_field : BitRule.field.store o host align off p a = Zig.storeBitsOf o host align off p a := rfl
+theorem storeBits_padded (size : Nat) :
+    (BitRule.padded size).store o host align off p a = Zig.storeBitsExt o host size align off p a := rfl
+theorem storeBits_lane : BitRule.lane.store o host align off p a = Zig.storeLaneOf o host align off p a := rfl
+
+end
+
+section
+variable {E : Type} {d : PackedDict} [i : Packed E d.bits] {enc : E → Value} (h : PackedVia d i enc)
+include h
+
 /-- A load through a pointer to bits is the generated operation `g`. -/
 theorem loadPlace_via {f : Func} {r : BitRule} {host align off : Nat} {g : Zig.Ptr → MemM E}
     (hg : ∀ q, r.load (byteOrder f) E host align off q = g q) (q : Zig.Ptr) :

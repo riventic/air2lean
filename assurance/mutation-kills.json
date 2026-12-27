@@ -5495,6 +5495,97 @@
       },
       "entry_sha256": "e9faad7c084382768762412afd3df64aba1bfdca5f235d1b4dac99df258eda4f"
     },
+    "tests/roadmap/air-semantics/test_lean.py#place-enum-other-tag": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-lane-as-bits": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-lane-other-order": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-load-other-alignment": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-load-other-bit": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-nan-bits-kept": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-nested-base-offset": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-padded-load-value-bytes": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-padded-store-value-bytes": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-padded-undef-value-bytes": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-store-other-bit": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-store-other-host": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#place-undef-other-width": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "187910285fde89201b60367fb2aeeb393df21a91b33dff0fb13999f7fa85e859"
+    },
     "tests/roadmap/air-semantics/test_lean.py#recursive-loop-add-as-sub": {
       "killed_by": {
         "kind": "check",

@@ -179,7 +179,7 @@ Per instruction family, the emission strategy and its proof obligation:
 |---|---|---|---|---|
 | Integer arithmetic and safety | `add`/`sub`/`mul` (checked, wrapping, saturating), division, `rem`/`mod`, `min`/`max`, bitwise, `not`, comparisons, `bool_and`/`bool_or`, `intcast`, `trunc`; panic-handler calls | `let i ← Zig.<op> s a b` / `pure (…)`; `throw .<error>` | normalization: both sides reduce to the same ZigLean primitive | **done** |
 | Blocks and branches | `block`/`br`, `cond_br`, `switch_br` on an integer, `ret`, `unreach`, `trap` | `match ← … with \| .br<n> …`, `if`, `if`-chain | normalization (the exits are literal constructors) | **done** |
-| Memory through pointers | `load`/`store` of integers, `bool`, pointers; `struct_field_ptr` of a non-`packed` struct; pointer `bitcast`; pointer `==`/`!=`/order | `Zig.load`/`Zig.store`, `Zig.ptrProject p (·.add off)` (`pure p` at offset 0), `Zig.ptrEqAddr` | normalization over the same `Zig.MemM` (equal memory) | **done** (plain single/many pointers; not `allowzero`, `volatile`, bit-pointers) |
+| Memory through pointers | `load`/`store` of integers, `bool`, pointers; `struct_field_ptr` of a non-`packed` struct; pointer `bitcast`; pointer `==`/`!=`/order | `Zig.load`/`Zig.store`, `Zig.ptrProject p (·.add off)` (`pure p` at offset 0), `Zig.ptrEqAddr` | normalization over the same `Zig.MemM` (equal memory) | **done** (plain single/many pointers, bit-pointers and lane pointers; not `allowzero`, `volatile`) |
 | Pointer arithmetic and slices | `ptr_add`/`ptr_sub`, `ptr_elem_ptr`/`slice_elem_ptr`, `ptr_elem_val`, `slice_elem_val`, `slice_len`, `slice_ptr`; slice parameters | `Zig.ptrProject p (·.elem size i)` (`·.elemSub`), `Zig.load … (p.elem size i)`, `Zig.checkIndex` then the item load; `Zig.Slice` | normalization; an item projection by zero bytes is `pure p` (`ptrProject_elem_zero`) | **done** for functions in `Zig.MemM` (plain slices, with or without a sentinel: not `volatile`, not `allowzero`); slicing (`slice`, `array_to_slice`), `@memset`/`@memcpy`/`@memmove`, `@fieldParentPtr` and slice field pointers in `Sem` (§Bulk memory, slicing and parent pointers of `Air2Lean/Sem.lean`; the certificates still exclude slicing, whose bounds the translator checks from the operand's definition, and `for`-length checks); `slice_elem_ptr`, and items of an array or vector pointer, check their index against the item count on both sides (`Zig.checkIndex`; `Sem.checkCount`, which a constant in-range index normalizes away, as the translator omits it) |
 | Pure-function slices | a `[]const T` parameter of a function without memory | an `Array` that the caller read (`Zig.readSlice`); `Zig.index`, `Zig.len` | a view ([§Pure-function slices](#pure-function-slices)): `_view` by normalization, `_step` up to read entries | **done** for integer and `bool` items, a function that reads memory only through its slices and passes only its own slice parameters to the functions it calls (`_call`, `_run` or `_sound`), and a caller in `Zig.MemM` (`_callee`, `_run` or `_sound`; [§Callers with memory](#callers-with-memory)) |
 | Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (parameters, struct and union fields, registers, returns, calls) for a payload of each value kind here; an optional loaded and stored whole; not an error union with a declared set as a parameter or in a store, not a comparison of two optionals, not through a pointer into the payload (`is_null_ptr`, `optional_payload_ptr`, …) |
@@ -805,6 +805,18 @@ sides: `Cert.PackedVia` (`Air2Lean/SemPackedAtomic.lean`) says that the interpre
 registered `Zig.Packed` instance give the same bits and read the same value, and one rule per op
 (`Cert.atomicLoadBits_via` and its siblings, at both byte orders) carries the encoding through it. A packed
 struct and an open enum are outside (the interpreter has the arms).
+
+A load and a store through a pointer whose type names bits, a bit-pointer or a pointer to a comptime-known
+lane of a vector (`Sem.place?`), go through the same relation (`Air2Lean/CertPlace.lean`): one rule for the load
+(`Cert.loadPlace_via`) and one for the store (`Cert.putPlace_via`), for every host, first bit, byte order,
+pointer width and kind of place (`BitRule`: a field, a field in a padded host, a lane), over one `PackedVia` rule
+per kind of value: an integer, a `bool`, a float, an exhaustive and an open enum. `Certificate.placeFacts` states them
+at each pointer type of the function, and the place and each field and lane offset as facts that the kernel
+evaluates. `PackedVia` relates the determined bits too: a NaN has none, so its store leaves the bits undefined on
+both sides. A lane at its own stride is a load and a store of its cell. Such a pointer is itself a value, also in
+memory (`Stored.placePtr`). Outside: the bits of any other type (a packed struct, a packed union, a vector), and a
+pointer to a lane known only at run time. `tests/roadmap/air-semantics/places/places.zig` has a function per rule
+and kind of value, exported at every Zig version for x86_64, s390x and wasm32.
 
 ### Canonicalization (V02)
 
