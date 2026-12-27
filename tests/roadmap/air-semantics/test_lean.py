@@ -671,8 +671,8 @@ def check_struct_values(binary, tmp):
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
 UNION_EXCLUDED = {
     'flagSet': 'a comparison', 'orHigh': 'a parameter', 'lowBits': 'a parameter', 'orSide': 'in an optional',
-    'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'outside the fragment',
-    'lefts': 'a local whose address is taken',
+    'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'place differently',
+    'lefts': 'from a call',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [

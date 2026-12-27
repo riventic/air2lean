@@ -444,14 +444,13 @@ per type and operation.
 
 A pointer to a part of a slice, a tag written by `set_union_tag`, a pointer to a field of a union, or of a packed
 struct whose field starts at a byte, a parent pointer and the address of a `threadlocal` global differ only by what the
-interpreter reads from the type table: offsets, the parent's check and the key. `Certificate.placeFacts` states each
+interpreter reads from the type table: offsets, the parent's check and the key. `Certificate.partFacts` states each
 once, by `rfl`, and the step normalizes.
 
 A `?*T` as the operand of a cast or a comparison is its value whatever it is (`Sem.match_asOptPtr`). A cast between
 an array and a vector of its items is one rule per direction (`Air2Lean/SemLaneCast.lean`).
 
-Excluded, each with its reason: a pointer to bits or to a lane, and a payload whose
-type has no rule in memory.
+Excluded, with its reason: a payload whose type has no rule in memory.
 
 ### Arrays, bulk memory and slicings
 
