@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 362 rows, 100 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 363 rows, 99 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -81,9 +81,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-sweep-slice-items](#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | P09, claude/p09-switch-loops (2026-12-26) | - | None: nothing works around it. |
 | [invgen-plain-caller](#row-invgen-plain-caller) | A loop invariant that holds `unmetered` has no plan in a state that holds `plain` | P09, claude/p09-indexed-fill (2026-12-26) | - | None: nothing works around it. |
 | [fsym-pointer-equation](#row-fsym-pointer-equation) | The arithmetic solver does not rewrite with an equation of two pointers | P09, claude/p09-indexed-fill (2026-12-26) | - | None: nothing works around it. |
-| [v01-memory-dictionaries](#row-v01-memory-dictionaries) | The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
 | [v01-lane-pointers](#row-v01-lane-pointers) | The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
-| [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
 | [air-certificate-registries](#row-air-certificate-registries) | A translation with a model registry gets no certificate | V02, claude/v02-census (2026-12-26) | - | None: nothing works around it. |
 | [sem-os-rows](#row-sem-os-rows) | The interpreter has no arm for the OS rows | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
 | [sem-io-future](#row-sem-io-future) | The interpreter has no arm for `Io.async` and `Io.Future` | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
@@ -124,6 +122,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-memory-branch-loop](#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | V02, claude/v02-item-folds (2026-12-27) | `Proofs/Basic/TwtCases.lean` | When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean. |
 | [refuted-target-case-search](#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | P09, claude/p09-join-facts (2026-12-27) | - | None: nothing works around it. |
 | [sem-undefined-array-items](#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | V02, claude/v02-array-item (2026-12-27) | - | None: nothing works around it; the functions are counted by the census. |
+| [certificates-not-elaborated](#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | V02, coordinator (2026-12-27) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -385,6 +384,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
+| [v01-memory-dictionaries](#row-v01-memory-dictionaries) | The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only |
+| [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets |
 | [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it |
 | [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
@@ -3698,9 +3699,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-v01-memory-dictionaries"></a>
 ### #v01-memory-dictionaries The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only
 
-Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: In progress in #1593: `Sem.encOf` is one definition over pointer width, byte order, alignment cap and padding rule; 14 round-trip theorems are open.
+Historical note: Closed by #1593: `Sem.encOf` is one definition over the pointer width, the byte order, the alignment cap and the padding rule, with 14 round-trip theorems (`Air2Lean/SemRoundTrip.lean`). `conformance.py --targets` runs the committed s390x, mips64 and wasm32 exports against the values observed natively there. Certificates still take only the 64-bit little-endian dictionaries (`Certificate.leDicts`).
 
 Request: `hasDicts` and `loadAs` in Air2Lean/Sem.lean.
 
@@ -3711,7 +3712,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: Not started.
+Progress: Not started; the second part of #1593's plan: lane pointers, bit-pointers at big endian, vector items without a byte of their own, `vector_store_elem`.
 
 Request: `bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.
 
@@ -3720,9 +3721,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-t03-nullable-slice-order"></a>
 ### #t03-nullable-slice-order The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets
 
-Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: Soundness finding. The fix is in #1593; the generated BigEndian/Names files and the check of the model against the native s390x run are open.
+Historical note: Soundness finding, fixed by #1607: the length of a stored `[]allowzero T` has the target's byte order in the generated code and in `Sem`.
 
 Request: `emitStorageEnc` (Air2Lean/Emit.lean) writes the length little-endian; a native s390x run of tests/roadmap/big-endian/names.zig shows big-endian.
 
@@ -4241,3 +4242,14 @@ Progress: Not started.
 Request: A whole-array load in `Sem` succeeds only if every item decodes, while the translation carries an array that may have undefined items as bytes. The two disagree on such a run, so 14 functions of the fixtures undef-operands and lang-long-tail have no certificate. Needed: a loaded aggregate keeps its undefined items until one is used.
 
 Deletion plan: None: nothing works around it; the functions are counted by the census.
+
+<a id="row-certificates-not-elaborated"></a>
+### #certificates-not-elaborated The census counts certificates that Lean does not check
+
+Status: **open**. Requester: V02, coordinator (2026-12-27).
+
+Progress: Not started. Two cases are known, both on main: `wide_align` of tests/roadmap/big-endian (Zig 0.17.1, x86_64-linux; the generated file does not check: names of the struct `SF` are used and not emitted, and the steps of `i128FromBytes`, `enumTag` and `structField` do not close), and `observe` of tests/roadmap/undef-operands (`inMemory_step`, `itemOfItem_step`).
+
+Request: `air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.
+
+Deletion plan: None: nothing works around it.

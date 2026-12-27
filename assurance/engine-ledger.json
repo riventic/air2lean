@@ -3318,9 +3318,9 @@
   {
    "id": "v01-memory-dictionaries",
    "title": "The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only",
-   "status": "open",
+   "status": "closed",
    "requester": "V01, claude/v01-memdict (2026-12-26)",
-   "progress": "In progress in #1593: `Sem.encOf` is one definition over pointer width, byte order, alignment cap and padding rule; 14 round-trip theorems are open.",
+   "progress": "Closed by #1593: `Sem.encOf` is one definition over the pointer width, the byte order, the alignment cap and the padding rule, with 14 round-trip theorems (`Air2Lean/SemRoundTrip.lean`). `conformance.py --targets` runs the committed s390x, mips64 and wasm32 exports against the values observed natively there. Certificates still take only the 64-bit little-endian dictionaries (`Certificate.leDicts`).",
    "request": "`hasDicts` and `loadAs` in Air2Lean/Sem.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3330,7 +3330,7 @@
    "title": "The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes",
    "status": "open",
    "requester": "V01, claude/v01-memdict (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Not started; the second part of #1593's plan: lane pointers, bit-pointers at big endian, vector items without a byte of their own, `vector_store_elem`.",
    "request": "`bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3338,9 +3338,9 @@
   {
    "id": "t03-nullable-slice-order",
    "title": "The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets",
-   "status": "open",
+   "status": "closed",
    "requester": "V01, claude/v01-memdict (2026-12-26)",
-   "progress": "Soundness finding. The fix is in #1593; the generated BigEndian/Names files and the check of the model against the native s390x run are open.",
+   "progress": "Soundness finding, fixed by #1607: the length of a stored `[]allowzero T` has the target's byte order in the generated code and in `Sem`.",
    "request": "`emitStorageEnc` (Air2Lean/Emit.lean) writes the length little-endian; a native s390x run of tests/roadmap/big-endian/names.zig shows big-endian.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3846,6 +3846,16 @@
    "request": "A whole-array load in `Sem` succeeds only if every item decodes, while the translation carries an array that may have undefined items as bytes. The two disagree on such a run, so 14 functions of the fixtures undef-operands and lang-long-tail have no certificate. Needed: a loaded aggregate keeps its undefined items until one is used.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it; the functions are counted by the census."
+  },
+  {
+   "id": "certificates-not-elaborated",
+   "title": "The census counts certificates that Lean does not check",
+   "status": "open",
+   "requester": "V02, coordinator (2026-12-27)",
+   "progress": "Not started. Two cases are known, both on main: `wide_align` of tests/roadmap/big-endian (Zig 0.17.1, x86_64-linux; the generated file does not check: names of the struct `SF` are used and not emitted, and the steps of `i128FromBytes`, `enumTag` and `structField` do not close), and `observe` of tests/roadmap/undef-operands (`inMemory_step`, `itemOfItem_step`).",
+   "request": "`air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
   }
  ],
  "mechanisms": [
