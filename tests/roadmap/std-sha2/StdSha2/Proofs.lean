@@ -40,6 +40,8 @@ theorem loop8_spec {A S : Nat} {K : BlockKind} {ws : Array Byte} (i2 i6 : Ptr) (
   fsym [bytes_word]
   exact block_done (P := sha256) (fun u hu _ => block_word 4 bs (by omega) u hu) (by assumption) h0 rfl rfl
 
+-- (the proof needs less; with a wrong loop the walk ends in the step that differs, not in a timeout: mutations.py)
+set_option maxHeartbeats 400000 in
 /-- The second loop computes the other 48 words. -/
 theorem loop38_spec {A S : Nat} {K : BlockKind} {ws : Array Byte} (i2 : Ptr) (s : Locals) (M : Nat → BitVec 32)
     (h0 : s.i.toNat = 16) (hw : FirstItems (schedule sha256 M) ws 16) (hs : ws.size = 256) (ha : (A + i2.off.toNat) % 16 = 0) :
@@ -173,6 +175,8 @@ theorem loop7_spec {A S : Nat} {K : BlockKind} {ws : Array Byte} (p1 i2 : Ptr) (
   fsym [bytes_word]
   exact block_done (P := sha512) (fun u hu _ => block_word 8 bs (by omega) u hu) (by assumption) h0 rfl rfl
 
+-- (the proof needs less; with a wrong loop the walk ends in the step that differs, not in a timeout: mutations.py)
+set_option maxHeartbeats 400000 in
 /-- The second loop computes the other 64 words. -/
 theorem loop46_spec {A S : Nat} {K : BlockKind} {ws : Array Byte} (i2 : Ptr) (s : Locals) (M : Nat → BitVec 64)
     (h0 : s.i.toNat = 16) (hw : FirstItems (schedule sha512 M) ws 16) (hs : ws.size = 640) (ha : (A + i2.off.toNat) % 8 = 0) :
