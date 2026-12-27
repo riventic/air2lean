@@ -2304,6 +2304,11 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
 values of a struct or an array repeat in every state after them, and an optional parameter's in every read. -/
 def stepOpt (opt : String := "") : String := opt ++ " (maxSteps := 2000000)"
 
+/-- The deepest nesting of parentheses in the term `text`. -/
+def nesting (text : String) : Nat :=
+  (text.foldl (init := (0, 0)) fun (depth, deepest) c =>
+    if c == '(' then (depth + 1, max deepest (depth + 1)) else (if c == ')' then depth - 1 else depth, deepest)).2
+
 /-- The budget of the step of `f`, or of one iteration of a loop of it with the instructions `insts`. Every
 state after the entry has the frees of all stack blocks at its returns, so the cost of a normalization grows
 with their number, with the length of the body, and with its branches, as each one has a copy of what follows
@@ -4668,7 +4673,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   -- effects are never recomputed from the smaller certificate fragment.
   for f in funcs, index in [:funcs.size] do
     let source ← (Reify.func f).mapError (s!"source-program quotation for {f.name}: " ++ ·)
-    lines := lines.push s!"def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
+    -- One level per list element: the constant of a vector of 300 lanes is past the default depth.
+    let depth := nesting source
+    let deep := if depth ≤ 200 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
+    lines := lines.push s!"{deep}def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
   let bindings ← Reify.models program.models
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"
   lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := ⟨{arr id sources}, {bindings}⟩\n"
