@@ -3040,7 +3040,7 @@ parts are places that a `store` writes one by one, which the fields of a union o
 def copyField? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option TyId :=
   if (cellField? f t idx rt).isSome ||
       ((fieldPtrOffset? f t idx rt).or (bitFieldOffset? f t idx rt)).any (alignedAt f t rt) then
-    ((pointee? f t).bind (partTy? f · idx)).filter fun c => pointee? f rt == some c
+    ((pointee? f t).bind (partTy? f · idx)).filter (pointee? f rt == some ·)
   else none
 
 /-- `struct_field_val` of field `idx` of the value `v` of the struct, tuple or union `t` (`evalPure`). -/
