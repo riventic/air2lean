@@ -38,6 +38,14 @@ def Program.fnRow? (p : Program) (f : Func) (g : Global) : Option FnRow :=
     some (tn, if f.ioModel == .translated && (p.lookup name).isNone then none else some name, g.block)
   | _, _ => none
 
+/-- The conversions of the calls of `name` in `f`, if any: direct ones, or (`via`) through a pointer of that
+function type. -/
+def Func.abiCall? (f : Func) (name : String) (via : Option String) : Option AbiCall :=
+  AbiCall.of? f.abiCalls name via
+
+/-- The function type of a call in `f` through a pointer of the AIR type `ty`. -/
+def Func.viaTy? (f : Func) (ty : Option TyId) : Option String := ty.bind (fnPtrTyName? f.types)
+
 /-- The row of the calls `c` through a converted pointer: `c.callee` under the type `via`, at its block
 among the rows `taken`. -/
 def AbiCall.fnRow? (taken : List FnRow) (c : AbiCall) : Option FnRow :=

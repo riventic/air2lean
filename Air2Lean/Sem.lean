@@ -5590,7 +5590,7 @@ C-ABI conversions of the caller's calls of it, direct ones or (`via`) through a 
 type. -/
 def callFn [Monad M] [BodyMonad M Tgt] (c : Ctx M) (via : Option String) (name : String)
     (vs : List Value) : StateT Frame M Value :=
-  match AbiCall.of? c.func.abiCalls name via with
+  match c.func.abiCall? name via with
   | none => StateT.lift (c.call name vs)
   | some a => do
     let vs ← liftMem (abiArgs a 0 vs)
@@ -5599,12 +5599,13 @@ def callFn [Monad M] [BodyMonad M Tgt] (c : Ctx M) (via : Option String) (name :
 
 /-- A call without conversions is the callee's result. -/
 theorem callFn_plain [Monad M] [BodyMonad M Tgt] {c : Ctx M} {via : Option String} {name : String}
-    (h : AbiCall.of? c.func.abiCalls name via = none) (vs : List Value) :
+    (h : c.func.abiCall? name via = none) (vs : List Value) :
     (callFn c via name vs : StateT Frame M Value) = StateT.lift (c.call name vs) := by
   unfold callFn; rw [h]
 
 /-- No call of a function without `abiCalls` has conversions. -/
-theorem abiCall_empty (name : String) (via : Option String) : AbiCall.of? #[] name via = none := rfl
+theorem abiCall_empty {f : Func} (h : f.abiCalls = #[]) (name : String) (via : Option String) :
+    f.abiCall? name via = none := by unfold Func.abiCall?; rw [h]; rfl
 
 /-- The value of a direct call that is no panic handler: a bound concurrent call by its row
 (`evalBound`), or the callee's by the oracle (`callFn`). -/
@@ -5672,7 +5673,7 @@ def callPtr [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (callee : Val) (
   let q ← liftR (do (← operand c.func env callee).asPtr)
   let vs ← liftR (args.toList.mapM (operand c.func env))
   let name ← liftR (c.prog.fnAt c.func (operandTy env callee) q)
-  callFn c ((operandTy env callee).bind (fnPtrTyName? c.func.types)) name vs
+  callFn c (c.func.viaTy? (operandTy env callee)) name vs
 
 section Exec
 

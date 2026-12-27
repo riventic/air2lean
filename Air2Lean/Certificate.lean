@@ -7,7 +7,7 @@ import Air2Lean.SemUnion
 import Air2Lean.SemArray
 import Air2Lean.CertBounds
 import Air2Lean.ProgramFacts
-import Air2Lean.CertIndirect
+import Air2Lean.CertAbi
 import Air2Lean.Reify
 
 /-!
@@ -1418,10 +1418,10 @@ def hasPlaces (f : Func) : Bool :=
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
 structs, unions, arrays and vectors, the places that its pointers name, the conversions to its enums, what its
 floats' operations and a capped target's integers read from its dialect, the functions behind its pointers
-(`indirectFacts`), and the classes of its `alloc`s (`localFacts`), which `simp` would not find once the
+(`indirectFacts`), the conversions of its calls (`abiFacts`), and the classes of its `alloc`s (`localFacts`), which `simp` would not find once the
 function is open. -/
 def folded (f : Func) : Bool := !(factTys f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f ||
-  !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome || callsIndirect f ||
+  !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome || callsIndirect f || !f.abiCalls.isEmpty ||
   (allInsts f.body).any (·.op matches .alloc)
 
 /-- The type `t` below its optionals and error unions. -/
@@ -2249,9 +2249,6 @@ def fragment (program : Program) (spawn : CertSpawn) (shapes : Array (String × 
     let trusted := (trustedOf[f.name]?).getD #[]
     let reason : Except String (Array String) :=
       if !trusted.isEmpty then .error s!"a canonicalizer step without a theorem ({", ".intercalate trusted.toList})"
-      -- The semantics passes a call's values unchanged; the C-ABI conversion of a bound extern
-      -- call (`Func.abiCalls`, `Zig.abiPtr`) is not in it.
-      else if !f.abiCalls.isEmpty then .error "a call with a C-ABI conversion (`Func.abiCalls`)"
       else match shapes.find? (·.1 == f.name) with
         -- Fail closed: without the emitter's shape, its locals and loops are unknown.
         | none => .error "no emitted certificate shape (`Emit.CertShape`)"
@@ -5118,6 +5115,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       "\nimport Air2Lean.SemLocals\nimport Air2Lean.ProgramFacts" ++
       (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
+      (if frag.any (!·.abiCalls.isEmpty) then "\nimport Air2Lean.CertAbi" else "") ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if frag.any (fun f => concFuncs.contains f.name && hasPackedAtomic f) then "\nimport Air2Lean.SemPackedAtomic" else "") ++
       (if frag.any hasPlaces then "\nimport Air2Lean.CertPlace" else "") ++
@@ -5240,7 +5238,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         lines := lines ++ (← decls structs f t)
     lines := lines ++ (← openFacts structs f (airName f))
     lines := lines ++ (← localFacts f (airName f))
-    lines := lines ++ indirectFacts program f (airName f)
+    lines := lines ++ indirectFacts program f (airName f) ++ abiFacts program f (callsIn f) (airName f)
   -- The semantics has the error numbering itself, the generated code its definition.
   if (errorTableOf funcs).isSome then
     lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]

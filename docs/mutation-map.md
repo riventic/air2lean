@@ -127,8 +127,9 @@ Four more runners report kills of mutants that are not edits of a retained trans
   interpreter's arms and in the pass that writes the translator's decision out (`Air2Lean/SemCarry.lean`). Each
   must fail the `carried.*` or `carry.*` checks of `SemArms.lean` that it names.
 - `tests/roadmap/air-semantics/indirect_mutations.py` (V01, V02): mutants of the function that a
-  call through a pointer runs, and of the calls that are outside (`Air2Lean/SemIndirect.lean`). Each
-  must fail the `fn.*` checks of `SemArms.lean` that it names.
+  call through a pointer runs, and of the calls that are outside (`Air2Lean/SemIndirect.lean`), and of the
+  C-ABI conversions of a call (`Sem.abiConv`, `Sem.callFn`). Each must fail the `fn.*`, `abi.*` or `ab.*`
+  checks of `SemArms.lean` that it names.
 - `tests/roadmap/air-semantics/indirect_certificates.py` (V01, V02): changes of the generated calls
   through a pointer (`tests/roadmap/indirect-calls`): another function in an arm, an arm dropped,
   another address, an address inside a function, a call at an address that is no function. The

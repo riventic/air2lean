@@ -1363,7 +1363,7 @@ structure ViewCall where
 viewed parameter it names. -/
 def ViewCall.fits (f : Func) (V : InstId → Option (Array Value)) (n : String) (as : Array Val)
     (c : ViewCall) : Bool :=
-  (c.name == n && (AbiCall.of? f.abiCalls n).isNone) && c.slots.all fun p => match as.toList[p.1]? with
+  (c.name == n && (f.abiCall? n none).isNone) && c.slots.all fun p => match as.toList[p.1]? with
     | some (.inst k) => (V k).isSome && (argAt f k).any (·.1 == p.2)
     | _ => false
 
@@ -3109,7 +3109,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     obtain ⟨-, c, hc, hfit⟩ := hri
     obtain rfl : c.name = name := by
       simp only [ViewCall.fits, Bool.and_eq_true, beq_iff_eq] at hfit; exact hfit.1.1
-    have ha : AbiCall.of? f.abiCalls c.name = none := by
+    have ha : f.abiCall? c.name none = none := by
       simp only [ViewCall.fits, Bool.and_eq_true, Option.isNone_iff_eq_none] at hfit; exact hfit.1.2
     simp only [execInst, he, callValue_memM, callFn, ha]
     by_cases hb : (boundFn? f c.name).isSome = true
