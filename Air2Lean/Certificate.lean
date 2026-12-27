@@ -894,6 +894,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       unless storable f u && ((scalar? f c).isSome || f.types[c]? matches some .void) do
         throw s!"inst {i.id}: a payload behind a pointer to a type outside the fragment{memNote f u}"
     | _ => throw s!"inst {i.id}: a payload behind a pointer to a value without one"
+  -- A `?*T`, as an operand of a comparison.
+  let optPtr (v : Val) : Bool := (v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).any (Sem.plainOptPtr f)
   let cellTy (p : Val) (t : TyId) : Bool := memTy f t || (isReg p && (scalar? f t).isSome)
   -- The translator stores a constant with a NaN by its exact bits (`FCtx.nanConstBytes?`).
   let nanFree (v : Val) : Except String Unit :=
@@ -972,7 +974,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     unless (Sem.overflowTy? f i.ty).any (·.1.isNone) do
       throw s!"inst {i.id}: an overflow builtin on vectors"
   | .cmp _ a b => do
-    unless (!(a matches .bool _) && typed (fun t => isIntTy f t || isEnumTy f t || isFloat t) a) || ((ptrOf a).isSome && (ptrOf b).isSome) do
+    unless (optPtr a && optPtr b) || (!(a matches .bool _) && typed (fun t => isIntTy f t || isEnumTy f t || isFloat t) a) || ((ptrOf a).isSome && (ptrOf b).isSome) do
       throw s!"inst {i.id}: a comparison of values that are no integers, enums, floats or pointers"
     vals [a, b]
   | .load p => do
@@ -1065,7 +1067,13 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     let optCast := match a with
       | .inst x => Sem.ptrOpt f i.ty && (tyOfInst x).any (Sem.optCastOk f i.ty)
       | _ => false
-    unless intCast || floatBits || boolCast || valueCast || addrCast || enumCast || optCast do
+    -- A cast from or to a `?*T` (`Sem.nullCast`), and `@ptrFromInt` to one.
+    let ofOpt := match a with
+      | .inst x => (tyOfInst x).any fun t => (Sem.plainOptPtr f t && (Sem.nullCast? f t i.ty).isSome) ||
+          (Sem.plainOptPtr f i.ty && ((f.ptrTy t && (Sem.nullCast? f t i.ty).isSome) ||
+            ((Sem.usizeOf? f t).isSome && (Sem.optAlignOf f i.ty).isSome)))
+      | _ => false
+    unless intCast || floatBits || boolCast || valueCast || addrCast || enumCast || optCast || ofOpt do
       let t ← ptrVal a
       unless f.ptrTy i.ty || (f.nullPtr t && (Sem.nullCast? f t i.ty).isSome) do throw s!"inst {i.id}: a bitcast outside the fragment"
   | .ptrAdd _ p n | .elemPtr p n => do
@@ -1395,11 +1403,21 @@ def placeFacts (f : Func) : Array (String × String × String) :=
       | none => #[]
     | _ => #[]
 
+/-- The `?*T`s that `f` casts or compares (`Sem.optPtrOperand`). -/
+def optPtrOperands (f : Func) : Array TyId :=
+  let tys := instTys f
+  let ty (v : Val) := v.constTy? <|> valTy? tys v
+  ((allInsts f.body).flatMap fun i => match i.op with
+    | .bitcast _ a => (ty a).toArray.filter fun t => (Sem.nullCast? f t i.ty).isSome
+    | .cmp _ a b => (ty a).toArray ++ (ty b).toArray
+    | _ => #[]).filter (Sem.plainOptPtr f)
+
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
 structs, unions, arrays and vectors, the conversions to its enums, what its floats' operations and a capped
 target's integers read from its dialect, and the classes of its `alloc`s (`localFacts`), which `simp` would not
 find once the function is open. -/
-def folded (f : Func) : Bool := !(factTys f).isEmpty || !(payloadPtrs f).isEmpty || !(placeFacts f).isEmpty || !(enumCasts f).isEmpty ||
+def folded (f : Func) : Bool := !(factTys f).isEmpty || !(payloadPtrs f).isEmpty || !(placeFacts f).isEmpty || !(optPtrOperands f).isEmpty ||
+  !(enumCasts f).isEmpty ||
   !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome ||
   (allInsts f.body).any (·.op matches .alloc)
 
@@ -2885,6 +2903,12 @@ def payloadFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.
   for (name, lhs, rhs) in (placeFacts f).toList.eraseDups do
     out := out.push s!"theorem {air}_{name} : {lhs.replace "·" air} = {rhs} := rfl"
     names := names ++ [s!"{air}_{name}"]
+  for t in (optPtrOperands f).toList.eraseDups do
+    let some a := Sem.optAlignOf f t | continue
+    out := out.push s!"theorem {air}_optPtr{t} \{env : Env} \{v : Val} (h : operandTy env v = some {t}) : optPtrOperand {air} env v =
+    (do let x ← operand {air} env v; let o ← x.asOptPtr; pure (o, {a})) :=
+  Cert.optPtrOperand_opt h rfl rfl rfl rfl"
+    names := names ++ [s!"{air}_optPtr{t}"]
   unless names.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate names}"
   return out
 where
@@ -4892,7 +4916,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
-      (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(placeFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
+      (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(placeFacts f).isEmpty || !(optPtrOperands f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
       (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
       (if frag.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else ""),
     s!"import {genModule}", "",
