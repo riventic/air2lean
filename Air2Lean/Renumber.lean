@@ -535,10 +535,35 @@ theorem beq_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a b : InstId) : (ρ a =
   · simp [h]
   · rw [beq_false_of_ne h, beq_false_of_ne fun e => h (hρ _ _ e)]
 
+mutual
+
+theorem undefIn_ren (ρ : InstId → InstId) : ∀ v : Val, undefIn (renVal ρ v) = undefIn v
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => by simp only [renVal, undefIn, undefIn_ren ρ v]
+  | .sliceConst _ p n => by simp only [renVal, undefIn, undefIn_ren ρ p, undefIn_ren ρ n]
+  | .agg _ ⟨elems⟩ => by simp only [renVal, undefIn, undefInAny_ren ρ elems]
+  | .inst _ | .int .. | .float .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err ..
+  | .errUnionErr .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => rfl
+termination_by structural v => v
+
+theorem undefInAny_ren (ρ : InstId → InstId) : ∀ vs : List Val, undefInAny (renParts ρ vs) = undefInAny vs
+  | [] => rfl
+  | v :: vs => by simp only [renParts, undefInAny, undefIn_ren ρ v, undefInAny_ren ρ vs]
+termination_by structural vs => vs
+
+end
+
+theorem isUndef_ren (ρ : InstId → InstId) (v : Val) : (renVal ρ v).isUndef = v.isUndef := by
+  cases v
+  case agg t elems => cases elems; rfl
+  all_goals rfl
+
+theorem partUndef_ren (ρ : InstId → InstId) (v : Val) : partUndef (renVal ρ v) = partUndef v := by
+  simp only [partUndef, isUndef_ren, undefIn_ren]
+
 theorem regUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
     regUse (ρ a) (renInst ρ i).op = regUse a i.op := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp [renInst, renFlat, regUse, clearOf_ren hρ, List.all_map, Function.comp_def]
+  cases op <;> simp [renInst, renFlat, regUse, clearOf_ren hρ, partUndef_ren, List.all_map, Function.comp_def]
   case shuffle x y mask =>
     have hl : ∀ l, (laneVals (renLane ρ l)).all (clearOf (ρ a)) = (laneVals l).all (clearOf a) := by
       intro l; cases l <;> simp [renLane, laneVals, clearOf_ren hρ]
@@ -678,6 +703,98 @@ theorem constVal_ren (ρ : InstId → InstId) (f : Func) (v : Val) :
   case agg t elems => cases elems; rfl
   all_goals rfl
 
+theorem ptrInit_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option Nat) (p : Val) :
+    ptrInit f b (renVal ρ p) = ptrInit f b p := by
+  cases p
+  case agg t elems => cases elems; rfl
+  all_goals rfl
+
+theorem sliceInit_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option Nat) (t : TyId) (p n : Val) :
+    sliceInit f b t (renVal ρ p) (renVal ρ n) = sliceInit f b t p n := by
+  cases n
+  case agg t elems => cases elems; rfl
+  all_goals simp only [renVal, sliceInit, ptrInit_ren]
+
+/-! The bytes of a constant (`constBytes`) do not depend on the names in it. -/
+
+theorem scalarInit_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option Nat) (v : Val) :
+    scalarInit f b (renVal ρ v) = scalarInit f b v := by
+  cases v
+  case agg t elems => cases elems; rfl
+  case sliceConst t p n => simp only [renVal, scalarInit, sliceInit_ren]
+  all_goals rfl
+
+theorem renParts_length (ρ : InstId → InstId) (l : List Val) : (renParts ρ l).length = l.length := by
+  rw [renParts_eq, List.length_map]
+
+mutual
+
+theorem packedInit_ren (ρ : InstId → InstId) (f : Func) (u : Bool) :
+    ∀ (v : Val) (t : TyId), packedInit f u t (renVal ρ v) = packedInit f u t v
+  | .agg _ ⟨elems⟩, t => by
+    simp only [renVal, packedInit, renParts_length, packedInits_ren ρ f u elems]
+  | .unionVal _ _ v, t => by simp only [renVal, packedInit, packedInit_ren ρ f u v]
+  | .optSome t' v, t => by simp only [renVal, packedInit]; rfl
+  | .errUnionOk t' v, t => by simp only [renVal, packedInit]; rfl
+  | .sliceConst t' p n, t => by
+    have h := scalarInit_ren ρ f (fun _ => none) (.sliceConst t' p n)
+    simp only [renVal] at h
+    simp only [renVal, packedInit, h]
+  | .inst _, _ => by simp only [renVal, packedInit]; rfl
+  | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .undef _, _ | .func .., _ | .optNull _, _ | .err .., _
+  | .errUnionErr .., _ | .enumTag .., _ | .ptrConst .., _ | .ptrNull _, _ | .ptrOther .., _ | .ptrInt .., _ => rfl
+termination_by structural v => v
+
+theorem packedInits_ren (ρ : InstId → InstId) (f : Func) (u : Bool) :
+    ∀ (vs : List Val) (ts : List TyId), packedInits f u ts (renParts ρ vs) = packedInits f u ts vs
+  | [], _ => rfl
+  | v :: vs, [] => rfl
+  | v :: vs, t :: ts => by simp only [renParts, packedInits, packedInit_ren ρ f u v, packedInits_ren ρ f u vs]
+termination_by structural vs => vs
+
+end
+
+mutual
+
+theorem constBytes_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option Nat) :
+    ∀ (v : Val) (e : Bool) (t : TyId), constBytes f b e t (renVal ρ v) = constBytes f b e t v
+  | .agg _ ⟨elems⟩, e, t => by
+    have hu : (renParts ρ elems).any Val.isUndef = elems.any Val.isUndef := by
+      rw [renParts_eq, List.any_map]; exact congrArg (elems.any ·) (funext (isUndef_ren ρ))
+    have hs : ∀ c, (renParts ρ elems).mapM (fun v => (scalarInit f b v).bind (ofTy f c)) =
+        elems.mapM (fun v => (scalarInit f b v).bind (ofTy f c)) := fun c => by
+      rw [renParts_eq, List.mapM_map]
+      exact congrArg (elems.mapM ·) (funext fun v => by simp only [Function.comp_apply, scalarInit_ren])
+    simp only [renVal, constBytes, renParts_length, packedInits_ren, constParts_ren ρ f b elems, hu, hs]
+  | .optSome _ v, e, t | .errUnionOk _ v, e, t => by simp only [renVal, constBytes, constBytes_ren ρ f b v]
+  | .unionVal _ _ v, e, t => by simp only [renVal, constBytes, constBytes_ren ρ f b v, packedInit_ren]
+  | .sliceConst t' p n, e, t => by
+    have h := scalarInit_ren ρ f b (.sliceConst t' p n)
+    simp only [renVal] at h
+    simp only [renVal, constBytes, isUndef_ren, ptrInit_ren, h]
+    cases n
+    case agg t elems => cases elems; rfl
+    all_goals rfl
+  | .inst _, _, _ => by simp only [renVal, constBytes]; rfl
+  | .int .., _, _ | .float .., _, _ | .bool _, _, _ | .void, _, _ | .undef _, _, _ | .func .., _, _
+  | .optNull _, _, _ | .err .., _, _ | .errUnionErr .., _, _ | .enumTag .., _, _ | .ptrConst .., _, _
+  | .ptrNull _, _, _ | .ptrOther .., _, _ | .ptrInt .., _, _ => rfl
+termination_by structural v => v
+
+theorem constParts_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option Nat) :
+    ∀ (vs : List Val) (e : Bool) (ts : List TyId), constParts f b e ts (renParts ρ vs) = constParts f b e ts vs
+  | [], _, _ => rfl
+  | v :: vs, _, [] => rfl
+  | v :: vs, e, t :: ts => by
+    simp only [renParts, constParts, constBytes_ren ρ f b v, constParts_ren ρ f b vs]
+termination_by structural vs => vs
+
+end
+
+theorem storeConst_ren (ρ : InstId → InstId) (f : Func) (t : Option TyId) (p : Zig.Ptr) (a : Nat) (v : Val) :
+    storeConst f t p a (renVal ρ v) = storeConst f t p a v := by
+  simp only [storeConst, constBytes_ren]
+
 mutual
 
 theorem constAgg_ren (ρ : InstId → InstId) (f : Func) :
@@ -688,8 +805,8 @@ theorem constAgg_ren (ρ : InstId → InstId) (f : Func) :
     simp only [renVal, constAgg, constAggs_ren ρ f elems]
     rw [renParts_eq, List.length_map]
   | .inst _ | .int .. | .float .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err ..
-  | .errUnionErr .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt ..
-  | .sliceConst .. => rfl
+  | .errUnionErr .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => rfl
+  | .sliceConst _ p n => by simp only [renVal, constAgg, sliceInit_ren]
 termination_by structural v => v
 
 theorem constAggs_ren (ρ : InstId → InstId) (f : Func) :
@@ -707,7 +824,8 @@ theorem operand_const_ren (ρ : InstId → InstId) (f : Func) (env env' : Env) (
   case inst j => exact absurd rfl (hv j)
   case agg t elems => simpa only [operand, renVal_agg] using constAgg_ren ρ f.noBody (.agg t elems)
   case unionVal t k v => exact constAgg_ren ρ f.noBody (.unionVal t k v)
-  all_goals simp only [renVal, operand, constVal_ren]
+  case sliceConst t p n => exact constAgg_ren ρ f.noBody (.sliceConst t p n)
+  all_goals simp only [renVal, operand, constVal_ren, constAgg_ren]
 
 theorem operand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (v : Val) :
     operand f (renEnv ρ env) (renVal ρ v) = operand f (renVals ρ env) v := by
@@ -759,7 +877,9 @@ def Agree (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (v : Val) : Prop
 
 theorem storeAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {p : Zig.Ptr} {a : Nat} {v : Val}
     (h : Agree ρ f E₁ E₂ v) : storeAs f E₁ p a (renVal ρ v) = storeAs f E₂ p a v := by
-  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeAs, h.1, h.2]
+  have hu := undefIn_ren ρ v
+  have hc := fun t => storeConst_ren ρ f t p a v
+  cases v <;> simp only [renVal, Agree] at h hu hc <;> simp only [renVal, storeAs, h.1, h.2, hu, hc]
 
 theorem storeBitsAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {d : PackedDict}
     {host a o : Nat} {q : Zig.Ptr} {v : Val} (h : Agree ρ f E₁ E₂ v) :
@@ -1746,7 +1866,7 @@ theorem topVals_clear {f : Func} {a : InstId} {i : Inst} (h : InstOk f i) (ha : 
 theorem InstOk.store {f : Func} {a : InstId} {id : InstId} {ty : TyId} {p v : Val}
     (h : InstOk f ⟨id, ty, .store p v⟩) (ha : Taken f a) : clearOf a v = true := by
   rcases h.use ha with hu | hu | hu | ⟨hu, _⟩ | ⟨_, hu⟩
-  · exact hu
+  · simp only [regUse, Bool.and_eq_true] at hu; exact hu.1
   · simp only [readUse, Bool.and_eq_true] at hu; exact hu.2
   · cases p <;> cases v <;> simp only [copyStore, Bool.false_eq_true, Bool.and_eq_true] at hu
     exact hu.2
@@ -1775,11 +1895,13 @@ theorem rok_operand_const (f : Func) (env : Env) (v : Val) (hv : ∀ j, v ≠ .i
   all_goals simp only [operand]
   all_goals repeat' (first
     | with_reducible exact rok_stuck | exact rok_constVal _ _
-    | exact noCell_partWise.constAgg_ok _ _
+    | exact noCell_partWise.constAgg_ok (fun _ _ _ => ⟨rfl, fun _ => rfl⟩) _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_pure rfl
-    | exact rok_pure (by simp only [Value.noCell]; exact rok_constVal _ _ _ ‹_›))
+    | exact rok_pure (by
+        simp only [Value.noCell]
+        exact noCell_partWise.constAgg_ok (fun _ _ _ => ⟨rfl, fun _ => rfl⟩) _ _ ‹_›))
 
 /-- An operand's value is an address in a register local, a read-only copy's address or neither. -/
 theorem operand_inv {f : Func} {env : Env} (hinv : InvEnv f env) (v : Val) {w : Value}

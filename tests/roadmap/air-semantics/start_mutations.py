@@ -21,7 +21,7 @@ KEY_ALIGN = 'fun f ids g => (((f.layouts[g.ty]?).bind (·.align)).getD 1,\n'
 KEY_BYTES = '      match initBytes f (blockOf f ids) g with\n      | some bs => .inl bs\n'
 KIND = 'if g.name.isSome && !g.isConst then .global else .constGlobal'
 
-# name -> the edit of Air2Lean/SemGlobals.lean, and the SemArms checks that must fail.
+# name -> the edit of Air2Lean/SemGlobals.lean (of `BYTES`: Air2Lean/Sem.lean), and the SemArms checks that must fail.
 GLOBALS = {
     'global-const-writable': one(KIND, 'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
     'global-var-read-only': one(KIND, 'if false then .global else .constGlobal', 'global.var.store'),
@@ -34,29 +34,34 @@ GLOBALS = {
     'global-noinit-accepted': one('  | some v => constBytes f.noBody blockOf true g.ty v\n  | none => none\n',
                                   '  | some v => constBytes f.noBody blockOf true g.ty v\n  | none => some #[.undef]\n',
                                   'global.noinit global.none.reach'),
-    'global-init-type-unchecked': one('  if valOkIn f (f.types.size + 1) t w then some w else none\n', '  some w\n',
-                                      'global.init.type init.part.type'),
-    'global-agg-length-unchecked': one('      if aggCount? f t != some elems.length then none\n',
-                                       '      if false then none\n', 'init.agg.short'),
     'global-noaddr-reach-ignored': one('    if bad\' == bad then bad else closeRefs refs n bad\'\n', '    bad\n',
                                        'global.none.reach'),
     # A function's type has no size in an export, and its address is a block all the same.
     'global-func-needs-size': one('  | some (.func ..) => some #[.undef]\n',
                                   '  | some (.func ..) => (layoutOf f g.ty).map fun l => Array.replicate l.1 .undef\n',
                                   'global.func.distinct global.func.of.block'),
+}
+
+# The bytes of a constant (`constBytes`, `Air2Lean/Sem.lean`): an initial value's and a stored one's.
+BYTES = {
+    'global-init-type-unchecked': one('  if valOkIn f (f.types.size + 1) t w then some w else none\n', '  some w\n',
+                                      'global.init.type init.part.type store.part.type'),
+    'global-agg-length-unchecked': one('      if aggCount? f t != some elems.length then none\n',
+                                       '      if false then none\n', 'init.agg.short store.part.short'),
     # `undefined` parts: undefined bytes and bits, and the defined parts around them.
     'global-undefined-zero': one('  | .undef _ => (layoutOf f t).map fun l => Array.replicate l.1 .undef\n',
                                  '  | .undef _ => (layoutOf f t).map fun l => Array.replicate l.1 (.int 0)\n',
                                  'global.undefined init.struct.undef init.array.undef init.opt.undef '
-                                 'init.errunion.undef init.union.undef'),
+                                 'init.errunion.undef init.union.undef store.part.struct.undef '
+                                 'store.part.local.undef'),
     'global-undefined-bits-zero': one('mask := fun _ => 0 }\n', 'mask := fun _ => BitVec.allOnes _ }\n',
-                                      'init.packed.undef init.vec.bits.undef'),
+                                      'init.packed.undef init.vec.bits.undef store.part.packed.undef'),
     'global-undefined-payload-spreads': one(
         '      let payload := constBytes f blockOf false c v\n',
         '      if v.isUndef then (layoutOf f t).map fun l => Array.replicate l.1 .undef else\n'
-        '      let payload := constBytes f blockOf false c v\n', 'init.opt.flag'),
+        '      let payload := constBytes f blockOf false c v\n', 'init.opt.flag store.part.opt.flag'),
     'global-undefined-slice-pointer-spreads': one('(part n.isUndef f.dialect.ptrBytes', '(part true f.dialect.ptrBytes',
-                                                  'init.slice.len'),
+                                                  'init.slice.len store.part.slice.len'),
     'global-packed-fields-reversed': one('  constPacked (structPacked ds) ', '  constPacked (structPacked ds.reverse) ',
                                          'init.packed init.packed.part'),
     'global-vec-bits-as-strides': one('    | none => false\n  if strided then\n',
@@ -72,6 +77,9 @@ GLOBALS = {
     # A NaN's exact bits: where the generated code has them, and nowhere else.
     'global-nan-bits-dropped': one('      if exact && sameTy f t\' t', '      if false && sameTy f t\' t', 'init.nan'),
     'global-nan-bits-under-optional': one('      if exact && sameTy f t\' t', '      if sameTy f t\' t', 'init.nan.opt'),
+}
+
+GLOBALS |= {
     # `extern` globals: the environment's value, of the global's type, and its storage.
     'global-extern-ignored': one('  match g.isExtern, bytes with\n', '  match false, bytes with\n', 'global.extern'),
     'global-extern-type-unchecked': one('if ok w then some (e.encode w) else none', 'some (e.encode w)',
@@ -90,9 +98,11 @@ GLOBALS = {
 
 # mutations.py's runner over this family alone.
 mutations.SELF = 'tests/roadmap/air-semantics/start_mutations.py'
-mutations.GROUPS = {'globals': ('Air2Lean/SemGlobals.lean', 'tests/roadmap/air-semantics/SemArms.lean')}
-mutations.COMPILED = ['Air2Lean/SemGlobals.lean']
-mutations.MUTANTS = {name: ('globals', mutant) for name, mutant in GLOBALS.items()}
+mutations.GROUPS = {'globals': ('Air2Lean/SemGlobals.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
+                    'bytes': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean')}
+mutations.COMPILED = ['Air2Lean/Sem.lean', 'Air2Lean/SemGlobals.lean']
+mutations.MUTANTS = {name: (group, mutant) for group, family in (('globals', GLOBALS), ('bytes', BYTES))
+                     for name, mutant in family.items()}
 
 
 if __name__ == '__main__':

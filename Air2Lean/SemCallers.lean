@@ -97,7 +97,10 @@ theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) : ReadCong
     · exact withBoolEnc f fun e => storeUndef ..
     · exact .ite (withPtrEnc f fun e => storeUndef ..) (storeUndefEnc ..)
     · exact storeUndefEnc ..
-  · refine (lift _).bind fun w => ?_
+  · refine .ite ?_ ((lift _).bind fun w => ?_)
+    · unfold storeConst; split
+      · exact storeBytes ..
+      · exact .stuck
     split
     · exact storeInt ..
     · exact withBoolEnc f fun e => store ..

@@ -652,9 +652,6 @@ theorem instIn_ren (hρ : Inj ρ) (ids : Array InstId) (v : Val) :
     (renVal ρ v).instIn (ids.map ρ) = v.instIn ids := by
   cases v <;> simp only [renVal, Val.instIn, contains_ren hρ]
 
-theorem isUndef_ren (v : Val) : (renVal ρ v).isUndef = v.isUndef := by
-  cases v <;> rfl
-
 theorem isAlloc_renOp (op : Op) : (renOp ρ op).isAlloc = op.isAlloc := by
   cases op <;> rfl
 
