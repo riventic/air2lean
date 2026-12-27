@@ -2987,16 +2987,15 @@ def countOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
   | _ => none
 
 /-- Is lane `k` of the vector that a pointer of the type `t` points to at the byte `k * @sizeOf(T)`
-of it, as an item of an array is? Its lanes are integers that the self-hosted x86_64 backend
-keeps at their ABI stride (`Layout.stridedLanes`), or whose bits fill their size (`u8`, `u32`),
+of it, as an item of an array is? Its lanes are integers or floats that the self-hosted x86_64
+backend keeps at their ABI stride (`Layout.stridedLanes`), or whose bits fill their size (`u8`, `f32`),
 which every backend lays out one after the other. A `bool` lane, and a lane the LLVM backend
-packs into bits (`u3`, `u24`), has no byte of its own; nor, here, has a float lane: a vector of
-them has no encoding in memory (`vecLaneEnc`). A pointer to anything else: yes. -/
+packs into bits (`u3`, `u24`, `f80`), has no byte of its own. A pointer to anything else: yes. -/
 def byteLanes (f : Func) (t : TyId) : Bool :=
   match pointee? f t with
   | some v => match f.types[v]? with
     | some (.vector _ c) => match f.types[c]? with
-      | some (.int _ w) =>
+      | some (.int _ w) | some (.float w) =>
         (f.layouts[v]?.any (·.stridedLanes)) || w == 8 * Zig.intSize w
       | _ => false
     | _ => true
@@ -5269,6 +5268,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
   let names (rs : List String) : List String :=
     if nameTy f i.ty then rs
     else ["names at a target whose pointer width has no model (not staged)"]
+  let byteLane (p : Val) : List String :=
+    operand p (byteLanes f) "an item, through its pointer, of a vector whose lanes have no byte of their own (stage 5)"
   match i.op with
   -- A bit-pointer access reads the pointee's bits (`bitAccess?`), which `kindReason` decides.
   | .load p => if cell p || bitPtrVal p then [] else mem (some i.ty)
@@ -5280,8 +5281,9 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       ["a result through the return pointer that is a `packed` struct or union without bits or has no " ++
         "size in the export, or through an operand that is no pointer (not staged)"]
   | .store p v => if cell p || bitPtrVal p then [] else mem (valTy tyOf v)
-  | .ptrElemVal p _ => mem (some i.ty) ++
-      operand p (byteLanes f) "an item, through its pointer, of a vector whose lanes have no byte of their own (stage 5)"
+  | .ptrElemVal p _ => mem (some i.ty) ++ byteLane p
+  -- A pointer whose type names its lane is `lanePtrAt`'s.
+  | .elemPtr p _ => if f.laneTy i.ty then [] else byteLane p
   | .sliceElemVal .. => mem (some i.ty)
   -- A vector's comparison is its lanes' (`lane`, of a `vecLane` kind).
   | .cmp op a _ => operand a (fun t => sameShape t && (isTag (lane t) || isFloat (lane t) ||
