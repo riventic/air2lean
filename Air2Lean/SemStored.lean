@@ -470,7 +470,7 @@ theorem Stored.union {σ τ T : Type} {name layout : String} {tag : TyId} {field
       | some a => Zig.Enc.fields size [(to, dt.encode g), (po, a.2.encode w)]
       | none => Array.replicate size .undef := by
       show (match (Value.ofList [g, w]).items? with
-        | some [tag, _] => match ds.find? (·.1 == tag) with
+        | some [tag, _] => match ds.find? fun a : Value × Zig.Enc Value => a.1 == tag with
           | some (_, e) => (structEnc size align [(to, dt), (po, e)]).encode (.ofList [g, w])
           | none => Array.replicate size .undef
         | _ => Array.replicate size .undef) = _
