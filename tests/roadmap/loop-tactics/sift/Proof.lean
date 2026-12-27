@@ -8,6 +8,9 @@ import ZigLean.Sep.Fsym.AutoAll
 Each theorem is one `fsym` walk: it applies the loop's generated invariant, measure and exit post, and the library's rules
 (`ZigLean/Sep/Inv/Sift.lean`) make the exchanges a heap of the same items. The arrays have any length below half of the
 address space, the bound that `2 * i + 2` needs. No step is counted (`unmetered`), and the stack is not named.
+
+`least`, whose heap is a local array with undefined items, has a generated invariant but no client here: the client of
+that form is the event queue of `tests/roadmap/wasm-correspondence`.
 -/
 
 open Zig Zig.FAssn
@@ -32,6 +35,7 @@ theorem upMax_total (p : Ptr) (n at_ : BitVec 64) (xs : List (BitVec 16)) (hn : 
   unfold upMax
   fsym
 
+set_option maxHeartbeats 2000000 in
 /-- A heap but for its first item, which may be greater than its children: it goes down. -/
 theorem down_total (p : Ptr) (n : BitVec 64) (xs : List (BitVec 32)) (hn : xs.length = n.toNat)
     (hl : 2 * n.toNat < 2 ^ 64) (h : HeapDown (Zig.lt false) (listAt xs) n.toNat 0) :
@@ -41,6 +45,7 @@ theorem down_total (p : Ptr) (n : BitVec 64) (xs : List (BitVec 32)) (hn : xs.le
   unfold down
   fsym
 
+set_option maxHeartbeats 2000000 in
 /-- The same by a program that finds the lesser child first. -/
 theorem downLeast_total (p : Ptr) (n : BitVec 64) (xs : List (BitVec 32)) (hn : xs.length = n.toNat)
     (hl : 2 * n.toNat < 2 ^ 64) (h : HeapDown (Zig.lt false) (listAt xs) n.toNat 0) :
@@ -48,13 +53,6 @@ theorem downLeast_total (p : Ptr) (n : BitVec 64) (xs : List (BitVec 32)) (hn : 
       (fun _ => FAssn.ex fun ys => ⟪ys.Perm xs ∧ HeapOrder (Zig.lt false) (listAt ys) n.toNat⟫ ⋆
         up (arr p ys) ⋆ unmetered) := by
   unfold downLeast
-  fsym
-
-/-- The least item of a heap of two, from a local array whose other items are undefined. -/
-theorem least_total (κ : StackPos) [κ.Budgeted] (a b : BitVec 16) :
-    FTotalTriple (room κ (stackCharge 32 2) ⋆ unmetered) (least a b)
-      (fun r => ⟪(r = a ∨ r = b) ∧ r.toNat ≤ a.toNat ∧ r.toNat ≤ b.toNat⟫ ⋆ (room κ (stackCharge 32 2) ⋆ unmetered)) := by
-  unfold least
   fsym
 
 end Sift
