@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 359 rows, 101 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 359 rows, 100 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -70,7 +70,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
-| [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it | errno lane (2026-12-26, branch claude/errno-rules) | - | - |
 | [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
 | [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/dispatch-templates/TokenizerProof.lean`, `tests/roadmap/dispatch/CountdownProof.lean` | Delete the hand-written `inv` of both files once the family generates them. |
 | [invgen-fold-by-crc](#row-invgen-fold-by-crc) | No generator family has the value of a fold by a specification function over the bytes passed | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `hardInv` and `softInv` once the family generates them. |
@@ -382,6 +381,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps |
 | [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated |
 | [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell |
+| [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
@@ -3518,9 +3518,9 @@ Deletion plan: Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_deco
 <a id="row-errno-std-hand-rows"></a>
 ### #errno-std-hand-rows The hand-written std models leave `errno` unchanged where std's code may change it
 
-Status: **open**. Requester: errno lane (2026-12-26, branch claude/errno-rules).
+Status: **closed**. Requester: errno lane (2026-12-26, branch claude/errno-rules).
 
-Progress: The allocator rows (STD-01) are deleted with the hand-written std allocator (batch 35, #1552): std's allocators are translated code there, whose OS calls store `errno` (OSK-02). The starts of threads are done (#1588): `Thread.spawn`, `Io.Group.async`, `Io.Group.concurrent` and `Io.async` change the caller's cell after the scheduler's op, by one step (`ConcM.syncErrno`, rule `WP.syncErrno`, class `Proto.ErrnoStable`), and a refused start by `Os.errnoReturn`; tests/roadmap/spawn-failure/Errno.lean. The change is not in `Thread.fork`, which a raw Linux `clone` uses too. Left: `await` and `cancel` of `Io.Group` and `Io.Future`.
+Historical note: DONE (#1588, #1609). The allocator rows (STD-01) are deleted with the hand-written std allocator (batch 35, #1552): std's allocators are translated code there, whose OS calls store `errno` (OSK-02). The starts of threads are done (#1588): `Thread.spawn`, `Io.Group.async`, `Io.Group.concurrent` and `Io.async` change the caller's cell after the scheduler's op, by one step (`ConcM.syncErrno`, rule `WP.syncErrno`, class `Proto.ErrnoStable`), and a refused start by `Os.errnoReturn`; tests/roadmap/spawn-failure/Errno.lean. The change is not in `Thread.fork`, which a raw Linux `clone` uses too. `await` and `cancel` (#1609): `groupAwaitC`, `groupCancelC` and `consumeC` end with `Os.errnoReturn` in the turn of their last step (rules `WP.errnoReturn` and, for fsym, `FTTotalTriple.errnoReturn`). `Thread.join` keeps the cell; docs/spawn-failure.md has the evidence per version and libc.
 
 Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). With libc linked, std's code under `await` and `cancel` of `Io.Group` (STD-08) and `Io.Future` (STD-09) calls `free` or `pthread_kill`, which may store `errno`; the hand models keep the cell. Needed: these models end with `Os.errnoReturn`, a step after the join and after each request (`consumeC`, `groupRequestFrom`), whose memory every client of `WP.joinC` and `WP.groupRequestC` sees. Rejected: a translator error for a program that has both, because std's `posix.clock_gettime` reads `errno` on macOS (after a -1 only), so it would reject examples/threadsync at 0.15.2; and an arbitrary result for every load of the cell, because std's `sleepNanosleep` needs the code of a failed `nanosleep`. Retiring the hand rows closes the row too.
 
