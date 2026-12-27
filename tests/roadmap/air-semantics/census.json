@@ -113,7 +113,7 @@
   "a load of a type outside the fragment (memory has only integers, `bool` and pointers at this target: `Sem.hasDicts`)":
    {"big-endian": 64, "global-init": 8, "pointer-bytes": 6, "pointer-width": 18, "struct-values": 3},
   "a local that the translator and the semantics place differently":
-   {"alloc-arena": 5, "asm-crc32": 12, "build-modes": 2, "extern-abi": 1, "extern-calls": 3, "loop-tactics": 58, "std-sha2": 8},
+   {"alloc-arena": 5, "asm-crc32": 12, "build-modes": 2, "extern-abi": 1, "extern-calls": 3, "loop-tactics": 66, "std-sha2": 8},
   "a loop in a function with a parameter of a tagged union":
    {"io-threaded": 2},
   "a parameter of a tagged union in an optional or error union":

@@ -78,6 +78,8 @@ CLIENTS = {
               'mutants': f'{LOOPS}/sweep/mutants.json'},
     'items': {'root': f'{LOOPS}/items', 'files': [f'{LOOPS}/items/Proof.lean'],
               'mutants': f'{LOOPS}/items/mutants.json'},
+    'indexed': {'root': f'{LOOPS}/indexed', 'files': [f'{LOOPS}/indexed/Proof.lean'],
+                'mutants': f'{LOOPS}/indexed/mutants.json'},
     'retry': {'root': f'{LOOPS}/retry', 'files': [f'{LOOPS}/retry/Proof.lean'],
               'mutants': f'{LOOPS}/retry/mutants.json'},
     'consume': {'root': f'{LOOPS}/consume', 'files': [f'{LOOPS}/consume/Proof.lean'],
