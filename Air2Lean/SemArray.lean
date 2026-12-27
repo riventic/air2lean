@@ -127,7 +127,8 @@ theorem EncVia.array {ok : Value → Prop} {d : Zig.Enc Value} {e : Zig.Enc α} 
     show ((v.toList.map enc).toArray.map d.encode).flatten = (v.toArray.map e.encode).flatten
     refine congrArg Array.flatten (Array.ext (by simp) fun i h₁ h₂ => ?_)
     rw [items?_ofArr, Option.getD_some] at hv
-    simpa using h.encode v.toArray[i] (hv _ (List.mem_map_of_mem (by simp)))
+    have hi : i < n := by simpa using h₂
+    simpa using h.encode v[i] (hv _ (List.mem_map_of_mem (by simp)))
   decode bs := by
     show (fun v : Vector Value n => Value.ofList v.toList) <$> (do
         let xs ← (Array.range n).mapM fun i => d.decode (bs.extract (i * d.size) ((i + 1) * d.size))
