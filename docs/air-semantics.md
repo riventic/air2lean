@@ -168,7 +168,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Memory through pointers | `load`/`store` of integers, `bool`, pointers; `struct_field_ptr` of a non-`packed` struct; pointer `bitcast`; pointer `==`/`!=`/order | `Zig.load`/`Zig.store`, `Zig.ptrProject p (·.add off)` (`pure p` at offset 0), `Zig.ptrEqAddr` | normalization over the same `Zig.MemM` (equal memory) | **done** (plain single/many pointers; not `allowzero`, `volatile`, bit-pointers) |
 | Pointer arithmetic and slices | `ptr_add`/`ptr_sub`, `ptr_elem_ptr`/`slice_elem_ptr`, `ptr_elem_val`, `slice_elem_val`, `slice_len`, `slice_ptr`; slice parameters | `Zig.ptrProject p (·.elem size i)` (`·.elemSub`), `Zig.load … (p.elem size i)`, `Zig.checkIndex` then the item load; `Zig.Slice` | normalization; an item projection by zero bytes is `pure p` (`ptrProject_elem_zero`) | **done** for functions in `Zig.MemM` (plain slices, with or without a sentinel: not `volatile`, not `allowzero`); slicing (`slice`, `array_to_slice`), `@memset`/`@memcpy`/`@memmove`, `@fieldParentPtr` and slice field pointers in `Sem` (§Bulk memory, slicing and parent pointers of `Air2Lean/Sem.lean`; the certificates still exclude slicing, whose bounds the translator checks from the operand's definition, and `for`-length checks); `slice_elem_ptr`, and items of an array or vector pointer, check their index against the item count on both sides (`Zig.checkIndex`; `Sem.checkCount`, which a constant in-range index normalizes away, as the translator omits it) |
 | Pure-function slices | a `[]const T` parameter of a function without memory | an `Array` that the caller read (`Zig.readSlice`); `Zig.index`, `Zig.len` | a view ([§Pure-function slices](#pure-function-slices)): `_view` by normalization, `_step` up to read entries | **done** for integer and `bool` items, a function that reads memory only through its slices and passes only its own slice parameters to the functions it calls (`_call`, `_run` or `_sound`), and a caller in `Zig.MemM` (`_callee`, `_run` or `_sound`; [§Callers with memory](#callers-with-memory)) |
-| Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (parameters, struct and union fields, registers, returns, calls) for a payload of each value kind here; an optional loaded and stored whole; not an error union with a declared set as a parameter, not a comparison of two optionals, not through a pointer into the payload (`is_null_ptr`, `optional_payload_ptr`, …) |
+| Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (parameters, struct and union fields, registers, returns, calls) for a payload of each value kind here; an optional loaded and stored whole; not an error union with a declared set as a parameter or in a store, not a comparison of two optionals, not through a pointer into the payload (`is_null_ptr`, `optional_payload_ptr`, …) |
 | Enums and names | enum parameters, results, constants and register locals; `==`, `!=`, `switch_br`, `@intFromEnum`, `@enumFromInt`; `is_named_enum_value`, `tag_name`, `error_name` | the generated inductive type (a structure for a non-exhaustive enum) with `toBits`, `ofInt?`, `isNamed`, `tagName`; `errorNameOf` | per enum, lemmas that relate a value to its tag (`<E>.ofBits_bits`, `<E>.inv`, `<E>.named`, `<E>.beq`, `<E>.tags`, `<E>.tagName`), and per function `enumCast` as the generated `ofInt?`; a `switch` is split into the generated code's cases; `errorName` for the error names; then normalization. The generic parts are in `Air2Lean/SemNames.lean` (`valOk_enum`, `beq_bits`, `enumCast_tree`, `enumCast_open`, `tagNameIn_tree`, `errorNameIn_idxOf`) | **done** for an integer tag; a certificate's program has the name blocks (`Sem.withNames`), not the global blocks |
 | Error sets | error parameters and results; `bitcast` between error sets, `@intFromError`, `@errorFromInt`, `cmp_lte_errors_len` | `Zig.ErrName`; `Zig.errorIn`, `Zig.intFromErrorIn`, `Zig.errorFromIntIn` on `errorTable` | normalization. The Lean type `Zig.ErrName` has every name, so a parameter of a declared set adds a hypothesis `e<i>` to `f_step`, `f_run` and `f_complete`: the argument is one of the set's errors (`valOk_err_contains`). `f_fix` and `f_sound` need none | **done**; with a parameter of a declared set, a function that has a loop or a slice parameter is excluded, and one that makes certified calls has no `_complete`; a cast of an error union and a comparison of errors are excluded |
 | Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done**; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
@@ -348,8 +348,10 @@ The certificate states the instances as `S`'s lemmas and rewrites with them; a t
 instance has no certificate. The exclusions, each with the reason in the report:
 
 * a `packed` struct: its value in memory is an integer of `Zig.Packed`, not a record;
-* a field whose kind is not a value of the fragment (a function pointer), or an error of a declared set: the Lean type `Zig.ErrName` has every name, and a
-  hypothesis per field would have to pass through every call;
+* a field whose kind is not a value of the fragment (a function pointer);
+* a parameter, and a store or a `@memset` in memory, of a value that holds an error of a declared set
+  (`Certificate.hasDeclaredErr`): the Lean type `Zig.ErrName` has every name, and a hypothesis per part would have
+  to pass through every call. A load, a local, an operand and a result of one are in the fragment;
 * a value in memory with a part that has no rule; the reason names the part (`Certificate.unstorable?`): a packed
   struct, a tuple, an `extern` or `packed` union, a struct without fields, a slice of a 32-bit target;
 * a local, or a result written through `ret_ptr`, that some store or load reads through a pointer to its field
@@ -783,8 +785,11 @@ time) and `relay` (a chain of threads of any length).
 
 A certificate takes an atomic op on a value kind that the fragment has in memory: an integer, a
 `bool` (`atomicLoadBits_bool` and its siblings relate the dictionary at `Value` to the one at `Bool`)
-and a plain pointer. An enum, a packed struct and an optional pointer are outside there, as for a
-`load` (the interpreter has the arms).
+a plain pointer, an exhaustive enum and an optional pointer. An op on an enum goes through its bits on both
+sides: `Cert.PackedVia` (`Air2Lean/SemPackedAtomic.lean`) says that the interpreter's `PackedDict` and the
+registered `Zig.Packed` instance give the same bits and read the same value, and one rule per op
+(`Cert.atomicLoadBits_via` and its siblings, at both byte orders) carries the encoding through it. A packed
+struct and an open enum are outside (the interpreter has the arms).
 
 ### Canonicalization (V02)
 
@@ -1528,26 +1533,23 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same`, `copyJob` (memory; a load and a store of a struct); `maxPtr` (an optional pointer parameter), `setOpt` (an optional stored to memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
 | `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `lenOr` (an optional slice parameter); `total` (passes an array's items on to `sumSlice`); `factorial`, `localArr`, `sentinelArr` (arrays: a constant, items, a sentinel); `clear`, `fill` (`@memset`), `copy`, `copyWithin` (copies); `sumMid` (a slicing), `subZ` (a slicing with a sentinel check); `bump` (a `var` global), `indexOfScalar` (a constant array read in a loop) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`, `sumMid`: `_run` up to reads |
-| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW); `race`, `disjoint` (they spawn and join two threads, which get the addresses of their locals), `xchgRace` (it also stores the result of `atomic.Value(u32).init`); `atomic.Value(T).init` for its two types (a result set field by field) | `_run`; `xchgRace`: `_sound`; as spawned functions: `dispatch_`; the program: `whole_sound` |
+| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW); `race`, `disjoint` (they spawn and join two threads, which get the addresses of their locals), `xchgRace` (it also stores the result of `atomic.Value(u32).init`); `claim` (a `cmpxchg` on an enum), `claimOnce` (it calls `claim`); `atomic.Value(T).init` for its two types (a result set field by field) | `_run`; `xchgRace`, `claimOnce`: `_sound`; as spawned functions: `dispatch_`; the program: `whole_sound` |
 | `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop); `mpRelAcq`, `mpRelaxed`, `sbRelaxed`, `stackPush`, `twoPlusTwoW` (they set up atomic values, then spawn and join threads), all concurrent; `atomic.Value(u32).init` | `_run`; the five that spawn: `_sound` |
 | `floats` | `celsius` (an optional result), `clamp`, `hypot2` (`@sqrt`), `isNan`, `lerp`; `dot`, `fitness` (slices of floats) | `_run`; `dot`, `fitness`: `_view`, `_step` up to reads |
 | `floatconv` | all 10: `bits32`, `ofBits64`, `f16ToF128`, `f64ToF16`, `f80ToF64`, `fromI64`, `fromU128`, `toByte`, `toI32`, `toU64` | `_run` |
-| `vectors` | lane-wise: `checkedAdd`, `satAdd`, `splatAdd`, `sMod`, `sRem`, `uDotWrap`, `vAbs`, `vBits`, `vLess`, `vMinMax`, `vNarrow`, `vShift`; `@reduce`: `andLanes`, `orLanes`, `xorLanes`, `maxLane`, `minLane`, `uMinLane`; `pick` (`@select`), `reverse`, `interleave` (`@shuffle`) | `_run` |
-| `iogroup` | `debug.assert` | `_run` |
+| `vectors` | lane-wise: `checkedAdd`, `satAdd`, `splatAdd`, `sMod`, `sRem`, `uDotWrap`, `vAbs`, `vBits`, `vLess`, `vMinMax`, `vNarrow`, `vShift`; `@reduce`: `andLanes`, `orLanes`, `xorLanes`, `maxLane`, `minLane`, `uMinLane`; `pick` (`@select`), `reverse`, `interleave` (`@shuffle`); `addTo`, `twiceInMem` (vectors in memory) | `_run` |
+| `iogroup` | `debug.assert`; `Io.Mutex.tryLock`, `lock`, `lockUncancelable`, `unlock` (atomic ops and futex waits on an enum) | `_run` |
 | `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
 | `asm` | — | — |
 
-117 of the 146 functions of these 14 examples certify. Every other function is listed in its
+125 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
 | an instruction outside the fragment | 7 |
-| an atomic op on a type outside the fragment (an enum) | 6 |
-| a store of a type outside the fragment | 4 |
-| a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment | 2 |
-| a slice parameter whose items are tagged unions; a return type outside the fragment; an overflow builtin on vectors; a register local read before it is set | 1 each |
+| a store of a type outside the fragment (`std.Io.Group`); a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
+| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but
@@ -1967,8 +1969,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    obstruction of [§Locals](#locals) for the projections of `forwardReadOnlyCopies`.
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
-6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on an enum
-   (`Io.Mutex`, 4 functions of `iogroup`) and `std.Io` and `Io.Group` values in memory, which have no bytes in the
-   interpreter (the 3 others).
+6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, and
+   `std.Io` and `Io.Group` values in memory, which have no bytes in the interpreter (3 functions of `iogroup`).
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.
