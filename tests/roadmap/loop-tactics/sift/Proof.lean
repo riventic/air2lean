@@ -17,7 +17,7 @@ namespace Sift
 /-- A heap of `u32` but for the item at `at`, which may be less than its parent: it goes up. -/
 theorem up_total (p : Ptr) (n at_ : BitVec 64) (xs : List (BitVec 32)) (hn : xs.length = n.toNat)
     (ha : at_.toNat < n.toNat) (h : HeapUp (Zig.lt false) (listAt xs) xs.length at_.toNat) :
-    FTotalTriple (up (arr p xs) ⋆ unmetered) (up p n at_)
+    FTotalTriple (Zig.FAssn.up (arr p xs) ⋆ unmetered) (Sift.up p n at_)
       (fun _ => FAssn.ex fun ys => ⟪ys.Perm xs ∧ HeapOrder (Zig.lt false) (listAt ys) xs.length⟫ ⋆
         Zig.FAssn.up (arr p ys) ⋆ unmetered) := by
   unfold Sift.up
