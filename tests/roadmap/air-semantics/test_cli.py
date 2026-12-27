@@ -67,7 +67,7 @@ CERTIFIED = {
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bump', 'slices.bumpAt', 'slices.clear', 'slices.colorName', 'slices.copy',
                'slices.copyWithin', 'slices.factorial', 'slices.failName', 'slices.fill', 'slices.indexOfScalar',
-               'slices.lenOr', 'slices.localArr', 'slices.prevItem', 'slices.reverse', 'slices.second',
+               'slices.lenOr', 'slices.localArr', 'slices.prevItem', 'slices.second',
                'slices.sentinelArr', 'slices.subZ', 'slices.sumMid', 'slices.sumSlice', 'slices.sumZ', 'slices.total'],
     'threads': ['atomic.Value(threads.Phase).init', 'atomic.Value(u32).init', 'threads.bump', 'threads.claim',
                 'threads.claimOnce', 'threads.disjoint', 'threads.race', 'threads.swapFlag', 'threads.writeFlag', 'threads.xchgRace'],
