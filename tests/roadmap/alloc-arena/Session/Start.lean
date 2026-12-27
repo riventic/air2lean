@@ -7,8 +7,9 @@ import ZigLean.Sep.Fsym.AutoAll
 
 `arena_session_start`: every run of the translated `arena_session` from the program's start memory (every
 placement of its blocks, every sequence of the words that `@returnAddress()` reads, every byte `v` and capacity
-`cap`) that ends has the two replies and the log's byte `v` as its result, or stops with `.stackOverflow` (premise STK-01). No premise about an
-allocator is left: `arena_session_spec`'s precondition holds in that memory (`statics_start`).
+`cap`) that ends has the two replies and the log's byte `v` as its result, and the ledgers of the arena and of the log
+end without a grant; or it stops with `.stackOverflow` (premise STK-01). No premise about an allocator is left:
+`arena_session_spec`'s precondition holds in that memory (`statics_start`).
 -/
 
 namespace Session
@@ -190,13 +191,14 @@ nonvacuity_witness arena_session_spec := by
 
 /-- **The session, closed from the program's start.** For every placement of the blocks, every byte `v` and every
 capacity `cap` of the buffer, so at whichever allocation the memory runs out: a run that ends has the checksums or
-`0xffff` of the two requests and the log's byte `v` (or `0`, when the log's own block was refused). -/
+`0xffff` of the two requests and the log's byte `v`, and in its memory the
+ledgers of the arena and of the log have no grant, with the log's buffer whole again (`arenaDone`, `logDone`; limits:
+`arena_session_spec`). -/
 theorem arena_session_start (σ : Placement) (arbitrary : Array (BitVec 64)) (n : Nat) (v : BitVec 8) (cap : BitVec 64) :
     match ((Sched.soloRun n (session_arena_session v cap)).run (mem0 σ arbitrary)).run with
     | none => True
     | some (.error e) => e = .stackOverflow
-    | some (.ok (x, _)) => x = 0 ∨ ∃ r1 r2, Replies v r1 r2 ∧
-        x = r1.getD 65535#64 ||| (r2.getD 65535#64) <<< 16 ||| (v.setWidth 64) <<< 32 := by
+    | some (.ok (x, m)) => Served v x ∧ ∃ A B, FAdmit.At m (arenaDone B (min 1024 cap.toNat) 2 ⋆ logDone A) := by
   obtain ⟨A, B, C, ⟨hA, hB, hC⟩, r, rF, hh, hp⟩ := statics_start σ arbitrary
   have h := (arena_session_spec v cap A B C _ _ _ _ _ (by simp) (by simp) hA hB hC).toSolo n _ r rF hh hp (mem0_fseq σ arbitrary)
   revert h
@@ -206,7 +208,8 @@ theorem arena_session_start (σ : Placement) (arbitrary : Array (BitVec 64)) (n 
     match x with
     | .error e => exact fun h => h
     | .ok (x, m) =>
-      rintro ⟨r', -, ⟨R, h⟩, -⟩
-      exact (sep_lift.mp h).1
+      rintro ⟨r', hh', ⟨R, h⟩, -⟩
+      obtain ⟨hx, h⟩ := sep_lift.mp h
+      exact ⟨hx, A, B, FAdmit.At.frame ⟨r', _, hh', sep_assoc' h⟩⟩
 
 end Session

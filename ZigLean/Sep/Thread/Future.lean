@@ -344,6 +344,9 @@ theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R 
     (so cs : Array ThreadId) : Inv slotOf Done R G { m with scOff := so, cancels := cs } :=
   hi.keep rfl rfl rfl rfl rfl
 
+instance : (proto slotOf Cap Done R).ErrnoStable := .of_fowned fun _ _ _ _ _ hi ho =>
+  ⟨ho _ _ hi.own, hi.t0, hi.tasks, hi.main, hi.outside, hi.pend⟩
+
 /-! ## Spawn and join: the table of pending futures -/
 
 /-- **A spawn of `main`** (`Io.async`'s `Thread.fork`, after the stop where `main`'s ghost value
@@ -709,7 +712,7 @@ theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : Thread
     obtain ⟨hsl, hs⟩ := sep_lift.mp hs
     exact ⟨sl, sep_lift.mpr ⟨hsl, sep_mono_right (fun _ _ => trivial) hs⟩⟩
   rw [e] at hi₁
-  refine WP.bind (WP.bind (WP.sync (fun k _ => ⟨.main _ tk, by rw [upd_upd]; exact hi₁,
+  refine WP.bind (WP.bind (WP.syncErrno (fun k _ => ⟨.main _ tk, by rw [upd_upd]; exact hi₁,
     fun G₁ m₂ hg hi₂ _ => ?_⟩)))
   refine ⟨fun hp => ?_, Gh.task rT (mk slot) A false, ⟨rT, A, rfl, hS⟩, fun child m₃ hf => ?_⟩
   · rw [proto_spawnFails] at hp; cases hp

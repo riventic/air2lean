@@ -1,4 +1,5 @@
 import ZigLean.Endian
+import ZigLean.Mem.NullLemmas
 import ZigLean.ReprCast
 import ZigLean.PackedLemmas
 import ZigLean.PackedRepr
@@ -10,8 +11,8 @@ import ZigLean.VecMem
 Proof-only (it imports `ZigLean/Mem/Lemmas.lean` through `ZigLean.ReprCast`), so outside
 `ZigLean.lean`. For both byte orders (`Zig.ByteOrder`):
 
-* `intEncOf_lawful`, `sliceEncOf_lawful`, `optSliceEncOf_lawful`: integers of every width,
-  slices and optional slices read back as stored; `floatEncOf_decode_encode`: so does a float
+* `intEncOf_lawful`, `sliceEncOf_lawful`, `optSliceEncOf_lawful`, `nullableSliceEncAt_lawful`:
+  integers of every width, slices, optional and nullable slices read back as stored; `floatEncOf_decode_encode`: so does a float
   that is not a NaN; `intEncExt_lawful`: so does an integer stored with its padding extended;
   each at every alignment cap (`capValid`; `intSizeAt_eight_mul`: a capped size is whole bytes);
 * `floatEncOf_nan_int`, `floatEncOf_decode_encode_nan`: a stored NaN's bytes are undefined, so
@@ -432,6 +433,37 @@ theorem optSliceEncOf_lawful (o : ByteOrder) : @LawfulEnc (Option Slice) (optSli
         exact beq_false_of_ne hn
       rw [hne, @LawfulEnc.decode_encode _ (sliceEncOf o) hl]
       rfl
+
+/-- A nullable slice reads back as stored at both orders, also one at address zero. -/
+theorem nullableSliceEncAt_lawful (o : ByteOrder) : @LawfulEnc Slice (nullableSliceEncAt o) := by
+  have hl := intEncOf_lawful o 64
+  have hp : ∀ p, (nullablePtrEnc.encode p).size = 8 := nullablePtrEnc_size_encode
+  have hn : ∀ v : BitVec 64, ((intEncOf o 64).encode v).size = 8 := fun v =>
+    @LawfulEnc.size_encode _ (intEncOf o 64) hl v
+  refine @LawfulEnc.mk Slice (nullableSliceEncAt o) (fun s => ?_) (fun s => ?_)
+  · show (nullablePtrEnc.encode s.ptr ++ (intEncOf o 64).encode s.len).size = 16
+    simp [hp, hn]
+  · show (do pure (⟨← nullablePtrEnc.decode ((nullablePtrEnc.encode s.ptr ++ (intEncOf o 64).encode s.len).extract 0 8),
+      ← (intEncOf o 64).decode ((nullablePtrEnc.encode s.ptr ++ (intEncOf o 64).encode s.len).extract 8 16)⟩ :
+        Slice)) = pure s
+    have h1 : (nullablePtrEnc.encode s.ptr ++ (intEncOf o 64).encode s.len).extract 0 8 =
+        nullablePtrEnc.encode s.ptr := by
+      rw [Array.extract_append, ← hp s.ptr, Array.extract_size]; simp [hp]
+    have h2 : (nullablePtrEnc.encode s.ptr ++ (intEncOf o 64).encode s.len).extract 8 16 =
+        (intEncOf o 64).encode s.len := by
+      rw [Array.extract_append, hp s.ptr,
+        show 16 - 8 = ((intEncOf o 64).encode s.len).size by rw [hn]]
+      have : (nullablePtrEnc.encode s.ptr).extract 8 16 = #[] := by simp [hp]
+      simp only [Nat.sub_self, Array.extract_size]
+      rw [this, Array.empty_append]
+    rw [h1, h2, nullablePtrEnc_decode_encode, @LawfulEnc.decode_encode _ (intEncOf o 64) hl]
+    rfl
+
+/-- At `.big` the length half of a nullable slice is the most significant byte first: a slice of
+length 1 has its 1 in the last byte, not in byte 8. -/
+theorem nullableSliceEncAt_big_len :
+    (nullableSliceEncAt .big).encode ⟨Ptr.null, 1⟩ =
+      Array.replicate 15 (.int 0) ++ #[.int 1] := by decide +kernel
 
 -- The integer and slice instances of big-endian generated code (`Zig.BigEndian`) are lawful, as
 -- the little-endian ones are by their global instances: a store rule then applies to them.

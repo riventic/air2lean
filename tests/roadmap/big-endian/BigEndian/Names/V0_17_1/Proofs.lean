@@ -16,7 +16,7 @@ returned length is the name's byte count, the bytes read through the slice are t
 `len` reads the sentinel and `len + 1` is out of bounds, and an unnamed value of a
 non-exhaustive enum (a two-byte tag) has no tag name. A name slice stored in memory has its
 `usize` length at the profile's order: byte 7 of the length field at big endian, byte 0 at
-little endian.
+little endian; and so has a slice of an `allowzero` pointer.
 -/
 
 namespace BigEndian.Names.V0_17_1.Proofs
@@ -56,6 +56,14 @@ theorem storedLenByte_s390x :
   rw [Mem.ofGlobals_scan]
   decide +kernel
 
+/-- So is that of a stored `[]allowzero const u8`, here at address zero (`Zig.nullableSliceEncAt`). -/
+theorem storedNullableLenByte_s390x :
+    ((S390x.storedNullableLenByte 0 5 7).run' (S390x.mem0 .fresh)).run = some (.ok 5) ∧
+    ((S390x.storedNullableLenByte 0 5 0).run' (S390x.mem0 .fresh)).run = some (.ok 0) := by
+  unfold S390x.mem0
+  rw [Mem.ofGlobals_scan]
+  decide +kernel
+
 /-! ## mips64-linux (big endian) -/
 
 theorem names_mips64 :
@@ -81,6 +89,13 @@ theorem nameByte_mips64 :
 theorem storedLenByte_mips64 :
     ((Mips64.storedLenByte .green 7).run' (Mips64.mem0 .fresh)).run = some (.ok 5) ∧
     ((Mips64.storedLenByte .green 0).run' (Mips64.mem0 .fresh)).run = some (.ok 0) := by
+  unfold Mips64.mem0
+  rw [Mem.ofGlobals_scan]
+  decide +kernel
+
+theorem storedNullableLenByte_mips64 :
+    ((Mips64.storedNullableLenByte 0 5 7).run' (Mips64.mem0 .fresh)).run = some (.ok 5) ∧
+    ((Mips64.storedNullableLenByte 0 5 0).run' (Mips64.mem0 .fresh)).run = some (.ok 0) := by
   unfold Mips64.mem0
   rw [Mem.ofGlobals_scan]
   decide +kernel
@@ -111,6 +126,13 @@ theorem nameByte_x64 :
 theorem storedLenByte_x64 :
     ((X64.storedLenByte .green 0).run' (X64.mem0 .fresh)).run = some (.ok 5) ∧
     ((X64.storedLenByte .green 7).run' (X64.mem0 .fresh)).run = some (.ok 0) := by
+  unfold X64.mem0
+  rw [Mem.ofGlobals_scan]
+  decide +kernel
+
+theorem storedNullableLenByte_x64 :
+    ((X64.storedNullableLenByte 0 5 0).run' (X64.mem0 .fresh)).run = some (.ok 5) ∧
+    ((X64.storedNullableLenByte 0 5 7).run' (X64.mem0 .fresh)).run = some (.ok 0) := by
   unfold X64.mem0
   rw [Mem.ofGlobals_scan]
   decide +kernel

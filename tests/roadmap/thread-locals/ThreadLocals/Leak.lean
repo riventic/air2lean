@@ -62,6 +62,9 @@ def proto : Proto Tgt Gh where
     | .bumpTwice _ => False
   fin g := ∃ c r, g = .kid (some c) r
 
+instance : proto.ErrnoStable := .of_fowned fun _ _ _ _ _ hi ho =>
+  ⟨hi.own.imp fun _ => ho _ _, hi.pre, hi.post, hi.main, hi.kids, hi.fresh⟩
+
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop := fun _ _ _ _ => False
 
 theorem leak_eq (p : Ptr) : leak p = (tlsPtr 0 >>= fun i => store (α := Ptr) 8 p i) := by

@@ -35,6 +35,8 @@ padding encoding):
   layout) or loaded with its two words swapped, an `f80` struct field encoded at the
   little-endian order, or an optional `f80`'s alignment cap dropped (stride 32, not 24).
   `BigEndian.F80.V0_17_1.Proofs` (`f80_s390x`) fails;
+* `BigEndian/Names/V0_17_1/S390x/Gen.lean` (`names.zig`): a slice of an `allowzero` pointer stored
+  with a little-endian length. `BigEndian.Names.V0_17_1.Proofs` (`storedNullableLenByte_s390x`) fails;
 * `BigEndian/Conc/V0_15_2/{S390x,Mips64}/Gen.lean` (`concurrency.zig`): the OS futex WAIT row
   (OSF-01) given the little-endian ABI on s390x, so the kernel's compare reads the word and the
   `timespec` at the wrong byte order, or the generic errno numbering on mips64 (`ETIMEDOUT` 110,
@@ -68,12 +70,14 @@ F80 = "BigEndian/F80/V0_17_1/S390x/Gen.lean"
 FUTEX_S390X = "BigEndian/Conc/V0_15_2/S390x/Gen.lean"
 FUTEX_MIPS = "BigEndian/Conc/V0_15_2/Mips64/Gen.lean"
 PADDED = "BigEndian/PaddedPacked/V0_17_1/S390x/Gen.lean"
+NAMES = "BigEndian/Names/V0_17_1/S390x/Gen.lean"
 HEAP = "BigEndian/HeapWord/V0_17_1/X64/Gen.lean"
 HEAP_RUN = "BigEndian/HeapWordRun/V0_17_1/S390x/Gen.lean"
 PROOFS = {GEN: "BigEndian.V0_17_1.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
           PADDED: "BigEndian.PaddedPacked.V0_17_1.Proofs",
           LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs",
           AGG: "BigEndian.AggBytes.V0_17_1.Proofs", F80: "BigEndian.F80.V0_17_1.Proofs",
+          NAMES: "BigEndian.Names.V0_17_1.Proofs",
           FUTEX_S390X: "BigEndian.Conc.V0_15_2.S390x.Futex",
           FUTEX_MIPS: "BigEndian.Conc.V0_15_2.Mips64.Futex",
           HEAP: "BigEndian.HeapWord.V0_17_1.Proofs",
@@ -155,6 +159,7 @@ MUTANTS = {
     "f80-optional-cap-dropped": (
         F80, "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 (some 8) [8, 2]))",
         "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 none [8, 2]))"),
+    "nullable-slice-little-order": (NAMES, "Zig.nullableSliceEncAt .big", "Zig.nullableSliceEncAt .little"),
     "futex-wait-little-order": (
         FUTEX_S390X, "(abi := { order := .big, errnos := .generic, kernelHigh := false })",
         "(abi := { order := .little, errnos := .generic, kernelHigh := false })"),

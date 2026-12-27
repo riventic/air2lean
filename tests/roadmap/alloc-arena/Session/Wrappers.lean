@@ -66,14 +66,6 @@ theorem dupe_spec (s : Slice) {A Sz : Nat} {K : BlockKind} {a : Nat} (vs : Array
   fsym [alloc_spec ctx vtp fns I φ h]
 
 include h in
-/-- `a.create(u64)`: 8 undefined bytes at alignment 8, or `error.OutOfMemory` and the fee back. -/
-theorem createWord_spec (hfit : I.fits (8 : BitVec 64).toNat 3) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList))
-      (mem_Allocator_create__anon_496c6df2f4ba ⟨ctx, vtp⟩)
-      (fun r => I.own ⋆ (I.allocResult 3 8 φ r ⋆ vtR vtp fns.toList)) := by
-  fsym [CAllocSpec.alloc h]
-
-include h in
 /-- `a.destroy(p)` of a `*u64`: the grant goes back, with its fee. -/
 theorem destroyWord_spec (p : Ptr) (bs : Array Byte) (hbs : bs.size = 8) :
     CTriple (I.own ⋆ (I.granted p 3 φ bs ⋆ vtR vtp fns.toList))
