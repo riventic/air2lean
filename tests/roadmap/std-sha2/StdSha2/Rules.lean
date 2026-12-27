@@ -422,18 +422,56 @@ theorem LengthFrom.store {m' k : Nat} (h : LengthFrom w pre msg bd i m) (hi : i 
     ⟨by simp, by rwa [Nat.sub_zero, List.drop_of_length_le (by rw [lengthBytes_length]; exact Nat.le_refl _), List.append_nil]⟩
     h0 (by omega) (by omega) hu (by omega) hi
 
-/-- The next one. -/
-@[fsym] theorem LengthFrom.step {m' k : Nat} (h : LengthFrom w pre msg bd i m) (hl : LastBlock P H msg pre v)
-    (hi : i < 2 * (w / 8)) (hs : bd.size = 16 * (w / 8)) (ho : o + (i + 1) = 16 * (w / 8)) (hu : u.toNat = m % 256)
-    (hm : m' = m / 256) (hk : k = i + 1) : LengthFrom w pre msg (writeBytes bd o (Enc.encode u)) k m' := by
-  have : pre.length + 2 * (w / 8) = 16 * (w / 8) := hl.len
-  exact h.store hi (by omega) (by omega) hu hm hk
+variable {N k : Nat} {x : BitVec N} {c : BitVec k}
 
-/-- The last block is complete. -/
-@[fsym] theorem LengthFrom.done (h : LengthFrom w pre msg bd i m) (hi : i = 2 * (w / 8)) :
-    Filled bd (pre ++ lengthBytes w msg.length) := by
-  subst hi
-  simpa using h.filled
+/-- A word shifted down by a byte in each iteration. -/
+theorem foldUp_shr (hc : c.toNat = 8) {lo n : Nat} :
+    (foldUp (fun _ y => shr false y c) lo n x).toNat = x.toNat / 256 ^ (n - lo) := by
+  induction n with
+  | zero => simp [foldUp_of_le (Nat.zero_le lo)]
+  | succ n ih =>
+    by_cases h : lo ≤ n
+    · rw [foldUp_succ h, Nat.succ_sub h, Nat.pow_succ, ← Nat.div_div_eq_div_mul, ← ih]
+      simp [shr, hc, Nat.shiftRight_eq_div_pow]
+    · rw [foldUp_of_le (by omega), show n + 1 - lo = 0 by omega]; simp
+
+/-- std's `@intCast(x & 255)`. -/
+theorem low_byte {x : BitVec (N + 8)} : BitVec.ofNat 8 (x &&& 255).toNat = trunc 8 x := by
+  have h : (255 : BitVec (N + 8)).toNat = 2 ^ 8 - 1 :=
+    Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (by decide : 255 < 2 ^ 8) (Nat.pow_le_pow_right (by decide) (Nat.le_add_left 8 N)))
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ofNat, trunc, BitVec.toNat_setWidth, BitVec.toNat_and, h, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_mod]
+
+/-- **The other bytes**: the loop of `final` (`Inv.lean`) stores the low byte of the length `x` at `a - u`, from the block's
+end on, and shifts the length down in each iteration. Then the last block is complete. -/
+@[fsym] theorem LengthFrom.done {x : BitVec (N + 8)} {bd' : Array Byte} {a lo : Nat} (hl : LastBlock P H msg pre v)
+    (hf : Folded (fun u y => writeBytes y (a - u)
+      (Enc.encode (BitVec.ofNat 8 (foldUp (fun _ z => shr false z c) lo u x &&& 255).toNat))) lo bd n bd')
+    (h : LengthFrom w pre msg bd lo x.toNat) (hc : c.toNat = 8) (ha : a + 1 = 16 * (w / 8))
+    (hs : bd.size = 16 * (w / 8)) (hlo : lo ≤ n) (hn : n = 2 * (w / 8)) :
+    Filled bd' (pre ++ lengthBytes w msg.length) := by
+  have hp : pre.length + 2 * (w / 8) = 16 * (w / 8) := hl.len
+  rw [folded_iff] at hf
+  generalize hg : (fun u y => writeBytes y (a - u) _) = g at hf
+  have key : ∀ n, lo ≤ n → n ≤ 2 * (w / 8) →
+      LengthFrom w pre msg (foldUp g lo n bd) n (x.toNat / 256 ^ (n - lo)) ∧ (foldUp g lo n bd).size = bd.size := by
+    intro n h1 h2
+    induction n with
+    | zero =>
+      obtain rfl := Nat.le_zero.mp h1
+      rw [foldUp_of_le (Nat.le_refl _)]; simpa using h
+    | succ n ih =>
+      by_cases e : lo = n + 1
+      · subst e; rw [foldUp_of_le (Nat.le_refl _)]; simpa using h
+      · obtain ⟨i1, i2⟩ := ih (by omega) (by omega)
+        rw [foldUp_succ (by omega), ← hg] at *
+        refine ⟨i1.store (by omega) (by omega) (by omega) ?_ ?_ rfl, ?_⟩
+        · rw [low_byte, trunc, BitVec.toNat_setWidth, foldUp_shr hc]
+        · rw [Nat.succ_sub (by omega), Nat.pow_succ, Nat.div_div_eq_div_mul]
+        · rw [size_writeBytes, i2, LawfulEnc.size_encode, show Enc.size (BitVec 8) = 1 from rfl]; omega
+  obtain ⟨k, -⟩ := key n hlo (Nat.le_of_eq hn)
+  subst hf hn
+  simpa using k.filled
 
 /-- **The digest is written**: the last loop of `final` (`Inv.lean`) stores the words of the hash value `V` of the message
 big-endian (`e`), so the output is the message's digest. -/

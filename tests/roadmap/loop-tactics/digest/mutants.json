@@ -114,5 +114,42 @@
   "old": "Zig.ge false i14 (3 : BitVec 64)",
   "new": "Zig.gt false i14 (3 : BitVec 64)",
   "in": ["triples_total"]
+ },
+ {
+  "name": "digest-place-one-item-up",
+  "def": "digits.loop8.inv",
+  "old": "(p1.toNat - (1 : Nat) - u)",
+  "new": "(p1.toNat - u)",
+  "in": ["digits_total"]
+ },
+ {
+  "name": "digest-stored-value-after-step",
+  "def": "digits.loop8.inv",
+  "old": "s0.i.toNat u s0.rest",
+  "new": "s0.i.toNat (u + 1) s0.rest",
+  "in": ["digits_total"]
+ },
+ {
+  "name": "digest-place-not-owned",
+  "def": "reversed.loop6.inv",
+  "old": "(s0.i.toNat < p2.toNat → 4 * (p2.toNat - 1 - s0.i.toNat) + 4 ≤ h0.size)",
+  "new": "True",
+  "in": ["reversed_total"]
+ },
+ {
+  "name": "digest-program-not-reversed",
+  "inv": "Digest/Gen.lean",
+  "def": "reversed.loop6",
+  "old": "p1.elem 4 i17",
+  "new": "p1.elem 4 i15",
+  "in": ["reversed_total"]
+ },
+ {
+  "name": "digest-program-place-outside",
+  "inv": "Digest/Gen.lean",
+  "def": "digits.loop8",
+  "old": "Zig.sub false i15 i16",
+  "new": "Zig.sub false p1 i16",
+  "in": ["digits_total"]
  }
 ]

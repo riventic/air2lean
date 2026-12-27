@@ -77,15 +77,41 @@ def front? (structName : Name) (s : Expr) (r : Run) : MetaM (Option Front) := do
         return some { field := f, ptr, len, stride := a.stride, items := c, least := m, test := (t, o) }
     return none
 
-/-- A value that the loop folds: a local, or a cell. -/
+/-- Where the item is that an iteration stores into a region of bytes: at `c * i` bytes for the index `i`, or at
+`stride * (a - i)`. -/
+inductive Way where
+  | up (c : Nat)
+  | down (a : Expr)
+
+/-- Where the loop keeps a value that it folds. -/
+inductive Place where
+  | loc (field : Name)
+  | cell (ptr al : Expr)
+  /-- The bytes at `base`, into which an iteration stores an item of `size` bytes, of the type `item`, at the index `k` by
+  strides of `stride` bytes. -/
+  | bytes (base al item : Expr) (size stride : Nat) (k : Expr) (way : Way)
+
+def Place.loc? : Place → Option Name
+  | .loc f => some f
+  | _ => none
+
+/-- The pointer of a cell, or of the bytes. -/
+def Place.ptr? : Place → Option Expr
+  | .loc _ => none
+  | .cell p _ | .bytes p .. => some p
+
+def Place.isCell : Place → Bool
+  | .cell .. => true
+  | _ => false
+
+/-- A value that the loop folds. -/
 structure Moved where
-  /-- The local's name, or the cell's pointer with its alignment. -/
-  place : Name ⊕ (Expr × Expr)
+  place : Place
   ty : Expr
-  /-- The value after the iteration. -/
+  /-- The value after the iteration; of bytes, the value of the stored item. -/
   new : Expr
 
-instance : Inhabited Moved := ⟨{ place := .inl default, ty := default, new := default }⟩
+instance : Inhabited Moved := ⟨{ place := .loc default, ty := default, new := default }⟩
 
 /-- The number of items of the first list literal in `e` (a table): its text needs so much depth to elaborate. -/
 def tableLength (e : Expr) : Nat :=
@@ -126,13 +152,25 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   for f in fields do
     if f == position || pinned.contains f then continue
     let old ← field s f
-    folds := folds.push { place := .inl f, ty := ← inferType old, new := ← field r.locals f }
+    folds := folds.push { place := .loc f, ty := ← inferType old, new := ← field r.locals f }
   for (T, al, p, v) in r.stores do
-    unless fixed p do throwError "a store to `{← text p}`, which the loop computes"
-    if (access? p).isSome then throwError "a store to `{← text p}`, an item of an array"
-    if folds.any (·.place.getRight?.any (·.1 == p)) then
-      throwError "two stores to `{← text p}` in an iteration"
-    folds := folds.push { place := .inr (p, al), ty := T, new := v }
+    let (at_, ty) ← match access? p with
+      | none => pure (Place.cell p al, T)
+      | some a =>
+        let some (_, idx, _) := index? | throwError "a store to `{← text p}`, an item of an array"
+        let size ← sizeOf T (← synthInstance (← mkAppM `Zig.Enc #[T]))
+        let way ← if let some c ← scaleOf r idx a.k then
+            unless size ≤ c * a.stride do throwError "a store to `{← text p}`, which overlaps the next one"
+            pure (Way.up (c * a.stride))
+          else if let some (_, _, top, _) := r.ops.find? (fun (x, op, _, b) => x == a.k && op == `Zig.sub && b == idx) then
+            unless size ≤ a.stride do throwError "a store to `{← text p}`, which overlaps the next one"
+            pure (Way.down top)
+          else throwError "a store to `{← text p}`, at no place that goes up or down with the index"
+        pure (Place.bytes a.base al T size a.stride a.k way, ← mkAppM ``Array #[.const `Zig.Byte []])
+    let ptr := (access? p).elim p (·.base)
+    unless fixed ptr do throwError "a store to `{← text p}`, which the loop computes"
+    if folds.any (·.place.ptr? == some ptr) then throwError "two stores to `{← text ptr}` in an iteration"
+    folds := folds.push { place := at_, ty, new := v }
   if folds.isEmpty then return none
   -- (from here on the loop is the family's, and a reason is its reason)
   if rep.size > 1 then throwError "an iteration that folds its item in {rep.size} ways"
@@ -146,7 +184,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   if exits.any (·.res != e.res) || !fixed e.res then throwError "an exit with a value that is no constant"
   if let some (index, _, bound) := index? then
     unless fixed bound do throwError "the bound `{← text bound}` of the index `{index}` changes in the loop"
-  let cell? (q : Expr) : Option Nat := folds.findIdx? fun f => f.place.getRight?.any (·.1 == q)
+  let cell? (q : Expr) : Option Nat := folds.findIdx? fun f => f.place.isCell && f.place.ptr? == some q
+  let written (q : Expr) : Bool := folds.any fun f => !f.place.isCell && f.place.ptr? == some q
   -- the items of the slice that gets shorter: item `k` of the ones passed in the iteration
   let passed? (q : Expr) : MetaM (Option Nat) := do
     let some w := front? | return none
@@ -170,12 +209,12 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     unless c.isAppOfArity `Zig.load 4 do return true
     return (cell? (c.getArg! 3)).isNone && (← passed? (c.getArg! 3)).isNone
   let r' := { r with cmds := others }
-  let sources ← sourcesOf text r' fixed (fun _ => false) (arrayTypeOf r)
+  let sources ← sourcesOf text r' fixed written (arrayTypeOf r)
   if front?.isSome then
     if let some q := sources.find? (!·.cell) then
       throwError "an item of `{← text q.base}`, which is not the slice that gets shorter"
   -- the names
-  let ghosts := (List.range folds.size).toArray.flatMap (fun j => #[s!"h{j}", s!"w{j}"]) ++
+  let ghosts := (List.range folds.size).toArray.flatMap (fun j => #[s!"A{j}", s!"S{j}", s!"K{j}", s!"h{j}", s!"w{j}"]) ++
     (List.range (sources.size + 1)).toArray.flatMap (fun j => #[s!"b{j}", s!"v{j}"])
   for x in xs do
     let n := (← x.fvarId!.getDecl).userName
@@ -189,10 +228,9 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   withLocalDeclsD (named "h" (folds.map (·.ty))) fun hs => do
   withLocalDeclsD ((folds.map (·.ty)).map fun ty => (`x, fun _ => pure ty)) fun news => do
   withLocalDeclD `u (.const ``Nat []) fun u => withLocalDeclD `s0 σ fun s0 => do
-  let moving := (folds.zip news).filterMap fun (f, x) => f.place.getLeft?.map (·, x)
-  let value (e : Expr) : MetaM Expr :=
-    valueAt { run := r, s, s0, structName, pinned, moving, index? := index?.map fun (_, idx, _) => (idx, u), fixed, text,
-              load := fun nat T q => do
+  let moving := (folds.zip news).filterMap fun (f, x) => f.place.loc?.map (·, x)
+  let rd : Reader := { run := r, s, s0, structName, pinned, moving, fixed, text,
+                       index? := index?.map fun (_, idx, _) => (idx, u), load := fun nat T q => do
       if let some j := cell? q then
         unless folds[j]!.ty == T do throwError "`{← text q}` is read and written at two types"
         return news[j]!
@@ -206,22 +244,26 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
       let (base, at_) := match access? q with
         | some a => (a.base, some a)
         | none => (q, none)
+      if written base then throwError "an item of `{← text base}`, into which the loop stores, is read"
       let some j := sources.findIdx? (·.base == base) | throwError "a load from `{← text q}`"
       match at_ with
         | some a => sources[j]!.read text vs[j]! a.stride (← nat a.k) T
-        | none => return vs[j]! } 64 e
+        | none => return vs[j]! }
   -- the steps: one that reads another folded value has that one's fold in its place, so they are read in this order
   let lo ← match index? with
     | some (index, _, _) => mkAppM ``BitVec.toNat #[mkApp (.const (structName ++ index) []) s0]
     | none => pure (mkNatLit 0)
   let start (j : Nat) : Expr := match folds[j]!.place with
-    | .inl f => mkApp (.const (structName ++ f) []) s0
-    | .inr _ => hs[j]!
+    | .loc f => mkApp (.const (structName ++ f) []) s0
+    | _ => hs[j]!
+  let times (c : Nat) (k : Expr) : MetaM Expr := if c == 1 then pure k else mkAppM ``HMul.hMul #[mkNatLit c, k]
   -- (Lean writes a long list literal as nested `have`s of its parts)
-  let bodies ← folds.mapM fun f => do
-    Core.transform (← value f.new) (pre := fun
+  let bodies ← (folds.zip news).mapM fun (f, x) => do
+    let v ← Core.transform (← valueAt rd 64 f.new) (pre := fun
       | .letE _ _ v b _ => return .visit (b.instantiate1 v)
       | _ => return .continue)
+    let .bytes _ _ _ _ stride k _ := f.place | return v
+    mkAppM `Zig.writeBytes #[x, ← times stride (← natAt rd 64 16 k), ← mkAppM `Zig.Enc.encode #[v]]
   let mut steps : Array (Option Expr) := folds.map fun _ => none
   for _ in folds do
     for j in [0:folds.size] do
@@ -231,8 +273,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
       let upTo ← uses.mapM fun k => mkAppM `Zig.foldUp #[steps[k]!.get!, lo, u, start k]
       steps := steps.set! j (some (← mkLambdaFVars #[u, news[j]!] (bodies[j]!.replaceFVars (uses.map (news[·]!)) upTo)))
   let whats ← folds.mapM fun f => match f.place with
-    | .inl f => return s!"`{f}`"
-    | .inr (p, _) => return s!"`{← text p}`"
+    | .loc f => return s!"`{f}`"
+    | .cell p _ | .bytes p .. => return s!"`{← text p}`"
   if steps.any (·.isNone) then
     let open_ := (whats.zip steps).filterMap fun (w, st) => if st.isNone then some w else none
     throwError "{", ".intercalate open_.toList} are computed from each other"
@@ -250,20 +292,50 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let mut hidden := ""
   let mut facts : Array String := #[]
   let mut atoms : Array String := #[]
-  for (f, j) in folds.zipIdx do
-    let .inr (p, al) := f.place | continue
-    let ty ← text f.ty
-    binders := s!"{binders}(h{j} : {ty}) "
-    args := s!"{args}h{j} "
-    hidden := s!"{hidden}FAssn.ex fun w{j} : {ty} =>\n  "
-    -- (at the store's alignment: a store leaves the cell at it)
-    atoms := atoms.push s!"up (pts {paren (← text p)} {← text al} w{j})"
   -- where the loop is: the index's range, or what is left of the slice
   let len ← match index? with
     | some (_, _, bound) => match ← Swept.bvLit? bound with
       | some n => pure (toString n)
       | none => text (← mkAppM ``BitVec.toNat #[bound])
     | none => pure s!"s0.{position}.len.toNat"
+  let mut first := ""
+  for (f, j) in folds.zipIdx do
+    if f.place matches .loc _ then continue
+    let ty ← text f.ty
+    hidden := s!"{hidden}FAssn.ex fun w{j} : {ty} =>\n  "
+    match f.place with
+    | .loc _ => pure ()
+    | .cell p al =>
+      binders := s!"{binders}(h{j} : {ty}) "
+      args := s!"{args}h{j} "
+      -- (at the store's alignment: a store leaves the cell at it)
+      atoms := atoms.push s!"up (pts {paren (← text p)} {← text al} w{j})"
+    | .bytes base al item size stride k way =>
+      binders := s!"{binders}(A{j} S{j} : Nat) (K{j} : BlockKind) (h{j} : {ty}) "
+      args := s!"{args}A{j} S{j} K{j} h{j} "
+      atoms := atoms.push s!"up (regionIn {paren (← text base)} A{j} S{j} K{j} {paren (← text al)} w{j})"
+      facts := facts.push s!"w{j}.size = h{j}.size"
+      -- (a store of a whole array: its encoding is lawful, but by no instance)
+      let T ← whnfR item
+      if T.isAppOfArity ``Vector 2 then
+        first := s!"{first}have := _root_.Zig.lawfulEnc_vector (α := {← text (T.getArg! 0)}) {← text (T.getArg! 1)}\n  "
+      match way with
+      | .up c => facts := facts.push s!"{if c == 1 then "" else s!"{c} * "}{len} ≤ h{j}.size"
+      | .down top =>
+        -- (the first iteration stores the item at the greatest place; without an iteration there is none)
+        let n ← natAt rd 64 16 top
+        if n.containsFVar u.fvarId! || news.any (fun x => n.containsFVar x.fvarId!) then
+          throwError "a store at a distance from `{← text n}`, which the loop changes"
+        let last := s!"{← text n} - s0.{position}.toNat"
+        let runs := s!"s0.{position}.toNat < {len} → "
+        let lit? ← Swept.bvLit? top
+        -- (literal bounds that hold say nothing)
+        unless len.toNat?.any fun l => lit?.any (l ≤ · + 1) do facts := facts.push s!"{len} ≤ {← text n} + 1"
+        facts := facts.push s!"({runs}{if stride == 1 then last else s!"{stride} * ({last})"} + {size} ≤ h{j}.size)"
+        for (i, bound) in r.bounds do
+          unless i == k && fixed bound do continue
+          if (← Swept.bvLit? bound).any fun b => lit?.any (· < b) then continue
+          facts := facts.push s!"({runs}{last} < {← text (← natAt rd 64 16 bound)})"
   let scale (k : Expr) : MetaM (Option Nat) := match index? with
     | some (_, idx, _) => scaleOf r idx k
     | none => return none
@@ -272,6 +344,11 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   args := args ++ owned.args
   facts := facts ++ owned.facts
   atoms := atoms ++ owned.atoms
+  -- (the iteration goes from a struct's pointer to its field, and no atom says that the first one is a place)
+  for p in folds.filterMap (·.place.ptr?) ++ sources.map (·.base) do
+    unless p.isAppOfArity `Zig.Ptr.add 2 do continue
+    let φ := s!"0 ≤ {← text (mkApp (.const `Zig.Ptr.off []) p.appFn!.appArg!)}"
+    unless facts.contains φ do facts := facts.push φ
   let gone (l : String) := s!"{len} - {l}.{position}.len.toNat"
   let count (l : String) : String := match front? with
     | some w => if w.items == 1 then paren (gone l) else s!"(({gone l}) / {w.items})"
@@ -297,8 +374,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let loT := if index?.isSome then s!"s0.{position}.toNat" else "0"
   let state (l n : String) : Array String := (folds.zipIdx).map fun (f, j) =>
     let (old, new) := match f.place with
-      | .inl f => (s!"s0.{f}", s!"{l}.{f}")
-      | .inr _ => (s!"h{j}", s!"w{j}")
+      | .loc f => (s!"s0.{f}", s!"{l}.{f}")
+      | _ => (s!"h{j}", s!"w{j}")
     s!"Folded ({stepTexts[j]!}) {loT} {old} {n} {new}"
   let exitPlace := match front? with
     | some w => #[s!"r.2.{position}.len.toNat < {w.least}"] ++ place "r.2"
@@ -307,7 +384,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   some <$> Swept.output ns body again {
     xs, σ, ε, structName, conc, total := !conc, index := position, exit := e.res, len, rep, exits, s, tick := r.tick,
     exitPlace, meas := if front?.isSome then s!"s.{position}.len.toNat" else s!"{len} - s.{position}.toNat",
-    said := folds.filterMap (·.place.getLeft?),
+    said := folds.filterMap (·.place.loc?), first,
     binders, tbinders := binders, args, items := "", family := "digest", mode := "unmetered",
     says := s!"a loop that folds {says} over the items that `{position}` passes", hidden, given := facts,
     place := place "s" ++ state "s" (count "s"), sweep := atoms,

@@ -208,31 +208,38 @@ structure Reader where
   load : (nat : Expr → MetaM Expr) → (T q : Expr) → MetaM Expr
   text : Expr → MetaM String
 
+/-- The number `u` that the word `e` is, if it is the loop's index. -/
+def Reader.isIndex (rd : Reader) (e : Expr) : Option Expr :=
+  rd.index?.bind fun (idx, u) => if e == idx then some u else none
+
+mutual
+
+/-- The number that the word `e` is, through at most `depth` additions, subtractions and products. -/
+partial def natAt (rd : Reader) (fuel depth : Nat) (e : Expr) : MetaM Expr := do
+  if let some u := rd.isIndex e then return u
+  if let some n ← Swept.bvLit? e then return mkNatLit n
+  if let .succ depth := depth then
+    if let some (_, op, a, b) := rd.run.ops.find? (·.1 == e) then
+      return ← mkAppM (if op == `Zig.add then ``HAdd.hAdd else ``HSub.hSub) #[← natAt rd fuel depth a, ← natAt rd fuel depth b]
+    if let some (_, c) := rd.run.cmds.find? (·.1 == e) then
+      if c.isAppOf `Zig.mul then
+        -- (a literal factor first, however the program orders them: one text for `4 * i` and `i * 4`)
+        let (a, b) := (c.getArg! 2, c.getArg! 3)
+        let (a, b) := if (← Swept.bvLit? b).isSome then (b, a) else (a, b)
+        return ← mkAppM ``HMul.hMul #[← natAt rd fuel depth a, ← natAt rd fuel depth b]
+      if c.isAppOf `Zig.intCast then return ← natAt rd fuel depth (c.getArg! 4)
+  mkAppM ``BitVec.toNat #[← valueAt rd fuel e]
+
 /-- The value `e` that the iteration computes, over what `rd` names; it has at most `fuel` operations on a path. -/
 partial def valueAt (rd : Reader) (fuel : Nat) (e : Expr) : MetaM Expr := do
   let .succ fuel := fuel | throwError "a value of too many operations"
   let r := rd.run
-  let isIndex (e : Expr) : Option Expr := rd.index?.bind fun (idx, u) => if e == idx then some u else none
-  -- the number that the word `e` is
-  let rec nat (depth : Nat) (e : Expr) : MetaM Expr := do
-    if let some u := isIndex e then return u
-    if let some n ← Swept.bvLit? e then return mkNatLit n
-    if let .succ depth := depth then
-      if let some (_, op, a, b) := r.ops.find? (·.1 == e) then
-        return ← mkAppM (if op == `Zig.add then ``HAdd.hAdd else ``HSub.hSub) #[← nat depth a, ← nat depth b]
-      if let some (_, c) := r.cmds.find? (·.1 == e) then
-        if c.isAppOf `Zig.mul then
-          -- (a literal factor first, however the program orders them: one text for `4 * i` and `i * 4`)
-          let (a, b) := (c.getArg! 2, c.getArg! 3)
-          let (a, b) := if (← Swept.bvLit? b).isSome then (b, a) else (a, b)
-          return ← mkAppM ``HMul.hMul #[← nat depth a, ← nat depth b]
-        if c.isAppOf `Zig.intCast then return ← nat depth (c.getArg! 4)
-    mkAppM ``BitVec.toNat #[← valueAt rd fuel e]
+  let nat := natAt rd fuel
   let word (e : Expr) : MetaM Expr := do
     let some w := bitVecWidth? (← whnfR (← inferType e)) | throwError "a number that is no word: `{← rd.text e}`"
     return mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit w) (← nat 16 e)
   let out ← Core.transform (← instantiateMVars e) (pre := fun e => do
-    if (isIndex e).isSome then return .done (← word e)
+    if (rd.isIndex e).isSome then return .done (← word e)
     if e == rd.s then throwError "the stored value names the locals as a whole"
     -- (the amount of a call's equation, `x.rotateRight (7#32).toNat`: the walk reads the number)
     if e.isAppOfArity ``BitVec.toNat 2 then
@@ -254,6 +261,8 @@ partial def valueAt (rd : Reader) (fuel : Nat) (e : Expr) : MetaM Expr := do
     return .done (← rd.load (nat 16) (c.getArg! 0) (c.getArg! 3)))
   if out.hasExprMVar then throwError "the stored value names a value that the loop computes"
   return out
+
+end
 
 end Value
 

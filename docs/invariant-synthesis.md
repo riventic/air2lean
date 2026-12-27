@@ -1149,8 +1149,8 @@ Clients: SHA-2's `round` and `final` (`tests/roadmap/std-sha2`, 8 loops of SHA-2
 block's words, the message schedule, the sum with the hash value, the digest's bytes; the 24 hand-written definitions,
 `Added` and `Digested` are deleted), and `tests/roadmap/loop-tactics/indexed` (`indexed.zig`, Zig 0.17.1 and 0.16.0). Outside,
 each with its reason in the record: two stores to one array in an iteration (`twice`), an exit before the last item
-(`upTo`), a stored value in a local that the loop changes (`powers`), and an item read at an index that is not known
-to be written (`shifted`).
+(`upTo`), and an item read at an index that is not known to be written (`shifted`). A stored value in a local that the loop
+changes (`powers`) belongs to the next family.
 
 ### Implemented: values folded over items (ledger #invgen-fold-by-crc)
 
@@ -1177,8 +1177,24 @@ The ≤0.16 casts between a word and its bytes (`Zig.reprCast`) are read as the 
 Clients: `tests/roadmap/asm-crc32` (the CRC-32 and CRC-32C loops: the `crc32x` instruction over eight bytes at once and
 std's table lookup over single ones; the 12 hand-written definitions are deleted), and
 `tests/roadmap/loop-tactics/digest` (`digest.zig`, Zig 0.17.1 to 0.14.1). Outside, each with its reason in the record: two
-values computed from each other (`crossed`), an exit before the last item (`until`), two ways through an item (`either`), and
-a value stored into the items that are read (`into`).
+values computed from each other (`crossed`), an exit before the last item (`until`), two ways through an item (`either`),
+two iterations that store at one place (`halves`), and a value stored into the items that are read (`into`).
+
+**Arrays stored from their end, or from a local that the loop changes** (ledger #invgen-store-from-end). An iteration may
+also store an item into an array that it does not read, at `c * i` bytes or at `a - i` for a distance `a` that the loop does
+not change. The array's bytes are one more folded value:
+
+    Folded (fun u w => writeBytes w (size * (a - u)) (Enc.encode (t u))) s0.i h s.i w ∧ w.size = h.size
+
+with `t u` the stored item; a folded local in it is that one's fold up to `u`. The invariant owns the bytes
+(`regionIn`), so the array may be undefined before the loop. Its facts are about the first iteration, which stores at the
+greatest place: that place is inside the array, and `a - i` does not wrap. A client reads the exit by
+`Folded.writes` or `EUpd.region_writes` (`ZigLean/Sep/Inv/Fill.lean`): the places differ, so each item is the one that its
+iteration stored, and the bytes at no place are unchanged. Refused: items that overlap, a place that goes neither up nor
+down with the index, a distance that the loop changes, two stores into one array, and an item of the array that is read.
+
+Clients: the length's bytes that `final` of SHA-2 stores from the buffer's end (SHA-256 and SHA-512, the two hand-written
+invariants are deleted), `digits` and `reversed` of `loop-tactics/digest`, and `powers` of `loop-tactics/indexed`.
 
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
@@ -1813,11 +1829,11 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, a cell that is a struct; all four invariants also carry the heap order (`Rising`, `Sinking`, `Filled`, `Draining`), which no numeric fact gives |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
-| `tests/roadmap/std-sha2` | 4 | none | asked: the state behind a pointer is two translated structures. The length's bytes stored from the buffer's end (2, `invgen-store-from-end`), and the hash value that `round` folds block by block (2, `invgen-fold-by-call`) |
+| `tests/roadmap/std-sha2` | 2 | none | asked: the state behind a pointer is two translated structures. The hash value that `round` folds block by block (`invgen-fold-by-call`) |
 | `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 68 loops keep a hand-written invariant: 18 concurrent and 50 sequential, 32 of these in the
+So 66 loops keep a hand-written invariant: 18 concurrent and 48 sequential, 32 of these in the
 translations of `des_queue_drain` (written once; the other translations have the same text).
 
 ### Engine ledger rows

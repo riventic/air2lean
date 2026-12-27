@@ -101,4 +101,40 @@ theorem triples_total (p : Ptr) (n : BitVec 64) (xs : List (BitVec 16)) (hl : xs
   fsym
   exact triples_fold ‹_› (by fsym_arith)
 
+variable {A S a : Nat} {K : BlockKind} {ws : Array Byte}
+
+/-- The byte `u` of `x`, the lowest one first. -/
+def digit (x : BitVec 64) (u : Nat) : BitVec 8 := (x >>> (8 * u)).setWidth 8
+
+theorem digits_step (x : BitVec 64) (u : Nat) :
+    Zig.trunc 8 (foldUp (fun _ y => Zig.shr false y (8 : BitVec 6)) 0 u x) = digit x u := by
+  have h : foldUp (fun _ y => Zig.shr false y (8 : BitVec 6)) 0 u x = x >>> (8 * u) := by
+    induction u with
+    | zero => simp [foldUp_of_le]
+    | succ u ih => rw [foldUp_succ (Nat.zero_le u), ih, Nat.mul_succ, BitVec.shiftRight_add]; rfl
+  rw [h]; rfl
+
+/-- `digits` stores the lowest bytes of `x`, the last one at the array's end (big-endian), into undefined memory. -/
+theorem digits_total (p : Ptr) (n x : BitVec 64) (hs : ws.size = n.toNat) :
+    FTotalTriple (up (regionIn p A S K a ws) ⋆ unmetered) (digits p n x)
+      (fun _ => up (arr p ((List.range n.toNat).map fun k => digit x (n.toNat - 1 - k))) ⋆ unmetered) := by
+  unfold digits
+  fsym [EUpd.region_writes (ha := Nat.one_dvd a) (lo := (0 : BitVec 64).toNat) (hi := n.toNat) (o := fun u => n.toNat - 1 - u)
+    (pl := fun u => n.toNat - 1 - u)
+    (v := fun u => Zig.trunc 8 (foldUp (fun _ y => Zig.shr false y (8 : BitVec 6)) (0 : BitVec 64).toNat u x))
+    (fun k => digit x (n.toNat - 1 - k)) (fun k => n.toNat - 1 - k) (ho := fun _ _ _ => (Nat.one_mul _).symm)
+    (hs := hs.trans (Nat.one_mul _).symm) (hl := fun _ _ _ => by omega) (hd := fun _ _ _ _ _ => by omega)
+    (hk := fun k h => ⟨Nat.zero_le _, by omega, by omega, digits_step x _⟩)]
+
+/-- `reversed` copies the items in reverse order, into undefined memory. -/
+theorem reversed_total (p q : Ptr) (n : BitVec 64) (xs : List (BitVec 32)) (ha : 4 ∣ a) (hs : ws.size = 4 * n.toNat)
+    (hl : xs.length = n.toNat) :
+    FTotalTriple (up (regionIn p A S K a ws) ⋆ up (arr q xs) ⋆ unmetered) (reversed p q n)
+      (fun _ => up (arr p ((List.range n.toNat).map fun k => xs[n.toNat - 1 - k]!)) ⋆ up (arr q xs) ⋆ unmetered) := by
+  unfold reversed
+  fsym [EUpd.region_writes (ha := ha) (lo := (0 : BitVec 64).toNat) (hi := n.toNat) (o := fun u => 4 * (n.toNat - 1 - u))
+    (pl := fun u => n.toNat - 1 - u) (v := fun u => xs[u]!) (fun k => xs[n.toNat - 1 - k]!) (fun k => n.toNat - 1 - k)
+    (ho := fun _ _ _ => rfl) (hs := hs) (hl := fun _ _ _ => by omega) (hd := fun _ _ _ _ _ => by omega)
+    (hk := fun k h => ⟨Nat.zero_le _, by omega, by omega, rfl⟩)]
+
 end Digest

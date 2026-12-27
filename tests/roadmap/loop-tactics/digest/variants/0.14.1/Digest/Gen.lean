@@ -72,6 +72,64 @@ def crossed (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
 
 attribute [zig_run] crossed.loop12 crossed
 
+structure digitsLocals where
+  rest : BitVec 64
+  i : BitVec 64
+  deriving Inhabited
+
+inductive digitsExit where
+  | ret
+  | br9
+  | br7
+  | rep8
+
+def digits.again8 : digitsExit → Bool
+  | .rep8 => true
+  | _ => false
+
+def digits.loop8 (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MM digitsLocals digitsExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i10 ← pure ((← get).i)
+    let i11 ← pure (i10)
+    let i12 ← pure (p1)
+    let i13 ← pure (Zig.lt false i11 i12)
+    if i13 then (do
+      let i15 ← Zig.sub false p1 (1 : BitVec 64)
+      let i16 ← pure ((← get).i)
+      let i17 ← Zig.sub false i15 i16
+      let i18 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 i17))
+      let i19 ← pure ((← get).rest)
+      let i20 ← pure (Zig.trunc 8 i19)
+      let _i21 ← Zig.store (α := BitVec 8) 1 i18 i20
+      let i22 ← pure ((← get).rest)
+      let i23 ← pure (Zig.shr false i22 (8 : BitVec 6))
+      let _i24 ← modify (fun s => { s with rest := i23 })
+      let i25 ← pure ((← get).i)
+      let i26 ← Zig.add false i25 (1 : BitVec 64)
+      let _i27 ← modify (fun s => { s with i := i26 })
+      pure .br9)
+    else (do
+      pure .br7)) : Zig.MM digitsLocals digitsExit) with
+  | .br9 => (do
+    pure .rep8)
+  | e => pure e
+
+def digits (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let _i4 ← modify (fun s => { s with rest := p2 })
+    let _i6 ← modify (fun s => { s with i := (0 : BitVec 64) })
+    match ← ((do
+      Zig.loop (digits.loop8 p0 p1) digits.again8) : Zig.MM digitsLocals digitsExit) with
+    | .br7 => (do
+      pure .ret)
+    | e => pure e) : Zig.MM digitsLocals digitsExit).run' (default : digitsLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] digits.loop8 digits
+
 structure eitherLocals where
   local3 : BitVec 64
   deriving Inhabited
@@ -281,6 +339,63 @@ def front (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
 
 attribute [zig_run] front.loop9 front
 
+structure halvesLocals where
+  h : BitVec 32
+  i : BitVec 64
+  deriving Inhabited
+
+inductive halvesExit where
+  | ret
+  | br8
+  | br6
+  | rep7
+
+def halves.again7 : halvesExit → Bool
+  | .rep7 => true
+  | _ => false
+
+def halves.loop7 (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MM halvesLocals halvesExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i9 ← pure ((← get).i)
+    let i10 ← pure (i9)
+    let i11 ← pure (p1)
+    let i12 ← pure (Zig.lt false i10 i11)
+    if i12 then (do
+      let i14 ← pure ((← get).i)
+      let i15 ← Zig.divTrunc false i14 (2 : BitVec 64)
+      let i16 ← Zig.callM (Zig.ptrProject p0 (·.elem 4 i15))
+      let i17 ← pure ((← get).h)
+      let _i18 ← Zig.store (α := BitVec 32) 4 i16 i17
+      let i19 ← pure ((← get).h)
+      let i20 ← pure (Zig.mulWrap i19 (31 : BitVec 32))
+      let i21 ← pure (Zig.addWrap i20 (1 : BitVec 32))
+      let _i22 ← modify (fun s => { s with h := i21 })
+      let i23 ← pure ((← get).i)
+      let i24 ← Zig.add false i23 (1 : BitVec 64)
+      let _i25 ← modify (fun s => { s with i := i24 })
+      pure .br8)
+    else (do
+      pure .br6)) : Zig.MM halvesLocals halvesExit) with
+  | .br8 => (do
+    pure .rep7)
+  | e => pure e
+
+def halves (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let _i3 ← modify (fun s => { s with h := (0 : BitVec 32) })
+    let _i5 ← modify (fun s => { s with i := (0 : BitVec 64) })
+    match ← ((do
+      Zig.loop (halves.loop7 p0 p1) halves.again7) : Zig.MM halvesLocals halvesExit) with
+    | .br6 => (do
+      pure .ret)
+    | e => pure e) : Zig.MM halvesLocals halvesExit).run' (default : halvesLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] halves.loop7 halves
+
 structure intoLocals where
   h : BitVec 32
   next : Zig.Slice
@@ -447,6 +562,59 @@ def pearson (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Unit) := 
   | _ => throw .panic
 
 attribute [zig_run] pearson.loop6 pearson
+
+structure reversedLocals where
+  i : BitVec 64
+  deriving Inhabited
+
+inductive reversedExit where
+  | ret
+  | br7
+  | br5
+  | rep6
+
+def reversed.again6 : reversedExit → Bool
+  | .rep6 => true
+  | _ => false
+
+def reversed.loop6 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MM reversedLocals reversedExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i8 ← pure ((← get).i)
+    let i9 ← pure (i8)
+    let i10 ← pure (p2)
+    let i11 ← pure (Zig.lt false i9 i10)
+    if i11 then (do
+      let i13 ← Zig.sub false p2 (1 : BitVec 64)
+      let i14 ← pure ((← get).i)
+      let i15 ← Zig.sub false i13 i14
+      let i16 ← Zig.callM (Zig.ptrProject p0 (·.elem 4 i15))
+      let i17 ← pure ((← get).i)
+      let i18 ← Zig.callM (Zig.load (BitVec 32) 4 (p1.elem 4 i17))
+      let _i19 ← Zig.store (α := BitVec 32) 4 i16 i18
+      let i20 ← pure ((← get).i)
+      let i21 ← Zig.add false i20 (1 : BitVec 64)
+      let _i22 ← modify (fun s => { s with i := i21 })
+      pure .br7)
+    else (do
+      pure .br5)) : Zig.MM reversedLocals reversedExit) with
+  | .br7 => (do
+    pure .rep6)
+  | e => pure e
+
+def reversed (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let _i4 ← modify (fun s => { s with i := (0 : BitVec 64) })
+    match ← ((do
+      Zig.loop (reversed.loop6 p0 p1 p2) reversed.again6) : Zig.MM reversedLocals reversedExit) with
+    | .br5 => (do
+      pure .ret)
+    | e => pure e) : Zig.MM reversedLocals reversedExit).run' (default : reversedLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] reversed.loop6 reversed
 
 structure sumsLocals where
   a : BitVec 32

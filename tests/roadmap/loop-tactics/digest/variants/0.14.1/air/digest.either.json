@@ -48,7 +48,7 @@
  "src": {
   "file": "digest.zig",
   "module": "digest",
-  "decl_line": 77
+  "decl_line": 93
  },
  "params": [
   0,

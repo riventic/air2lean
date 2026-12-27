@@ -81,21 +81,6 @@ theorem _root_.StdSha2.update256_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (h
 /-! ### `final` -/
 
 local notation "final" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final
-local notation "FLocals" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalLocals
-local notation "FExit" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalExit
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop72.inv (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
-    (s : FLocals) : FAssn :=
-  FAssn.ex fun bd : Array Byte =>
-    ⟪1 ≤ s.i.toNat ∧ s.i.toNat ≤ 8 ∧ bd.size = 64 ∧ LengthFrom 32 pre msg bd s.i.toNat s.len.toNat⟫ ⋆
-    up (regionIn (p0.add 40) A S K 1 bd) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop72.meas (s : FLocals) : Nat := 8 - s.i.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop72.post (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
-    (r : FExit × FLocals) : FAssn :=
-  FAssn.ex fun bd : Array Byte => ⟪r.1 = .br71 ∧ bd.size = 64 ∧ Filled bd (pre ++ lengthBytes 32 msg.length)⟫ ⋆
-    up (regionIn (p0.add 40) A S K 1 bd) ⋆ unmetered
 
 set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-256 `final`** writes the digest of the message, however long it is. The output may be undefined
@@ -192,21 +177,6 @@ theorem _root_.StdSha2.update512_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (h
 /-! ### `final` -/
 
 local notation "final" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final
-local notation "FLocals" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalLocals
-local notation "FExit" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalExit
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop75.inv (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
-    (s : FLocals) : FAssn :=
-  FAssn.ex fun bd : Array Byte =>
-    ⟪1 ≤ s.i.toNat ∧ s.i.toNat ≤ 16 ∧ bd.size = 128 ∧ LengthFrom 64 pre msg bd s.i.toNat s.len.toNat⟫ ⋆
-    up (regionIn (p0.add 80) A S K 1 bd) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop75.meas (s : FLocals) : Nat := 16 - s.i.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop75.post (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
-    (r : FExit × FLocals) : FAssn :=
-  FAssn.ex fun bd : Array Byte => ⟪r.1 = .br74 ∧ bd.size = 128 ∧ Filled bd (pre ++ lengthBytes 64 msg.length)⟫ ⋆
-    up (regionIn (p0.add 80) A S K 1 bd) ⋆ unmetered
 
 set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-512 `final`** writes the digest of the message, however long it is. The output may be undefined

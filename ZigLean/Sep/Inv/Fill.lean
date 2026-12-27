@@ -150,6 +150,72 @@ theorem EUpd.region_fillUp_zero [Enc T] {bs : Array Byte} {p : Ptr} {A S a : Nat
     EUpd (up (regionIn p A S K a bs)) (up (arr p ((List.range n).map g))) :=
   .region_fillUp g (fun u _ => ht u) h (fun k hk => absurd (hl ▸ hk) (Nat.not_lt_zero k)) hn hs ha
 
+/-! ## Items stored at a place that the counter gives
+
+A loop may fill an array from its end (`w[n - 1 - i] = …`), or store what it folds in a local. Its bytes are then folded as
+they are: `Folded (fun u x => writeBytes x (o u) (Enc.encode (v u))) lo bs hi cs`, with `o u` the offset and `v u` the item
+of the iteration `u`. -/
+
+section Writes
+
+variable [Enc T] [LawfulEnc T] {o pl : Nat → Nat} {v : Nat → T} {bs cs : Array Byte}
+
+/-- **What the bytes hold** after the stores of the items `v u` at the places `pl u`, `lo ≤ u < hi`, no two of them the
+same: `v u` at the place `pl u`, and what was there before at every other one. -/
+theorem Folded.writes (h : Folded (fun u x => writeBytes x (o u) (Enc.encode (v u))) lo bs hi cs)
+    (ho : ∀ u, lo ≤ u → u < hi → o u = Enc.size T * pl u) (hs : ∀ u, lo ≤ u → u < hi → o u + Enc.size T ≤ bs.size)
+    (hd : ∀ u u', lo ≤ u → u < u' → u' < hi → pl u ≠ pl u') :
+    cs.size = bs.size ∧ (∀ u, lo ≤ u → u < hi → Enc.decode (itemBytes T cs (pl u)) = pure (v u)) ∧
+      ∀ k, Enc.size T * k + Enc.size T ≤ bs.size → (∀ u, lo ≤ u → u < hi → pl u ≠ k) → itemBytes T cs k = itemBytes T bs k := by
+  rw [folded_iff] at h
+  subst h
+  induction hi with
+  | zero => rw [foldUp_of_le (Nat.zero_le _)]; exact ⟨rfl, fun _ _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ => rfl⟩
+  | succ hi ih =>
+    by_cases hl : lo ≤ hi
+    · obtain ⟨i1, i2, i3⟩ := ih (fun u h1 h2 => ho u h1 (Nat.lt_succ_of_lt h2)) (fun u h1 h2 => hs u h1 (Nat.lt_succ_of_lt h2))
+        fun u u' h1 h2 h3 => hd u u' h1 h2 (Nat.lt_succ_of_lt h3)
+      rw [foldUp_succ hl]
+      have e := ho hi hl (Nat.lt_succ_self hi)
+      have hb := hs hi hl (Nat.lt_succ_self hi)
+      have hv := LawfulEnc.size_encode (v hi)
+      -- (a store at another place)
+      have other (k : Nat) (hk : Enc.size T * k + Enc.size T ≤ bs.size) (hne : pl hi ≠ k) (xs : Array Byte) (hx : xs.size = bs.size) :
+          itemBytes T (writeBytes xs (o hi) (Enc.encode (v hi))) k = itemBytes T xs k := by
+        refine itemBytes_write_other (by omega) (by omega) ?_
+        rw [hv, e]
+        rcases Nat.lt_or_gt_of_ne hne with h | h
+        · exact .inl (Nat.mul_succ _ _ ▸ Nat.mul_le_mul_left _ h)
+        · exact .inr (Nat.mul_succ _ _ ▸ Nat.mul_le_mul_left _ h)
+      refine ⟨by rw [size_writeBytes, i1]; omega, fun u h1 h2 => ?_, fun k hk hne => ?_⟩
+      · rcases Nat.lt_succ_iff_lt_or_eq.mp h2 with h2 | rfl
+        · have hu := ho u h1 (Nat.lt_succ_of_lt h2)
+          have := hs u h1 (Nat.lt_succ_of_lt h2)
+          rw [other _ (hu ▸ this) (fun e => hd u hi h1 h2 (Nat.lt_succ_self hi) e.symm) _ i1]
+          exact i2 u h1 h2
+        · exact decode_itemBytes_write e (by omega)
+      · rw [other k hk (hne hi hl (Nat.lt_succ_self hi)) _ i1]
+        exact i3 k hk fun u h1 h2 => hne u h1 (Nat.lt_succ_of_lt h2)
+    · rw [foldUp_of_le (by omega)]
+      exact ⟨rfl, fun u h1 h2 => absurd h2 (by omega), fun _ _ _ => rfl⟩
+
+/-- **A region that the loop filled is an array**: the items of `g`, if each place `k` is the one of an iteration that
+stores `g k` (`at_`, `hk`). -/
+theorem EUpd.region_writes {p : Ptr} {A S a n : Nat} {K : BlockKind} (g : Nat → T) (at_ : Nat → Nat)
+    (h : Folded (fun u x => writeBytes x (o u) (Enc.encode (v u))) lo bs hi cs)
+    (ho : ∀ u, lo ≤ u → u < hi → o u = Enc.size T * pl u) (hs : bs.size = Enc.size T * n)
+    (hl : ∀ u, lo ≤ u → u < hi → pl u < n) (hd : ∀ u u', lo ≤ u → u < u' → u' < hi → pl u ≠ pl u')
+    (hk : ∀ k, k < n → lo ≤ at_ k ∧ at_ k < hi ∧ pl (at_ k) = k ∧ v (at_ k) = g k) (ha : Enc.align T ∣ a) :
+    EUpd (up (regionIn p A S K a cs)) (up (arr p ((List.range n).map g))) := by
+  obtain ⟨h1, h2, -⟩ := h.writes ho (fun u hu1 hu2 => by
+    rw [ho u hu1 hu2, hs]; exact Nat.mul_succ _ _ ▸ Nat.mul_le_mul_left _ (hl u hu1 hu2)) hd
+  refine EUpd.region_items ⟨by rw [h1, hs, List.length_map, List.length_range], fun i hi' => ?_⟩ ha
+  obtain ⟨k1, k2, k3, k4⟩ := hk i (by simpa using hi')
+  rw [List.getElem_map, List.getElem_range, ← k4]
+  exact (k3 ▸ h2 _ k1 k2 :)
+
+end Writes
+
 /-! ## Updates in place -/
 
 /-- An item by a total index inside the array: the item that the program read. -/

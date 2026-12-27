@@ -1,4 +1,4 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","dd7f891addc04edd51cb63f9bff41712313c948c7af29a634157fc0c9971427f"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenDigest","dfa81b93cfd8c41a989ba7a37062708204b1139becf66261f4f06062831fcaa3"],["Air2Lean.InvGenIndexed","b3d01d1f24c985d26a358cc228b1703c216ac7d94b8bb702a6fdf7705fb8af8b"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","a79c1cc3762d55a091f02c1db72261c12316b8e1898cdf628015654eae23e294"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","87c3ea2352a684d6976dbc476c1b65982347560cc3633496675543bb07b70e67"],["Air2Lean.InvGenValue","94ab277ae4522ff96d9898654bbe6599c4d16c07559c63c95e74f32f13d339fd"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"e0ff590eefa7e22e9ead3824c04bde5cf6e44249164a6b6994e387f6adc0716c"},"inputs":[["tests/roadmap/loop-tactics/digest/Digest/Gen.lean","9ad09bc51be7cd252cd7eb48c386650ab2a974bffe868fad1b290d791522031e"]],"loops":[{"fingerprint":"d109fe42bb03f1bc36425b2da177f70d28ed3db70ee4795afa2d3aef3fcc3edc","function":"crossed","loop":"crossed.loop13","none":"`a`, `b` are computed from each other"},{"fingerprint":"acf5b464c9c5ce3d5ae32a5fed179c23f1b8954544ca5319aa97c9dc1722a10c","function":"either","loop":"either.loop10","none":"an iteration that folds its item in 2 ways"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"2b49e5cc69a51ceaf54385241939a1ae061952c627286452bcf60bf40afe2016","function":"fnv","loop":"fnv.loop10","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"8b44a6f7a0ea41d0fadaf6efea4352abca19092f05d5ec1b4d438d6b783fa3ae","function":"front","loop":"front.loop10","pruned":[]},{"fingerprint":"d0d7a35e2c396277c1407ddc0ba304c4021cbf924ca72d33cc4e9b1e9157f071","function":"into","loop":"into.loop10","none":"a store to `s.next.ptr`, which the loop computes"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"7d1587824c6c717f8e15a134410343387f87c2cadef72a6782aebfb628972182","function":"pearson","loop":"pearson.loop6","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"90248233a91755029169a323aeda26a742858199080c4632061fb9f447ca030f","function":"sums","loop":"sums.loop13","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"787934464f84bea96591a3e74807679b017e00c0702ada3bfad911a7a77f8f0b","function":"triples","loop":"triples.loop10","pruned":[]},{"fingerprint":"c53f62bfbf605477e4019c98d3b3398e448fdf437b387a107fc67c213b6238b4","function":"«until»","loop":"until.loop10","none":"an exit before the last item (`break`, `return`): the items from `next` on are not folded"}],"module":"Digest.Gen","namespace":"Digest","output":"28989496cbcf3e171381d5e8b0cda2d36ffc0770af630fe0e65a738e10096a4b","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","dd7f891addc04edd51cb63f9bff41712313c948c7af29a634157fc0c9971427f"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenDigest","b7b9e4c5e25f1ac1f60a206b15ba5db48d2a503c835b0253716d7ad8e23eee00"],["Air2Lean.InvGenIndexed","b3d01d1f24c985d26a358cc228b1703c216ac7d94b8bb702a6fdf7705fb8af8b"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","0830f509523815eedac7406f23ec08b3c859c77ed4cc8801070f9009b18432af"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","87c3ea2352a684d6976dbc476c1b65982347560cc3633496675543bb07b70e67"],["Air2Lean.InvGenValue","ba52dab84809bf7886ad0e07ff5cc1593bc8bf927bd79c8912791797a4b7d418"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"ba76b9d596b27e188e84ee4f67f6841a7bc69eef3703cf6f484809e1d052a6a6"},"inputs":[["tests/roadmap/loop-tactics/digest/Digest/Gen.lean","8335125ee98e6841fb59d4540adfda88643730ee790a67a6d39222c5c34285a6"]],"loops":[{"fingerprint":"d109fe42bb03f1bc36425b2da177f70d28ed3db70ee4795afa2d3aef3fcc3edc","function":"crossed","loop":"crossed.loop13","none":"`a`, `b` are computed from each other"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"1f80c1f9be520267d59e0b388b4ed41a2ed5de17fafc1fd38f9f6a5131382dd8","function":"digits","loop":"digits.loop8","pruned":[]},{"fingerprint":"acf5b464c9c5ce3d5ae32a5fed179c23f1b8954544ca5319aa97c9dc1722a10c","function":"either","loop":"either.loop10","none":"an iteration that folds its item in 2 ways"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"2b49e5cc69a51ceaf54385241939a1ae061952c627286452bcf60bf40afe2016","function":"fnv","loop":"fnv.loop10","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"8b44a6f7a0ea41d0fadaf6efea4352abca19092f05d5ec1b4d438d6b783fa3ae","function":"front","loop":"front.loop10","pruned":[]},{"fingerprint":"bcba0c4d8acceaa1f808021018f969fbd580b228f0991bb03d1857365be9b3a7","function":"halves","loop":"halves.loop7","none":"a store to `p0.elem 4 ?m.42`, at no place that goes up or down with the index"},{"fingerprint":"d0d7a35e2c396277c1407ddc0ba304c4021cbf924ca72d33cc4e9b1e9157f071","function":"into","loop":"into.loop10","none":"a store to `s.next.ptr`, which the loop computes"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"7d1587824c6c717f8e15a134410343387f87c2cadef72a6782aebfb628972182","function":"pearson","loop":"pearson.loop6","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"22b557f3582419d76de159dae292e87f5c1d0faad1379fb017dc4c708c0930c5","function":"reversed","loop":"reversed.loop6","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"90248233a91755029169a323aeda26a742858199080c4632061fb9f447ca030f","function":"sums","loop":"sums.loop13","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"digest","fingerprint":"787934464f84bea96591a3e74807679b017e00c0702ada3bfad911a7a77f8f0b","function":"triples","loop":"triples.loop10","pruned":[]},{"fingerprint":"c53f62bfbf605477e4019c98d3b3398e448fdf437b387a107fc67c213b6238b4","function":"«until»","loop":"until.loop10","none":"an exit before the last item (`break`, `return`): the items from `next` on are not folded"}],"module":"Digest.Gen","namespace":"Digest","output":"522886391e397437f3a7eec2138f7a87b8fceb805173cb2fa1a2e3f8fc46f6c7","version":3}
 import Digest.Gen
 import ZigLean.Sep.Inv.Fill
 import ZigLean.Sep.Core.Ghost
@@ -14,6 +14,36 @@ set_option linter.unusedVariables false
 
 namespace Digest
 open Zig Zig Zig.FAssn
+
+/-- The invariant of `digits.loop8`, a loop that folds `rest`, `p0` over the items that `i` passes. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def digits.loop8.inv (p0 : Ptr) (p1 : BitVec 64) (A1 S1 : Nat) (K1 : BlockKind) (h1 : Array Byte) (s0 s : digitsLocals) : FAssn :=
+  FAssn.ex fun w1 : Array Byte =>
+  ⟪w1.size = h1.size ∧
+      p1.toNat ≤ p1.toNat - 1 + 1 ∧
+      (s0.i.toNat < p1.toNat → p1.toNat - 1 - s0.i.toNat + 1 ≤ h1.size) ∧
+      s0.i.toNat ≤ s.i.toNat ∧
+      s.i.toNat ≤ p1.toNat ∧
+      Folded (fun u x => shr false x (8 : BitVec (6 : Nat))) s0.i.toNat s0.rest s.i.toNat s.rest ∧
+      Folded (fun u x => writeBytes x (p1.toNat - (1 : Nat) - u) (Enc.encode (trunc (8 : Nat) (foldUp (fun u x => shr false x (8 : BitVec (6 : Nat))) s0.i.toNat u s0.rest)))) s0.i.toNat h1 s.i.toNat w1⟫ ⋆
+    up (regionIn p0 A1 S1 K1 1 w1) ⋆
+    unmetered
+
+/-- The exit of `digits.loop8`: the items passed are folded. -/
+@[fsym_inv] def digits.loop8.post (p0 : Ptr) (p1 : BitVec 64) (A1 S1 : Nat) (K1 : BlockKind) (h1 : Array Byte) (s0 : digitsLocals) (r : digitsExit × digitsLocals) : FAssn :=
+  FAssn.ex fun w1 : Array Byte =>
+  ⟪r.1 = digitsExit.br7 ∧
+      r.2.i.toNat = p1.toNat ∧
+      w1.size = h1.size ∧
+      p1.toNat ≤ p1.toNat - 1 + 1 ∧
+      (s0.i.toNat < p1.toNat → p1.toNat - 1 - s0.i.toNat + 1 ≤ h1.size) ∧
+      Folded (fun u x => shr false x (8 : BitVec (6 : Nat))) s0.i.toNat s0.rest p1.toNat r.2.rest ∧
+      Folded (fun u x => writeBytes x (p1.toNat - (1 : Nat) - u) (Enc.encode (trunc (8 : Nat) (foldUp (fun u x => shr false x (8 : BitVec (6 : Nat))) s0.i.toNat u s0.rest)))) s0.i.toNat h1 p1.toNat w1⟫ ⋆
+    up (regionIn p0 A1 S1 K1 1 w1) ⋆
+    unmetered
+
+/-- The measure of `digits.loop8`: the items left. -/
+@[fsym_inv] def digits.loop8.meas (p0 : Ptr) (p1 : BitVec 64) (s : digitsLocals) : Nat :=
+  p1.toNat - s.i.toNat
 
 /-- The invariant of `fnv.loop10`, a loop that folds `p0` over the items that `local3` passes. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def fnv.loop10.inv (p0 : Ptr) (i7 : Slice) (i8 : BitVec 64) (h0 : BitVec 32) (v0 : List (BitVec 8)) (s0 s : fnvLocals) : FAssn :=
@@ -93,6 +123,38 @@ open Zig Zig Zig.FAssn
 
 /-- The measure of `pearson.loop6`: the items left. -/
 @[fsym_inv] def pearson.loop6.meas (p0 : Ptr) (p1 : Ptr) (p2 : BitVec 64) (s : pearsonLocals) : Nat :=
+  p2.toNat - s.i.toNat
+
+/-- The invariant of `reversed.loop6`, a loop that folds `p0` over the items that `i` passes. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def reversed.loop6.inv (p0 : Ptr) (p1 : Ptr) (p2 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (v0 : List (BitVec 32)) (s0 s : reversedLocals) : FAssn :=
+  FAssn.ex fun w0 : Array Byte =>
+  ⟪w0.size = h0.size ∧
+      p2.toNat ≤ p2.toNat - 1 + 1 ∧
+      (s0.i.toNat < p2.toNat → 4 * (p2.toNat - 1 - s0.i.toNat) + 4 ≤ h0.size) ∧
+      p2.toNat ≤ v0.length ∧
+      s0.i.toNat ≤ s.i.toNat ∧
+      s.i.toNat ≤ p2.toNat ∧
+      Folded (fun u x => writeBytes x ((4 : Nat) * (p2.toNat - (1 : Nat) - u)) (Enc.encode v0[u]!)) s0.i.toNat h0 s.i.toNat w0⟫ ⋆
+    up (regionIn p0 A0 S0 K0 4 w0) ⋆
+    up (arr p1 v0) ⋆
+    unmetered
+
+/-- The exit of `reversed.loop6`: the items passed are folded. -/
+@[fsym_inv] def reversed.loop6.post (p0 : Ptr) (p1 : Ptr) (p2 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (v0 : List (BitVec 32)) (s0 : reversedLocals) (r : reversedExit × reversedLocals) : FAssn :=
+  FAssn.ex fun w0 : Array Byte =>
+  ⟪r.1 = reversedExit.br5 ∧
+      r.2.i.toNat = p2.toNat ∧
+      w0.size = h0.size ∧
+      p2.toNat ≤ p2.toNat - 1 + 1 ∧
+      (s0.i.toNat < p2.toNat → 4 * (p2.toNat - 1 - s0.i.toNat) + 4 ≤ h0.size) ∧
+      p2.toNat ≤ v0.length ∧
+      Folded (fun u x => writeBytes x ((4 : Nat) * (p2.toNat - (1 : Nat) - u)) (Enc.encode v0[u]!)) s0.i.toNat h0 p2.toNat w0⟫ ⋆
+    up (regionIn p0 A0 S0 K0 4 w0) ⋆
+    up (arr p1 v0) ⋆
+    unmetered
+
+/-- The measure of `reversed.loop6`: the items left. -/
+@[fsym_inv] def reversed.loop6.meas (p0 : Ptr) (p1 : Ptr) (p2 : BitVec 64) (s : reversedLocals) : Nat :=
   p2.toNat - s.i.toNat
 
 /-- The invariant of `sums.loop13`, a loop that folds `a`, `b` over the items that `local6` passes. `s0` holds the locals at loop entry. -/
