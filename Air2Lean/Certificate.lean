@@ -1201,10 +1201,12 @@ def enumCasts (f : Func) : Array TyId :=
     | _ => none).toList.eraseDups.toArray
 
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
-structs, unions, arrays and vectors, the conversions to its enums, and what its floats' operations read from its
-dialect. -/
+structs, unions, arrays and vectors, the conversions to its enums, what its floats' operations and a capped
+target's integers read from its dialect, and the classes of its `alloc`s (`localFacts`), which `simp` would not
+find once the function is open. -/
 def folded (f : Func) : Bool := !(factTys f).isEmpty || !(enumCasts f).isEmpty ||
-  !(floatFmts f).isEmpty || !(vecTys f).isEmpty
+  !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome ||
+  (allInsts f.body).any (·.op matches .alloc)
 
 /-- The type `t` below its optionals and error unions. -/
 partial def payloadTy (f : Func) (t : TyId) : TyId := match f.types[t]? with
@@ -2376,8 +2378,8 @@ def airFields (f : Func) (air : String) : Except String (Array String) := do
     s!"theorem {air}_layouts : {air}.layouts = {arr printLayout f.layouts} := rfl",
     s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl",
     s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"] ++
-    (globalBlocks f).toArray.map fun ((g, b) : Nat × Nat) =>
-      s!"theorem {air}_global{g} : ({air}.globals[{g}]?).bind Global.block = some {b} := rfl" ++
+    ((globalBlocks f).toArray.map fun ((g, b) : Nat × Nat) =>
+      s!"theorem {air}_global{g} : ({air}.globals[{g}]?).bind Global.block = some {b} := rfl") ++
     -- The program's name blocks, in the simp set of the functions that read them only: the table is long.
     if (allInsts f.body).any (·.op matches .tagName _ | .errorName _) then
       let table (bs : Array (String × Nat)) := arr (fun (n, b) => s!"({str n}, {b})") bs
@@ -2746,7 +2748,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
       [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
   let baseSet := fieldLemmas f air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
-    calleeLemmas ++ (if calls then gens else [])
+    calleeLemmas ++ switchRules f ++ (if calls then gens else [])
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
   -- exit, restricted to the exits the loop has (`bind_congr_ok`).
   let close (loops : List (InstId × Nat × String)) (set : List String) : Array String :=
