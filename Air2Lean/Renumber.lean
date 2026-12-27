@@ -678,6 +678,16 @@ theorem constVal_ren (ρ : InstId → InstId) (f : Func) (v : Val) :
   case agg t elems => cases elems; rfl
   all_goals rfl
 
+theorem sliceInit_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option Nat) (t : TyId) (p n : Val) :
+    sliceInit f b t (renVal ρ p) (renVal ρ n) = sliceInit f b t p n := by
+  have hp : ptrInit f b (renVal ρ p) = ptrInit f b p := by
+    cases p
+    case agg t elems => cases elems; rfl
+    all_goals rfl
+  cases n
+  case agg t elems => cases elems; rfl
+  all_goals simp only [renVal, sliceInit, hp]
+
 mutual
 
 theorem constAgg_ren (ρ : InstId → InstId) (f : Func) :
@@ -688,8 +698,8 @@ theorem constAgg_ren (ρ : InstId → InstId) (f : Func) :
     simp only [renVal, constAgg, constAggs_ren ρ f elems]
     rw [renParts_eq, List.length_map]
   | .inst _ | .int .. | .float .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err ..
-  | .errUnionErr .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt ..
-  | .sliceConst .. => rfl
+  | .errUnionErr .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => rfl
+  | .sliceConst _ p n => by simp only [renVal, constAgg, sliceInit_ren]
 termination_by structural v => v
 
 theorem constAggs_ren (ρ : InstId → InstId) (f : Func) :
@@ -707,7 +717,8 @@ theorem operand_const_ren (ρ : InstId → InstId) (f : Func) (env env' : Env) (
   case inst j => exact absurd rfl (hv j)
   case agg t elems => simpa only [operand, renVal_agg] using constAgg_ren ρ f.noBody (.agg t elems)
   case unionVal t k v => exact constAgg_ren ρ f.noBody (.unionVal t k v)
-  all_goals simp only [renVal, operand, constVal_ren]
+  case sliceConst t p n => exact constAgg_ren ρ f.noBody (.sliceConst t p n)
+  all_goals simp only [renVal, operand, constVal_ren, constAgg_ren]
 
 theorem operand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (v : Val) :
     operand f (renEnv ρ env) (renVal ρ v) = operand f (renVals ρ env) v := by
@@ -1775,11 +1786,13 @@ theorem rok_operand_const (f : Func) (env : Env) (v : Val) (hv : ∀ j, v ≠ .i
   all_goals simp only [operand]
   all_goals repeat' (first
     | with_reducible exact rok_stuck | exact rok_constVal _ _
-    | exact noCell_partWise.constAgg_ok _ _
+    | exact noCell_partWise.constAgg_ok (fun _ _ _ => ⟨rfl, fun _ => rfl⟩) _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_pure rfl
-    | exact rok_pure (by simp only [Value.noCell]; exact rok_constVal _ _ _ ‹_›))
+    | exact rok_pure (by
+        simp only [Value.noCell]
+        exact noCell_partWise.constAgg_ok (fun _ _ _ => ⟨rfl, fun _ => rfl⟩) _ _ ‹_›))
 
 /-- An operand's value is an address in a register local, a read-only copy's address or neither. -/
 theorem operand_inv {f : Func} {env : Env} (hinv : InvEnv f env) (v : Val) {w : Value}

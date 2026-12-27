@@ -1647,10 +1647,32 @@ def rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) : Result Value :=
     if d.ok v then pure (.bytes (@Zig.PackedU.initOf o w Value d.bits d.inst size v).toArray) else stuck
   | none => stuck
 
+/-- The pointer constant `v`, the globals having the blocks `blockOf`: into a global's block, address zero
+of a nullable pointer, or an integer's address, which has no block (every access through it is illegal). -/
+def ptrInit (f : Func) (blockOf : Nat → Option Nat) : Val → Option Zig.Ptr
+  | .ptrConst t g off => if f.ptrTy t then (blockOf g).map fun b => ⟨some b, Int.ofNat off⟩ else none
+  | .ptrNull t => if f.nullPtr t then some Zig.Ptr.null else none
+  | .ptrInt t addr => if f.ptrTy t then some ⟨none, Int.ofNat addr⟩ else none
+  | _ => none
+
+/-- The slice constant of the type `t` with the pointer `p` and the length `n`: both are constants. -/
+def sliceInit (f : Func) (blockOf : Nat → Option Nat) (t : TyId) (p : Val) : Val → Option Zig.Slice
+  | .int _ n => if f.sliceTy t then (ptrInit f blockOf p).map fun q => ⟨q, BitVec.ofInt 64 n⟩ else none
+  | _ => none
+
+/-- The block of the global `g` at program start (`Global.block`, `Air2Lean/SemGlobals.lean`). -/
+def globalBlock (f : Func) (g : Nat) : Option Nat := (f.globals[g]?).bind Global.block
+
+/-- A constant's value from an `Option`; `none` is stuck. -/
+def constOf (v : Option Value) : Result Value :=
+  match v with
+  | some v => pure v
+  | none => stuck
+
 mutual
 
-/-- A constant without an instruction reference: an integer, `bool`, `void`, an optional
-(`null` or a payload), an error, an error union (an error or a payload) and an array, struct or
+/-- A constant without an instruction reference: an integer, `bool`, `void`, a pointer or a slice, an
+optional (`null` or a payload), an error, an error union (an error or a payload) and an array, struct or
 tuple of these (`Val.agg`, the items of an array with a sentinel include the sentinel). The type of
 each part is the constant's own. -/
 def constAgg (f : Func) : Val → Result Value
@@ -1662,7 +1684,7 @@ def constAgg (f : Func) : Val → Result Value
   | .bool b => pure (.bool b)
   | .void => pure .void
   | .optNull t => if optTy f t then pure .optNone else stuck
-  | .optSome t v => if plainOpt f t then do pure (.optSome (← constAgg f v)) else stuck
+  | .optSome t v => if optTy f t then do pure (.optSome (← constAgg f v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
   | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constAgg f v)) else stuck
@@ -1673,6 +1695,8 @@ def constAgg (f : Func) : Val → Result Value
     | some tag => if unionTy f t then do pure (.ofList [tag, ← constAgg f v]) else stuck
     -- An `extern` or `packed` union: the bytes of its field's payload (`rawInit`).
     | none => do rawInit f t idx (← constAgg f v)
+  | v@(.ptrConst ..) | v@(.ptrNull _) | v@(.ptrInt ..) => constOf ((ptrInit f (globalBlock f) v).map .ptr)
+  | .sliceConst t p n => constOf ((sliceInit f (globalBlock f) t p n).map .slice)
   | _ => stuck
 termination_by structural v => v
 
@@ -1711,11 +1735,11 @@ def operand (f : Func) (env : Env) : Val → Result Value
     | none => stuck
   | v@(.int ..) | v@(.enumTag ..) | v@(.float ..) | v@(.bool _) | v@.void => constVal f v
   | .optNull t => if optTy f t then pure .optNone else stuck
-  | .optSome t v => if plainOpt f t then do pure (.optSome (← constVal f v)) else stuck
+  | .optSome t v => if optTy f t then do pure (.optSome (← constAgg f.noBody v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
-  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constVal f v)) else stuck
-  | v@(.agg ..) => constAgg f.noBody v
+  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constAgg f.noBody v)) else stuck
+  | v@(.agg ..) | v@(.sliceConst ..) => constAgg f.noBody v
   -- A pointer constant into a global (`Air2Lean/SemGlobals.lean`): byte `off` of the global's block. A
   -- global without a block (`Global.block`) has none.
   | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with
@@ -4974,44 +4998,6 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.floatExpr _) => some "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
-/-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or
-`none`: it takes an integer, enum, float, `bool` or `void`. -/
-def payloadReason : Val → Option String
-  | .int .. | .enumTag .. | .float .. | .bool _ | .void => none
-  | _ => some "optional and error-union constants with a payload that is no integer, enum, float, `bool` or `void` (stage 4)"
-
-mutual
-
-/-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
-`store` or a `@memset` only: `storeOk`). -/
-def constReason (storeOk inAgg : Bool) : Val → Option String
-  | .int .. | .enumTag .. | .float .. | .bool _ | .void | .optNull _ => none
-  -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction or `undefined` inside.
-  | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
-  -- Outside an aggregate, the payload of an optional or error-union constant is `constVal`'s.
-  | .optSome _ v => if inAgg then constReason false true v else payloadReason v
-  | .errUnionOk _ v => if inAgg then constReason false true v else payloadReason v
-  | .err .. | .errUnionErr .. => none
-  | .undef _ =>
-    if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
-    else if storeOk then none else some "`undefined` operands (not staged)"
-  | .func .. => some "function values: indirect calls (stage 6)"
-  -- A union constant's payload is `constAgg`'s (the union's own type is `kindReason`'s).
-  | .unionVal _ _ v => constReason false true v
-  | .agg _ ⟨elems⟩ => constReasons elems
-  -- A pointer constant outside an aggregate is `operand`'s (`globalReason`).
-  | .ptrConst .. | .ptrNull _ | .ptrInt .. =>
-    if inAgg then some "aggregate constants with a pointer part (stage 4)" else none
-  | .ptrOther .. => some "comptime pointers (not staged)"
-  | .sliceConst .. => some "slice constants (stage 4)"
-
-/-- The first reason among the parts of an aggregate constant. -/
-def constReasons : List Val → Option String
-  | [] => none
-  | e :: es => (constReason false true e).orElse fun _ => constReasons es
-
-end
-
 /-- Why a pointer constant of a type outside `Func.ptrTy` has no value. -/
 def pointerTypeReason : String := "pointer constants of a type that is no pointer of the interpreter (not staged)"
 
@@ -5021,7 +5007,7 @@ def noBlockReason : String :=
   "pointers to a global without a block in the interpreter's initial memory: its initial value has a " ++
     "part, or points to a global with one, without a memory encoding (`withGlobals`, not staged)"
 
-/-- Why `operand` has no value for the pointer constant `v` of `f`, or `none`: it takes address
+/-- Why the pointer constant `v` of `f` has no value (`ptrInit`), or `none`: it takes address
 zero of a nullable pointer, a comptime address, and a pointer into a global that has a block (`Global.block`). -/
 def globalReason (f : Func) : Val → Option String
   | .ptrConst t g _ =>
@@ -5032,6 +5018,32 @@ def globalReason (f : Func) : Val → Option String
   | .ptrNull t => if !f.nullPtr t then some pointerTypeReason else none
   | .ptrInt t _ => if !f.ptrTy t then some pointerTypeReason else none
   | _ => none
+
+mutual
+
+/-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
+`store` or a `@memset` only: `storeOk`). `inAgg`: `v` is a part of another constant. -/
+def constReason (f : Func) (storeOk inAgg : Bool) : Val → Option String
+  | .int .. | .enumTag .. | .float .. | .bool _ | .void | .optNull _ | .err .. | .errUnionErr .. => none
+  | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
+  -- The type of an optional, an error union and a union is `kindReason`'s.
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constReason f false true v
+  | .undef _ =>
+    if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
+    else if storeOk then none else some "`undefined` operands (not staged)"
+  | .func .. => some "function values: indirect calls (stage 6)"
+  | .agg _ ⟨elems⟩ => constReasons f elems
+  | v@(.ptrConst ..) | v@(.ptrNull _) | v@(.ptrInt ..) => globalReason f v
+  | .ptrOther .. => some "comptime pointers (not staged)"
+  | .sliceConst t p n => ((constReason f false true p).orElse fun _ => constReason f false true n).orElse fun _ =>
+      if f.sliceTy t then none else some pointerTypeReason
+
+/-- The first reason among the parts of an aggregate constant. -/
+def constReasons (f : Func) : List Val → Option String
+  | [] => none
+  | e :: es => (constReason f false true e).orElse fun _ => constReasons f es
+
+end
 
 /-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
 without an arm has its `outside?` reason instead). -/
@@ -5367,7 +5379,7 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
     -- `undefined` is the value of a `store` and of a `@memset` only (`cellVal`).
     let storeVal := match i.op with | .store _ v | .memset _ v => some v | _ => none
     let ofVal (v : Val) : List String :=
-      match (constReason (storeVal == some v) false v).orElse fun _ => globalReason f v with
+      match constReason f (storeVal == some v) false v with
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal

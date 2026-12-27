@@ -987,7 +987,8 @@ theorem splatOf_ok {f : Func} {t : TyId} {v : Value} (hv : P v) : OkR P (splatOf
     · exact okR_stuck
   · exact okR_pure ((hP.ofList _).2 (hrep _))
   · split
-    · refine okR_bind' (Q := P) (fun c hc => hP.constAgg_ok _ _ c hc) fun c hc =>
+    · rename_i hs
+      refine okR_bind' (Q := P) (fun c hc => hP.constSentinel_ok _ f hs c hc) fun c hc =>
         okR_pure ((hP.ofList _).2 fun x hx => ?_)
       rcases List.mem_append.1 hx with hx | hx
       · exact hrep _ x hx
@@ -1443,6 +1444,19 @@ theorem constVal_noPtr (f : Func) (v : Val) : OkR (·.noPtr = true) (constVal f 
   cases v <;> simp only [constVal] at hw <;> (repeat' split at hw) <;>
     first | (cases hw; rfl) | cases hw | exact noPtr_partWise.packedConst_ok _ _ _ _ hw
 
+/-- A pointer constant points into a block of a global of `f`, or has no block. -/
+theorem ptrInit_inGlobals {f : Func} {v : Val} {p : Zig.Ptr} (h : ptrInit f (globalBlock f) v = some p) :
+    InGlobals f p := by
+  unfold ptrInit at h
+  split at h <;> try split at h
+  all_goals first
+    | (obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.1 h; rintro _ ⟨⟩; exact ⟨_, hb⟩)
+    | (cases h; exact fun _ hb => nomatch hb)
+
+theorem constAgg_ptrsIn (f : Func) (v : Val) : OkR (·.PtrsIn (InGlobals f)) (constAgg f.noBody v) := fun w hw =>
+  (ptrsIn_partWise (InGlobals f)).constAgg_ok (f := f.noBody)
+    (fun _ _ h => ⟨ptrInit_inGlobals (f := f.noBody) h, fun _ => ptrInit_inGlobals (f := f.noBody) h⟩) v w hw
+
 /-- An operand's pointers point into blocks of `f`'s globals: a pointer constant is one
 (`Global.block`), an instruction's value has them by `EnvOk`. -/
 theorem operand_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
@@ -1467,21 +1481,22 @@ theorem operand_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : 
     simp only [operand] at hw
     split at hw
     · obtain ⟨a, ha, hw⟩ := Result.bind_ok hw
-      cases hw; exact Value.PtrsIn.of_noPtr (v := .optSome a) (constVal_noPtr f v a ha)
+      cases hw; exact constAgg_ptrsIn f v a ha
     · cases hw
   | errUnionOk t v =>
     simp only [operand] at hw
     split at hw
     · obtain ⟨a, ha, hw⟩ := Result.bind_ok hw
-      cases hw; exact Value.PtrsIn.of_noPtr (v := .errOk a) (constVal_noPtr f v a ha)
+      cases hw; exact constAgg_ptrsIn f v a ha
     · cases hw
   | int t n => exact Value.PtrsIn.of_noPtr (constVal_noPtr f (.int t n) w hw)
   | enumTag t n => exact Value.PtrsIn.of_noPtr (constVal_noPtr f (.enumTag t n) w hw)
   | float t bits => exact Value.PtrsIn.of_noPtr (constVal_noPtr f (.float t bits) w hw)
   | bool b => exact Value.PtrsIn.of_noPtr (constVal_noPtr f (.bool b) w hw)
   | void => exact Value.PtrsIn.of_noPtr (constVal_noPtr f .void w hw)
-  | agg t elems => exact (ptrsIn_partWise _).constAgg_ok _ _ w hw
-  | unionVal t k u => exact (ptrsIn_partWise _).constAgg_ok _ _ w hw
+  | agg t elems => exact constAgg_ptrsIn f _ w hw
+  | unionVal t k u => exact constAgg_ptrsIn f _ w hw
+  | sliceConst t p n => exact constAgg_ptrsIn f _ w hw
   | _ =>
     simp only [operand] at hw
     repeat' split at hw

@@ -69,20 +69,11 @@ open Zig
 /-- The constant's own type `t'` is the type `t` of its place, possibly under another id. -/
 def sameTy (f : Func) (t' t : TyId) : Bool := t' == t || f.types[t']? == f.types[t]?
 
-/-- The pointer constant `v`: into a global's block, address zero of a nullable pointer, or an integer's
-address, which has no block. -/
-def ptrInit (f : Func) (blockOf : Nat → Option Nat) : Val → Option Zig.Ptr
-  | .ptrConst t g off => if f.ptrTy t then (blockOf g).map fun b => ⟨some b, Int.ofNat off⟩ else none
-  | .ptrNull t => if f.nullPtr t then some Zig.Ptr.null else none
-  | .ptrInt t addr => if f.ptrTy t then some ⟨none, Int.ofNat addr⟩ else none
-  | _ => none
-
 /-- The value of a constant without parts (`constVal`'s, `null`, an error, a pointer, a slice of a pointer
 and a length); `none` for every other one. -/
 def scalarInit (f : Func) (blockOf : Nat → Option Nat) : Val → Option Value
   | v@(.ptrConst ..) | v@(.ptrNull _) | v@(.ptrInt ..) => (ptrInit f blockOf v).map .ptr
-  | .sliceConst t p (.int _ n) =>
-    if f.sliceTy t then (ptrInit f blockOf p).map fun q => .slice ⟨q, BitVec.ofInt 64 n⟩ else none
+  | .sliceConst t p n => (sliceInit f blockOf t p n).map .slice
   | .optNull t => if optTy f t then some .optNone else none
   | .err t n => if errIn f t n then some (.errName n) else none
   | .errUnionErr t n => if errUnionIn f t n then some (.errErr n) else none

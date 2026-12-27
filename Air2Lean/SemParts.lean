@@ -284,6 +284,13 @@ theorem Result.bind_run {α β : Type} (x : Zig.Result α) (k : α → Zig.Resul
   · intro h; rw [ExceptT.run_bind, h]; rfl
   · intro a h; rw [ExceptT.run_bind, h]; rfl
 
+theorem constOf_run (v : Option Value) :
+    (constOf v).run = none ∨ ∃ w, (constOf v).run = some (.ok w) := by
+  cases v <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
+theorem constOf_ok {v : Option Value} {r : Value} (h : (constOf v).run = some (.ok r)) : v = some r := by
+  cases v <;> cases h; rfl
+
 mutual
 
 /-- A constant never panics: it has a value or is stuck. -/
@@ -332,9 +339,9 @@ theorem constAgg_run (f : Func) :
     · rcases constAgg_run f v with h | ⟨w, h⟩
       · exact .inl ((Result.bind_run _ _).1 h)
       · rw [(Result.bind_run _ _).2 w h]; exact rawInit_run f t idx w
-  | .inst .. | .undef .. | .func ..
-  | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
-  | .sliceConst .. => by simp only [constAgg]; exact .inl rfl
+  | .ptrConst .. | .ptrNull .. | .ptrInt .. | .sliceConst .. => by
+    simp only [constAgg]; exact constOf_run _
+  | .inst .. | .undef .. | .func .. | .ptrOther .. => by simp only [constAgg]; exact .inl rfl
 
 theorem constAggs_run (f : Func) :
     ∀ l : List Val, (constAggs f l).run = none ∨ ∃ ws, (constAggs f l).run = some (.ok ws)
@@ -984,10 +991,14 @@ theorem decodes_packedEncOf {R : Zig.Ptr → Prop} {f : Func} {t : TyId}
     · cases he
   · cases he
 
+section
+variable {f : Func} (hp : ∀ v p, ptrInit f (globalBlock f) v = some p → P (.ptr p) ∧ ∀ n, P (.slice ⟨p, n⟩))
+include hp
+
 mutual
 
-/-- A constant aggregate has `P`. -/
-theorem constAgg_ok (f : Func) :
+/-- A constant has `P`, if its pointers and slices have (`hp`). -/
+theorem constAgg_ok :
     ∀ (v : Val) (r : Value), (Sem.constAgg f v).run = some (.ok r) → P r
   | .int t n, r, hr => by
     simp only [Sem.constAgg] at hr; split at hr
@@ -1003,7 +1014,7 @@ theorem constAgg_ok (f : Func) :
     simp only [Sem.constAgg] at hr; split at hr <;> cases hr; exact h.optNone
   | .optSome t v, r, hr => by
     simp only [Sem.constAgg] at hr; split at hr
-    · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr; cases hr; exact h.optSome _ (constAgg_ok f v a ha)
+    · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr; cases hr; exact h.optSome _ (constAgg_ok v a ha)
     · cases hr
   | .err t n, r, hr => by
     simp only [Sem.constAgg] at hr; split at hr <;> cases hr; exact h.errName _
@@ -1011,27 +1022,40 @@ theorem constAgg_ok (f : Func) :
     simp only [Sem.constAgg] at hr; split at hr <;> cases hr; exact h.errErr _
   | .errUnionOk t v, r, hr => by
     simp only [Sem.constAgg] at hr; split at hr
-    · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr; cases hr; exact h.errOk _ (constAgg_ok f v a ha)
+    · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr; cases hr; exact h.errOk _ (constAgg_ok v a ha)
     · cases hr
   | .agg t ⟨elems⟩, r, hr => by
     simp only [Sem.constAgg] at hr; split at hr
     · obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr; cases hr
-      exact (h.ofList vs).2 (constAggs_ok f elems vs hvs)
+      exact (h.ofList vs).2 (constAggs_ok elems vs hvs)
     · cases hr
   | .unionVal t idx v, r, hr => by
     simp only [Sem.constAgg] at hr; split at hr
     · rename_i tag htag
       split at hr
       · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr; cases hr
-        exact h.pair (h.unionTagVal htag) (constAgg_ok f v a ha)
+        exact h.pair (h.unionTagVal htag) (constAgg_ok v a ha)
       · cases hr
     · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr
-      exact h.init _ _ _ _ _ (constAgg_ok f v a ha) hr
-  | .inst .., r, hr | .undef .., r, hr | .func .., r, hr
-  | .ptrConst .., r, hr | .ptrNull .., r, hr | .ptrOther .., r, hr | .ptrInt .., r, hr
-  | .sliceConst .., r, hr => by simp only [Sem.constAgg] at hr; cases hr
+      exact h.init _ _ _ _ _ (constAgg_ok v a ha) hr
+  | .ptrConst .., r, hr | .ptrNull .., r, hr | .ptrInt .., r, hr => by
+    simp only [Sem.constAgg] at hr
+    obtain ⟨p, h', rfl⟩ := Option.map_eq_some_iff.1 (constOf_ok hr)
+    exact (hp _ p h').1
+  | .sliceConst t p n, r, hr => by
+    simp only [Sem.constAgg] at hr
+    obtain ⟨s, h', rfl⟩ := Option.map_eq_some_iff.1 (constOf_ok hr)
+    unfold sliceInit at h'
+    split at h'
+    · split at h'
+      · obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 h'
+        exact (hp _ q hq).2 _
+      · cases h'
+    · cases h'
+  | .inst .., r, hr | .undef .., r, hr | .func .., r, hr | .ptrOther .., r, hr => by
+    simp only [Sem.constAgg] at hr; cases hr
 
-theorem constAggs_ok (f : Func) :
+theorem constAggs_ok :
     ∀ (l : List Val) (rs : List Value), (Sem.constAggs f l).run = some (.ok rs) → ∀ r ∈ rs, P r
   | [], rs, hr => by simp only [Sem.constAggs] at hr; cases hr; simp
   | e :: es, rs, hr => by
@@ -1041,19 +1065,42 @@ theorem constAggs_ok (f : Func) :
     cases hr
     intro r hmem
     rcases List.mem_cons.1 hmem with rfl | hmem
-    · exact constAgg_ok f e _ ha
-    · exact constAggs_ok f es as has r hmem
+    · exact constAgg_ok e _ ha
+    · exact constAggs_ok es as has r hmem
 
 end
 
-/-- The sentinel of an array type (`sentinelValue?`), a constant aggregate, has `P`. -/
+end
+
+/-- The constant of a sentinel (`arraySentinel?`), which holds no pointer, has `P`. -/
+theorem constSentinel_ok (f f' : Func) {t : TyId} {s : Val} (hs : arraySentinel? f'.types f'.layouts t = some (some s)) :
+    ∀ r, (Sem.constAgg f s).run = some (.ok r) → P r := by
+  unfold arraySentinel? at hs
+  split at hs
+  · obtain ⟨i, _, rfl⟩ := Option.map_eq_some_iff.1 (Option.some.inj hs)
+    intro r hr
+    cases i <;> simp only [SentinelItem.toVal, Sem.constAgg, Sem.constVal] at hr
+    case int n =>
+      split at hr
+      · cases hr; exact h.int ..
+      · exact h.packedConst_ok _ _ _ r hr
+    case bool => cases hr; exact h.bool _
+    all_goals split at hr <;> cases hr
+    · exact h.float ..
+    · exact h.int ..
+    · exact h.errName _
+    · exact h.optNone
+  · cases hs
+
+/-- The sentinel of an array type (`sentinelValue?`) has `P`. -/
 theorem sentinel (f : Func) (t : TyId) : ∀ v ∈ (sentinelValue? f t).toList, P v := by
   intro v hv
   unfold sentinelValue? at hv
   split at hv
-  · split at hv
+  · rename_i hj
+    split at hv
     · rename_i hs; simp only [Option.toList_some, List.mem_singleton] at hv; subst hv
-      exact h.constAgg_ok _ _ _ hs
+      exact h.constSentinel_ok _ f (Option.join_eq_some_iff.1 hj) _ hs
     · simp at hv
   · simp at hv
 
