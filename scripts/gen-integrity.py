@@ -324,6 +324,8 @@ FIXTURES = [
      ["--namespace", "Indexed", "--prefix", "indexed."], "exact"),
     ("tests/roadmap/loop-tactics/digest/Digest/Gen.lean", "tests/roadmap/loop-tactics/digest/air",
      ["--namespace", "Digest", "--prefix", "digest."], "exact"),
+    ("tests/roadmap/loop-tactics/blocks/Blocks/Gen.lean", "tests/roadmap/loop-tactics/blocks/air",
+     ["--namespace", "Blocks", "--prefix", "blocks."], "exact"),
     ("tests/roadmap/loop-tactics/retry/Retry/Gen.lean", "tests/roadmap/loop-tactics/retry/air",
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
@@ -350,6 +352,7 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/items", "Items", "items."),
                                       ("tests/roadmap/loop-tactics/indexed", "Indexed", "indexed."),
                                       ("tests/roadmap/loop-tactics/digest", "Digest", "digest."),
+                                      ("tests/roadmap/loop-tactics/blocks", "Blocks", "blocks."),
                                       ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
                                       ("tests/roadmap/loop-tactics/consume", "Consume", "consume.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],

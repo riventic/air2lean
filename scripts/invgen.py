@@ -91,6 +91,8 @@ FIRST = [
      'Indexed.Gen', 'Indexed'),
     ('tests/roadmap/loop-tactics/digest/Digest/Inv.lean', 'tests/roadmap/loop-tactics/digest',
      'Digest.Gen', 'Digest'),
+    ('tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean', 'tests/roadmap/loop-tactics/blocks',
+     'Blocks.Gen', 'Blocks'),
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
@@ -150,6 +152,8 @@ FIRST_CONTRACTS = {
         'KeepSpec', ['Keep.node', 'Keep.count', 'Keep.values', 'Keep.valuesFrom']),
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
         'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
+    'tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean': (
+        'BlocksSpec', ['Blocks.absorb_spec', 'Blocks.mix_spec']),
     'tests/roadmap/loop-tactics/items/Items/Inv.lean': (
         'ItemsSpec', [f'Items.{f}_spec' for f in ('add', 'halve', 'put', 'need', 'within', 'clear')]),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
@@ -209,6 +213,8 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/items': ('tests/roadmap/loop-tactics/items/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/indexed': ('tests/roadmap/loop-tactics/indexed/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/digest': ('tests/roadmap/loop-tactics/digest/variants',
+                                          ['0.16.0', '0.15.2', '0.14.1']),
+    'tests/roadmap/loop-tactics/blocks': ('tests/roadmap/loop-tactics/blocks/variants',
                                           ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),

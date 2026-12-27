@@ -1196,6 +1196,32 @@ down with the index, a distance that the loop changes, two stores into one array
 Clients: the length's bytes that `final` of SHA-2 stores from the buffer's end (SHA-256 and SHA-512, the two hand-written
 invariants are deleted), `digits` and `reversed` of `loop-tactics/digest`, and `powers` of `loop-tactics/indexed`.
 
+### Implemented: values folded by a call (ledger #invgen-fold-by-call)
+
+The loop goes through an array in blocks of `c` items, and a call with a contract (`--contract`) computes the new value
+from the old one and the block (`Air2Lean/InvGenCalls.lean`): a hash's block function, or a callee that returns the new
+value. The value is in the cell that the call writes, or in a local. The contract owns the **whole** array `arr p xs`; it
+names the block by a pointer `q` into it, with the pure premises that place `q` (the same allocation, at or behind `p`, a
+whole block left), and its value reads `xs` at `(q.off - p.off).toNat`. So one contract serves every iteration, and the
+array needs no split in the invariant.
+
+The generator opens the contract at the iteration's pointer `p1 + size * i`, and the postcondition's value gives the step
+of the fold: with `x` for the old value and `c * u` for the distance from the first block,
+
+    F.loopN.inv … xs h s0 s := ∃ w, ⟪… ∧ (s.i - s0.i) % c = 0 ∧ s.i ≤ bound ∧
+      Folded (fun u x => step x ((xs.drop (s0.i + c * u)).take c)) 0 h ((s.i - s0.i) / c) w⟫ ⋆ up (pts state w) ⋆ up (arr p1 xs) ⋆ …
+
+for whatever `step` the contract states. The contract's other premises become facts of the invariant where they are about
+the parameters. The generator names no function, and the walk checks the step from the same contract. A client turns the
+fold into its own function by induction (`foldUp_succ`) or `Folded.foldl`.
+
+Refused, each with its reason in the record: a test that leaves less than a block, an exit before the last block, two ways
+through an iteration, and a value that a call computes from another one that the iteration changes.
+
+Clients: `update` of SHA-2 (SHA-256 and SHA-512: `StdSha2/BlocksInv.lean` from `round_blocks`, whose hand-written
+definitions are deleted), and `tests/roadmap/loop-tactics/blocks` (`blocks.zig`, Zig 0.17.1 to 0.14.1: a value in a cell, a
+value in a local, two values over the same blocks).
+
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
 A loop of the family is `while (true)` around an attempt that returns when it succeeds and goes round
@@ -1829,11 +1855,10 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, a cell that is a struct; all four invariants also carry the heap order (`Rising`, `Sinking`, `Filled`, `Draining`), which no numeric fact gives |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
-| `tests/roadmap/std-sha2` | 2 | none | asked: the state behind a pointer is two translated structures. The hash value that `round` folds block by block (`invgen-fold-by-call`) |
 | `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 66 loops keep a hand-written invariant: 18 concurrent and 48 sequential, 32 of these in the
+So 64 loops keep a hand-written invariant: 18 concurrent and 46 sequential, 32 of these in the
 translations of `des_queue_drain` (written once; the other translations have the same text).
 
 ### Engine ledger rows

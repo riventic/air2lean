@@ -158,7 +158,6 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     if f == w.field || new == old then continue
     folds := folds.push { place := .inl f, ty := ← inferType old, old, new }
   if folds.isEmpty then throwError "the calls change no cell and no local"
-  if folds.size > 1 then throwError "{folds.size} values that an iteration changes"
   -- the kinds of the contracts' variables
   let olds := folds.map (·.old)
   let varying (e : Expr) : Bool := !fixed e || olds.any (mentions · e)
@@ -175,6 +174,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let times (c : Nat) (e : Expr) : MetaM Expr := if c == 1 then pure e else mkAppM ``HMul.hMul #[mkNatLit c, e]
   let at_ ← mkAppM ``HAdd.hAdd #[lo, ← times w.c u]
   let steps ← folds.mapM fun f => withLocalDeclD `x f.ty fun x => do
+    if let some y := olds.find? fun y => y != f.old && mentions y f.new then
+      throwError "the calls compute a value from another one that the iteration changes, `{← text y}`"
     let v ← Core.transform f.new (pre := fun e => do
       if e == f.old then return .done x
       if e.isAppOfArity ``BitVec.toNat 2 && e.appArg! == w.idx then return .done at_
@@ -184,6 +185,12 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
         if a.isAppOfArity `Zig.Ptr.off 1 && b.isAppOfArity `Zig.Ptr.off 1 then
           if let some q := access? a.appArg! then
             if q.base == b.appArg! && q.k == w.idx then return .done (← times q.stride at_)
+      return .continue) (post := fun e => do
+      -- (`c * n / c`, in items)
+      if e.isAppOfArity ``HDiv.hDiv 6 && (e.getArg! 4).isAppOfArity ``HMul.hMul 6 then
+        let (a, c) := (e.getArg! 4, e.getArg! 5)
+        if let (some m, some n) := (natLit? (a.getArg! 4), natLit? c) then
+          if m == n && n != 0 && a.getArg! 5 == at_ then return .done at_
       return .continue)
     if v.hasExprMVar then throwError "the new value names a value that no contract gives: `{← text v}`"
     if v.containsFVar s.fvarId! then throwError "the new value names a local that the loop changes: `{← text v}`"
