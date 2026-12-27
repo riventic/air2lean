@@ -3269,6 +3269,34 @@
       },
       "entry_sha256": "cb177b6214b10df982d0f6cb20e3441f96dd2e2c0243804b22abe3698f39010f"
     },
+    "tests/roadmap/air-semantics/mutations.py#libm-always-folds": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "3f6a2414c5ebae3082c3722058b013b666fc8a5822f3b96307dd3785508f0029"
+    },
+    "tests/roadmap/air-semantics/mutations.py#libm-f80-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "69eb4a28b0f8ceedd5f2ace953045edca5b107a7246659c5b33d9980452ec328"
+    },
+    "tests/roadmap/air-semantics/mutations.py#libm-lanes-reversed": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "1b010a391a7012c04cf9cbacce9eb318d891d0cdce64636ed20444c8999c319c"
+    },
+    "tests/roadmap/air-semantics/mutations.py#libm-sin-is-cos": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "fcfaf9f263b58471ff0389a1086f607212585dfdf9e39a9e54c8b8e603e540e7"
+    },
     "tests/roadmap/air-semantics/mutations.py#load-address-off-by-one": {
       "killed_by": {
         "kind": "check",
@@ -4178,6 +4206,20 @@
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
       "entry_sha256": "e5a1f51969bd72b720ecb595e96e0d9a59e5a59464b6266dc825c6be8b33cdd8"
+    },
+    "tests/roadmap/air-semantics/mutations.py#retaddr-constant": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "7c24ac72c10779ef4f641d75e07a0b2619cebc11260421f15d813821ef03af02"
+    },
+    "tests/roadmap/air-semantics/mutations.py#retaddr-w32-full-word": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "9e89888ed9f58533c8ff118a5baf2a941ad45521971b395df8ebcb61b7dfb3c7"
     },
     "tests/roadmap/air-semantics/mutations.py#retload-bitless-loaded": {
       "killed_by": {
