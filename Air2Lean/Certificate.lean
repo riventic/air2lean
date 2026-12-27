@@ -162,6 +162,12 @@ partial def printOp : Op → Option String
   | .alloc => some ".alloc"
   | .load p => some s!"(.load {printVal p})"
   | .fieldPtr b idx => some s!"(.fieldPtr {printVal b} {idx})"
+  | .isNullPtr n p => some s!"(.isNullPtr {bool n} {printVal p})"
+  | .optPayloadPtr set p => some s!"(.optPayloadPtr {bool set} {printVal p})"
+  | .isErrPtr e p => some s!"(.isErrPtr {bool e} {printVal p})"
+  | .errCodePtr p => some s!"(.errCodePtr {printVal p})"
+  | .errPayloadPtr set p => some s!"(.errPayloadPtr {bool set} {printVal p})"
+  | .sliceFieldPtr len p => some s!"(.sliceFieldPtr {bool len} {printVal p})"
   | .bitcast s a => some s!"(.bitcast {bool s} {printVal a})"
   | .store p v => some s!"(.store {printVal p} {printVal v})"
   | .ptrAdd sub p n => some s!"(.ptrAdd {bool sub} {printVal p} {printVal n})"
@@ -200,6 +206,7 @@ partial def printOp : Op → Option String
   | .cmpxchg w p a b s l =>
     some s!"(.cmpxchg {bool w} {printVal p} {printVal a} {printVal b} {atomicOrder s} {atomicOrder l})"
   | .«try» v b => return s!"(.try {printVal v} {← printBody b})"
+  | .tryPtr p b => return s!"(.tryPtr {printVal p} {← printBody b})"
   | .block b => return s!"(.block {← printBody b})"
   | .loop b => return s!"(.loop {← printBody b})"
   | .br t v => some s!"(.br {t} {printVal v})"
@@ -846,6 +853,17 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   let ptrVal (v : Val) : Except String TyId := do
     let some t := ptrOf v | throw s!"inst {i.id}: an access through a pointer outside the fragment: {operandWord f (match v with | .inst x => tyOfInst x | _ => none) v}"
     pure t
+  -- A pointer to an optional or error union that memory holds in the fragment (`payloadFact`).
+  let payloadPtr (v : Val) : Except String Unit := do
+    let some u := Sem.pointee? f (← ptrVal v) | throw s!"inst {i.id}: a payload behind no pointer"
+    if isReg v || !Sem.hasDicts f then throw s!"inst {i.id}: a payload behind a pointer outside the fragment"
+    match f.types[u]? with
+    | some (.optional c) | some (.errorUnion _ c) =>
+      unless storable f u && ((scalar? f c).isSome || f.types[c]? matches some .void) do
+        throw s!"inst {i.id}: a payload behind a pointer to a type outside the fragment{memNote f u}"
+    | _ => throw s!"inst {i.id}: a payload behind a pointer to a value without one"
+  let plainRes : Except String Unit :=
+    unless f.ptrTy i.ty do throw s!"inst {i.id}: a payload pointer of a type outside the fragment"
   -- A slice operand: an instruction of a slice type.
   let sliceOf (v : Val) : Option TyId := match v with
     | .inst x => (tyOfInst x).filter (slice64 f)
@@ -974,6 +992,16 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     let t ← ptrVal b
     unless f.ptrTy i.ty && (f.fieldOffset? t idx).isSome do
       throw s!"inst {i.id}: a field pointer outside the fragment: {fieldPtrWord t}"
+  -- The flag, the error code and the payload of an optional or error union behind a pointer
+  -- (`Air2Lean/SemPayloadPtr.lean`).
+  | .isNullPtr _ p => payloadPtr p
+  | .optPayloadPtr _ p => do payloadPtr p; plainRes
+  | .isErrPtr _ p | .errCodePtr p => payloadPtr p
+  | .errPayloadPtr _ p | .tryPtr p _ => do payloadPtr p; plainRes
+  | .sliceFieldPtr _ p => do
+    let t ← ptrVal p
+    unless (Sem.pointee? f t).any f.sliceTy do throw s!"inst {i.id}: a part of a slice through another pointer"
+    plainRes
   | .bitcast _ a => do
     -- A pointer `bitcast`, or `@bitCast` between integers of one width (`Sem.evalPure`).
     let width (t : TyId) : Option Nat := match f.types[t]? with | some (.int _ w) => some w | _ => none
@@ -1237,6 +1265,8 @@ def readTys (f : Func) : Array TyId :=
   let read := ((allInsts f.body).filterMap fun i => match i.op with
     | .load p => if inMem p then some i.ty else none
     | .retLoad p => if inMem p then retTy p else none
+    -- The test of an optional pointer reads it (`Sem.optIsSomeAt`).
+    | .isNullPtr _ p => ((valTy? tys p).bind (Sem.pointee? f)).filter (Sem.ptrOpt f)
     | .ptrElemVal .. | .sliceElemVal .. => some i.ty
     | _ => none) ++ f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
   read.filter (memDict f)
@@ -1302,11 +1332,25 @@ partial def hasKind (f : Func) (p : Ty → Bool) (t : TyId) : Bool :=
 def hasStored (f : Func) : Bool :=
   (readTys f ++ writtenTys f ++ memsetTys f).any (hasKind f (· matches .errorSet _ | .errorUnion .. | .vector .. | .union ..))
 
+/-- The optional and error union types behind the pointers of `f`'s payload operations (`Air2Lean/SemPayloadPtr.lean`),
+each with the operation. -/
+def payloadPtrs (f : Func) : Array (Op × TyId) :=
+  let tys := instTys f
+  let pointee (p : Val) := (valTy? tys p).bind (Sem.pointee? f)
+  (allInsts f.body).filterMap fun i => match i.op with
+    | .isNullPtr _ p => (pointee p).map (.isNullPtr true .void, ·)
+    | .optPayloadPtr true p => (pointee p).map (.optPayloadPtr true .void, ·)
+    | .isErrPtr _ p => (pointee p).map (.isErrPtr true .void, ·)
+    | .errCodePtr p => (pointee p).map (.errCodePtr .void, ·)
+    | .errPayloadPtr set p => (pointee p).map (.errPayloadPtr set .void, ·)
+    | .tryPtr p _ => (pointee p).map (.tryPtr .void #[], ·)
+    | _ => none
+
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
 structs, unions, arrays and vectors, the conversions to its enums, what its floats' operations and a capped
 target's integers read from its dialect, and the classes of its `alloc`s (`localFacts`), which `simp` would not
 find once the function is open. -/
-def folded (f : Func) : Bool := !(factTys f).isEmpty || !(enumCasts f).isEmpty ||
+def folded (f : Func) : Bool := !(factTys f).isEmpty || !(payloadPtrs f).isEmpty || !(enumCasts f).isEmpty ||
   !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome ||
   (allInsts f.body).any (·.op matches .alloc)
 
@@ -2456,7 +2500,7 @@ def stepBudget (f : Func) : Array String :=
   (if units == 0 then #[] else #[s!"set_option maxHeartbeats {200000 * (units + 1)} in"]) ++
     if insts.size ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 16 * insts.size} in"]
 
-def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
+def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» .. | .tryPtr ..)
 
 /-- The rule that unfolds the generated definition `gen` of `f`: a definition that is one `match` on a
 parameter has an equation per constructor, and only its `eq_def` rewrites it at a variable. -/
@@ -2722,6 +2766,79 @@ partial def constArrays (f : Func) (v : Val) : Array Val := match v with
   | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constArrays f v
   | _ => #[]
 
+/-- What each payload operation of `f` is in the generated code: ZigLean's operation at the generated dictionary of the
+payload, which has the size and the alignment of the interpreter's (`Stored`). -/
+def payloadFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
+  let mut out := #[]
+  let mut names := []
+  -- The default width of the error integer has operations of its own names.
+  let default := f.errorSetBits == 16
+  let width := if default then "" else s!"W {f.errorSetBits}"
+  let named (proof lemma : String) := if default then s!"({proof}).trans (Cert.{lemma}W_sixteen ..)" else proof
+  let mapped (proof enc lemma : String) :=
+    if default then s!"({proof}).trans (congrArg ({enc} <$> ·) (Cert.{lemma}W_sixteen ..))" else proof
+  let domain (e : TyId) : Option String := match f.types[e]? with
+    | some (.errorSet (some ns)) => some (emitErrorDomain ns)
+    | _ => none
+  for (op, u) in (payloadPtrs f).toList.eraseDups do
+    let some child := (match f.types[u]? with
+      | some (.optional p) | some (.errorUnion _ p) => some p
+      | _ => none : Option TyId) | continue
+    let X := s!"({((fieldScalar? f child).map (·.lean)).getD "Unit"})"
+    let dict := c.dict f child X
+    let stored := s!"((fun n : Nat => {storedTerm c f air (typeDepth f child) child}) {argFuel f child})"
+    let (name, stmt, proof) := match op, f.types[u]? with
+      | .isNullPtr .., some (.optional p) =>
+        let at_ := s!"(q : Zig.Ptr) (a : Nat) : optIsSomeAt {air} {u} q a ="
+        ("isSomeAt", if let some d := domain p then
+          (s!"{at_} Zig.optionalErrorIsSome{width} {d} a q",
+            named s!"Cert.optIsSomeAt_err {declared} q a" "optionalErrorIsSome")
+        else if Sem.ptrOpt f u then
+          (s!"{at_} (do let v ← loadEnc {air} {u} q a; StateT.lift (v.optIsSome true))", "Cert.optIsSomeAt_ptr rfl rfl rfl q a")
+        else (s!"{at_} @Zig.optIsSome {X} {dict} q", s!"Cert.optIsSomeAt_of rfl rfl rfl rfl rfl {stored} q a"))
+      | .optPayloadPtr .., some (.optional p) =>
+        let at_ := s!"(q : Zig.Ptr) (same : Zig.MemM Zig.Ptr) : optSetSomeAt {air} {u} q same ="
+        ("setSomeAt", if (domain p).isSome then (s!"{at_} same", s!"Cert.optSetSomeAt_err {declared} q same")
+        else if Sem.ptrOpt f u then (s!"{at_} same", "Cert.optSetSomeAt_ptr rfl rfl rfl q same")
+        else (s!"{at_} @Zig.optSetSome {X} {dict} q", s!"Cert.optSetSomeAt_of rfl rfl rfl rfl rfl {stored} q same"))
+      | op, some (.errorUnion e _) =>
+        let codes := if (domain e).isSome then "(errCodes?_declared rfl (by decide) (by decide))"
+          else "(errCodes?_any rfl (by decide))"
+        let at_ := s!"(Cert.errUnionAt?_of rfl rfl {codes} {stored}) q a"
+        let args := "(q : Zig.Ptr) (a : Nat)"
+        -- An operation that checks the declared errors, if the set has them.
+        let checked (any finite : String) := match domain e with
+          | some d => (finite, s!"@Zig.{finite}{width} {d} {X} {dict} a q")
+          | none => (any, s!"@Zig.{any}{width} {X} {dict} a q")
+        match op with
+        | .isErrPtr .. =>
+          let (l, g) := checked "errIsErrAt" "finiteErrIsErrAt"
+          ("isErrAt", s!"{args} : Sem.errIsErrAt {air} {u} q a = {g}", named s!"Cert.errIsErrAt_of {at_}" l)
+        | .errCodePtr _ =>
+          let (l, g) := checked "errCodeAt" "finiteErrCodeAt"
+          ("errCodeAt", s!"{args} : Sem.errCodeAt {air} {u} q a = Value.errName <$> {g}",
+            mapped s!"Cert.errCodeAt_of {at_}" "Value.errName" l)
+        | .tryPtr .. =>
+          let (l, g) := checked "tryPayloadPtr" "finiteTryPayloadPtr"
+          ("tryAt", s!"{args} : Sem.tryPayloadAt {air} {u} q a = Value.ofExcept Value.ptr <$> {g}",
+            mapped s!"Cert.tryPayloadAt_of {at_}" "Value.ofExcept Value.ptr" l)
+        | .errPayloadPtr true _ =>
+          ("setOkAt", s!"{args} (t rt : TyId) : Sem.errPayloadAt {air} t rt {u} true q a = @Zig.errSetOk{width} {X} {dict} a q",
+            named s!"Cert.errPayloadAt_of {at_} t rt true" "errSetOk")
+        | _ =>
+          let proof := s!"Cert.errPayloadAt_of {at_} t rt false"
+          ("payloadAt", s!"{args} (t rt : TyId) : Sem.errPayloadAt {air} t rt {u} false q a =\n    projectTo {air} t rt q (@Zig.errPayloadPtr{width} {X} {dict})",
+            if default then s!"({proof}).trans (congrArg (projectTo {air} t rt q) Cert.errPayloadPtrW_sixteen)" else proof)
+      | _, _ => ("", "", "")
+    let name := s!"{air}_{name}{u}"
+    out := out.push s!"theorem {name} {stmt} :=\n  {proof}"
+    names := names ++ [name]
+  unless names.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate names}"
+  return out
+where
+  /-- The premise of the rules of an optional error (`optErrIn?`). -/
+  declared := "(Cert.optErrIn?_declared rfl rfl (by decide) (by decide) rfl rfl rfl rfl)"
+
 /-- The arrays that `f` makes, each as the encoding of a generated `Vector`: its constants, and per
 `aggregate_init` the items and the sentinel after them (`Air2Lean/SemArray.lean`). -/
 def arrayFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
@@ -2760,7 +2877,7 @@ of its structs, arrays, floats and vectors. Nothing for another function. -/
 def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
   unless folded f do return #[]
   return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
-    structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air
+    structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
@@ -4723,6 +4840,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
+      (if frag.any (!(payloadPtrs ·).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
       (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
       (if frag.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else ""),
     s!"import {genModule}", "",
