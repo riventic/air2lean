@@ -11008,8 +11008,8 @@ def atomCore (a : Expr) : Expr :=
   if a.isAppOfArity ``Zig.FAssn.up 1 then a.appArg!.consumeMData.headBeta else a
 
 /-- The address of an atom: its first argument that is a pointer or a block number. -/
-def atomKey? (v : PathView) (a : Expr) : MetaM (Option Expr) :=
-  withLCtx v.lctx v.insts do
+def atomKey? (lctx : LocalContext) (insts : LocalInstances) (a : Expr) : MetaM (Option Expr) :=
+  withLCtx lctx insts do
     let a := atomCore a
     -- (by the declared types of the atom's parameters)
     let mut ty ← inferType a.getAppFn
@@ -11035,13 +11035,13 @@ def matchAtoms (outer : LocalContext) (v w : PathView) : MetaM (Option (Array Ex
     if out[i]! != default then continue
     let a := v.ats[i]!
     let ca := atomCore a
-    let ka ← atomKey? v a
+    let ka ← atomKey? v.lctx v.insts a
     let mut best : Option (Nat × Nat) := none
     for j in [0:left.size] do
       let cb := atomCore left[j]!
       unless ca.getAppFn == cb.getAppFn && ca.getAppNumArgs == cb.getAppNumArgs do continue
       unless (a.isAppOfArity ``Zig.FAssn.up 1) == (left[j]!.isAppOfArity ``Zig.FAssn.up 1) do continue
-      let ok := match ka, ← atomKey? w left[j]! with
+      let ok := match ka, ← atomKey? w.lctx w.insts left[j]! with
         -- (one variable for two addresses only where each path made its own memory)
         | some x, some y => x == y || (hasFVarOutside outer x && hasFVarOutside outer y)
         | none, none => true
@@ -11322,10 +11322,10 @@ partial def nameValues (us : Array Expr) (a : Expr) (named : Array (Expr × Expr
 /-- **The path `p` in the form of the state `P₀` where the paths begin**: a path that opened an atom, or that a
 call left with a region in pieces, has no atom for another path's, but it often still owns what `P₀` says at
 values of its own (a node of another size). The data locals of the atoms that changed become unknowns, not
-the addresses, and the planner proves the update from the path's state, as it does for a rule's
-precondition. `none` where it leaves a goal. -/
-def refold? (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) (P₀ : Expr) (p : JoinPath) :
-    TacticM (Option JoinPath) := p.goal.withContext do
+the addresses nor the locals `fixed`, and the planner proves the update from the path's state, as it does for
+a rule's precondition. `none` where it leaves a goal. -/
+def refold? (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) (P₀ : Expr)
+    (fixed : Array Expr) (p : JoinPath) : TacticM (Option JoinPath) := p.goal.withContext do
   let (goal, B, α, P, c, Q) ← view p.goal
   let some (_, vals) ← joinRest? Φ | return none
   let ats := atoms (← instantiateMVars P)
@@ -11333,18 +11333,22 @@ def refold? (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (xs : 
   -- (a proof that the state names is about the values as they were)
   for f in (Lean.collectFVars {} P₀).fvarIds do
     -- (the path's context may not have the local: a split replaced it)
-    if ← withLCtx outer insts do isProp (← f.getType) then return none
+    if ← withLCtx outer insts do isProp (← f.getType) then
+      trace[fsym.join] "refold: the state where the paths begin names a proof"
+      return none
   let mut us := vals
   let mut open' := #[]
   for (x, i) in xs.zipIdx do
-    unless changed.any (·.containsFVar x.fvarId!) do continue
+    if fixed.contains x || !changed.any (·.containsFVar x.fvarId!) then continue
     let ty ← withLCtx outer insts (inferType x)
     if ty.isConstOf ``Zig.Ptr || ty.isConstOf ``Zig.BlockId then continue
     unless ← withLCtx outer insts (isDataType ty) do continue
     let u ← mkFreshExprMVar ((← instantiateMVars ty).replaceFVars xs us)
     us := us.set! i u
     open' := open'.push u
-  if open'.isEmpty then return none
+  if open'.isEmpty then
+    trace[fsym.join] "refold: no value of the state where the paths begin is free"
+    return none
   let P' := P₀.replaceFVars xs us
   let mut named := #[]
   let mut ats' := #[]
@@ -11394,11 +11398,15 @@ def refoldGroups (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (
     let same : JoinM Unit := do
       discard <| joinTerm #[v, w] outer #[v.c, w.c]
       discard <| joinTerm #[v, w] outer #[v.Q, w.Q]
-    try discard <| same.run { lctx := outer, memo := joinMemo xs #[v, w] }; return true catch _ => return false
+    try discard <| same.run { lctx := outer, memo := joinMemo xs #[v, w] }; return true
+    catch ex => trace[fsym.join] "refold: the programs of two paths differ: {ex.toMessageData}"; return false
   let mut apart := #[]
   for (g, i) in groups.zipIdx do
     if ← groups.zipIdx.anyM fun (h, j) => if i == j then pure false else sameRest g[0]! h[0]! then apart := apart.push i
   if apart.isEmpty then return groups
+  -- the locals that give an address (a node, whose first field is its pointer): as they are first, then as unknowns
+  let keys : Array Expr ← (atoms P₀).filterMapM fun a => atomKey? outer insts a
+  let named := xs.filter fun x => keys.any (·.containsFVar x.fvarId!)
   let s ← saveState
   let cs ← caches
   let restore ← cs.saveWalk
@@ -11409,12 +11417,16 @@ def refoldGroups (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (
     for v in g do
       let p := v.path
       if !apart.contains i then ps' := ps'.push p; continue
-      let s1 ← saveState
-      -- (each path was left with substitutions of its own)
-      cs.substs.set p.substs
-      match ← (try refold? Φ outer insts xs P₀ p catch ex => trace[fsym.join] "refold: {ex.toMessageData}"; pure none) with
-      | some p' => ps' := ps'.push p'
-      | none => s1.restore; ps' := ps'.push p
+      let mut p' := p
+      for fixed in if named.isEmpty then #[#[]] else #[named, #[]] do
+        let s1 ← saveState
+        -- (each path was left with substitutions of its own)
+        cs.substs.set p.substs
+        if let some q ← (try refold? Φ outer insts xs P₀ fixed p catch ex => do
+            trace[fsym.join] "refold: {ex.toMessageData}"; pure none) then
+          p' := q; break
+        s1.restore
+      ps' := ps'.push p'
   restore; cs.plans.set plans; cs.splits.set splits
   let vs' ← views ps'
   if vs'.size == ps.size then
