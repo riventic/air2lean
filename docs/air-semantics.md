@@ -111,9 +111,13 @@ terms (`Reify`), including bodies outside the proof fragment. The complete `prog
 lookup and derived classification. For each selected function `f`, `air_f` names that original
 function; native round-trip checks compare the complete program to the decoded golden AIR.
 One theorem `policies` states the step-policy table `program.tickPolicies` (every function's
-loop and entry ticks, the call groups and classifications computed once) in a single kernel
-evaluation; each function's `policy_f`/`entry_f` reads its entry
-(`Program.tickPolicy_of_tickPolicies`). The emitter reads the same table.
+loop and entry ticks, the call groups and classifications computed once); each function's
+`policy_f`/`entry_f` reads its entry (`Program.tickPolicy_of_tickPolicies`). The emitter reads the
+same table. The kernel evaluates the bodies once, for the facts that the analyses read (callees,
+memory, sync and shared steps: `FuncFacts`, `Air2Lean/ProgramFacts.lean`), which the proof gives as
+a literal table, and then evaluates the analyses on that table (`Program.tickPolicies_of_facts`).
+Evaluated on the bodies, the analyses take more than 12 GB for a program of 46 functions with
+2,800 instructions; on the table the certificate checks in 5.5 GB.
 
 A requested certificate that cannot be built at all (the compiler metadata of a recursive
 group, an inconsistent proof clique) fails the

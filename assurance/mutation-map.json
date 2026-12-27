@@ -7705,6 +7705,7 @@
         {"name": "model-oracle-stuck", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "model-other-decoder", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "model-other-argument", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "policy-fact-other-callee", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "open-atomic-other-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "open-store-other-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "dispatch-group-as-thread", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},

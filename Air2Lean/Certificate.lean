@@ -6,6 +6,7 @@ import Air2Lean.SemGlobals
 import Air2Lean.SemUnion
 import Air2Lean.SemArray
 import Air2Lean.CertBounds
+import Air2Lean.ProgramFacts
 import Air2Lean.Reify
 
 /-!
@@ -4617,7 +4618,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "-- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.",
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
-      "\nimport Air2Lean.SemLocals" ++
+      "\nimport Air2Lean.SemLocals\nimport Air2Lean.ProgramFacts" ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if registry then "\nimport Air2Lean.SemModels" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
@@ -4677,18 +4678,27 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   -- whose functions call a model, `fragment` leaves out those that need it.
   if !callers.isEmpty && models.isEmpty then
     lines := lines.push s!"instance : ModelsCongr program := {if registry then ".of_stuck fun _ _ => rfl" else ".of_empty rfl"}\n"
-  -- The step policy table (`Program.tickPolicies`: the call groups and classifications computed
-  -- once) in ONE kernel evaluation; each certified function's lemmas read its entry
-  -- (`Program.tickPolicy_of_tickPolicies`). The table is `funcs.map`: a function's index in it is
-  -- its index in `funcs`.
+  -- The step policy table (`Program.tickPolicies`), once for the program; each certified function's
+  -- lemmas read its entry (`Program.tickPolicy_of_tickPolicies`). The table is `funcs.map`: a
+  -- function's index in it is its index in `funcs`. The kernel evaluates the bodies only for the facts
+  -- that the analyses read (`FuncFacts`), and the analyses on the literal table of these facts
+  -- (`Program.tickPolicies_of_facts`).
   let table := program.tickPolicies
+  let refs := fnRefs funcs
+  let strs (xs : Array String) : String := s!"#[{", ".intercalate (xs.toList.map str)}]"
+  let fact (f : Func) : String :=
+    let x := FuncFacts.of (funcs.map (·.name)) refs f
+    s!"⟨{str x.name}, {strs x.callees}, {strs x.edges}, {strs x.tasks}, {bool x.mem}, {bool x.sync}, {bool x.shared}, {bool x.opens}⟩"
   let entry (p : String × TickPolicy) : String :=
     s!"({str p.1}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry}, frame := {bool p.2.frame} })"
+  let rows (xs : Array String) : String := s!"#[{",\n      ".intercalate xs.toList}]"
   -- The cost of the elaboration grows with the number of functions.
   if table.size ≥ 16 then
     lines := lines.push s!"set_option maxHeartbeats {200000 * (1 + table.size / 16)} in"
-  lines := lines.push (s!"theorem policies : program.tickPolicies =\n    #[" ++
-    ",\n      ".intercalate (table.toList.map entry) ++ "] := by\n  decide +kernel\n")
+  lines := lines.push (s!"theorem policies : program.tickPolicies =\n    {rows (table.map entry)} :=\n" ++
+    s!"  _root_.Air2Lean.Program.tickPolicies_of_facts {funcs.foldl (max · ·.allInsts.size) 0}\n" ++
+    s!"    [{",\n      ".intercalate (funcs.toList.map fact)}]\n" ++
+    "    (by decide +kernel) (by decide +kernel) (by decide +kernel)\n")
   let mut sourceLemmas : Array (String × String) := #[]
   for f in frag do
     let some index := funcs.findIdx? (·.name == f.name)

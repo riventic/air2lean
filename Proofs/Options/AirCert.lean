@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Proofs.Options.Gen
 
 set_option linter.unusedSimpArgs false
@@ -3960,8 +3961,12 @@ instance : Models program := .empty rfl
 theorem policies : program.tickPolicies =
     #[("options.find", { loop := false, entry := false, frame := false }),
       ("options.findOr", { loop := false, entry := false, frame := false }),
-      ("options.firstIndexPlusOne", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("options.firstIndexPlusOne", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 34
+    [⟨"options.find", #[], #[], #[], false, false, false, false⟩,
+      ⟨"options.findOr", #["options.find"], #["options.find"], #[], false, false, false, false⟩,
+      ⟨"options.firstIndexPlusOne", #["options.find"], #["options.find"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `options.find` in the original program. -/
 def air_find : _root_.Air2Lean.Func := source_0

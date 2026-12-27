@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemSched
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
@@ -41745,8 +41746,20 @@ theorem policies : program.tickPolicies =
       ("threads.race", { loop := true, entry := false, frame := false }),
       ("threads.swapFlag", { loop := true, entry := false, frame := false }),
       ("threads.writeFlag", { loop := true, entry := false, frame := false }),
-      ("threads.xchgRace", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("threads.xchgRace", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 152
+    [⟨"atomic.Value(threads.Phase).init", #[], #[], #[], false, false, false, false⟩,
+      ⟨"atomic.Value(u32).init", #[], #[], #[], false, false, false, false⟩,
+      ⟨"threads.bump", #[], #[], #[], true, true, false, false⟩,
+      ⟨"threads.claim", #[], #[], #[], true, true, false, false⟩,
+      ⟨"threads.claimOnce", #["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "Thread.spawn__anon_2fe511292441", "Thread.spawn__anon_2fe511292441", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "threads.claim"], #["threads.claim", "threads.claim"], true, true, false, false⟩,
+      ⟨"threads.disjoint", #["Thread.spawn__anon_38b097f79758", "Thread.spawn__anon_38b097f79758", "Thread.join", "Thread.join", "Thread.join"], #["threads.writeFlag"], #["threads.writeFlag", "threads.writeFlag"], true, true, false, false⟩,
+      ⟨"threads.parallelCounter", #["atomic.Value(u32).init", "Thread.spawn__anon_0e83ec0d980d", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "threads.bump"], #["threads.bump"], true, true, false, false⟩,
+      ⟨"threads.race", #["Thread.spawn__anon_38b097f79758", "Thread.spawn__anon_38b097f79758", "Thread.join", "Thread.join", "Thread.join"], #["threads.writeFlag"], #["threads.writeFlag", "threads.writeFlag"], true, true, false, false⟩,
+      ⟨"threads.swapFlag", #[], #[], #[], true, true, false, false⟩,
+      ⟨"threads.writeFlag", #[], #[], #[], true, false, false, false⟩,
+      ⟨"threads.xchgRace", #["atomic.Value(u32).init", "Thread.spawn__anon_5f7c1be7b058", "Thread.spawn__anon_5f7c1be7b058", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "threads.swapFlag"], #["threads.swapFlag", "threads.swapFlag"], true, true, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `atomic.Value(threads.Phase).init` in the original program. -/
 def air_atomic_Value_threads_Phase_init : _root_.Air2Lean.Func := source_0

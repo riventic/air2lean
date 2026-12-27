@@ -1024,6 +1024,8 @@ MODEL_MUTANTS = {
     'model-oracle-stuck': ('⟨models⟩', '⟨fun _ _ => StateT.lift stuck⟩', 'air2lean_model_0_call'),
     'model-other-decoder': ('air2lean_model_0 ((args.getD 0 .void).toBV 32)', 'air2lean_model_0 ((args.getD 1 .void).toBV 32)',
                             'models_air2lean_model_0'),
+    # A fact of the policy table that the body does not have (`Program.tickPolicies_of_facts`).
+    'policy-fact-other-callee': ('⟨"trusted.absSum", #["extern:abs"', '⟨"trusted.absSum", #["extern:labs"', 'policies'),
 }
 MODEL_DEFINITIONS = {
     'model-other-argument': ('absSum', 'air2lean_model_0 p1', 'air2lean_model_0 p0', 'absSum_step'),
