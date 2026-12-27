@@ -715,13 +715,14 @@ def type_head(decl: Decl, allow_parameters: bool = False) -> str:
 
 def instance_type(decl: Decl) -> frozenset:
     """Names in an instance's type, `instance [Enc α] : Enc (Array α) where` -> {Enc, Array}.
-    Binder names and single-letter (auto-bound) variables are dropped."""
+    Binder names, those of the `variable` commands in scope and single-letter (auto-bound) variables
+    are dropped."""
     text = re.split(r"\bwhere\b", statement_of(decl.text), maxsplit=1)[0]
     colon = top_level(text, ":")
     if colon < 0:
         return frozenset()
     text = text[colon + 1:]
-    bound = {name for name, _ in binders(decl.text)}
+    bound = {name for name, _ in binders(f"{decl.variables} {decl.text}")}
     names = {t.rsplit(".", 1)[-1] for t in TOKEN_RE.findall(text)}
     return frozenset(n for n in names - bound - {"Type", "Prop", "Sort"} if len(n.rstrip("'₀₁₂₃₄₅₆₇₈₉")) > 1)
 
