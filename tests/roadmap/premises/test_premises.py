@@ -1977,6 +1977,9 @@ class CompiledTests(unittest.TestCase):
             deriving instance DecidableEq for Except
             structure Fed (n : Nat) : Prop where
               sum : n = n
+            instance {n : Nat} : (Fed n).Stable := trivial
+            instance : One.Same := trivial
+            instance : Two.Same := trivial
             theorem uses : True := trivial
             end Asm
             """
@@ -1991,11 +1994,13 @@ class CompiledTests(unittest.TestCase):
 
         derived = ('Asm.instReprPage_layout.repr.match_1.eq_1', 'Asm.instDecidableEqPage_layout.decEq._proof_1',
                    'Asm.instDecidableEqPhase._proof_1', 'Asm.instBEqPhase.beq.match_1.eq_1', 'Asm.Phase.ofNat_ctorIdx',
-                   'Asm.instDecidableEqExcept_proofs.decEq._proof_1', 'Asm.Fed.sum')
+                   'Asm.instDecidableEqExcept_proofs.decEq._proof_1', 'Asm.Fed.sum',
+                   'Asm.instStableFed', 'Asm.instStableFed._proof_1')
         self.assertEqual(set(bounds(*derived)), set(derived))
         # An instance that no clause makes, and a theorem of a derived one that Lean does not make.
         self.assertEqual(bounds('Asm.instHashablePhase._proof_1', 'Asm.instReprPage_layout.missed',
-                                'Asm.instDecidableEqExcept_other._proof_1', 'Asm.Fed.le'), {})
+                                'Asm.instDecidableEqExcept_other._proof_1', 'Asm.Fed.le', 'Asm.instSameOne',
+                                'instStableFed'), {})
 
     def test_equation_parent_bounds_include_own_runtime_generated_profile_and_markers(self):
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(

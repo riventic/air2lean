@@ -1894,7 +1894,7 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
 
 # ----------------------------------------------------------------------------- compiled graph
 
-EQUATION_RE = re.compile(r"\.(?:eq_\d+|eq_def|eq_unfold)$")
+EQUATION_RE = re.compile(r"\.(?:eq_\d+|eq_def|eq_unfold|else_eq)$")
 # The last name of a theorem that Lean makes for a declaration. Any other theorem without an index row
 # is an error, so a theorem that the source parser misses is not taken for a helper.
 HELPER_RE = re.compile(r"\.(?:_[A-Za-z]\w*|eq_\d+|eq_def|eq_unfold|else_eq|congr_simp|inj|injEq|sizeOf_spec"
@@ -1908,7 +1908,7 @@ def equation_parent(node: dict, nodes: dict) -> dict | None:
 
 def defining_module(node: dict, nodes: dict) -> str:
     """The module a declaration belongs to for premises. Lean realizes the equation lemmas of a
-    definition (`d.eq_1`, `d.eq_def`) in the module whose proof first unfolds it, which can be
+    definition (`d.eq_1`, `d.eq_def`, a case split's `d.else_eq`) in the module whose proof first unfolds it, which can be
     another one than the definition's; they belong to the definition."""
     return (equation_parent(node, nodes) or node)["module"]
 
@@ -1919,7 +1919,7 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
     state (`d.eq_1`, `d.match_1.eq_1`, `d._proof_1`, `S.mk.injEq`): what the source shows of the
     declaration `d` that the helper is named after, or of the type for whose `deriving` clause Lean
     made `d` (`instReprT.repr.match_1.eq_1`). A field of a proposition (`structure S : Prop`) is a theorem
-    `S.f` that Lean made for `S`. `d` is of the module of the longest prefix
+    `S.f` that Lean made for `S`, and so is an instance of one, which the source need not name. `d` is of the module of the longest prefix
     in the graph, else of the helper's own. A definition of a module that a gate made (`made`) has no
     source: what the index gives to any theorem that sees the module. One of Lean's own brings nothing
     of the project, so its helper may rest on the universal premises only."""
@@ -1935,12 +1935,23 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
         return [d for d in repo.table.get(name, ()) if (d.name == name or name in d.derived) and
                 (d.file.rel == source_file if source_file is not None else d.file.module == module)]
 
+    def unnamed(name: str, module: str) -> list[Decl]:
+        """The instance without a name in the source that Lean called `name`, made of the names in its
+        type: `instErrnoStableProto` for `instance : proto.ErrnoStable`. None if several fit."""
+        *scope, last = name.split(".")
+        rel = (source_files or {}).get(module, files.get(module))
+        found = [d for d in repo.files[rel].decls if d.kind == "instance" and not d.name
+                 and d.namespaces == tuple(scope) and (need := instance_type(d))
+                 and all(n[:1].upper() + n[1:] in last for n in need)] if rel in repo.files else []
+        return found if last.startswith("inst") and len(found) == 1 else []
+
     for theorem in roots:
         name, own = nodes[theorem["name"]].get("user_name", theorem["name"]), theorem["module"]
         parts = name.split(".")
         projection = any(parts[-1] in structure_fields(d) for d in declared(".".join(parts[:-1]), own)
                          if d.kind in {"structure", "class"})
-        if is_runtime(own) or not (projection or HELPER_RE.search(name)) or declared(name, own):
+        instance = unnamed(name, own)
+        if is_runtime(own) or not (projection or instance or HELPER_RE.search(name)) or declared(name, own):
             continue
         prefixes = [".".join(parts[:n]) for n in range(len(parts) - 1, 0, -1)]
         # Lean ends the name of an instance for another package's type with the module's root:
@@ -1956,8 +1967,11 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
             continue
         if module in made and client in repo.files:
             key, owners = client, [Decl("", "theorem", repo.files[client], 0, "", (), ())]
+        elif instance:  # (a proposition, so the instance is a theorem)
+            key, owners = (own, name), instance
         else:
-            key, owners = next((((module, p), found) for p in stated if (found := declared(p, module))), (None, []))
+            key, owners = next((((module, p), found) for p in stated
+                                if (found := declared(p, module) or unnamed(p, module))), (None, []))
         if owners:
             if key not in known:
                 known[key] = {p for decl in owners for p in derive(repo, decl)}
