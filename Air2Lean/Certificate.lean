@@ -1704,6 +1704,30 @@ def structDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Str
       s!"    {sc.decT (sc.enc s!"v.{m}")} = v.{m} := congrArg (fun v : {x} => v.{m}) h",
       s!"attribute [local air_sem ↓] {x}.defined_{k}"]) ++ #[""]
 
+/-- The proof of `∀ a, dec (enc a) = a` for the type `t` of `f`, which holds no tagged union (`fieldScalar?`): `none`
+where the two compute (`fun _ => rfl`), else the composition of its parts' proofs. -/
+partial def leftInverse? (c : StructCtx) (f : Func) (t : TyId) : Option String :=
+  let orRfl (p : TyId) : String := (leftInverse? c f p).getD "(fun _ => rfl)"
+  let wrap (rule enc dec : String) (p : TyId) : Option String := (fieldScalar? f p).map fun sc =>
+    s!"({rule} ({enc} := {sc.encF}) ({dec} := {sc.decF}) {orRfl p})"
+  match f.types[t]? with
+  | some (.enum n ..) => some s!"{enumName n}.ofBits_bits"
+  | some (.optional p) => wrap "toOpt_ofOpt" "g" "d" p
+  | some (.errorUnion _ p) => wrap "toExcept_ofExcept" "g" "d" p
+  | some (.array _ p _) => wrap "toArr_ofArr" "enc" "dec" p
+  | some (.vector _ p) => wrap "toVec_ofVec" "enc" "dec" p
+  | some ty@(.struct n _ fields) =>
+    if fields.all fun (_, p) => (leftInverse? c f p).isNone then none
+    else
+      let lean := ((c.structNames.find? (·.1 == n)).map (·.2)).getD n
+      let proof := ((c.fields ty fields).zip fields.toList).foldl (init := none) fun done (m, (_, p)) =>
+        let part := s!"({orRfl p} v.{m})"
+        some <| match done with
+          | none => s!"(congrArg {c.ns}.{lean}.mk {part})"
+          | some fn => s!"(congr {fn} {part})"
+      some s!"(fun v : {structName n} => {proof.getD "rfl"})"
+  | _ => none
+
 /-- The encoding and decoding of the tagged union type `t` of `f`, an inductive type of the generated code,
 with the rules of its tag, its fields and its values (`Air2Lean/SemUnion.lean`). The encoding of a value
 with an undefined payload is its tag alone, which is no value of the AIR type. -/
@@ -1749,9 +1773,12 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
     s!"  {x}.ofSum ({sum "decLast" "decCons" (fun sc => s!"(fun x => {sc.decT "x"})") false} v)",
     s!"theorem {x}.enc_ofSum : ∀ v, {x}.enc ({x}.ofSum v) =",
     s!"    {sum "encLast" "encCons" (fun sc => s!"(fun {sc.binder} => {sc.enc "v"})") true} v"] ++
-    alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => rfl") ++ #[
-    s!"theorem {x}.dec_ofSum : ∀ v, {x}.dec ({x}.enc ({x}.ofSum v)) = {x}.ofSum v"] ++
-    alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => by first | rfl | (simp only [{x}.enc, {x}.ofSum, air_sem]; done) | (simp only [{x}.enc, {x}.ofSum, air_sem]; rfl)") ++ #[
+    alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => rfl") ++
+    (if !definedLoad f t then #[] else
+      #[s!"theorem {x}.dec_ofSum : ∀ v, {x}.dec ({x}.enc ({x}.ofSum v)) = {x}.ofSum v"] ++
+      fields.mapIdx (fun k (_, p) => match leftInverse? c f p with
+        | none => s!"  | {inj k "_"} => rfl"
+        | some h => s!"  | {inj k "v"} => (congrArg (fun p => {x}.ofSum {inj k "p"}) ({h} v) : _)")) ++ #[
     s!"theorem {x}.of_count : ∀ u, ({x}.enc u).hasCount 2 = true → ∃ v, {x}.ofSum v = u"] ++
     alts.toArray.mapIdx (fun k (m, _, unit, _) => s!"  | {ctor m unit "v"}, _ => ⟨{inj k (if unit then "()" else "v")}, rfl⟩") ++
     (alts.filter (·.2.2.2.1)).toArray.map (fun (m, _) => s!"  | (.{hn s!"undef_{m}"} _ _), h => by cases h")
@@ -2753,10 +2780,13 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
     let d := typeDepth f t
     let law := typedTerm { ns := "", structNames := #[] } f air (d - 1) c
     let (enc, dec) := (s!"(Value.ofVec {(lane c).encF})", s!"(Value.toVec {n} {(lane c).decF})")
+    -- `structFacts` states the law of a type that `f` stores.
+    unless (writtenTys f ++ memsetTys f).contains t do
+      out := out ++ #[
+        s!"theorem {air}_typed{t} (n : Nat) :",
+        s!"    Typed {air} (n + {d}) {t} ({enc} : Zig.Vec ({(lane c).lean}) {n} → Value) {dec} :=",
+        s!"  (Typed.vec (f := {air}) (m := n + {d - 1}) (t := {t}) rfl rfl {law} : _)"]
     out := out ++ #[
-      s!"theorem {air}_typed{t} (n : Nat) :",
-      s!"    Typed {air} (n + {d}) {t} ({enc} : Zig.Vec ({(lane c).lean}) {n} → Value) {dec} :=",
-      s!"  (Typed.vec (f := {air}) (m := n + {d - 1}) (t := {t}) rfl rfl {law} : _)",
       s!"theorem {air}_ok{t} (w : Value) (h : Encodes {enc} {dec} w) : {argTest air t "w"} :=",
       s!"  ({air}_typed{t} {argFuel f t}).ok_of h"]
     pre := pre ++ [s!"{air}_ok{t}"]
@@ -4116,10 +4146,10 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
   else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
 
 /-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
-for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
+for a vector, nor for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
 unfolds the encoding). -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) : String :=
-  if (lawTys f).isEmpty then "rfl"
+  if (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains then "rfl"
   else s!"by\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
 /-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` is any value `w<i>`
