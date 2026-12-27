@@ -64,9 +64,31 @@ then `Os.errnoReturn` in the same turn. The change is not part of `Thread.fork`,
 - **After a failure** the memory is `m.changeErrno`, not `m`: `WP.spawnFailureFrame`,
   `WP.failedSpawnCleanup` and `WP.spawnFailureRetains_fowned` say so. No resource owns the cell, so
   the ownership split, the grant and the ghost state are unchanged.
+- **`await` and `cancel`** of `Io.Group` and `Io.Future` end with the same change, in the turn of
+  their last step (`groupAwaitC`, `groupCancelC`, `consumeC`). `Io.Threaded` calls `pthread_kill` for
+  each signal of a cancelation, and `free` for the record of a future. One change at the end covers
+  all of these calls, because only the caller can read its cell. The await of a group that nobody
+  cancels calls neither on the caller's thread, but the model changes the cell there too
+  (conservative). A future that is already consumed keeps the cell: no std code runs. The rules are
+  `WP.errnoReturn` and, for `fsym`, `FTTotalTriple.errnoReturn`; `ErrnoStable.changeErrno` keeps the
+  invariant.
+- **`Thread.join` keeps the cell** in 0.14.1, 0.15.2, 0.16.0 and 0.17.1, whose code
+  (`lib/std/Thread.zig`) makes the same calls:
+  - With libc, `PosixThreadImpl.join` is one call of `pthread_join` and frees nothing: the thread's
+    arguments are destroyed on the new thread. On macOS that call leaves `errno` as it was
+    ([OSK-02](premises.md#osk-02)). musl's `pthread_join` (the same file in all four versions) waits
+    with raw futex system calls, which return their code, and unmaps the thread's stack with
+    `munmap`. That call stores `errno` only on a failure, and here it unmaps exactly what
+    `pthread_create` mapped.
+  - glibc's `pthread_join` also waits with raw system calls, and then may `free` the thread's
+    control data. Since glibc 2.33, `free` restores `errno`. In 2.32 and older it does not, so a
+    system call that fails inside `free` could change the cell there. The model does not have this
+    case.
+  - Without libc, `LinuxThreadImpl.join` makes raw system calls (a futex wait, `munmap`), and there is
+    no `errno`.
 - `tests/roadmap/spawn-failure/Errno.lean` has the counterexample to a frame over the whole memory (a
-  program that stores 0 in `errno`, has a refused spawn and reads 12), and mutants of each row
-  without the change.
+  program that stores 0 in `errno`, has a refused spawn and reads 12), mutants of each row
+  without the change, and a run of `Thread.join` that keeps the cell.
 
 Synchronous fallback uses the worker's complete by-value tuple in the caller's
 `ConcM`. Pointer identities, current thread, clock, and provenance are retained;

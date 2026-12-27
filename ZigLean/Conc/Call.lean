@@ -117,7 +117,8 @@ def spawnC (t : Tgt) : CM Tgt σ (Except ErrName ThreadId) :=
   StateT.lift (ConcM.syncErrno (.spawn t))
 
 /-- `std.Thread.join` (C07): the join call consumes the handle at once (`Thread.claim`, no stop), then
-the thread waits until thread `tid` ends (`SyncOp.join`, which takes the join edge). -/
+the thread waits until thread `tid` ends (`SyncOp.join`, which takes the join edge). The caller's
+`errno` stays (OSK-02): std's join is `pthread_join` with libc, and only system calls without it. -/
 def ConcM.join {Tgt : Type} (tid : ThreadId) : ConcM Tgt Unit := do
   ConcM.liftMem (Thread.claim tid)
   ConcM.sync (.join tid)
@@ -312,7 +313,12 @@ an `Io` task and is never canceled; an awaiting task can be (`groupAwaitTaskC`).
 the group's shared status (an atomic op in std), so a scheduling point comes first. A task needs a
 second one: a deferred task that the take releases can run before the request is tested. Every end
 of the await, also a canceled one, comes after the last join and ends the awaiter
-(`Thread.groupDone`). -/
+(`Thread.groupDone`).
+
+In that turn the caller's `errno` may change (`Os.errnoReturn`, premise OSK-02): std's code sends
+the signals of a cancelation with `pthread_kill`. One change at the end covers all of them, because
+only the caller can read its cell. The model has it on every path, also where std's await calls no
+libc function that stores `errno` (conservative). -/
 def groupAwaitC (g : Ptr) (_ : Io) : CM Tgt σ (Except ErrName Unit) := do
   yieldC
   let tids ← callMC (Thread.groupTake g)
@@ -323,13 +329,14 @@ def groupAwaitC (g : Ptr) (_ : Io) : CM Tgt σ (Except ErrName Unit) := do
       for tid in tids do joinC tid
       pure (.ok ())
   callMC (Thread.groupDone g tids)
-  pure r
+  callMC (Os.errnoReturn fun _ => r)
 
 /-- `Io.Group.cancel`: a cancelation request for each task of the group (`groupRequestC`), then a
 join of each (the canceler's wait is uncancelable). The take and each request follow a
 scheduling point: a task can pass its cancelation points before its request arrives. A task
 that ended before its request never observes it; the requests end with the joined tasks, and then
-the awaiter does (`Thread.groupDone`). -/
+the awaiter does (`Thread.groupDone`). The caller's `errno` may change in that turn, as in
+`groupAwaitC`. -/
 def groupCancelC (g : Ptr) (_ : Io) : CM Tgt σ Unit := do
   yieldC
   let tids ← callMC (Thread.groupTake g)
@@ -337,6 +344,7 @@ def groupCancelC (g : Ptr) (_ : Io) : CM Tgt σ Unit := do
   for tid in tids do joinC tid
   callMC (Thread.dropCancels tids)
   callMC (Thread.groupDone g tids)
+  callMC (Os.errnoReturn fun _ => ())
 
 /-! ### `std.Thread` (0.14.1, 0.15.2; `docs/std-models.md` §Thread model) -/
 
