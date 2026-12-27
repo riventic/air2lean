@@ -1791,13 +1791,36 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 On 2026-12-27: 21366 functions in 1431 translations, 700 of them rejected and 20666 accepted. `Sem` covers
 15567 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
-proofs need Lean's metadata of the module. A certificate counted here is generated and not
-kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
+proofs need Lean's metadata of the module. Of the other certificates only those that Lean accepts are
+counted ([below](#checked-certificates)); no run elaborates the 304. A translation with a model
 registry gets no certificate at all (3562 functions).
 
 Of the 199 AIR tags that decode to an operation, 167 have an arm in `Sem` and 32 a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
 does not cover every type, so the tags do not give the share of covered functions.
+
+### Checked certificates
+
+`tests/roadmap/air-semantics/certificate_check.py` elaborates the certificate of every translation of the
+census (`census.py translations`, its option sets, and for a rejected program its accepted call closures),
+with the generated module, and reads the axioms of every theorem. A function is checked when all theorems
+named for it are there and rest on Lean's three standard axioms only: a proof that fails rests on `sorryAx`,
+and so does every theorem that uses it. `certificate-failures.json` names the functions whose certificate
+Lean rejects, by cause. It may only shrink: a failing function that it does not name fails the run, and so
+does a named one that checks or is gone. The census counts the named ones apart, not in `census.json`.
+
+```sh
+python3 -B tests/roadmap/air-semantics/certificate_check.py run --only slices   # one fixture (before a hand-in)
+python3 -B tests/roadmap/air-semantics/certificate_check.py run --shard 1/4     # a part of the full run
+python3 -B tests/roadmap/air-semantics/certificate_check.py update              # take the checked ones out of the list
+```
+
+Equal certificates are elaborated once, and a result is kept in `.lake/certificate-check` under the hash of
+the certificate, its module and the library sources that they import: a change of `Certificate.lean` alone
+repeats only the certificates that it changes, one of `Sem.lean` repeats all.
+@COST@
+
+The functions of a module with a recursive declaration group (`metadata`) are neither checked nor named.
 
 ### Checks (CI step "AIR semantics certificates")
 
@@ -1808,6 +1831,9 @@ does not cover every type, so the tags do not give the share of covered function
   binding holds for every committed example); flag misuse is rejected; no `sorry`, `admit` or
   `native_decide`; a certified memory function with calls has `_run`; the census of each example has
   the certificate's reasons.
+* `tests/roadmap/air-semantics/test_certificate_check.py` (no Lean): a failed proof, a missing theorem, an error
+  outside a proof and a stopped process each fail their functions; the list may only shrink. `test_lean.py`
+  runs the runner on a good certificate and on a broken one.
 * `tests/roadmap/air-semantics/test_census.py` (no translator): every export has its options, an
   export without them fails, and so does each kind of rise.
 * `tests/roadmap/air-semantics/CanonBinding.lean` (run by `test_lean.py`): the native bindings'

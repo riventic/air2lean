@@ -6295,7 +6295,7 @@ theorem bits32_step (call : Oracle) (p0 : Zig.F32) (m : Zig.Mem) :
     (execFunc program call air_bits32 [(Value.float Zig.FloatFmt.f32 p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Floatconv.bits32 p0 := by
   conv => rhs; rw [Floatconv.bits32]
-  simp only [air_sem, policy_bits32, entry_bits32, frame_bits32, source_0]
+  simp (maxSteps := 2000000) only [air_sem, policy_bits32, entry_bits32, frame_bits32, source_0]
 
 theorem bits32_fix (args : List Value)
     (h : argsOk air_bits32 air_bits32.params.toList args = true) :
@@ -6314,7 +6314,7 @@ theorem f16ToF128_step (call : Oracle) (p0 : Zig.F16) (m : Zig.Mem) :
     (execFunc program call air_f16ToF128 [(Value.float Zig.FloatFmt.f16 p0)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f128 v), m)) <$> Floatconv.f16ToF128 p0 := by
   conv => rhs; rw [Floatconv.f16ToF128]
-  simp only [air_sem, policy_f16ToF128, entry_f16ToF128, frame_f16ToF128, source_1]
+  simp (maxSteps := 2000000) only [air_sem, policy_f16ToF128, entry_f16ToF128, frame_f16ToF128, source_1]
 
 theorem f16ToF128_fix (args : List Value)
     (h : argsOk air_f16ToF128 air_f16ToF128.params.toList args = true) :
@@ -6333,7 +6333,7 @@ theorem f64ToF16_step (call : Oracle) (p0 : Zig.F64) (m : Zig.Mem) :
     (execFunc program call air_f64ToF16 [(Value.float Zig.FloatFmt.f64 p0)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f16 v), m)) <$> Floatconv.f64ToF16 p0 := by
   conv => rhs; rw [Floatconv.f64ToF16]
-  simp only [air_sem, policy_f64ToF16, entry_f64ToF16, frame_f64ToF16, source_2]
+  simp (maxSteps := 2000000) only [air_sem, policy_f64ToF16, entry_f64ToF16, frame_f64ToF16, source_2]
 
 theorem f64ToF16_fix (args : List Value)
     (h : argsOk air_f64ToF16 air_f64ToF16.params.toList args = true) :
@@ -6352,7 +6352,7 @@ theorem f80ToF64_step (call : Oracle) (p0 : Zig.F80) (m : Zig.Mem) :
     (execFunc program call air_f80ToF64 [(Value.float Zig.FloatFmt.f80 p0)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floatconv.f80ToF64 p0 := by
   conv => rhs; rw [Floatconv.f80ToF64]
-  simp only [air_sem, policy_f80ToF64, entry_f80ToF64, frame_f80ToF64, source_3]
+  simp (maxSteps := 2000000) only [air_sem, policy_f80ToF64, entry_f80ToF64, frame_f80ToF64, source_3]
 
 theorem f80ToF64_fix (args : List Value)
     (h : argsOk air_f80ToF64 air_f80ToF64.params.toList args = true) :
@@ -6371,7 +6371,7 @@ theorem fromI64_step (call : Oracle) (p0 : BitVec 64) (m : Zig.Mem) :
     (execFunc program call air_fromI64 [(Value.int true 64 p0)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f32 v), m)) <$> Floatconv.fromI64 p0 := by
   conv => rhs; rw [Floatconv.fromI64]
-  simp only [air_sem, policy_fromI64, entry_fromI64, frame_fromI64, source_4]
+  simp (maxSteps := 2000000) only [air_sem, policy_fromI64, entry_fromI64, frame_fromI64, source_4]
 
 theorem fromI64_fix (args : List Value)
     (h : argsOk air_fromI64 air_fromI64.params.toList args = true) :
@@ -6390,7 +6390,7 @@ theorem fromU128_step (call : Oracle) (p0 : BitVec 128) (m : Zig.Mem) :
     (execFunc program call air_fromU128 [(Value.int false 128 p0)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floatconv.fromU128 p0 := by
   conv => rhs; rw [Floatconv.fromU128]
-  simp only [air_sem, policy_fromU128, entry_fromU128, frame_fromU128, source_5]
+  simp (maxSteps := 2000000) only [air_sem, policy_fromU128, entry_fromU128, frame_fromU128, source_5]
 
 theorem fromU128_fix (args : List Value)
     (h : argsOk air_fromU128 air_fromU128.params.toList args = true) :
@@ -6409,7 +6409,7 @@ theorem ofBits64_step (call : Oracle) (p0 : BitVec 64) (m : Zig.Mem) :
     (execFunc program call air_ofBits64 [(Value.int false 64 p0)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floatconv.ofBits64 p0 := by
   conv => rhs; rw [Floatconv.ofBits64]
-  simp only [air_sem, policy_ofBits64, entry_ofBits64, frame_ofBits64, source_6]
+  simp (maxSteps := 2000000) only [air_sem, policy_ofBits64, entry_ofBits64, frame_ofBits64, source_6]
 
 theorem ofBits64_fix (args : List Value)
     (h : argsOk air_ofBits64 air_ofBits64.params.toList args = true) :
@@ -6428,7 +6428,7 @@ theorem toByte_step (call : Oracle) (p0 : Zig.F32) (m : Zig.Mem) :
     (execFunc program call air_toByte [(Value.float Zig.FloatFmt.f32 p0)]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Floatconv.toByte p0 := by
   conv => rhs; rw [Floatconv.toByte]
-  simp only [air_sem, policy_toByte, entry_toByte, frame_toByte, source_7]
+  simp (maxSteps := 2000000) only [air_sem, policy_toByte, entry_toByte, frame_toByte, source_7]
 
 theorem toByte_fix (args : List Value)
     (h : argsOk air_toByte air_toByte.params.toList args = true) :
@@ -6447,7 +6447,7 @@ theorem toI32_step (call : Oracle) (p0 : Zig.F64) (m : Zig.Mem) :
     (execFunc program call air_toI32 [(Value.float Zig.FloatFmt.f64 p0)]).run m =
       (fun v => ((Value.int true 32 v), m)) <$> Floatconv.toI32 p0 := by
   conv => rhs; rw [Floatconv.toI32]
-  simp only [air_sem, policy_toI32, entry_toI32, frame_toI32, source_8]
+  simp (maxSteps := 2000000) only [air_sem, policy_toI32, entry_toI32, frame_toI32, source_8]
 
 theorem toI32_fix (args : List Value)
     (h : argsOk air_toI32 air_toI32.params.toList args = true) :
@@ -6466,7 +6466,7 @@ theorem toU64_step (call : Oracle) (p0 : Zig.F32) (m : Zig.Mem) :
     (execFunc program call air_toU64 [(Value.float Zig.FloatFmt.f32 p0)]).run m =
       (fun v => ((Value.int false 64 v), m)) <$> Floatconv.toU64 p0 := by
   conv => rhs; rw [Floatconv.toU64]
-  simp only [air_sem, policy_toU64, entry_toU64, frame_toU64, source_9]
+  simp (maxSteps := 2000000) only [air_sem, policy_toU64, entry_toU64, frame_toU64, source_9]
 
 theorem toU64_fix (args : List Value)
     (h : argsOk air_toU64 air_toU64.params.toList args = true) :

@@ -292,7 +292,7 @@ def collect(selected, binary):
 
 def estimate_mib(unit):
     """The memory request of a unit without a result (`--mem-mib` bounds the sum of the running ones)."""
-    return min(MEMORY_MIB, 1700 + unit.size // 280)
+    return min(MEMORY_MIB, 3000 + unit.size // 280)
 
 
 def lean_env():
