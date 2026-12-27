@@ -831,8 +831,9 @@ from the laws of the two types, the interpreter's cast through its two dictionar
 text the translator writes for it (`Zig.Packed.bitCast`, `Zig.Packed.toBits` or `toBits?`, `Zig.Packed.ofBits?`, and
 with an enum on the other side, Zig 0.17's composition of the two). The other side is an integer, a `bool`, a float, an
 enum or another such packed struct. Bits that a NaN leaves undetermined are `.unspecified` on both sides, and bits
-that are no value of the result illegal behaviour. `Certificate.packedCastFacts` states it per pair of types of the
-function. Outside: a cast between a packed struct and an array or a vector.
+that are no value of a packed struct illegal behaviour; for an enum result the check of the tag decides, as for
+`@enumFromInt`. `Certificate.packedCastFacts` states it per pair of types of the function. Outside: a cast between a
+packed struct and an array or a vector.
 
 ### Canonicalization (V02)
 
