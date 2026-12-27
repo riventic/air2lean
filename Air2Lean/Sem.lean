@@ -1720,14 +1720,15 @@ layout is restated here:
 A type with a slice in it is not carried here (`sliceFree`): the invariant of a view (`Value.PtrsIn`,
 `Air2Lean/SemView.lean`) says nothing of a slice's item pointer, which its bytes would hold. -/
 
-/-- The dictionary `e` for a part that can be its bytes: they are written as they are, and a read gives bytes.
-`free`: its type has no slice in it. A value of another type has no bytes here (`partOk` takes none). -/
+/-- The dictionary `e` for a part that can be its bytes: they are written as they are, and a read gives the bytes of
+the part (`Zig.Enc (Option α)` decodes the payload from the bytes of the whole optional). `free`: its type has no
+slice in it. A value of another type has no bytes here (`partOk` takes none). -/
 @[instance_reducible] def heldEnc (free : Bool) (e : Zig.Enc Value) : Zig.Enc Value :=
   { e with
     encode := fun
       | .bytes bs => bs
       | v => if free then e.encode v else #[]
-    decode := fun bs => pure (.bytes bs) }
+    decode := fun bs => pure (.bytes (bs.extract 0 e.size)) }
 
 /-- The dictionary of the type `t` with each part held as its bytes (`heldEnc`); a tagged union's tag is a value.
 `none` for a type without parts (a `packed` struct and a vector too, which are copied and decoded as one value), for

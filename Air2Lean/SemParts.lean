@@ -1466,7 +1466,7 @@ theorem decodes_shell {f : Func} {t : TyId} {e : Zig.Enc Value} (he : shell? f t
     intro c b e' he' bs v hbs hv
     obtain ⟨e0, _, rfl⟩ := Option.map_eq_some_iff.1 he'
     cases hv
-    exact h.raw _ hbs
+    exact h.raw _ (hbs.extract _ _)
   unfold shell? at he
   dsimp only at he
   split at he

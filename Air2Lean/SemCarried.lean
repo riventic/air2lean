@@ -36,10 +36,10 @@ theorem carriedTy?_none (h : (carriedTy? f t).isSome = true) : f.types[t]? = non
 /-- The values of a carried type are the arrays of bytes. -/
 theorem Typed.carried (h : (carriedTy? f t).isSome = true) : Typed f (n + 1) t Value.bytes Value.toBytes where
   ok_of {v} hv := by
-    rw [← hv, valOkIn, carriedTy?_none h]
-    exact h
+    rw [← hv]
+    simp only [valOkIn, carriedTy?_none h, h]
   inv v hv := by
-    rw [valOkIn, carriedTy?_none h] at hv
+    simp only [valOkIn, carriedTy?_none h] at hv
     cases v <;> first | rfl | cases hv
 
 /-! ## Memory -/
@@ -114,7 +114,8 @@ theorem copyOf_option {c : TyId} {size sizeC : Nat} {cp : Zig.Bytes.Copy} (h : f
     copyOf f (n + 1) t = Zig.Bytes.Copy.option size sizeC cp := by
   obtain ⟨e, he⟩ := copyOf_some he
   subst hs hsc hc
-  simp only [copyOf, he, h, hl, Bool.false_eq_true, ↓reduceIte]
+  simp only [copyOf, he, h]
+  exact ite_eq_right fun h => Bool.false_ne_true (hl.symm.trans h)
 
 theorem copyOf_errUnion {s c : TyId} {size sizeC align b : Nat} {d : Option Zig.ErrorDomain} {cp : Zig.Bytes.Copy}
     (h : f.types[t]? = some (.errorUnion s c)) (he : (itemEnc? f t).isSome = true) (hd : errCodes? f s = some (b, d))
@@ -136,7 +137,11 @@ theorem copyOf_leafTy {d : Zig.Enc Value} (hl : leafTy f t = true) (he : itemEnc
     copyOf f (n + 1) t = @Zig.Bytes.Copy.leaf Value d := by
   unfold leafTy at hl
   simp only [copyOf, he]
-  split at hl <;> simp_all
+  split at hl
+  any_goals cases hl
+  · next h => simp only [h]; exact ite_eq_left hl
+  · next h => simp only [h]; exact ite_eq_left hl
+  · split <;> first | rfl | (exfalso; solve_by_elim)
 
 /-- What a decode of loaded bytes gives, a decode of bytes gives. -/
 theorem decodeLoad_range {α : Type} [Zig.Enc α] {blocks : Array Zig.Block} {bs : Array Zig.Byte} {a : α}
@@ -174,12 +179,12 @@ theorem EncVia.leaf {α : Type} {ok : Value → Prop} {enc : α → Value} {d : 
 /-- The copy of a type that is copied as one value: `Stored` and `Typed` name its generated dictionary. -/
 theorem copyOf_leaf {α : Type} {enc : α → Value} {dec : Value → α} {e : Zig.Enc α} (hl : leafTy f t = true)
     (hd : hasDicts f = true) (hs : Stored f.noBody (f.types.size + 1) t enc e)
-    (ht : Typed f (f.types.size + 1) t enc dec) (hi : ∀ a, enc (dec (enc a)) = enc a) :
+    (ht : Typed f (f.types.size + 1) t enc dec) (hi : ∀ a, dec (enc a) = a) :
     copyOf f (n + 1) t = @Zig.Bytes.Copy.leaf α e := by
   obtain ⟨d, hs, h⟩ := hs
   have he : itemEnc? f t = some d := by simp only [itemEnc?, hd, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hs]
   rw [copyOf_leafTy hl he]
-  exact h.leaf fun _ a _ => by rw [valOkIn_noBody]; exact ht.ok_of (hi a)
+  exact h.leaf fun _ a _ => by rw [valOkIn_noBody]; exact ht.ok_of (congrArg enc (hi a))
 
 attribute [air_sem] Value.toBytes loadCopy_copyAt
 

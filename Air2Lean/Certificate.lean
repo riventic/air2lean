@@ -8,6 +8,8 @@ import Air2Lean.SemArray
 import Air2Lean.CertBounds
 import Air2Lean.ProgramFacts
 import Air2Lean.CertIndirect
+import Air2Lean.SemCarry
+import Air2Lean.SemCarried
 import Air2Lean.Reify
 
 /-!
@@ -495,6 +497,13 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
   | some (.optional _) | some (.errorUnion ..) => (fieldScalar? f t).map fun sc => { sc with
       ok := fun air v => argTest air t v,
       inv := fun air h => s!"({air}_typed{t} {argFuel f t}).inv _ {h}" }
+  -- A value with undefined parts is its bytes (`Sem.carryProgram`), `Zig.Bytes T` in the generated code.
+  | none => (Sem.carriedTy? f t).map fun _ => {
+      lean := "Array Zig.Byte", enc := fun v => s!"(Value.bytes {v})", encF := "Value.bytes",
+      dec := fun i => s!"((args.getD {i} .void).toBytes)", decVar := fun i => s!"v{i}.toBytes",
+      decT := fun t => s!"(Value.toBytes {t})", decF := "Value.toBytes",
+      ok := fun air v => argTest air t v,
+      inv := fun air h => s!"({air}_typed{t} {argFuel f t}).inv _ {h}" }
   | _ => none
 
 end
@@ -643,14 +652,54 @@ def definedLoad (f : Func) (t : TyId) : Bool :=
 def isArray (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.array ..) && (scalar? f t).isSome
 
+/-- Is `t` a type whose values are carried as bytes (`Sem.carriedId`)? -/
+def isCarried (f : Func) (t : TyId) : Bool := (Sem.carriedTy? f t).isSome
+
+/-- The types of the parts that a copy of a value of the type `t` copies each on its own (`FCtx.copyTerm`); empty
+for a type that is copied as one value. -/
+def copyParts (f : Func) (t : TyId) : Array TyId :=
+  if Sem.leafTy f t then #[] else match f.types[t]? with
+    | some (.struct _ _ fields) => fields.map (·.2)
+    | some (.tuple fields) => fields
+    | some (.array _ c _) | some (.optional c) | some (.errorUnion _ c) => #[c]
+    | _ => #[]
+
+/-- Why a copy of a value of the type `t` that is carried as bytes has no rule (`carriedFacts`): the part's kind. -/
+partial def uncopyable? (f : Func) (t : TyId) : Option String :=
+  if Sem.leafTy f t then
+    if (Sem.vecTy? f t).isSome then some "a vector"
+    else if hasDeclaredErr f t then some "an error of a declared set"
+    else if (fieldScalar? f t).isNone then some "a type whose values have no rule"
+    else unstorable? f t
+  else match f.types[t]? with
+    | some (.union ..) => some "a tagged union"
+    | some (.struct _ _ #[]) | some (.tuple #[]) => some "a struct without fields"
+    | _ => (copyParts f t).findSome? (uncopyable? f)
+
+/-- `uncopyable?` of the values that the carried type `t` has as bytes. -/
+def uncarried? (f : Func) (t : TyId) : Option String :=
+  (Sem.carriedTy? f t).bind fun u =>
+    if Sem.carriable f u then uncopyable? f u else some "a type with a slice in it, or without a dictionary"
+
+/-- The types whose dictionaries an access to a value of the type `t` uses: its own, or for a carried type those of
+the parts that are copied as one value. -/
+partial def dictTys (f : Func) (t : TyId) : Array TyId :=
+  let rec leaves (u : TyId) : Array TyId :=
+    if Sem.leafTy f u then #[u] else (copyParts f u).flatMap leaves
+  match Sem.carriedTy? f t with
+  | some u => leaves u
+  | none => #[t]
+
 /-- A type whose values memory holds in the fragment through the type's own dictionary (`Sem.encOf`): any
-storable one but an integer, a `bool` or a plain pointer (`memValTy`). -/
+storable one but an integer, a `bool` or a plain pointer (`memValTy`). A carried value has one for each part. -/
 def memDict (f : Func) (t : TyId) : Bool :=
-  Sem.hasDicts f && storable f t && (scalar? f t).isSome && !memValTy f t
+  Sem.hasDicts f && if isCarried f t then (uncarried? f t).isNone
+    else storable f t && (scalar? f t).isSome && !memValTy f t
 
 /-- What a reason about the type `t` in memory adds: the part of it that has no rule. -/
 def memNote (f : Func) (t : TyId) : String :=
   if !Sem.hasDicts f then " (32-bit pointers at big endian)"
+  else if isCarried f t then s!": a value carried as bytes with {(uncarried? f t).getD "a part of another kind"}"
   else match unstorable? f t with
     | some r => s!": {r}"
     | none => if (scalar? f t).isSome then "" else ": a type whose values have no rule"
@@ -661,6 +710,8 @@ partial def noPtrTy (f : Func) (t : TyId) : Bool :=
   | some (.ptr ..) => false
   | some (.optional c) | some (.errorUnion _ c) | some (.array _ c _) => noPtrTy f c
   | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.all fun (_, c) => noPtrTy f c
+  -- The bytes of a carried value can be a pointer's.
+  | none => false
   | _ => true
 
 /-- Any value type that memory holds in the fragment. Any other `scalar?` only a register local's cell
@@ -869,6 +920,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       | .arrayElemVal a _ => typed (isArray f) a
       | _ => false
     unless known do throw s!"inst {i.id}: a tagged union from a call, or from the payload of another value"
+  -- A value carried as bytes is loaded, stored, passed and returned.
+  if isCarried f i.ty || (i.op.effects.values ++ i.op.effects.places).any (typed (isCarried f)) then
+    unless i.op matches .arg _ | .block _ | .br .. | .ret _ | .call .. | .load _ | .store .. do
+      throw s!"inst {i.id}: `{opWord i.op}` of a value carried as bytes"
   let isFloat (t : TyId) : Bool := (Sem.floatTy? f t).isSome
   -- A vector operand: an instruction of a vector type of `n` lanes (any number for `none`).
   let vecOf (n : Option Nat) (v : Val) : Except String TyId := match v with
@@ -1362,8 +1417,9 @@ def wrappedTys (f : Func) : Array TyId :=
       ((allInsts f.body).find? (·.id == a)).bind fun i => Sem.pointee? f i.ty) ++ readTys f ++ writtenTys f).filter
     (f.types[·]? matches some (.optional _) | some (.errorUnion ..)) |>.toList.eraseDups.toArray
 
-/-- The types of `f`'s values that are aggregates, optionals or error unions with a law. -/
-def lawTys (f : Func) : Array TyId := structTys f ++ arrayTys f ++ wrappedTys f
+/-- The types of `f`'s values that are aggregates, optionals or error unions with a law, and of its parameters that
+are carried as bytes. -/
+def lawTys (f : Func) : Array TyId := structTys f ++ arrayTys f ++ wrappedTys f ++ f.params.filter (isCarried f)
 
 /-- The types that a certificate states facts of (`structFacts`): those with a law, those that `f` loads and
 stores through a dictionary, and the items of its `@memset`s. -/
@@ -1405,7 +1461,10 @@ partial def hasKind (f : Func) (p : Ty → Bool) (t : TyId) : Bool :=
 
 /-- Has `f` a type in memory with a rule of `SemStored`? -/
 def hasStored (f : Func) : Bool :=
-  (readTys f ++ writtenTys f ++ memsetTys f).any (hasKind f (· matches .errorSet _ | .errorUnion .. | .vector .. | .union ..))
+  ((readTys f ++ writtenTys f ++ memsetTys f).flatMap (dictTys f)).any (hasKind f (· matches .errorSet _ | .errorUnion .. | .vector .. | .union ..))
+
+/-- Has `f` a value that is carried as bytes: a parameter, its result or an instruction? -/
+def hasCarried (f : Func) : Bool := (f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty)).any (isCarried f)
 
 /-- Has `f` an access through a pointer whose type names its place, or an instruction that makes one? -/
 def hasPlaces (f : Func) : Bool :=
@@ -1443,7 +1502,8 @@ there. -/
 def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
-    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ readTys f ++ writtenTys f ++ bitsTys f ++ memsetTys f
+    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++
+      (readTys f ++ writtenTys f).flatMap (dictTys f) ++ bitsTys f ++ memsetTys f
     for t in ts.map (payloadTy f) ++ (structTys f ++ arrayTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
         if isEnumTy f t && !out.any (·.1 == n) then out := out.push (n, f, t)
@@ -1831,14 +1891,91 @@ def switchRules (f : Func) : List String := if enumSwitch f then ["BitVec.reduce
 stays `folded`, in the simp set (`openFacts`). -/
 def openAir (f : Func) (air : String) : List String := (if folded f then [] else [air]) ++ switchRules f
 
+/-- The nesting of the copy of a value of the type `t` (`copyParts`): the fuel that `Sem.copyOf` spends on it. -/
+partial def copyDepth (f : Func) (t : TyId) : Nat :=
+  1 + (copyParts f t).foldl (fun n c => max n (copyDepth f c)) 0
+
+/-- `<air>_copy<t>` for the type `t` and its parts (`copyParts`), those first: the interpreter's copy of a value from
+its bytes in memory (`Sem.copyOf`) is the generated one (`FCtx.copyTerm`), whose leaves name the generated
+dictionaries. `done`: the types that have theirs. The second result is the generated copy as a term. -/
+partial def copyFacts (c : StructCtx) (f : Func) (air : String) (done : Array (TyId × String)) (t : TyId) :
+    Array String × Array (TyId × String) := Id.run do
+  if done.any (·.1 == t) then return (#[], done)
+  let mut out := #[]
+  let mut done := done
+  let parts := copyParts f t
+  for p in parts do
+    let (ls, ds) := copyFacts c f air done p
+    (out, done) := (out ++ ls, ds)
+  let k := copyDepth f t
+  let at_ := s!"(f := {air}.noBody) (n := n + {k - 1}) (t := {t})"
+  let copyT (p : TyId) := ((done.find? (·.1 == p)).map (·.2)).getD "?"
+  let part (p : TyId) := s!"({air}_copy{p} (n + {k - 1 - copyDepth f p}))"
+  let size := Sem.byteSize f
+  let (term, proof) : String × String := match f.types[t]?, parts[0]? with
+    | some (.array n p s), some _ =>
+      (s!"(Zig.Bytes.Copy.items {n + if s then 1 else 0} {size p} {copyT p})", s!"(copyOf_array {at_} rfl rfl rfl rfl {part p})")
+    | some (.optional p), some _ =>
+      (s!"(Zig.Bytes.Copy.option {size t} {size p} {copyT p})", s!"(copyOf_option {at_} rfl rfl rfl rfl rfl {part p})")
+    | some (.errorUnion s p), some _ =>
+      let dom := match f.types[s]? with | some (.errorSet (some names)) => s!"(some {emitErrorDomain names})" | _ => "none"
+      let (n, al) := (Sem.layoutOf f p).getD (0, 0)
+      (s!"(Zig.Bytes.Copy.errUnion {f.errorSetBits} {dom} {size t} {n} {al} {copyT p})",
+        s!"(copyOf_errUnion {at_} rfl rfl rfl rfl rfl {part p})")
+    | some ty, some _ =>
+      let offs : List Nat := ((f.layouts[t]?).getD {}).offsets.toList
+      let fields := (offs.zip parts.toList).map fun ((off, p) : Nat × TyId) => s!"({off}, {size p}, {copyT p})"
+      let rule := if ty matches .tuple _ then "copyOf_tuple" else "copyOf_struct"
+      (s!"(Zig.Bytes.Copy.fields {size t} [{", ".intercalate fields}])",
+        s!"({rule} {at_} (offs := {offs}) rfl {if ty matches .tuple _ then "" else "rfl "}rfl rfl rfl " ++
+          s!"{parts.foldr (fun p rest => s!"(CopiedFields.cons rfl {part p} {rest})") "CopiedFields.nil"})")
+    | _, _ =>
+      let x : String := match fieldScalar? f t with | some sc => sc.lean | none => "?"
+      let d := typeDepth f t
+      let fuel := argFuel f t
+      let at_ := s!"(f := {air}.noBody) (n := n) (t := {t})"
+      (if (namedDict? c.structNames f t).isSome then s!"(@Zig.Bytes.Copy.leaf ({x}) {c.dict f t s!"({x})"})"
+          else s!"(Zig.Bytes.Copy.leaf ({x}))",
+        s!"(copyOf_leaf {at_} (e := {c.dict f t s!"({x})"}) rfl rfl ((fun n : Nat => {storedTerm c f air d t}) {fuel}) " ++
+          s!"((fun n : Nat => {typedTerm c f s!"{air}.noBody" d t}) {fuel}) {(leftInverse? c f t).getD "(fun _ => rfl)"})")
+  out := out.push s!"theorem {air}_copy{t} (n : Nat) : copyOf {air}.noBody (n + {k}) {t} =\n    {term} :=\n  {proof}"
+  return (out, done.push (t, term))
+
+/-- The facts of the types of `f` that are carried as bytes (`Air2Lean/SemCarried.lean`): the law of a parameter's
+type, a load as the generated copy, and a store of the bytes. With the names of those that a step rewrites by. -/
+def carriedFacts (c : StructCtx) (f : Func) (air : String) : Array String × Array String := Id.run do
+  let mut out := #[]
+  let mut names := #[]
+  let mut done := #[]
+  let (read, written) := (readTys f, writtenTys f)
+  for t in factTys f do
+    let some u := Sem.carriedTy? f t | continue
+    if f.params.contains t then
+      out := out ++ #[s!"theorem {air}_typed{t} (n : Nat) : Typed {air} (n + 1) {t} Value.bytes Value.toBytes := Typed.carried rfl",
+        s!"theorem {air}_ok{t} (w : Value) (h : Encodes Value.bytes Value.toBytes w) : {argTest air t "w"} :=\n  ({air}_typed{t} {argFuel f t}).ok_of h"]
+      names := names.push s!"{air}_ok{t}"
+    if read.contains t then
+      let (ls, ds) := copyFacts c f air done u
+      (out, done) := (out ++ ls, ds)
+      let size := Sem.byteSize f u
+      let term := ((done.find? (·.1 == u)).map (·.2)).getD "?"
+      out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al =\n    Value.bytes <$> copyAt {size} al p\n    {term} :=\n  loadEnc_carried (u := {u}) rfl rfl rfl rfl ({air}_copy{u} {f.types.size + 1 - copyDepth f u}) p al"
+      names := names.push s!"{air}_load{t}"
+    if written.contains t then
+      out := out.push s!"theorem {air}_store{t} (p : Zig.Ptr) (al : Nat) (bs : Array Zig.Byte) :\n    storeEnc {air} (some {t}) p al (.bytes bs) = Zig.storeBytes p al bs :=\n  storeEnc_carried rfl rfl p al bs"
+      names := names.push s!"{air}_store{t}"
+  return (out, names)
+
 /-- The generic proofs about encodings and memory for the types `factTys` of `f`: the law of a parameter's type,
 what a load, a store, a store of `undefined` and a `@memset` through a type's dictionary are in the generated
 code, and that decoding an array undoes its encoding. -/
 def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
-  let mut out := #[]
-  let mut names := []
+  let (carried, carriedNames) := carriedFacts c f air
+  let mut out := carried
+  let mut names := carriedNames.toList
   let (laws, read, written, memsets) := (lawTys f, readTys f, writtenTys f, memsetTys f)
   for t in factTys f do
+    if isCarried f t then continue
     let some sc := scalar? f t | continue
     let (enc, dec) := (sc.encF, sc.decF)
     let x := if sc.lean.contains ' ' then s!"({sc.lean})" else sc.lean
@@ -2041,7 +2178,6 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
   let hasLoop := insts.any (·.op matches .loop _)
-  if f.raw != {} then throw "a value with undefined parts (`Zig.Bytes`)"
   if sh.marked then throw "memory accesses in the scope of `noalias` parameters (`Zig.naMark`), which the semantics does not have"
   if let some i := sh.discarded[0]? then
     throw s!"inst {i}: a load that nothing reads (`Zig.loadDiscardBytes`), whose undefined bytes only the semantics rejects"
@@ -2201,6 +2337,17 @@ def withBlocks (program : Program) (ids : Array (String × Array Nat)) : Program
       f.globals.toList.zipIdx.all fun (g, j) => (g.block <|> g.tlsKey).all fun b => own[j]? == some b
     if same then s.prog else program
   | .error _ => program
+
+/-- The program that the certificates are of, and the emitter's shapes of its functions: `program` with its values
+with undefined parts carried as bytes (`Sem.carryProgram`; the theorems about the AIR are about its result), and a
+block that gives such a value with the carried type. A function without one stays as it is. An argument that no
+function reads (`Zig.undefArg`) stays an `undefined` constant, which no certificate has. -/
+def carriedInput (program : Program) (shapes : Array (String × CertShape)) : Program × Array (String × CertShape) :=
+  let p := Sem.carryProgram program (unread := false)
+  let shape (f : Func) (sh : CertShape) : CertShape :=
+    let tys := instTys f
+    { sh with blockTys := sh.blockTys.map fun (k, t) => (k, (tys[k]?.filter (isCarried f)).getD t) }
+  (p, shapes.map fun (n, sh) => (n, ((p.funcs.find? (·.name == n)).map (shape · sh)).getD sh))
 
 /-- A registry model that a certified function calls (`Sem.modelCall`): its index in the registry
 (`air2lean_model_<index>`) and its signature as a function without a body, over the types of the function
@@ -5062,12 +5209,12 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     throw "compiler fixpoint metadata has missing or unexpected executable cliques"
   for group in parts.declGroups do
     if group.recursive then discard <| compiledGroupFor compiled ns group
-  let program := withBlocks program parts.globalIds
+  let canonical := withBlocks program parts.globalIds
+  let (program, shapes) := carriedInput canonical parts.shapes
   let funcs := program.funcs
   let concFuncs := program.concFuncs
   let memFuncs := program.memFuncs ++ concFuncs
   let declNames := parts.declNames
-  let shapes := parts.shapes
   let (frag, out) := fragment program parts.spawn shapes canonFired
   let leanDecl (n : String) : String := (declNames.find? (·.1 == n)).map (·.2) |>.getD n
   -- The stem of every certificate name derived from a function (`air_<d>`, `<d>_step`, …): the
@@ -5126,6 +5273,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
+      (if frag.any hasCarried then "\nimport Air2Lean.SemCarried" else "") ++
       (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
       (if frag.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else ""),
     s!"import {genModule}", "",
@@ -5142,6 +5290,12 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines ++ #["",
       s!"Spawn policy: `{spawnPolicyT parts.spawn}` (`--spawn-policy`). The certificates of the concurrent",
       "functions are over it, as the generated spawns are."]
+  -- `Sem.carryProgram` leaves every other function as it is.
+  let carried := frag.filter fun f => (canonical.funcs.find? (·.name == f.name)).any (·.types.size != f.types.size)
+  unless carried.isEmpty do
+    lines := lines ++ #["", "Values with undefined parts, carried as bytes: the certificates of these functions are over the",
+      "AIR that `Sem.carryProgram` writes for them, so this pass is trusted (docs/air-semantics.md",
+      "§Values with undefined parts):", ""] ++ carried.map (s!"* `{·.name}`")
   lines := lines ++ #["", "The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate",
     "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).",
     "A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a",
