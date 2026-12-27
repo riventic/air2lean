@@ -41846,6 +41846,11 @@ theorem enum_threads'Phase.named (v : enum_threads'Phase) :
 theorem enum_threads'Phase.beq (a b : enum_threads'Phase) : (a == b) = (enum_threads'Phase.bits a == enum_threads'Phase.bits b) := beq_bits enum_threads'Phase.ofBits_bits a b
 theorem enum_threads'Phase.bne (a b : enum_threads'Phase) : (a != b) = (enum_threads'Phase.bits a != enum_threads'Phase.bits b) := congrArg not (enum_threads'Phase.beq a b)
 theorem enum_threads'Phase.toBits (v : enum_threads'Phase) : Threads.Phase.toBits v = enum_threads'Phase.bits v := rfl
+theorem enum_threads'Phase.ofTags :
+    enum_threads'Phase.ofBits 0#32 = Threads.Phase.idle ∧
+    enum_threads'Phase.ofBits 1#32 = Threads.Phase.busy ∧
+    enum_threads'Phase.ofBits 2#32 = Threads.Phase.done := ⟨rfl, rfl, rfl⟩
+attribute [local air_sem] enum_threads'Phase.ofTags
 theorem enum_threads'Phase.tags :
     enum_threads'Phase.bits Threads.Phase.idle = 0#32 ∧
     enum_threads'Phase.bits Threads.Phase.busy = 1#32 ∧
@@ -41908,6 +41913,50 @@ theorem air_atomic_Value_u32_init_slots : slotsOf air_atomic_Value_u32_init = []
 theorem air_atomic_Value_u32_init_reg1 : regAlloc air_atomic_Value_u32_init 1 3 = true := regAlloc_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_atomic_Value_u32_init_slots air_atomic_Value_u32_init_reg1
 attribute [local air_sem] air_atomic_Value_u32_init_reg1
+
+theorem air_bump_name : air_bump.name = "threads.bump" := rfl
+theorem air_bump_dialect : air_bump.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_bump_body : air_bump.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨24, 1, (.line 2)⟩,
+    ⟨1, 4, .alloc⟩,
+    ⟨2, 1, (.store (.inst 1) (.int 5 (0 : Int)))⟩,
+    ⟨25, 1, (.dbg (some "i") (some (.inst 1)))⟩,
+    ⟨3, 1, (.block #[⟨4, 6, (.loop #[⟨5, 1, (.block #[⟨26, 1, (.line 3)⟩,
+    ⟨6, 5, (.load (.inst 1))⟩,
+    ⟨27, 1, (.line 3)⟩,
+    ⟨7, 4, (.fieldPtr (.inst 0) 1)⟩,
+    ⟨8, 5, (.load (.inst 7))⟩,
+    ⟨9, 7, (.cmp .lt (.inst 6) (.inst 8))⟩,
+    ⟨10, 6, (.condBr (.inst 9) #[⟨28, 1, (.line 4)⟩,
+    ⟨11, 8, (.fieldPtr (.inst 0) 0)⟩,
+    ⟨29, 1, (.line 4)⟩,
+    ⟨12, 9, (.load (.inst 11))⟩,
+    ⟨30, 1, (.line 4)⟩,
+    ⟨13, 5, (.block #[⟨31, 1, (.dbg (some "self") (some (.inst 12)))⟩,
+    ⟨32, 1, (.dbg (some "operand") (some (.int 5 (1 : Int))))⟩,
+    ⟨33, 1, (.dbg (some "order") (some (.enumTag 10 (5 : Int))))⟩,
+    ⟨34, 1, (.line 2)⟩,
+    ⟨14, 4, (.fieldPtr (.inst 12) 0)⟩,
+    ⟨15, 5, (.atomicRmw .add .seqCst (.inst 14) (.int 5 (1 : Int)))⟩,
+    ⟨35, 1, (.line 2)⟩,
+    ⟨16, 6, (.br 13 (.inst 15))⟩])⟩,
+    ⟨36, 1, (.line 5)⟩,
+    ⟨37, 1, (.dbg none none)⟩,
+    ⟨38, 1, (.line 3)⟩,
+    ⟨17, 5, (.load (.inst 1))⟩,
+    ⟨39, 1, (.line 3)⟩,
+    ⟨18, 5, (.arith .add .checked (.inst 17) (.int 5 (1 : Int)))⟩,
+    ⟨19, 1, (.store (.inst 1) (.inst 18))⟩,
+    ⟨20, 6, (.br 5 .void)⟩] #[⟨21, 6, (.br 3 .void)⟩])⟩])⟩,
+    ⟨22, 6, (.repeat 4)⟩])⟩])⟩,
+    ⟨23, 6, (.ret .void)⟩] := rfl
+theorem air_bump_types : air_bump.types = #[(.ptr "one" false 12), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 5), (.int false 32), .noreturn, .bool, (.ptr "one" false 9), (.ptr "one" false 13), (.enum "builtin.AtomicOrder" 14 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" true 9), (.struct "threads.CounterCtx" "auto" #[("counter", 9), ("n", 5)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 5)]), (.int false 3)] := rfl
+theorem air_bump_layouts : air_bump.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_bump_params : air_bump.params = #[0] := rfl
+theorem air_bump_ioModel : air_bump.ioModel = .std := rfl
+attribute [local air_sem] air_bump_name air_bump_dialect air_bump_body air_bump_types air_bump_layouts air_bump_params air_bump_ioModel
+
 
 theorem air_bump_slots : slotsOf air_bump = [] := slotsOf_flat 6 (by decide +kernel)
 theorem air_bump_reg1 : regAlloc air_bump 1 4 = true := regAlloc_flat 6 (by decide +kernel)
@@ -42166,7 +42215,7 @@ theorem air_xchgRace_typed4 (n : Nat) : Typed air_xchgRace (n + 2) 4 struct_atom
 theorem air_xchgRace_stored4 (n : Nat) :
     Stored air_xchgRace.noBody (n + 2) 4 struct_atomic'Value!40!u32!41!.enc (inferInstance : Zig.Enc struct_atomic'Value!40!u32!41!) :=
   ((Stored.struct (f := air_xchgRace.noBody) (n := n + 1) (t := 4) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 0)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_xchgRace.noBody) (n := n + 0) (t := 0) (s := false) (w := 32) rfl rfl))) : _)
-theorem air_xchgRace_store4 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
+theorem air_xchgRace_store4 (p : Zig.Ptr) (al : Nat) (w : Value) (h : Encodes struct_atomic'Value!40!u32!41!.enc struct_atomic'Value!40!u32!41!.dec w) :
     storeEnc air_xchgRace (some 4) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
   Stored.storeEnc (air_xchgRace_stored4 44) (encFor_dict rfl rfl rfl) (air_xchgRace_typed4 44) p al h
 theorem air_xchgRace_storeUndef4 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_xchgRace 4 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
@@ -42223,8 +42272,7 @@ theorem atomic_Value_threads_Phase_init_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int false 32) v0 && valOk (.enum "threads.Phase" 6 true #[("idle", (0 : Int)), ("busy", (1 : Int)), ("done", (2 : Int))]) v0) = true := h0
   rw [enum_threads'Phase.inv h0]
-  funext m
-  show (execFunc program gen air_atomic_Value_threads_Phase_init _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [atomic_Value_threads_Phase_init_step gen (enum_threads'Phase.ofBits (v0.toBV 32))]
   simp only [gen, air_sem]
 
@@ -42243,8 +42291,7 @@ theorem atomic_Value_u32_init_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_atomic_Value_u32_init _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [atomic_Value_u32_init_step gen (v0.toBV 32)]
   simp only [gen, air_sem]
 
@@ -42253,7 +42300,7 @@ theorem writeFlag_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program call air_writeFlag [(Value.ptr p0)]).run m =
       (fun r => (Value.void, r.2)) <$> (Threads.writeFlag p0).run m := by
   conv => rhs; rw [Threads.writeFlag]
-  simp only [air_writeFlag, air_sem, policy_writeFlag, entry_writeFlag, frame_writeFlag, source_9]
+  simp (maxSteps := 2000000) only [air_writeFlag, air_sem, policy_writeFlag, entry_writeFlag, frame_writeFlag, source_9]
 
 theorem writeFlag_fix (args : List Value)
     (h : argsOk air_writeFlag air_writeFlag.params.toList args = true) :
@@ -42263,8 +42310,7 @@ theorem writeFlag_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.ptr "one" false 8) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
-  funext m
-  show (execFunc program gen air_writeFlag _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [writeFlag_step gen v0.toPtr]
   simp only [gen, air_sem]
 
@@ -42368,47 +42414,6 @@ def genC : Oracle (Zig.ConcM Threads.Tgt)
   | name, args => Zig.ConcM.liftMem (gen name args)
 
 theorem air_bump_atomic0 : atomicFor? air_bump (.rmw .add) 5 = some (.int false 32 32) := rfl
-theorem air_bump_name : air_bump.name = "threads.bump" := rfl
-theorem air_bump_dialect : air_bump.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
-theorem air_bump_body : air_bump.body =
-  #[⟨0, 0, (.arg 0)⟩,
-    ⟨24, 1, (.line 2)⟩,
-    ⟨1, 4, .alloc⟩,
-    ⟨2, 1, (.store (.inst 1) (.int 5 (0 : Int)))⟩,
-    ⟨25, 1, (.dbg (some "i") (some (.inst 1)))⟩,
-    ⟨3, 1, (.block #[⟨4, 6, (.loop #[⟨5, 1, (.block #[⟨26, 1, (.line 3)⟩,
-    ⟨6, 5, (.load (.inst 1))⟩,
-    ⟨27, 1, (.line 3)⟩,
-    ⟨7, 4, (.fieldPtr (.inst 0) 1)⟩,
-    ⟨8, 5, (.load (.inst 7))⟩,
-    ⟨9, 7, (.cmp .lt (.inst 6) (.inst 8))⟩,
-    ⟨10, 6, (.condBr (.inst 9) #[⟨28, 1, (.line 4)⟩,
-    ⟨11, 8, (.fieldPtr (.inst 0) 0)⟩,
-    ⟨29, 1, (.line 4)⟩,
-    ⟨12, 9, (.load (.inst 11))⟩,
-    ⟨30, 1, (.line 4)⟩,
-    ⟨13, 5, (.block #[⟨31, 1, (.dbg (some "self") (some (.inst 12)))⟩,
-    ⟨32, 1, (.dbg (some "operand") (some (.int 5 (1 : Int))))⟩,
-    ⟨33, 1, (.dbg (some "order") (some (.enumTag 10 (5 : Int))))⟩,
-    ⟨34, 1, (.line 2)⟩,
-    ⟨14, 4, (.fieldPtr (.inst 12) 0)⟩,
-    ⟨15, 5, (.atomicRmw .add .seqCst (.inst 14) (.int 5 (1 : Int)))⟩,
-    ⟨35, 1, (.line 2)⟩,
-    ⟨16, 6, (.br 13 (.inst 15))⟩])⟩,
-    ⟨36, 1, (.line 5)⟩,
-    ⟨37, 1, (.dbg none none)⟩,
-    ⟨38, 1, (.line 3)⟩,
-    ⟨17, 5, (.load (.inst 1))⟩,
-    ⟨39, 1, (.line 3)⟩,
-    ⟨18, 5, (.arith .add .checked (.inst 17) (.int 5 (1 : Int)))⟩,
-    ⟨19, 1, (.store (.inst 1) (.inst 18))⟩,
-    ⟨20, 6, (.br 5 .void)⟩] #[⟨21, 6, (.br 3 .void)⟩])⟩])⟩,
-    ⟨22, 6, (.repeat 4)⟩])⟩])⟩,
-    ⟨23, 6, (.ret .void)⟩] := rfl
-theorem air_bump_types : air_bump.types = #[(.ptr "one" false 12), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 5), (.int false 32), .noreturn, .bool, (.ptr "one" false 9), (.ptr "one" false 13), (.enum "builtin.AtomicOrder" 14 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" true 9), (.struct "threads.CounterCtx" "auto" #[("counter", 9), ("n", 5)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 5)]), (.int false 3)] := rfl
-theorem air_bump_layouts : air_bump.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
-theorem air_bump_params : air_bump.params = #[0] := rfl
-theorem air_bump_ioModel : air_bump.ioModel = .std := rfl
 
 /-- The generated exits of `threads.bump` as AIR exits. -/
 def enc_bump : Threads.bumpExit → Exit
@@ -42418,6 +42423,7 @@ def enc_bump : Threads.bumpExit → Exit
   | .br3 => .br 3 .void
   | .rep4 => .rep 4
 
+set_option maxHeartbeats 800000 in
 theorem bump_loop4_body (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1 4 [])) (s : Threads.bumpLocals) :
     (execIteration ⟨program, air_bump, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨5, 1, (.block #[⟨26, 1, (.line 3)⟩,
@@ -42450,7 +42456,7 @@ theorem bump_loop4_body (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Val
     ⟨22, 6, (.repeat 4)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.i))) =
       (fun r => (enc_bump r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.i))))) <$> (Threads.bump.loop4 x0).run s := by
   conv => rhs; rw [Threads.bump.loop4]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -42541,17 +42547,18 @@ theorem bump_loop4 (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (
   conv => lhs; rw [← e]
   exact bump_loop4_comm call args slots env st (Value.toPtr (env.val 0)) h0 h1 { (default : Threads.bumpLocals) with i := (Value.toBV 32 (st.cell 1)) }
 
+set_option maxHeartbeats 800000 in
 /-- `threads.bump`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem bump_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_bump [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Threads.bump p0 := by
   conv => rhs; rw [Threads.bump]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_returns (bump_loop4_exits _ _) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -42571,19 +42578,19 @@ theorem air_disjoint_init0 : (initCount? air_disjoint 6 == some (Array.size (α 
 theorem air_disjoint_init1 : (initCount? air_disjoint 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 11)])) = true := rfl
 theorem air_disjoint_sentinel6 : sentinelValue? air_disjoint 6 = none := rfl
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 1600000 in
 /-- `threads.disjoint`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem disjoint_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : BitVec 32) (p1 : BitVec 32) :
     execFunc program call air_disjoint [(Value.int false 32 p0), (Value.int false 32 p1)] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint p0 p1 := by
   conv => rhs; rw [Threads.disjoint]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_0, bound_0, callee_1, bound_1]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_0, bound_0, callee_1, bound_1]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_0, bound_0, callee_1, bound_1])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_0, bound_0, callee_1, bound_1])
     | rfl)
 
 theorem disjoint_fix (args : List Value)
@@ -42604,19 +42611,19 @@ theorem air_race_init0 : (initCount? air_race 6 == some (Array.size (α := _root
 theorem air_race_init1 : (initCount? air_race 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 9)])) = true := rfl
 theorem air_race_sentinel6 : sentinelValue? air_race 6 = none := rfl
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 1400000 in
 /-- `threads.race`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem race_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : BitVec 32) (p1 : BitVec 32) :
     execFunc program call air_race [(Value.int false 32 p0), (Value.int false 32 p1)] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race p0 p1 := by
   conv => rhs; rw [Threads.race]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_0, bound_0, callee_1, bound_1]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_0, bound_0, callee_1, bound_1]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_0, bound_0, callee_1, bound_1])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_0, bound_0, callee_1, bound_1])
     | rfl)
 
 theorem race_fix (args : List Value)
@@ -42660,12 +42667,13 @@ theorem air_swapFlag_layouts : air_swapFlag.layouts = #[{ size := (some 8), alig
 theorem air_swapFlag_params : air_swapFlag.params = #[0] := rfl
 theorem air_swapFlag_ioModel : air_swapFlag.ioModel = .std := rfl
 
+set_option maxHeartbeats 400000 in
 /-- `threads.swapFlag`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem swapFlag_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_swapFlag [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Threads.swapFlag p0 := by
   conv => rhs; rw [Threads.swapFlag]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_swapFlag_name, air_swapFlag_dialect, air_swapFlag_body, air_swapFlag_types, air_swapFlag_layouts, air_swapFlag_params, air_swapFlag_ioModel, air_sem, policy_swapFlag, entry_swapFlag, frame_swapFlag, air_swapFlag_atomic0, source_8]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_swapFlag_name, air_swapFlag_dialect, air_swapFlag_body, air_swapFlag_types, air_swapFlag_layouts, air_swapFlag_params, air_swapFlag_ioModel, air_sem, policy_swapFlag, entry_swapFlag, frame_swapFlag, air_swapFlag_atomic0, source_8]
 
 theorem swapFlag_fix (args : List Value)
     (h : argsOk air_swapFlag air_swapFlag.params.toList args = true) :
@@ -42683,20 +42691,20 @@ theorem air_xchgRace_init1 : (initCount? air_xchgRace 9 == some (Array.size (α 
 theorem air_xchgRace_init2 : (initCount? air_xchgRace 9 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 10)])) = true := rfl
 theorem air_xchgRace_sentinel9 : sentinelValue? air_xchgRace 9 = none := rfl
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 1600000 in
 set_option maxRecDepth 1584 in
 /-- `threads.xchgRace`: the tree of the AIR semantics, with the generated program answering its calls, equals the generated definition's. -/
 theorem xchgRace_step (p0 : BitVec 32) (p1 : BitVec 32) :
     execFunc program genC air_xchgRace [(Value.int false 32 p0), (Value.int false 32 p1)] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.xchgRace p0 p1 := by
   conv => rhs; rw [Threads.xchgRace]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen])
     | rfl)
 
 theorem xchgRace_fix (args : List Value)

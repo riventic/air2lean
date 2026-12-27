@@ -41,7 +41,8 @@ rise without `--accept-rise`; a new fixture with uncovered functions is one. The
 expectation and no generated inventory (assurance/generated.json): an inventory that CI makes from
 the tree under test cannot show that this tree covers less than the last one.
 
-A certificate is generated here but not kernel-checked (test_lean.py does that for the examples).
+A certificate is generated here, not elaborated: certificate_check.py does that for all of them, and the functions
+whose certificate Lean rejects (certificate-failures.json) count apart, outside census.json.
 Where the generated module has a recursive declaration group, the generator needs Lean's compiler
 metadata, and the census takes its choice of functions only.
 """
@@ -64,6 +65,9 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 PIN = HERE / 'census.json'
+FAILURES = HERE / 'certificate-failures.json'
+FAILURES_SCHEMA = 'air2lean-certificate-failures/1'
+REJECTED_CERTIFICATE = 'Lean rejects the certificate (certificate-failures.json)'
 SCHEMA = 'air2lean-semantics-census/1'
 TABLES = ('semantics', 'certificates', 'trusted-canon', 'rejected')
 FIRST_REASON = ('certificates', 'rejected')  # a function counts once, under the first reason found
@@ -424,8 +428,41 @@ def reason_class(reason):
     return NAMED.sub(r'\1 `…`', INSTRUCTION.sub('', reason))
 
 
-def rows(translation, records):
-    """`(table, reason class, file, reason)` of each reason of a translation's functions."""
+def key_of(translation):
+    """A translation's name in certificate-failures.json."""
+    return translation.label + (f' [{" ".join(translation.args)}]' if translation.args else '')
+
+
+def read_failures(path=FAILURES):
+    """`{(translation, AIR file): cause}`: the functions whose certificate Lean rejects (certificate_check.py)."""
+    document = json.loads(path.read_text())
+    if document.get('schema') != FAILURES_SCHEMA or set(document) != {'schema', 'note', 'failures'}:
+        raise Error(f'{path.name}: want the schema {FAILURES_SCHEMA} with `failures`')
+    out = {}
+    for cause, translations in document['failures'].items():
+        for key, files in translations.items():
+            for file in files:
+                if (key, file) in out:
+                    raise Error(f'{path.name}: {key}: {file} is listed twice')
+                out[key, file] = cause
+    return out
+
+
+def write_failures(failures, path=FAILURES):
+    note = ('The functions with a certificate that Lean rejects, by cause; the list may only shrink. '
+            'certificate_check.py update writes it (docs/air-semantics.md, Checked certificates).')
+    lines = [f'{{"schema": {json.dumps(FAILURES_SCHEMA)},', f' "note": {json.dumps(note)},', ' "failures": {']
+    for cause, translations in sorted(failures.items()):
+        lines.append(f'  {json.dumps(cause, ensure_ascii=False)}: {{')
+        lines += [f'   {json.dumps(key)}: {json.dumps(files)},' for key, files in sorted(translations.items())]
+        lines[-1] = lines[-1].removesuffix(',') + '},'
+    lines[-1] = lines[-1].removesuffix(',') + '}}'
+    path.write_text('\n'.join(lines) + '\n')
+
+
+def rows(translation, records, failures):
+    """`(table, reason class, file, reason)` of each reason of a translation's functions. `failures`: the
+    functions whose certificate Lean rejects (`read_failures`), which count as functions without one."""
     for name, record in sorted(records.items()):
         if 'rejected' in record:
             yield 'rejected', record['rejected'], name, record['rejected']
@@ -438,22 +475,28 @@ def rows(translation, records):
                 yield 'semantics', key, name, reason
         if record['certificate'] is not None:
             yield 'certificates', reason_class(record['certificate']), name, record['certificate']
+        elif cause := failures.get((key_of(translation), name)):
+            yield 'certificates', REJECTED_CERTIFICATE, name, f'{REJECTED_CERTIFICATE}: {cause}'
         for rewrite in record['trusted_canon']:
             yield 'trusted-canon', rewrite, name, rewrite
 
 
-def tables_of(results):
+def tables_of(results, failures=None):
     """`{table: {reason: {group: [(translation, file, reason)]}}}`."""
+    failures = read_failures() if failures is None else failures
     out = {table: defaultdict(lambda: defaultdict(list)) for table in TABLES}
     for translation, records in results:
-        for table, key, name, reason in rows(translation, records):
+        for table, key, name, reason in rows(translation, records, failures):
             out[table][key][translation.group].append((translation, name, reason))
     return out
 
 
 def counts(tables):
+    """The counts that census.json bounds: not `REJECTED_CERTIFICATE`, whose functions certificate-failures.json
+    names (certificate_check.py lets that file shrink only)."""
     return {table: {reason: {group: len(found) for group, found in sorted(groups.items())}
-                    for reason, groups in sorted(reasons.items())} for table, reasons in tables.items()}
+                    for reason, groups in sorted(reasons.items()) if reason != REJECTED_CERTIFICATE}
+            for table, reasons in tables.items()}
 
 
 def compare(tables, pinned):
@@ -502,8 +545,7 @@ def print_rises(tables, rises):
 
 
 def line(translation, name, reason):
-    options = f' [{" ".join(translation.args)}]' if translation.args else ''
-    return f'{translation.label}: {name.removesuffix(".json")}{options}: {reason}'
+    return f'{key_of(translation)}: {name.removesuffix(".json")}: {reason}'
 
 
 def summary(results, tables):
@@ -511,10 +553,12 @@ def summary(results, tables):
     accepted = [r for r in records if 'rejected' not in r]
     covered = sum(not r['outside'] for r in accepted)
     certified = [r['generated'] for r in accepted if r['certificate'] is None]
+    rejected = sum(len(found) for found in tables['certificates'][REJECTED_CERTIFICATE].values())
     print(f'census: {len(results)} translations with {len(records)} functions, {len(accepted)} accepted: '
-          f'{covered} covered by Sem and {len(accepted) - covered} not; {len(certified)} with a certificate '
-          f'({certified.count("built")} generated, {certified.count("selected")} chosen by the generator, '
-          f'whose proofs need compiler metadata) and {len(accepted) - len(certified)} without')
+          f'{covered} covered by Sem and {len(accepted) - covered} not; '
+          f'{certified.count("built") - rejected} with a certificate that Lean checks (certificate_check.py), '
+          f'{rejected} with one that it rejects ({FAILURES.name}), {certified.count("selected")} chosen by the '
+          f'generator, whose proofs need compiler metadata, and {len(accepted) - len(certified)} without')
 
 
 def print_tables(results, tables):

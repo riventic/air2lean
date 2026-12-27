@@ -121992,12 +121992,13 @@ def gen : Oracle
     StateT.lift ((fun _ => Value.void) <$> Iogroup.debug_assert ((args.getD 0 .void).toBool))
   | _, _ => StateT.lift stuck
 
+set_option maxHeartbeats 400000 in
 /-- `debug.assert`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem debug_assert_step (call : Oracle) (p0 : Bool) (m : Zig.Mem) :
     (execFunc program call air_debug_assert [(Value.bool p0)]).run m =
       (fun _ => (Value.void, m)) <$> Iogroup.debug_assert p0 := by
   conv => rhs; rw [Iogroup.debug_assert]
-  simp only [air_debug_assert, air_sem, policy_debug_assert, entry_debug_assert, frame_debug_assert, source_4, callee_0]
+  simp (maxSteps := 2000000) only [air_debug_assert, air_sem, policy_debug_assert, entry_debug_assert, frame_debug_assert, source_4, callee_0]
 
 theorem debug_assert_fix (args : List Value)
     (h : argsOk air_debug_assert air_debug_assert.params.toList args = true) :
@@ -122007,8 +122008,7 @@ theorem debug_assert_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk .bool v0 = true := h0
   rw [valOk_bool h0]
-  funext m
-  show (execFunc program gen air_debug_assert _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [debug_assert_step gen v0.toBool]
   simp only [gen, air_sem]
 
