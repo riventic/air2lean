@@ -243,6 +243,7 @@ def target_programs():
 # The fixtures of values with undefined parts: (AIR directory, expected rows, module prefix). Their check.sh gives
 # the same rows for the generated code, at every Zig version; a row `unspecified` reads an undefined part.
 UNDEFINED = [('undef-operands', 'air-args', 'expected-args.txt', 'args'),
+             ('undef-operands', 'air-args', 'expected-reads.txt', 'args'),
              ('undef-values', 'air', 'expected.txt', 'values')]
 
 

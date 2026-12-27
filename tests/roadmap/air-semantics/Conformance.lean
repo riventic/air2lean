@@ -583,6 +583,7 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
   match (result.run start).run with
   | none => throw "stuck"
   | some (.error e) => throw (reprStr e)
+  | some (.ok (.void, _)) => pure "null"
   | some (.ok (v, _)) => pure (" ".intercalate ((← rowOf 4 v).map toString))
 
 def targetExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do

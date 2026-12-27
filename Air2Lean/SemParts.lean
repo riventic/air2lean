@@ -1671,7 +1671,12 @@ theorem carriedOperand {f : Func} {env : Env} {exact : Bool} {v : Val}
   · cases hr; exact h.bytes _ (noFrag_replicate_undef _)
   · split at hr
     · split at hr
-      · cases hr; exact h.bytes _ (noFrag_padTo (noFrag_intBytesOf _ _) _)
+      · split at hr
+        · rename_i hn
+          unfold nanBytes at hn
+          split at hn <;> cases hn
+          cases hr; exact h.bytes _ (noFrag_padTo (noFrag_intBytesOf _ _) _)
+        · exact hv r hr
       · exact hv r hr
     · exact hv r hr
   · exact hv r hr

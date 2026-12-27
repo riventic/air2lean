@@ -2698,6 +2698,14 @@ def carriedPart (f : Func) (rt : TyId) (ot : Option TyId) (a : Result Value) (p 
       else do partVal f rt (← v.field idx)
     | .item k => do partVal f rt (← v.item (← k))
 
+/-- The exact bytes, `size` of them, of a NaN constant of the type `t`: its bits as one integer. A float stored in
+words (an `f80` at big endian from Zig 0.17) has none here, because the emitter's constant does not follow its
+words. -/
+def nanBytes (f : Func) (t : TyId) (size : Nat) (fmt : Zig.FloatFmt) (bits : Nat) : Option (Array Zig.Byte) :=
+  if (f.layouts[t]?.getD {}).floatWords.isEmpty then
+    some (Zig.padTo size (Zig.intBytesOf (byteOrder f) (BitVec.ofNat fmt.width bits)))
+  else none
+
 /-- An operand of an instruction that makes a carried value: an `undefined` constant is undefined bytes, none for
 a type without a size. `exact`: a NaN constant is its bits, as in `constBytes`. -/
 def carriedOperand (f : Func) (env : Env) (exact : Bool) (v : Val) : Result Value :=
@@ -2705,9 +2713,10 @@ def carriedOperand (f : Func) (env : Env) (exact : Bool) (v : Val) : Result Valu
   | .undef t => pure (.bytes (Array.replicate (((layoutOf f t).map (·.1)).getD 0) .undef))
   | .float t bits => match floatTy? f t, itemEnc? f t with
     | some fmt, some e =>
-      if exact && (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN &&
-          (f.layouts[t]?.getD {}).floatWords.isEmpty then
-        pure (.bytes (Zig.padTo e.size (Zig.intBytesOf (byteOrder f) (BitVec.ofNat fmt.width bits))))
+      if exact && (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN then
+        match nanBytes f t e.size fmt bits with
+        | some bs => pure (.bytes bs)
+        | none => operand f env v
       else operand f env v
     | _, _ => operand f env v
   | v => operand f env v
@@ -3669,11 +3678,7 @@ def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyI
   | .float t' bits => match floatTy? f t, itemEnc? f t with
     | some fmt, some e =>
       if exact && sameTy f t' t && (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN then
-        -- The bits as one integer; a float stored in words (an `f80` at big endian from Zig 0.17) has no
-        -- bytes here, because the emitter's constant does not follow its words.
-        if (f.layouts[t]?.getD {}).floatWords.isEmpty then
-          some (Zig.padTo e.size (Zig.intBytesOf (byteOrder f) (BitVec.ofNat fmt.width bits)))
-        else none
+        nanBytes f t e.size fmt bits
       else joined (some e) ((scalarInit f blockOf (.float t' bits)).bind (ofTy f t))
     | _, _ => none
   | v => joined (itemEnc? f t) ((scalarInit f blockOf v).bind (ofTy f t))
