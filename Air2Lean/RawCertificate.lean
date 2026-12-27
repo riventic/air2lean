@@ -276,6 +276,12 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
     groups := match groups.back? with
       | some (n, fs) => if n + size ≤ 200 then groups.pop.push (n + size, fs ++ facts) else groups.push (size, facts)
       | none => #[(size, facts)]
+  -- The certificate's facts about the panic handlers: `cbv` takes seconds for a name in the table (`panicTable?`).
+  let handlers := (body.splitOn "\ntheorem callee_").tail.filterMap fun s => match (s.splitOn "\n").head? with
+    | some line => if (line.splitOn " = some ").length == 2 then (line.splitOn " ").head?.map ("callee_" ++ ·) else none
+    | none => none
+  unless handlers.isEmpty do
+    lines := lines ++ #[s!"attribute [local cbv_eval] {" ".intercalate handlers}", ""]
   let mut proofs : Std.HashMap String String := {}
   for (size, facts) in groups, k in [:groups.size] do
     lines := lines ++ #[s!"set_option maxHeartbeats {400000 + 4000 * size} in",

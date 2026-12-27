@@ -122434,6 +122434,8 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 /-- The steps from `raw_4` to `source_4`. -/
 def rawSteps_4 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 8 (.node .nil 2 1 (.node .nil 3 2 .nil))) 4 9 (.node (.node .nil 5 4 (.node .nil 6 5 .nil)) 7 6 (.node .nil 8 3 (.node .nil 9 7 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 (.node .nil 3 8 .nil))) 4 5 (.node (.node .nil 5 6 (.node .nil 6 7 .nil)) 7 9 (.node .nil 8 1 (.node .nil 9 4 .nil)))) 10)]
 
+attribute [local cbv_eval] callee_0
+
 set_option maxHeartbeats 480000 in
 set_option cbv.maxSteps 300000 in
 set_option maxRecDepth 5000 in

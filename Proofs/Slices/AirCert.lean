@@ -47782,6 +47782,8 @@ def rawSteps_20 : List Step := [(.copies [1, 2, 3, 18, 27]), (.drop [] [(19, .pa
 /-- The steps from `raw_21` to `source_21`. -/
 def rawSteps_21 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 4 (.node .nil 2 1 .nil)) 3 5 (.node (.node .nil 4 2 .nil) 5 6 (.node .nil 6 3 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 4 .nil)) 3 6 (.node (.node .nil 4 1 .nil) 5 3 (.node .nil 6 5 .nil))) 7)]
 
+attribute [local cbv_eval] callee_0 callee_1 callee_2 callee_3 callee_4 callee_5
+
 set_option maxHeartbeats 1036000 in
 set_option cbv.maxSteps 1690000 in
 set_option maxRecDepth 11950 in

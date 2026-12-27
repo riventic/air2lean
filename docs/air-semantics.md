@@ -1944,10 +1944,12 @@ normalization and its callees' argument inversions (completeness), so recursion 
 instruction. Each theorem unfolds only its own function.
 
 The theorems about the exported functions add, on the same machine (2026-12-27, whole certificate before and
-after): `Basic` (8 functions) 18.5 s to 18 s, `Iogroup` 11 s to 17 s, `Slices` (19 of its 21) 84 s to 124 s. `cbv`
-costs about 4 s per proof for its own preparation, so small functions share one (`raw_steps_<k>`). It evaluates
-both sides of an `&&`; the laws that decide the first one early (`Cert.notUse_inst`, `Cert.castUsed_inst`) keep the
-walk over the uses of a local from growing exponentially.
+after): `Basic` (8 functions) 18.5 s to 18.6 s, `Iogroup` 11 s to 18 s, `Slices` (19 of its 21) 84 s to 113 s. The
+certificates of concurrent functions need about 1 GB more (`Threads`: 5.1 GB before): the kernel evaluates the step
+policies of the second program too. What makes `cbv` affordable: small functions share a proof (`raw_steps_<k>`; each
+costs seconds for its preparation), the tests with an `&&` over the uses of a local decide its first side first
+(`Cert.notUse_inst`, `Cert.castUsed_inst`; it evaluates both sides otherwise, once per depth), and a panic handler's
+row comes from the certificate's own fact (`callee_<k>`), not from the table of names.
 
 ### Trusted base of a certificate
 
