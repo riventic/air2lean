@@ -182,6 +182,18 @@ def proto (v : BitVec 32) : Proto Tgt Gh where
   strict := true
   joins g := ∃ S, g = .main .w1 S ∨ g = .main .w2 S
 
+instance {v : BitVec 32} : (proto v).ErrnoStable where
+  keeps t G m _ hi := by
+    obtain ⟨ph, S, hi⟩ := hi
+    obtain ⟨rO, ho⟩ := hi.own
+    have ho := (ho.current t).changeErrno
+    have hs := Mem.changeErrno_size { m with current := t }
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at ho hs ⊢
+    -- `by_` also speaks of the blocks that do not exist yet: their number stays.
+    exact ⟨ph, S, hi.main, hi.word, hi.rest, ⟨rO, ho⟩,
+      fun e he h => hi.by_ e he (h.imp_right (hs ▸ ·)), hi.threads, hi.kids⟩
+
 theorem live_lt {ph : Ph} {u : ThreadId} (h : live ph u) : 0 < u ∧ u < (recs ph).size := by
   cases ph <;> simp only [live] at h
   all_goals first | (subst h; decide) | (rcases h with rfl | rfl <;> decide)
