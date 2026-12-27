@@ -4585,6 +4585,17 @@
         "lists-0.17.1",
         "threads-0.17.1"
       ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "2fbf4ae9be",
+      "effect": "a load of a whole array and an item of the loaded value stay two steps (`Zig.load (Vector T n)`, `Zig.vindex`) instead of one load of the item",
+      "commits": [
+        "2fbf4ae9bee1786c227bffe4e81f1ca63a70c07d"
+      ],
+      "workloads": [
+        "slices"
+      ]
     }
   ]
 }
