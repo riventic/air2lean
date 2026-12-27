@@ -5682,14 +5682,14 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "f552785ff19409cfab9ecd46fadefc867ddf6785cb87a6f1c28ee68f5b0b2b38"
+      "entry_sha256": "6b0f01a157749f8dc0fb2df40318369b0770cbbbd9b6cd07679b449630826609"
     },
     "tests/roadmap/air-semantics/test_lean.py#recursive-view-loop-drops-increment": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "4c9eb0c6ef90788f426747bd9038d2f15b636f07fde001aa7d92df18d296711b"
+      "entry_sha256": "c2ed8924bc6ec6cd47be25925cb71ed9959ba55a2985ab73b6c0715c71d2cf82"
     },
     "tests/roadmap/air-semantics/test_lean.py#same-eq-as-ne": {
       "killed_by": {
