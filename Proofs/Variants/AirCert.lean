@@ -15973,6 +15973,7 @@ def enc_advance : Variants.advanceExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
+set_option maxHeartbeats 600000 in
 theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x1 : BitVec 32)
     (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Variants.advanceLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_advance, args, gen, (fun _ => none), slots⟩ (Array.toList #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
