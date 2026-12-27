@@ -38,7 +38,7 @@
   "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)":
    {"fast-math": 12},
   "fields of packed structs and unions (stage 4)":
-   {"big-endian": 74, "deadline-budget": 2, "env-boundaries": 8, "io-clock": 6, "io-open": 4, "noreturn-variants": 11, "opaque-pointers": 20, "packed-casts": 11, "tuple-memory": 22, "undef-values": 2},
+   {"big-endian": 74, "deadline-budget": 2, "env-boundaries": 8, "io-clock": 6, "io-open": 4, "noreturn-variants": 11, "opaque-pointers": 20, "packed-casts": 11, "tuple-memory": 22, "undef-values": 6},
   "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)":
    {"fast-math": 63},
   "float `@divExact` with safety: the generated code makes an inexact quotient illegal behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)":
@@ -49,8 +49,6 @@
    {"address-reuse": 3, "alloc-arena": 47, "alloc-budget": 28, "alloc-fba": 49, "alloc-pools": 3, "alloc-slots": 12, "alloc-translated": 132, "alloc-wrappers": 17, "allocation-policy": 28, "big-endian": 48, "byte-sentinel": 12, "callbacks": 19, "cond-cancel": 9, "cond-late": 13, "cond-timeout": 9, "deadline-budget": 4, "emit-large": 11, "env-boundaries": 12, "event-reuse": 14, "examples/layout": 8, "examples/lists": 21, "extern-abi": 181, "global-init": 28, "interfaces": 406, "io-clock": 12, "io-open": 25, "io-threaded": 38, "loop-tactics": 15, "map-adt": 16, "opaque-pointers": 16, "perf-budgets": 9, "pointer-atomics": 18, "pointer-width": 32, "try-pointers": 8, "undef-operands": 8, "undef-values": 12},
   "inline assembly: its meaning is the A01 effect contract (not staged)":
    {"asm-a64": 42, "asm-crc32": 12, "asm-effects": 24, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
-  "operands with an `undefined` part: `Zig.undefArg` or bytes, `Func.raw` (not staged)":
-   {"std-sha2": 8, "undef-operands": 104, "undef-values": 8},
   "optionals in memory (stage 4)":
    {"examples/layout": 4, "perf-budgets": 1},
   "pointers to a global without a block in the interpreter's initial memory: its initial value has a part, or points to a global with one, without a memory encoding (`withGlobals`, not staged)":

@@ -305,7 +305,13 @@ theorem loadAs_undef (f : Func) (t : TyId) {q : Zig.Ptr} (a : Nat) (hu : q.isUnd
     unfold loadEnc
     split
     · exact .inr (hl' _)
-    · exact .inl rfl
+    · unfold loadCarried
+      split
+      · refine .inr ?_
+        obtain ⟨_, _⟩ := q
+        cases hb
+        rfl
+      · exact .inl rfl
   unfold loadAs
   split
   · unfold loadInt

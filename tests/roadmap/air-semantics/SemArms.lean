@@ -1,3 +1,4 @@
+import Air2Lean.SemCarry
 import Air2Lean.SemTree
 import ZigLean.Conc.Sched
 
@@ -1944,10 +1945,11 @@ def divExactSafe (rnd : FloatRoundOp := .floor) : Func :=
 
 def fdiv (op : DivOp) (t : TyId := tF64) : Func := bin t t (.div op)
 
-/-- `Sem.unsupported` gives instruction `id` of `f` (at the top level) a reason, or none. -/
-def coverage (name : String) (f : Func) (id : InstId) (outside : Bool) : Check :=
+/-- `Sem.unsupported` gives instruction `id` of `f` (at the top level) a reason, or none, if its operands have the
+type `ty`. -/
+def coverage (name : String) (f : Func) (id : InstId) (outside : Bool) (ty : TyId := tF64) : Check :=
   ⟨name, pure (.bool ((f.body.find? (·.id == id)).any fun i =>
-    !(unsupported f (fun _ => false) (fun _ => some tF64) (fun _ => true) i).isEmpty)),
+    !(unsupported f (fun _ => false) (fun _ => some ty) (fun _ => true) i).isEmpty)),
     .val (.bool outside)⟩
 
 /-- The division family on floats: one rounded division, then the rounding to an integer; `@rem`
@@ -4704,6 +4706,234 @@ def nanChecks : List Check :=
   NanFmt.checks "be.f80" ⟨be64, 80, 0x7FFFC000000000010203, { lay 16 8 with alignCap := some 8, floatWords := [8, 2] },
     [0xC0, 0, 0, 0, 0, 1, 2, 3, 0x7F, 0xFF]⟩
 
+/-! ## Values carried as bytes
+
+`cr t` is "a `t` carried as bytes" (`carriedId`) in the table of `crFn`: that of `ufn`, `FP { v: f32, n: u8 }`,
+`*FP` and `?FP`. A part is a value or its bytes. -/
+
+def crFP : TyId := un0 30
+def crPFP : TyId := un0 31
+def crOFP : TyId := un0 32
+
+def crFn (params : Array TyId) (body : Array Inst) : Func :=
+  let f := ufn params body
+  { f with types := f.types ++ #[.struct "FP" "extern" #[("v", tF32), ("n", tU8)], .ptr "one" false crFP, .optional crFP]
+           layouts := f.layouts ++ #[{ size := some 8, align := some 4, offsets := #[0, 4] }, ptrLayout 4,
+             { size := some 12, align := some 4 }] }
+
+def cr (t : TyId) : TyId := carriedId (crFn #[] #[]) t
+
+/-- `n` undefined bytes. -/
+def und (n : Nat) : Value := .bytes (Array.replicate n .undef)
+/-- The bytes `ns`, an undefined one for each `none`. -/
+def mix (ns : List (Option Nat)) : Value :=
+  .bytes (ns.map fun | some n => Zig.Byte.int (BitVec.ofNat 8 n) | none => .undef).toArray
+
+/-- One instruction of the type `rt` on one argument carried as a `t`. -/
+def crUn (t rt : TyId) (op : Val → Op) : Func := crFn #[cr t] #[⟨1, rt, op (.inst 0)⟩, ret 2 (.inst 1)]
+/-- One instruction of the type `rt` without arguments. -/
+def crMk (rt : TyId) (op : Op) : Func := crFn #[] #[⟨0, rt, op⟩, ret 1 (.inst 0)]
+/-- The carried argument in a stack block of the pointer type `pt` (the pointer 2), then `rest`. -/
+def crMem (t pt : TyId) (rest : Array Inst) : Func :=
+  crFn #[cr t] (#[⟨1, pt, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest)
+
+/-- `f` on `withBytes`'s bytes, of which the second is made undefined first. -/
+def onHole (name : String) (pt : TyId) (body : Array Inst) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => do
+    Zig.storeBytes (p.elem 1 1) 1 #[.undef]
+    exec (crFn #[pt] body) [.ptr p], want⟩
+
+def carriedChecks : List Check := [
+  -- An argument that no path reads (`Zig.undefArg`), and one of the type itself.
+  good "carried.arg.unread" (crFn #[cr tU32] #[ret 1 (cU8 7)]) [und 4] (u8 7),
+  stuckOn "carried.arg.size" (crFn #[cr tU32] #[ret 1 (cU8 7)]) [und 3],
+  stuckOn "carried.arg.plain" (crFn #[tU32] #[ret 1 (cU8 7)]) [und 4],
+  stuckOn "carried.arg.part.size" (crFn #[cr tP] #[ret 1 (cU8 7)]) [.ofList [u8 3, und 3]],
+  stuckOn "carried.arg.count" (crFn #[cr tP] #[ret 1 (cU8 7)]) [.ofList [u8 3]],
+  stuckOn "carried.arg.error" (crFn #[cr tEU] #[ret 1 (cU8 7)]) [.errErr "C"],
+  stuckOn "carried.arg.past" (crFn #[cr (cr tU8)] #[ret 1 (cU8 7)]) [und 1],
+  -- The fields of `P { x: u8, y: u32 }`, `y` first in memory.
+  good "carried.field" (crUn tP tU8 (.structFieldVal · 0)) [.ofList [u8 3, und 4]] (u8 3),
+  bad "carried.field.undef" (crUn tP tU32 (.structFieldVal · 1)) [.ofList [u8 3, und 4]] .unspecified,
+  good "carried.field.kept" (crUn tP (cr tU32) (.structFieldVal · 1)) [.ofList [u8 3, und 4]] (und 4),
+  good "carried.field.bytes" (crUn tP tU32 (.structFieldVal · 1))
+    [mix [some 1, some 2, some 3, some 4, none, none, none, none]] (u32 0x04030201),
+  bad "carried.field.bytes.undef" (crUn tP tU8 (.structFieldVal · 0))
+    [mix [some 1, some 2, some 3, some 4, none, none, none, none]] .unspecified,
+  -- A part of a part: one undefined byte of `N.p` leaves `N.on` alone.
+  good "carried.field.nested" (crUn tN tBool (.structFieldVal · 1)) [.ofList [.ofList [u8 3, und 4], .bool true]]
+    (.bool true),
+  bad "carried.field.nested.undef" (crUn tN tP (.structFieldVal · 0))
+    [.ofList [.ofList [u8 3, und 4], .bool true]] .unspecified,
+  good "carried.item" (crUn tArr tU8 (.arrayElemVal · (cIdx 2))) [mix [some 1, none, some 3, some 4]] (u8 3),
+  bad "carried.item.undef" (crUn tArr tU8 (.arrayElemVal · (cIdx 1))) [mix [some 1, none, some 3, some 4]]
+    .unspecified,
+  bad "carried.item.past" (crUn tArr tU8 (.arrayElemVal · (cIdx 4))) [mix [some 1, none, some 3, some 4]] .illegal,
+  -- `?u8`: the payload, then the flag.
+  good "carried.null.test" (crUn tOpt tBool .isNull) [mix [none, some 1]] (.bool false),
+  good "carried.null.test.null" (crUn tOpt tBool .isNull) [mix [none, some 0]] (.bool true),
+  good "carried.nonnull.test" (crUn tOpt tBool .isNonNull) [mix [none, some 1]] (.bool true),
+  good "carried.nonnull.part" (crUn tOpt tBool .isNonNull) [.optSome (und 1)] (.bool true),
+  bad "carried.null.undef" (crUn tOpt tBool .isNull) [und 2] .unspecified,
+  bad "carried.nonnull.undef" (crUn tOpt tBool .isNonNull) [und 2] .unspecified,
+  good "carried.payload" (crUn tOpt tU8 .optPayload) [mix [some 5, some 1]] (u8 5),
+  bad "carried.payload.undef" (crUn tOpt tU8 .optPayload) [.optSome (und 1)] .unspecified,
+  good "carried.payload.kept" (crUn tOpt (cr tU8) .optPayload) [.optSome (und 1)] (und 1),
+  -- `E!u8`.
+  good "carried.err.test" (crUn tEU tBool .isErr) [.errOk (und 1)] (.bool false),
+  good "carried.err.test.err" (crUn tEU tBool .isErr) [.errErr "B"] (.bool true),
+  good "carried.nonerr.test" (crUn tEU tBool .isNonErr) [.errOk (und 1)] (.bool true),
+  bad "carried.err.undef" (crUn tEU tBool .isErr) [und 4] .unspecified,
+  bad "carried.nonerr.undef" (crUn tEU tBool .isNonErr) [und 4] .unspecified,
+  good "carried.err.payload" (crUn tEU tU8 .errPayload) [.errOk (u8 5)] (u8 5),
+  bad "carried.err.payload.undef" (crUn tEU tU8 .errPayload) [.errOk (und 1)] .unspecified,
+  good "carried.err.payload.kept" (crUn tEU (cr tU8) .errPayload) [.errOk (und 1)] (und 1),
+  good "carried.err.code" (crUn tEU tSet .errCode) [.errErr "B"] (.errName "B"),
+  bad "carried.err.code.undef" (crUn tEU tSet .errCode) [und 4] .unspecified,
+  -- `U`: the payload, the tag at 4.
+  good "carried.tag" (crUn unU unTag .unionTag) [.ofList [u8 1, und 1]] (u8 1),
+  good "carried.tag.bytes" (crUn unU unTag .unionTag) [mix [none, none, none, none, some 1, none, none, none]] (u8 1),
+  bad "carried.tag.undef" (crUn unU unTag .unionTag) [und 8] .unspecified,
+  good "carried.union.field" (crUn unU tU32 (.structFieldVal · 0)) [.ofList [u8 0, u32 7]] (u32 7),
+  bad "carried.union.field.undef" (crUn unU tU32 (.structFieldVal · 0)) [.ofList [u8 0, und 4]] .unspecified,
+  good "carried.union.field.kept" (crUn unU (cr tU32) (.structFieldVal · 0)) [.ofList [u8 0, und 4]] (und 4),
+  bad "carried.union.field.inactive" (crUn unU tU8 (.structFieldVal · 1)) [.ofList [u8 0, und 4]] .illegal,
+  good "carried.extern.field" (crUn unE tU8 (.structFieldVal · 1)) [mix [some 7, none, none, none]] (u8 7),
+  bad "carried.extern.field.undef" (crUn unE tU32 (.structFieldVal · 0)) [mix [some 7, none, none, none]]
+    .unspecified,
+  good "carried.extern.field.kept" (crUn unE (cr tU8) (.structFieldVal · 1)) [mix [some 7, none, none, none]]
+    (mix [some 7]),
+  -- An instruction that makes a carried value keeps `undefined` as undefined bytes.
+  good "carried.make.some" (crMk (cr tOpt) (.wrapOptional (.undef tU8))) [] (.optSome (und 1)),
+  stuckOn "carried.make.some.type" (crMk (cr tEU) (.wrapOptional (.undef tU8))) [],
+  good "carried.make.ok" (crMk (cr tEU) (.wrapErrPayload (.undef tU8))) [] (.errOk (und 1)),
+  stuckOn "carried.make.ok.type" (crMk (cr tOpt) (.wrapErrPayload (.undef tU8))) [],
+  good "carried.make.union" (crMk (cr unU) (.unionInit 1 (.undef tU8))) [] (.ofList [u8 1, und 1]),
+  good "carried.make.extern" (crMk (cr unE) (.unionInit 1 (.undef tU8))) [] (und 4),
+  good "carried.make.extern.value" (crMk (cr unE) (.unionInit 1 (cU8 7))) [] (mix [some 7, none, none, none]),
+  -- No byte of a union is a pointer's, unless the field is a value.
+  stuckOn "carried.make.extern.ptr" (crFn #[cr tPU8] #[⟨1, cr unPUn, .unionInit 0 (.inst 0)⟩, ret 2 (cU8 0)])
+    [.bytes ((Array.range 8).map fun i => .ptrFrag Zig.Ptr.null (Fin.ofNat 8 i))],
+  good "carried.make.extern.ptr.value" (crFn #[tPU8] #[⟨1, cr unPUn, .unionInit 0 (.inst 0)⟩, ret 2 (cU8 0)])
+    [.ptr Zig.Ptr.null] (u8 0),
+  coverage "carried.make.extern.ptr.outside" (crMk (cr unPUn) (.unionInit 0 (.inst 9))) 0 true (cr tPU8),
+  coverage "carried.make.extern.ptr.inside" (crMk (cr unPUn) (.unionInit 0 (.inst 9))) 0 false tPU8,
+  good "carried.make.struct" (crMk (cr tP) (.aggregateInit #[cU8 3, .undef tU32])) [] (.ofList [u8 3, und 4]),
+  stuckOn "carried.make.struct.count" (crMk (cr tP) (.aggregateInit #[cU8 3])) [],
+  -- The constant's sentinel is an item of the value.
+  good "carried.make.sentinel" (crMk (cr tArrZv) (.aggregateInit #[cU8 3, .undef tU8])) []
+    (.ofList [u8 3, und 1, u8 5]),
+  stuckOn "carried.make.plain" (crMk tP (.aggregateInit #[cU8 3, .undef tU32])) [],
+  -- A NaN constant is its bits, where a value of the model has one NaN.
+  good "carried.make.nan" (crMk (cr crFP) (.aggregateInit #[.float tF32 0x7fc00001, .undef tU8])) []
+    (.ofList [mix [some 1, some 0, some 0xc0, some 0x7f], und 1]),
+  -- Memory: a load copies part by part, a store writes the bytes.
+  onHole "carried.load" tPArr #[load 1 (cr tArr) 0, ⟨2, tU8, .arrayElemVal (.inst 1) (cIdx 2)⟩, ret 3 (.inst 2)]
+    (.val (u8 30)),
+  onHole "carried.load.undef" tPArr #[load 1 (cr tArr) 0, ⟨2, tU8, .arrayElemVal (.inst 1) (cIdx 1)⟩,
+    ret 3 (.inst 2)] (.err .unspecified),
+  onHole "carried.load.value" tPArr #[load 1 (cr tArr) 0, ret 2 (.inst 1)]
+    (.val (.ofList [u8 10, und 1, u8 30, u8 40])),
+  onHole "carried.load.plain" tPArr #[load 1 tArr 0, ret 2 (cU8 0)] (.err .unspecified),
+  ⟨"carried.load.outside", withBytes fun p => exec (crFn #[tPArr] #[load 1 (cr tArr) 0, ret 2 (cU8 0)])
+    [.ptr (p.elem 1 1)], .err .illegal⟩,
+  -- An undefined flag makes the whole optional undefined, and no error.
+  good "carried.load.flag" (crMem tOpt tPOpt #[load 4 (cr tOpt) 2, ret 5 (.inst 4)]) [mix [some 5, none]] (und 2),
+  good "carried.store.parts" (crMem tP tPP #[load 4 (cr tP) 2, ret 5 (.inst 4)]) [.ofList [u8 3, und 4]]
+    (.ofList [u8 3, und 4]),
+  -- `y` is at 0 and `x` at 4.
+  good "carried.store.offset" (crMem tP tPP #[⟨4, tPU8, .fieldPtr (.inst 2) 0⟩, load 5 tU8 4, ret 6 (.inst 5)])
+    [.ofList [u8 3, und 4]] (u8 3),
+  bad "carried.store.undef" (crMem tP tPP #[⟨4, tPU32, .fieldPtr (.inst 2) 1⟩, load 5 tU32 4, ret 6 (.inst 5)])
+    [.ofList [u8 3, und 4]] .unspecified,
+  good "carried.store.bytes" (crMem tU32 tPU32 #[load 4 tU32 2, ret 5 (.inst 4)]) [ib [1, 2, 3, 4]]
+    (u32 0x04030201)]
+
+/-! ## The pass that writes the translator's decision out (`Sem.carryProgram`)
+
+`c.main()` calls `c.f(undefined)`; `raw` is what `UndefFlow` computes for the two. -/
+
+/-- The run of `c.main` in the program of `funcs`, which has no registry model, after the pass. -/
+def runCarried (funcs : Array Func) (args : List Value) : Zig.MemM Value :=
+  letI : Models (carryProgram { funcs }) := .empty rfl
+  run (carryProgram { funcs }) "c.main" args
+
+/-- The run of `c.main` in the program of `main` and the callee `c.f(p: P) u8`. -/
+def passed (name : String) (main callee : Func) (want : Outcome) (args : List Value := []) : Check :=
+  ⟨name, runCarried #[{ main with name := "c.main" }, { callee with name := "c.f" }] args, want⟩
+
+/-- A run on `withBytes`'s bytes, the second undefined. -/
+def passedMem (name : String) (main : Func) (want : Outcome) : Check :=
+  ⟨name, withBytes fun q => do
+    Zig.storeBytes (q.elem 1 1) 1 #[.undef]
+    runCarried #[{ main with name := "c.main" }] [.ptr q], want⟩
+
+def callF (id : InstId) (t : TyId) (v : Val) : Inst := ⟨id, t, .call (.func "c.f" false none) #[v]⟩
+
+def passChecks : List Check :=
+  let part : Val := .agg tP #[cU8 3, .undef tU32]
+  let whole := crFn #[] #[callF 0 tU8 (.undef tP), ret 1 (.inst 0)]
+  let half := crFn #[] #[callF 0 tU8 part, ret 1 (.inst 0)]
+  -- A callee that may read the parameter: `Zig.Bytes P`.
+  let reader (k : Nat) (t : TyId) : Func :=
+    { crFn #[tP] #[⟨1, t, .structFieldVal (.inst 0) k⟩, ret 2 (.inst 1)] with
+      ret := t, raw := { insts := #[0], params := #[0], args := #[("c.f", 0)] } }
+  let callers (f : Func) : Func := { f with raw := { args := #[("c.f", 0)] } }
+  -- A callee that returns the bytes `v`, for a caller that carries them (or not).
+  let giver (v : Val) : Func := { crFn #[] #[ret 0 v] with ret := tP, raw := { ret := true, callees := #["c.f"] } }
+  let constant (t : TyId) (v : Val) : Func := { crFn #[] #[ret 0 v] with ret := t, raw := { ret := true } }
+  let nanFP (n : Val) : Val := .agg crFP #[.float tF32 0x7fc00001, n]
+  let nanBits := mix [some 1, some 0, some 0xc0, some 0x7f]
+  let call0 (t : TyId) : Inst := ⟨0, t, .call (.func "c.f" false none) #[]⟩
+  let taker (raw : Bool) (k : Nat) (t : TyId) : Func :=
+    { crFn #[] #[call0 tP, ⟨1, t, .structFieldVal (.inst 0) k⟩, ret 2 (.inst 1)] with
+      ret := t, raw := { insts := if raw then #[0] else #[], callees := #["c.f"] } }
+  let tried : Func := { crFn #[] #[call0 tEU, ⟨1, tU8, .try (.inst 0) #[ret 2 (cU8 9)]⟩, ret 3 (.inst 1)] with
+    raw := { insts := #[0], callees := #["c.f"] } }
+  [
+  passed "carry.arg.unread" whole (crFn #[tP] #[ret 1 (cU8 7)]) (.val (u8 7)),
+  passed "carry.arg.part" (callers half) (reader 0 tU8) (.val (u8 3)),
+  passed "carry.arg.part.undef" { callers half with ret := tU32, body := #[callF 0 tU32 part, ret 1 (.inst 0)] }
+    (reader 1 tU32) (.err .unspecified),
+  passed "carry.arg.whole.undef" (callers whole) (reader 0 tU8) (.err .unspecified),
+  passed "carry.result" (taker true 0 tU8) (giver part) (.val (u8 3)),
+  passed "carry.result.undef" (taker true 1 tU32) (giver part) (.err .unspecified),
+  -- The caller decodes the result, so its undefined part is `.unspecified` even if it reads another.
+  passed "carry.result.decoded" (taker false 0 tU8) (giver part) (.err .unspecified),
+  passed "carry.result.decoded.value" (taker false 0 tU8) (giver (.agg tP #[cU8 3, .int tU32 4])) (.val (u8 3)),
+  passed "carry.try.ok" tried { giver (.errUnionOk tEU (.undef tU8)) with ret := tEU } (.err .unspecified),
+  passed "carry.try.value" tried { giver (.errUnionOk tEU (cU8 4)) with ret := tEU } (.val (u8 4)),
+  passed "carry.try.err" tried { giver (.errUnionErr tEU "A") with ret := tEU } (.val (u8 9)),
+  -- A NaN constant's exact bits, where the emitter writes them (`nanConstParts`): in a struct, not in an optional.
+  passed "carry.nan" (constant crFP (nanFP (.undef tU8))) whole (.val (.ofList [nanBits, und 1])),
+  passed "carry.nan.defined" (constant crFP (nanFP (cU8 3))) whole (.val (.ofList [nanBits, u8 3])),
+  passed "carry.nan.opt" (constant crOFP (.optSome crOFP (nanFP (.undef tU8)))) whole
+    (.val (.optSome (.ofList [s32 0x7fc00001, und 1]))),
+  passed "carry.nan.wrap" { crFn #[] #[⟨0, crOFP, .wrapOptional (nanFP (.undef tU8))⟩, ret 1 (.inst 0)] with
+    ret := crOFP, raw := { insts := #[0], ret := true } } whole (.val (.optSome (.ofList [s32 0x7fc00001, und 1]))),
+  -- A load that nothing uses decodes nothing, and is still an access.
+  passedMem "carry.load.unused" (crFn #[tPArr] #[load 1 tArr 0, ret 2 (cU8 7)]) (.val (u8 7)),
+  passedMem "carry.load.unused.debug" (crFn #[tPArr] #[load 1 tArr 0, ⟨3, tVoid, .dbg none (some (.inst 1))⟩, ret 2 (cU8 7)])
+    (.val (u8 7)),
+  passedMem "carry.load.used" (crFn #[tPArr] #[load 1 tArr 0, ⟨2, tU8, .arrayElemVal (.inst 1) (cIdx 0)⟩,
+    ret 3 (.inst 2)]) (.err .unspecified),
+  ⟨"carry.load.unused.outside", withBytes fun q =>
+    runCarried #[{ crFn #[tPArr] #[load 1 tArr 0, ret 2 (cU8 7)] with name := "c.main" }] [.ptr (q.elem 1 1)],
+    .err .illegal⟩,
+  -- A local whose value is carried is a stack block.
+  passed "carry.local" { crFn #[] #[⟨0, tPP, .alloc⟩, store 1 0 part, load 2 tP 0,
+      ⟨3, tU8, .structFieldVal (.inst 2) 0⟩, ret 4 (.inst 3)] with raw := { insts := #[2], locals := #[0] } }
+    (crFn #[] #[ret 0 (cU8 0)]) (.val (u8 3)),
+  passed "carry.local.undef" { crFn #[] #[⟨0, tPU32, .alloc⟩, store 1 0 (.undef tU32), load 2 tU32 0,
+      ⟨3, tP, .aggregateInit #[cU8 3, .inst 2]⟩, ⟨4, tU8, .structFieldVal (.inst 3) 0⟩, ret 5 (.inst 4)] with
+      raw := { insts := #[2, 3], locals := #[0] } }
+    (crFn #[] #[ret 0 (cU8 0)]) (.val (u8 3)),
+  passed "carry.local.value" { crFn #[] #[call0 tP, ⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), load 3 tP 1,
+      ⟨4, tU8, .structFieldVal (.inst 3) 0⟩, ret 5 (.inst 4)] with
+      raw := { insts := #[0, 3], locals := #[1], callees := #["c.f"] } } (giver part) (.val (u8 3)),
+  passed "carry.retload" (taker true 0 tU8) { crFn #[] #[⟨0, tPP, .alloc⟩, store 1 0 part, ⟨2, tNoret, .retLoad (.inst 0)⟩]
+      with ret := tP, raw := { insts := #[2], locals := #[0], ret := true, callees := #["c.f"] } } (.val (u8 3))]
+
 /-! ## Registry models
 
 `arms.caller(x: u8) u8` calls one function by name. The registry names the functions `m.*` below but
@@ -4765,7 +4995,8 @@ def checks : List Check :=
   modelChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
+  carriedChecks ++ passChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

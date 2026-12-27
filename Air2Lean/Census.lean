@@ -1,4 +1,5 @@
 import Air2Lean.Certificate
+import Air2Lean.SemCarry
 
 /-!
 # Census of the AIR semantics (V01/V02)
@@ -57,9 +58,10 @@ def certificates (program : Program) (ns : String) (parts : EmitParts) (registry
 def report (program : Program) (files : Array (String × String)) (ns : String) (parts : EmitParts)
     (registry : Bool) (canonFired : Array (String × Array String × Array String)) : Json :=
   -- The interpreter's program: with its global blocks, else each pointer to a global has a reason.
-  let p := match Sem.withGlobals program with
+  -- Its values with undefined parts are carried as bytes (`Sem.carryProgram`).
+  let p := Sem.carryProgram (match Sem.withGlobals program with
     | .ok s => s.prog
-    | .error _ => program
+    | .error _ => program)
   let (stage, out) := certificates program ns parts registry canonFired
   let reasonOf : Std.HashMap String String := .ofList out.toList
   let firedOf : Std.HashMap String (Array String × Array String) := .ofList canonFired.toList

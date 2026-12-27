@@ -353,7 +353,8 @@ theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.n
     -- A pointer or slice (`sliceFits`).
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
     · exact noCell_of_valOk _ _ h
-    · simp at h
+    -- A value carried as bytes.
+    · simp only [Bool.and_eq_true] at h; exact h.1
 
 theorem noCell_of_argsOk (f : Func) : ∀ ts args, argsOk f ts args = true → args.all Value.noCell = true
   | [], [], _ => rfl
@@ -948,6 +949,19 @@ theorem refStore_agree {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {p 
     refStore f E₁ (renVal ρ p) (renVal ρ v) = refStore f E₂ p v := by
   simp only [refStore, hp, hv.1, hv.2]
 
+/-- A carried value's operand reads the environment only through the operand. -/
+theorem carriedOperand_agree {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {v : Val} (h : Agree ρ f E₁ E₂ v)
+    (exact : Bool) : carriedOperand f E₁ exact (renVal ρ v) = carriedOperand f E₂ exact v := by
+  cases v <;> first | exact h.1 | rfl
+
+theorem mapM_carried_agree {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} (exact : Bool) :
+    ∀ l : List Val, (∀ v ∈ l, Agree ρ f E₁ E₂ v) →
+      (l.map (renVal ρ)).mapM (carriedOperand f E₁ exact) = l.mapM (carriedOperand f E₂ exact)
+  | [], _ => rfl
+  | v :: l, h => by
+    simp only [List.map_cons, List.mapM_cons, carriedOperand_agree (h v (by simp)) exact,
+      mapM_carried_agree exact l fun w hw => h w (by simp [hw])]
+
 /-- `evalMem` reads the environment only through its operands. -/
 theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId) (ty : TyId)
     (op : Op) (h : ∀ v ∈ topVals op, Agree ρ f E₁ E₂ v) :
@@ -984,7 +998,12 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   case aggregateInit es =>
     simp only [topVals] at h
     simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, evalPure, Array.toList_map, Array.size_map,
-      mapM_agree _ h]
+      mapM_agree _ h, mapM_carried_agree _ _ h]
+  case wrapOptional a | wrapErrPayload a | unionInit idx a =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true] at h
+    simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, evalPure, h.1, List.mapM_cons, List.mapM_nil,
+      carriedOperand_agree h]
   case bitcast s a =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
@@ -1147,6 +1166,16 @@ theorem rok_rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) :
     OkR (Value.noCell · = true) (rawInit f t idx v) := fun _ hr => by
   obtain ⟨_, rfl⟩ := rawInit_bytes hr; rfl
 
+theorem rok_carriedPart {f : Func} {E : Env} {a : Val} (h : OkR (Value.noCell · = true) (operand f E a))
+    (rt : TyId) (ot : Option TyId) (p : CarriedPart) :
+    OkR (Value.noCell · = true) (carriedPart f rt ot (operand f E a) p) :=
+  noCell_inBytes.carriedPart h
+
+theorem rok_carriedMade {f : Func} {E : Env} {l : List Val}
+    (h : ∀ v ∈ l, OkR (Value.noCell · = true) (operand f E v)) (rt : TyId) (m : CarriedMade) (exact : Bool) :
+    OkR (Value.noCell · = true) (carriedMade f rt m (l.mapM (carriedOperand f E exact))) :=
+  noCell_partWise.carriedMade fun _ hl => Result.mapM_ok _ _ _ hl fun v hv => noCell_partWise.carriedOperand (h v hv)
+
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has
 none. -/
 theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
@@ -1162,6 +1191,9 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | exact rok_optCast _ _ _ (h _ ‹_›)
     | exact rok_errCast _ _ _ _ (h _ ‹_›)
     | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
+    | with_reducible exact rok_carriedPart h _ _ _ | with_reducible exact rok_carriedPart h.1 _ _ _
+    | with_reducible exact rok_carriedMade h _ _ _
+    | with_reducible exact rok_carriedMade (fun _ hv => List.mem_singleton.1 hv ▸ h) _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
@@ -1220,8 +1252,7 @@ theorem mok_loadPlace {f : Func} {t : TyId} {pl : Place} (hpl : place? f t = som
     exact fun m => noCell_partWise.loadBits_ok (noCell_partWise.place_ofBits hpl) r (byteOrder f) host a off q m
   | cell t off =>
     have henc : ∀ p al m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((loadEnc f t p al).run m) := fun p al m =>
-      noCell_partWise.loadEnc_ok (R := fun _ => True) trivial (fun _ _ => rfl)
-        (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
+      noCell_inBytes.loadEnc_ok _ _ _ _ m (BlockBytesIn.true _ _)
     simp only [loadPlace, loadAs, withBoolEnc, withPtrEnc]
     repeat' (first
       | exact mok_loadInt _ _ _ _ _
@@ -1404,8 +1435,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact mok_lift (rok_bind fun _ _ => rok_tagNameOf _ _ _ _)
     | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)
-    | exact fun m => noCell_partWise.loadEnc_ok (R := fun _ => True) trivial (fun _ _ => rfl)
-        (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
+    | exact fun m => noCell_inBytes.loadEnc_ok _ _ _ _ m (BlockBytesIn.true _ _)
     | exact mok_loadPlace (Option.bind_eq_some_iff.1 (by assumption)).choose_spec.2 _ _
     | (apply mok_bind; intro _)
     | split)

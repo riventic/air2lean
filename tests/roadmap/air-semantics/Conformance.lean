@@ -3,7 +3,9 @@ import Air2Lean.Air.Effects
 import Air2Lean.Air.Normalize
 import Air2Lean.Census
 import Air2Lean.Check
+import Air2Lean.SemCarry
 import Air2Lean.SemConc
+import Air2Lean.UndefFlow
 import Lean.Data.Json
 
 /-!
@@ -82,6 +84,7 @@ def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
     | _ => false)
   let harness := if !top then []
     else if bare then ["result: harness: a bare error has no rendering"]
+    else if (carriedTy? f f.ret).isSome then ["result: harness: a value carried as bytes has no rendering"]
     else if unrendered f (f.types.size + 1) f.ret then
       ["result: harness: an array, a tuple or an untagged union has no rendering"]
     else []
@@ -496,11 +499,14 @@ def runFunction (p : Program) (start : Option Zig.Mem) (ex fn : String) (inputs 
     ("outcomes", Json.arr out)]
 
 /-- The program with its globals' blocks and its memory at program start. Without them (`withGlobals` fails)
-the memory starts empty and every pointer constant is outside the coverage (`globalReason`). -/
+the memory starts empty and every pointer constant is outside the coverage (`globalReason`). The values with
+undefined parts are carried as the translator carries them (`carryUndefined`, `carryProgram`); a program that it
+rejects keeps its `undefined` operands, which are outside the coverage (`undefReason`). -/
 def programStart (funcs : Array Func) : Program × Option Zig.Mem :=
+  let funcs := (carryUndefined funcs).toOption.getD funcs
   match withGlobals ⟨funcs, #[]⟩ with
-  | .ok s => (s.prog, s.mem .fresh)
-  | .error _ => (⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
+  | .ok s => (carryProgram s.prog, s.mem .fresh)
+  | .error _ => (carryProgram ⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
 
 def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")
@@ -571,9 +577,16 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
     vs := vs.push v
     rest := xs
   unless rest.isEmpty do throw "more arguments than parameters"
-  match (execute p f none vs.toList start).run with
+  let result := do
+    let (v, m) ← execute p f none vs.toList start
+    -- A result that is carried as bytes is read here, as a caller reads it.
+    match carriedTy? f f.ret with
+    | some t => pure (← settled f.noBody (f.types.size + 1) t v, m)
+    | none => pure (v, m)
+  match result.run with
   | none => throw "stuck"
   | some (.error e) => throw (reprStr e)
+  | some (.ok (.void, _)) => pure "null"
   | some (.ok (v, _)) => pure (" ".intercalate ((← rowOf 4 v).map toString))
 
 def targetExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
