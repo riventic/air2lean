@@ -686,6 +686,15 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
 def isEnumTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with | some (.enum ..) => (scalar? f t).isSome | _ => false
 
+/-- An exhaustive enum of the fragment: an atomic op on it goes through its tag's bits (`Sem.Cert.PackedVia.enum`). -/
+def atomicEnum (f : Func) (t : TyId) : Bool := isEnumTy f t && f.types[t]? matches some (.enum _ _ true _)
+
+/-- An optional pointer whose atomic ops read the pointer (`Sem.atomicKind?`). -/
+def atomicOpt (f : Func) (t : TyId) : Bool :=
+  f.dialect.ptrBytes == 8 && match f.types[t]? with
+    | some (.optional c) => f.plainPtr c && (scalar? f t).isSome
+    | _ => false
+
 /-- Is `n` a named tag of the enum `t` of the fragment? -/
 def enumConst (f : Func) (t : TyId) (n : Int) : Bool :=
   isEnumTy f t && match f.types[t]? with | some (.enum _ _ _ fields) => fields.any (·.2 == n) | _ => false
@@ -856,15 +865,16 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     let some c := Sem.itemsTy? f t | throw s!"inst {i.id}: a bulk memory operation outside the fragment"
     pure (t, c)
   let typeWord (t : TyId) : String := match f.types[t]? with
-    | some (.enum ..) => "an enum"
-    | some (.optional _) => "an optional pointer"
+    | some (.enum ..) => "an open enum"
+    | some (.optional _) => "an optional"
     | some (.struct ..) => "a packed struct"
     | some (.ptr ..) => "a pointer of another kind"
     | some (.float _) => "a float"
     | _ => "another type"
   let atomicPtr (u : Sem.AtomicUse) (p : Val) : Except String Unit := do
     let some c := Sem.pointee? f (← ptrVal p) | throw s!"inst {i.id}: an atomic op on no pointer"
-    unless memValTy f c do throw s!"inst {i.id}: an atomic op on a type outside the fragment: {typeWord c}"
+    unless memValTy f c || atomicEnum f c || atomicOpt f c do
+      throw s!"inst {i.id}: an atomic op on a type outside the fragment: {typeWord c}"
     unless (Sem.atomicFor? f u c).isSome do
       throw s!"inst {i.id}: an atomic op that has no meaning in `Sem` (`Sem.atomicFor?`)"
   match i.op with
@@ -2757,7 +2767,7 @@ def localFacts (f : Func) (air : String) : Except String (Array String) := do
 
 /-- The facts of `f`'s types that a step of a concurrent function rewrites with: the kind of each atomic
 op's pointee (`Sem.atomicFor?`), the parts of each aggregate (`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/
-def concFacts (f : Func) (air : String) : List String × Array String := Id.run do
+def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array String := Id.run do
   let tys := instTys f
   let mut uses : Array (Sem.AtomicUse × String × TyId) := #[]
   for i in allInsts f.body do
@@ -2769,9 +2779,14 @@ def concFacts (f : Func) (air : String) : List String × Array String := Id.run 
       | _ => none : Option (Sem.AtomicUse × String × Val)) | continue
     let some c := (valTy? tys p).bind (Sem.pointee? f) | continue
     unless uses.any (fun (_, s, t) => s == su && t == c) do uses := uses.push (u, su, c)
-  let kind : Sem.AtomicKind → String
+  let enumDict (t : TyId) : Option String := match f.types[t]? with
+    | some (.enum _ tag true fields) => match f.types[tag]? with
+      | some (.int s w) => some s!"(enumPacked {bool s} {w} true {arr (fun (a, v) => s!"({str a}, {v})") fields})"
+      | _ => none
+    | _ => none
+  let kind (t : TyId) : Sem.AtomicKind → String
     | .int s w cell => s!".int {bool s} {w} {cell}"
-    | .bits _ cell arith => s!".bits boolPacked {cell} {bool arith}"  -- the only one of `memValTy`
+    | .bits _ cell arith => s!".bits {(enumDict t).getD "boolPacked"} {cell} {bool arith}"  -- `atomicPtr`: an enum or `bool`
     | .ptr opt => s!".ptr {bool opt}"
   let mut names : List String := []
   let mut out : Array String := #[]
@@ -2779,7 +2794,37 @@ def concFacts (f : Func) (air : String) : List String × Array String := Id.run 
     let (u, su, c) := uses[n]
     let some k := Sem.atomicFor? f u c | continue
     names := names ++ [s!"{air}_atomic{n}"]
-    out := out.push s!"theorem {air}_atomic{n} : atomicFor? {air} {su} {c} = some ({kind k}) := rfl"
+    out := out.push s!"theorem {air}_atomic{n} : atomicFor? {air} {su} {c} = some ({kind c k}) := rfl"
+  for t in (uses.map (·.2.2)).toList.eraseDups do
+    let (some D, some (.enum n _ _ _), some sc) := (enumDict t, f.types[t]?, scalar? f t) | continue
+    let some (_, lean) := c.structNames.find? (·.1 == n) | continue
+    let (e, E) := (enumName n, s!"{c.ns}.{lean}")
+    let hn := helperLookup (f.types[t]?.getD .void) (c.structNames.map (·.2))
+    let (o, big) := if f.dialect.bigEndian then (".big", "Of .big") else (".little", "")
+    let names' := ["packed", "packedOk", "loadBits", "loadBitsU", "storeBits", "storeBitsU", "rmwBits", "casBits", "casWeakBits"].map
+      fun m => s!"{air}_{m}{t}"
+    let cm (x : String) := s!"Zig.CM Tgt Frame {x}"
+    let (enc, dec, via) := (sc.encF, sc.decF, s!"{air}_packed{t}")
+    let enc' (w : String) := s!"({w} : Value) (h{w} : Encodes {enc} {dec} {w})"
+    out := out ++ #[
+      s!"theorem {via} : Cert.PackedVia {D} (inferInstance : Zig.Packed {e} _) {enc} :=",
+      s!"  Cert.PackedVia.enum (name := {str n}) (tag := 0) (bits := {e}.bits) (dec := {e}.ofBits) (ofInt := {E}.{hn "ofInt?"}) (dflt := default)",
+      s!"    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => {e}.named e) (fun b => named_tree {E}.{hn "tags"} (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => {e}.inv h)",
+      s!"theorem {air}_packedOk{t} {enc' "w"} : PackedDict.ok {D} w = true := Cert.packed_ok {via} hw",
+      s!"theorem {air}_loadBits{t} \{Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :",
+      s!"    (atomicLoadBits {o} (some r) a p {D} : {cm "Value"}) = {enc} <$> Zig.atomicLoadAsC{big} {e} r a p := Cert.atomicLoadBits_via {via} {o} r a p",
+      s!"theorem {air}_loadBitsU{t} \{Tgt : Type} (a : Nat) (p : Zig.Ptr) :",
+      s!"    (atomicLoadBits {o} none a p {D} : {cm "Value"}) = {enc} <$> Zig.atomicLoadUnorderedAsC{big} {e} a p := Cert.atomicLoadBits_via_unordered {via} {o} a p",
+      s!"theorem {air}_storeBits{t} \{Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) {enc' "w"} :",
+      s!"    (atomicStoreBits {o} (some r) a p {D} w : {cm "Unit"}) = Zig.atomicStoreAsC{big} r a p ({dec} w) := Cert.atomicStoreBits_at {via} {o} r a p hw",
+      s!"theorem {air}_storeBitsU{t} \{Tgt : Type} (a : Nat) (p : Zig.Ptr) {enc' "w"} :",
+      s!"    (atomicStoreBits {o} none a p {D} w : {cm "Unit"}) = Zig.atomicStoreUnorderedAsC{big} a p ({dec} w) := Cert.atomicStoreBits_at_unordered {via} {o} a p hw",
+      s!"theorem {air}_rmwBits{t} \{Tgt : Type} (op : RmwOp) (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) {enc' "w"} :",
+      s!"    (atomicRmwBits {o} op r a p {D} w : {cm "Value"}) = {enc} <$> Zig.atomicRmwAsC{big} (rmwOf op) r a p ({dec} w) := Cert.atomicRmwBits_at {via} {o} r a p op hw"] ++
+      (([("casBits", "false", ""), ("casWeakBits", "true", "Weak")]).toArray.flatMap fun (m, weak, word) => #[
+      s!"theorem {air}_{m}{t} \{Tgt : Type} (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) {enc' "w"} {enc' "v"} :",
+      s!"    (cmpxchgBits {o} {weak} s l a p {D} w v : {cm "Value"}) = Value.ofOpt {enc} <$> Zig.cmpxchg{word}AsC{big} s l a p ({dec} w) ({dec} v) := Cert.cmpxchgBits_at {via} {o} s l a p {weak} hw hv"]) ++ #[
+      s!"attribute [local air_sem ↓] {" ".intercalate (names'.drop 1)}"]
   let aggs := (allInsts f.body).filterMap fun i => match i.op with
     | .aggregateInit es => some (i.ty, arr printVal es)
     | _ => none
@@ -4525,7 +4570,7 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
     let calls := callees.any fun n => names.contains n || frag.any (·.name == n)
     let oracle := if calls then "genC" else "call"
     -- The AIR stays opaque: a step rewrites its fields and the facts of `concFacts` only.
-    let (factNames, facts) := concFacts f (airName f)
+    let (factNames, facts) := concFacts sctx f (airName f)
     let factNames := factNames ++ if (spawnsIn f).isEmpty then [] else
       ["spawn_policy", "Option.toList_none", "Value.items?_ofList"] ++
         (covered.toList.filter fun t => (tasksIn f).any fun (w, fn) => w == t.f.name && t.group == (fn != .spawn)).flatMap fun t =>
@@ -4642,6 +4687,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       "\nimport Air2Lean.SemLocals" ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
+      (if frag.any (hasPackedAtomics concFuncs) then "\nimport Air2Lean.SemPackedAtomic" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
