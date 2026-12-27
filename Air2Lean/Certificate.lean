@@ -607,6 +607,16 @@ partial def unstorable? (f : Func) (t : TyId) : Option String :=
 the interpreter's. -/
 def storable (f : Func) (t : TyId) : Bool := (unstorable? f t).isNone
 
+/-- Holds a value of the type `t` an error of a declared set? The Lean type `Zig.ErrName` has every name, so an
+encoding need not be a value of the type (`Sem.Typed`), and a store of one has no rule. -/
+partial def hasDeclaredErr (f : Func) (t : TyId) : Bool :=
+  let isSet (s : TyId) : Bool := f.types[s]? matches some (.errorSet (some _))
+  isSet t || match f.types[t]? with
+    | some (.optional c) | some (.array _ c _) | some (.vector _ c) => hasDeclaredErr f c
+    | some (.errorUnion s c) => isSet s || hasDeclaredErr f c
+    | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun (_, c) => hasDeclaredErr f c
+    | _ => false
+
 /-- A struct of the fragment (`scalar?`). -/
 def isStruct (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.struct ..) && (scalar? f t).isSome
@@ -648,6 +658,10 @@ partial def noPtrTy (f : Func) (t : TyId) : Bool :=
 /-- Any value type that memory holds in the fragment. Any other `scalar?` only a register local's cell
 holds. -/
 def memTy (f : Func) (t : TyId) : Bool := memValTy f t || memDict f t
+
+/-- What the reason for a store of a value of the type `t` adds (`memNote`). -/
+def storeNote (f : Func) (t : TyId) : String :=
+  if memTy f t && hasDeclaredErr f t then ": an error of a declared set" else memNote f t
 
 /-- A `[]const T` parameter of a function without memory, which the translator passes as an
 `Array` that the caller read (`Zig.readSlice`): its index, its `arg` instruction, the item type
@@ -949,13 +963,13 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       throw s!"inst {i.id}: a load of a value that holds a tagged union"
   | .store p v => do
     let _ ← ptrVal p
-    let outside (t : TyId) := s!"inst {i.id}: a store of a type outside the fragment{memNote f t}"
+    let outside (t : TyId) := s!"inst {i.id}: a store of a type outside the fragment{storeNote f t}"
     match v with
     -- `undefined`: a register's cell, and what a loop reads of one, has a value (`localsReason`).
-    | .undef t => unless memTy f t && !isReg p do throw (outside t)
+    | .undef t => unless memTy f t && !isReg p && !hasDeclaredErr f t do throw (outside t)
     | v => do
       vals [v]
-      unless typed (cellTy p) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
+      unless typed (fun t => cellTy p t && (isReg p || !hasDeclaredErr f t)) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
       nanFree v
   | .fieldPtr b idx => do
     let t ← ptrVal b
@@ -1036,8 +1050,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       throw s!"inst {i.id}: a slicing outside the fragment"
   | .memset dst v => do
     let (t, c) ← itemsOf dst
-    unless Sem.countedTy f t && Sem.hasDicts f && storable f c && (scalar? f c).isSome do
-      throw s!"inst {i.id}: a `@memset` of items of a type outside the fragment{memNote f c}"
+    unless Sem.countedTy f t && Sem.hasDicts f && storable f c && (scalar? f c).isSome && !hasDeclaredErr f c do
+      throw s!"inst {i.id}: a `@memset` of items of a type outside the fragment{storeNote f c}"
     -- The step decides that a constant is the encoding of its decoding only where the two compute.
     unless v matches .undef _ | .inst _ | .int .. | .float .. | .bool _ do
       throw s!"inst {i.id}: a `@memset` to a constant that is no number or `bool`"
@@ -2825,11 +2839,11 @@ def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array S
       s!"theorem {air}_loadBitsU{t} \{Tgt : Type} (a : Nat) (p : Zig.Ptr) :",
       s!"    (atomicLoadBits {o} none a p {D} : {cm "Value"}) = {enc} <$> Zig.atomicLoadUnorderedAsC{big} {e} a p := Cert.atomicLoadBits_via_unordered {via} {o} a p",
       s!"theorem {air}_storeBits{t} \{Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) {enc' "w"} :",
-      s!"    (atomicStoreBits {o} (some r) a p {D} w : {cm "Unit"}) = Zig.atomicStoreAsC{big} r a p ({dec} w) := Cert.atomicStoreBits_at {via} {o} r a p hw",
+      s!"    (atomicStoreBits {o} (some r) a p {D} w : {cm "Unit"}) = Zig.atomicStoreAsC{big} r a p ({dec} w) := (Cert.atomicStoreBits_at (Tgt := Tgt) {via} {o} r a p hw :)",
       s!"theorem {air}_storeBitsU{t} \{Tgt : Type} (a : Nat) (p : Zig.Ptr) {enc' "w"} :",
-      s!"    (atomicStoreBits {o} none a p {D} w : {cm "Unit"}) = Zig.atomicStoreUnorderedAsC{big} a p ({dec} w) := Cert.atomicStoreBits_at_unordered {via} {o} a p hw",
+      s!"    (atomicStoreBits {o} none a p {D} w : {cm "Unit"}) = Zig.atomicStoreUnorderedAsC{big} a p ({dec} w) := (Cert.atomicStoreBits_at_unordered (Tgt := Tgt) {via} {o} a p hw :)",
       s!"theorem {air}_rmwBits{t} \{Tgt : Type} (op : RmwOp) (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) {enc' "w"} :",
-      s!"    (atomicRmwBits {o} op r a p {D} w : {cm "Value"}) = {enc} <$> Zig.atomicRmwAsC{big} (rmwOf op) r a p ({dec} w) := Cert.atomicRmwBits_at {via} {o} r a p op hw"] ++
+      s!"    (atomicRmwBits {o} op r a p {D} w : {cm "Value"}) = {enc} <$> Zig.atomicRmwAsC{big} (rmwOf op) r a p ({dec} w) := (Cert.atomicRmwBits_at (Tgt := Tgt) {via} {o} r a p op hw :)"] ++
       (([("casBits", "false", ""), ("casWeakBits", "true", "Weak")]).toArray.flatMap fun (m, weak, word) => #[
       s!"theorem {air}_{m}{t} \{Tgt : Type} (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) {enc' "w"} {enc' "v"} :",
       s!"    (cmpxchgBits {o} {weak} s l a p {D} w v : {cm "Value"}) = Value.ofOpt {enc} <$> Zig.cmpxchg{word}AsC{big} s l a p ({dec} w) ({dec} v) := Cert.cmpxchgBits_at {via} {o} s l a p {weak} hw hv"]) ++ #[
