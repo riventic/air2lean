@@ -551,10 +551,10 @@ check: a conservative over-approximation. -/
 def sinkPassable (i : RawInst) : Bool :=
   isDbgTag i.tag || (checkCond? i).isSome || sinkPassTags.contains i.tag
 
-/-- The number of the stretch of `pass` instructions that each instruction is in, nested bodies
-included. Two instructions have one number only if they are in one body and everything from the first
-up to the second is `pass`. -/
-def stretches (pass : RawInst → Bool) (body : Array RawInst) : Std.HashMap InstId Nat := Id.run do
+/-- The number of the stretch of `sinkPassable` instructions that each instruction is in, nested
+bodies included. Two instructions have one number only if they are in one body and everything from
+the first up to the second is `sinkPassable`. -/
+def stretches (body : Array RawInst) : Std.HashMap InstId Nat := Id.run do
   let bodies := #[body] ++ (flatten body).flatMap fun i =>
     #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
   let mut n : Nat := 0
@@ -562,7 +562,7 @@ def stretches (pass : RawInst → Bool) (body : Array RawInst) : Std.HashMap Ins
   for b in bodies do
     for i in b do
       stretch := stretch.insert i.id n
-      unless pass i do n := n + 1
+      unless sinkPassable i do n := n + 1
     n := n + 1
   return stretch
 
@@ -584,7 +584,7 @@ partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
     | .inst y => isInt ((byId[y]?).bind (·.ty))
     | _ => false
   -- A pointer comparison repeats an earlier one only in the same stretch (module doc).
-  let epochs := stretches sinkPassable f.body
+  let epochs := stretches f.body
   let mut gone : Std.HashSet InstId := {}
   let bodies := #[f.body] ++ all.flatMap fun i =>
     #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)

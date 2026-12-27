@@ -10,8 +10,8 @@ a hand-built raw function on which the rewrite's own condition decides the outco
 
 * a rewrite that drops, forwards or moves an instruction must leave unchanged a function that
   differs from its pattern in exactly the condition that makes the rewrite meaning-preserving
-  (a read before the copy's store, a write between a load and its item read, a whole-array load
-  through an address that another thread can have, a signed `0 <= x`,
+  (a read before the copy's store, a whole-array load with its item, an item pointer with a second
+  use, a signed `0 <= x`,
   a pointer comparison repeated after a call or an atomic op, a read placeholder or lane pointer, a load that is
   no pointer formation);
 * a rewrite that only renames or renumbers must give the one right result (an integer `bit_and`
@@ -171,56 +171,18 @@ def copyThrough (t c : TyId) : RawFunc :=
 /-- The copy forwarded. -/
 def copyForwarded : RawFunc := fn .v0_16_0 #[tU8] #[arg 0 tU8 0, ret 5 (.inst 0)]
 
-/-- Item `idx` of a whole-array load of the type `t` through `p`, with `between` after the load. The
-function has the local `%2 : *[4]u8`, a copy of its first parameter; the second parameter `%1` is
-another `*[4]u8`. `uses` comes after the copy. -/
-def wholeRead (uses : Array RawInst := #[]) (p : InstId := 2) (t : TyId := tArr)
-    (between : Array RawInst := #[]) (idx : Val := .int tU64 2) : RawFunc :=
+/-- Item 2 of a whole-array load through `p`, with `between` after the load. The function has the local
+`%2 : *[4]u8`, a copy of its first parameter; the second parameter `%1` is another `*[4]u8`. -/
+def wholeRead (p : InstId := 2) (between : Array RawInst := #[]) : RawFunc :=
   fn .v0_15_2 #[tArr, tPArr] (#[arg 0 tArr 0, arg 1 tPArr 1, inst 2 "alloc" tPArr,
-      inst 3 "store" tVoid #[.inst 2, .inst 0]] ++ uses ++ #[inst 10 "load" t #[.inst p]] ++ between ++
-    #[inst 12 "array_elem_val" tU8 #[.inst 10, idx], ret 13 (.inst 12)])
-
-/-- `wholeRead` with the pair as one item read. -/
-def itemRead (uses : Array RawInst := #[]) (p : InstId := 2) (between : Array RawInst := #[])
-    (idx : Val := .int tU64 2) : RawFunc :=
-  let f := wholeRead uses p tArr between idx
-  { f with body := (f.body.filter (·.id != 10)).map fun i =>
-      if i.id == 12 then { i with tag := "ptr_elem_val", args := #[.inst p, idx] } else i }
-
-/-- A local array loaded whole, a write to it, then an item of the loaded value: the old item. -/
-def writeBetween : RawFunc := wholeRead (between := #[inst 11 "store" tVoid #[.inst 2, .undef tArr]])
-
-/-- A call that gets the value `v`. -/
-def pass (id : InstId) (v : InstId) : RawInst :=
-  { inst id "call" tVoid #[.inst v] with callee := some (.func "canon.g" false) }
-
-/-- `%30`: a block with a branch on `c`. One side ends it with the item 1 of the parameter array, the
-other runs `other` and ends it with 0. -/
-def branch (c : Val) (other : Array RawInst) : RawInst :=
-  { inst 30 "block" tU64 with body := #[{ inst 31 "cond_br" tNoret #[c] with
-      thenBody := #[inst 32 "ptr_elem_val" tU64 #[.inst 1, .int tU64 1],
-        { inst 33 "br" tNoret #[.inst 32] with target := some 30 }],
-      elseBody := other.push { inst 35 "br" tNoret #[.int tU64 0] with target := some 30 } }] }
-
-/-- The index of `wholeRead` compared with the length after the load, and the check of that. -/
-def bounds : Array RawInst := #[inst 20 "cmp_lt" tBool #[.int tU64 2, .int tU64 4], check 21 20]
-
-/-- A local array loaded whole once, and its item read in the block `within`, with `after` behind the
-item. -/
-def itemWithin (within : RawInst) (after : Array RawInst) : RawFunc :=
-  fn .v0_15_2 #[tArr] #[arg 0 tArr 0, inst 2 "alloc" tPArr, inst 3 "store" tVoid #[.inst 2, .inst 0],
-    inst 10 "load" tArr #[.inst 2],
-    { within with body := #[inst 12 "array_elem_val" tU8 #[.inst 10, .int tU64 2]] ++ after }]
-
-/-- `%6`: a pointer of the type `t` to the field `a` of the struct local `%5`. -/
-def fieldPlace (t : TyId) : Array RawInst :=
-  #[inst 5 "alloc" tPStruct, inst 6 "struct_field_ptr_index_1" t #[.inst 5]]
+      inst 3 "store" tVoid #[.inst 2, .inst 0], inst 10 "load" tArr #[.inst p]] ++ between ++
+    #[inst 12 "array_elem_val" tU8 #[.inst 10, .int tU64 2], ret 13 (.inst 12)])
 
 /-- Item 0 of the parameter, of the type `base`, by the formation `tag` with the item pointer type
-`t` and the `load` directly after it. -/
-def itemPair (tag : String) (base t : TyId) : RawFunc :=
-  fn .v0_16_0 #[base] #[arg 0 base 0, inst 1 tag t #[.inst 0, .int tU64 0], inst 2 "load" tU8 #[.inst 1],
-    ret 3 (.inst 2)]
+`t` and the `load` directly after it, then `after`. -/
+def itemPair (tag : String) (base t : TyId) (after : Array RawInst := #[]) : RawFunc :=
+  fn .v0_16_0 #[base] (#[arg 0 base 0, inst 1 tag t #[.inst 0, .int tU64 0], inst 2 "load" tU8 #[.inst 1]] ++
+    after ++ #[ret 3 (.inst 2)])
 
 /-- `itemPair` as the one item read `tag`. -/
 def itemPairRead (tag : String) (base : TyId) : RawFunc :=
@@ -321,76 +283,16 @@ def checks : List (String × Bool) := [
   unchanged "forwardReadOnlyCopies.allowzero" forwardReadOnlyCopies (copyThrough tPU8 tPZero),
   unchanged "forwardReadOnlyCopies.c.pointer" forwardReadOnlyCopies (copyThrough tPU8 tPC),
   unchanged "forwardReadOnlyCopies.volatile.alloc" forwardReadOnlyCopies (copyThrough tPVolatile tPConst),
-  unchanged "itemReads.write.between" itemReads writeBetween,
-  -- A whole-array load becomes an item read in a local whose address no other thread can get
-  -- (`unsharedAllocs`, `localPlaces`; docs/architecture-audit/2026-12-24-narrowed-reads.md).
-  ("itemReads.local", itemReads wholeRead == itemRead),
-  ("itemReads.local.field", itemReads (wholeRead (fieldPlace tPArr) 6) == itemRead (fieldPlace tPArr) 6),
-  -- Item pointers, casts and pointer arithmetic that this function alone writes through.
-  ("itemReads.local.address.used",
-    let uses := #[inst 4 "ptr_elem_ptr" tPU8 #[.inst 2, .int tU64 1], inst 5 "store" tVoid #[.inst 4, .int tU8 7],
-      inst 6 "bitcast" tCPtr #[.inst 2], inst 7 "ptr_add" tCPtr #[.inst 6, .int tU64 3],
-      inst 8 "store_safe" tVoid #[.inst 7, .int tU8 7], inst 9 "dbg_var_ptr" tVoid #[.inst 2]]
-    itemReads (wholeRead uses) == itemRead uses),
-  unchanged "itemReads.other.pointer" itemReads (wholeRead (p := 1)),
-  unchanged "itemReads.escape.call" itemReads (wholeRead #[pass 4 2]),
-  unchanged "itemReads.escape.item.call" itemReads
-    (wholeRead #[inst 4 "ptr_elem_ptr" tPU8 #[.inst 2, .int tU64 1], pass 5 4]),
-  unchanged "itemReads.escape.int.call" itemReads (wholeRead #[inst 4 "bitcast" tU64 #[.inst 2], pass 5 4]),
-  unchanged "itemReads.escape.stored" itemReads (wholeRead #[inst 4 "store" tVoid #[.inst 1, .inst 2]]),
-  unchanged "itemReads.escape.stored.in.itself" itemReads (wholeRead #[inst 4 "store" tVoid #[.inst 2, .inst 2]]),
-  unchanged "itemReads.escape.slice" itemReads (wholeRead #[inst 4 "array_to_slice" tPU8 #[.inst 2]]),
-  unchanged "itemReads.escape.atomic" itemReads
-    (wholeRead #[{ inst 4 "atomic_load" tU8 #[.inst 2] with order := some "seq_cst" }]),
-  -- A load that can reach past the local, bits of a host integer, a volatile read (a device effect
-  -- of every item), and a load of another type.
-  unchanged "itemReads.cast.base" itemReads (wholeRead #[inst 4 "bitcast" tPArr8 #[.inst 2]] 4 tArr8),
-  unchanged "itemReads.bit.pointer" itemReads (wholeRead (fieldPlace tPArrBits) 6),
-  unchanged "itemReads.volatile" itemReads (wholeRead (fieldPlace tPArrVolatile) 6),
-  unchanged "itemReads.other.type" itemReads (wholeRead (t := tArr8)),
-  -- Between the load and its item, instructions that only read (`readPassable`): the check of the
-  -- index, other loads, computations, a branch of such instructions.
-  ("itemReads.past.check", itemReads (wholeRead (between := bounds)) == itemRead (between := bounds)),
-  ("itemReads.past.reads",
-    let index := #[inst 20 "load" tArr #[.inst 1], inst 21 "array_elem_val" tU8 #[.inst 20, .int tU64 0],
-      inst 22 "shr" tU8 #[.inst 21, .int tU8 1], inst 23 "intcast" tU64 #[.inst 22]]
-    itemReads (wholeRead (between := index) (idx := .inst 23)) == itemRead (between := index) (idx := .inst 23)),
-  ("itemReads.past.branch",
-    let index := bounds.extract 0 1 ++ #[branch (.inst 20) #[inst 34 "load" tArr #[.inst 1]]]
-    itemReads (wholeRead (between := index) (idx := .inst 30)) == itemRead (between := index) (idx := .inst 30)),
-  -- `a[a[0]]`: both loads go, each at its own item.
-  ("itemReads.past.item",
-    let item (tag : String) (p : InstId) := inst 21 tag tU8 #[.inst p, .int tU64 0]
-    itemReads (wholeRead (between := #[inst 20 "load" tArr #[.inst 2], item "array_elem_val" 20]) (idx := .inst 21))
-      == itemRead (between := #[item "ptr_elem_val" 2]) (idx := .inst 21)),
-  -- In a loop the item is read again in every iteration, as the load is.
-  ("itemReads.in.loop",
-    let within (f : RawFunc) := { f with body := #[{ inst 40 "loop" tNoret with body := f.body }] }
-    itemReads (within (wholeRead (between := bounds))) == within (itemRead (between := bounds))),
-  -- Anything else between them keeps the pair: a store (also to another object, and behind the
-  -- check), a call, an atomic operation, assembly, a bulk write, an `alloc`, a write through a pointer
-  -- projection, a device read, an unknown tag, and each of them on one side of a branch.
-  unchanged "itemReads.write.after.check" itemReads
-    (wholeRead (between := bounds.push (inst 11 "store" tVoid #[.inst 2, .undef tArr]))),
-  ("itemReads.barriers", (#[
-      inst 34 "store" tVoid #[.inst 1, .undef tArr], callG 34,
-      inst 34 "atomic_load" tU8 #[.inst 1], inst 34 "atomic_rmw" tU8 #[.inst 1, .int tU8 1],
-      inst 34 "assembly" tVoid, inst 34 "memset" tVoid #[.inst 1, .int tU8 0],
-      inst 34 "memcpy" tVoid #[.inst 1, .inst 1], inst 34 "alloc" tPU8,
-      inst 34 "optional_payload_ptr_set" tPU8 #[.inst 1], inst 34 "loop" tNoret,
-      inst 34 "no_such_tag" tVoid] : Array RawInst).all fun i =>
-    let direct := wholeRead (between := #[i])
-    let nested := wholeRead (between := #[branch (.bool true) #[i]])
-    itemReads direct == direct && itemReads nested == nested),
-  unchanged "itemReads.device.read.between" itemReads
-    (wholeRead #[inst 4 "bitcast" tPVolatile #[.inst 1]] (between := #[inst 20 "load" tU8 #[.inst 4]])),
-  -- A second reader of the loaded value, and an item in another body than the load: a loop that
-  -- writes the array after the item, and a block.
+  -- A whole-array load and its item stay, whatever the address: the load reads the other items too
+  -- (docs/architecture-audit/2026-12-24-narrowed-reads.md). Of a local, with the check of the index
+  -- between the two, and through a parameter.
+  unchanged "itemReads.whole.local" itemReads wholeRead,
+  unchanged "itemReads.whole.checked" itemReads
+    (wholeRead (between := #[inst 20 "cmp_lt" tBool #[.int tU64 2, .int tU64 4], check 21 20])),
+  unchanged "itemReads.whole.parameter" itemReads (wholeRead (p := 1)),
+  -- An item pointer with a second use stays, and with it the `load`.
   unchanged "itemReads.second.use" itemReads
-    (wholeRead (between := #[inst 20 "array_elem_val" tU8 #[.inst 10, .int tU64 0]])),
-  unchanged "itemReads.item.in.loop" itemReads (itemWithin (inst 40 "loop" tNoret)
-    #[inst 11 "store" tVoid #[.inst 2, .undef tArr], { inst 41 "repeat" tNoret with target := some 40 }]),
-  unchanged "itemReads.item.in.block" itemReads (itemWithin (inst 40 "block" tNoret) #[ret 13 (.inst 12)]),
+    (itemPair "ptr_elem_ptr" tPArrAligned tPU8 #[inst 4 "store" tVoid #[.inst 1, .int tU8 7]]),
   -- An item pointer with the alignment that the item read loads with is folded; one with the
   -- `align(2)` of its base is not (`itemPtrAligned`): its `load` checks more.
   ("itemReads.ptr.item.align",
