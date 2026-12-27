@@ -733,7 +733,7 @@ SEM = {
     'entry-frame-kept': one('    if prog.framed f.name then BodyMonad.mem Zig.leaveFrame\n',
                             '    if false then BodyMonad.mem Zig.leaveFrame\n',
                             'flow.entry.frame.released', ('Pointers', ['addDown_step'])),
-    'unreach-as-panic': one('  | .unreach => liftR (throw .unreachable)', '  | .unreach => liftR (throw .panic)',
+    'unreach-as-panic': one('  | .unreach => liftR (throw .illegal)', '  | .unreach => liftR (throw .unreachable)',
                             'flow.unreachable'),
     'trap-as-unreachable': one('  | .trap => liftR (throw .panic)', '  | .trap => liftR (throw .unreachable)', 'flow.trap'),
     'try-payload-runs-error-body': one(

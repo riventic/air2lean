@@ -709,7 +709,6 @@ def check_union_values(binary, tmp):
 ARRAY_EXCLUDED = {
     'diagonal': 'local', 'sides': 'slice', 'trusting': 'does not check',
     'redAll': 'a constant that is no number',
-    'trustingCopy': 'without a safety check',
 }
 # Zig 0.17 extends the padding of an integer in memory: the item's dictionary is not the registered one.
 ARRAY_EXCLUDED_NEWEST = {'item': 'a type outside the fragment'}
@@ -717,7 +716,7 @@ ARRAY_EXCLUDED_NEWEST = {'item': 'a type outside the fragment'}
 ARRAY_PARTS = [
     ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
-    ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll'],
+    ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll', 'trustingCopy'],
     ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'tailZ', 'total', 'upTo', 'window'],
 ]
 # Mutants of the generated module of those functions: name -> (function, text, mutated text).

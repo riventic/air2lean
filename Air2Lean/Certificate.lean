@@ -1633,13 +1633,6 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   let cells := cellPtrs f
   for i in insts do instReason f tyOfInst cells i
   boundsReason f
-  -- After a call that does not return no `unreach` runs. One that runs is a panic in the semantics and illegal
-  -- behaviour in the generated code.
-  let code := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
-  let leaves (i : Inst) : Bool := (i.op matches .call ..) && (f.types[i.ty]? matches some .noreturn)
-  for (i, k) in code.zipIdx do
-    if (i.op matches .unreach) && !(k > 0 && (code[k - 1]?).any leaves) then
-      throw s!"inst {i.id}: an `unreachable` without a safety check"
   -- The body printer that the certificate's statements use (`Reify` quotes every operation).
   unless (printBody f.body).isSome do throw "an instruction the certificate printer does not print"
   pure ((callsIn f).filter fun n => (panicCallee? n).isNone && (Sem.boundFn? f n).isNone)

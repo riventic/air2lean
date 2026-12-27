@@ -1610,7 +1610,7 @@ def flowChecks : List Check := [
   ⟨"flow.entry.block.charged", budgeted 1 branchBlock [.bool false], .err .stackOverflow⟩,
   ⟨"flow.entry.block.fits", budgeted 2 branchBlock [.bool false], .val (u8 2)⟩,
   ⟨"flow.entry.block.loop", budgeted 2 loopBlock [u8 3], .val (u8 3)⟩,
-  bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .unreachable,
+  bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .illegal,
   bad "flow.trap" (fn #[] #[⟨0, tNoret, .trap⟩]) [] .panic,
   good "flow.try.payload" tryFn [.errOk (u8 7)] (u8 7),
   good "flow.try.error" tryFn [.errErr "A"] (u8 99),

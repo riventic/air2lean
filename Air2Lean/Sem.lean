@@ -4954,7 +4954,8 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
   | .br t v => do pure (.br t (← liftR (operand c.func env v)))
   | .«repeat» t => pure (.rep t)
   | .ret v => do pure (.ret (← liftR (operand c.func env v)))
-  | .unreach => liftR (throw .unreachable)
+  -- After a panic call no `unreach` runs: one that runs is `unreachable` without a safety check.
+  | .unreach => liftR (throw .illegal)
   | .trap => liftR (throw .panic)
   | .condBr cv th el => do
     if ← liftR ((← liftR (operand c.func env cv)).asBool) then execBody c th.toList env
