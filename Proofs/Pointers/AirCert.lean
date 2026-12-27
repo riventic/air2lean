@@ -15876,6 +15876,7 @@ def rawSteps_11 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .n
 
 set_option maxHeartbeats 1528000 in
 set_option cbv.maxSteps 2920000 in
+set_option maxRecDepth 18100 in
 /-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
 theorem raw_steps :
     Walk.everyBody (callsTo ["pointers.addDown"]) source_0.body.toList = true ∧

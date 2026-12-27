@@ -276,6 +276,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
       facts := facts.push (callsFact "raw" f g)
   -- One proof for all functions: `cbv` prepares its equations again for each proof (about 4 s).
   lines := lines ++ #[s!"set_option maxHeartbeats {400000 + 4000 * size} in", s!"set_option cbv.maxSteps {100000 + 10000 * size} in",
+    s!"set_option maxRecDepth {4000 + 50 * size} in",
     "/-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/",
     s!"theorem raw_steps :\n    {" ∧\n    ".intercalate (facts.toList.map (·.2))} := by",
     if facts.size == 1 then "  cbv" else s!"  refine ⟨{", ".intercalate (facts.toList.map fun _ => "?_")}⟩ <;> cbv", ""]

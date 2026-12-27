@@ -47378,6 +47378,7 @@ def rawSteps_10 : List Step := [(.copies [1, 2, 3, 5, 14, 15, 16, 18, 23, 32, 33
 
 set_option maxHeartbeats 3184000 in
 set_option cbv.maxSteps 7060000 in
+set_option maxRecDepth 38800 in
 /-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
 theorem raw_steps :
     Walk.everyBody (callsTo []) source_0.body.toList = true ∧

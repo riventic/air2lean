@@ -4340,6 +4340,7 @@ def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .ni
 
 set_option maxHeartbeats 920000 in
 set_option cbv.maxSteps 1400000 in
+set_option maxRecDepth 10500 in
 /-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
 theorem raw_steps :
     Walk.everyBody (callsTo ["recursion.fact"]) source_0.body.toList = true ∧
