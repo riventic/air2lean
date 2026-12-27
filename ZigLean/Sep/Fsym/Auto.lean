@@ -1547,10 +1547,14 @@ def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr
   return some (← mkExpectedTypeHint pf ty)
 
 /-- A fact that `omega` proves by cases: a disjunction, a negated conjunction (pairwise
-disjointness of the parts' bytes, `bs.size = 0 ∨ … ∨ …`). -/
-def isCaseFact (t : Expr) : Bool :=
-  (t.find? fun e => e.isAppOfArity ``Or 2 ||
-    (e.isAppOfArity ``Not 1 && e.appArg!.isAppOfArity ``And 2)).isSome
+disjointness of the parts' bytes, `bs.size = 0 ∨ … ∨ …`). By its connectives only: a relation is none,
+whatever stands in its terms (the proof `h` of an item's bound, `(c[i]'h).toNat < 48`). -/
+partial def isCaseFact (t : Expr) : Bool :=
+  if t.isAppOfArity ``Or 2 then true
+  else if t.isAppOfArity ``Not 1 then t.appArg!.isAppOfArity ``And 2 || isCaseFact t.appArg!
+  else if t.isAppOfArity ``And 2 || t.isAppOfArity ``Iff 2 then isCaseFact t.appFn!.appArg! || isCaseFact t.appArg!
+  else if let .forallE _ d c _ := t then isCaseFact d || isCaseFact c
+  else false
 
 /-- The heartbeats (in thousands, as `maxHeartbeats`) of a probe's search through the case facts
 (a search that succeeds takes a few hundred). -/

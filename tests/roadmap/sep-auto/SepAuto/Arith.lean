@@ -445,6 +445,12 @@ theorem from_cases (A k x0 x1 x2 x3 x4 x5 x6 : Nat) (hk : k < 64)
     (hm : (A + x0) % 2 ^ k = 0) (hn : (A + x1) % 8 = 0) : x0 ≤ 3 := by
   fsym_arith
 
+/-- A bound of an item is a plain fact, whatever stands in the proof of the item's index (here a disjunction). -/
+theorem item_bound (c : Array (BitVec 8)) (i n : Nat) (hi : i < c.size ∨ i + 1 < c.size)
+    (hv : (c[i]'((id hi).elim id Nat.lt_of_succ_lt)).toNat < n) :
+    (c[i]'((id hi).elim id Nat.lt_of_succ_lt)).toNat % n = (c[i]'((id hi).elim id Nat.lt_of_succ_lt)).toNat := by
+  fsym_arith
+
 end Budget
 
 /-! ## Shared certificates (`omegaRaw`; docs/proof-automation.md, "`omega`'s certificates are
