@@ -198,14 +198,19 @@ theorem readUse_erase (a : InstId) (i : Inst) : readUse a (eraseInst i).op = rea
   cases op <;> simp only [eraseInst, mapDebugInst] at h ⊢ <;> first | rfl | exact h
 
 /-- Debug definition IDs change no use of an address. -/
-theorem onlyUses_erase {u : InstId → Op → Bool} (hu : ∀ a i, u a (eraseInst i).op = u a i.op) (f : Func) :
+theorem onlyUses_erase {u : Uses} (hu : ∀ a i, u.use a (eraseInst i).op = u.use a i.op) (f : Func) :
     ∀ n a t, onlyUses u (eraseFunc f) n a t = onlyUses u f n a t :=
   onlyUses_congr f _ u fun n h a t => cntBody_erase _ _ (fun i => by
     have hr := hu a i
-    unfold notUse cellStep
-    rw [hr]
+    unfold notUse
+    rw [hr, show partStep u (eraseFunc f) a t (eraseInst i) = partStep u f a t i by
+      obtain ⟨id, ty, op⟩ := i
+      cases op <;> simp only [eraseInst, mapDebugInst] <;> rfl]
     obtain ⟨id, ty, op⟩ := i
-    cases op <;> simp only [eraseInst, mapDebugInst, fieldOf, h, cellField_withBody, Option.any_none, Bool.false_and]) _
+    -- A `line` and a `dbg` lose their id: no part of a place.
+    cases op <;> simp only [eraseInst, mapDebugInst, h] <;>
+      simp only [partStep, cellStep, copyStep, lenStep, fieldOf, sliceLenOf, Option.any_none, Bool.false_and, Bool.and_false,
+        Bool.or_false]) _
 
 /-- Debug definition IDs do not make a local a register local, nor keep it from being one. -/
 theorem regAlloc_erase (f : Func) (a : InstId) (t : TyId) : regAlloc (eraseFunc f) a t = regAlloc f a t :=
@@ -230,10 +235,10 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
   simp only [copyAlloc_eq, Func.withBody, List.toList_toArray]
   rw [cntBody_erase _ (fun i => copyStore a i.op) hs,
     cntBody_erase _ (fun i => !copyUse f a pt i) (fun i => congrArg _ (hu i)),
-    cntBody_erase _ (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
+    cntBody_erase _ (fun i => copyCast a i.op && !onlyUses readUses f (f.types.size + 1) i.id i.ty)
       fun i => by
         rw [hc i]
-        change (copyCast a i.op && !onlyUses readUse (eraseFunc f) _ _ _) = _
+        change (copyCast a i.op && !onlyUses readUses (eraseFunc f) _ _ _) = _
         rw [onlyUses_erase readUse_erase]
         obtain ⟨id, ty, op⟩ := i
         cases op <;> simp only [eraseInst, mapDebugInst, copyCast, Bool.false_and]]

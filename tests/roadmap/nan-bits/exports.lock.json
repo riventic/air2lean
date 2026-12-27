@@ -5,6 +5,7 @@
     "air/0.14.1/nan_bits/nan_bits.constStore.json": "7736a03b7aa2715135e474f218dcd4870a35dd88f0525e3dcad72e843b7ce6dc",
     "air/0.14.1/nan_bits/nan_bits.copyBytes.json": "64aef2b437b4a029f20fc9b965e1a2894e9686e393d54234bda7f063be5499e4",
     "air/0.14.1/nan_bits/nan_bits.finiteBits.json": "c56ffb7a80c7af1acba7030f5f11f15df3f2549da8151d413cc1053e99ec85ce",
+    "air/0.14.1/nan_bits/nan_bits.laneStore.json": "9f0d7c3ac8fc3f162f0b75de74e45eeea3de153e5073b06366f96dcebfc19008",
     "air/0.14.1/nan_bits/nan_bits.reloadIsNaN.json": "7da4bd3c1d23e580de259c6d969b799f1d99dc54fac67ccbebf7b4154c6f522f",
     "air/0.14.1/nan_bits/nan_bits.storeLoad.json": "65788f5e72fa6246d2ba0105301e698e6e4b8f4b967d68ac03cbfae8acc617ee",
     "air/0.14.1/nan_bits/nan_bits.storeLoad64.json": "09573195bb7fbe0ff1aaf189f7ff83fb2e0832802b048e33d97ce5e9c4ee05a5",
@@ -17,6 +18,7 @@
     "air/0.15.2/nan_bits/nan_bits.constStore.json": "a9f3ecbd2c5a01522478e5b0885268d2310b48efc66858528ef344513856591b",
     "air/0.15.2/nan_bits/nan_bits.copyBytes.json": "91c79ae513a294b4d879aa6e20e015761e4ad820df388612b1696f834b0e2ca2",
     "air/0.15.2/nan_bits/nan_bits.finiteBits.json": "6a4952385469540c6de6d7550aad6659c1ffaddef7e13d8685f28edfaf6e7bb0",
+    "air/0.15.2/nan_bits/nan_bits.laneStore.json": "e4c34cf4cb6c899151a6198eb015cb8195c3f9b3231433d961d0533b2c098be4",
     "air/0.15.2/nan_bits/nan_bits.reloadIsNaN.json": "fae669e404531552d2554b37fa7868913b48c8401a1df9c1b2af4b78808ad57f",
     "air/0.15.2/nan_bits/nan_bits.storeLoad.json": "83b95d70098c2bf8e9f2e745a38cdc6feb34734be148097a9e71ca8f68c0d05c",
     "air/0.15.2/nan_bits/nan_bits.storeLoad64.json": "d3514f9a4a027cfd02521239b971e6bbdf47adbb32addb6274fd2e1c6118835f",
@@ -29,6 +31,7 @@
     "air/0.16.0/nan_bits/nan_bits.constStore.json": "4b42744ef27eaf65530f32fd6334853c818e10ef9f184e3972ca23392fc3d94e",
     "air/0.16.0/nan_bits/nan_bits.copyBytes.json": "b2722f41ef7f9bda08996d3a74ca6f7c5a319622c894c5cc6fb1ded3a3770e06",
     "air/0.16.0/nan_bits/nan_bits.finiteBits.json": "962ef2ece3717dbeb7f245ba7e7b62ba7b30eb3ebe0e0ebc3049c21450766365",
+    "air/0.16.0/nan_bits/nan_bits.laneStore.json": "280bc01661000c861cfd42d215bf3b5a85bd5de3306d62a4bf31a2890e1864be",
     "air/0.16.0/nan_bits/nan_bits.reloadIsNaN.json": "e826f2afaca625e4862c08d159586fdf3293e31ad8ab7af246a2bf1e4f355022",
     "air/0.16.0/nan_bits/nan_bits.storeLoad.json": "a0df9e5eb5eac8b463f766e911b9ce181f7e0f08900afca9313d0346b81d0280",
     "air/0.16.0/nan_bits/nan_bits.storeLoad64.json": "7f7c76dc04502c509d48b99835c5877108cb749d362230431f494ac5e9f60023",
@@ -41,6 +44,7 @@
     "air/0.17.1/nan_bits/nan_bits.constStore.json": "0c5b516894a7076708203628341b20283e87d61a3d4248e8f8098579999a6156",
     "air/0.17.1/nan_bits/nan_bits.copyBytes.json": "6c869946b8f8c43aaf3cceccd54fea8e6167cb85e986372cf74268fb456cdf59",
     "air/0.17.1/nan_bits/nan_bits.finiteBits.json": "240f56a7fbe5dc31205faabd7ef662370f56719bc3f07defabc750c4ae0d5653",
+    "air/0.17.1/nan_bits/nan_bits.laneStore.json": "75d9dad30c7fac502a367f8f551a70359cc31ced47ea7f8f839168ee651b23a6",
     "air/0.17.1/nan_bits/nan_bits.reloadIsNaN.json": "fcc2f020685025edcd9ae607f25a6049616f8e46d1cc90523d5eb24b245215b4",
     "air/0.17.1/nan_bits/nan_bits.storeLoad.json": "11b7975a6991f3463071e12ec37aecad2fa12707175a896fe70ebd638f99ba29",
     "air/0.17.1/nan_bits/nan_bits.storeLoad64.json": "85503118fbb940e7b488da433be4eeb2243dc25bcc64c6bb409e96241a9fc6dd",
@@ -58,7 +62,7 @@
   "manifest_sha256": "377eaa3b9481941e986bf5f64969a9773a341eb961e37146ec6fef6c35a77d9b",
   "schema": 1,
   "sources_sha256": {
-    "nan_bits.zig": "2810f3dfe472c7ab7bc7a79aaa81ddc6c4710ed1eef4c85d9f7e7a396c94edeb",
-    "native.zig": "09dc550e0a6c48a55a14a6a325482b75d3497f03567c8c619f83b2c7b9510ad8"
+    "nan_bits.zig": "cff92af0863c0b59ed35a65d7fa87f909c6bd5843a9ba32ee5943b416d2ca0d3",
+    "native.zig": "7302b4ac76aca7266efb9654f506fa48349e7b50065acf2c35d431578d30e739"
   }
 }

@@ -34,7 +34,18 @@ theorem constAgg_clear (a : InstId) (f : Func) :
     ∀ v : Val, OkR (fun _ => clearOf a v = true) (constAgg f v)
   | .int .. | .float .. | .bool _ | .void | .optNull _ | .err .. | .errUnionErr .. | .enumTag ..
   | .undef _ | .func .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => fun _ _ => rfl
-  | .inst _ | .sliceConst .. => Renumber.rok_stuck
+  | .inst _ => Renumber.rok_stuck
+  | .sliceConst _ p n => by
+    intro r hr
+    simp only [constAgg] at hr
+    obtain ⟨s, h, _⟩ := Option.map_eq_some_iff.1 (constOf_ok hr)
+    unfold sliceInit at h
+    split at h
+    · split at h
+      · obtain ⟨q, hq, _⟩ := Option.map_eq_some_iff.1 h
+        cases p <;> first | rfl | cases hq
+      · cases h
+    · cases h
   | .optSome _ v | .errUnionOk _ v => by
     simp only [constAgg]
     split
@@ -69,18 +80,16 @@ end
 `a` is clear of `a`. So the test loses no local of a function that `Sem` runs. -/
 theorem clearOf_of_value {a : InstId} {f : Func} {env : Env} {v : Val} {w : Value}
     (hv : freeVal a v = true) (hw : (operand f env v).run = some (.ok w)) : clearOf a v = true := by
-  have hc : ∀ u : Val, OkR (fun _ => clearOf a u = true) (constVal f u) := fun u => by
-    cases u <;> first | exact fun _ _ => rfl | exact Renumber.rok_stuck
   cases v
   case inst b => exact hv
   case optSome t u | errUnionOk t u =>
     simp only [operand] at hw
     split at hw
-    · obtain ⟨x, hx, _⟩ := Result.bind_ok hw; exact hc u x hx
+    · obtain ⟨x, hx, _⟩ := Result.bind_ok hw; exact constAgg_clear a _ u x hx
     · cases hw
   case agg t elems => exact constAgg_clear a _ _ w hw
   case unionVal t k u => exact constAgg_clear a _ _ w hw
-  case sliceConst t p n => cases hw
+  case sliceConst t p n => exact constAgg_clear a _ _ w hw
   all_goals rfl
 
 /-- What is clear of `a` is no reference to `a`: `Sem` reads it the same without the binding of `a`
@@ -198,17 +207,20 @@ theorem refStore_off {p v : Val} (hp : freeVal x p = true) (hv : freeVal x v = t
     refStore f env p v = refStore f env' p v := by
   simp only [refStore, operand_off h f hv, operandTy_off h hp, operandTy_off h hv]
 
-theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) :
-    storeAs f env p a v = storeAs f env' p a v := by
+theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) (exact : Bool) :
+    storeAs f env p a v exact = storeAs f env' p a v exact := by
   cases v <;> first
     | rfl
     | simp only [storeAs, operand_off h f hv, operandTy_off h hv]
 
-theorem storeBitsAs_off {v : Val} (hv : freeVal x v = true) (d : PackedDict) (host a o : Nat)
-    (q : Zig.Ptr) : storeBitsAs f env d host a o q v = storeBitsAs f env' d host a o q v := by
-  cases v <;> first
-    | rfl
-    | simp only [storeBitsAs, operand_off h f hv]
+theorem storePlace_off {v : Val} (hv : freeVal x v = true) (pl : Place) (a : Nat) (q : Zig.Ptr)
+    (exact : Bool) : storePlace f env pl a q v exact = storePlace f env' pl a q v exact := by
+  cases pl with
+  | cell t off => exact storeAs_off h f hv _ _ _
+  | bits r host off d =>
+    cases v <;> first
+      | rfl
+      | simp only [storePlace, operand_off h f hv]
 
 theorem errUnionOperand_off {v : Val} (hv : freeVal x v = true) :
     errUnionOperand f env v = errUnionOperand f env' v := by
@@ -226,6 +238,12 @@ theorem lanePtrAt_off {p v : Val} (hp : freeVal x p = true) (hv : freeVal x v = 
     lanePtrAt f env p rt v = lanePtrAt f env' p rt v := by
   simp only [lanePtrAt, ptrOperand, operand_off h f hp, operandTy_off h hp, indexOperand_off h f hv]
 
+theorem carriedOperand_off {v : Val} (hv : freeVal x v = true) (exact : Bool) :
+    carriedOperand f env exact v = carriedOperand f env' exact v := by
+  cases v <;> first
+    | rfl
+    | exact operand_off h f hv
+
 /-- `evalMem` reads the environment only through its operands. -/
 theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = evalMem f env' i := by
   obtain ⟨id, ty, op⟩ := i
@@ -234,14 +252,24 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
   case store p v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, ptrOperand, fieldBaseOperand, operand_off h f hf.1, operandTy_off h hf.1,
-      storeAs_off h f hf.2, storeBitsAs_off h f hf.2]
+      storeAs_off h f hf.2, storePlace_off h f hf.2]
+  case vectorStoreElem p idx v =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, indexOperand_off h f hf.2.1,
+      storePlace_off h f hf.2.2]
   case setUnionTag p tag =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]
   case aggregateInit elems =>
     simp only [opVals] at hf
     simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
-      operand_off h f (List.all_eq_true.mp hf v hv)]
+      operand_off h f (List.all_eq_true.mp hf v hv),
+      mapM_agree (carriedOperand f env true) (carriedOperand f env' true) _ fun v hv =>
+        carriedOperand_off h f (List.all_eq_true.mp hf v hv) true]
+  case wrapOptional a | wrapErrPayload a | unionInit idx a =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
+    simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, List.mapM_cons, List.mapM_nil, operand_off h f hf,
+      carriedOperand_off h f hf]
   case bitcast s a =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
     simp only [evalMem, lanePtrAt_off h f hf (v := .void) rfl, evalPure, optPtrOperand, castPtr, ptrOperand,
@@ -252,7 +280,7 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
       operand_off h f hf.1, operandTy_off h hf.1]
   case memset d v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
-    simp only [evalMem, itemsOperand, ptrOperand, sliceOperand, memsetAs, operand_off h f hf.1,
+    simp only [evalMem, itemsOperand, ptrOperand, sliceOperand, memsetOp, memsetAs, operand_off h f hf.1,
       operandTy_off h hf.1, cellVal_off h f hf.2]
   case shuffle a b mask =>
     have hv := List.all_eq_true.mp hf

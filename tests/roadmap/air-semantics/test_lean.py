@@ -54,6 +54,15 @@ their panic handler calls back into the program with an argument, which no compi
 (q) tests/roadmap/global-init/escape.zig: the functions on pointers into globals certify at every Zig version,
     the fresh certificate of the last one checks, and not over a generated module with another block or
     offset (`GLOBAL_MUTANTS`).
+(r) certificate_check.py (the runner over the census's certificates) reports a good certificate as checked and
+    a broken one with its failing theorems.
+(s) places/places.zig: the accesses through bit-pointers and lane pointers certify at every Zig version, both byte
+    orders and both pointer widths, all these certificates check, and none over a mutated generated module
+    (`PLACE_MUTANTS`); so do the lanes at their own stride of vector-layouts/strided_lanes.zig (`PLACE_CELL_MUTANTS`).
+(t) Translations with a model registry (docs/external-models.md, docs/interfaces.md): the functions certify at
+    every Zig version, with the equation of each model that they call, and the fresh certificates of the last
+    one check: over a program with models, and over one with an open interface, whose concurrent functions are
+    for every environment (`Ext`). None of `REGISTRY_MUTANTS`, `MODEL_MUTANTS` and `MODEL_DEFINITIONS` checks.
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -72,6 +81,8 @@ import traceback
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import certificate_check  # noqa: E402
 import lean_mutant  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
@@ -124,19 +135,25 @@ MUTATIONS = {
 }
 
 # The functions of tests/roadmap/null-pointers that certify at Zig 0.17.1.
-NULL_CERTIFIED = [f'nullpointers.{name}' for name in (
+NULL_CERTIFIED = [f'nullpointers.{name}' for name in sorted((
     'addIsNull allowzeroAdd allowzeroAddress allowzeroManyAddress allowzeroNextPtr arrayAz arrayNonnull '
     'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr memcpyAz memsetAz memsetC mmioIsNull nextPtr nodeVal '
-    'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr').split()]
-# One without: the generated code names the dictionary of an optional nullable pointer (a flag after the
-# pointer), and the certificates' laws are about the registered one of `Option Zig.Ptr`.
-NULL_EXCLUDED = {'optStoreLoad': 'a store of a type outside the fragment'}
+    'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr '
+    # The generated code names the dictionaries of these: of a nullable pointer, and of an optional one (a flag
+    # after the pointer), also in an array or a struct.
+    'allowzeroStoreLoad arrayItem boxPtr nodeNext optStoreLoad storeLoad storedIsNull').split())]
+NULL_EXCLUDED = {'errStore': 'an error of a declared set'}
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
 NULL_MUTATIONS = {
     'cadd-offset-unsigned': ('"c"', '"many"', 'cAdd_step', 'def'),
     'cnull-isnull-as-nonnull': ('(.isNull (.inst 1))', '(.isNonNull (.inst 1))', 'cNull_step', 'def'),
+}
+# As in `STRUCT_GEN_MUTATIONS`: an optional nullable pointer loaded with the dictionary of one that is never null.
+NULL_GEN_MUTATIONS = {
+    'null-pointer-dictionary': ('Zig.Enc.optionWith (Zig.nullablePtrEnc); Zig.load',
+                                'Zig.Enc.optionWith (inferInstance); Zig.load', 'optStoreLoad_step'),
 }
 
 # CanonBinding.lean's wrong canonical functions, which the native binding must reject (V02's
@@ -346,12 +363,13 @@ def check_null_pointers(binary, tmp):
     # The mutants run on a certificate of their own functions only, which is much smaller.
     few = tmp / 'null-pointers-mutated'
     few.mkdir()
-    for *_, theorem, _ in NULL_MUTATIONS.values():
-        fn = theorem.removesuffix('_step')
+    for fn in {m[2].removesuffix('_step') for m in [*NULL_MUTATIONS.values(), *NULL_GEN_MUTATIONS.values()]}:
         shutil.copy(air / f'nullpointers.{fn}.json', few)
     gen, cert, _ = certify(binary, few, tmp, 'NullMutants', 'nullpointers.')
     check_module(gen, cert, tmp)
-    together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in NULL_MUTATIONS.items()])
+    together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in NULL_MUTATIONS.items()]
+             + [(reject_generated_first, name, gen, cert, *mutation, tmp)
+                for name, mutation in NULL_GEN_MUTATIONS.items()])
 
 
 def check_slices(binary, tmp):
@@ -378,6 +396,36 @@ def check_caller(binary, tmp):
         assert f'theorem {name} ' in text, name
     check_module(gen, cert, tmp)
     print('caller fixture: scaleTwice_eq checks')
+
+
+def check_runner(binary, tmp):
+    """certificate_check.py on the caller fixture: its certificate checks; with another operator in the AIR of
+    `scale`, `scale` fails, and so does its caller, whose equality rests on it."""
+    env, old, new = certificate_check.lean_env(), *MUTATIONS['scale-mul-wrapping'][1:3]
+    for name, change in (('good', lambda text: text),
+                         ('broken', lambda text: text.replace(explicit(old), explicit(new), 1))):
+        directory = tmp / f'runner-{name}'
+        directory.mkdir()
+        gen, cert = certificate_check.files_of(directory)
+        result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures/caller'), '-o', str(gen),
+                                 '--namespace', certificate_check.NAMESPACE, '--air-certificate', str(cert),
+                                 '--air-certificate-import', certificate_check.GEN],
+                                capture_output=True, text=True, timeout=300)
+        assert result.returncode == 0, result.stderr
+        text = change(cert.read_text())
+        assert (text == cert.read_text()) == (name == 'good'), name
+        cert.write_text(text)
+        output = directory / 'result.json'
+        with LEAN_SLOTS:
+            run = subprocess.run(certificate_check.command_of(directory, output), cwd=ROOT, env=env, capture_output=True,
+                                 text=True, timeout=1800)
+        assert run.returncode == 0, run.stdout + run.stderr
+        found = certificate_check.verdict(text, json.loads(output.read_text()))
+        if name == 'good':
+            assert found == {'basic.scale': [], 'basic.scaleTwice': []}, found
+        else:
+            assert 'basic_scale_step' in found['basic.scale'] and 'basic_scaleTwice_eq' in found['basic.scaleTwice'], found
+    print('certificate_check.py: a good certificate checks, a broken one is reported')
 
 
 def translate_fixture(binary, tmp, fixture, namespace):
@@ -544,14 +592,11 @@ def failed_theorems(cert, result):
 STRUCT_EXCLUDED = {
     'low': 'packed', 'where': 'error of a declared set',
 }
-# A certificate relates dictionaries at little-endian 64-bit targets only (`Certificate.leDicts`).
-STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
-    ['put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'at this target')
 # Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
 # padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
 STRUCT_EXPORTS = {
     'air/0.14.1': (STRUCT_EXCLUDED, True), 'air/0.15.2': (STRUCT_EXCLUDED, False),
-    'air/0.16.0': (STRUCT_EXCLUDED, False), 'air-s390x': (STRUCT_BIG_EXCLUDED, True),
+    'air/0.16.0': (STRUCT_EXCLUDED, False), 'air-s390x': (STRUCT_EXCLUDED, True),
     'air/0.17.1': (STRUCT_EXCLUDED, True),
 }
 
@@ -624,36 +669,34 @@ def check_struct_values(binary, tmp):
 UNION_EXCLUDED = {
     'flagSet': 'a comparison', 'orHigh': 'a parameter', 'lowBits': 'a parameter', 'orSide': 'in an optional',
     'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'outside the fragment',
-    'load': 'a load', 'lefts': 'whose items',
+    'lefts': 'a local whose address is taken',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
     ['coarse', 'score'],
-    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'needRight', 'needTwice',
-     'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
+    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'needRight',
+     'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
     ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
-# field, another constant of a union, and the test of another tag.
+# field, another constant of a union, the test of another tag, and a load of a union that claims less alignment.
 UNION_GEN_MUTATIONS = {
     'union-made-of-other-field': ('pure (Side.left i1)', 'pure (Side.right i1)', 'leftSum_step'),
     'union-other-constant': ('(yes Unit_air2lean1.no)', '(yes Unit_air2lean1.yes)', 'swapArgs_step'),
     'union-other-tag': ('pure (i1 == Level.high)', 'pure (i1 == Level.low)', 'isHigh_step'),
+    'union-load-other-alignment': ('Zig.load (Side) 4 p0', 'Zig.load (Side) 2 p0', 'load_step'),
 }
 
 
-def check_values(binary, tmp, module, parts, always_excluded, newest_excluded={}):
+def check_values(binary, tmp, module, parts, excluded):
     """tests/roadmap/<module>: at every exported Zig version the functions of `parts` certify and those of
-    `always_excluded` are refused with their reason; those of `newest_excluded` are refused at the last version and
-    certify before. The certificate of each part checks at the last version: its generated modules and
+    `excluded` are refused with their reason. The certificate of each part checks at the last version: its generated modules and
     certificates, and their directory."""
     fixture, prefix = module.replace('_', '-'), f'{module}.'
     exports = sorted((ROOT / 'tests/roadmap' / fixture / 'air').iterdir())
     for air in exports:
-        newest = air == exports[-1]
-        excluded = always_excluded | (newest_excluded if newest else {})
-        expected = sorted(sum(parts, []) + ([] if newest else list(newest_excluded)))
+        expected = sorted(sum(parts, []))
         here = tmp / f'{fixture}-{air.name}'
         here.mkdir()
         _, cert, certified = certify(binary, air, here, 'AllValues', prefix)
@@ -711,11 +754,9 @@ ARRAY_EXCLUDED = {
     'redAll': 'a constant that is no number',
     'trustingCopy': 'without a safety check',
 }
-# Zig 0.17 extends the padding of an integer in memory: the item's dictionary is not the registered one.
-ARRAY_EXCLUDED_NEWEST = {'item': 'a type outside the fragment'}
 # The certified ones in parts, each with its callees: array values, bulk operations, slicings and loops.
 ARRAY_PARTS = [
-    ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
+    ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'item', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
     ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll'],
     ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'tailZ', 'total', 'upTo', 'window'],
@@ -735,7 +776,7 @@ ARRAY_MUTANTS = {
 
 
 def check_array_values(binary, tmp):
-    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED, ARRAY_EXCLUDED_NEWEST)
+    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED)
     names = sorted({fn for fn, _, _ in ARRAY_MUTANTS.values()} | {'codeZ', 'third'})
     air = ROOT / 'tests/roadmap/array-values/air/0.17.1'
     gen, cert = certify_some(binary, air, 'array_values.', names, here, 'Mutated')
@@ -810,9 +851,90 @@ def check_bit_operations(binary, tmp):
         reject_together({name: m for name, m in BIT_MUTANTS.items() if m[0] in functions}, gen, cert, here)
 
 
-# Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
-# are outside the fragment (`Certificate.instReason`).
-ATOMIC_EXCLUDED = ['addPacked', 'swapTag', 'takeOpt']
+# The functions of places/places.zig without a certificate, and why: a word of the reason. Before Zig 0.17 a
+# lane of `f32` on wasm32 is an address of its own, not a place.
+PLACE_EXCLUDED = {'moveInner': 'to the bits of a type outside the fragment', 'wholeInner': 'a result of the packed struct'}
+PLACE_FLOAT_LANE = {'setFloatLane': r'32-bit pointers'}
+# Mutants of the generated modules of Zig 0.17.1, as in `BIT_MUTANTS`, per target: another first bit, host or
+# alignment, more undefined bits, a lane read without the rule of its undefined bits, a NaN's bits kept,
+# another tag, and a nested field without its base's offset; at big endian a host without its padding and
+# a lane in little-endian order.
+PLACE_MUTANTS = {
+    'x86_64-linux': {
+        'place-load-other-bit': ('getDelta', 'Zig.loadBits (BitVec 6) 3 4 11 i1', 'Zig.loadBits (BitVec 6) 3 4 10 i1'),
+        'place-store-other-bit': ('setCount', '(α := BitVec 5) 3 4 6 i2 p1', '(α := BitVec 5) 3 4 5 i2 p1'),
+        'place-store-other-host': ('setFlag', '(α := Bool) 3 4 0 i2 p1', '(α := Bool) 4 4 0 i2 p1'),
+        'place-load-other-alignment': ('getFlag', 'Zig.loadBits (Bool) 3 4 0 i1', 'Zig.loadBits (Bool) 3 2 0 i1'),
+        'place-undef-other-width': ('forgetCount', 'Zig.storeUndefBits 5 3 4 6 i1', 'Zig.storeUndefBits 6 3 4 6 i1'),
+        'place-lane-as-bits': ('getLane', 'Zig.loadLane (BitVec 3)', 'Zig.loadBits (BitVec 3)'),
+        'place-nan-bits-kept': ('setFloatLane', '(α := Zig.F32) 16 4 64 i2 p1', '(α := BitVec 32) 16 4 64 i2 p1.bits'),
+        'place-enum-other-tag': ('setHigh', '3 4 1 i1 Kind.high', '3 4 1 i1 Kind.mid'),
+        'place-nested-base-offset': ('setInner', '(α := BitVec 9) 3 4 7 i3 p1', '(α := BitVec 9) 3 4 4 i3 p1'),
+    },
+    's390x-linux': {
+        'place-padded-load-value-bytes': ('getDelta', 'Zig.loadBitsExt .big 3 (BitVec 6) 4 4 11 i1',
+                                          'Zig.loadBitsOf .big (BitVec 6) 3 4 11 i1'),
+        'place-padded-store-value-bytes': ('setCount', 'Zig.storeBitsExt .big 3 (α := BitVec 5) 4 4 6 i2 p1',
+                                           'Zig.storeBitsOf .big (α := BitVec 5) 3 4 6 i2 p1'),
+        'place-padded-undef-value-bytes': ('forgetCount', 'Zig.storeUndefBitsExt .big 3 5 4 4 6 i1',
+                                           'Zig.storeUndefBitsOf .big 5 3 4 6 i1'),
+        'place-lane-other-order': ('setLane', 'Zig.storeLaneOf .big (α := BitVec 3)', 'Zig.storeLane (α := BitVec 3)'),
+    },
+}
+# The same of `i9Lanes` of strided_lanes.zig: the cell of another lane.
+PLACE_CELL_MUTANTS = {
+    'place-cell-other-lane': ('i9Lanes', '(i10.add 4) (100 : BitVec 9)', '(i10.add 2) (100 : BitVec 9)'),
+}
+
+
+def check_places(binary, tmp):
+    """Accesses through bit-pointers and lane pointers: at every version, both byte orders and both pointer
+    widths each function of places.zig but the excluded ones has a certificate, and all of them check."""
+    for air in sorted((ROOT / 'tests/roadmap/air-semantics/fixtures/places').glob('*/*')):
+        version, target = air.parts[-2:]
+        here = tmp / f'{version}-{target}'
+        here.mkdir()
+        gen, cert, certified = certify(binary, air, here, 'Places', 'places.')
+        excluded = PLACE_EXCLUDED | (PLACE_FLOAT_LANE if target.startswith('wasm32') and version != '0.17.1' else {})
+        names = {path.stem.removeprefix('places.') for path in air.glob('*.json')}
+        assert set(certified) == {f'places.{name}' for name in names - set(excluded)}, (version, target, certified)
+        text = cert.read_text()
+        for name, reason in excluded.items():
+            assert re.search(rf'^\* `places\.{name}`: .*{reason}', text, re.M), (version, target, name, reason)
+        check_module(gen, cert, here)
+        print(f'places {version} {target}: {len(certified)} certificates check')
+        if version == '0.17.1' and target in PLACE_MUTANTS:
+            reject_together(PLACE_MUTANTS[target], gen, cert, here)
+    # A lane at its own stride, which only the self-hosted x86_64 backend has: `i9Lanes` of strided_lanes.zig and the
+    # functions that it calls.
+    prefix = 'strided_lanes.'
+    for air in sorted((ROOT / 'tests/roadmap/vector-layouts/air-strided-lanes').iterdir()):
+        here = tmp / f'{air.name}-cells'
+        part = here / 'air'
+        part.mkdir(parents=True)
+        todo = [f'{prefix}i9Lanes']
+        while todo:
+            source = air / f'{todo.pop()}.json'
+            if source.exists() and not (part / source.name).exists():
+                shutil.copy(source, part)
+                todo += re.findall(rf'{re.escape(prefix)}\w+', source.read_text())
+        gen, cert, certified = certify(binary, part, here, 'Cells', prefix, '--allow-unqualified-build-mode')
+        assert len(certified) == len(list(part.iterdir())) == 4, (air.name, certified)
+        check_module(gen, cert, here)
+        print(f'lanes at their stride {air.name}: {len(certified)} certificates check')
+        if air.name == '0.17.1':
+            reject_together(PLACE_CELL_MUTANTS, gen, cert, here)
+
+
+# Not certified: an atomic op on a packed struct (`Certificate.instReason`).
+ATOMIC_EXCLUDED = ['addPacked']
+# Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, and another
+# value that is stored in an optional pointer.
+ATOMIC_MUTANTS = {
+    'atomic-enum-other-order': ('swapTag', 'Zig.AtomicOrder.seqCst 1 p0 p1', 'Zig.AtomicOrder.acquire 1 p0 p1'),
+    'atomic-optional-other-value': ('takeOpt', 'Zig.AtomicOrder.release 8 p0 none',
+                                    'Zig.AtomicOrder.release 8 p0 (some p0)'),
+}
 
 
 def check_atomic_arms(binary, tmp):
@@ -825,11 +947,15 @@ def check_atomic_arms(binary, tmp):
         if air.name in ('0.17.1', 'air-s390x'):
             check_module(gen, cert, tmp)
             print(f'atomic arms {air.name}: {len(certified)} certified functions check')
+    names = sorted(fn for fn, _, _ in ATOMIC_MUTANTS.values())
+    gen, cert = certify_some(binary, fixture / 'air/0.17.1', 'atomic_arms.', names, tmp, 'AtomicMutated')
+    reject_together(ATOMIC_MUTANTS, gen, cert, tmp)
 
 
-def reject_definitions(gen, cert, mutants, tmp):
+def reject_definitions(gen, cert, mutants, tmp, imports=()):
     """The certificate `cert` fails against each mutant of the generated module `gen`: name -> (the definition
-    that it changes, text, mutated text, the theorem of the certificate that must break)."""
+    that it changes, text, mutated text, the theorem of the certificate that must break). `imports`: the compiled
+    modules of `tmp` that `gen` imports."""
     generated, source = gen.read_text(), cert.read_text()
 
     def reject(name, definition, old, new, theorem):
@@ -838,6 +964,8 @@ def reject_definitions(gen, cert, mutants, tmp):
         assert generated[start:end].count(old) == 1, (name, old)
         work = tmp / name
         work.mkdir()
+        for module in imports:
+            shutil.copy(tmp / module, work)
         (work / gen.name).write_text(generated[:start] + generated[start:end].replace(old, new) + generated[end:])
         compile_module(work / gen.name, work)
         reject_first(name, source, theorem, work)
@@ -937,6 +1065,16 @@ DISPATCH_MUTANTS = {
          ('  · exact MonoBind.bind_mono_right fun _ => MonoBind.bind_mono_left (MonoBind.bind_mono_left (h _ _))\n',
           '  · exact MonoBind.bind_mono_left (h _ _)\n')],
         {'bound.groupConcurrent.leave', 'bound.groupAsync.leave'}),
+    # A registry model runs in the turn of the step before it.
+    'model-without-stop': (
+        [('  if p.isModel name then ConcM.shared (modelCall p name args)\n',
+          '  if p.isModel name then ConcM.liftMem (modelCall p name args)\n'),
+         ('G name args = ConcM.shared (H name args)', 'G name args = ConcM.liftMem (H name args)'),
+         ('show (if p.isModel name then ConcM.shared (', 'show (if p.isModel name then ConcM.liftMem ('),
+         ('exact shared_mono (hH name args)',
+          'exact ConcM.monotone_liftMem (fun x : MemM Value => x) monotone_id _ _ (hH name args)'),
+         ('name args = ConcM.shared (modelCall p name args) := by', 'name args = ConcM.liftMem (modelCall p name args) := by')],
+        {'model.stop'}),
 }
 
 
@@ -956,6 +1094,96 @@ def check_dispatcher(tmp):
         assert result.returncode != 0 and checks <= failed, (name, failed, result.stderr[-2000:])
         log_kill(SELF, name, SELF)
         print(f'mutant {name}: {", ".join(sorted(failed))} rejected')
+
+
+# The functions of env-boundaries/air/<version> that certify, and the models that they call. The names of `errno`
+# have the number of an instance.
+FILES_CERTIFIED = ['fs.File.close', 'fs.File.read', 'fs.File.write', 'posix.close', 'posix.errno', 'posix.read',
+                   'posix.unexpectedErrno', 'posix.write'], ['close', 'read', 'write']
+THREADED_CERTIFIED = ['Io.Threaded.closeFd', 'Io.Threaded.recoverableOsBugDetected', 'os.linux.errno',
+                      'posix.unexpectedErrno'], ['close']
+REGISTRY_CERTIFIED = {'0.14.1': FILES_CERTIFIED, '0.15.2': FILES_CERTIFIED, '0.16.0': THREADED_CERTIFIED,
+                      '0.17.1': THREADED_CERTIFIED}
+# Mutants of the certificate of extern-calls' `absSum`, which calls the model `extern:abs`: text, mutated text, the
+# theorem that must break. The first oracle has no answer, which satisfies every inequality; the second reads
+# another argument.
+MODEL_MUTANTS = {
+    'model-oracle-stuck': ('⟨models⟩', '⟨fun _ _ => StateT.lift stuck⟩', 'air2lean_model_0_call'),
+    'model-other-decoder': ('air2lean_model_0 ((args.getD 0 .void).toBV 32)', 'air2lean_model_0 ((args.getD 1 .void).toBV 32)',
+                            'models_air2lean_model_0'),
+    # A fact of the policy table that the body does not have (`Program.tickPolicies_of_facts`).
+    'policy-fact-other-callee': ('⟨"trusted.absSum", #["extern:abs"', '⟨"trusted.absSum", #["extern:labs"', 'policies'),
+}
+MODEL_DEFINITIONS = {
+    'model-other-argument': ('absSum', 'air2lean_model_0 p1', 'air2lean_model_0 p0', 'absSum_step'),
+}
+# The functions of interfaces/air/<version>/pair that certify, and two of atomic-arms: in one program with
+# the open interface, they are concurrent and their generated definitions take the environment.
+OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'pair.swap']
+OPEN_CONCURRENT = ['atomic_arms.addSub', 'atomic_arms.storeRelease']
+# Mutants of that program's generated module, as in `SPAWN_MUTANTS`.
+REGISTRY_MUTANTS = {
+    'open-atomic-other-value': ('atomic_arms_addSub', 'Zig.AtomicOrder.relaxed 1 p0 p1', 'Zig.AtomicOrder.relaxed 1 p0 (p1 + 1)',
+                                'atomic_arms_addSub_step'),
+    'open-store-other-value': ('swap', '4 i3 i5', '4 i3 i2', 'swap_step'),
+}
+
+
+def check_registry(binary, tmp):
+    plain = lambda names: [name.split('__anon_')[0] for name in names]
+    fixtures = ROOT / 'tests/roadmap'
+    for version, (expected, called) in REGISTRY_CERTIFIED.items():
+        namespace = 'Models' + version.replace('.', '')
+        registry = fixtures / f"env-boundaries/registry/std{version.split('.')[1]}.json"
+        models, cert, certified = certify(binary, fixtures / 'env-boundaries/air' / version, tmp, namespace, 'std_io16.',
+                                          '--model-registry', str(registry))
+        assert plain(certified) == expected, (version, certified)
+        assert equations(cert) == [f'os.linux.{name}' for name in called], (version, equations(cert))
+        air, here = tmp / f'open-{version}', f'Open{version.replace(".", "")}'
+        shutil.copytree(fixtures / 'interfaces/air' / version / 'pair', air)
+        for name in OPEN_CONCURRENT:
+            shutil.copy(fixtures / 'atomic-arms/air' / version / f'{name}.json', air)
+        gen, open_cert, certified = certify(binary, air, tmp, here, 'pair.', '--model-registry',
+                                            str(fixtures / 'interfaces/registry-alloc.json'))
+        assert plain(certified) == OPEN_CONCURRENT + OPEN_CERTIFIED, (version, certified)
+        assert f'\nvariable [{here}.Ext]\n' in open_cert.read_text(), open_cert
+    source = cert.read_text()
+    check_module(models, cert, tmp)
+    check_module(gen, open_cert, tmp)
+    print(f'model registries: {len(expected)} certified functions beside models and {len(certified)} '
+          'beside an open interface check')
+    # The program of the certificate without its models: a call of one is no step on memory any more.
+    dropped, count = re.subn(r'(?s)(\ndef program : _root_\.Air2Lean\.Program := ⟨#\[[^\]]*\], ).*?⟩\n\n', r'\1#[]⟩\n\n', source)
+    assert count == 1, source[:2000]
+    together([(reject_first, 'registry-models-dropped', dropped, 'air2lean_model_0_isModel', tmp),
+              (reject_definitions, gen, open_cert, REGISTRY_MUTANTS, tmp)])
+    check_model_calls(binary, tmp)
+
+
+def equations(cert):
+    """The registry models whose equation the certificate states."""
+    return sorted(json.loads(name) for name in re.findall(
+        r'^theorem air2lean_model_\d+_call .*:\n    modelCall program ("[^"]*") ', cert.read_text(), re.M))
+
+
+def check_model_calls(binary, tmp):
+    fixture = ROOT / 'tests/roadmap/extern-calls'
+    (tmp / 'ExternModel.lean').write_text((fixture / 'Model.lean').read_text())
+    compile_module(tmp / 'ExternModel.lean', tmp)
+    air = tmp / 'model-calls-air'
+    air.mkdir()
+    shutil.copy(fixture / 'air/0.16.0-trusted/trusted.absSum.json', air)
+    gen, cert, certified = certify(binary, air, tmp, 'ModelCalls', 'trusted.', '--model-registry',
+                                   str(fixture / 'registry.json'))
+    source = cert.read_text()
+    assert certified == ['trusted.absSum'] and equations(cert) == ['extern:abs'], (certified, equations(cert))
+    assert 'theorem absSum_run ' in source, 'an equality with the generated definition'
+    check_module(gen, cert, tmp)
+    for old, _, _ in MODEL_MUTANTS.values():
+        assert source.count(old) == 1, old
+    together([(reject_first, name, source.replace(old, new), theorem, tmp)
+              for name, (old, new, theorem) in MODEL_MUTANTS.items()] +
+             [(reject_definitions, gen, cert, MODEL_DEFINITIONS, tmp, ['ExternModel.olean'])])
 
 
 def check_modeled_panic_cycle(binary, tmp):
@@ -1027,9 +1255,10 @@ def main():
                  + [(apart, reject_mutant, name, (ROOT / 'Proofs' / ex / 'AirCert.lean').read_text(), *mutation)
                     for name, (ex, *mutation) in MUTATIONS.items()]
                  + [(apart, check, args.binary) for check in (
-                     check_caller, check_slices, check_clique_order, check_view_calls, check_null_pointers,
+                     check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_struct_values, check_union_values, check_array_values, check_bit_operations,
-                     check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle)])
+                     check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
+                     check_places, check_registry)])
     print('AIR semantics Lean checks passed')
 
 

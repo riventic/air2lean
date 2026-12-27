@@ -291,6 +291,60 @@ namespace Cert
   unfold Value.ofVec
   cases v.lanes.toList.map enc <;> rfl
 
+/-- Every item of the aggregate is the encoding of its decoding (`Encodes`, and its reason for a definition). -/
+def EncodesItems {α : Type} (enc : α → Value) (dec : Value → α) : Value → Prop
+  | .aggCons w t => Encodes enc dec w ∧ EncodesItems enc dec t
+  | _ => True
+
+@[air_sem] theorem encodesItems_nil {α : Type} (enc : α → Value) (dec : Value → α) :
+    EncodesItems enc dec .aggNil = True := propext ⟨fun _ => trivial, fun _ => trivial⟩
+
+@[air_sem] theorem encodesItems_cons {α : Type} (enc : α → Value) (dec : Value → α) (w t : Value) :
+    EncodesItems enc dec (.aggCons w t) = (Encodes enc dec w ∧ EncodesItems enc dec t) := propext ⟨id, id⟩
+
+theorem EncodesItems.map_eq {α : Type} {enc : α → Value} {dec : Value → α} :
+    ∀ {ws : List Value}, EncodesItems enc dec (.ofList ws) → ws.map (fun x => enc (dec x)) = ws
+  | [], _ => rfl
+  | w :: ws, h => by rw [List.map_cons, show enc (dec w) = w from h.1, EncodesItems.map_eq h.2]
+
+/-- The value `w` of `n` lanes is the vector that its lanes decode to (a vector in a constant aggregate, `arrOf_eq`). -/
+@[air_sem] theorem ofVec_toVec {α : Type} {n : Nat} {enc : α → Value} {dec : Value → α} {w : Value}
+    (hn : w.hasCount n = true) (h : EncodesItems enc dec w) : Value.ofVec enc (w.toVec n dec) = w := by
+  unfold Value.hasCount at hn
+  cases hi : w.items? with
+  | none => simp [hi] at hn
+  | some ws =>
+    have hw : ws.length = n := by simpa [hi] using hn
+    subst hw
+    obtain rfl := ofList_of_items? hi
+    simp only [Value.ofVec, Value.toVec, Value.items?_ofList, Option.getD_some]
+    congr 1
+    conv => rhs; rw [← h.map_eq]
+    apply List.ext_getElem
+    · simp
+    · intro i h₁ h₂; simp [List.getD]
+
+/-- The lanes that a constant in an aggregate decodes to, as the generated code lists them (`arrOf_eq` for an array).
+`low`: after the inverse laws, for a vector that is no constant. -/
+@[air_sem low] theorem toVec_items {α : Type} {n : Nat} {dec : Value → α} {w : Value}
+    (hn : ((w.items?.getD []).map dec).toArray.size = n) :
+    w.toVec n dec = ⟨⟨((w.items?.getD []).map dec).toArray, hn⟩⟩ := by
+  subst hn
+  simp only [Value.toVec, Vec.mk.injEq]
+  apply Vector.ext
+  intro i hi
+  simp only [List.size_toArray, List.length_map] at hi
+  simp [List.getD, hi]
+
+/-- A vector has no arm of its own in `storeAs`. -/
+@[air_sem] theorem storeAs_ofVec {α : Type} {n : Nat} {motive : Type} (enc : α → Value) (v : Vec α n)
+    (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)
+    (other : Value → motive) :
+    storeAs.match_1 (motive := fun _ => motive) (Value.ofVec enc v) int bool ptr other =
+      other (Value.ofVec enc v) := by
+  unfold Value.ofVec
+  cases v.lanes.toList.map enc <;> rfl
+
 attribute [air_sem] id_map' List.map_cons List.map_nil lanes_ofVec mapM_pure map2M_pure laneOperand laneEnv vecOperand splatOf vecLane
   shuffleLane List.size_toArray List.length_cons List.length_nil Nat.reduceAdd selectOf_ofVec
 

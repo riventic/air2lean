@@ -25,6 +25,11 @@ floatconv.toByte
 floatconv.toI32
 floatconv.toU64
 floatops.cmp64
+floatops.op128
+floatops.op16
+floatops.op32
+floatops.op64
+floatops.op80
 floats.celsius
 floats.clamp
 floats.dot
@@ -115,6 +120,7 @@ slices.sumZ
 slices.total
 threads.claimOnce
 threads.disjoint
+threads.parallelCounter
 threads.race
 threads.xchgRace
 variants.advance

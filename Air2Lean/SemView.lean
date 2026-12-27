@@ -186,6 +186,12 @@ theorem noFrag_single {b : Zig.Byte} (hb : b.isPtrFrag = false) : noFrag #[b] = 
 
 theorem noFrag_nil : noFrag #[] = true := by simp [noFrag]
 
+theorem noFrag_handleBytes (m : Zig.ModelHandle) (n : Nat) : noFrag (Zig.handleBytes m n) = true := by
+  rw [noFrag_iff]
+  intro b hb
+  obtain ⟨i, _, rfl⟩ := Array.mem_map.1 hb
+  rfl
+
 theorem noFrag_replicate_int (n : Nat) (x : BitVec 8) :
     noFrag (Array.replicate n (Zig.Byte.int x)) = true := by
   rw [noFrag_iff]
@@ -596,6 +602,10 @@ theorem encIn_encOf (f : Func) :
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (hb a)
     · cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_nil)
+    · obtain ⟨w, _, rfl⟩ := Option.map_eq_some_iff.1 he
+      exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
+    · split at he <;> cases he
+      exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
     · split at he
       · obtain ⟨pw, rfl⟩ := ptrValEnc_some he
         refine encIn_via _ _ _ fun v a hv ha => ?_
@@ -618,7 +628,14 @@ theorem encIn_encOf (f : Func) :
             · next ht _ _ _ hns =>
               simp only [ht, Func.sliceTy, hns, Bool.or_true] at hsf
               cases hsf
-            · cases he
+            · split at he
+              · obtain ⟨pw, rfl⟩ := ptrValEnc_some he
+                refine encIn_via _ _ _ fun v a hv ha => ?_
+                cases v
+                all_goals first
+                  | (cases ha; done)
+                  | (cases ha; exact BytesIn.ptr pw hv)
+              · cases he
     · next c ht =>
       simp only [ht] at hsf
       exact encIn_optEncOf he (sliceFree_plainSlice hsf) fun e' he' => ih _ _ he' hsf
@@ -704,6 +721,7 @@ theorem rawInit_noPtr (f : Func) (t : TyId) (idx : Nat) (v r : Value) (hv : v.no
 
 /-- `Value.noCell` of an aggregate is `noCell` of its parts. -/
 theorem noCell_partWise : PartWise (·.noCell = true) where
+  handle _ := rfl
   int _ _ _ := rfl
   float _ _ := rfl
   bool _ := rfl
@@ -720,6 +738,7 @@ theorem noCell_partWise : PartWise (·.noCell = true) where
 
 /-- `noPtr` of an aggregate is `noPtr` of its parts (`Sem.PartWise`). -/
 theorem noPtr_partWise : PartWise (·.noPtr = true) where
+  handle _ := rfl
   int _ _ _ := rfl
   float _ _ := rfl
   bool _ := rfl
@@ -736,6 +755,7 @@ theorem noPtr_partWise : PartWise (·.noPtr = true) where
 
 /-- `PtrsIn` of an aggregate is `PtrsIn` of its parts (`Sem.PartWise`). -/
 theorem ptrsIn_partWise (R : Zig.Ptr → Prop) : PartWise (·.PtrsIn R) where
+  handle _ := trivial
   int _ _ _ := trivial
   float _ _ := trivial
   bool _ := trivial
@@ -749,6 +769,27 @@ theorem ptrsIn_partWise (R : Zig.Ptr → Prop) : PartWise (·.PtrsIn R) where
   cons _ _ := Iff.rfl
   bytes _ h := BytesIn.of_noFrag h
   init := rawInit_ptrsIn
+
+/-- `noCell` asks nothing of a pointer or of bytes. -/
+theorem noCell_inBytes : InBytes (·.noCell = true) fun _ => True where
+  toPartWise := noCell_partWise
+  null := trivial
+  ptr _ _ := rfl
+  slice _ _ := rfl
+  raw _ _ _ := rfl
+  held _ _ := BytesIn.true _
+  some_inv _ h := h
+  ok_inv _ h := h
+
+theorem ptrsIn_inBytes {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) : InBytes (·.PtrsIn R) R where
+  toPartWise := ptrsIn_partWise R
+  null := h0
+  ptr _ h := h
+  slice _ _ := trivial
+  raw _ _ h := h.ofArray _
+  held _ h := h
+  some_inv _ h := h
+  ok_inv _ h := h
 
 /-- A frame of a run with a view: every pointer in its registers has `R`. -/
 def FrOk (R : Zig.Ptr → Prop) (fr : Frame) : Prop :=
@@ -907,6 +948,31 @@ theorem okR_stuck {α : Type} {P : α → Prop} : OkR P (stuck : Result α) := b
 theorem okR_throw {α : Type} {P : α → Prop} {e : Zig.Error} : OkR P (throw e : Result α) := by
   intro b hb; cases hb
 
+/-- The length of a slice is an integer. -/
+theorem lenAs_cases (f : Func) (c : TyId) (v : Value) :
+    v.lenAs f c = stuck ∨ ∃ s w n, v.lenAs f c = pure (.int s w n) := by
+  cases v <;> try exact .inl rfl
+  simp only [Value.lenAs]
+  split
+  · exact .inr ⟨_, _, _, rfl⟩
+  · split
+    · exact .inr ⟨_, _, _, rfl⟩
+    · exact .inl rfl
+
+/-- The field of a copied value is that of the value (`fieldVal`), or stuck. -/
+theorem copyPart_cases (f : Func) (t : TyId) (idx : Nat) (v : Value) :
+    copyPart f t idx v = stuck ∨ ∃ w, fieldVal f t idx v = pure w ∧ copyPart f t idx v = pure w := by
+  unfold copyPart
+  split
+  · next w h => exact .inr ⟨w, ExceptT.ext h, rfl⟩
+  · exact .inl rfl
+
+theorem okR_copyPart {P : Value → Prop} {f : Func} {t : TyId} {idx : Nat} {v : Value}
+    (h : OkR P (fieldVal f t idx v)) : OkR P (copyPart f t idx v) := by
+  rcases copyPart_cases f t idx v with e | ⟨w, hw, e⟩ <;> rw [e]
+  · exact okR_stuck
+  · exact okR_pure (h w (by rw [hw]; rfl))
+
 theorem okR_bind {α β : Type} {P : β → Prop} {x : Result α} {f : α → Result β}
     (h : ∀ a, OkR P (f a)) : OkR P (x >>= f) := by
   intro b hb
@@ -989,7 +1055,8 @@ theorem splatOf_ok {f : Func} {t : TyId} {v : Value} (hv : P v) : OkR P (splatOf
     · exact okR_stuck
   · exact okR_pure ((hP.ofList _).2 (hrep _))
   · split
-    · refine okR_bind' (Q := P) (fun c hc => hP.constAgg_ok _ _ c hc) fun c hc =>
+    · rename_i hs
+      refine okR_bind' (Q := P) (fun c hc => hP.constSentinel_ok _ f hs c hc) fun c hc =>
         okR_pure ((hP.ofList _).2 fun x hx => ?_)
       rcases List.mem_append.1 hx with hx | hx
       · exact hrep _ x hx
@@ -1305,9 +1372,9 @@ def ViewCall.fits (f : Func) (V : InstId → Option (Array Value)) (n : String) 
 pointers and pointer arithmetic): an instruction whose id is viewed is its `arg`; every `alloc` is
 a register; no item
 pointer, slice pointer or `bitcast` to a pointer (`@ptrFromInt` reads the memory's blocks);
-no name (its block is no global's); `slice_elem_val` only of a viewed slice without a sentinel (the
-view has the items before it); no bulk memory (it writes through a slice); only safety-panic calls
-and the calls `S`. -/
+no name (its block is no global's); no `@returnAddress` or transcendental function (they move the
+oracle); `slice_elem_val` only of a viewed slice without a sentinel (the view has the items before
+it); no bulk memory (it writes through a slice); only safety-panic calls and the calls `S`. -/
 def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyId) (S : List ViewCall)
     (i : Inst) : Bool :=
   (match V i.id, i.op with
@@ -1317,7 +1384,8 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   match i.op with
   | .alloc => regAlloc f i.id i.ty
   | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
-  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ | .runtimeNavPtr _ => false
+  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ | .runtimeNavPtr _
+  | .retAddr | .libm .. => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
@@ -1447,6 +1515,20 @@ theorem constVal_noPtr (f : Func) (v : Val) : OkR (·.noPtr = true) (constVal f 
   cases v <;> simp only [constVal] at hw <;> (repeat' split at hw) <;>
     first | (cases hw; rfl) | cases hw | exact noPtr_partWise.packedConst_ok _ _ _ _ hw
 
+/-- A pointer constant points into a block of a global of `f`, or has no block. -/
+theorem ptrInit_inGlobals {f : Func} {v : Val} {p : Zig.Ptr} (h : ptrInit f (globalBlock f) v = some p) :
+    InGlobals f p := by
+  unfold ptrInit at h
+  split at h <;> try split at h
+  all_goals first
+    | (cases h; done)
+    | (obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.1 h; rintro _ ⟨⟩; exact ⟨_, hb⟩)
+    | (cases h; exact fun _ hb => nomatch hb)
+
+theorem constAgg_ptrsIn (f : Func) (v : Val) : OkR (·.PtrsIn (InGlobals f)) (constAgg f.noBody v) := fun w hw =>
+  (ptrsIn_partWise (InGlobals f)).constAgg_ok (f := f.noBody)
+    (fun _ _ h => ⟨ptrInit_inGlobals (f := f.noBody) h, fun _ => trivial⟩) v w hw
+
 /-- An operand's pointers point into blocks of `f`'s globals: a pointer constant is one
 (`Global.block`), an instruction's value has them by `EnvOk`. -/
 theorem operand_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
@@ -1471,21 +1553,22 @@ theorem operand_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : 
     simp only [operand] at hw
     split at hw
     · obtain ⟨a, ha, hw⟩ := Result.bind_ok hw
-      cases hw; exact Value.PtrsIn.of_noPtr (v := .optSome a) (constVal_noPtr f v a ha)
+      cases hw; exact constAgg_ptrsIn f v a ha
     · cases hw
   | errUnionOk t v =>
     simp only [operand] at hw
     split at hw
     · obtain ⟨a, ha, hw⟩ := Result.bind_ok hw
-      cases hw; exact Value.PtrsIn.of_noPtr (v := .errOk a) (constVal_noPtr f v a ha)
+      cases hw; exact constAgg_ptrsIn f v a ha
     · cases hw
   | int t n => exact Value.PtrsIn.of_noPtr (constVal_noPtr f (.int t n) w hw)
   | enumTag t n => exact Value.PtrsIn.of_noPtr (constVal_noPtr f (.enumTag t n) w hw)
   | float t bits => exact Value.PtrsIn.of_noPtr (constVal_noPtr f (.float t bits) w hw)
   | bool b => exact Value.PtrsIn.of_noPtr (constVal_noPtr f (.bool b) w hw)
   | void => exact Value.PtrsIn.of_noPtr (constVal_noPtr f .void w hw)
-  | agg t elems => exact (ptrsIn_partWise _).constAgg_ok _ _ w hw
-  | unionVal t k u => exact (ptrsIn_partWise _).constAgg_ok _ _ w hw
+  | agg t elems => exact constAgg_ptrsIn f _ w hw
+  | unionVal t k u => exact constAgg_ptrsIn f _ w hw
+  | sliceConst t p n => exact constAgg_ptrsIn f _ w hw
   | _ =>
     simp only [operand] at hw
     repeat' split at hw
@@ -1661,24 +1744,7 @@ theorem memFree_storeBytes {m₀ : Mem} {R : Zig.Ptr → Prop} {p : Zig.Ptr} (hp
 theorem decodeLoad_in {α : Type} [Zig.Enc α] {R : Zig.Ptr → Prop} {P : α → Prop}
     (hd : ∀ bs a, BytesIn R bs → (Zig.Enc.decode bs : Result α).run = some (.ok a) → P a)
     (blocks : Array Zig.Block) {bs : Array Zig.Byte} (hbs : BytesIn R bs) :
-    OkR P (Zig.decodeLoad blocks bs) := by
-  intro a ha
-  unfold Zig.decodeLoad at ha
-  cases h : (Zig.Enc.decode bs : Result α).run with
-  | none => rw [h] at ha; cases ha
-  | some x =>
-    rw [h] at ha
-    cases x with
-    | ok v => cases ha; exact hd _ _ hbs h
-    | error err =>
-      by_cases hu : err = .unspecified
-      · subst hu
-        by_cases hb : bs.any Zig.Byte.isPtrFrag = true
-        · have hx : (Zig.Enc.decode (Zig.exposeBytes blocks bs) : Result α).run = some (.ok a) := by
-            simpa [hb] using ha
-          exact hd _ _ (hbs.expose _) hx
-        · simp [hb] at ha
-      · cases err <;> first | exact absurd rfl hu | cases ha
+    OkR P (Zig.decodeLoad blocks bs) := decodeLoad_decodes hd blocks hbs
 
 theorem memFree_load {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr → Prop} {P : α → Prop}
     {p : Zig.Ptr} (hp : RoPtr m₀ R p) (al : Nat)
@@ -1690,9 +1756,11 @@ theorem memFree_load {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr → Prop
   simp [StateT.run_bind, hm.blocks]
 
 theorem memFree_loadBits {α : Type} {n : Nat} [Zig.Packed α n] {m₀ : Mem} {R : Zig.Ptr → Prop}
-    {P : α → Prop} {p : Zig.Ptr} (hp : RoPtr m₀ R p) (host al off : Nat)
-    (hP : ∀ b, P (Zig.Packed.ofBits b)) : MemFree m₀ P (Zig.loadBits α host al off p) := by
-  unfold Zig.loadBits
+    {P : α → Prop} {p : Zig.Ptr} (hp : RoPtr m₀ R p) (r : BitRule) (o : Zig.ByteOrder) (host al off : Nat)
+    (hP : ∀ b, P (Zig.Packed.ofBits b)) : MemFree m₀ P (r.load o α host al off p) := by
+  obtain ⟨get, h⟩ := r.load_eq o α host al off p
+  rw [h]
+  unfold readPart
   refine memFree_bind (memFree_loadBytes hp _ _) fun bs _ => ?_
   split
   · refine memFree_lift fun a ha => ?_
@@ -1878,9 +1946,29 @@ theorem rawFieldVal_ptrsIn {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) (f : Fun
       (fun _ _ h => h.ofArray _) f t idx bs hw
   all_goals (unfold rawFieldVal; split <;> first | exact okR_stuck | contradiction)
 
+theorem fieldVal_ptrsIn {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) (f : Func) (t : TyId) (idx : Nat)
+    {w : Value} (hw : w.PtrsIn R) : OkR (·.PtrsIn R) (fieldVal f t idx w) := by
+  unfold fieldVal
+  split
+  · exact fun r hr => (ptrsIn_partWise R).field _ _ hw r hr
+  · split
+    · exact (ptrsIn_partWise R).unionField _ _ _ _ hw
+    · exact rawFieldVal_ptrsIn h0 _ _ _ hw
+
 theorem rawInit_okR {R : Zig.Ptr → Prop} (f : Func) (t : TyId) (idx : Nat)
     {v : Value} (hv : v.PtrsIn R) : OkR (·.PtrsIn R) (rawInit f t idx v) :=
   fun r hr => rawInit_ptrsIn f t idx v r hv hr
+
+theorem carriedPart_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
+    (h : EnvOk f V args env) (rt : TyId) (ot : Option TyId) (a : Val) (p : CarriedPart) :
+    OkR (·.PtrsIn (InGlobals f)) (carriedPart f rt ot (operand f env a) p) :=
+  (ptrsIn_inBytes (.null _)).carriedPart (operand_ptrsIn h a)
+
+theorem carriedMade_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
+    (h : EnvOk f V args env) (rt : TyId) (m : CarriedMade) (exact : Bool) (l : List Val) :
+    OkR (·.PtrsIn (InGlobals f)) (carriedMade f rt m (l.mapM (carriedOperand f env exact))) :=
+  (ptrsIn_partWise _).carriedMade fun _ hl => Result.mapM_ok _ _ _ hl fun v _ =>
+    (ptrsIn_partWise _).carriedOperand (operand_ptrsIn h v)
 
 set_option maxHeartbeats 400000 in
 theorem evalPure_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
@@ -1896,6 +1984,8 @@ theorem evalPure_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args :
     | exact errCast_ptrsIn _ _ _ _ (by assumption)
     | (with_reducible exact rawFieldVal_ptrsIn (.null _) _ _ _ ‹_›)
     | (with_reducible exact rawInit_okR _ _ _ ‹_›)
+    | (with_reducible exact carriedPart_ptrsIn h _ _ _ _)
+    | (with_reducible exact carriedMade_ptrsIn h _ _ _ _)
     | ((with_reducible apply okR_pure); first | trivial | (simp only [Value.PtrsIn]; assumption))
     | (refine okR_bind' (operand_ptrsIn h _) fun _ _ => ?_)
     | exact ofList_mapM_ptrsIn h _ _
@@ -1941,7 +2031,14 @@ theorem memFree_loadEnc (t : TyId) (al : Nat) :
           ((ptrsIn_partWise _).decodes_encOf (InGlobals.null _) (fun _ hp => hp) (fun _ _ => trivial)
             (fun _ _ h => h.ofArray _) _ _ _ _ he)
       | cases he
-  · exact memFree_lift okR_stuck
+  · unfold loadCarried
+    split
+    · rename_i u _ _
+      refine memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun bs hbs => ?_
+      refine ⟨loaded f.noBody m₀.blocks (f.types.size + 1) u bs,
+        (ptrsIn_inBytes (.null _)).loaded _ _ _ _ _ hbs, fun m hm => ?_⟩
+      simp [StateT.run_bind, hm.blocks]
+    · exact memFree_lift okR_stuck
 
 theorem memFree_loadAs (t : TyId) (al : Nat) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (loadAs f t q al) := by
@@ -1964,8 +2061,8 @@ theorem memFree_loadAs (t : TyId) (al : Nat) :
     · exact memFree_loadEnc hg hq _ _
   · exact memFree_loadEnc hg hq _ _
 
-theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
-    MemFree m₀ (fun _ => True) (storeAs f env q al v) := by
+theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) (exact : Bool) :
+    MemFree m₀ (fun _ => True) (storeAs f env q al v exact) := by
   have hs := fun (al : Nat) (bs : Array Zig.Byte) =>
     memFree_storeBytes (P := fun _ => True) (hg.roPtr hq) al bs .write
   have henc : ∀ t w, MemFree m₀ (fun _ => True) (storeEnc f t q al w) := by
@@ -1975,7 +2072,9 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
       · split
         · exact hs _ _
         · exact memFree_lift okR_stuck
-      · exact memFree_lift okR_stuck
+      · unfold storeCarried; split
+        · exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => hs _ _
+        · exact memFree_lift okR_stuck
     · exact memFree_lift okR_stuck
   unfold storeAs
   split
@@ -1992,7 +2091,11 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
     · unfold storeUndefEnc; split
       · exact hs _ _
       · exact memFree_lift okR_stuck
-  · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun w _ => ?_
+  · split
+    · unfold storeConst; split
+      · exact hs _ _
+      · exact memFree_lift okR_stuck
+    refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun w _ => ?_
     split
     · unfold storeInt; split
       · exact hs _ _
@@ -2003,19 +2106,31 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
       · exact withPtrEnc_ind (motive := MemFree m₀ _) (memFree_lift okR_stuck) fun _ => hs _ _
     · exact henc _ _
 
-theorem memFree_storeBitsAs (env : Env) (d : PackedDict) (host al off : Nat) (v : Val) :
-    MemFree m₀ (fun _ => True) (storeBitsAs f env d host al off q v) := by
-  have hs := fun (al : Nat) (bs : Array Zig.Byte) =>
-    memFree_storeBytes (P := fun _ => True) (hg.roPtr hq) al bs .write
-  unfold storeBitsAs
+theorem memFree_loadPlace {t : TyId} {pl : Place} (hpl : place? f t = some pl) (al : Nat) :
+    MemFree m₀ (·.PtrsIn (InGlobals f)) (loadPlace f pl al q) := by
+  cases pl with
+  | bits r host off d =>
+    exact @memFree_loadBits Value d.bits d.inst _ _ _ _ (hg.roPtr hq) _ _ _ _ _
+      ((ptrsIn_partWise _).place_ofBits hpl)
+  | cell t off => exact memFree_loadAs hg (hq.add _) _ _
+
+theorem memFree_storePlace (env : Env) (pl : Place) (al : Nat) (v : Val) (exact : Bool) :
+    MemFree m₀ (fun _ => True) (storePlace f env pl al q v exact) := by
+  have hw : ∀ put size al, MemFree m₀ (fun _ => True) (writePart put size al q) := fun _ _ al =>
+    memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ =>
+      memFree_storeBytes (P := fun _ => True) (hg.roPtr hq) al _ .write
+  unfold storePlace
   split
-  · unfold Zig.storeUndefBits
-    exact memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ => hs _ _
-  · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun x _ => ?_
+  · rename_i r host off d
     split
-    · unfold Zig.storeBits
-      exact memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ => hs _ _
-    · exact memFree_lift okR_stuck
+    · obtain ⟨put, h⟩ := r.storeUndef_eq (byteOrder f) d.bits host al off q
+      rw [h]; exact hw _ _ _
+    · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun x _ => ?_
+      split
+      · obtain ⟨put, h⟩ := @BitRule.store_eq r (byteOrder f) Value d.bits d.inst host al off q x
+        rw [h]; exact hw _ _ _
+      · exact memFree_lift okR_stuck
+  · exact memFree_storeAs hg (hq.add _) _ _ _ _
 
 theorem memFree_optIsSomeAt (o : TyId) (a : Nat) :
     MemFree m₀ (fun _ => True) (optIsSomeAt f o q a) := by
@@ -2324,7 +2439,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     {env : Env} (hg : GlobalsRo m₀ f) (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
       | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ => False
+        | .runtimeNavPtr _ | .retAddr | .libm .. => False
       | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (evalMem f env i) := by
@@ -2335,24 +2450,29 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
   cases op <;> simp only at hop <;> simp only [evalMem]
   case load p =>
     split
-    · rename_i host off d hb
-      exact memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq =>
-        @memFree_loadBits Value d.bits d.inst _ _ _ _ (hg.roPtr hq) _ _ _
-          ((ptrsIn_partWise _).bitAccess_ofBits hb)
+    · rename_i pl hb
+      obtain ⟨t, _, hpl⟩ := Option.bind_eq_some_iff.1 hb
+      exact memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq => memFree_loadPlace hg hq hpl _
     · exact memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => memFree_loadAs hg hq _ _
   case store p v =>
     split
     · exact memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq =>
-        memFree_bind (memFree_storeBitsAs hg hq _ _ _ _ _ _) fun _ _ => memFree_pure trivial
+        memFree_bind (memFree_storePlace hg hq _ _ _ _ _) fun _ _ => memFree_pure trivial
     · exact memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq =>
-        memFree_bind (memFree_storeAs hg hq _ _ _) fun _ _ => memFree_pure trivial
+        memFree_bind (memFree_storeAs hg hq _ _ _ _) fun _ _ => memFree_pure trivial
+  case vectorStoreElem p idx v =>
+    refine memFree_liftBind (hidx _) fun k _ => memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq =>
+      memFree_bind (memFree_checkBound _ _ _) fun _ _ => ?_
+    split
+    · exact memFree_bind (memFree_storePlace hg hq _ _ _ _ _) fun _ _ => memFree_pure trivial
+    · exact memFree_lift okR_stuck
   case setUnionTag p tag =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
     repeat' split
     all_goals first
       | exact memFree_lift okR_stuck
       | exact memFree_pure trivial
-      | exact memFree_bind (memFree_storeAs hg (hq.add _) _ _ _) fun _ _ => memFree_pure trivial
+      | exact memFree_bind (memFree_storeAs hg (hq.add _) _ _ _ _) fun _ _ => memFree_pure trivial
   case isNullPtr isNull p =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
     split
@@ -2396,12 +2516,15 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
       · exact memFree_lift okR_stuck
     · split
       · simp only [Value.PtrsIn] at hw
-        exact memFree_liftBind (fun r hr => (ptrsIn_partWise _).field _ _ hw r hr) fun _ hv => memFree_pure hv
+        exact memFree_liftBind (okR_copyPart (fieldVal_ptrsIn (.null _) _ _ _ hw)) fun _ hv => memFree_pure hv
       · exact memFree_lift okR_stuck
     · refine memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq => ?_
       split
       · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
-      · exact memFree_lift okR_stuck
+      · unfold undefField
+        split
+        · exact memFree_lift (okR_pure hq)
+        · exact memFree_lift okR_stuck
   case bitcast s a =>
     split
     · exact memFree_lanePtrAt h _ _ _
@@ -2447,13 +2570,27 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
         memFree_bind (memFree_checkParentOf _ _ _) fun _ _ => memFree_pure hr
     · exact memFree_lift okR_stuck
   case sliceFieldPtr len p =>
-    refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+    refine memFree_liftBind (operand_ptrsIn h _) fun w hw => ?_
     split
     · split
-      · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
+      · refine memFree_liftBind (P := Value.PtrsIn _) ?_ fun _ hv => memFree_pure hv
+        rcases lenAs_cases f _ _ with e | ⟨_, _, _, e⟩ <;> rw [e]
+        · exact okR_stuck
+        · exact okR_pure trivial
       · exact memFree_lift okR_stuck
-    · exact memFree_lift okR_stuck
+    · refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+      split
+      · split
+        · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
+        · exact memFree_lift okR_stuck
+      · exact memFree_lift okR_stuck
   case slice p len =>
+    split
+    · refine memFree_liftBind (optPtrOperand_in h _) fun ⟨o, _⟩ _ => ?_
+      refine memFree_liftBind (hidx _) fun _ _ => ?_
+      split
+      · cases o <;> exact memFree_pure trivial
+      · exact memFree_lift okR_stuck
     refine memFree_liftBind (ptrOperand_in h _) fun _ _ => ?_
     refine memFree_liftBind (hidx _) fun _ _ => ?_
     split
@@ -2559,7 +2696,7 @@ theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : In
     {S : List ViewCall} {i : Inst} (h : roInst f V VT S i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
     | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ => False
+        | .runtimeNavPtr _ | .retAddr | .libm .. => False
     | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
@@ -3289,54 +3426,59 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
       | split)
 
 open Lean.Order in
-/-- The program restricted to names that are closed under calls answers them as the program. -/
-theorem runOn_eq_run {p : Prog} {names : List String}
+/-- The program restricted to names that are closed under calls answers them as the program. Their
+functions may also call registry models (`hcs`), directly or through a pointer, which both answer with the same oracle. -/
+theorem runOn_eq_run {p : Prog} [Models p] {names cs : List String}
     (hc : (names.all fun n => (p.lookup n).all fun f =>
-      Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList) = true)
-    {n : String} (hn : n ∈ names) (args : List Value) : runOn p names n args = run p n args := by
+      Walk.everyBody (callsIn (p.fnTargets f) cs) f.body.toList) = true)
+    {n : String} (hn : n ∈ names) (args : List Value)
+    (hcs : ∀ c ∈ cs, c ∈ names ∨ p.isModel c = true := by exact fun _ h => .inl h) :
+    runOn p names n args = run p n args := by
   replace hc : ∀ n ∈ names, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList = true := fun n hn f hf => by
+      Walk.everyBody (callsIn (p.fnTargets f) cs) f.body.toList = true := fun n hn f hf => by
     simpa only [hf, Option.all_some] using List.all_eq_true.1 hc n hn
   have hle : runOn p names ⊑ run p := by
     apply runOn.fixpoint_induct p names (motive := fun r => r ⊑ run p)
     · exact fun c hc h => csup_le hc h
     · intro r hr name args
-      show (if names.contains name then
-        match p.lookup name with | some f => execFunc p r f args | none => StateT.lift stuck
-        else StateT.lift stuck) ⊑ run p name args
+      show (match p.lookup name with
+        | some f => if names.contains name then execFunc p r f args else StateT.lift stuck
+        | none => modelCall p name args) ⊑ run p name args
       split
-      · split
-        · rename_i f hf
-          rw [run_of_lookup hf]
+      · rename_i f hf
+        split
+        · rw [run_of_lookup hf]
           exact execFunc_le hr p f args
         · intro m; exact FlatOrder.rel.bot
-      · intro m; exact FlatOrder.rel.bot
-  have hge : ∀ n ∈ names, ∀ args, run p n args ⊑ runOn p names n args := by
-    apply run.fixpoint_induct p (motive := fun r => ∀ n ∈ names, ∀ args, r n args ⊑ runOn p names n args)
+      · exact modelCall_le fun h => rel_of_eq (run_of_model h args).symm
+  have hge : ∀ n, n ∈ names ∨ p.isModel n = true → ∀ args, run p n args ⊑ runOn p names n args := by
+    apply run.fixpoint_induct p
+      (motive := fun r => ∀ n, n ∈ names ∨ p.isModel n = true → ∀ args, r n args ⊑ runOn p names n args)
     · apply admissible_pi; intro n; apply admissible_imp; apply admissible_pi; intro args
       exact admissible_apply (fun _ (o : List Value → MemM Value) => o args ⊑ _) n
         (admissible_apply (fun _ (x : MemM Value) => x ⊑ _) args fun c hc h => csup_le hc h)
     · intro r hr name hn args
-      show (match p.lookup name with | some f => execFunc p r f args | none => StateT.lift stuck) ⊑ _
+      show (match p.lookup name with | some f => execFunc p r f args | none => modelCall p name args) ⊑ _
       split
       · rename_i f hf
+        replace hn := hn.resolve_right (by rw [isModel_of_lookup hf]; exact Bool.false_ne_true)
         rw [runOn_of_lookup hn hf]
         -- The approximation, cut to the names: below `runOn`, and the same on the body's calls.
-        let r' : Oracle := fun n args => if n ∈ names then r n args else StateT.lift stuck
+        let r' : Oracle := fun n args => if n ∈ names ∨ p.isModel n = true then r n args else StateT.lift stuck
         have hr' : r' ⊑ runOn p names := by
           intro n args
-          show (if n ∈ names then r n args else StateT.lift stuck) ⊑ _
+          show (if n ∈ names ∨ p.isModel n = true then r n args else StateT.lift stuck) ⊑ _
           split
           · exact hr n ‹_› args
           · intro m; exact FlatOrder.rel.bot
         have he : execFunc p r f args = execFunc p r' f args := by
           unfold execFunc
           simp only [execBody_calls p f args (fun _ => none) _ (o₁ := r) (o₂ := r')
-            (fun n hn => by funext args; simp only [r', hn, ite_true]) _ _ (hc name hn f hf)]
+            (fun n hn => by funext args; simp only [r', hcs n hn, ite_true]) _ _ (hc name hn f hf)]
         rw [he]
         exact execFunc_le hr' p f args
-      · intro m; exact FlatOrder.rel.bot
-  exact PartialOrder.rel_antisymm (hle n args) (hge n hn args)
+      · exact modelCall_le fun h => rel_of_eq (runOn_of_model h args).symm
+  exact PartialOrder.rel_antisymm (hle n args) (hge n (.inl hn) args)
 
 /-! ## The items that `Zig.readSlice` reads are a view -/
 
@@ -3784,17 +3926,17 @@ theorem execFuncV_le {o₁ o₂ : Oracle} (h : o₁ ⊑ o₂) (prog : Prog) (vie
 open Classical in
 /-- `G`, where an answer for a function of `ns` at `m₀` agrees with the program from every memory up to
 reads. Elsewhere it has no behaviour. -/
-noncomputable def viewAgreeing (p : Prog) (ns : List String) (G : Oracle) (m₀ : Mem) : Oracle :=
+noncomputable def viewAgreeing (p : Prog) [Models p] (ns : List String) (G : Oracle) (m₀ : Mem) : Oracle :=
   fun n args m => if n ∈ ns → ∀ m', UpToReads m₀ m' →
       RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((G n args).run m₀) ((run p n args).run m')
     then (G n args).run m else stuck
 
-theorem viewAgreeing_outer {p : Prog} {ns : List String} {G : Oracle} {m₀ : Mem} {n : String} (hn : n ∉ ns)
+theorem viewAgreeing_outer {p : Prog} [Models p] {ns : List String} {G : Oracle} {m₀ : Mem} {n : String} (hn : n ∉ ns)
     (args : List Value) : viewAgreeing p ns G m₀ n args = G n args := by
   funext m; simp only [viewAgreeing, hn, false_implies, ite_true]; rfl
 
-theorem viewAgreeing_inner {p : Prog} {ns : List String} {G : Oracle} {m₀ m : Mem} {n : String} (hn : n ∈ ns)
+theorem viewAgreeing_inner {p : Prog} [Models p] {ns : List String} {G : Oracle} {m₀ m : Mem} {n : String} (hn : n ∈ ns)
     (args : List Value) (hm : UpToReads m₀ m) :
     RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       ((viewAgreeing p ns G m₀ n args).run m₀) ((run p n args).run m) := by
@@ -3808,7 +3950,7 @@ theorem viewAgreeing_inner {p : Prog} {ns : List String} {G : Oracle} {m₀ m : 
 `viewAgreeing` when `G` is the body's value (`hview`, `hG`). The generated definitions are the least
 answers with this property, which a certificate proves by their fixpoint induction for every oracle, so
 they are below `viewAgreeing` and answer as the program (`viewAgreeing_ge`). -/
-theorem viewAgreeing_closed {p : Prog} {ns : List String} {G : Oracle} {m₀ : Mem} {f : Func} {n : String}
+theorem viewAgreeing_closed {p : Prog} [Models p] {ns : List String} {G : Oracle} {m₀ : Mem} {f : Func} {n : String}
     {args : List Value} {α : Type} {enc : α → Value} {r : Result α}
     (hf : p.lookup n = some f)
     {V : InstId → Option (Array Value)} (VT : InstId → TyId) (S : List ViewCall)
@@ -3844,7 +3986,7 @@ theorem viewAgreeing_closed {p : Prog} {ns : List String} {G : Oracle} {m₀ : M
         exact .inr (relR_symm (relLe_false.1 (houter c hc hcn vs m hs hm)))
 
 /-- The generated definition below `viewAgreeing` answers as the program. -/
-theorem viewAgreeing_ge {p : Prog} {ns : List String} {G : Oracle} {m₀ m : Mem} {n : String} {args : List Value}
+theorem viewAgreeing_ge {p : Prog} [Models p] {ns : List String} {G : Oracle} {m₀ m : Mem} {n : String} {args : List Value}
     {y : Result (Value × Mem)} (hn : n ∈ ns) (h : y ⊑ (viewAgreeing p ns G m₀ n args).run m₀) (hm : UpToReads m₀ m) :
     RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
       y ((run p n args).run m) := (viewAgreeing_inner hn args hm).of_below h
@@ -3853,7 +3995,7 @@ theorem viewAgreeing_ge {p : Prog} {ns : List String} {G : Oracle} {m₀ m : Mem
 under every approximation of the program that answers `names` that way (`hstep`: the function's own
 composition step, `execFunc_viewCalls` with `le`). `ready` is what a caller has read: `Zig.readSlice`
 of each slice argument succeeds from `m₀`. -/
-theorem run_view_le {p : Prog} {names : List String} {G : Mem → Oracle}
+theorem run_view_le {p : Prog} [Models p] {names : List String} {G : Mem → Oracle}
     {ready : Mem → String → List Value → Prop}
     (hstep : ∀ call : Oracle, call ⊑ run p →
       (∀ n ∈ names, ∀ m₀ args m, m₀.ClockWf → ready m₀ n args → UpToReads m₀ m →
@@ -3864,7 +4006,8 @@ theorem run_view_le {p : Prog} {names : List String} {G : Mem → Oracle}
       ∀ m₀ args m, m₀.ClockWf → ready m₀ n args → UpToReads m₀ m →
         RelLe true (fun (p q : Value × Mem) =>
             p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
-          ((execFunc p call f args).run m) ((G m₀ n args).run m₀)) :
+          ((execFunc p call f args).run m) ((G m₀ n args).run m₀))
+    (hb : NoModel p names := by first | exact NoModel.of_empty rfl | decide) :
     ∀ n ∈ names, ∀ m₀ args m, m₀.ClockWf → ready m₀ n args → UpToReads m₀ m →
       RelLe true (fun (p q : Value × Mem) =>
           p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
@@ -3884,17 +4027,17 @@ theorem run_view_le {p : Prog} {names : List String} {G : Mem → Oracle}
           (admissible_apply (fun _ (r : Result (Value × Mem)) => RelLe true _ r _) m (relLe_adm _ _)))
   · rintro r ⟨hle, ih⟩
     refine ⟨fun name args => ?_, fun n hn m₀ args m hwf hr hm => ?_⟩
-    · show (match p.lookup name with | some f => execFunc p r f args | none => StateT.lift stuck) ⊑ run p name args
+    · show (match p.lookup name with | some f => execFunc p r f args | none => modelCall p name args) ⊑ run p name args
       split
       · rename_i f hf
         rw [run_of_lookup hf]
         exact execFunc_le hle p f args
-      · intro m; exact FlatOrder.rel.bot
+      · exact modelCall_le fun h => rel_of_eq (run_of_model h args).symm
     · show RelLe true _ ((match p.lookup n with
-        | some f => execFunc p r f args | none => StateT.lift stuck : MemM Value).run m) _
+        | some f => execFunc p r f args | none => modelCall p n args : MemM Value).run m) _
       split
       · exact hstep r hle ih n hn _ ‹_› m₀ args m hwf hr hm
-      · exact .inl ⟨rfl, rfl⟩
+      · rw [modelCall_of_noModel hb hn]; exact .inl ⟨rfl, rfl⟩
 
 end Below
 

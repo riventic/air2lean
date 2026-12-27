@@ -8,13 +8,12 @@ import ZigLean.BitCast
 `Zig.Packed α n` (`ZigLean/Packed.lean`) is a type's `n`-bit *logical* representation: what a
 packed struct or union field holds, what a bit-pointer reads and writes, and what Zig 0.17's
 `@bitCast` reinterprets (`docs/bitcast-semantics.md`). Integers, `bool`, enums and packed structs
-have instances there or in the generated code; this file adds the rest of Zig's packable types,
-so one class serves packed fields and logical casts alike:
+have instances there or in the generated code, and so has a float: its IEEE bits, none of them
+determined for a NaN (`mask` 0), so a NaN observed as bits is undefined, never the model's
+canonical pattern. This file adds the rest of Zig's packable types, so one class serves packed
+fields and logical casts alike:
 
 * `void` has no bits;
-* a float is its IEEE bits; a NaN has no determined bits (`mask` 0: the model's canonical NaN
-  stands for every NaN, `docs/floats.md` §NaN), so a NaN observed as bits is undefined, never
-  the canonical pattern;
 * an array `[n]T` (`Vector α n`) and a vector `@Vector(n, T)` (`Vec α n`) are their elements'
   bits concatenated, element 0 in the lowest bits (Zig 0.17's `Value.writeToPackedMemory`;
   `ZigLean/BitCast.lean`'s `ofLanes` for integer elements), at any nesting depth;
@@ -28,13 +27,6 @@ For a fully determined value it is the integer's encoding (`encodeOf_full`).
 -/
 
 namespace Zig
-
-/-! ## Floats -/
-
-instance {fmt : FloatFmt} : Packed (Float fmt) fmt.width where
-  toBits x := x.bits
-  ofBits b := ⟨b⟩
-  mask := Float.detMask
 
 /-! ## `void` -/
 

@@ -1205,6 +1205,7 @@ jobs:
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/start_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/carry_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/indirect_mutations.py --jobs 2
 
       - name: Stable scalar proof API regressions
@@ -3067,7 +3068,8 @@ jobs:
           # The atomic checks of SemArms.lean: their values are what native code gives.
           python3 -I -B tests/roadmap/air-semantics/test_native_atomics.py "$PWD/host-zig/zig"
           # The committed exports of other targets on the cases observed natively there.
-          python3 -I -B tests/roadmap/air-semantics/conformance.py --targets
+          python3 -I -B tests/roadmap/air-semantics/conformance.py --targets \
+            --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out"
           python3 -I -B tests/roadmap/air-semantics/conformance.py --zig-version '${{ matrix.zig }}' \
             --air-dir "$RUNNER_TEMP/air-out" \
             --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out" \
