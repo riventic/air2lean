@@ -1287,6 +1287,9 @@ SEM = {
                                      'err.cast.union.other coerce.array.narrow'),
     'coerce-ptr-rights-dropped': one("k == k' && (ro' || !ro) &&", "k == k' && (ro' || !ro || true) &&",
                                      'coerce.tuple.mutable'),
+    'coerce-bitptr-any-offset': one('{ ls with ptrAlign := lt.ptrAlign } == lt &&',
+                                    '{ ls with ptrAlign := lt.ptrAlign, bitOffset := lt.bitOffset } == lt &&',
+                                    'packed.bitptr.cast.offset'),
     # Casts of the bytes up to Zig 0.16 (`reprCast`).
     'repr-cast-other-version': one('(!logicalCast f && s != t && !laneCastTys f s t)',
                                    '(logicalCast f && s != t && !laneCastTys f s t)',

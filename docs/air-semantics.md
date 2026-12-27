@@ -1755,8 +1755,8 @@ is unknown, an error width other than 16 bits at big endian, and a layout that i
 
 A `bitcast` is, in this order (`evalPure`):
 
-* a *coercion in memory* (`coerces`): from an error union, an array, a tuple or an optional into a type of the
-  same representation, with a larger error set or a pointer of fewer rights at some depth. The value is the
+* a *coercion in memory* (`coerces`): from an error union, an array, a tuple, an optional or a bit-pointer into a type
+  of the same representation, with a larger error set or a pointer of fewer rights at some depth. The value is the
   operand's. The generated code decides it with the same tests (`inMemoryCoercion?`);
 * up to Zig 0.16, with an array, a vector, an `extern` struct or an `extern` union on a side, a
   *representation cast* (`reprCast`): the operand's bytes in memory, decoded as the result. It is

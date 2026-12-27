@@ -2482,12 +2482,14 @@ def coercesIn (f : Func) : Nat → TyId → TyId → Bool
     | _, _ => false
 
 /-- Does a `bitcast` from the type `s` to the type `t` keep its operand as a coercion in memory: from an
-error union, an array, a tuple or an optional that is no pointer, between types whose representation is
-decided (`decidedValueTy`)? A cast of a pointer, an optional pointer or an error set has its own rule. -/
+error union, an array, a tuple, an optional that is no pointer or a pointer to bits of a packed struct
+(`bitPtr?`), between types whose representation is decided (`decidedValueTy`)? A cast of another pointer, an
+optional pointer or an error set has its own rule. -/
 def coerces (f : Func) (s t : TyId) : Bool :=
   (match f.types[s]? with
     | some (.errorUnion ..) | some (.array ..) | some (.tuple _) => true
     | some (.optional c) => !(f.types[c]? matches some (.ptr ..))
+    | some (.ptr ..) => (f.layouts[s]?).any fun l => l.hostSize != 0 && !l.isLanePtr && l.vectorIndexExported
     | _ => false) &&
   (s != t && decidedValueTy f.types f.layouts s && decidedValueTy f.types f.layouts t &&
     coercesIn f.noBody (f.types.size + 1) s t)

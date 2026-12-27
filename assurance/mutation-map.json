@@ -7563,6 +7563,7 @@
         {"name": "placeholder-any-constant", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "placeholder-nullable", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "bitptr-base-offset-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "coerce-bitptr-any-offset", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "bitptr-big-host-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "bitptr-big-host-padding", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "union-bitptr-any-offset", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},

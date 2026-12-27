@@ -4406,8 +4406,8 @@ def reprChecks : List Check := [
 
 The types `NV = union(UTag) { a: u32, b: u8, c: noreturn }`, `X = packed struct { lo: u4, u: Nib, r: u8 }`, `T3 = packed
 struct { a: u16, b: u8 }` (a host of 3 bytes in an ABI integer of 4) and `Thread` (an opaque std handle) with
-their pointers, the bit-pointers `*align(1:4:2) Nib`, `*align(1:4:2) u4`, `*align(1:0:2) u4` and `*align(1:0:3) u16`, and
-`*H`. Their ids follow `ufn`'s. -/
+their pointers, the bit-pointers `*align(1:4:2) Nib`, `*align(1:4:2) u4`, `*align(1:0:2) u4` and `*align(1:0:3) u16`, 
+`*H` and `*align(1:4:2) const u4`. Their ids follow `ufn`'s. -/
 
 def fdTy (k : Nat) : TyId := types.size + pkTypes.size + unTypes.size + k
 def fdNV : TyId := fdTy 0
@@ -4420,6 +4420,7 @@ def fdBpU4At0 : TyId := fdTy 6
 def fdT3 : TyId := fdTy 7
 def fdPT3 : TyId := fdTy 8
 def fdBpU16 : TyId := fdTy 9
+def fdBpU4Const : TyId := fdTy 13
 def fdThread : TyId := fdTy 10
 def fdPThread : TyId := fdTy 11
 def fdPH : TyId := fdTy 12
@@ -4429,12 +4430,13 @@ def fdTypes : Array Ty := #[
   .struct "X" "packed" #[("lo", pkU4), ("u", unNib), ("r", tU8)], .ptr "one" false fdX,
   .ptr "one" false unNib, .ptr "one" false pkU4, .ptr "one" false pkU4,
   .struct "T3" "packed" #[("a", unU16), ("b", tU8)], .ptr "one" false fdT3, .ptr "one" false unU16,
-  .thread, .ptr "one" false fdThread, .ptr "one" false unH]
+  .thread, .ptr "one" false fdThread, .ptr "one" false unH, .ptr "one" true pkU4]
 
 def fdLayouts : Array Layout := #[
   { size := some 8, align := some 4 }, ptrLayout 4, { size := some 2, align := some 2 }, ptrLayout 1,
   bitPtrLayout 2 4, bitPtrLayout 2 4, bitPtrLayout 2 0, { size := some 4, align := some 4 }, ptrLayout 1,
-  bitPtrLayout 3 0, { size := some 4, align := some 1, offsets := #[0, 2] }, ptrLayout 1, ptrLayout 1]
+  bitPtrLayout 3 0, { size := some 4, align := some 1, offsets := #[0, 2] }, ptrLayout 1, ptrLayout 1,
+  bitPtrLayout 2 4]
 
 def fdfn (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1) : Func :=
   { ufn params body with dialect := d, types := (ufn #[] #[]).types ++ fdTypes, layouts := (ufn #[] #[]).layouts ++ fdLayouts }
@@ -4491,6 +4493,11 @@ def fieldChecks : List Check := [
     load 3 pkU4 2, ret 4 (.inst 3)]) (.val (pkInt 4 1)),
   fdAt "packed.bitptr.union.offset" 1 (fdfn #[fdPX] #[⟨1, fdBpNib, .fieldPtr (.inst 0) 1⟩,
     ⟨2, fdBpU4At0, .fieldPtr (.inst 1) 0⟩, load 3 pkU4 2, ret 4 (.inst 3)]) .stuck,
+  -- A cast to a bit-pointer with fewer rights is the same pointer; one to other bits is no coercion.
+  fdAt "packed.bitptr.cast" 1 (fdfn #[fdPX] #[⟨1, fdBpNib, .fieldPtr (.inst 0) 1⟩, ⟨2, fdBpU4, .fieldPtr (.inst 1) 0⟩,
+    ⟨3, fdBpU4Const, .bitcast false (.inst 2)⟩, load 4 pkU4 3, ret 5 (.inst 4)]) (.val (pkInt 4 1)),
+  fdAt "packed.bitptr.cast.offset" 1 (fdfn #[fdPX] #[⟨1, fdBpU4At0, .fieldPtr (.inst 0) 0⟩,
+    ⟨2, fdBpU4Const, .bitcast false (.inst 1)⟩, load 3 pkU4 2, ret 4 (.inst 3)]) .stuck,
   -- Big endian: the host's bytes are in the other order (10, 20, 30 is `0x0a141e`).
   fdAt "packed.bitptr.big.order" 0 (fdT3a { llvm .v0_15_2 with endian := .big }) (.val (.int false 16 0x141e)),
   fdAt "packed.bitptr.little.order" 0 (fdT3a (llvm .v0_15_2)) (.val (.int false 16 0x140a)),
