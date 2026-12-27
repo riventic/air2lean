@@ -2028,7 +2028,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "8036c1b61677e970edf720b8c302b0e807d81ef6e54b79ec1ed5e3bd1f524953"
+      "entry_sha256": "e20bd8017e6259d51e7b42bcb0eb7276d57df5b4b229e00ef120a9d438f7d16f"
     },
     "tests/roadmap/air-semantics/mutations.py#const-part-store-in-register": {
       "killed_by": {
@@ -2049,7 +2049,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "309850cf10a5728a8a41207b29794994fff80749e059706bdbcec2d754cd2fef"
+      "entry_sha256": "99ca03c00011f04823cba1027a46298d77de54605560ea490040f0d42c67c3ab"
     },
     "tests/roadmap/air-semantics/mutations.py#const-ptr-unassigned-block-zero": {
       "killed_by": {
