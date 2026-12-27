@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.CanonChain
 import Proofs.Options.Gen
 
 set_option linter.unusedSimpArgs false
@@ -16,7 +17,8 @@ Outside the certificate fragment:
 (none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
+by a theorem about an exported function (`_raw`).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -4535,5 +4537,180 @@ def views : Table := [
   "options.find",
   "options.findOr",
   "options.firstIndexPlusOne"]
+
+/-! ## The exported functions
+
+`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
+
+* `options.find` raw: an equality
+* `options.findOr` raw: an equality
+* `options.firstIndexPlusOne` raw: an equality
+-/
+
+/-- `options.find` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_0 : Func :=
+  { source_0 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.store (.inst 2) (.int 5 (0 : Int)))⟩,
+    ⟨4, 4, (.line 2)⟩,
+    ⟨5, 5, (.sliceLen (.inst 0))⟩,
+    ⟨6, 4, (.block #[⟨7, 6, (.loop #[⟨8, 5, (.load (.inst 2))⟩,
+    ⟨9, 4, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
+    ⟨11, 7, (.bitcast false (.inst 5))⟩,
+    ⟨12, 8, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨28, 6, (.condBr (.inst 12) #[⟨13, 1, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨14, 4, (.dbg (some "v") (some (.inst 13)))⟩,
+    ⟨15, 4, (.dbg (some "i") (some (.inst 8)))⟩,
+    ⟨16, 4, (.line 3)⟩,
+    ⟨17, 4, (.block #[⟨18, 8, (.cmp .eq (.inst 13) (.inst 1))⟩,
+    ⟨23, 6, (.condBr (.inst 18) #[⟨19, 4, (.line 3)⟩,
+    ⟨20, 2, (.wrapOptional (.inst 8))⟩,
+    ⟨21, 6, (.ret (.inst 20))⟩] #[⟨22, 6, (.br 17 .void)⟩])⟩])⟩,
+    ⟨24, 4, (.line 4)⟩,
+    ⟨25, 4, (.dbg none none)⟩,
+    ⟨26, 6, (.br 9 .void)⟩] #[⟨27, 6, (.br 6 .void)⟩])⟩])⟩,
+    ⟨29, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
+    ⟨30, 4, (.store (.inst 2) (.inst 29))⟩,
+    ⟨31, 6, (.repeat 7)⟩])⟩])⟩,
+    ⟨32, 4, (.line 5)⟩,
+    ⟨33, 6, (.ret (.optNull 2))⟩] }
+
+/-- `options.findOr` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_1 : Func :=
+  { source_1 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, (.line 2)⟩,
+    ⟨3, 2, (.block #[⟨4, 3, (.line 2)⟩,
+    ⟨5, 4, (.call (.func "options.find" false none) #[(.inst 0), (.inst 1)])⟩,
+    ⟨6, 6, (.isNonNull (.inst 5))⟩,
+    ⟨12, 7, (.condBr (.inst 6) #[⟨7, 2, (.optPayload (.inst 5))⟩,
+    ⟨8, 7, (.br 3 (.inst 7))⟩] #[⟨9, 3, (.line 2)⟩,
+    ⟨10, 2, (.sliceLen (.inst 0))⟩,
+    ⟨11, 7, (.br 3 (.inst 10))⟩])⟩])⟩,
+    ⟨13, 3, (.line 2)⟩,
+    ⟨14, 7, (.ret (.inst 3))⟩] }
+
+/-- `options.firstIndexPlusOne` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_2 : Func :=
+  { source_2 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, (.line 2)⟩,
+    ⟨3, 4, (.call (.func "options.find" false none) #[(.inst 0), (.inst 1)])⟩,
+    ⟨4, 3, (.line 2)⟩,
+    ⟨5, 6, (.isNonNull (.inst 3))⟩,
+    ⟨8, 3, (.block #[⟨9, 7, (.condBr (.inst 5) #[⟨10, 7, (.br 8 .void)⟩] #[⟨6, 7, (.call (.func "debug.FullPanic((function 'defaultPanic')).unwrapNull" true none) #[])⟩,
+    ⟨7, 7, .unreach⟩])⟩])⟩,
+    ⟨11, 2, (.optPayload (.inst 3))⟩,
+    ⟨12, 3, (.line 2)⟩,
+    ⟨13, 2, (.arith .add .checked (.inst 11) (.int 2 (1 : Int)))⟩,
+    ⟨14, 3, (.line 2)⟩,
+    ⟨15, 7, (.ret (.inst 13))⟩] }
+
+/-- The exported program. -/
+def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2] }
+
+/-- The steps from `raw_0` to `source_0`. -/
+def rawSteps_0 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 3 3 (.node (.node .nil 4 26 .nil) 5 4 (.node .nil 6 5 .nil))) 7 6 (.node (.node (.node .nil 8 7 .nil) 9 8 (.node .nil 10 9 .nil)) 11 10 (.node (.node .nil 12 11 .nil) 13 13 (.node .nil 14 27 (.node .nil 15 28 .nil))))) 16 29 (.node (.node (.node (.node .nil 17 14 .nil) 18 15 (.node .nil 19 30 .nil)) 20 17 (.node (.node .nil 21 18 .nil) 22 19 (.node .nil 23 16 (.node .nil 24 31 .nil)))) 25 32 (.node (.node (.node .nil 26 20 .nil) 27 21 (.node .nil 28 12 .nil)) 29 22 (.node (.node .nil 30 23 .nil) 31 24 (.node .nil 32 33 (.node .nil 33 25 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 3 3 (.node (.node .nil 4 5 .nil) 5 6 (.node .nil 6 7 .nil))) 7 8 (.node (.node (.node .nil 8 9 .nil) 9 10 (.node .nil 10 11 .nil)) 11 12 (.node (.node .nil 12 28 .nil) 13 13 (.node .nil 14 17 (.node .nil 15 18 .nil))))) 16 23 (.node (.node (.node (.node .nil 17 20 .nil) 18 21 (.node .nil 19 22 .nil)) 20 26 (.node (.node .nil 21 27 .nil) 22 29 (.node .nil 23 30 (.node .nil 24 31 .nil)))) 25 33 (.node (.node (.node .nil 26 4 .nil) 27 14 (.node .nil 28 15 .nil)) 29 16 (.node (.node .nil 30 19 .nil) 31 24 (.node .nil 32 25 (.node .nil 33 32 .nil)))))) 34)]
+
+/-- The steps from `raw_1` to `source_1`. -/
+def rawSteps_1 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 11 .nil)) 3 2 (.node (.node .nil 4 12 .nil) 5 3 (.node .nil 6 4 .nil))) 7 6 (.node (.node (.node .nil 8 7 .nil) 9 13 (.node .nil 10 8 .nil)) 11 9 (.node (.node .nil 12 5 .nil) 13 14 (.node .nil 14 10 .nil)))) (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 5 (.node (.node .nil 4 6 .nil) 5 12 (.node .nil 6 7 .nil))) 7 8 (.node (.node (.node .nil 8 10 .nil) 9 11 (.node .nil 10 14 .nil)) 11 2 (.node (.node .nil 12 4 .nil) 13 9 (.node .nil 14 13 .nil)))) 15)]
+
+/-- The steps from `raw_2` to `source_2`. -/
+def rawSteps_2 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 12 .nil)) 3 2 (.node (.node .nil 4 13 .nil) 5 3 (.node .nil 6 7 .nil))) 7 8 (.node (.node (.node .nil 8 4 .nil) 9 5 (.node .nil 10 6 .nil)) 11 9 (.node (.node .nil 12 14 .nil) 13 10 (.node .nil 14 15 (.node .nil 15 11 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 5 (.node (.node .nil 4 8 .nil) 5 9 (.node .nil 6 10 .nil))) 7 6 (.node (.node (.node .nil 8 7 .nil) 9 11 (.node .nil 10 13 .nil)) 11 15 (.node (.node .nil 12 2 .nil) 13 4 (.node .nil 14 12 (.node .nil 15 14 .nil))))) 16)]
+
+/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+
+set_option maxHeartbeats 920000
+set_option cbv.maxSteps 1400000
+
+theorem source_calls_0 : Walk.everyBody (callsTo []) source_0.body.toList = true := by cbv
+
+theorem raw_chain_0 : Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 := by cbv
+
+theorem raw_calls_0 : Walk.everyBody (callsTo []) raw_0.body.toList = true := by cbv
+
+theorem source_calls_1 : Walk.everyBody (callsTo ["options.find"]) source_1.body.toList = true := by cbv
+
+theorem raw_chain_1 : Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by cbv
+
+theorem raw_calls_1 : Walk.everyBody (callsTo ["options.find"]) raw_1.body.toList = true := by cbv
+
+theorem source_calls_2 : Walk.everyBody (callsTo ["options.find", "debug.FullPanic((function 'defaultPanic')).unwrapNull"]) source_2.body.toList = true := by cbv
+
+theorem raw_chain_2 : Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 := by cbv
+
+theorem raw_calls_2 : Walk.everyBody (callsTo ["options.find", "debug.FullPanic((function 'defaultPanic')).unwrapNull"]) raw_2.body.toList = true := by cbv
+
+theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
+  Step.bound_of_chain _ _ raw_chain_0 rfl
+
+theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
+  Step.bound_of_chain _ _ raw_chain_1 rfl
+
+theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
+  Step.bound_of_chain _ _ raw_chain_2 rfl
+
+/-- The exported program's step policy. -/
+theorem rawPolicies : rawProgram.tickPolicies =
+    #[("options.find", { loop := false, entry := false, frame := false }),
+      ("options.findOr", { loop := false, entry := false, frame := false }),
+      ("options.firstIndexPlusOne", { loop := false, entry := false, frame := false })] := by
+  decide +kernel
+
+def rawNames_eq : Table := ["options.find", "options.findOr", "options.firstIndexPlusOne"]
+
+theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
+    (run rawProgram n args) = (run program n args) :=
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
+  run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_calls_0, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_calls_1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_calls_2, by decide +kernel⟩, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, trivial⟩⟩⟩) hn args
+
+/-- `options.find`, as exported. -/
+theorem find_raw (p0 : Zig.Slice) (p1 : BitVec 32) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (BitVec 32)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (BitVec 32) 4 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "options.find" [Value.slice p0, (Value.int false 32 p1)]).run m)
+      ((fun v => ((Value.ofOpt (fun x => (Value.int false 64 x)) v), m)) <$> Options.find a0 p1) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "options.find" [Value.slice p0, (Value.int false 32 p1)]).run m)
+      ((fun v => ((Value.ofOpt (fun x => (Value.int false 64 x)) v), m)) <$> Options.find a0 p1) := by
+    rw [run_of_lookup (show program.lookup "options.find" = some source_0 from rfl)]
+    exact find_step (run program) p0 p1 m hwf a0 m0 r0
+  rw [raw_run_eq (n := "options.find") (by decide) [Value.slice p0, (Value.int false 32 p1)]]
+  exact h
+
+/-- `options.findOr`, as exported. -/
+theorem findOr_raw (p0 : Zig.Slice) (p1 : BitVec 32) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (BitVec 32)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (BitVec 32) 4 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "options.findOr" [Value.slice p0, (Value.int false 32 p1)]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Options.findOr a0 p1) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "options.findOr" [Value.slice p0, (Value.int false 32 p1)]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Options.findOr a0 p1) := by
+    exact findOr_run p0 p1 m hwf a0 m0 r0
+  rw [raw_run_eq (n := "options.findOr") (by decide) [Value.slice p0, (Value.int false 32 p1)]]
+  exact h
+
+/-- `options.firstIndexPlusOne`, as exported. -/
+theorem firstIndexPlusOne_raw (p0 : Zig.Slice) (p1 : BitVec 32) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (BitVec 32)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (BitVec 32) 4 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "options.firstIndexPlusOne" [Value.slice p0, (Value.int false 32 p1)]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Options.firstIndexPlusOne a0 p1) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "options.firstIndexPlusOne" [Value.slice p0, (Value.int false 32 p1)]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Options.firstIndexPlusOne a0 p1) := by
+    exact firstIndexPlusOne_run p0 p1 m hwf a0 m0 r0
+  rw [raw_run_eq (n := "options.firstIndexPlusOne") (by decide) [Value.slice p0, (Value.int false 32 p1)]]
+  exact h
 
 end Options.AirCert

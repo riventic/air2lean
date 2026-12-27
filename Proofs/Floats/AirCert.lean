@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.CanonChain
 import Air2Lean.SemStruct
 import Air2Lean.SemFloat
 import Proofs.Floats.Gen
@@ -18,7 +19,8 @@ Outside the certificate fragment:
 (none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
+by a theorem about an exported function (`_raw`).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -8850,5 +8852,384 @@ theorem fitness_step (call : Oracle) (p0 : Zig.Slice) (p1 : Zig.Slice) (p2 : Zig
 def views : Table := [
   "floats.dot",
   "floats.fitness"]
+
+/-! ## The exported functions
+
+`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
+
+* `floats.celsius` raw: an equality
+* `floats.clamp` raw: an equality
+* `floats.dot` raw: an equality
+* `floats.fitness` raw: an equality
+* `floats.hypot2` raw: an equality
+* `floats.isNan` raw: an equality
+* `floats.lerp` raw: an equality
+-/
+
+/-- `floats.celsius` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_0 : Func :=
+  { source_0 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 1)⟩,
+    ⟨2, 1, (.block #[⟨3, 3, (.cmp .lt (.inst 0) (.float 0 0))⟩,
+    ⟨9, 4, (.condBr (.inst 3) #[⟨4, 4, (.br 2 (.optNull 1))⟩] #[⟨5, 2, (.line 1)⟩,
+    ⟨6, 0, (.arith .sub .unchecked (.inst 0) (.float 0 1133024051))⟩,
+    ⟨7, 1, (.wrapOptional (.inst 6))⟩,
+    ⟨8, 4, (.br 2 (.inst 7))⟩])⟩])⟩,
+    ⟨10, 2, (.line 1)⟩,
+    ⟨11, 4, (.ret (.inst 2))⟩] }
+
+/-- `floats.clamp` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_1 : Func :=
+  { source_1 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 0, (.arg 2)⟩,
+    ⟨3, 1, (.line 1)⟩,
+    ⟨4, 0, (.block #[⟨5, 2, (.cmp .lt (.inst 0) (.inst 1))⟩,
+    ⟨14, 3, (.condBr (.inst 5) #[⟨6, 3, (.br 4 (.inst 1))⟩] #[⟨7, 0, (.block #[⟨8, 1, (.line 1)⟩,
+    ⟨9, 2, (.cmp .gt (.inst 0) (.inst 2))⟩,
+    ⟨12, 3, (.condBr (.inst 9) #[⟨10, 3, (.br 7 (.inst 2))⟩] #[⟨11, 3, (.br 7 (.inst 0))⟩])⟩])⟩,
+    ⟨13, 3, (.br 4 (.inst 7))⟩])⟩])⟩,
+    ⟨15, 1, (.line 1)⟩,
+    ⟨16, 3, (.ret (.inst 4))⟩] }
+
+/-- `floats.dot` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_2 : Func :=
+  { source_2 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 2, (.line 1)⟩,
+    ⟨3, 3, .alloc⟩,
+    ⟨4, 2, (.store (.inst 3) (.float 1 0))⟩,
+    ⟨5, 2, (.dbg (some "s") (some (.inst 3)))⟩,
+    ⟨6, 4, .alloc⟩,
+    ⟨7, 2, (.store (.inst 6) (.int 5 (0 : Int)))⟩,
+    ⟨8, 2, (.line 1)⟩,
+    ⟨9, 5, (.sliceLen (.inst 0))⟩,
+    ⟨10, 5, (.sliceLen (.inst 1))⟩,
+    ⟨11, 6, (.cmp .eq (.inst 9) (.inst 10))⟩,
+    ⟨14, 2, (.block #[⟨15, 7, (.condBr (.inst 11) #[⟨16, 7, (.br 14 .void)⟩] #[⟨12, 7, (.call (.func "debug.FullPanic((function 'defaultPanic')).forLenMismatch" true none) #[])⟩,
+    ⟨13, 7, .unreach⟩])⟩])⟩,
+    ⟨17, 2, (.block #[⟨18, 7, (.loop #[⟨19, 5, (.load (.inst 6))⟩,
+    ⟨20, 2, (.block #[⟨21, 9, (.bitcast false (.inst 19))⟩,
+    ⟨22, 9, (.bitcast false (.inst 9))⟩,
+    ⟨23, 6, (.cmp .lt (.inst 21) (.inst 22))⟩,
+    ⟨39, 7, (.condBr (.inst 23) #[⟨24, 1, (.sliceElemVal (.inst 0) (.inst 19))⟩,
+    ⟨25, 2, (.dbg (some "x") (some (.inst 24)))⟩,
+    ⟨26, 1, (.sliceElemVal (.inst 1) (.inst 19))⟩,
+    ⟨27, 2, (.dbg (some "y") (some (.inst 26)))⟩,
+    ⟨28, 2, (.line 1)⟩,
+    ⟨29, 1, (.load (.inst 3))⟩,
+    ⟨30, 2, (.line 1)⟩,
+    ⟨31, 1, (.arith .mul .unchecked (.inst 24) (.inst 26))⟩,
+    ⟨32, 2, (.line 1)⟩,
+    ⟨33, 1, (.arith .add .unchecked (.inst 29) (.inst 31))⟩,
+    ⟨34, 2, (.store (.inst 3) (.inst 33))⟩,
+    ⟨35, 2, (.line 1)⟩,
+    ⟨36, 2, (.dbg none none)⟩,
+    ⟨37, 7, (.br 20 .void)⟩] #[⟨38, 7, (.br 17 .void)⟩])⟩])⟩,
+    ⟨40, 5, (.arith .add .unchecked (.inst 19) (.int 5 (1 : Int)))⟩,
+    ⟨41, 2, (.store (.inst 6) (.inst 40))⟩,
+    ⟨42, 7, (.repeat 18)⟩])⟩])⟩,
+    ⟨43, 2, (.line 1)⟩,
+    ⟨44, 1, (.load (.inst 3))⟩,
+    ⟨45, 2, (.line 1)⟩,
+    ⟨46, 7, (.ret (.inst 44))⟩] }
+
+/-- `floats.fitness` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_3 : Func :=
+  { source_3 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.arg 2)⟩,
+    ⟨3, 1, (.arg 3)⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨5, 3, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.float 1 0))⟩,
+    ⟨7, 2, (.dbg (some "s") (some (.inst 5)))⟩,
+    ⟨8, 4, .alloc⟩,
+    ⟨9, 2, (.store (.inst 8) (.int 5 (0 : Int)))⟩,
+    ⟨10, 2, (.line 3)⟩,
+    ⟨11, 5, (.sliceLen (.inst 0))⟩,
+    ⟨12, 5, (.sliceLen (.inst 1))⟩,
+    ⟨13, 6, (.cmp .eq (.inst 11) (.inst 12))⟩,
+    ⟨16, 2, (.block #[⟨17, 7, (.condBr (.inst 13) #[⟨18, 7, (.br 16 .void)⟩] #[⟨14, 7, (.call (.func "debug.FullPanic((function 'defaultPanic')).forLenMismatch" true none) #[])⟩,
+    ⟨15, 7, .unreach⟩])⟩])⟩,
+    ⟨19, 2, (.block #[⟨20, 7, (.loop #[⟨21, 5, (.load (.inst 8))⟩,
+    ⟨22, 2, (.block #[⟨23, 9, (.bitcast false (.inst 21))⟩,
+    ⟨24, 9, (.bitcast false (.inst 11))⟩,
+    ⟨25, 6, (.cmp .lt (.inst 23) (.inst 24))⟩,
+    ⟨50, 7, (.condBr (.inst 25) #[⟨26, 1, (.sliceElemVal (.inst 0) (.inst 21))⟩,
+    ⟨27, 2, (.dbg (some "x") (some (.inst 26)))⟩,
+    ⟨28, 1, (.sliceElemVal (.inst 1) (.inst 21))⟩,
+    ⟨29, 2, (.dbg (some "w") (some (.inst 28)))⟩,
+    ⟨30, 2, (.line 4)⟩,
+    ⟨31, 1, (.arith .sub .unchecked (.inst 26) (.inst 2))⟩,
+    ⟨32, 2, (.dbg (some "d") (some (.inst 31)))⟩,
+    ⟨33, 2, (.line 5)⟩,
+    ⟨34, 1, (.load (.inst 5))⟩,
+    ⟨35, 2, (.line 5)⟩,
+    ⟨36, 1, (.arith .mul .unchecked (.inst 28) (.inst 26))⟩,
+    ⟨37, 2, (.line 5)⟩,
+    ⟨38, 1, (.arith .mul .unchecked (.inst 31) (.inst 31))⟩,
+    ⟨39, 2, (.line 5)⟩,
+    ⟨40, 1, (.arith .mul .unchecked (.inst 3) (.inst 38))⟩,
+    ⟨41, 2, (.line 5)⟩,
+    ⟨42, 1, (.arith .sub .unchecked (.inst 36) (.inst 40))⟩,
+    ⟨43, 2, (.line 5)⟩,
+    ⟨44, 1, (.arith .add .unchecked (.inst 34) (.inst 42))⟩,
+    ⟨45, 2, (.store (.inst 5) (.inst 44))⟩,
+    ⟨46, 2, (.line 6)⟩,
+    ⟨47, 2, (.dbg none none)⟩,
+    ⟨48, 7, (.br 22 .void)⟩] #[⟨49, 7, (.br 19 .void)⟩])⟩])⟩,
+    ⟨51, 5, (.arith .add .unchecked (.inst 21) (.int 5 (1 : Int)))⟩,
+    ⟨52, 2, (.store (.inst 8) (.inst 51))⟩,
+    ⟨53, 7, (.repeat 20)⟩])⟩])⟩,
+    ⟨54, 2, (.line 7)⟩,
+    ⟨55, 1, (.load (.inst 5))⟩,
+    ⟨56, 2, (.line 7)⟩,
+    ⟨57, 7, (.ret (.inst 55))⟩] }
+
+/-- `floats.hypot2` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_4 : Func :=
+  { source_4 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 1)⟩,
+    ⟨3, 0, (.arith .mul .unchecked (.inst 0) (.inst 0))⟩,
+    ⟨4, 1, (.line 1)⟩,
+    ⟨5, 0, (.arith .mul .unchecked (.inst 1) (.inst 1))⟩,
+    ⟨6, 1, (.line 1)⟩,
+    ⟨7, 0, (.arith .add .unchecked (.inst 3) (.inst 5))⟩,
+    ⟨8, 0, (.sqrt (.inst 7))⟩,
+    ⟨9, 1, (.line 1)⟩,
+    ⟨10, 2, (.ret (.inst 8))⟩] }
+
+/-- `floats.isNan` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_5 : Func :=
+  { source_5 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 1)⟩,
+    ⟨2, 1, (.cmp .ne (.inst 0) (.inst 0))⟩,
+    ⟨3, 2, (.line 1)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floats.lerp` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_6 : Func :=
+  { source_6 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 0, (.arg 2)⟩,
+    ⟨3, 1, (.line 1)⟩,
+    ⟨4, 0, (.arith .sub .unchecked (.inst 1) (.inst 0))⟩,
+    ⟨5, 1, (.line 1)⟩,
+    ⟨6, 0, (.arith .mul .unchecked (.inst 4) (.inst 2))⟩,
+    ⟨7, 1, (.line 1)⟩,
+    ⟨8, 0, (.arith .add .unchecked (.inst 0) (.inst 6))⟩,
+    ⟨9, 1, (.line 1)⟩,
+    ⟨10, 2, (.ret (.inst 8))⟩] }
+
+/-- The exported program. -/
+def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6] }
+
+/-- The steps from `raw_0` to `source_0`. -/
+def rawSteps_0 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 9 .nil)) 2 1 (.node .nil 3 2 (.node .nil 4 4 .nil))) 5 10 (.node (.node .nil 6 5 (.node .nil 7 6 .nil)) 8 7 (.node (.node .nil 9 3 .nil) 10 11 (.node .nil 11 8 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node .nil 3 9 (.node .nil 4 4 .nil))) 5 6 (.node (.node .nil 6 7 (.node .nil 7 8 .nil)) 8 11 (.node (.node .nil 9 1 .nil) 10 5 (.node .nil 11 10 .nil)))) 12)]
+
+/-- The steps from `raw_1` to `source_1`. -/
+def rawSteps_1 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 3 14 (.node (.node .nil 4 3 .nil) 5 4 (.node .nil 6 6 (.node .nil 7 7 .nil)))) 8 15 (.node (.node (.node .nil 9 8 .nil) 10 10 (.node .nil 11 11 .nil)) 12 9 (.node (.node .nil 13 12 .nil) 14 5 (.node .nil 15 16 (.node .nil 16 13 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 3 4 (.node (.node .nil 4 5 .nil) 5 14 (.node .nil 6 6 (.node .nil 7 7 .nil)))) 8 9 (.node (.node (.node .nil 9 12 .nil) 10 10 (.node .nil 11 11 .nil)) 12 13 (.node (.node .nil 13 16 .nil) 14 3 (.node .nil 15 8 (.node .nil 16 15 .nil))))) 17)]
+
+/-- The steps from `raw_2` to `source_2`. -/
+def rawSteps_2 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 35 (.node .nil 3 2 (.node .nil 4 3 .nil))) 5 36 (.node (.node .nil 6 4 (.node .nil 7 5 .nil)) 8 37 (.node .nil 9 6 (.node .nil 10 7 .nil)))) 11 8 (.node (.node (.node .nil 12 12 (.node .nil 13 13 .nil)) 14 9 (.node .nil 15 10 (.node .nil 16 11 .nil))) 17 14 (.node (.node .nil 18 15 (.node .nil 19 16 .nil)) 20 17 (.node .nil 21 18 (.node .nil 22 19 .nil))))) 23 20 (.node (.node (.node (.node .nil 24 22 (.node .nil 25 38 .nil)) 26 23 (.node .nil 27 39 (.node .nil 28 40 .nil))) 29 24 (.node (.node .nil 30 41 (.node .nil 31 25 .nil)) 32 42 (.node .nil 33 26 (.node .nil 34 27 .nil)))) 35 43 (.node (.node (.node .nil 36 44 (.node .nil 37 28 .nil)) 38 29 (.node .nil 39 21 (.node .nil 40 30 .nil))) 41 31 (.node (.node .nil 42 32 (.node .nil 43 45 .nil)) 44 33 (.node .nil 45 46 (.node .nil 46 34 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node .nil 3 4 (.node .nil 4 6 .nil))) 5 7 (.node (.node .nil 6 9 (.node .nil 7 10 .nil)) 8 11 (.node .nil 9 14 (.node .nil 10 15 .nil)))) 11 16 (.node (.node (.node .nil 12 12 (.node .nil 13 13 .nil)) 14 17 (.node .nil 15 18 (.node .nil 16 19 .nil))) 17 20 (.node (.node .nil 18 21 (.node .nil 19 22 .nil)) 20 23 (.node .nil 21 39 (.node .nil 22 24 .nil))))) 23 26 (.node (.node (.node (.node .nil 24 29 (.node .nil 25 31 .nil)) 26 33 (.node .nil 27 34 (.node .nil 28 37 .nil))) 29 38 (.node (.node .nil 30 40 (.node .nil 31 41 .nil)) 32 42 (.node .nil 33 44 (.node .nil 34 46 .nil)))) 35 2 (.node (.node (.node .nil 36 5 (.node .nil 37 8 .nil)) 38 25 (.node .nil 39 27 (.node .nil 40 28 .nil))) 41 30 (.node (.node .nil 42 32 (.node .nil 43 35 .nil)) 44 36 (.node .nil 45 43 (.node .nil 46 45 .nil)))))) 47)]
+
+/-- The steps from `raw_3` to `source_3`. -/
+def rawSteps_3 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 2 (.node (.node .nil 3 3 .nil) 4 41 (.node .nil 5 4 .nil))) 6 5 (.node (.node .nil 7 42 (.node .nil 8 6 .nil)) 9 7 (.node (.node .nil 10 43 .nil) 11 8 (.node .nil 12 9 .nil)))) 13 10 (.node (.node (.node .nil 14 14 (.node .nil 15 15 .nil)) 16 11 (.node (.node .nil 17 12 .nil) 18 13 (.node .nil 19 16 .nil))) 20 17 (.node (.node (.node .nil 21 18 .nil) 22 19 (.node .nil 23 20 .nil)) 24 21 (.node (.node .nil 25 22 .nil) 26 24 (.node .nil 27 44 .nil))))) 28 25 (.node (.node (.node (.node .nil 29 45 (.node .nil 30 46 .nil)) 31 26 (.node (.node .nil 32 47 .nil) 33 48 (.node .nil 34 27 .nil))) 35 49 (.node (.node (.node .nil 36 28 .nil) 37 50 (.node .nil 38 29 .nil)) 39 51 (.node (.node .nil 40 30 .nil) 41 52 (.node .nil 42 31 .nil)))) 43 53 (.node (.node (.node .nil 44 32 (.node .nil 45 33 .nil)) 46 54 (.node (.node .nil 47 55 .nil) 48 34 (.node .nil 49 35 .nil))) 50 23 (.node (.node (.node .nil 51 36 .nil) 52 37 (.node .nil 53 38 .nil)) 54 56 (.node (.node .nil 55 39 .nil) 56 57 (.node .nil 57 40 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 2 (.node (.node .nil 3 3 .nil) 4 5 (.node .nil 5 6 .nil))) 6 8 (.node (.node .nil 7 9 (.node .nil 8 11 .nil)) 9 12 (.node (.node .nil 10 13 .nil) 11 16 (.node .nil 12 17 .nil)))) 13 18 (.node (.node (.node .nil 14 14 (.node .nil 15 15 .nil)) 16 19 (.node (.node .nil 17 20 .nil) 18 21 (.node .nil 19 22 .nil))) 20 23 (.node (.node (.node .nil 21 24 .nil) 22 25 (.node .nil 23 50 .nil)) 24 26 (.node (.node .nil 25 28 .nil) 26 31 (.node .nil 27 34 .nil))))) 28 36 (.node (.node (.node (.node .nil 29 38 (.node .nil 30 40 .nil)) 31 42 (.node (.node .nil 32 44 .nil) 33 45 (.node .nil 34 48 .nil))) 35 49 (.node (.node (.node .nil 36 51 .nil) 37 52 (.node .nil 38 53 .nil)) 39 55 (.node (.node .nil 40 57 .nil) 41 4 (.node .nil 42 7 .nil)))) 43 10 (.node (.node (.node .nil 44 27 (.node .nil 45 29 .nil)) 46 30 (.node (.node .nil 47 32 .nil) 48 33 (.node .nil 49 35 .nil))) 50 37 (.node (.node (.node .nil 51 39 .nil) 52 41 (.node .nil 53 43 .nil)) 54 46 (.node (.node .nil 55 47 .nil) 56 54 (.node .nil 57 56 .nil)))))) 58)]
+
+/-- The steps from `raw_4` to `source_4`. -/
+def rawSteps_4 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 7 (.node .nil 3 2 (.node .nil 4 8 .nil))) 5 3 (.node (.node .nil 6 9 (.node .nil 7 4 .nil)) 8 5 (.node .nil 9 10 (.node .nil 10 6 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node .nil 3 5 (.node .nil 4 7 .nil))) 5 8 (.node (.node .nil 6 10 (.node .nil 7 2 .nil)) 8 4 (.node .nil 9 6 (.node .nil 10 9 .nil)))) 11)]
+
+/-- The steps from `raw_5` to `source_5`. -/
+def rawSteps_5 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_6` to `source_6`. -/
+def rawSteps_6 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 2 (.node .nil 3 7 (.node .nil 4 3 .nil))) 5 8 (.node (.node .nil 6 4 (.node .nil 7 9 .nil)) 8 5 (.node .nil 9 10 (.node .nil 10 6 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 2 (.node .nil 3 4 (.node .nil 4 6 .nil))) 5 8 (.node (.node .nil 6 10 (.node .nil 7 3 .nil)) 8 5 (.node .nil 9 7 (.node .nil 10 9 .nil)))) 11)]
+
+/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+
+set_option maxHeartbeats 1688000
+set_option cbv.maxSteps 3320000
+
+theorem source_calls_0 : Walk.everyBody (callsTo []) source_0.body.toList = true := by cbv
+
+theorem raw_chain_0 : Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 := by cbv
+
+theorem raw_calls_0 : Walk.everyBody (callsTo []) raw_0.body.toList = true := by cbv
+
+theorem source_calls_1 : Walk.everyBody (callsTo []) source_1.body.toList = true := by cbv
+
+theorem raw_chain_1 : Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by cbv
+
+theorem raw_calls_1 : Walk.everyBody (callsTo []) raw_1.body.toList = true := by cbv
+
+theorem source_calls_2 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).forLenMismatch"]) source_2.body.toList = true := by cbv
+
+theorem raw_chain_2 : Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 := by cbv
+
+theorem raw_calls_2 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).forLenMismatch"]) raw_2.body.toList = true := by cbv
+
+theorem source_calls_3 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).forLenMismatch"]) source_3.body.toList = true := by cbv
+
+theorem raw_chain_3 : Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 := by cbv
+
+theorem raw_calls_3 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).forLenMismatch"]) raw_3.body.toList = true := by cbv
+
+theorem source_calls_4 : Walk.everyBody (callsTo []) source_4.body.toList = true := by cbv
+
+theorem raw_chain_4 : Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 := by cbv
+
+theorem raw_calls_4 : Walk.everyBody (callsTo []) raw_4.body.toList = true := by cbv
+
+theorem source_calls_5 : Walk.everyBody (callsTo []) source_5.body.toList = true := by cbv
+
+theorem raw_chain_5 : Step.chain .eq rawSteps_5 raw_5 = Step.chain .eq [] source_5 := by cbv
+
+theorem raw_calls_5 : Walk.everyBody (callsTo []) raw_5.body.toList = true := by cbv
+
+theorem source_calls_6 : Walk.everyBody (callsTo []) source_6.body.toList = true := by cbv
+
+theorem raw_chain_6 : Step.chain .eq rawSteps_6 raw_6 = Step.chain .eq [] source_6 := by cbv
+
+theorem raw_calls_6 : Walk.everyBody (callsTo []) raw_6.body.toList = true := by cbv
+
+theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
+  Step.bound_of_chain _ _ raw_chain_0 rfl
+
+theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
+  Step.bound_of_chain _ _ raw_chain_1 rfl
+
+theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
+  Step.bound_of_chain _ _ raw_chain_2 rfl
+
+theorem raw_bound_3 : Bound .eq raw_3 source_3 :=
+  Step.bound_of_chain _ _ raw_chain_3 rfl
+
+theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
+  Step.bound_of_chain _ _ raw_chain_4 rfl
+
+theorem raw_bound_5 : Bound .eq raw_5 source_5 :=
+  Step.bound_of_chain _ _ raw_chain_5 rfl
+
+theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
+  Step.bound_of_chain _ _ raw_chain_6 rfl
+
+/-- The exported program's step policy. -/
+theorem rawPolicies : rawProgram.tickPolicies =
+    #[("floats.celsius", { loop := false, entry := false, frame := false }),
+      ("floats.clamp", { loop := false, entry := false, frame := false }),
+      ("floats.dot", { loop := false, entry := false, frame := false }),
+      ("floats.fitness", { loop := false, entry := false, frame := false }),
+      ("floats.hypot2", { loop := false, entry := false, frame := false }),
+      ("floats.isNan", { loop := false, entry := false, frame := false }),
+      ("floats.lerp", { loop := false, entry := false, frame := false })] := by
+  decide +kernel
+
+def rawNames_eq : Table := ["floats.celsius", "floats.clamp", "floats.dot", "floats.fitness", "floats.hypot2", "floats.isNan", "floats.lerp"]
+
+theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
+    (run rawProgram n args) = (run program n args) :=
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_calls_0, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_calls_1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_calls_2, by decide +kernel⟩, ⟨⟨raw_3, _, rfl, raw_calls_3, by decide +kernel⟩, ⟨⟨raw_4, _, rfl, raw_calls_4, by decide +kernel⟩, ⟨⟨raw_5, _, rfl, raw_calls_5, by decide +kernel⟩, ⟨⟨raw_6, _, rfl, raw_calls_6, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, ⟨⟨source_3, _, rfl, source_calls_3, by decide +kernel⟩, ⟨⟨source_4, _, rfl, source_calls_4, by decide +kernel⟩, ⟨⟨source_5, _, rfl, source_calls_5, by decide +kernel⟩, ⟨⟨source_6, _, rfl, source_calls_6, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩) hn args
+
+theorem rawClosedTable : Closed program table = true :=
+  closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_4, _, rfl, source_calls_4, by decide +kernel⟩, ⟨⟨source_5, _, rfl, source_calls_5, by decide +kernel⟩, ⟨⟨source_6, _, rfl, source_calls_6, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩
+
+/-- `floats.celsius`, as exported. -/
+theorem celsius_raw (p0 : Zig.F32) (m : Zig.Mem) :
+    (run rawProgram "floats.celsius" [(Value.float Zig.FloatFmt.f32 p0)]).run m =
+      (fun v => ((Value.ofOpt (fun x => (Value.float Zig.FloatFmt.f32 x)) v), m)) <$> Floats.celsius p0 := by
+  have h : (run program "floats.celsius" [(Value.float Zig.FloatFmt.f32 p0)]).run m =
+      (fun v => ((Value.ofOpt (fun x => (Value.float Zig.FloatFmt.f32 x)) v), m)) <$> Floats.celsius p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact celsius_run p0 m
+  rw [raw_run_eq (n := "floats.celsius") (by decide) [(Value.float Zig.FloatFmt.f32 p0)]]
+  exact h
+
+/-- `floats.clamp`, as exported. -/
+theorem clamp_raw (p0 : Zig.F32) (p1 : Zig.F32) (p2 : Zig.F32) (m : Zig.Mem) :
+    (run rawProgram "floats.clamp" [(Value.float Zig.FloatFmt.f32 p0), (Value.float Zig.FloatFmt.f32 p1), (Value.float Zig.FloatFmt.f32 p2)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f32 v), m)) <$> Floats.clamp p0 p1 p2 := by
+  have h : (run program "floats.clamp" [(Value.float Zig.FloatFmt.f32 p0), (Value.float Zig.FloatFmt.f32 p1), (Value.float Zig.FloatFmt.f32 p2)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f32 v), m)) <$> Floats.clamp p0 p1 p2 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact clamp_run p0 p1 p2 m
+  rw [raw_run_eq (n := "floats.clamp") (by decide) [(Value.float Zig.FloatFmt.f32 p0), (Value.float Zig.FloatFmt.f32 p1), (Value.float Zig.FloatFmt.f32 p2)]]
+  exact h
+
+/-- `floats.dot`, as exported. -/
+theorem dot_raw (p0 : Zig.Slice) (p1 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (Zig.F64)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (Zig.F64) 8 p0).run m).run = some (.ok (a0, m0))) (a1 : Array (Zig.F64)) (m1 : Zig.Mem)
+    (r1 : ((Zig.readSlice (Zig.F64) 8 p1).run m).run = some (.ok (a1, m1))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "floats.dot" [Value.slice p0, Value.slice p1]).run m)
+      ((fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.dot a0 a1) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "floats.dot" [Value.slice p0, Value.slice p1]).run m)
+      ((fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.dot a0 a1) := by
+    rw [run_of_lookup (show program.lookup "floats.dot" = some source_2 from rfl)]
+    exact dot_step (run program) p0 p1 m hwf a0 m0 r0 a1 m1 r1
+  rw [raw_run_eq (n := "floats.dot") (by decide) [Value.slice p0, Value.slice p1]]
+  exact h
+
+/-- `floats.fitness`, as exported. -/
+theorem fitness_raw (p0 : Zig.Slice) (p1 : Zig.Slice) (p2 : Zig.F64) (p3 : Zig.F64) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (Zig.F64)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (Zig.F64) 8 p0).run m).run = some (.ok (a0, m0))) (a1 : Array (Zig.F64)) (m1 : Zig.Mem)
+    (r1 : ((Zig.readSlice (Zig.F64) 8 p1).run m).run = some (.ok (a1, m1))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "floats.fitness" [Value.slice p0, Value.slice p1, (Value.float Zig.FloatFmt.f64 p2), (Value.float Zig.FloatFmt.f64 p3)]).run m)
+      ((fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.fitness a0 a1 p2 p3) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "floats.fitness" [Value.slice p0, Value.slice p1, (Value.float Zig.FloatFmt.f64 p2), (Value.float Zig.FloatFmt.f64 p3)]).run m)
+      ((fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.fitness a0 a1 p2 p3) := by
+    rw [run_of_lookup (show program.lookup "floats.fitness" = some source_3 from rfl)]
+    exact fitness_step (run program) p0 p1 p2 p3 m hwf a0 m0 r0 a1 m1 r1
+  rw [raw_run_eq (n := "floats.fitness") (by decide) [Value.slice p0, Value.slice p1, (Value.float Zig.FloatFmt.f64 p2), (Value.float Zig.FloatFmt.f64 p3)]]
+  exact h
+
+/-- `floats.hypot2`, as exported. -/
+theorem hypot2_raw (p0 : Zig.F64) (p1 : Zig.F64) (m : Zig.Mem) :
+    (run rawProgram "floats.hypot2" [(Value.float Zig.FloatFmt.f64 p0), (Value.float Zig.FloatFmt.f64 p1)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.hypot2 p0 p1 := by
+  have h : (run program "floats.hypot2" [(Value.float Zig.FloatFmt.f64 p0), (Value.float Zig.FloatFmt.f64 p1)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.hypot2 p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact hypot2_run p0 p1 m
+  rw [raw_run_eq (n := "floats.hypot2") (by decide) [(Value.float Zig.FloatFmt.f64 p0), (Value.float Zig.FloatFmt.f64 p1)]]
+  exact h
+
+/-- `floats.isNan`, as exported. -/
+theorem isNan_raw (p0 : Zig.F64) (m : Zig.Mem) :
+    (run rawProgram "floats.isNan" [(Value.float Zig.FloatFmt.f64 p0)]).run m =
+      (fun v => ((Value.bool v), m)) <$> Floats.isNan p0 := by
+  have h : (run program "floats.isNan" [(Value.float Zig.FloatFmt.f64 p0)]).run m =
+      (fun v => ((Value.bool v), m)) <$> Floats.isNan p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact isNan_run p0 m
+  rw [raw_run_eq (n := "floats.isNan") (by decide) [(Value.float Zig.FloatFmt.f64 p0)]]
+  exact h
+
+/-- `floats.lerp`, as exported. -/
+theorem lerp_raw (p0 : Zig.F64) (p1 : Zig.F64) (p2 : Zig.F64) (m : Zig.Mem) :
+    (run rawProgram "floats.lerp" [(Value.float Zig.FloatFmt.f64 p0), (Value.float Zig.FloatFmt.f64 p1), (Value.float Zig.FloatFmt.f64 p2)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.lerp p0 p1 p2 := by
+  have h : (run program "floats.lerp" [(Value.float Zig.FloatFmt.f64 p0), (Value.float Zig.FloatFmt.f64 p1), (Value.float Zig.FloatFmt.f64 p2)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.lerp p0 p1 p2 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact lerp_run p0 p1 p2 m
+  rw [raw_run_eq (n := "floats.lerp") (by decide) [(Value.float Zig.FloatFmt.f64 p0), (Value.float Zig.FloatFmt.f64 p1), (Value.float Zig.FloatFmt.f64 p2)]]
+  exact h
 
 end Floats.AirCert

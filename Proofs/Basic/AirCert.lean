@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.CanonChain
 import Air2Lean.SemStruct
 import Proofs.Basic.Gen
 
@@ -17,7 +18,8 @@ Outside the certificate fragment:
 (none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
+by a theorem about an exported function (`_raw`).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -10508,5 +10510,430 @@ theorem totalWeightedTardiness_run (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.Clock
 def views : Table := [
   "basic.sum",
   "basic.totalWeightedTardiness"]
+
+/-! ## The exported functions
+
+`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
+
+* `basic.absDiff` raw: an equality
+* `basic.clampAdd` raw: an equality
+* `basic.classify` raw: an equality
+* `basic.scale` raw: an equality
+* `basic.sum` raw: an equality
+* `basic.tardiness` raw: an equality
+* `basic.totalWeightedTardiness` raw: an equality
+* `basic.weightedTardiness` raw: an equality
+-/
+
+/-- `basic.absDiff` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_0 : Func :=
+  { source_0 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 2, (.line 2)⟩,
+    ⟨3, 2, (.block #[⟨4, 3, (.cmp .gt (.inst 0) (.inst 1))⟩,
+    ⟨12, 4, (.condBr (.inst 4) #[⟨5, 2, (.line 2)⟩,
+    ⟨6, 0, (.arith .sub .checked (.inst 0) (.inst 1))⟩,
+    ⟨7, 2, (.line 2)⟩,
+    ⟨8, 1, (.intCast true (.inst 6))⟩,
+    ⟨9, 2, (.line 2)⟩,
+    ⟨10, 4, (.ret (.inst 8))⟩] #[⟨11, 4, (.br 3 .void)⟩])⟩])⟩,
+    ⟨13, 2, (.line 3)⟩,
+    ⟨14, 0, (.arith .sub .checked (.inst 1) (.inst 0))⟩,
+    ⟨15, 2, (.line 3)⟩,
+    ⟨16, 1, (.intCast true (.inst 14))⟩,
+    ⟨17, 2, (.line 3)⟩,
+    ⟨18, 4, (.ret (.inst 16))⟩] }
+
+/-- `basic.clampAdd` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_1 : Func :=
+  { source_1 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 0, (.arith .add .sat (.inst 0) (.inst 1))⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨5, 2, (.ret (.inst 3))⟩] }
+
+/-- `basic.classify` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_2 : Func :=
+  { source_2 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.line 2)⟩,
+    ⟨2, 0, (.block #[⟨6, 2, (.switchBr (.inst 0) #[{ items := #[(.int 0 (0 : Int))], ranges := #[], body := #[⟨3, 2, (.br 2 (.int 0 (0 : Int)))⟩] }, { items := #[], ranges := #[((.int 0 (1 : Int)), (.int 0 (9 : Int)))], body := #[⟨4, 2, (.br 2 (.int 0 (1 : Int)))⟩] }] #[⟨5, 2, (.br 2 (.int 0 (2 : Int)))⟩])⟩])⟩,
+    ⟨7, 1, (.line 2)⟩,
+    ⟨8, 2, (.ret (.inst 2))⟩] }
+
+/-- `basic.scale` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_3 : Func :=
+  { source_3 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 2, (.line 2)⟩,
+    ⟨3, 0, (.intCast false (.inst 1))⟩,
+    ⟨4, 0, (.arith .mul .checked (.inst 0) (.inst 3))⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨6, 3, (.ret (.inst 4))⟩] }
+
+/-- `basic.sum` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_4 : Func :=
+  { source_4 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.int 1 (0 : Int)))⟩,
+    ⟨4, 2, (.dbg (some "total") (some (.inst 2)))⟩,
+    ⟨5, 4, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.int 5 (0 : Int)))⟩,
+    ⟨7, 2, (.line 3)⟩,
+    ⟨8, 5, (.sliceLen (.inst 0))⟩,
+    ⟨9, 2, (.block #[⟨10, 6, (.loop #[⟨11, 5, (.load (.inst 5))⟩,
+    ⟨12, 2, (.block #[⟨13, 1, (.bitcast false (.inst 11))⟩,
+    ⟨14, 1, (.bitcast false (.inst 8))⟩,
+    ⟨15, 7, (.cmp .lt (.inst 13) (.inst 14))⟩,
+    ⟨28, 6, (.condBr (.inst 15) #[⟨16, 8, (.sliceElemVal (.inst 0) (.inst 11))⟩,
+    ⟨17, 2, (.dbg (some "x") (some (.inst 16)))⟩,
+    ⟨18, 2, (.line 3)⟩,
+    ⟨19, 1, (.load (.inst 2))⟩,
+    ⟨20, 1, (.intCast false (.inst 16))⟩,
+    ⟨21, 2, (.line 3)⟩,
+    ⟨22, 1, (.arith .add .checked (.inst 19) (.inst 20))⟩,
+    ⟨23, 2, (.store (.inst 2) (.inst 22))⟩,
+    ⟨24, 2, (.line 3)⟩,
+    ⟨25, 2, (.dbg none none)⟩,
+    ⟨26, 6, (.br 12 .void)⟩] #[⟨27, 6, (.br 9 .void)⟩])⟩])⟩,
+    ⟨29, 5, (.arith .add .unchecked (.inst 11) (.int 5 (1 : Int)))⟩,
+    ⟨30, 2, (.store (.inst 5) (.inst 29))⟩,
+    ⟨31, 6, (.repeat 10)⟩])⟩])⟩,
+    ⟨32, 2, (.line 4)⟩,
+    ⟨33, 1, (.load (.inst 2))⟩,
+    ⟨34, 2, (.line 4)⟩,
+    ⟨35, 6, (.ret (.inst 33))⟩] }
+
+/-- `basic.tardiness` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_5 : Func :=
+  { source_5 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 0, (.block #[⟨4, 2, (.cmp .gt (.inst 0) (.inst 1))⟩,
+    ⟨9, 3, (.condBr (.inst 4) #[⟨5, 1, (.line 2)⟩,
+    ⟨6, 0, (.arith .sub .checked (.inst 0) (.inst 1))⟩,
+    ⟨7, 3, (.br 3 (.inst 6))⟩] #[⟨8, 3, (.br 3 (.int 0 (0 : Int)))⟩])⟩])⟩,
+    ⟨10, 1, (.line 2)⟩,
+    ⟨11, 3, (.ret (.inst 3))⟩] }
+
+/-- `basic.totalWeightedTardiness` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_6 : Func :=
+  { source_6 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.int 4 (0 : Int)))⟩,
+    ⟨4, 2, (.dbg (some "t") (some (.inst 2)))⟩,
+    ⟨5, 2, (.line 3)⟩,
+    ⟨6, 5, .alloc⟩,
+    ⟨7, 2, (.store (.inst 6) (.int 1 (0 : Int)))⟩,
+    ⟨8, 2, (.dbg (some "cost") (some (.inst 6)))⟩,
+    ⟨9, 2, (.line 4)⟩,
+    ⟨10, 6, .alloc⟩,
+    ⟨11, 2, (.store (.inst 10) (.int 7 (0 : Int)))⟩,
+    ⟨12, 2, (.dbg (some "i") (some (.inst 10)))⟩,
+    ⟨13, 2, (.block #[⟨14, 8, (.loop #[⟨15, 2, (.block #[⟨16, 2, (.line 5)⟩,
+    ⟨17, 7, (.load (.inst 10))⟩,
+    ⟨18, 2, (.line 5)⟩,
+    ⟨19, 7, (.sliceLen (.inst 0))⟩,
+    ⟨20, 1, (.bitcast false (.inst 17))⟩,
+    ⟨21, 1, (.bitcast false (.inst 19))⟩,
+    ⟨22, 9, (.cmp .lt (.inst 20) (.inst 21))⟩,
+    ⟨71, 8, (.condBr (.inst 22) #[⟨24, 2, (.line 6)⟩,
+    ⟨25, 1, (.load (.inst 6))⟩,
+    ⟨26, 2, (.line 6)⟩,
+    ⟨27, 7, (.load (.inst 10))⟩,
+    ⟨28, 2, (.line 6)⟩,
+    ⟨29, 7, (.sliceLen (.inst 0))⟩,
+    ⟨30, 9, (.cmp .lt (.inst 27) (.inst 29))⟩,
+    ⟨33, 2, (.block #[⟨34, 8, (.condBr (.inst 30) #[⟨35, 8, (.br 33 .void)⟩] #[⟨31, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 27), (.inst 29)])⟩,
+    ⟨32, 8, .unreach⟩])⟩])⟩,
+    ⟨36, 11, (.sliceElemVal (.inst 0) (.inst 27))⟩,
+    ⟨37, 4, (.load (.inst 2))⟩,
+    ⟨38, 2, (.line 6)⟩,
+    ⟨39, 4, (.call (.func "basic.weightedTardiness" false none) #[(.inst 36), (.inst 37)])⟩,
+    ⟨40, 1, (.intCast false (.inst 39))⟩,
+    ⟨41, 2, (.line 6)⟩,
+    ⟨42, 1, (.arith .add .checked (.inst 25) (.inst 40))⟩,
+    ⟨43, 2, (.store (.inst 6) (.inst 42))⟩,
+    ⟨44, 2, (.line 7)⟩,
+    ⟨45, 4, (.load (.inst 2))⟩,
+    ⟨46, 7, (.load (.inst 10))⟩,
+    ⟨47, 2, (.line 7)⟩,
+    ⟨48, 7, (.sliceLen (.inst 0))⟩,
+    ⟨49, 9, (.cmp .lt (.inst 46) (.inst 48))⟩,
+    ⟨52, 2, (.block #[⟨53, 8, (.condBr (.inst 49) #[⟨54, 8, (.br 52 .void)⟩] #[⟨50, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 46), (.inst 48)])⟩,
+    ⟨51, 8, .unreach⟩])⟩])⟩,
+    ⟨55, 11, (.sliceElemVal (.inst 0) (.inst 46))⟩,
+    ⟨56, 2, (.line 7)⟩,
+    ⟨57, 4, (.structFieldVal (.inst 55) 0)⟩,
+    ⟨58, 2, (.line 7)⟩,
+    ⟨59, 4, (.arith .add .checked (.inst 45) (.inst 57))⟩,
+    ⟨60, 2, (.store (.inst 2) (.inst 59))⟩,
+    ⟨61, 2, (.line 8)⟩,
+    ⟨62, 2, (.dbg none none)⟩,
+    ⟨64, 2, (.line 5)⟩,
+    ⟨65, 7, (.load (.inst 10))⟩,
+    ⟨66, 2, (.line 5)⟩,
+    ⟨67, 7, (.arith .add .checked (.inst 65) (.int 7 (1 : Int)))⟩,
+    ⟨68, 2, (.store (.inst 10) (.inst 67))⟩,
+    ⟨69, 8, (.br 15 .void)⟩] #[⟨70, 8, (.br 13 .void)⟩])⟩])⟩,
+    ⟨72, 8, (.repeat 14)⟩])⟩])⟩,
+    ⟨73, 2, (.line 9)⟩,
+    ⟨74, 1, (.load (.inst 6))⟩,
+    ⟨75, 2, (.line 9)⟩,
+    ⟨76, 8, (.ret (.inst 74))⟩] }
+
+/-- `basic.weightedTardiness` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_7 : Func :=
+  { source_7 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 2, (.line 2)⟩,
+    ⟨3, 1, (.structFieldVal (.inst 0) 0)⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨5, 1, (.arith .add .checked (.inst 1) (.inst 3))⟩,
+    ⟨6, 2, (.dbg (some "end") (some (.inst 5)))⟩,
+    ⟨7, 2, (.line 3)⟩,
+    ⟨8, 1, (.structFieldVal (.inst 0) 1)⟩,
+    ⟨9, 2, (.line 3)⟩,
+    ⟨10, 1, (.call (.func "basic.tardiness" false none) #[(.inst 5), (.inst 8)])⟩,
+    ⟨11, 2, (.line 3)⟩,
+    ⟨12, 4, (.structFieldVal (.inst 0) 2)⟩,
+    ⟨13, 2, (.line 3)⟩,
+    ⟨14, 1, (.intCast false (.inst 12))⟩,
+    ⟨15, 1, (.arith .mul .checked (.inst 10) (.inst 14))⟩,
+    ⟨16, 2, (.line 3)⟩,
+    ⟨17, 5, (.ret (.inst 15))⟩] }
+
+/-- The exported program. -/
+def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7] }
+
+/-- The steps from `raw_0` to `source_0`. -/
+def rawSteps_0 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 12 (.node .nil 3 2 .nil))) 4 3 (.node (.node .nil 5 13 .nil) 6 5 (.node .nil 7 14 (.node .nil 8 6 .nil)))) 9 15 (.node (.node (.node .nil 10 7 .nil) 11 8 (.node .nil 12 4 (.node .nil 13 16 .nil))) 14 9 (.node (.node .nil 15 17 .nil) 16 10 (.node .nil 17 18 (.node .nil 18 11 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 (.node .nil 3 4 .nil))) 4 12 (.node (.node .nil 5 6 .nil) 6 8 (.node .nil 7 10 (.node .nil 8 11 .nil)))) 9 14 (.node (.node (.node .nil 10 16 .nil) 11 18 (.node .nil 12 2 (.node .nil 13 5 .nil))) 14 7 (.node (.node .nil 15 9 .nil) 16 13 (.node .nil 17 15 (.node .nil 18 17 .nil))))) 19)]
+
+/-- The steps from `raw_1` to `source_1`. -/
+def rawSteps_1 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 4 (.node (.node .nil 3 2 .nil) 4 5 (.node .nil 5 3 .nil))) (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node (.node .nil 3 5 .nil) 4 2 (.node .nil 5 4 .nil))) 6)]
+
+/-- The steps from `raw_2` to `source_2`. -/
+def rawSteps_2 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 7 (.node .nil 2 1 (.node .nil 3 4 .nil))) 4 5 (.node (.node .nil 5 3 .nil) 6 2 (.node .nil 7 8 (.node .nil 8 6 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 6 (.node .nil 3 5 .nil))) 4 3 (.node (.node .nil 5 4 .nil) 6 8 (.node .nil 7 1 (.node .nil 8 7 .nil)))) 9)]
+
+/-- The steps from `raw_3` to `source_3`. -/
+def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 5 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 6 (.node .nil 6 4 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 6 .nil) 5 2 (.node .nil 6 5 .nil))) 7)]
+
+/-- The steps from `raw_4` to `source_4`. -/
+def rawSteps_4 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 26 (.node .nil 2 1 .nil)) 3 2 (.node (.node .nil 4 27 .nil) 5 3 (.node .nil 6 4 (.node .nil 7 28 .nil)))) 8 5 (.node (.node (.node .nil 9 6 .nil) 10 7 (.node .nil 11 8 .nil)) 12 9 (.node (.node .nil 13 10 .nil) 14 11 (.node .nil 15 12 (.node .nil 16 14 .nil))))) 17 29 (.node (.node (.node (.node .nil 18 30 .nil) 19 15 (.node .nil 20 16 .nil)) 21 31 (.node (.node .nil 22 17 .nil) 23 18 (.node .nil 24 32 (.node .nil 25 33 .nil)))) 26 19 (.node (.node (.node .nil 27 20 .nil) 28 13 (.node .nil 29 21 (.node .nil 30 22 .nil))) 31 23 (.node (.node .nil 32 34 .nil) 33 24 (.node .nil 34 35 (.node .nil 35 25 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 5 (.node (.node .nil 4 6 .nil) 5 8 (.node .nil 6 9 (.node .nil 7 10 .nil)))) 8 11 (.node (.node (.node .nil 9 12 .nil) 10 13 (.node .nil 11 14 .nil)) 12 15 (.node (.node .nil 13 28 .nil) 14 16 (.node .nil 15 19 (.node .nil 16 20 .nil))))) 17 22 (.node (.node (.node (.node .nil 18 23 .nil) 19 26 (.node .nil 20 27 .nil)) 21 29 (.node (.node .nil 22 30 .nil) 23 31 (.node .nil 24 33 (.node .nil 25 35 .nil)))) 26 1 (.node (.node (.node .nil 27 4 .nil) 28 7 (.node .nil 29 17 (.node .nil 30 18 .nil))) 31 21 (.node (.node .nil 32 24 .nil) 33 25 (.node .nil 34 32 (.node .nil 35 34 .nil)))))) 36)]
+
+/-- The steps from `raw_5` to `source_5`. -/
+def rawSteps_5 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 9 (.node .nil 3 2 (.node .nil 4 3 .nil))) 5 10 (.node (.node .nil 6 5 (.node .nil 7 6 .nil)) 8 7 (.node (.node .nil 9 4 .nil) 10 11 (.node .nil 11 8 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node .nil 3 4 (.node .nil 4 9 .nil))) 5 6 (.node (.node .nil 6 7 (.node .nil 7 8 .nil)) 8 11 (.node (.node .nil 9 2 .nil) 10 5 (.node .nil 11 10 .nil)))) 12)]
+
+/-- The steps from `raw_6` to `source_6`. -/
+def rawSteps_6 : List Step := [(.rename (.node (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 52 (.node .nil 2 1 .nil)) 3 2 (.node (.node .nil 4 53 .nil) 5 54 (.node .nil 6 3 (.node .nil 7 4 .nil)))) 8 55 (.node (.node (.node .nil 9 56 .nil) 10 5 (.node .nil 11 6 (.node .nil 12 57 .nil))) 13 7 (.node (.node .nil 14 8 .nil) 15 9 (.node .nil 16 58 (.node .nil 17 10 .nil))))) 18 59 (.node (.node (.node (.node .nil 19 11 .nil) 20 12 (.node .nil 21 13 .nil)) 22 14 (.node (.node .nil 24 60 .nil) 25 16 (.node .nil 26 61 (.node .nil 27 17 .nil)))) 28 62 (.node (.node (.node .nil 29 18 .nil) 30 19 (.node .nil 31 23 (.node .nil 32 24 .nil))) 33 20 (.node (.node .nil 34 21 .nil) 35 22 (.node .nil 36 25 (.node .nil 37 26 .nil)))))) 38 63 (.node (.node (.node (.node (.node .nil 39 27 .nil) 40 28 (.node .nil 41 64 .nil)) 42 29 (.node (.node .nil 43 30 .nil) 44 65 (.node .nil 45 31 (.node .nil 46 32 .nil)))) 47 66 (.node (.node (.node .nil 48 33 .nil) 49 34 (.node .nil 50 38 (.node .nil 51 39 .nil))) 52 35 (.node (.node .nil 53 36 .nil) 54 37 (.node .nil 55 40 (.node .nil 56 67 .nil))))) 57 41 (.node (.node (.node (.node .nil 58 68 .nil) 59 42 (.node .nil 60 43 .nil)) 61 69 (.node (.node .nil 62 70 .nil) 64 71 (.node .nil 65 44 (.node .nil 66 72 .nil)))) 67 45 (.node (.node (.node .nil 68 46 .nil) 69 47 (.node .nil 70 48 (.node .nil 71 15 .nil))) 72 49 (.node (.node .nil 73 73 .nil) 74 50 (.node .nil 75 74 (.node .nil 76 51 .nil))))))) (.node (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 6 (.node (.node .nil 4 7 .nil) 5 10 (.node .nil 6 11 (.node .nil 7 13 .nil)))) 8 14 (.node (.node (.node .nil 9 15 .nil) 10 17 (.node .nil 11 19 (.node .nil 12 20 .nil))) 13 21 (.node (.node .nil 14 22 .nil) 15 71 (.node .nil 16 25 (.node .nil 17 27 .nil))))) 18 29 (.node (.node (.node (.node .nil 19 30 .nil) 20 33 (.node .nil 21 34 .nil)) 22 35 (.node (.node .nil 23 31 .nil) 24 32 (.node .nil 25 36 (.node .nil 26 37 .nil)))) 27 39 (.node (.node (.node .nil 28 40 .nil) 29 42 (.node .nil 30 43 (.node .nil 31 45 .nil))) 32 46 (.node (.node .nil 33 48 .nil) 34 49 (.node .nil 35 52 (.node .nil 36 53 .nil)))))) 37 54 (.node (.node (.node (.node (.node .nil 38 50 .nil) 39 51 (.node .nil 40 55 .nil)) 41 57 (.node (.node .nil 42 59 .nil) 43 60 (.node .nil 44 65 (.node .nil 45 67 .nil)))) 46 68 (.node (.node (.node .nil 47 69 .nil) 48 70 (.node .nil 49 72 (.node .nil 50 74 .nil))) 51 76 (.node (.node .nil 52 1 .nil) 53 4 (.node .nil 54 5 (.node .nil 55 8 .nil))))) 56 9 (.node (.node (.node (.node .nil 57 12 .nil) 58 16 (.node .nil 59 18 .nil)) 60 24 (.node (.node .nil 61 26 .nil) 62 28 (.node .nil 63 38 (.node .nil 64 41 .nil)))) 65 44 (.node (.node (.node .nil 66 47 .nil) 67 56 (.node .nil 68 58 (.node .nil 69 61 .nil))) 70 62 (.node (.node .nil 71 64 .nil) 72 66 (.node .nil 73 73 (.node .nil 74 75 .nil))))))) 75)]
+
+/-- The steps from `raw_7` to `source_7`. -/
+def rawSteps_7 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 10 .nil)) 3 2 (.node (.node .nil 4 11 .nil) 5 3 (.node .nil 6 12 (.node .nil 7 13 .nil)))) 8 4 (.node (.node (.node .nil 9 14 .nil) 10 5 (.node .nil 11 15 (.node .nil 12 6 .nil))) 13 16 (.node (.node .nil 14 7 .nil) 15 8 (.node .nil 16 17 (.node .nil 17 9 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 5 (.node (.node .nil 4 8 .nil) 5 10 (.node .nil 6 12 (.node .nil 7 14 .nil)))) 8 15 (.node (.node (.node .nil 9 17 .nil) 10 2 (.node .nil 11 4 (.node .nil 12 6 .nil))) 13 7 (.node (.node .nil 14 9 .nil) 15 11 (.node .nil 16 13 (.node .nil 17 16 .nil))))) 18)]
+
+/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+
+set_option maxHeartbeats 1856000
+set_option cbv.maxSteps 3740000
+
+theorem source_calls_0 : Walk.everyBody (callsTo []) source_0.body.toList = true := by cbv
+
+theorem raw_chain_0 : Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 := by cbv
+
+theorem raw_calls_0 : Walk.everyBody (callsTo []) raw_0.body.toList = true := by cbv
+
+theorem source_calls_1 : Walk.everyBody (callsTo []) source_1.body.toList = true := by cbv
+
+theorem raw_chain_1 : Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by cbv
+
+theorem raw_calls_1 : Walk.everyBody (callsTo []) raw_1.body.toList = true := by cbv
+
+theorem source_calls_2 : Walk.everyBody (callsTo []) source_2.body.toList = true := by cbv
+
+theorem raw_chain_2 : Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 := by cbv
+
+theorem raw_calls_2 : Walk.everyBody (callsTo []) raw_2.body.toList = true := by cbv
+
+theorem source_calls_3 : Walk.everyBody (callsTo []) source_3.body.toList = true := by cbv
+
+theorem raw_chain_3 : Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 := by cbv
+
+theorem raw_calls_3 : Walk.everyBody (callsTo []) raw_3.body.toList = true := by cbv
+
+theorem source_calls_4 : Walk.everyBody (callsTo []) source_4.body.toList = true := by cbv
+
+theorem raw_chain_4 : Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 := by cbv
+
+theorem raw_calls_4 : Walk.everyBody (callsTo []) raw_4.body.toList = true := by cbv
+
+theorem source_calls_5 : Walk.everyBody (callsTo []) source_5.body.toList = true := by cbv
+
+theorem raw_chain_5 : Step.chain .eq rawSteps_5 raw_5 = Step.chain .eq [] source_5 := by cbv
+
+theorem raw_calls_5 : Walk.everyBody (callsTo []) raw_5.body.toList = true := by cbv
+
+theorem source_calls_6 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) source_6.body.toList = true := by cbv
+
+theorem raw_chain_6 : Step.chain .eq rawSteps_6 raw_6 = Step.chain .eq [] source_6 := by cbv
+
+theorem raw_calls_6 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) raw_6.body.toList = true := by cbv
+
+theorem source_calls_7 : Walk.everyBody (callsTo ["basic.tardiness"]) source_7.body.toList = true := by cbv
+
+theorem raw_chain_7 : Step.chain .eq rawSteps_7 raw_7 = Step.chain .eq [] source_7 := by cbv
+
+theorem raw_calls_7 : Walk.everyBody (callsTo ["basic.tardiness"]) raw_7.body.toList = true := by cbv
+
+theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
+  Step.bound_of_chain _ _ raw_chain_0 rfl
+
+theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
+  Step.bound_of_chain _ _ raw_chain_1 rfl
+
+theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
+  Step.bound_of_chain _ _ raw_chain_2 rfl
+
+theorem raw_bound_3 : Bound .eq raw_3 source_3 :=
+  Step.bound_of_chain _ _ raw_chain_3 rfl
+
+theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
+  Step.bound_of_chain _ _ raw_chain_4 rfl
+
+theorem raw_bound_5 : Bound .eq raw_5 source_5 :=
+  Step.bound_of_chain _ _ raw_chain_5 rfl
+
+theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
+  Step.bound_of_chain _ _ raw_chain_6 rfl
+
+theorem raw_bound_7 : Bound .eq raw_7 source_7 :=
+  Step.bound_of_chain _ _ raw_chain_7 rfl
+
+/-- The exported program's step policy. -/
+theorem rawPolicies : rawProgram.tickPolicies =
+    #[("basic.absDiff", { loop := false, entry := false, frame := false }),
+      ("basic.clampAdd", { loop := false, entry := false, frame := false }),
+      ("basic.classify", { loop := false, entry := false, frame := false }),
+      ("basic.scale", { loop := false, entry := false, frame := false }),
+      ("basic.sum", { loop := false, entry := false, frame := false }),
+      ("basic.tardiness", { loop := false, entry := false, frame := false }),
+      ("basic.totalWeightedTardiness", { loop := false, entry := false, frame := false }),
+      ("basic.weightedTardiness", { loop := false, entry := false, frame := false })] := by
+  decide +kernel
+
+def rawNames_eq : Table := ["basic.absDiff", "basic.clampAdd", "basic.classify", "basic.scale", "basic.sum", "basic.tardiness", "basic.totalWeightedTardiness", "basic.weightedTardiness"]
+
+theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
+    (run rawProgram n args) = (run program n args) :=
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_calls_0, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_calls_1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_calls_2, by decide +kernel⟩, ⟨⟨raw_3, _, rfl, raw_calls_3, by decide +kernel⟩, ⟨⟨raw_4, _, rfl, raw_calls_4, by decide +kernel⟩, ⟨⟨raw_5, _, rfl, raw_calls_5, by decide +kernel⟩, ⟨⟨raw_6, _, rfl, raw_calls_6, by decide +kernel⟩, ⟨⟨raw_7, _, rfl, raw_calls_7, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, ⟨⟨source_3, _, rfl, source_calls_3, by decide +kernel⟩, ⟨⟨source_4, _, rfl, source_calls_4, by decide +kernel⟩, ⟨⟨source_5, _, rfl, source_calls_5, by decide +kernel⟩, ⟨⟨source_6, _, rfl, source_calls_6, by decide +kernel⟩, ⟨⟨source_7, _, rfl, source_calls_7, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩) hn args
+
+theorem rawClosedTable : Closed program table = true :=
+  closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, ⟨⟨source_3, _, rfl, source_calls_3, by decide +kernel⟩, ⟨⟨source_5, _, rfl, source_calls_5, by decide +kernel⟩, ⟨⟨source_7, _, rfl, source_calls_7, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩
+
+/-- `basic.absDiff`, as exported. -/
+theorem absDiff_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
+    (run rawProgram "basic.absDiff" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.absDiff p0 p1 := by
+  have h : (run program "basic.absDiff" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.absDiff p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact absDiff_run p0 p1 m
+  rw [raw_run_eq (n := "basic.absDiff") (by decide) [(Value.int true 32 p0), (Value.int true 32 p1)]]
+  exact h
+
+/-- `basic.clampAdd`, as exported. -/
+theorem clampAdd_raw (p0 : BitVec 16) (p1 : BitVec 16) (m : Zig.Mem) :
+    (run rawProgram "basic.clampAdd" [(Value.int false 16 p0), (Value.int false 16 p1)]).run m =
+      (fun v => ((Value.int false 16 v), m)) <$> Basic.clampAdd p0 p1 := by
+  have h : (run program "basic.clampAdd" [(Value.int false 16 p0), (Value.int false 16 p1)]).run m =
+      (fun v => ((Value.int false 16 v), m)) <$> Basic.clampAdd p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact clampAdd_run p0 p1 m
+  rw [raw_run_eq (n := "basic.clampAdd") (by decide) [(Value.int false 16 p0), (Value.int false 16 p1)]]
+  exact h
+
+/-- `basic.classify`, as exported. -/
+theorem classify_raw (p0 : BitVec 8) (m : Zig.Mem) :
+    (run rawProgram "basic.classify" [(Value.int false 8 p0)]).run m =
+      (fun v => ((Value.int false 8 v), m)) <$> Basic.classify p0 := by
+  have h : (run program "basic.classify" [(Value.int false 8 p0)]).run m =
+      (fun v => ((Value.int false 8 v), m)) <$> Basic.classify p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact classify_run p0 m
+  rw [raw_run_eq (n := "basic.classify") (by decide) [(Value.int false 8 p0)]]
+  exact h
+
+/-- `basic.scale`, as exported. -/
+theorem scale_raw (p0 : BitVec 32) (p1 : BitVec 8) (m : Zig.Mem) :
+    (run rawProgram "basic.scale" [(Value.int false 32 p0), (Value.int false 8 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.scale p0 p1 := by
+  have h : (run program "basic.scale" [(Value.int false 32 p0), (Value.int false 8 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.scale p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact scale_run p0 p1 m
+  rw [raw_run_eq (n := "basic.scale") (by decide) [(Value.int false 32 p0), (Value.int false 8 p1)]]
+  exact h
+
+/-- `basic.sum`, as exported. -/
+theorem sum_raw (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (BitVec 32)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (BitVec 32) 4 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "basic.sum" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Basic.sum a0) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "basic.sum" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Basic.sum a0) := by
+    rw [run_of_lookup (show program.lookup "basic.sum" = some source_4 from rfl)]
+    exact sum_step (run program) p0 m hwf a0 m0 r0
+  rw [raw_run_eq (n := "basic.sum") (by decide) [Value.slice p0]]
+  exact h
+
+/-- `basic.tardiness`, as exported. -/
+theorem tardiness_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
+    (run rawProgram "basic.tardiness" [(Value.int false 32 p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.tardiness p0 p1 := by
+  have h : (run program "basic.tardiness" [(Value.int false 32 p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.tardiness p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact tardiness_run p0 p1 m
+  rw [raw_run_eq (n := "basic.tardiness") (by decide) [(Value.int false 32 p0), (Value.int false 32 p1)]]
+  exact h
+
+/-- `basic.totalWeightedTardiness`, as exported. -/
+theorem totalWeightedTardiness_raw (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (struct_basic'Job)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (struct_basic'Job) 4 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "basic.totalWeightedTardiness" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Basic.totalWeightedTardiness a0) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "basic.totalWeightedTardiness" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Basic.totalWeightedTardiness a0) := by
+    exact totalWeightedTardiness_run p0 m hwf a0 m0 r0
+  rw [raw_run_eq (n := "basic.totalWeightedTardiness") (by decide) [Value.slice p0]]
+  exact h
+
+/-- `basic.weightedTardiness`, as exported. -/
+theorem weightedTardiness_raw (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig.Mem) :
+    (run rawProgram "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1 := by
+  have h : (run program "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact weightedTardiness_eq p0 p1 m
+  rw [raw_run_eq (n := "basic.weightedTardiness") (by decide) [(struct_basic'Job.enc p0), (Value.int false 32 p1)]]
+  exact h
 
 end Basic.AirCert

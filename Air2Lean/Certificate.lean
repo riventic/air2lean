@@ -4467,7 +4467,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"Spawn policy: `{spawnPolicyT parts.spawn}` (`--spawn-policy`). The certificates of the concurrent",
       "functions are over it, as the generated spawns are."]
   lines := lines ++ #["", "The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate",
-    "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).",
+    "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not",
+    "by a theorem about an exported function (`_raw`).",
     "A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a",
     "generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md",
     "§Canonicalization lists); that binding is per function, and the program-level renaming",

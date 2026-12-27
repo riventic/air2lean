@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.CanonChain
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -16,7 +17,8 @@ Outside the certificate fragment:
 (none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
+by a theorem about an exported function (`_raw`).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -4797,5 +4799,185 @@ theorem sumDigits_run (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
 /-- The functions certified through a view of their slices, by fully qualified name. -/
 def views : Table := [
   "errors.sumDigits"]
+
+/-! ## The exported functions
+
+`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
+
+* `errors.digitOrZero` raw: an equality
+* `errors.parseDigit` raw: an equality
+* `errors.sumDigits` raw: an equality
+-/
+
+/-- `errors.digitOrZero` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_0 : Func :=
+  { source_0 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.line 2)⟩,
+    ⟨2, 0, (.block #[⟨3, 1, (.line 2)⟩,
+    ⟨4, 2, (.call (.func "errors.parseDigit" false none) #[(.inst 0)])⟩,
+    ⟨5, 4, (.isNonErr (.inst 4))⟩,
+    ⟨10, 5, (.condBr (.inst 5) #[⟨6, 0, (.errPayload (.inst 4))⟩,
+    ⟨7, 5, (.br 2 (.inst 6))⟩] #[⟨8, 6, (.errCode (.inst 4))⟩,
+    ⟨9, 5, (.br 2 (.int 0 (0 : Int)))⟩])⟩])⟩,
+    ⟨11, 1, (.line 2)⟩,
+    ⟨12, 5, (.ret (.inst 2))⟩] }
+
+/-- `errors.parseDigit` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_1 : Func :=
+  { source_1 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 2, (.block #[⟨3, 3, (.cmp .lt (.inst 0) (.int 0 (48 : Int)))⟩,
+    ⟨4, 3, (.block #[⟨8, 4, (.condBr (.inst 3) #[⟨5, 4, (.br 4 (.bool true))⟩] #[⟨6, 3, (.cmp .gt (.inst 0) (.int 0 (57 : Int)))⟩,
+    ⟨7, 4, (.br 4 (.inst 6))⟩])⟩])⟩,
+    ⟨12, 4, (.condBr (.inst 4) #[⟨9, 2, (.line 2)⟩,
+    ⟨10, 4, (.ret (.errUnionErr 1 "NotDigit"))⟩] #[⟨11, 4, (.br 2 .void)⟩])⟩])⟩,
+    ⟨13, 2, (.line 3)⟩,
+    ⟨14, 0, (.arith .sub .checked (.inst 0) (.int 0 (48 : Int)))⟩,
+    ⟨15, 2, (.line 3)⟩,
+    ⟨16, 1, (.wrapErrPayload (.inst 14))⟩,
+    ⟨17, 4, (.ret (.inst 16))⟩] }
+
+/-- `errors.sumDigits` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_2 : Func :=
+  { source_2 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.int 4 (0 : Int)))⟩,
+    ⟨4, 2, (.dbg (some "total") (some (.inst 2)))⟩,
+    ⟨5, 5, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.int 6 (0 : Int)))⟩,
+    ⟨7, 2, (.line 3)⟩,
+    ⟨8, 6, (.sliceLen (.inst 0))⟩,
+    ⟨9, 2, (.block #[⟨10, 7, (.loop #[⟨11, 6, (.load (.inst 5))⟩,
+    ⟨12, 2, (.block #[⟨13, 8, (.bitcast false (.inst 11))⟩,
+    ⟨14, 8, (.bitcast false (.inst 8))⟩,
+    ⟨15, 9, (.cmp .lt (.inst 13) (.inst 14))⟩,
+    ⟨35, 7, (.condBr (.inst 15) #[⟨16, 10, (.sliceElemVal (.inst 0) (.inst 11))⟩,
+    ⟨17, 2, (.dbg (some "c") (some (.inst 16)))⟩,
+    ⟨18, 2, (.line 4)⟩,
+    ⟨19, 4, (.load (.inst 2))⟩,
+    ⟨20, 2, (.line 4)⟩,
+    ⟨21, 11, (.call (.func "errors.parseDigit" false none) #[(.inst 16)])⟩,
+    ⟨26, 10, (.try (.inst 21) #[⟨22, 13, (.errCode (.inst 21))⟩,
+    ⟨23, 2, (.line 4)⟩,
+    ⟨24, 1, (.wrapErr (.inst 22))⟩,
+    ⟨25, 7, (.ret (.inst 24))⟩])⟩,
+    ⟨27, 4, (.intCast false (.inst 26))⟩,
+    ⟨28, 2, (.line 4)⟩,
+    ⟨29, 4, (.arith .add .checked (.inst 19) (.inst 27))⟩,
+    ⟨30, 2, (.store (.inst 2) (.inst 29))⟩,
+    ⟨31, 2, (.line 5)⟩,
+    ⟨32, 2, (.dbg none none)⟩,
+    ⟨33, 7, (.br 12 .void)⟩] #[⟨34, 7, (.br 9 .void)⟩])⟩])⟩,
+    ⟨36, 6, (.arith .add .unchecked (.inst 11) (.int 6 (1 : Int)))⟩,
+    ⟨37, 2, (.store (.inst 5) (.inst 36))⟩,
+    ⟨38, 7, (.repeat 10)⟩])⟩])⟩,
+    ⟨39, 2, (.line 6)⟩,
+    ⟨40, 4, (.load (.inst 2))⟩,
+    ⟨41, 2, (.line 6)⟩,
+    ⟨42, 1, (.wrapErrPayload (.inst 40))⟩,
+    ⟨43, 7, (.ret (.inst 42))⟩] }
+
+/-- The exported program. -/
+def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2] }
+
+/-- The steps from `raw_0` to `source_0`. -/
+def rawSteps_0 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 10 .nil)) 2 1 (.node (.node .nil 3 11 .nil) 4 2 (.node .nil 5 3 .nil))) 6 5 (.node (.node .nil 7 6 (.node .nil 8 7 .nil)) 9 8 (.node (.node .nil 10 4 .nil) 11 12 (.node .nil 12 9 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node (.node .nil 3 5 .nil) 4 10 (.node .nil 5 6 .nil))) 6 7 (.node (.node .nil 7 8 (.node .nil 8 9 .nil)) 9 12 (.node (.node .nil 10 1 .nil) 11 3 (.node .nil 12 11 .nil)))) 13)]
+
+/-- The steps from `raw_1` to `source_1`. -/
+def rawSteps_1 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 14 (.node .nil 2 1 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 5 (.node .nil 6 6 (.node .nil 7 7 .nil)))) 8 4 (.node (.node (.node .nil 9 15 .nil) 10 9 (.node .nil 11 10 (.node .nil 12 8 .nil))) 13 16 (.node (.node .nil 14 11 .nil) 15 17 (.node .nil 16 12 (.node .nil 17 13 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 8 .nil) 5 5 (.node .nil 6 6 (.node .nil 7 7 .nil)))) 8 12 (.node (.node (.node .nil 9 10 .nil) 10 11 (.node .nil 11 14 (.node .nil 12 16 .nil))) 13 17 (.node (.node .nil 14 1 .nil) 15 9 (.node .nil 16 13 (.node .nil 17 15 .nil))))) 18)]
+
+/-- The steps from `raw_2` to `source_2`. -/
+def rawSteps_2 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 32 (.node .nil 2 1 (.node .nil 3 2 .nil))) 4 33 (.node (.node .nil 5 3 (.node .nil 6 4 .nil)) 7 34 (.node .nil 8 5 (.node .nil 9 6 .nil)))) 10 7 (.node (.node (.node .nil 11 8 .nil) 12 9 (.node .nil 13 10 (.node .nil 14 11 .nil))) 15 12 (.node (.node .nil 16 14 (.node .nil 17 35 .nil)) 18 36 (.node .nil 19 15 (.node .nil 20 37 .nil))))) 21 16 (.node (.node (.node (.node .nil 22 18 .nil) 23 38 (.node .nil 24 19 (.node .nil 25 20 .nil))) 26 17 (.node (.node .nil 27 21 (.node .nil 28 39 .nil)) 29 22 (.node .nil 30 23 (.node .nil 31 40 .nil)))) 32 41 (.node (.node (.node .nil 33 24 (.node .nil 34 25 .nil)) 35 13 (.node .nil 36 26 (.node .nil 37 27 .nil))) 38 28 (.node (.node .nil 39 42 (.node .nil 40 29 .nil)) 41 43 (.node .nil 42 30 (.node .nil 43 31 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 (.node .nil 3 5 .nil))) 4 6 (.node (.node .nil 5 8 (.node .nil 6 9 .nil)) 7 10 (.node .nil 8 11 (.node .nil 9 12 .nil)))) 10 13 (.node (.node (.node .nil 11 14 .nil) 12 15 (.node .nil 13 35 (.node .nil 14 16 .nil))) 15 19 (.node (.node .nil 16 21 (.node .nil 17 26 .nil)) 18 22 (.node .nil 19 24 (.node .nil 20 25 .nil))))) 21 27 (.node (.node (.node (.node .nil 22 29 .nil) 23 30 (.node .nil 24 33 (.node .nil 25 34 .nil))) 26 36 (.node (.node .nil 27 37 (.node .nil 28 38 .nil)) 29 40 (.node .nil 30 42 (.node .nil 31 43 .nil)))) 32 1 (.node (.node (.node .nil 33 4 (.node .nil 34 7 .nil)) 35 17 (.node .nil 36 18 (.node .nil 37 20 .nil))) 38 23 (.node (.node .nil 39 28 (.node .nil 40 31 .nil)) 41 32 (.node .nil 42 39 (.node .nil 43 41 .nil)))))) 44)]
+
+/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+
+set_option maxHeartbeats 1000000
+set_option cbv.maxSteps 1600000
+
+theorem source_calls_0 : Walk.everyBody (callsTo ["errors.parseDigit"]) source_0.body.toList = true := by cbv
+
+theorem raw_chain_0 : Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 := by cbv
+
+theorem raw_calls_0 : Walk.everyBody (callsTo ["errors.parseDigit"]) raw_0.body.toList = true := by cbv
+
+theorem source_calls_1 : Walk.everyBody (callsTo []) source_1.body.toList = true := by cbv
+
+theorem raw_chain_1 : Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by cbv
+
+theorem raw_calls_1 : Walk.everyBody (callsTo []) raw_1.body.toList = true := by cbv
+
+theorem source_calls_2 : Walk.everyBody (callsTo ["errors.parseDigit"]) source_2.body.toList = true := by cbv
+
+theorem raw_chain_2 : Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 := by cbv
+
+theorem raw_calls_2 : Walk.everyBody (callsTo ["errors.parseDigit"]) raw_2.body.toList = true := by cbv
+
+theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
+  Step.bound_of_chain _ _ raw_chain_0 rfl
+
+theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
+  Step.bound_of_chain _ _ raw_chain_1 rfl
+
+theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
+  Step.bound_of_chain _ _ raw_chain_2 rfl
+
+/-- The exported program's step policy. -/
+theorem rawPolicies : rawProgram.tickPolicies =
+    #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
+      ("errors.parseDigit", { loop := false, entry := false, frame := false }),
+      ("errors.sumDigits", { loop := false, entry := false, frame := false })] := by
+  decide +kernel
+
+def rawNames_eq : Table := ["errors.digitOrZero", "errors.parseDigit", "errors.sumDigits"]
+
+theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
+    (run rawProgram n args) = (run program n args) :=
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
+  run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_calls_0, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_calls_1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_calls_2, by decide +kernel⟩, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, trivial⟩⟩⟩) hn args
+
+theorem rawClosedTable : Closed program table = true :=
+  closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, trivial⟩⟩
+
+/-- `errors.digitOrZero`, as exported. -/
+theorem digitOrZero_raw (p0 : BitVec 8) (m : Zig.Mem) :
+    (run rawProgram "errors.digitOrZero" [(Value.int false 8 p0)]).run m =
+      (fun v => ((Value.int false 8 v), m)) <$> Errors.digitOrZero p0 := by
+  have h : (run program "errors.digitOrZero" [(Value.int false 8 p0)]).run m =
+      (fun v => ((Value.int false 8 v), m)) <$> Errors.digitOrZero p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact digitOrZero_eq p0 m
+  rw [raw_run_eq (n := "errors.digitOrZero") (by decide) [(Value.int false 8 p0)]]
+  exact h
+
+/-- `errors.parseDigit`, as exported. -/
+theorem parseDigit_raw (p0 : BitVec 8) (m : Zig.Mem) :
+    (run rawProgram "errors.parseDigit" [(Value.int false 8 p0)]).run m =
+      (fun v => ((Value.ofExcept (fun x => (Value.int false 8 x)) v), m)) <$> Errors.parseDigit p0 := by
+  have h : (run program "errors.parseDigit" [(Value.int false 8 p0)]).run m =
+      (fun v => ((Value.ofExcept (fun x => (Value.int false 8 x)) v), m)) <$> Errors.parseDigit p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact parseDigit_run p0 m
+  rw [raw_run_eq (n := "errors.parseDigit") (by decide) [(Value.int false 8 p0)]]
+  exact h
+
+/-- `errors.sumDigits`, as exported. -/
+theorem sumDigits_raw (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (BitVec 8)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (BitVec 8) 1 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "errors.sumDigits" [Value.slice p0]).run m)
+      ((fun v => ((Value.ofExcept (fun x => (Value.int false 32 x)) v), m)) <$> Errors.sumDigits a0) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "errors.sumDigits" [Value.slice p0]).run m)
+      ((fun v => ((Value.ofExcept (fun x => (Value.int false 32 x)) v), m)) <$> Errors.sumDigits a0) := by
+    exact sumDigits_run p0 m hwf a0 m0 r0
+  rw [raw_run_eq (n := "errors.sumDigits") (by decide) [Value.slice p0]]
+  exact h
 
 end Errors.AirCert

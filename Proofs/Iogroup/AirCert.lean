@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.CanonChain
 import Proofs.Iogroup.Gen
 
 set_option linter.unusedSimpArgs false
@@ -24,7 +25,8 @@ Outside the certificate fragment:
 * `iogroup.groupCounter`: inst 3: a store of a type outside the fragment
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
+by a theorem about an exported function (`_raw`).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -122033,5 +122035,452 @@ theorem debug_assert_complete (p0 : Bool) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun _ => (Value.void, m)) <$> Iogroup.debug_assert p0)
       ((runOn program table "debug.assert" [(Value.bool p0)]).run m) :=
   rel_of_eq (debug_assert_run p0 m).symm
+
+/-! ## The exported functions
+
+`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
+
+* `debug.assert` raw: an equality
+-/
+
+/-- `Io.Mutex.lock` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_0 : Func :=
+  { source_0 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.store (.inst 2) (.inst 0))⟩,
+    ⟨4, 5, (.bitcast false (.inst 2))⟩,
+    ⟨5, 6, .alloc⟩,
+    ⟨6, 4, (.store (.inst 5) (.inst 1))⟩,
+    ⟨7, 7, (.bitcast false (.inst 5))⟩,
+    ⟨8, 4, (.line 2)⟩,
+    ⟨9, 8, (.block #[⟨10, 4, (.line 2)⟩,
+    ⟨11, 0, (.load (.inst 4))⟩,
+    ⟨12, 9, (.fieldPtr (.inst 11) 0)⟩,
+    ⟨13, 4, (.line 2)⟩,
+    ⟨14, 10, (.block #[⟨15, 4, (.dbg (some "self") (some (.inst 12)))⟩,
+    ⟨16, 4, (.dbg (some "expected_value") (some (.enumTag 8 (0 : Int))))⟩,
+    ⟨17, 4, (.dbg (some "new_value") (some (.enumTag 8 (1 : Int))))⟩,
+    ⟨18, 4, (.dbg (some "success_order") (some (.enumTag 11 (2 : Int))))⟩,
+    ⟨19, 4, (.dbg (some "fail_order") (some (.enumTag 11 (1 : Int))))⟩,
+    ⟨20, 12, .alloc⟩,
+    ⟨21, 4, (.store (.inst 20) (.inst 12))⟩,
+    ⟨22, 13, (.bitcast false (.inst 20))⟩,
+    ⟨23, 4, (.line 8)⟩,
+    ⟨24, 9, (.load (.inst 22))⟩,
+    ⟨25, 14, (.fieldPtr (.inst 24) 0)⟩,
+    ⟨26, 10, (.cmpxchg false (.inst 25) (.enumTag 8 (0 : Int)) (.enumTag 8 (1 : Int)) .acquire .monotonic)⟩,
+    ⟨27, 4, (.line 8)⟩,
+    ⟨28, 15, (.br 14 (.inst 26))⟩])⟩,
+    ⟨29, 16, (.isNonNull (.inst 14))⟩,
+    ⟨34, 15, (.condBr (.inst 29) #[⟨30, 8, (.optPayload (.inst 14))⟩,
+    ⟨31, 15, (.br 9 (.inst 30))⟩] #[⟨32, 4, (.line 9)⟩,
+    ⟨33, 15, (.ret (.errUnionOk 2 .void))⟩])⟩])⟩,
+    ⟨35, 4, (.dbg (some "initial_state") (some (.inst 9)))⟩,
+    ⟨36, 4, (.line 11)⟩,
+    ⟨37, 4, (.block #[⟨38, 16, (.cmp .eq (.inst 9) (.enumTag 8 (2 : Int)))⟩,
+    ⟨59, 15, (.condBr (.inst 38) #[⟨39, 4, (.line 12)⟩,
+    ⟨40, 1, (.load (.inst 7))⟩,
+    ⟨42, 4, (.line 12)⟩,
+    ⟨43, 0, (.load (.inst 4))⟩,
+    ⟨44, 9, (.fieldPtr (.inst 43) 0)⟩,
+    ⟨45, 4, (.line 12)⟩,
+    ⟨46, 14, (.fieldPtr (.inst 44) 0)⟩,
+    ⟨47, 17, (.bitcast false (.inst 46))⟩,
+    ⟨50, 4, (.line 12)⟩,
+    ⟨51, 2, (.call (.func "Io.futexWait__anon_3b6f741ff2d1" false none) #[(.inst 40), (.inst 47), (.enumTag 8 (2 : Int))])⟩,
+    ⟨56, 4, (.try (.inst 51) #[⟨52, 19, (.errCode (.inst 51))⟩,
+    ⟨53, 4, (.line 12)⟩,
+    ⟨54, 2, (.wrapErr (.inst 52))⟩,
+    ⟨55, 15, (.ret (.inst 54))⟩])⟩,
+    ⟨57, 15, (.br 37 .void)⟩] #[⟨58, 15, (.br 37 .void)⟩])⟩])⟩,
+    ⟨60, 4, (.block #[⟨61, 15, (.loop #[⟨62, 4, (.block #[⟨63, 4, (.line 14)⟩,
+    ⟨64, 0, (.load (.inst 4))⟩,
+    ⟨65, 9, (.fieldPtr (.inst 64) 0)⟩,
+    ⟨66, 4, (.line 14)⟩,
+    ⟨67, 8, (.block #[⟨68, 4, (.dbg (some "self") (some (.inst 65)))⟩,
+    ⟨69, 4, (.dbg (some "operand") (some (.enumTag 8 (2 : Int))))⟩,
+    ⟨70, 4, (.dbg (some "order") (some (.enumTag 11 (2 : Int))))⟩,
+    ⟨71, 12, .alloc⟩,
+    ⟨72, 4, (.store (.inst 71) (.inst 65))⟩,
+    ⟨73, 13, (.bitcast false (.inst 71))⟩,
+    ⟨74, 4, (.line 2)⟩,
+    ⟨75, 9, (.load (.inst 73))⟩,
+    ⟨76, 14, (.fieldPtr (.inst 75) 0)⟩,
+    ⟨77, 8, (.atomicRmw .xchg .acquire (.inst 76) (.enumTag 8 (2 : Int)))⟩,
+    ⟨78, 4, (.line 2)⟩,
+    ⟨79, 15, (.br 67 (.inst 77))⟩])⟩,
+    ⟨80, 16, (.cmp .ne (.inst 67) (.enumTag 8 (0 : Int)))⟩,
+    ⟨105, 15, (.condBr (.inst 80) #[⟨82, 4, (.line 15)⟩,
+    ⟨83, 1, (.load (.inst 7))⟩,
+    ⟨85, 4, (.line 15)⟩,
+    ⟨86, 0, (.load (.inst 4))⟩,
+    ⟨87, 9, (.fieldPtr (.inst 86) 0)⟩,
+    ⟨88, 4, (.line 15)⟩,
+    ⟨89, 14, (.fieldPtr (.inst 87) 0)⟩,
+    ⟨90, 17, (.bitcast false (.inst 89))⟩,
+    ⟨93, 4, (.line 15)⟩,
+    ⟨94, 2, (.call (.func "Io.futexWait__anon_3b6f741ff2d1" false none) #[(.inst 83), (.inst 90), (.enumTag 8 (2 : Int))])⟩,
+    ⟨99, 4, (.try (.inst 94) #[⟨95, 19, (.errCode (.inst 94))⟩,
+    ⟨96, 4, (.line 15)⟩,
+    ⟨97, 2, (.wrapErr (.inst 95))⟩,
+    ⟨98, 15, (.ret (.inst 97))⟩])⟩,
+    ⟨100, 4, (.line 16)⟩,
+    ⟨101, 4, (.dbg none none)⟩,
+    ⟨103, 15, (.br 62 .void)⟩] #[⟨104, 15, (.br 60 .void)⟩])⟩])⟩,
+    ⟨106, 15, (.repeat 61)⟩])⟩])⟩,
+    ⟨107, 15, (.ret (.errUnionOk 2 .void))⟩] }
+
+/-- `Io.Mutex.lockUncancelable` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_1 : Func :=
+  { source_1 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.inst 0))⟩,
+    ⟨4, 4, (.bitcast false (.inst 2))⟩,
+    ⟨5, 5, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.inst 1))⟩,
+    ⟨7, 6, (.bitcast false (.inst 5))⟩,
+    ⟨8, 2, (.line 2)⟩,
+    ⟨9, 7, (.block #[⟨10, 2, (.line 2)⟩,
+    ⟨11, 0, (.load (.inst 4))⟩,
+    ⟨12, 8, (.fieldPtr (.inst 11) 0)⟩,
+    ⟨13, 2, (.line 2)⟩,
+    ⟨14, 9, (.block #[⟨15, 2, (.dbg (some "self") (some (.inst 12)))⟩,
+    ⟨16, 2, (.dbg (some "expected_value") (some (.enumTag 7 (0 : Int))))⟩,
+    ⟨17, 2, (.dbg (some "new_value") (some (.enumTag 7 (1 : Int))))⟩,
+    ⟨18, 2, (.dbg (some "success_order") (some (.enumTag 10 (2 : Int))))⟩,
+    ⟨19, 2, (.dbg (some "fail_order") (some (.enumTag 10 (1 : Int))))⟩,
+    ⟨20, 11, .alloc⟩,
+    ⟨21, 2, (.store (.inst 20) (.inst 12))⟩,
+    ⟨22, 12, (.bitcast false (.inst 20))⟩,
+    ⟨23, 2, (.line 8)⟩,
+    ⟨24, 8, (.load (.inst 22))⟩,
+    ⟨25, 13, (.fieldPtr (.inst 24) 0)⟩,
+    ⟨26, 9, (.cmpxchg false (.inst 25) (.enumTag 7 (0 : Int)) (.enumTag 7 (1 : Int)) .acquire .monotonic)⟩,
+    ⟨27, 2, (.line 8)⟩,
+    ⟨28, 14, (.br 14 (.inst 26))⟩])⟩,
+    ⟨29, 15, (.isNonNull (.inst 14))⟩,
+    ⟨34, 14, (.condBr (.inst 29) #[⟨30, 7, (.optPayload (.inst 14))⟩,
+    ⟨31, 14, (.br 9 (.inst 30))⟩] #[⟨32, 2, (.line 9)⟩,
+    ⟨33, 14, (.ret .void)⟩])⟩])⟩,
+    ⟨35, 2, (.dbg (some "initial_state") (some (.inst 9)))⟩,
+    ⟨36, 2, (.line 11)⟩,
+    ⟨37, 2, (.block #[⟨38, 15, (.cmp .eq (.inst 9) (.enumTag 7 (2 : Int)))⟩,
+    ⟨54, 14, (.condBr (.inst 38) #[⟨39, 2, (.line 12)⟩,
+    ⟨40, 1, (.load (.inst 7))⟩,
+    ⟨42, 2, (.line 12)⟩,
+    ⟨43, 0, (.load (.inst 4))⟩,
+    ⟨44, 8, (.fieldPtr (.inst 43) 0)⟩,
+    ⟨45, 2, (.line 12)⟩,
+    ⟨46, 13, (.fieldPtr (.inst 44) 0)⟩,
+    ⟨47, 16, (.bitcast false (.inst 46))⟩,
+    ⟨50, 2, (.line 12)⟩,
+    ⟨51, 2, (.call (.func "Io.futexWaitUncancelable__anon_66142888cd0b" false none) #[(.inst 40), (.inst 47), (.enumTag 7 (2 : Int))])⟩,
+    ⟨52, 14, (.br 37 .void)⟩] #[⟨53, 14, (.br 37 .void)⟩])⟩])⟩,
+    ⟨55, 2, (.block #[⟨56, 14, (.loop #[⟨57, 2, (.block #[⟨58, 2, (.line 14)⟩,
+    ⟨59, 0, (.load (.inst 4))⟩,
+    ⟨60, 8, (.fieldPtr (.inst 59) 0)⟩,
+    ⟨61, 2, (.line 14)⟩,
+    ⟨62, 7, (.block #[⟨63, 2, (.dbg (some "self") (some (.inst 60)))⟩,
+    ⟨64, 2, (.dbg (some "operand") (some (.enumTag 7 (2 : Int))))⟩,
+    ⟨65, 2, (.dbg (some "order") (some (.enumTag 10 (2 : Int))))⟩,
+    ⟨66, 11, .alloc⟩,
+    ⟨67, 2, (.store (.inst 66) (.inst 60))⟩,
+    ⟨68, 12, (.bitcast false (.inst 66))⟩,
+    ⟨69, 2, (.line 2)⟩,
+    ⟨70, 8, (.load (.inst 68))⟩,
+    ⟨71, 13, (.fieldPtr (.inst 70) 0)⟩,
+    ⟨72, 7, (.atomicRmw .xchg .acquire (.inst 71) (.enumTag 7 (2 : Int)))⟩,
+    ⟨73, 2, (.line 2)⟩,
+    ⟨74, 14, (.br 62 (.inst 72))⟩])⟩,
+    ⟨75, 15, (.cmp .ne (.inst 62) (.enumTag 7 (0 : Int)))⟩,
+    ⟨95, 14, (.condBr (.inst 75) #[⟨77, 2, (.line 15)⟩,
+    ⟨78, 1, (.load (.inst 7))⟩,
+    ⟨80, 2, (.line 15)⟩,
+    ⟨81, 0, (.load (.inst 4))⟩,
+    ⟨82, 8, (.fieldPtr (.inst 81) 0)⟩,
+    ⟨83, 2, (.line 15)⟩,
+    ⟨84, 13, (.fieldPtr (.inst 82) 0)⟩,
+    ⟨85, 16, (.bitcast false (.inst 84))⟩,
+    ⟨88, 2, (.line 15)⟩,
+    ⟨89, 2, (.call (.func "Io.futexWaitUncancelable__anon_66142888cd0b" false none) #[(.inst 78), (.inst 85), (.enumTag 7 (2 : Int))])⟩,
+    ⟨90, 2, (.line 16)⟩,
+    ⟨91, 2, (.dbg none none)⟩,
+    ⟨93, 14, (.br 57 .void)⟩] #[⟨94, 14, (.br 55 .void)⟩])⟩])⟩,
+    ⟨96, 14, (.repeat 56)⟩])⟩])⟩,
+    ⟨97, 14, (.ret .void)⟩] }
+
+/-- `Io.Mutex.tryLock` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_2 : Func :=
+  { source_2 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, .alloc⟩,
+    ⟨2, 3, (.store (.inst 1) (.inst 0))⟩,
+    ⟨3, 4, (.bitcast false (.inst 1))⟩,
+    ⟨4, 3, (.line 2)⟩,
+    ⟨5, 0, (.load (.inst 3))⟩,
+    ⟨6, 5, (.fieldPtr (.inst 5) 0)⟩,
+    ⟨7, 3, (.line 2)⟩,
+    ⟨8, 6, (.block #[⟨9, 3, (.dbg (some "self") (some (.inst 6)))⟩,
+    ⟨10, 3, (.dbg (some "expected_value") (some (.enumTag 7 (0 : Int))))⟩,
+    ⟨11, 3, (.dbg (some "new_value") (some (.enumTag 7 (1 : Int))))⟩,
+    ⟨12, 3, (.dbg (some "success_order") (some (.enumTag 8 (2 : Int))))⟩,
+    ⟨13, 3, (.dbg (some "fail_order") (some (.enumTag 8 (1 : Int))))⟩,
+    ⟨14, 9, .alloc⟩,
+    ⟨15, 3, (.store (.inst 14) (.inst 6))⟩,
+    ⟨16, 10, (.bitcast false (.inst 14))⟩,
+    ⟨17, 3, (.line 8)⟩,
+    ⟨18, 5, (.load (.inst 16))⟩,
+    ⟨19, 11, (.fieldPtr (.inst 18) 0)⟩,
+    ⟨20, 6, (.cmpxchg false (.inst 19) (.enumTag 7 (0 : Int)) (.enumTag 7 (1 : Int)) .acquire .monotonic)⟩,
+    ⟨21, 3, (.line 8)⟩,
+    ⟨22, 12, (.br 8 (.inst 20))⟩])⟩,
+    ⟨23, 1, (.isNull (.inst 8))⟩,
+    ⟨24, 3, (.line 2)⟩,
+    ⟨25, 12, (.ret (.inst 23))⟩] }
+
+/-- `Io.Mutex.unlock` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_3 : Func :=
+  { source_3 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.inst 0))⟩,
+    ⟨4, 4, (.bitcast false (.inst 2))⟩,
+    ⟨5, 5, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.inst 1))⟩,
+    ⟨7, 6, (.bitcast false (.inst 5))⟩,
+    ⟨8, 2, (.line 2)⟩,
+    ⟨9, 0, (.load (.inst 4))⟩,
+    ⟨10, 7, (.fieldPtr (.inst 9) 0)⟩,
+    ⟨11, 2, (.line 2)⟩,
+    ⟨12, 8, (.block #[⟨13, 2, (.dbg (some "self") (some (.inst 10)))⟩,
+    ⟨14, 2, (.dbg (some "operand") (some (.enumTag 8 (0 : Int))))⟩,
+    ⟨15, 2, (.dbg (some "order") (some (.enumTag 9 (3 : Int))))⟩,
+    ⟨16, 10, .alloc⟩,
+    ⟨17, 2, (.store (.inst 16) (.inst 10))⟩,
+    ⟨18, 11, (.bitcast false (.inst 16))⟩,
+    ⟨19, 2, (.line 2)⟩,
+    ⟨20, 7, (.load (.inst 18))⟩,
+    ⟨21, 12, (.fieldPtr (.inst 20) 0)⟩,
+    ⟨22, 8, (.atomicRmw .xchg .release (.inst 21) (.enumTag 8 (0 : Int)))⟩,
+    ⟨23, 2, (.line 2)⟩,
+    ⟨24, 13, (.br 12 (.inst 22))⟩])⟩,
+    ⟨25, 2, (.line 2)⟩,
+    ⟨26, 2, (.block #[⟨48, 13, (.switchBr (.inst 12) #[{ items := #[(.enumTag 8 (0 : Int))], ranges := #[], body := #[⟨27, 2, (.line 3)⟩,
+    ⟨28, 13, (.call (.func "debug.FullPanic((function 'defaultPanic')).reachedUnreachable" true none) #[])⟩,
+    ⟨29, 13, .unreach⟩] }, { items := #[(.enumTag 8 (1 : Int))], ranges := #[], body := #[⟨30, 13, (.br 26 .void)⟩] }, { items := #[(.enumTag 8 (2 : Int))], ranges := #[], body := #[⟨31, 2, (.line 7)⟩,
+    ⟨32, 1, (.load (.inst 7))⟩,
+    ⟨34, 2, (.line 7)⟩,
+    ⟨35, 0, (.load (.inst 4))⟩,
+    ⟨36, 7, (.fieldPtr (.inst 35) 0)⟩,
+    ⟨37, 2, (.line 7)⟩,
+    ⟨38, 12, (.fieldPtr (.inst 36) 0)⟩,
+    ⟨39, 15, (.bitcast false (.inst 38))⟩,
+    ⟨42, 2, (.line 7)⟩,
+    ⟨43, 2, (.call (.func "Io.futexWake__anon_abb0e28be9a9" false none) #[(.inst 32), (.inst 39), (.int 17 (1 : Int))])⟩,
+    ⟨44, 13, (.br 26 .void)⟩] }] #[⟨45, 2, (.line 2)⟩,
+    ⟨46, 13, (.call (.func "debug.FullPanic((function 'defaultPanic')).corruptSwitch" true none) #[])⟩,
+    ⟨47, 13, .unreach⟩])⟩])⟩,
+    ⟨49, 13, (.ret .void)⟩] }
+
+/-- `debug.assert` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_4 : Func :=
+  { source_4 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.line 3)⟩,
+    ⟨2, 1, (.block #[⟨3, 0, (.not (.inst 0))⟩,
+    ⟨8, 2, (.condBr (.inst 3) #[⟨4, 1, (.line 3)⟩,
+    ⟨5, 2, (.call (.func "debug.FullPanic((function 'defaultPanic')).reachedUnreachable" true none) #[])⟩,
+    ⟨6, 2, .unreach⟩] #[⟨7, 2, (.br 2 .void)⟩])⟩])⟩,
+    ⟨9, 2, (.ret .void)⟩] }
+
+/-- `iogroup.add` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_5 : Func :=
+  { source_5 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, .alloc⟩,
+    ⟨2, 1, (.store (.inst 1) (.inst 0))⟩,
+    ⟨3, 3, (.bitcast false (.inst 1))⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨5, 0, (.load (.inst 3))⟩,
+    ⟨6, 4, (.fieldPtr (.inst 5) 1)⟩,
+    ⟨7, 1, (.line 2)⟩,
+    ⟨8, 0, (.load (.inst 3))⟩,
+    ⟨9, 5, (.fieldPtr (.inst 8) 0)⟩,
+    ⟨10, 6, (.load (.inst 9))⟩,
+    ⟨11, 1, (.line 2)⟩,
+    ⟨12, 1, (.call (.func "Io.Mutex.lockUncancelable" false none) #[(.inst 6), (.inst 10)])⟩,
+    ⟨13, 1, (.line 4)⟩,
+    ⟨14, 0, (.load (.inst 3))⟩,
+    ⟨15, 8, (.fieldPtr (.inst 14) 2)⟩,
+    ⟨16, 9, (.load (.inst 15))⟩,
+    ⟨17, 1, (.line 4)⟩,
+    ⟨18, 9, (.arith .add .checked (.inst 16) (.int 9 (1 : Int)))⟩,
+    ⟨19, 1, (.store (.inst 15) (.inst 18))⟩,
+    ⟨20, 1, (.line 3)⟩,
+    ⟨21, 0, (.load (.inst 3))⟩,
+    ⟨22, 4, (.fieldPtr (.inst 21) 1)⟩,
+    ⟨23, 1, (.line 3)⟩,
+    ⟨24, 0, (.load (.inst 3))⟩,
+    ⟨25, 5, (.fieldPtr (.inst 24) 0)⟩,
+    ⟨26, 6, (.load (.inst 25))⟩,
+    ⟨27, 1, (.line 3)⟩,
+    ⟨28, 1, (.call (.func "Io.Mutex.unlock" false none) #[(.inst 22), (.inst 26)])⟩,
+    ⟨29, 10, (.ret .void)⟩] }
+
+/-- `iogroup.groupConcurrent` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_6 : Func :=
+  { source_6 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.fieldPtr (.inst 2) 0)⟩,
+    ⟨4, 2, (.store (.inst 3) (.inst 0))⟩,
+    ⟨5, 5, (.fieldPtr (.inst 2) 1)⟩,
+    ⟨6, 2, (.store (.inst 5) (.agg 6 #[(.agg 7 #[(.enumTag 8 (0 : Int))])]))⟩,
+    ⟨7, 9, (.fieldPtr (.inst 2) 2)⟩,
+    ⟨8, 2, (.store (.inst 7) (.int 10 (0 : Int)))⟩,
+    ⟨9, 2, (.dbg (some "c") (some (.inst 2)))⟩,
+    ⟨10, 2, (.line 3)⟩,
+    ⟨11, 11, .alloc⟩,
+    ⟨12, 2, (.store (.inst 11) (.agg 12 #[]))⟩,
+    ⟨13, 2, (.dbg (some "g") (some (.inst 11)))⟩,
+    ⟨14, 16, .alloc⟩,
+    ⟨15, 2, (.store (.inst 14) (.int 15 (0 : Int)))⟩,
+    ⟨16, 2, (.line 5)⟩,
+    ⟨17, 2, (.block #[⟨18, 17, (.loop #[⟨19, 15, (.load (.inst 14))⟩,
+    ⟨20, 2, (.block #[⟨21, 18, (.bitcast false (.inst 19))⟩,
+    ⟨22, 19, (.cmp .lt (.inst 21) (.int 18 (2 : Int)))⟩,
+    ⟨42, 17, (.condBr (.inst 22) #[⟨23, 2, (.line 5)⟩,
+    ⟨26, 20, (.aggregateInit #[(.inst 2)])⟩,
+    ⟨28, 2, (.line 5)⟩,
+    ⟨29, 21, (.call (.func "Io.Group.concurrent__anon_b9fb58a31be9" false (some "iogroup.add")) #[(.inst 11), (.inst 0), (.inst 26)])⟩,
+    ⟨37, 2, (.try (.inst 29) #[⟨30, 23, (.errCode (.inst 29))⟩,
+    ⟨31, 2, (.line 4)⟩,
+    ⟨32, 2, (.call (.func "Io.Group.cancel" false none) #[(.inst 11), (.inst 0)])⟩,
+    ⟨33, 2, (.line 5)⟩,
+    ⟨34, 25, (.bitcast false (.inst 30))⟩,
+    ⟨35, 1, (.wrapErr (.inst 34))⟩,
+    ⟨36, 17, (.ret (.inst 35))⟩])⟩,
+    ⟨38, 2, (.line 5)⟩,
+    ⟨39, 2, (.dbg none none)⟩,
+    ⟨40, 17, (.br 20 .void)⟩] #[⟨41, 17, (.br 17 .void)⟩])⟩])⟩,
+    ⟨43, 15, (.arith .add .unchecked (.inst 19) (.int 15 (1 : Int)))⟩,
+    ⟨44, 2, (.store (.inst 14) (.inst 43))⟩,
+    ⟨45, 17, (.repeat 18)⟩])⟩])⟩,
+    ⟨46, 2, (.line 6)⟩,
+    ⟨47, 2, (.call (.func "Io.Group.cancel" false none) #[(.inst 11), (.inst 0)])⟩,
+    ⟨48, 2, (.line 7)⟩,
+    ⟨49, 9, (.fieldPtr (.inst 2) 2)⟩,
+    ⟨50, 10, (.load (.inst 49))⟩,
+    ⟨51, 2, (.line 7)⟩,
+    ⟨52, 1, (.wrapErrPayload (.inst 50))⟩,
+    ⟨53, 17, (.ret (.inst 52))⟩] }
+
+/-- `iogroup.groupCounter` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_7 : Func :=
+  { source_7 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.fieldPtr (.inst 2) 0)⟩,
+    ⟨4, 2, (.store (.inst 3) (.inst 0))⟩,
+    ⟨5, 5, (.fieldPtr (.inst 2) 1)⟩,
+    ⟨6, 2, (.store (.inst 5) (.agg 6 #[(.agg 7 #[(.enumTag 8 (0 : Int))])]))⟩,
+    ⟨7, 9, (.fieldPtr (.inst 2) 2)⟩,
+    ⟨8, 2, (.store (.inst 7) (.int 10 (0 : Int)))⟩,
+    ⟨9, 2, (.dbg (some "c") (some (.inst 2)))⟩,
+    ⟨10, 2, (.line 3)⟩,
+    ⟨11, 11, .alloc⟩,
+    ⟨12, 2, (.store (.inst 11) (.agg 12 #[]))⟩,
+    ⟨13, 2, (.dbg (some "g") (some (.inst 11)))⟩,
+    ⟨14, 16, .alloc⟩,
+    ⟨15, 2, (.store (.inst 14) (.int 15 (0 : Int)))⟩,
+    ⟨16, 2, (.line 4)⟩,
+    ⟨17, 2, (.block #[⟨18, 17, (.loop #[⟨19, 15, (.load (.inst 14))⟩,
+    ⟨20, 2, (.block #[⟨21, 18, (.bitcast false (.inst 19))⟩,
+    ⟨22, 19, (.cmp .lt (.inst 21) (.int 18 (3 : Int)))⟩,
+    ⟨36, 17, (.condBr (.inst 22) #[⟨23, 2, (.line 4)⟩,
+    ⟨28, 20, (.aggregateInit #[(.inst 2)])⟩,
+    ⟨30, 2, (.line 4)⟩,
+    ⟨31, 2, (.call (.func "Io.Group.async__anon_505b5abe572d" false (some "iogroup.add")) #[(.inst 11), (.inst 0), (.inst 28)])⟩,
+    ⟨32, 2, (.line 4)⟩,
+    ⟨33, 2, (.dbg none none)⟩,
+    ⟨34, 17, (.br 20 .void)⟩] #[⟨35, 17, (.br 17 .void)⟩])⟩])⟩,
+    ⟨37, 15, (.arith .add .unchecked (.inst 19) (.int 15 (1 : Int)))⟩,
+    ⟨38, 2, (.store (.inst 14) (.inst 37))⟩,
+    ⟨39, 17, (.repeat 18)⟩])⟩])⟩,
+    ⟨40, 2, (.line 5)⟩,
+    ⟨41, 22, (.call (.func "Io.Group.await" false none) #[(.inst 11), (.inst 0)])⟩,
+    ⟨47, 2, (.try (.inst 41) #[⟨42, 24, (.errCode (.inst 41))⟩,
+    ⟨43, 2, (.line 5)⟩,
+    ⟨44, 25, (.bitcast false (.inst 42))⟩,
+    ⟨45, 1, (.wrapErr (.inst 44))⟩,
+    ⟨46, 17, (.ret (.inst 45))⟩])⟩,
+    ⟨48, 2, (.line 6)⟩,
+    ⟨49, 9, (.fieldPtr (.inst 2) 2)⟩,
+    ⟨50, 10, (.load (.inst 49))⟩,
+    ⟨51, 2, (.line 6)⟩,
+    ⟨52, 1, (.wrapErrPayload (.inst 50))⟩,
+    ⟨53, 17, (.ret (.inst 52))⟩] }
+
+/-- The exported program. -/
+def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7] }
+
+/-- The steps from `raw_4` to `source_4`. -/
+def rawSteps_4 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 8 (.node .nil 2 1 (.node .nil 3 2 .nil))) 4 9 (.node (.node .nil 5 4 (.node .nil 6 5 .nil)) 7 6 (.node .nil 8 3 (.node .nil 9 7 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 (.node .nil 3 8 .nil))) 4 5 (.node (.node .nil 5 6 (.node .nil 6 7 .nil)) 7 9 (.node .nil 8 1 (.node .nil 9 4 .nil)))) 10)]
+
+/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+
+set_option maxHeartbeats 480000
+set_option cbv.maxSteps 300000
+
+theorem source_calls_4 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) source_4.body.toList = true := by cbv
+
+theorem raw_chain_4 : Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 := by cbv
+
+theorem raw_calls_4 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) raw_4.body.toList = true := by cbv
+
+theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
+  Step.bound_of_chain _ _ raw_chain_4 rfl
+
+/-- The exported program's step policy. -/
+theorem rawPolicies : rawProgram.tickPolicies =
+    #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
+      ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),
+      ("Io.Mutex.tryLock", { loop := true, entry := false, frame := false }),
+      ("Io.Mutex.unlock", { loop := true, entry := false, frame := false }),
+      ("debug.assert", { loop := false, entry := false, frame := false }),
+      ("iogroup.add", { loop := true, entry := false, frame := false }),
+      ("iogroup.groupConcurrent", { loop := true, entry := false, frame := false }),
+      ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] := by
+  decide +kernel
+
+def rawNames_eq : Table := ["debug.assert"]
+
+theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
+    (run rawProgram n args) = (run program n args) :=
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, trivial⟩
+  run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_4, _, rfl, raw_calls_4, by decide +kernel⟩, trivial⟩)
+    (closed_of_calls ⟨⟨source_4, _, rfl, source_calls_4, by decide +kernel⟩, trivial⟩) hn args
+
+theorem rawClosedTable : Closed program table = true :=
+  closed_of_calls ⟨⟨source_4, _, rfl, source_calls_4, by decide +kernel⟩, trivial⟩
+
+/-- `debug.assert`, as exported. -/
+theorem debug_assert_raw (p0 : Bool) (m : Zig.Mem) :
+    (run rawProgram "debug.assert" [(Value.bool p0)]).run m =
+      (fun _ => (Value.void, m)) <$> Iogroup.debug_assert p0 := by
+  have h : (run program "debug.assert" [(Value.bool p0)]).run m =
+      (fun _ => (Value.void, m)) <$> Iogroup.debug_assert p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact debug_assert_run p0 m
+  rw [raw_run_eq (n := "debug.assert") (by decide) [(Value.bool p0)]]
+  exact h
 
 end Iogroup.AirCert

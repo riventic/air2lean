@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.CanonChain
 import Air2Lean.SemVec
 import Proofs.Vectors.Gen
 
@@ -26,7 +27,8 @@ Outside the certificate fragment:
 * `vectors.vToFloat`: a return type that is not an integer, float, bool, vector, enum, error, plain pointer, slice, void, or a struct or tagged union of these, or an optional or error union of one
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
+by a theorem about an exported function (`_raw`).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -24899,5 +24901,923 @@ theorem xorLanes_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> Vectors.xorLanes p0)
       ((runOn program table "vectors.xorLanes" [(Value.ofVec (Value.int false 32) p0)]).run m) :=
   rel_of_eq (xorLanes_run p0 m).symm
+
+/-! ## The exported functions
+
+`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
+
+* `vectors.andLanes` raw: an equality
+* `vectors.checkedAdd` raw: an equality
+* `vectors.interleave` raw: an equality
+* `vectors.maxLane` raw: an equality
+* `vectors.minLane` raw: an equality
+* `vectors.orLanes` raw: an equality
+* `vectors.pick` raw: an equality
+* `vectors.reverse` raw: an equality
+* `vectors.sMod` raw: an equality
+* `vectors.sRem` raw: an equality
+* `vectors.satAdd` raw: an equality
+* `vectors.splatAdd` raw: an equality
+* `vectors.uDotWrap` raw: an equality
+* `vectors.uMinLane` raw: an equality
+* `vectors.vAbs` raw: an equality
+* `vectors.vBits` raw: an equality
+* `vectors.vLess` raw: an equality
+* `vectors.vMinMax` raw: an equality
+* `vectors.vNarrow` raw: an equality
+* `vectors.vShift` raw: an equality
+* `vectors.xorLanes` raw: an equality
+-/
+
+/-- `vectors.addTo` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_0 : Func :=
+  { source_0 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 2, (.line 2)⟩,
+    ⟨3, 1, (.load (.inst 0))⟩,
+    ⟨4, 1, (.arith .add .wrap (.inst 3) (.inst 1))⟩,
+    ⟨5, 2, (.store (.inst 0) (.inst 4))⟩,
+    ⟨6, 3, (.ret .void)⟩] }
+
+/-- `vectors.andLanes` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_1 : Func :=
+  { source_1 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.reduce .and (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.checkedAdd` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_2 : Func :=
+  { source_2 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 0, (.arith .add .checked (.inst 0) (.inst 1))⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨5, 2, (.ret (.inst 3))⟩] }
+
+/-- `vectors.fDot` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_3 : Func :=
+  { source_3 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 2, (.line 2)⟩,
+    ⟨3, 0, (.arith .mul .unchecked (.inst 0) (.inst 1))⟩,
+    ⟨4, 1, (.reduce .add (.inst 3))⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨6, 3, (.ret (.inst 4))⟩] }
+
+/-- `vectors.fMax` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_4 : Func :=
+  { source_4 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.reduce .max (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.fMin` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_5 : Func :=
+  { source_5 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.reduce .min (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.interleave` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_6 : Func :=
+  { source_6 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 0, (.shuffle (.inst 0) (some (.inst 1)) #[.a 0, .b 0, .a 1, .b 3])⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨5, 2, (.ret (.inst 3))⟩] }
+
+/-- `vectors.maxLane` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_7 : Func :=
+  { source_7 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.reduce .max (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.minLane` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_8 : Func :=
+  { source_8 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.reduce .min (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.orLanes` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_9 : Func :=
+  { source_9 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.reduce .or (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.pick` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_10 : Func :=
+  { source_10 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 1, (.arg 2)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 1, (.select (.inst 0) (.inst 1) (.inst 2))⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨6, 3, (.ret (.inst 4))⟩] }
+
+/-- `vectors.reverse` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_11 : Func :=
+  { source_11 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.line 2)⟩,
+    ⟨2, 0, (.shuffle (.inst 0) none #[.a 3, .a 2, .a 1, .a 0])⟩,
+    ⟨3, 1, (.line 2)⟩,
+    ⟨4, 2, (.ret (.inst 2))⟩] }
+
+/-- `vectors.sMod` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_12 : Func :=
+  { source_12 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 2, (.cmp .ne (.inst 1) (.int 0 (0 : Int)))⟩,
+    ⟨6, 1, (.block #[⟨7, 3, (.condBr (.inst 3) #[⟨8, 3, (.br 6 .void)⟩] #[⟨4, 3, (.call (.func "debug.FullPanic((function 'defaultPanic')).divideByZero" true none) #[])⟩,
+    ⟨5, 3, .unreach⟩])⟩])⟩,
+    ⟨9, 0, (.div .mod (.inst 0) (.inst 1))⟩,
+    ⟨10, 1, (.line 2)⟩,
+    ⟨11, 3, (.ret (.inst 9))⟩] }
+
+/-- `vectors.sRem` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_13 : Func :=
+  { source_13 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 2, (.cmp .ne (.inst 1) (.int 0 (0 : Int)))⟩,
+    ⟨6, 1, (.block #[⟨7, 3, (.condBr (.inst 3) #[⟨8, 3, (.br 6 .void)⟩] #[⟨4, 3, (.call (.func "debug.FullPanic((function 'defaultPanic')).divideByZero" true none) #[])⟩,
+    ⟨5, 3, .unreach⟩])⟩])⟩,
+    ⟨9, 0, (.div .rem (.inst 0) (.inst 1))⟩,
+    ⟨10, 1, (.line 2)⟩,
+    ⟨11, 3, (.ret (.inst 9))⟩] }
+
+/-- `vectors.satAdd` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_14 : Func :=
+  { source_14 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 0, (.arith .add .sat (.inst 0) (.inst 1))⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨5, 2, (.ret (.inst 3))⟩] }
+
+/-- `vectors.splatAdd` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_15 : Func :=
+  { source_15 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 2, (.line 2)⟩,
+    ⟨3, 0, (.splat (.inst 1))⟩,
+    ⟨4, 2, (.dbg (some "k") (some (.inst 3)))⟩,
+    ⟨5, 2, (.line 3)⟩,
+    ⟨6, 0, (.arith .add .wrap (.inst 0) (.inst 3))⟩,
+    ⟨7, 2, (.line 3)⟩,
+    ⟨8, 3, (.ret (.inst 6))⟩] }
+
+/-- `vectors.twiceInMem` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_16 : Func :=
+  { source_16 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.line 2)⟩,
+    ⟨2, 2, .alloc⟩,
+    ⟨3, 1, (.store (.inst 2) (.inst 0))⟩,
+    ⟨4, 1, (.dbg (some "acc") (some (.inst 2)))⟩,
+    ⟨5, 1, (.line 3)⟩,
+    ⟨6, 1, (.call (.func "vectors.addTo" false none) #[(.inst 2), (.inst 0)])⟩,
+    ⟨7, 1, (.line 4)⟩,
+    ⟨8, 0, (.load (.inst 2))⟩,
+    ⟨9, 1, (.line 4)⟩,
+    ⟨10, 4, (.ret (.inst 8))⟩] }
+
+/-- `vectors.uDotWrap` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_17 : Func :=
+  { source_17 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 2, (.line 2)⟩,
+    ⟨3, 0, (.arith .mul .wrap (.inst 0) (.inst 1))⟩,
+    ⟨4, 1, (.reduce .add (.inst 3))⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨6, 3, (.ret (.inst 4))⟩] }
+
+/-- `vectors.uMinLane` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_18 : Func :=
+  { source_18 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.reduce .min (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.vAbs` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_19 : Func :=
+  { source_19 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.abs (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.vBits` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_20 : Func :=
+  { source_20 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 0, (.not (.inst 1))⟩,
+    ⟨4, 0, (.bit .and (.inst 0) (.inst 3))⟩,
+    ⟨5, 0, (.bit .or (.inst 0) (.inst 1))⟩,
+    ⟨6, 0, (.bit .xor (.inst 4) (.inst 5))⟩,
+    ⟨7, 1, (.line 2)⟩,
+    ⟨8, 2, (.ret (.inst 6))⟩] }
+
+/-- `vectors.vDiv` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_21 : Func :=
+  { source_21 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 2, (.cmp .ne (.inst 0) (.agg 0 #[(.int 3 (-2147483648 : Int)), (.int 3 (-2147483648 : Int)), (.int 3 (-2147483648 : Int)), (.int 3 (-2147483648 : Int))]))⟩,
+    ⟨4, 2, (.cmp .ne (.inst 1) (.agg 0 #[(.int 3 (-1 : Int)), (.int 3 (-1 : Int)), (.int 3 (-1 : Int)), (.int 3 (-1 : Int))]))⟩,
+    ⟨5, 2, (.boolOr (.inst 3) (.inst 4))⟩,
+    ⟨6, 4, (.reduce .and (.inst 5))⟩,
+    ⟨9, 1, (.block #[⟨10, 5, (.condBr (.inst 6) #[⟨11, 5, (.br 9 .void)⟩] #[⟨7, 5, (.call (.func "debug.FullPanic((function 'defaultPanic')).integerOverflow" true none) #[])⟩,
+    ⟨8, 5, .unreach⟩])⟩])⟩,
+    ⟨12, 2, (.cmp .ne (.inst 1) (.agg 0 #[(.int 3 (0 : Int)), (.int 3 (0 : Int)), (.int 3 (0 : Int)), (.int 3 (0 : Int))]))⟩,
+    ⟨13, 4, (.reduce .and (.inst 12))⟩,
+    ⟨16, 1, (.block #[⟨17, 5, (.condBr (.inst 13) #[⟨18, 5, (.br 16 .void)⟩] #[⟨14, 5, (.call (.func "debug.FullPanic((function 'defaultPanic')).divideByZero" true none) #[])⟩,
+    ⟨15, 5, .unreach⟩])⟩])⟩,
+    ⟨19, 0, (.div .divTrunc (.inst 0) (.inst 1))⟩,
+    ⟨20, 1, (.line 2)⟩,
+    ⟨21, 5, (.ret (.inst 19))⟩] }
+
+/-- `vectors.vLess` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_22 : Func :=
+  { source_22 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 2, (.cmp .lt (.inst 0) (.inst 1))⟩,
+    ⟨4, 0, (.select (.inst 3) (.inst 0) (.inst 1))⟩,
+    ⟨5, 1, (.line 2)⟩,
+    ⟨6, 3, (.ret (.inst 4))⟩] }
+
+/-- `vectors.vMinMax` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_23 : Func :=
+  { source_23 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 0, (.minMax false (.inst 0) (.inst 1))⟩,
+    ⟨4, 0, (.minMax true (.inst 0) (.inst 1))⟩,
+    ⟨5, 0, (.arith .add .wrap (.inst 3) (.inst 4))⟩,
+    ⟨6, 1, (.line 2)⟩,
+    ⟨7, 2, (.ret (.inst 5))⟩] }
+
+/-- `vectors.vMod` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_24 : Func :=
+  { source_24 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 2, (.cmp .ne (.inst 1) (.agg 0 #[(.int 3 (0 : Int)), (.int 3 (0 : Int)), (.int 3 (0 : Int)), (.int 3 (0 : Int))]))⟩,
+    ⟨4, 4, (.reduce .and (.inst 3))⟩,
+    ⟨7, 1, (.block #[⟨8, 5, (.condBr (.inst 4) #[⟨9, 5, (.br 7 .void)⟩] #[⟨5, 5, (.call (.func "debug.FullPanic((function 'defaultPanic')).divideByZero" true none) #[])⟩,
+    ⟨6, 5, .unreach⟩])⟩])⟩,
+    ⟨10, 0, (.div .mod (.inst 0) (.inst 1))⟩,
+    ⟨11, 1, (.line 2)⟩,
+    ⟨12, 5, (.ret (.inst 10))⟩] }
+
+/-- `vectors.vNarrow` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_25 : Func :=
+  { source_25 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.intCast true (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.vNeg` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_26 : Func :=
+  { source_26 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.line 2)⟩,
+    ⟨2, 0, (.arith .sub .checked (.agg 0 #[(.int 2 (0 : Int)), (.int 2 (0 : Int)), (.int 2 (0 : Int)), (.int 2 (0 : Int))]) (.inst 0))⟩,
+    ⟨3, 1, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.vOverflow` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_27 : Func :=
+  { source_27 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 2, (.withOverflow .add (.inst 0) (.inst 1))⟩,
+    ⟨4, 3, .alloc⟩,
+    ⟨5, 1, (.store (.inst 4) (.inst 3))⟩,
+    ⟨6, 4, (.bitcast false (.inst 4))⟩,
+    ⟨7, 1, (.dbg (some "r") (some (.inst 3)))⟩,
+    ⟨8, 1, (.line 3)⟩,
+    ⟨9, 5, (.fieldPtr (.inst 6) 0)⟩,
+    ⟨10, 0, (.load (.inst 9))⟩,
+    ⟨11, 1, (.line 3)⟩,
+    ⟨12, 6, (.fieldPtr (.inst 6) 1)⟩,
+    ⟨13, 7, (.load (.inst 12))⟩,
+    ⟨14, 0, (.intCast false (.inst 13))⟩,
+    ⟨15, 0, (.arith .add .wrap (.inst 10) (.inst 14))⟩,
+    ⟨16, 1, (.line 3)⟩,
+    ⟨17, 8, (.ret (.inst 15))⟩] }
+
+/-- `vectors.vShift` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_28 : Func :=
+  { source_28 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 2, (.trunc (.inst 1))⟩,
+    ⟨4, 1, (.dbg (some "k") (some (.inst 3)))⟩,
+    ⟨5, 1, (.line 3)⟩,
+    ⟨6, 0, (.shift .shl (.inst 0) (.inst 3))⟩,
+    ⟨7, 1, (.line 3)⟩,
+    ⟨8, 0, (.shift .shr (.inst 0) (.inst 3))⟩,
+    ⟨9, 0, (.bit .or (.inst 6) (.inst 8))⟩,
+    ⟨10, 1, (.line 3)⟩,
+    ⟨11, 3, (.ret (.inst 9))⟩] }
+
+/-- `vectors.vToFloat` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_29 : Func :=
+  { source_29 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.floatFromInt (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `vectors.xorLanes` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_30 : Func :=
+  { source_30 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.reduce .xor (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- The exported program. -/
+def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7, raw_8, raw_9, raw_10, raw_11, raw_12, raw_13, raw_14, raw_15, raw_16, raw_17, raw_18, raw_19, raw_20, raw_21, raw_22, raw_23, raw_24, raw_25, raw_26, raw_27, raw_28, raw_29, raw_30] }
+
+/-- The steps from `raw_1` to `source_1`. -/
+def rawSteps_1 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_2` to `source_2`. -/
+def rawSteps_2 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 4 (.node (.node .nil 3 2 .nil) 4 5 (.node .nil 5 3 .nil))) (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node (.node .nil 3 5 .nil) 4 2 (.node .nil 5 4 .nil))) 6)]
+
+/-- The steps from `raw_6` to `source_6`. -/
+def rawSteps_6 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 4 (.node (.node .nil 3 2 .nil) 4 5 (.node .nil 5 3 .nil))) (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node (.node .nil 3 5 .nil) 4 2 (.node .nil 5 4 .nil))) 6)]
+
+/-- The steps from `raw_7` to `source_7`. -/
+def rawSteps_7 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_8` to `source_8`. -/
+def rawSteps_8 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_9` to `source_9`. -/
+def rawSteps_9 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_10` to `source_10`. -/
+def rawSteps_10 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 3 5 (.node (.node .nil 4 3 .nil) 5 6 (.node .nil 6 4 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 3 4 (.node (.node .nil 4 6 .nil) 5 3 (.node .nil 6 5 .nil))) 7)]
+
+/-- The steps from `raw_11` to `source_11`. -/
+def rawSteps_11 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_12` to `source_12`. -/
+def rawSteps_12 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 10 (.node .nil 3 2 (.node .nil 4 6 .nil))) 5 7 (.node (.node .nil 6 3 (.node .nil 7 4 .nil)) 8 5 (.node (.node .nil 9 8 .nil) 10 11 (.node .nil 11 9 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node .nil 3 6 (.node .nil 4 7 .nil))) 5 8 (.node (.node .nil 6 4 (.node .nil 7 5 .nil)) 8 9 (.node (.node .nil 9 11 .nil) 10 2 (.node .nil 11 10 .nil)))) 12)]
+
+/-- The steps from `raw_13` to `source_13`. -/
+def rawSteps_13 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 10 (.node .nil 3 2 (.node .nil 4 6 .nil))) 5 7 (.node (.node .nil 6 3 (.node .nil 7 4 .nil)) 8 5 (.node (.node .nil 9 8 .nil) 10 11 (.node .nil 11 9 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node .nil 3 6 (.node .nil 4 7 .nil))) 5 8 (.node (.node .nil 6 4 (.node .nil 7 5 .nil)) 8 9 (.node (.node .nil 9 11 .nil) 10 2 (.node .nil 11 10 .nil)))) 12)]
+
+/-- The steps from `raw_14` to `source_14`. -/
+def rawSteps_14 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 4 (.node (.node .nil 3 2 .nil) 4 5 (.node .nil 5 3 .nil))) (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node (.node .nil 3 5 .nil) 4 2 (.node .nil 5 4 .nil))) 6)]
+
+/-- The steps from `raw_15` to `source_15`. -/
+def rawSteps_15 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 5 (.node .nil 3 2 .nil))) 4 6 (.node (.node .nil 5 7 .nil) 6 3 (.node .nil 7 8 (.node .nil 8 4 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 (.node .nil 3 6 .nil))) 4 8 (.node (.node .nil 5 2 .nil) 6 4 (.node .nil 7 5 (.node .nil 8 7 .nil)))) 9)]
+
+/-- The steps from `raw_17` to `source_17`. -/
+def rawSteps_17 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 5 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 6 (.node .nil 6 4 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 6 .nil) 5 2 (.node .nil 6 5 .nil))) 7)]
+
+/-- The steps from `raw_18` to `source_18`. -/
+def rawSteps_18 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_19` to `source_19`. -/
+def rawSteps_19 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_20` to `source_20`. -/
+def rawSteps_20 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 7 (.node .nil 3 2 .nil))) 4 3 (.node (.node .nil 5 4 .nil) 6 5 (.node .nil 7 8 (.node .nil 8 6 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 (.node .nil 3 4 .nil))) 4 5 (.node (.node .nil 5 6 .nil) 6 8 (.node .nil 7 2 (.node .nil 8 7 .nil)))) 9)]
+
+/-- The steps from `raw_22` to `source_22`. -/
+def rawSteps_22 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 5 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 6 (.node .nil 6 4 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 6 .nil) 5 2 (.node .nil 6 5 .nil))) 7)]
+
+/-- The steps from `raw_23` to `source_23`. -/
+def rawSteps_23 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 6 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 4 (.node .nil 6 7 (.node .nil 7 5 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 5 .nil) 5 7 (.node .nil 6 2 (.node .nil 7 6 .nil)))) 8)]
+
+/-- The steps from `raw_25` to `source_25`. -/
+def rawSteps_25 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_28` to `source_28`. -/
+def rawSteps_28 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 7 (.node .nil 3 2 (.node .nil 4 8 .nil))) 5 9 (.node (.node .nil 6 3 (.node .nil 7 10 .nil)) 8 4 (.node (.node .nil 9 5 .nil) 10 11 (.node .nil 11 6 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node .nil 3 6 (.node .nil 4 8 .nil))) 5 9 (.node (.node .nil 6 11 (.node .nil 7 2 .nil)) 8 4 (.node (.node .nil 9 5 .nil) 10 7 (.node .nil 11 10 .nil)))) 12)]
+
+/-- The steps from `raw_30` to `source_30`. -/
+def rawSteps_30 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+
+set_option maxHeartbeats 1568000
+set_option cbv.maxSteps 3020000
+
+theorem source_calls_1 : Walk.everyBody (callsTo []) source_1.body.toList = true := by cbv
+
+theorem raw_chain_1 : Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by cbv
+
+theorem raw_calls_1 : Walk.everyBody (callsTo []) raw_1.body.toList = true := by cbv
+
+theorem source_calls_2 : Walk.everyBody (callsTo []) source_2.body.toList = true := by cbv
+
+theorem raw_chain_2 : Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 := by cbv
+
+theorem raw_calls_2 : Walk.everyBody (callsTo []) raw_2.body.toList = true := by cbv
+
+theorem source_calls_6 : Walk.everyBody (callsTo []) source_6.body.toList = true := by cbv
+
+theorem raw_chain_6 : Step.chain .eq rawSteps_6 raw_6 = Step.chain .eq [] source_6 := by cbv
+
+theorem raw_calls_6 : Walk.everyBody (callsTo []) raw_6.body.toList = true := by cbv
+
+theorem source_calls_7 : Walk.everyBody (callsTo []) source_7.body.toList = true := by cbv
+
+theorem raw_chain_7 : Step.chain .eq rawSteps_7 raw_7 = Step.chain .eq [] source_7 := by cbv
+
+theorem raw_calls_7 : Walk.everyBody (callsTo []) raw_7.body.toList = true := by cbv
+
+theorem source_calls_8 : Walk.everyBody (callsTo []) source_8.body.toList = true := by cbv
+
+theorem raw_chain_8 : Step.chain .eq rawSteps_8 raw_8 = Step.chain .eq [] source_8 := by cbv
+
+theorem raw_calls_8 : Walk.everyBody (callsTo []) raw_8.body.toList = true := by cbv
+
+theorem source_calls_9 : Walk.everyBody (callsTo []) source_9.body.toList = true := by cbv
+
+theorem raw_chain_9 : Step.chain .eq rawSteps_9 raw_9 = Step.chain .eq [] source_9 := by cbv
+
+theorem raw_calls_9 : Walk.everyBody (callsTo []) raw_9.body.toList = true := by cbv
+
+theorem source_calls_10 : Walk.everyBody (callsTo []) source_10.body.toList = true := by cbv
+
+theorem raw_chain_10 : Step.chain .eq rawSteps_10 raw_10 = Step.chain .eq [] source_10 := by cbv
+
+theorem raw_calls_10 : Walk.everyBody (callsTo []) raw_10.body.toList = true := by cbv
+
+theorem source_calls_11 : Walk.everyBody (callsTo []) source_11.body.toList = true := by cbv
+
+theorem raw_chain_11 : Step.chain .eq rawSteps_11 raw_11 = Step.chain .eq [] source_11 := by cbv
+
+theorem raw_calls_11 : Walk.everyBody (callsTo []) raw_11.body.toList = true := by cbv
+
+theorem source_calls_12 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) source_12.body.toList = true := by cbv
+
+theorem raw_chain_12 : Step.chain .eq rawSteps_12 raw_12 = Step.chain .eq [] source_12 := by cbv
+
+theorem raw_calls_12 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) raw_12.body.toList = true := by cbv
+
+theorem source_calls_13 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) source_13.body.toList = true := by cbv
+
+theorem raw_chain_13 : Step.chain .eq rawSteps_13 raw_13 = Step.chain .eq [] source_13 := by cbv
+
+theorem raw_calls_13 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero"]) raw_13.body.toList = true := by cbv
+
+theorem source_calls_14 : Walk.everyBody (callsTo []) source_14.body.toList = true := by cbv
+
+theorem raw_chain_14 : Step.chain .eq rawSteps_14 raw_14 = Step.chain .eq [] source_14 := by cbv
+
+theorem raw_calls_14 : Walk.everyBody (callsTo []) raw_14.body.toList = true := by cbv
+
+theorem source_calls_15 : Walk.everyBody (callsTo []) source_15.body.toList = true := by cbv
+
+theorem raw_chain_15 : Step.chain .eq rawSteps_15 raw_15 = Step.chain .eq [] source_15 := by cbv
+
+theorem raw_calls_15 : Walk.everyBody (callsTo []) raw_15.body.toList = true := by cbv
+
+theorem source_calls_17 : Walk.everyBody (callsTo []) source_17.body.toList = true := by cbv
+
+theorem raw_chain_17 : Step.chain .eq rawSteps_17 raw_17 = Step.chain .eq [] source_17 := by cbv
+
+theorem raw_calls_17 : Walk.everyBody (callsTo []) raw_17.body.toList = true := by cbv
+
+theorem source_calls_18 : Walk.everyBody (callsTo []) source_18.body.toList = true := by cbv
+
+theorem raw_chain_18 : Step.chain .eq rawSteps_18 raw_18 = Step.chain .eq [] source_18 := by cbv
+
+theorem raw_calls_18 : Walk.everyBody (callsTo []) raw_18.body.toList = true := by cbv
+
+theorem source_calls_19 : Walk.everyBody (callsTo []) source_19.body.toList = true := by cbv
+
+theorem raw_chain_19 : Step.chain .eq rawSteps_19 raw_19 = Step.chain .eq [] source_19 := by cbv
+
+theorem raw_calls_19 : Walk.everyBody (callsTo []) raw_19.body.toList = true := by cbv
+
+theorem source_calls_20 : Walk.everyBody (callsTo []) source_20.body.toList = true := by cbv
+
+theorem raw_chain_20 : Step.chain .eq rawSteps_20 raw_20 = Step.chain .eq [] source_20 := by cbv
+
+theorem raw_calls_20 : Walk.everyBody (callsTo []) raw_20.body.toList = true := by cbv
+
+theorem source_calls_22 : Walk.everyBody (callsTo []) source_22.body.toList = true := by cbv
+
+theorem raw_chain_22 : Step.chain .eq rawSteps_22 raw_22 = Step.chain .eq [] source_22 := by cbv
+
+theorem raw_calls_22 : Walk.everyBody (callsTo []) raw_22.body.toList = true := by cbv
+
+theorem source_calls_23 : Walk.everyBody (callsTo []) source_23.body.toList = true := by cbv
+
+theorem raw_chain_23 : Step.chain .eq rawSteps_23 raw_23 = Step.chain .eq [] source_23 := by cbv
+
+theorem raw_calls_23 : Walk.everyBody (callsTo []) raw_23.body.toList = true := by cbv
+
+theorem source_calls_25 : Walk.everyBody (callsTo []) source_25.body.toList = true := by cbv
+
+theorem raw_chain_25 : Step.chain .eq rawSteps_25 raw_25 = Step.chain .eq [] source_25 := by cbv
+
+theorem raw_calls_25 : Walk.everyBody (callsTo []) raw_25.body.toList = true := by cbv
+
+theorem source_calls_28 : Walk.everyBody (callsTo []) source_28.body.toList = true := by cbv
+
+theorem raw_chain_28 : Step.chain .eq rawSteps_28 raw_28 = Step.chain .eq [] source_28 := by cbv
+
+theorem raw_calls_28 : Walk.everyBody (callsTo []) raw_28.body.toList = true := by cbv
+
+theorem source_calls_30 : Walk.everyBody (callsTo []) source_30.body.toList = true := by cbv
+
+theorem raw_chain_30 : Step.chain .eq rawSteps_30 raw_30 = Step.chain .eq [] source_30 := by cbv
+
+theorem raw_calls_30 : Walk.everyBody (callsTo []) raw_30.body.toList = true := by cbv
+
+theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
+  Step.bound_of_chain _ _ raw_chain_1 rfl
+
+theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
+  Step.bound_of_chain _ _ raw_chain_2 rfl
+
+theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
+  Step.bound_of_chain _ _ raw_chain_6 rfl
+
+theorem raw_bound_7 : Bound .eq raw_7 source_7 :=
+  Step.bound_of_chain _ _ raw_chain_7 rfl
+
+theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
+  Step.bound_of_chain _ _ raw_chain_8 rfl
+
+theorem raw_bound_9 : Bound .eq raw_9 source_9 :=
+  Step.bound_of_chain _ _ raw_chain_9 rfl
+
+theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
+  Step.bound_of_chain _ _ raw_chain_10 rfl
+
+theorem raw_bound_11 : Bound .eq raw_11 source_11 :=
+  Step.bound_of_chain _ _ raw_chain_11 rfl
+
+theorem raw_bound_12 : Bound .eq raw_12 source_12 :=
+  Step.bound_of_chain _ _ raw_chain_12 rfl
+
+theorem raw_bound_13 : Bound .eq raw_13 source_13 :=
+  Step.bound_of_chain _ _ raw_chain_13 rfl
+
+theorem raw_bound_14 : Bound .eq raw_14 source_14 :=
+  Step.bound_of_chain _ _ raw_chain_14 rfl
+
+theorem raw_bound_15 : Bound .eq raw_15 source_15 :=
+  Step.bound_of_chain _ _ raw_chain_15 rfl
+
+theorem raw_bound_17 : Bound .eq raw_17 source_17 :=
+  Step.bound_of_chain _ _ raw_chain_17 rfl
+
+theorem raw_bound_18 : Bound .eq raw_18 source_18 :=
+  Step.bound_of_chain _ _ raw_chain_18 rfl
+
+theorem raw_bound_19 : Bound .eq raw_19 source_19 :=
+  Step.bound_of_chain _ _ raw_chain_19 rfl
+
+theorem raw_bound_20 : Bound .eq raw_20 source_20 :=
+  Step.bound_of_chain _ _ raw_chain_20 rfl
+
+theorem raw_bound_22 : Bound .eq raw_22 source_22 :=
+  Step.bound_of_chain _ _ raw_chain_22 rfl
+
+theorem raw_bound_23 : Bound .eq raw_23 source_23 :=
+  Step.bound_of_chain _ _ raw_chain_23 rfl
+
+theorem raw_bound_25 : Bound .eq raw_25 source_25 :=
+  Step.bound_of_chain _ _ raw_chain_25 rfl
+
+theorem raw_bound_28 : Bound .eq raw_28 source_28 :=
+  Step.bound_of_chain _ _ raw_chain_28 rfl
+
+theorem raw_bound_30 : Bound .eq raw_30 source_30 :=
+  Step.bound_of_chain _ _ raw_chain_30 rfl
+
+/-- The exported program's step policy. -/
+theorem rawPolicies : rawProgram.tickPolicies =
+    #[("vectors.addTo", { loop := true, entry := false, frame := false }),
+      ("vectors.andLanes", { loop := false, entry := false, frame := false }),
+      ("vectors.checkedAdd", { loop := false, entry := false, frame := false }),
+      ("vectors.fDot", { loop := false, entry := false, frame := false }),
+      ("vectors.fMax", { loop := false, entry := false, frame := false }),
+      ("vectors.fMin", { loop := false, entry := false, frame := false }),
+      ("vectors.interleave", { loop := false, entry := false, frame := false }),
+      ("vectors.maxLane", { loop := false, entry := false, frame := false }),
+      ("vectors.minLane", { loop := false, entry := false, frame := false }),
+      ("vectors.orLanes", { loop := false, entry := false, frame := false }),
+      ("vectors.pick", { loop := false, entry := false, frame := false }),
+      ("vectors.reverse", { loop := false, entry := false, frame := false }),
+      ("vectors.sMod", { loop := false, entry := false, frame := false }),
+      ("vectors.sRem", { loop := false, entry := false, frame := false }),
+      ("vectors.satAdd", { loop := false, entry := false, frame := false }),
+      ("vectors.splatAdd", { loop := false, entry := false, frame := false }),
+      ("vectors.twiceInMem", { loop := true, entry := false, frame := false }),
+      ("vectors.uDotWrap", { loop := false, entry := false, frame := false }),
+      ("vectors.uMinLane", { loop := false, entry := false, frame := false }),
+      ("vectors.vAbs", { loop := false, entry := false, frame := false }),
+      ("vectors.vBits", { loop := false, entry := false, frame := false }),
+      ("vectors.vDiv", { loop := false, entry := false, frame := false }),
+      ("vectors.vLess", { loop := false, entry := false, frame := false }),
+      ("vectors.vMinMax", { loop := false, entry := false, frame := false }),
+      ("vectors.vMod", { loop := false, entry := false, frame := false }),
+      ("vectors.vNarrow", { loop := false, entry := false, frame := false }),
+      ("vectors.vNeg", { loop := false, entry := false, frame := false }),
+      ("vectors.vOverflow", { loop := false, entry := false, frame := false }),
+      ("vectors.vShift", { loop := false, entry := false, frame := false }),
+      ("vectors.vToFloat", { loop := false, entry := false, frame := false }),
+      ("vectors.xorLanes", { loop := false, entry := false, frame := false })] := by
+  decide +kernel
+
+def rawNames_eq : Table := ["vectors.andLanes", "vectors.checkedAdd", "vectors.interleave", "vectors.maxLane", "vectors.minLane", "vectors.orLanes", "vectors.pick", "vectors.reverse", "vectors.sMod", "vectors.sRem", "vectors.satAdd", "vectors.splatAdd", "vectors.uDotWrap", "vectors.uMinLane", "vectors.vAbs", "vectors.vBits", "vectors.vLess", "vectors.vMinMax", "vectors.vNarrow", "vectors.vShift", "vectors.xorLanes"]
+
+theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
+    (run rawProgram n args) = (run program n args) :=
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rfl, rfl, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rfl, rfl, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rfl, rfl, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_14, source_14, rfl, rfl, raw_bound_14.mono (by decide)⟩, ⟨⟨raw_15, source_15, rfl, rfl, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_17, source_17, rfl, rfl, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rfl, rfl, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rfl, rfl, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rfl, rfl, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_22, source_22, rfl, rfl, raw_bound_22.mono (by decide)⟩, ⟨⟨raw_23, source_23, rfl, rfl, raw_bound_23.mono (by decide)⟩, ⟨⟨raw_25, source_25, rfl, rfl, raw_bound_25.mono (by decide)⟩, ⟨⟨raw_28, source_28, rfl, rfl, raw_bound_28.mono (by decide)⟩, ⟨⟨raw_30, source_30, rfl, rfl, raw_bound_30.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_1, _, rfl, raw_calls_1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_calls_2, by decide +kernel⟩, ⟨⟨raw_6, _, rfl, raw_calls_6, by decide +kernel⟩, ⟨⟨raw_7, _, rfl, raw_calls_7, by decide +kernel⟩, ⟨⟨raw_8, _, rfl, raw_calls_8, by decide +kernel⟩, ⟨⟨raw_9, _, rfl, raw_calls_9, by decide +kernel⟩, ⟨⟨raw_10, _, rfl, raw_calls_10, by decide +kernel⟩, ⟨⟨raw_11, _, rfl, raw_calls_11, by decide +kernel⟩, ⟨⟨raw_12, _, rfl, raw_calls_12, by decide +kernel⟩, ⟨⟨raw_13, _, rfl, raw_calls_13, by decide +kernel⟩, ⟨⟨raw_14, _, rfl, raw_calls_14, by decide +kernel⟩, ⟨⟨raw_15, _, rfl, raw_calls_15, by decide +kernel⟩, ⟨⟨raw_17, _, rfl, raw_calls_17, by decide +kernel⟩, ⟨⟨raw_18, _, rfl, raw_calls_18, by decide +kernel⟩, ⟨⟨raw_19, _, rfl, raw_calls_19, by decide +kernel⟩, ⟨⟨raw_20, _, rfl, raw_calls_20, by decide +kernel⟩, ⟨⟨raw_22, _, rfl, raw_calls_22, by decide +kernel⟩, ⟨⟨raw_23, _, rfl, raw_calls_23, by decide +kernel⟩, ⟨⟨raw_25, _, rfl, raw_calls_25, by decide +kernel⟩, ⟨⟨raw_28, _, rfl, raw_calls_28, by decide +kernel⟩, ⟨⟨raw_30, _, rfl, raw_calls_30, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, ⟨⟨source_6, _, rfl, source_calls_6, by decide +kernel⟩, ⟨⟨source_7, _, rfl, source_calls_7, by decide +kernel⟩, ⟨⟨source_8, _, rfl, source_calls_8, by decide +kernel⟩, ⟨⟨source_9, _, rfl, source_calls_9, by decide +kernel⟩, ⟨⟨source_10, _, rfl, source_calls_10, by decide +kernel⟩, ⟨⟨source_11, _, rfl, source_calls_11, by decide +kernel⟩, ⟨⟨source_12, _, rfl, source_calls_12, by decide +kernel⟩, ⟨⟨source_13, _, rfl, source_calls_13, by decide +kernel⟩, ⟨⟨source_14, _, rfl, source_calls_14, by decide +kernel⟩, ⟨⟨source_15, _, rfl, source_calls_15, by decide +kernel⟩, ⟨⟨source_17, _, rfl, source_calls_17, by decide +kernel⟩, ⟨⟨source_18, _, rfl, source_calls_18, by decide +kernel⟩, ⟨⟨source_19, _, rfl, source_calls_19, by decide +kernel⟩, ⟨⟨source_20, _, rfl, source_calls_20, by decide +kernel⟩, ⟨⟨source_22, _, rfl, source_calls_22, by decide +kernel⟩, ⟨⟨source_23, _, rfl, source_calls_23, by decide +kernel⟩, ⟨⟨source_25, _, rfl, source_calls_25, by decide +kernel⟩, ⟨⟨source_28, _, rfl, source_calls_28, by decide +kernel⟩, ⟨⟨source_30, _, rfl, source_calls_30, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩) hn args
+
+theorem rawClosedTable : Closed program table = true :=
+  closed_of_calls ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, ⟨⟨source_6, _, rfl, source_calls_6, by decide +kernel⟩, ⟨⟨source_7, _, rfl, source_calls_7, by decide +kernel⟩, ⟨⟨source_8, _, rfl, source_calls_8, by decide +kernel⟩, ⟨⟨source_9, _, rfl, source_calls_9, by decide +kernel⟩, ⟨⟨source_10, _, rfl, source_calls_10, by decide +kernel⟩, ⟨⟨source_11, _, rfl, source_calls_11, by decide +kernel⟩, ⟨⟨source_12, _, rfl, source_calls_12, by decide +kernel⟩, ⟨⟨source_13, _, rfl, source_calls_13, by decide +kernel⟩, ⟨⟨source_14, _, rfl, source_calls_14, by decide +kernel⟩, ⟨⟨source_15, _, rfl, source_calls_15, by decide +kernel⟩, ⟨⟨source_17, _, rfl, source_calls_17, by decide +kernel⟩, ⟨⟨source_18, _, rfl, source_calls_18, by decide +kernel⟩, ⟨⟨source_19, _, rfl, source_calls_19, by decide +kernel⟩, ⟨⟨source_20, _, rfl, source_calls_20, by decide +kernel⟩, ⟨⟨source_22, _, rfl, source_calls_22, by decide +kernel⟩, ⟨⟨source_23, _, rfl, source_calls_23, by decide +kernel⟩, ⟨⟨source_25, _, rfl, source_calls_25, by decide +kernel⟩, ⟨⟨source_28, _, rfl, source_calls_28, by decide +kernel⟩, ⟨⟨source_30, _, rfl, source_calls_30, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+
+/-- `vectors.andLanes`, as exported. -/
+theorem andLanes_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.andLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.andLanes p0 := by
+  have h : (run program "vectors.andLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.andLanes p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact andLanes_run p0 m
+  rw [raw_run_eq (n := "vectors.andLanes") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
+  exact h
+
+/-- `vectors.checkedAdd`, as exported. -/
+theorem checkedAdd_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.checkedAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.checkedAdd p0 p1 := by
+  have h : (run program "vectors.checkedAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.checkedAdd p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact checkedAdd_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.checkedAdd") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
+  exact h
+
+/-- `vectors.interleave`, as exported. -/
+theorem interleave_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.interleave" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.interleave p0 p1 := by
+  have h : (run program "vectors.interleave" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.interleave p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact interleave_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.interleave") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
+  exact h
+
+/-- `vectors.maxLane`, as exported. -/
+theorem maxLane_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.maxLane" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.maxLane p0 := by
+  have h : (run program "vectors.maxLane" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.maxLane p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact maxLane_run p0 m
+  rw [raw_run_eq (n := "vectors.maxLane") (by decide) [(Value.ofVec (Value.int true 32) p0)]]
+  exact h
+
+/-- `vectors.minLane`, as exported. -/
+theorem minLane_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.minLane" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.minLane p0 := by
+  have h : (run program "vectors.minLane" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.minLane p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact minLane_run p0 m
+  rw [raw_run_eq (n := "vectors.minLane") (by decide) [(Value.ofVec (Value.int true 32) p0)]]
+  exact h
+
+/-- `vectors.orLanes`, as exported. -/
+theorem orLanes_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.orLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.orLanes p0 := by
+  have h : (run program "vectors.orLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.orLanes p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact orLanes_run p0 m
+  rw [raw_run_eq (n := "vectors.orLanes") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
+  exact h
+
+/-- `vectors.pick`, as exported. -/
+theorem pick_raw (p0 : Zig.Vec (Bool) 4) (p1 : Zig.Vec (BitVec 32) 4) (p2 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.pick" [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.pick p0 p1 p2 := by
+  have h : (run program "vectors.pick" [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.pick p0 p1 p2 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact pick_run p0 p1 p2 m
+  rw [raw_run_eq (n := "vectors.pick") (by decide) [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]]
+  exact h
+
+/-- `vectors.reverse`, as exported. -/
+theorem reverse_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.reverse" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.reverse p0 := by
+  have h : (run program "vectors.reverse" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.reverse p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact reverse_run p0 m
+  rw [raw_run_eq (n := "vectors.reverse") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
+  exact h
+
+/-- `vectors.sMod`, as exported. -/
+theorem sMod_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
+    (run rawProgram "vectors.sMod" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.sMod p0 p1 := by
+  have h : (run program "vectors.sMod" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.sMod p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact sMod_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.sMod") (by decide) [(Value.int true 32 p0), (Value.int true 32 p1)]]
+  exact h
+
+/-- `vectors.sRem`, as exported. -/
+theorem sRem_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
+    (run rawProgram "vectors.sRem" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.sRem p0 p1 := by
+  have h : (run program "vectors.sRem" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.sRem p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact sRem_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.sRem") (by decide) [(Value.int true 32 p0), (Value.int true 32 p1)]]
+  exact h
+
+/-- `vectors.satAdd`, as exported. -/
+theorem satAdd_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.satAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.satAdd p0 p1 := by
+  have h : (run program "vectors.satAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.satAdd p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact satAdd_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.satAdd") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
+  exact h
+
+/-- `vectors.splatAdd`, as exported. -/
+theorem splatAdd_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : BitVec 32) (m : Zig.Mem) :
+    (run rawProgram "vectors.splatAdd" [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.splatAdd p0 p1 := by
+  have h : (run program "vectors.splatAdd" [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.splatAdd p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact splatAdd_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.splatAdd") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]]
+  exact h
+
+/-- `vectors.uDotWrap`, as exported. -/
+theorem uDotWrap_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.uDotWrap" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.uDotWrap p0 p1 := by
+  have h : (run program "vectors.uDotWrap" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.uDotWrap p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact uDotWrap_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.uDotWrap") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
+  exact h
+
+/-- `vectors.uMinLane`, as exported. -/
+theorem uMinLane_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.uMinLane" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.uMinLane p0 := by
+  have h : (run program "vectors.uMinLane" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.uMinLane p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact uMinLane_run p0 m
+  rw [raw_run_eq (n := "vectors.uMinLane") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
+  exact h
+
+/-- `vectors.vAbs`, as exported. -/
+theorem vAbs_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.vAbs" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vAbs p0 := by
+  have h : (run program "vectors.vAbs" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vAbs p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact vAbs_run p0 m
+  rw [raw_run_eq (n := "vectors.vAbs") (by decide) [(Value.ofVec (Value.int true 32) p0)]]
+  exact h
+
+/-- `vectors.vBits`, as exported. -/
+theorem vBits_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.vBits" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vBits p0 p1 := by
+  have h : (run program "vectors.vBits" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vBits p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact vBits_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.vBits") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
+  exact h
+
+/-- `vectors.vLess`, as exported. -/
+theorem vLess_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.vLess" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vLess p0 p1 := by
+  have h : (run program "vectors.vLess" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vLess p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact vLess_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.vLess") (by decide) [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]]
+  exact h
+
+/-- `vectors.vMinMax`, as exported. -/
+theorem vMinMax_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.vMinMax" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vMinMax p0 p1 := by
+  have h : (run program "vectors.vMinMax" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vMinMax p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact vMinMax_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.vMinMax") (by decide) [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]]
+  exact h
+
+/-- `vectors.vNarrow`, as exported. -/
+theorem vNarrow_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.vNarrow" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 16) v), m)) <$> Vectors.vNarrow p0 := by
+  have h : (run program "vectors.vNarrow" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 16) v), m)) <$> Vectors.vNarrow p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact vNarrow_run p0 m
+  rw [raw_run_eq (n := "vectors.vNarrow") (by decide) [(Value.ofVec (Value.int true 32) p0)]]
+  exact h
+
+/-- `vectors.vShift`, as exported. -/
+theorem vShift_raw (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.vShift" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vShift p0 p1 := by
+  have h : (run program "vectors.vShift" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vShift p0 p1 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact vShift_run p0 p1 m
+  rw [raw_run_eq (n := "vectors.vShift") (by decide) [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]]
+  exact h
+
+/-- `vectors.xorLanes`, as exported. -/
+theorem xorLanes_raw (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (run rawProgram "vectors.xorLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.xorLanes p0 := by
+  have h : (run program "vectors.xorLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.xorLanes p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide)]
+    exact xorLanes_run p0 m
+  rw [raw_run_eq (n := "vectors.xorLanes") (by decide) [(Value.ofVec (Value.int false 32) p0)]]
+  exact h
 
 end Vectors.AirCert
