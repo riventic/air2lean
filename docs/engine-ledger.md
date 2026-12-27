@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 361 rows, 101 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 363 rows, 99 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -64,7 +64,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean`, `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean` | Move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. Then state the event clients' part once in `Proofs/Shared`, make `EventRounds` and `EventOnce` instances of it and delete the copies in `EventOnce`; `OnceCode.run_spec` and `run_safe` stay as they are. The threads' shape is the row `client-thread-shape`, which comes first. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
-| [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
 | [join-right-lock-families](#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | lane c07-step2 (C07, 2026-12-25) | `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean` | The three proofs state a protocol of their own for a program without a shared word. Prove them by `ForkJoin.Rights`, as `tests/roadmap/detached-threads/Detached/Rights.lean` does, once its results also tell the detached thread's record (`detachGlobal_result`), and delete the protocols. |
 | [hint-folded-statement](#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | P09 (claude/p09-host-loops, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`. |
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
@@ -82,9 +81,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-sweep-slice-items](#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | P09, claude/p09-switch-loops (2026-12-26) | - | None: nothing works around it. |
 | [invgen-plain-caller](#row-invgen-plain-caller) | A loop invariant that holds `unmetered` has no plan in a state that holds `plain` | P09, claude/p09-indexed-fill (2026-12-26) | - | None: nothing works around it. |
 | [fsym-pointer-equation](#row-fsym-pointer-equation) | The arithmetic solver does not rewrite with an equation of two pointers | P09, claude/p09-indexed-fill (2026-12-26) | - | None: nothing works around it. |
-| [v01-memory-dictionaries](#row-v01-memory-dictionaries) | The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
 | [v01-lane-pointers](#row-v01-lane-pointers) | The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
-| [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
 | [air-certificate-registries](#row-air-certificate-registries) | A translation with a model registry gets no certificate | V02, claude/v02-census (2026-12-26) | - | None: nothing works around it. |
 | [sem-os-rows](#row-sem-os-rows) | The interpreter has no arm for the OS rows | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
 | [sem-io-future](#row-sem-io-future) | The interpreter has no arm for `Io.async` and `Io.Future` | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
@@ -97,7 +94,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [threaded-futex-turns](#row-threaded-futex-turns) | `Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns` | C13, claude/c13-event-budget (2026-12-26) | - | None: nothing works around it. |
 | [asm-stage2-block-registers](#row-asm-stage2-block-registers) | The self-hosted backend's register choice is judged per instruction, not per block | A02, claude/a02-x64-crypto (2026-12-26) | - | None: nothing works around it. |
 | [premise-index-committed-fixtures](#row-premise-index-committed-fixtures) | The compiled premises of the committed fixtures are not compared with the index | E03, claude/e03-compiled-premises (2026-12-26) | - | None: nothing works around it. |
-| [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted | V02, claude/v02-canon-rest (2026-12-26) | - | None: nothing works around it. |
 | [atomic-word-from-fresh-bytes](#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/session.zig` | make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`. |
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 | [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
@@ -125,6 +121,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
 | [invgen-memory-branch-loop](#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | V02, claude/v02-item-folds (2026-12-27) | `Proofs/Basic/TwtCases.lean` | When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean. |
 | [refuted-target-case-search](#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | P09, claude/p09-join-facts (2026-12-27) | - | None: nothing works around it. |
+| [sem-undefined-array-items](#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | V02, claude/v02-array-item (2026-12-27) | - | None: nothing works around it; the functions are counted by the census. |
+| [certificates-not-elaborated](#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | V02, coordinator (2026-12-27) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -378,6 +376,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another |
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps |
 | [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated |
@@ -385,7 +384,10 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
+| [v01-memory-dictionaries](#row-v01-memory-dictionaries) | The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only |
+| [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets |
 | [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it |
+| [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 | [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
@@ -3410,15 +3412,13 @@ Request: After a join of paths the result of a call that returns an error union 
 <a id="row-invgen-indexed-fill"></a>
 ### #invgen-indexed-fill invgen has no invariant for an array filled by index, nor for one array added into another
 
-Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
 
-Progress: 
+Historical note: Closed by #1587: loops that write an array by index have a generator family (Air2Lean/InvGenIndexed.lean, rules in ZigLean/Sep/Inv/Fill.lean). 24 hand-written definitions of SHA-2 are deleted; no workaround site is left.
 
 Request: `air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with "a pointer projection of a parameter that is not an item at a literal index" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: "the struct that parameter 0 points to is 2 translated structures, not one" (SHA-256 and SHA-512 have the same field names) and "an unsupported lifted step: @Zig.mul". Their loops are an upper bound on the blocks of a message done so far (`update`), the length written byte by byte from the end of the block, and the digest written word by word (`final`): each has a hand-written `.inv/.meas/.post` in Stream.lean, `Upto`, `LengthFrom` and `Digested` with the counter.
 
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean`
-
-Deletion plan: Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py).
+Deletion plan: Done; the loops of SHA-2 that are left belong to `invgen-store-from-end` and `invgen-fold-by-call`.
 
 <a id="row-union-payload-load-first"></a>
 ### #union-payload-load-first a load of an array item tries the tagged-union payload rule before the field rule
@@ -3699,9 +3699,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-v01-memory-dictionaries"></a>
 ### #v01-memory-dictionaries The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only
 
-Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: In progress in #1593: `Sem.encOf` is one definition over pointer width, byte order, alignment cap and padding rule; 14 round-trip theorems are open.
+Historical note: Closed by #1593: `Sem.encOf` is one definition over the pointer width, the byte order, the alignment cap and the padding rule, with 14 round-trip theorems (`Air2Lean/SemRoundTrip.lean`). `conformance.py --targets` runs the committed s390x, mips64 and wasm32 exports against the values observed natively there. Certificates still take only the 64-bit little-endian dictionaries (`Certificate.leDicts`).
 
 Request: `hasDicts` and `loadAs` in Air2Lean/Sem.lean.
 
@@ -3712,7 +3712,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: Not started.
+Progress: Not started; the second part of #1593's plan: lane pointers, bit-pointers at big endian, vector items without a byte of their own, `vector_store_elem`.
 
 Request: `bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.
 
@@ -3721,9 +3721,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-t03-nullable-slice-order"></a>
 ### #t03-nullable-slice-order The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets
 
-Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: Soundness finding. The fix is in #1593; the generated BigEndian/Names files and the check of the model against the native s390x run are open.
+Historical note: Soundness finding, fixed by #1607: the length of a stored `[]allowzero T` has the target's byte order in the generated code and in `Sem`.
 
 Request: `emitStorageEnc` (Air2Lean/Emit.lean) writes the length little-endian; a native s390x run of tests/roadmap/big-endian/names.zig shows big-endian.
 
@@ -3875,9 +3875,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-canon-whole-array-item"></a>
 ### #canon-whole-array-item `itemReads`' fold of a whole-array load with its item is trusted
 
-Status: **open**. Requester: V02, claude/v02-canon-rest (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-canon-rest (2026-12-26).
 
-Progress: Not started. Same choice as `canon-item-field-chain`.
+Historical note: Closed by #1615: `itemReads` folds item pointers only; a whole-array load and its item stay (`itemReads.whole.*`, mutant `item-read-folds-whole-array`). Arrays that may have undefined items and of which only items are read are carried as bytes (`UndefFlow`, `Mem/ItemCopy.lean`). The limit left is row `sem-undefined-array-items`.
 
 Request: Zig 0.14.1 and 0.15.2 load an array and take one item; the fold reads the item only. The record of reads differs, and other items may be undefined. Reproducers: `whole_not_ub` (CanonConc.lean) and `local_undef` (CanonItemReads.lean), tests/roadmap/air-semantics.
 
@@ -4229,5 +4229,27 @@ Status: **open**. Requester: P09, claude/p09-join-facts (2026-12-27).
 Progress: In progress: `claude/p09-refuted-target`.
 
 Request: `arithCore` (ZigLean/Sep/Fsym/Auto.lean) calls `extraFacts` with the case facts although the target is refuted already. In the one-walk step of the patched arena's `alloc` 29 probes of the false `((ctx.add 16).add 8).off ≠ (ctx.add 24).off` cost 6570000 of 12000000 heartbeats: about 5000 a probe at 61 facts, 1200000 at 100; `omega` takes 19000 of that. Wanted: a target that normalization decides is answered at once, and no question is searched twice in a walk. Without the search the cost moves to normalizing the hypotheses, so this alone may not bring the step below 4000000.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-undefined-array-items"></a>
+### #sem-undefined-array-items `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run
+
+Status: **open**. Requester: V02, claude/v02-array-item (2026-12-27).
+
+Progress: Not started.
+
+Request: A whole-array load in `Sem` succeeds only if every item decodes, while the translation carries an array that may have undefined items as bytes. The two disagree on such a run, so 14 functions of the fixtures undef-operands and lang-long-tail have no certificate. Needed: a loaded aggregate keeps its undefined items until one is used.
+
+Deletion plan: None: nothing works around it; the functions are counted by the census.
+
+<a id="row-certificates-not-elaborated"></a>
+### #certificates-not-elaborated The census counts certificates that Lean does not check
+
+Status: **open**. Requester: V02, coordinator (2026-12-27).
+
+Progress: Not started. Two cases are known, both on main: `wide_align` of tests/roadmap/big-endian (Zig 0.17.1, x86_64-linux; the generated file does not check: names of the struct `SF` are used and not emitted, and the steps of `i128FromBytes`, `enumTag` and `structField` do not close), and `observe` of tests/roadmap/undef-operands (`inMemory_step`, `itemOfItem_step`).
+
+Request: `air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.
 
 Deletion plan: None: nothing works around it.

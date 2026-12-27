@@ -61,8 +61,8 @@ proof drops such a run. Two mutants give the former answers and are rejected. `c
 
 The last two pairs read an item of a local array with undefined items: `undefArrayItem` an undefined
 one, `realArrayItem` a defined one, and `*ItemOfItem` with an index that is such an item. Zig 0.14.1 and
-0.15.2 load the whole array before the index is checked; the translation reads only the item
-(`itemReads`, [audit](../../../docs/architecture-audit/2026-12-24-narrowed-reads.md)).
+0.15.2 load the whole array before the index is checked; the translation carries it as bytes and decodes
+only the item (`itemLoads`, [audit](../../../docs/architecture-audit/2026-12-24-narrowed-reads.md)).
 
 Where the native results of an `undef*` root differ (Debug / ReleaseSafe, 2026-12-24):
 

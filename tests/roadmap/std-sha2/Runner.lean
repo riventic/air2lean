@@ -14,7 +14,7 @@ its blocks, and whole through `hash`. Both digests must be the native one (`nati
 
 For the translations of 0.15.2 and 0.14.1 (`check.sh`), whose `round` has no theorem yet: the digests of the
 message `abc` must be the published ones. These versions read `w[i - 16]` as a load of the whole array `w`,
-whose later words are still undefined; the translation reads the one word (`itemReads`, docs/research/A02.md).
+whose later words are still undefined; the translation decodes the one word (`Zig.loadCopy`, docs/research/A02.md).
 -/
 
 open Zig

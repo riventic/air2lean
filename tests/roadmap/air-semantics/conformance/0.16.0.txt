@@ -36,6 +36,7 @@ layout.addrEq
 layout.align4
 layout.asConst
 layout.bitsToFloat
+layout.bumpDigit
 layout.bumpInner
 layout.bumpPair
 layout.bumpTagged
@@ -53,6 +54,8 @@ layout.laneSet
 layout.maskCount
 layout.maskStore
 layout.nibArg
+layout.numInt
+layout.numRoundTrip
 layout.parentOfX
 layout.parentOfY
 layout.ptrFromAddr
@@ -107,6 +110,7 @@ slices.prevItem
 slices.reverse
 slices.second
 slices.sentinelArr
+slices.subZ
 slices.sumMid
 slices.sumZ
 slices.total
@@ -122,11 +126,15 @@ variants.isUrgent
 variants.lightOf
 variants.next
 variants.prioValue
+variants.radius
 variants.scale
 variants.severity
 variants.totalArea
 vectors.andLanes
 vectors.checkedAdd
+vectors.fDot
+vectors.fMax
+vectors.fMin
 vectors.interleave
 vectors.maxLane
 vectors.minLane
@@ -150,4 +158,5 @@ vectors.vNarrow
 vectors.vNeg
 vectors.vOverflow
 vectors.vShift
+vectors.vToFloat
 vectors.xorLanes

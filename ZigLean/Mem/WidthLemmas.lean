@@ -204,6 +204,20 @@ theorem sliceEnc_size_encode (w : PtrWidth) (s : SliceOf w.bits) :
   rw [Array.size_append, ptrEnc_size_encode, (usizeEnc_lawful w s.len).1]
   omega
 
+/-- The first half of a stored slice is its stored pointer. -/
+theorem sliceEnc_extract_ptr (w : PtrWidth) (s : SliceOf w.bits) :
+    ((sliceEnc w).encode s).extract 0 w.bytes = (ptrEnc w).encode s.ptr := by
+  show ((ptrEnc w).encode s.ptr ++ Enc.encode s.len).extract 0 w.bytes = _
+  rw [Array.extract_append, ← ptrEnc_size_encode w s.ptr, Array.extract_size]
+  simp
+
+/-- A stored pointer is never the zero bytes of `null`. -/
+theorem ptrEnc_ne_zero (w : PtrWidth) (p : Ptr) : (ptrEnc w).encode p ≠ Array.replicate w.bytes (.int 0) := by
+  delta ptrEnc ptrFrags
+  intro h
+  have h := congrArg (·[0]?) h
+  cases w <;> simp [PtrWidth.bytes] at h
+
 /-- A slice of either width decodes to what was encoded: the pointer's `bytes` fragments,
 then the length's `bytes` little-endian bytes. -/
 theorem sliceEnc_roundtrip (w : PtrWidth) (s : SliceOf w.bits) :
@@ -215,9 +229,8 @@ theorem sliceEnc_roundtrip (w : PtrWidth) (s : SliceOf w.bits) :
       (((ptrEnc w).encode s.ptr ++ Enc.encode s.len).extract 0 w.bytes),
     ← (Enc.decode (((ptrEnc w).encode s.ptr ++ Enc.encode s.len).extract w.bytes (2 * w.bytes)) :
       Result (BitVec w.bits))⟩ : SliceOf w.bits)) = pure s
-  have h1 : ((ptrEnc w).encode s.ptr ++ Enc.encode s.len).extract 0 w.bytes = (ptrEnc w).encode s.ptr := by
-    rw [Array.extract_append, ← hs, Array.extract_size]
-    simp
+  have h1 : ((ptrEnc w).encode s.ptr ++ Enc.encode s.len).extract 0 w.bytes = (ptrEnc w).encode s.ptr :=
+    sliceEnc_extract_ptr w s
   have h2 : ((ptrEnc w).encode s.ptr ++ Enc.encode s.len).extract w.bytes (2 * w.bytes) =
       Enc.encode s.len := by
     rw [Array.extract_append, hs, show 2 * w.bytes - w.bytes = (Enc.encode s.len).size by omega]
@@ -234,6 +247,22 @@ instance : LawfulEnc Slice32 where
   decode_encode s := by
     delta instEncSlice32
     exact sliceEnc_roundtrip .w32 s
+
+/-- `?[]T` of either width reads back as stored: a slice's first byte is a pointer's, never `null`'s zero. -/
+theorem optSliceEnc_lawful (w : PtrWidth) : @LawfulEnc (Option (SliceOf w.bits)) (optSliceEnc w) := by
+  refine @LawfulEnc.mk _ (optSliceEnc w) (fun v => ?_) (fun v => ?_)
+  · cases v with
+    | none => cases w <;> rfl
+    | some s => exact sliceEnc_size_encode w s
+  · cases v with
+    | none => cases w <;> rfl
+    | some s =>
+      have hn : ((sliceEnc w).encode s).extract 0 w.bytes ≠ Array.replicate w.bytes (.int 0) :=
+        sliceEnc_extract_ptr w s ▸ ptrEnc_ne_zero w s.ptr
+      show (if ((sliceEnc w).encode s).extract 0 w.bytes == Array.replicate w.bytes (.int 0) then pure none
+        else some <$> (sliceEnc w).decode ((sliceEnc w).encode s)) = pure (some s)
+      rw [beq_false_of_ne hn, sliceEnc_roundtrip]
+      rfl
 
 /-! ### C/allowzero pointers in memory at either width -/
 

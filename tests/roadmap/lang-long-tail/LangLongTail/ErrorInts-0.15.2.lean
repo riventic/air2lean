@@ -434,7 +434,7 @@ structure viaMemoryLocals where
 
 inductive viaMemoryExit where
   | ret (v : Bool)
-  | br15
+  | br17
 
 def viaMemory (p0 : Zig.ErrName) : Zig.MemM (Bool) := do
   let s1 ← Zig.allocStack 4 2
@@ -447,21 +447,23 @@ def viaMemory (p0 : Zig.ErrName) : Zig.MemM (Bool) := do
     let i6 ← Zig.callM (Zig.ptrProject i1 (·.elem 2 (1 : BitVec 64)))
     let _i7 ← Zig.store (α := BitVec 16) 2 i6 (0 : BitVec 16)
     let i8 ← Zig.callM (Zig.ptrProject i1 (·.elem 2 (1 : BitVec 64)))
-    let i9 ← Zig.callM (Zig.load (BitVec 16) 2 (i1.elem 2 (0 : BitVec 64)))
-    let _i10 ← Zig.store (α := BitVec 16) 2 i8 i9
-    let i11 ← Zig.callM (Zig.load (BitVec 16) 2 (i1.elem 2 (1 : BitVec 64)))
-    let i12 ← pure (decide ((i11).toNat ≤ errorTable.size))
-    let i13 ← pure (i11 != (0 : BitVec 16))
-    let i14 ← pure (i12 && i13)
+    let i9 ← Zig.load (Vector (BitVec 16) 2) 2 i1
+    let i10 ← Zig.callR (Zig.vindex i9 (0 : BitVec 64))
+    let _i11 ← Zig.store (α := BitVec 16) 2 i8 i10
+    let i12 ← Zig.load (Vector (BitVec 16) 2) 2 i1
+    let i13 ← Zig.callR (Zig.vindex i12 (1 : BitVec 64))
+    let i14 ← pure (decide ((i13).toNat ≤ errorTable.size))
+    let i15 ← pure (i13 != (0 : BitVec 16))
+    let i16 ← pure (i14 && i15)
     match ← ((do
-      if i14 then (do
-        pure .br15)
+      if i16 then (do
+        pure .br17)
       else (do
-        throw (.site viaMemoryLocals 18 .panic))) : Zig.MM viaMemoryLocals viaMemoryExit) with
-    | .br15 => (do
-      let i20 ← Zig.callR (Zig.errorFromIntIn errorTable i11)
-      let i21 ← pure (i20 == p0)
-      pure (.ret i21))
+        throw (.site viaMemoryLocals 20 .panic))) : Zig.MM viaMemoryLocals viaMemoryExit) with
+    | .br17 => (do
+      let i22 ← Zig.callR (Zig.errorFromIntIn errorTable i13)
+      let i23 ← pure (i22 == p0)
+      pure (.ret i23))
     | e => pure e) : Zig.MM viaMemoryLocals viaMemoryExit).run' { (default : viaMemoryLocals) with cells := s1 }
   Zig.free s1
   match e with

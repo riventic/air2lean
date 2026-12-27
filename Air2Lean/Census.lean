@@ -44,7 +44,7 @@ def certificates (program : Program) (ns : String) (parts : EmitParts) (registry
   if registry then
     ("refused", all "a translation with a model registry (`--air-certificate` takes none)")
   else
-    let out := (Certificate.fragment (Sem.withNames program) parts.spawn parts.shapes).2
+    let out := (Certificate.fragment (Certificate.withBlocks program parts.globalIds) parts.spawn parts.shapes).2
     if parts.declGroups.any (·.recursive) then ("selected", out)
     else match Certificate.emit program ns parts "Census"
         (Json.mkObj [("fixpoint_groups", .arr #[])]) canonFired with
@@ -57,7 +57,7 @@ def report (program : Program) (files : Array (String × String)) (ns : String) 
     (registry : Bool) (canonFired : Array (String × Array String × Array String)) : Json :=
   -- The interpreter's program: with its global blocks, else each pointer to a global has a reason.
   let p := match Sem.withGlobals program with
-    | .ok (p, _) => p
+    | .ok s => s.prog
     | .error _ => program
   let (stage, out) := certificates program ns parts registry canonFired
   let reasonOf : Std.HashMap String String := .ofList out.toList
