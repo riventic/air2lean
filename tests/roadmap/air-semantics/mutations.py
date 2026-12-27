@@ -818,6 +818,8 @@ SEM = {
         '      if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
     'agg-endian-guard-dropped': one('  | some .w32 => !f.dialect.bigEndian\n', '  | some .w32 => true\n',
                                     'bytes.be32.struct'),
+    'union-packed-narrow-big-endian': one('          if f.dialect.bigEndian && ds.any (·.bits != w) then none\n',
+                                          '          if false then none\n', 'union.packed.field.big.narrow'),
     'cast-memory-bits-big-endian': one('          (!f.dialect.bigEndian || !(lanedTy f src || lanedTy f dst)))) &&',
                                        '          (true || !(lanedTy f src || lanedTy f dst)))) &&',
                                        'cast.be.array.memory'),
