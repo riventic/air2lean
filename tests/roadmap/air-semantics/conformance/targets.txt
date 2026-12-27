@@ -5,6 +5,8 @@ big-endian/air/0.14.1/f80/mips64-linux:f80.f80FromBytes
 big-endian/air/0.14.1/f80/mips64-linux:f80.f80OfBits
 big-endian/air/0.14.1/f80/mips64-linux:f80.nanField
 big-endian/air/0.14.1/f80/mips64-linux:f80.nanGlobal
+big-endian/air/0.14.1/f80/mips64-linux:f80.nanMemset
+big-endian/air/0.14.1/f80/mips64-linux:f80.nanStore
 big-endian/air/0.14.1/f80/mips64-linux:f80.negBits
 big-endian/air/0.14.1/f80/mips64-linux:f80.optional
 big-endian/air/0.14.1/f80/mips64-linux:f80.structField
@@ -15,6 +17,8 @@ big-endian/air/0.14.1/f80/s390x-linux:f80.f80FromBytes
 big-endian/air/0.14.1/f80/s390x-linux:f80.f80OfBits
 big-endian/air/0.14.1/f80/s390x-linux:f80.nanField
 big-endian/air/0.14.1/f80/s390x-linux:f80.nanGlobal
+big-endian/air/0.14.1/f80/s390x-linux:f80.nanMemset
+big-endian/air/0.14.1/f80/s390x-linux:f80.nanStore
 big-endian/air/0.14.1/f80/s390x-linux:f80.negBits
 big-endian/air/0.14.1/f80/s390x-linux:f80.optional
 big-endian/air/0.14.1/f80/s390x-linux:f80.structField
@@ -25,6 +29,8 @@ big-endian/air/0.14.1/f80/x86_64-linux:f80.f80FromBytes
 big-endian/air/0.14.1/f80/x86_64-linux:f80.f80OfBits
 big-endian/air/0.14.1/f80/x86_64-linux:f80.nanField
 big-endian/air/0.14.1/f80/x86_64-linux:f80.nanGlobal
+big-endian/air/0.14.1/f80/x86_64-linux:f80.nanMemset
+big-endian/air/0.14.1/f80/x86_64-linux:f80.nanStore
 big-endian/air/0.14.1/f80/x86_64-linux:f80.negBits
 big-endian/air/0.14.1/f80/x86_64-linux:f80.optional
 big-endian/air/0.14.1/f80/x86_64-linux:f80.structField
@@ -55,6 +61,8 @@ big-endian/air/0.15.2/f80/mips64-linux:f80.f80FromBytes
 big-endian/air/0.15.2/f80/mips64-linux:f80.f80OfBits
 big-endian/air/0.15.2/f80/mips64-linux:f80.nanField
 big-endian/air/0.15.2/f80/mips64-linux:f80.nanGlobal
+big-endian/air/0.15.2/f80/mips64-linux:f80.nanMemset
+big-endian/air/0.15.2/f80/mips64-linux:f80.nanStore
 big-endian/air/0.15.2/f80/mips64-linux:f80.negBits
 big-endian/air/0.15.2/f80/mips64-linux:f80.optional
 big-endian/air/0.15.2/f80/mips64-linux:f80.structField
@@ -65,6 +73,8 @@ big-endian/air/0.15.2/f80/s390x-linux:f80.f80FromBytes
 big-endian/air/0.15.2/f80/s390x-linux:f80.f80OfBits
 big-endian/air/0.15.2/f80/s390x-linux:f80.nanField
 big-endian/air/0.15.2/f80/s390x-linux:f80.nanGlobal
+big-endian/air/0.15.2/f80/s390x-linux:f80.nanMemset
+big-endian/air/0.15.2/f80/s390x-linux:f80.nanStore
 big-endian/air/0.15.2/f80/s390x-linux:f80.negBits
 big-endian/air/0.15.2/f80/s390x-linux:f80.optional
 big-endian/air/0.15.2/f80/s390x-linux:f80.structField
@@ -75,6 +85,8 @@ big-endian/air/0.15.2/f80/x86_64-linux:f80.f80FromBytes
 big-endian/air/0.15.2/f80/x86_64-linux:f80.f80OfBits
 big-endian/air/0.15.2/f80/x86_64-linux:f80.nanField
 big-endian/air/0.15.2/f80/x86_64-linux:f80.nanGlobal
+big-endian/air/0.15.2/f80/x86_64-linux:f80.nanMemset
+big-endian/air/0.15.2/f80/x86_64-linux:f80.nanStore
 big-endian/air/0.15.2/f80/x86_64-linux:f80.negBits
 big-endian/air/0.15.2/f80/x86_64-linux:f80.optional
 big-endian/air/0.15.2/f80/x86_64-linux:f80.structField
@@ -105,6 +117,8 @@ big-endian/air/0.16.0/f80/mips64-linux:f80.f80FromBytes
 big-endian/air/0.16.0/f80/mips64-linux:f80.f80OfBits
 big-endian/air/0.16.0/f80/mips64-linux:f80.nanField
 big-endian/air/0.16.0/f80/mips64-linux:f80.nanGlobal
+big-endian/air/0.16.0/f80/mips64-linux:f80.nanMemset
+big-endian/air/0.16.0/f80/mips64-linux:f80.nanStore
 big-endian/air/0.16.0/f80/mips64-linux:f80.negBits
 big-endian/air/0.16.0/f80/mips64-linux:f80.optional
 big-endian/air/0.16.0/f80/mips64-linux:f80.structField
@@ -115,6 +129,8 @@ big-endian/air/0.16.0/f80/s390x-linux:f80.f80FromBytes
 big-endian/air/0.16.0/f80/s390x-linux:f80.f80OfBits
 big-endian/air/0.16.0/f80/s390x-linux:f80.nanField
 big-endian/air/0.16.0/f80/s390x-linux:f80.nanGlobal
+big-endian/air/0.16.0/f80/s390x-linux:f80.nanMemset
+big-endian/air/0.16.0/f80/s390x-linux:f80.nanStore
 big-endian/air/0.16.0/f80/s390x-linux:f80.negBits
 big-endian/air/0.16.0/f80/s390x-linux:f80.optional
 big-endian/air/0.16.0/f80/s390x-linux:f80.structField
@@ -125,6 +141,8 @@ big-endian/air/0.16.0/f80/x86_64-linux:f80.f80FromBytes
 big-endian/air/0.16.0/f80/x86_64-linux:f80.f80OfBits
 big-endian/air/0.16.0/f80/x86_64-linux:f80.nanField
 big-endian/air/0.16.0/f80/x86_64-linux:f80.nanGlobal
+big-endian/air/0.16.0/f80/x86_64-linux:f80.nanMemset
+big-endian/air/0.16.0/f80/x86_64-linux:f80.nanStore
 big-endian/air/0.16.0/f80/x86_64-linux:f80.negBits
 big-endian/air/0.16.0/f80/x86_64-linux:f80.optional
 big-endian/air/0.16.0/f80/x86_64-linux:f80.structField
@@ -155,6 +173,8 @@ big-endian/air/0.17.1/f80/mips64-linux:f80.f80FromBytes
 big-endian/air/0.17.1/f80/mips64-linux:f80.f80OfBits
 big-endian/air/0.17.1/f80/mips64-linux:f80.nanField
 big-endian/air/0.17.1/f80/mips64-linux:f80.nanGlobal
+big-endian/air/0.17.1/f80/mips64-linux:f80.nanMemset
+big-endian/air/0.17.1/f80/mips64-linux:f80.nanStore
 big-endian/air/0.17.1/f80/mips64-linux:f80.negBits
 big-endian/air/0.17.1/f80/mips64-linux:f80.optional
 big-endian/air/0.17.1/f80/mips64-linux:f80.structField
@@ -165,6 +185,8 @@ big-endian/air/0.17.1/f80/s390x-linux:f80.f80FromBytes
 big-endian/air/0.17.1/f80/s390x-linux:f80.f80OfBits
 big-endian/air/0.17.1/f80/s390x-linux:f80.nanField
 big-endian/air/0.17.1/f80/s390x-linux:f80.nanGlobal
+big-endian/air/0.17.1/f80/s390x-linux:f80.nanMemset
+big-endian/air/0.17.1/f80/s390x-linux:f80.nanStore
 big-endian/air/0.17.1/f80/s390x-linux:f80.negBits
 big-endian/air/0.17.1/f80/s390x-linux:f80.optional
 big-endian/air/0.17.1/f80/s390x-linux:f80.structField
@@ -175,6 +197,8 @@ big-endian/air/0.17.1/f80/x86_64-linux:f80.f80FromBytes
 big-endian/air/0.17.1/f80/x86_64-linux:f80.f80OfBits
 big-endian/air/0.17.1/f80/x86_64-linux:f80.nanField
 big-endian/air/0.17.1/f80/x86_64-linux:f80.nanGlobal
+big-endian/air/0.17.1/f80/x86_64-linux:f80.nanMemset
+big-endian/air/0.17.1/f80/x86_64-linux:f80.nanStore
 big-endian/air/0.17.1/f80/x86_64-linux:f80.negBits
 big-endian/air/0.17.1/f80/x86_64-linux:f80.optional
 big-endian/air/0.17.1/f80/x86_64-linux:f80.structField

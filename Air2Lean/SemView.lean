@@ -1998,8 +1998,8 @@ theorem memFree_loadAs (t : TyId) (al : Nat) :
     · exact memFree_loadEnc hg hq _ _
   · exact memFree_loadEnc hg hq _ _
 
-theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
-    MemFree m₀ (fun _ => True) (storeAs f env q al v) := by
+theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) (exact : Bool) :
+    MemFree m₀ (fun _ => True) (storeAs f env q al v exact) := by
   have hs := fun (al : Nat) (bs : Array Zig.Byte) =>
     memFree_storeBytes (P := fun _ => True) (hg.roPtr hq) al bs .write
   have henc : ∀ t w, MemFree m₀ (fun _ => True) (storeEnc f t q al w) := by
@@ -2049,8 +2049,8 @@ theorem memFree_loadPlace {t : TyId} {pl : Place} (hpl : place? f t = some pl) (
       ((ptrsIn_partWise _).place_ofBits hpl)
   | cell t off => exact memFree_loadAs hg (hq.add _) _ _
 
-theorem memFree_storePlace (env : Env) (pl : Place) (al : Nat) (v : Val) :
-    MemFree m₀ (fun _ => True) (storePlace f env pl al q v) := by
+theorem memFree_storePlace (env : Env) (pl : Place) (al : Nat) (v : Val) (exact : Bool) :
+    MemFree m₀ (fun _ => True) (storePlace f env pl al q v exact) := by
   have hw : ∀ put size al, MemFree m₀ (fun _ => True) (writePart put size al q) := fun _ _ al =>
     memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ =>
       memFree_storeBytes (P := fun _ => True) (hg.roPtr hq) al _ .write
@@ -2065,7 +2065,7 @@ theorem memFree_storePlace (env : Env) (pl : Place) (al : Nat) (v : Val) :
       · obtain ⟨put, h⟩ := @BitRule.store_eq r (byteOrder f) Value d.bits d.inst host al off q x
         rw [h]; exact hw _ _ _
       · exact memFree_lift okR_stuck
-  · exact memFree_storeAs hg (hq.add _) _ _ _
+  · exact memFree_storeAs hg (hq.add _) _ _ _ _
 
 theorem memFree_optIsSomeAt (o : TyId) (a : Nat) :
     MemFree m₀ (fun _ => True) (optIsSomeAt f o q a) := by
@@ -2392,14 +2392,14 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
   case store p v =>
     split
     · exact memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq =>
-        memFree_bind (memFree_storePlace hg hq _ _ _ _) fun _ _ => memFree_pure trivial
+        memFree_bind (memFree_storePlace hg hq _ _ _ _ _) fun _ _ => memFree_pure trivial
     · exact memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq =>
-        memFree_bind (memFree_storeAs hg hq _ _ _) fun _ _ => memFree_pure trivial
+        memFree_bind (memFree_storeAs hg hq _ _ _ _) fun _ _ => memFree_pure trivial
   case vectorStoreElem p idx v =>
     refine memFree_liftBind (hidx _) fun k _ => memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq =>
       memFree_bind (memFree_checkBound _ _ _) fun _ _ => ?_
     split
-    · exact memFree_bind (memFree_storePlace hg hq _ _ _ _) fun _ _ => memFree_pure trivial
+    · exact memFree_bind (memFree_storePlace hg hq _ _ _ _ _) fun _ _ => memFree_pure trivial
     · exact memFree_lift okR_stuck
   case setUnionTag p tag =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
@@ -2407,7 +2407,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     all_goals first
       | exact memFree_lift okR_stuck
       | exact memFree_pure trivial
-      | exact memFree_bind (memFree_storeAs hg (hq.add _) _ _ _) fun _ _ => memFree_pure trivial
+      | exact memFree_bind (memFree_storeAs hg (hq.add _) _ _ _ _) fun _ _ => memFree_pure trivial
   case isNullPtr isNull p =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
     split

@@ -89,7 +89,8 @@ theorem loadAs (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.loadA
   · exact .ite (withPtrEnc f fun e => (load ..).bind fun _ => .pure _) (loadEnc ..)
   · exact loadEnc ..
 
-theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) : ReadCongr (Sem.storeAs f env p al v) := by
+theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) (exact : Bool) :
+    ReadCongr (Sem.storeAs f env p al v exact) := by
   unfold Sem.storeAs
   split
   · split
@@ -112,8 +113,8 @@ theorem loadPlace (f : Func) (pl : Place) (al : Nat) (q : Ptr) : ReadCongr (Sem.
   | bits r host off d => exact @bitLoad _ _ d.inst ..
   | cell t off => exact loadAs ..
 
-theorem storePlace (f : Func) (env : Env) (pl : Place) (al : Nat) (q : Ptr) (v : Val) :
-    ReadCongr (Sem.storePlace f env pl al q v) := by
+theorem storePlace (f : Func) (env : Env) (pl : Place) (al : Nat) (q : Ptr) (v : Val) (exact : Bool) :
+    ReadCongr (Sem.storePlace f env pl al q v exact) := by
   unfold Sem.storePlace
   cases pl with
   | bits r host off d =>
@@ -267,6 +268,13 @@ theorem memsetAs (f : Func) (env : Env) (t : TyId) (p : Ptr) (n : BitVec 64) (a 
   · exact (lift _).bind fun _ => .ite (memset ..) .stuck
   · exact .stuck
 
+theorem memsetOp (f : Func) (env : Env) (t : TyId) (p : Ptr) (n : BitVec 64) (a : Nat) (v : Val) :
+    ReadCongr (Sem.memsetOp f env t p n a v) := by
+  unfold Sem.memsetOp
+  split
+  · exact memset ..
+  · exact memsetAs ..
+
 theorem checkParentOf (f : Func) (c : TyId) (r : Ptr) : ReadCongr (Sem.checkParentOf f c r) := by
   unfold Sem.checkParentOf
   split
@@ -327,7 +335,7 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact checkBound ..
       | with_reducible exact checkCount ..
       | with_reducible exact checkSliceIndex ..
-      | with_reducible exact memsetAs ..
+      | with_reducible exact memsetOp ..
       | with_reducible exact checkCopyLen ..
       | with_reducible exact memmove ..
       | with_reducible exact memcpy ..

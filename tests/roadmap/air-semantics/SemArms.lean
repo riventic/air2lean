@@ -4609,6 +4609,97 @@ def targetInitChecks : List Check :=
     constNone "init.32.slice.length" le32 tSlice (.sliceConst tSlice (.undef tMany) (cIdx 0x100000000)),
     constAre "init.32.ptr" le32 tPU8 (gptr tPU8 0 1) (ptrBytes 4)]
 
+/-! ## A NaN constant in memory
+
+A store of a NaN constant writes its exact bits, alone and as an array item or a field; so does a `@memset` to
+the constant alone. A NaN that is a value, and one in another constant, has undefined bits. -/
+
+/-- A float format of `w` bits: the bits of a NaN with a payload, its size and alignment at a target, and its
+bytes there without padding, written out by hand. -/
+structure NanFmt where
+  dl : Dialect
+  w : Nat
+  bits : Nat
+  layout : Layout
+  bytes : List Nat
+
+namespace NanFmt
+
+def size (n : NanFmt) : Nat := n.layout.size.getD 0
+def align (n : NanFmt) : Nat := n.layout.align.getD 1
+
+/-- The float type; `struct { n: fN, b: u8 }`, `[2]fN`, `?fN`, `[2]` of the struct, and `@Vector(2, fN)` with
+its lanes at their stride; then a pointer to each, and one to lane 1 of the vector. -/
+def tF : TyId := types.size
+def tSt : TyId := types.size + 1
+def tAr : TyId := types.size + 2
+def tOp : TyId := types.size + 3
+def tSa : TyId := types.size + 4
+def tVe : TyId := types.size + 5
+def ptr (t : TyId) : TyId := t + 6
+def tLane : TyId := types.size + 12
+
+/-- `body` on a pointer to a block of the type `t` whose bytes are all `0xAA`, and on the NaN as a value; then
+the block's bytes. -/
+def after (n : NanFmt) (t : TyId) (size : Nat) (op : Op) (pt : TyId := ptr t) : Zig.MemM Value := do
+  let (s, a) := (n.size, n.align)
+  let p ← Zig.allocStack size 16
+  Zig.storeBytes p 16 (Array.replicate size (.int 0xAA))
+  let tys := #[.float n.w, .struct "NS" "auto" #[("n", tF), ("b", tU8)], .array 2 tF false, .optional tF,
+    .array 2 tSt false, .vector 2 tF]
+  let lays : Array Layout := #[n.layout, { size := some (s + a), align := some a, offsets := #[0, s] },
+    { size := some (2 * s), align := some a }, { size := some (s + a), align := some a },
+    { size := some (2 * (s + a)), align := some a },
+    { size := some (2 * s), align := some a, stridedLanes := true }]
+  let f := fn #[pt, tF] #[⟨2, tVoid, op⟩, ret 3 (cU8 0)]
+  let _ ← exec { f with
+    dialect := n.dl
+    types := types ++ tys ++ (Array.range 6).map (fun k => .ptr "one" false (tF + k)) ++ #[.ptr "one" false tF]
+    layouts := layouts ++ lays ++ Array.replicate 6 (ptrLayout a) ++
+      #[{ ptrLayout a with vectorIndex := some 1, stridedLanes := true }] }
+    [.ptr p, match floatFmt? n.w with | some fmt => fv fmt n.bits | none => .void]
+  pure (.ofList ((← Zig.loadBytes p size 16).toList.map imageByte))
+
+def checks (name : String) (n : NanFmt) : List Check :=
+  let nan := .float tF n.bits
+  let (s, a) := (n.size, n.align)
+  let (exact, kept) := (ints n.bytes ++ undefs (s - n.bytes.length), ints (List.replicate s 0xAA))
+  let check (what : String) (got : Zig.MemM Value) (want : List Value) : Check :=
+    ⟨"nan." ++ what ++ "." ++ name, got, .val (.ofList want)⟩
+  let st := .agg tSt #[nan, cU8 7]
+  let rest := ints [7] ++ undefs (a - 1)
+  let store (v : Val) : Op := .store (.inst 0) v
+  [ check "store" (n.after tF s (store nan)) exact,
+    check "store.struct" (n.after tSt (s + a) (store st)) (exact ++ rest),
+    check "store.array" (n.after tAr (2 * s) (store (.agg tAr #[nan, nan]))) (exact ++ exact),
+    check "store.nested" (n.after tSa (2 * (s + a)) (store (.agg tSa #[st, st])))
+      (exact ++ rest ++ exact ++ rest),
+    check "store.lane" (n.after tVe (2 * s) (store nan) tLane) (kept ++ exact),
+    check "memset" (n.after tAr (2 * s) (.memset (.inst 0) nan)) (exact ++ exact),
+    -- The NaN as a value.
+    check "value.store" (n.after tF s (store (.inst 1))) (undefs s),
+    check "value.memset" (n.after tAr (2 * s) (.memset (.inst 0) (.inst 1))) (undefs (2 * s)),
+    -- In another constant, and where the generated code stores the value.
+    check "opt" (n.after tOp (s + a) (store (.optSome tOp nan))) (undefs s ++ ints [1] ++ undefs (a - 1)),
+    check "memset.struct" (n.after tSa (2 * (s + a)) (.memset (.inst 0) st)) (undefs s ++ rest ++ undefs s ++ rest),
+    check "lane.runtime" (n.after tVe (2 * s) (.vectorStoreElem (.inst 0) (cIdx 1) nan)) (kept ++ undefs s) ]
+
+end NanFmt
+
+def nanChecks : List Check :=
+  let lay (size align : Nat) : Layout := { size := some size, align := some align }
+  let both (name : String) (w bits : Nat) (be : List Nat) (l lbe : Layout) :=
+    NanFmt.checks ("le." ++ name) ⟨le64, w, bits, l, be.reverse⟩ ++ NanFmt.checks ("be." ++ name) ⟨be64, w, bits, lbe, be⟩
+  both "f16" 16 0x7E01 [0x7E, 1] (lay 2 2) (lay 2 2) ++
+  both "f32" 32 0x7FC00102 [0x7F, 0xC0, 1, 2] (lay 4 4) (lay 4 4) ++
+  both "f64" 64 0x7FF8000001020304 [0x7F, 0xF8, 0, 0, 1, 2, 3, 4] (lay 8 8) (lay 8 8) ++
+  both "f128" 128 0x7FFF8000000000000000000001020304 ([0x7F, 0xFF, 0x80] ++ List.replicate 9 0 ++ [1, 2, 3, 4])
+    (lay 16 16) { lay 16 8 with alignCap := some 8 } ++
+  -- At big endian the mantissa's word, then the sign and exponent (`tgLayouts`).
+  NanFmt.checks "le.f80" ⟨le64, 80, 0x7FFFC000000000010203, lay 16 16, [3, 2, 1, 0, 0, 0, 0, 0xC0, 0xFF, 0x7F]⟩ ++
+  NanFmt.checks "be.f80" ⟨be64, 80, 0x7FFFC000000000010203, { lay 16 8 with alignCap := some 8, floatWords := [8, 2] },
+    [0xC0, 0, 0, 0, 0, 1, 2, 3, 0x7F, 0xFF]⟩
+
 /-! ## Registry models
 
 `arms.caller(x: u8) u8` calls one function by name. The registry names the functions `m.*` below but
@@ -4667,7 +4758,7 @@ def modelStops : Bool :=
   | _ => false
 
 def checks : List Check :=
-  modelChecks ++ targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  modelChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks
