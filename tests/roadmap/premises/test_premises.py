@@ -1824,13 +1824,14 @@ class CompiledTests(unittest.TestCase):
         errors, source = premises.check(self.fixture.root, write=True, repo=repo)
         self.assertEqual(errors, [])
         for name, module, reached in (('Asm.wrap._proof_1', 'Proofs.Asm.Gen', 'Zig.Result'),
-                                      ('Asm.wrap.match_1.eq_1', 'Proofs.Asm.Proofs', 'Asm.wrap.match_1')):
+                                      ('Asm.wrap.match_1.eq_1', 'Proofs.Asm.Proofs', 'Asm.wrap.match_1'),
+                                      ('Option.forM.eq_1', 'Proofs.Asm.Proofs', 'Option.forM')):
             for extra, gaps in (([], 0), (['Fixture.extra'], 1)):
                 report = {'schema_version': 1, 'status': 'pass', 'nodes': [
                     self.node('Zig.Result', 'ZigLean.Basic'), self.node('Asm.wrap.match_1', 'Proofs.Asm.Gen'),
-                    self.node('Fixture.extra', 'Proofs.Bad.Proofs', 'axiom'),
+                    self.node('Option.forM', 'Init.Data.Option.Basic'), self.node('Fixture.extra', 'Proofs.Bad.Proofs', 'axiom'),
                     self.node(name, module, 'theorem', [reached, *extra])],
-                    'theorems': [{'name': name, 'module': module, 'axioms': []}]}
+                    'theorems': [{'name': name, 'module': module, 'axioms': extra}]}
                 bounds = premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
                 result = premises.compiled(report, self.fixture.root, self.config, source, bounds)
                 self.assertEqual((result['errors'], result['source_gap_count']), ([], gaps), name)

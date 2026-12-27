@@ -1773,7 +1773,8 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
     of the project, so its helper may rest on the universal premises only."""
     modules: dict[str, str] = {}
     for node in nodes.values():
-        modules.setdefault(node.get("user_name", node["name"]), node["module"])
+        if node["module"]:
+            modules.setdefault(node.get("user_name", node["name"]), node["module"])
     files = {lean.module: lean.rel for lean in repo.files.values()}
     bounds, known = {}, {}
 
