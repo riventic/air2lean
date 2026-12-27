@@ -79,6 +79,15 @@ structure Typed {α : Type} (f : Func) (n : Nat) (t : TyId) (enc : α → Value)
   ok_of : ∀ {v}, enc (dec v) = v → valOkIn f n t v = true
   inv : ∀ v, valOkIn f n t v = true → v = enc (dec v)
 
+/-- `w` is the encoding of its decoding: the side condition of a certificate's rules on values of a type. Not
+stated as the equation: `simp` proves that of pointer fields by unfolding alone and then rejects its own proof
+(`rfl` up to definitions that are not reducible). -/
+def Encodes {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) : Prop := enc (dec w) = w
+
+/-- Not a `rfl` rule, so that a proof with it has the type `Encodes ..`. -/
+theorem encodes_eq {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) :
+    Encodes enc dec w = (enc (dec w) = w) := propext ⟨id, id⟩
+
 /-- The values `vs` are of the types `ts`, one for one. -/
 def fieldsOk (f : Func) (n : Nat) (ts : List TyId) (vs : List Value) : Bool :=
   vs.length == ts.length && (ts.zip vs).all fun (t, x) => valOkIn f n t x
@@ -671,7 +680,7 @@ equations at a low priority, where the name of the definition would unfold it be
 simplified. -/
 attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 constAgg.eq_4 constAgg.eq_5
   constAgg.eq_6 constAgg.eq_7 constAgg.eq_8 constAgg.eq_9 constAgg.eq_10 constAgg.eq_12
-attribute [air_sem] constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
+attribute [air_sem] encodes_eq constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
   toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true valOk_ofOpt valOk_ofExcept storeAs_ofOpt structTy aggCount? initCount?
   sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
