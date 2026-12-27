@@ -143,6 +143,11 @@ NULL_MUTATIONS = {
     'cadd-offset-unsigned': ('"c"', '"many"', 'cAdd_step', 'def'),
     'cnull-isnull-as-nonnull': ('(.isNull (.inst 1))', '(.isNonNull (.inst 1))', 'cNull_step', 'def'),
 }
+# As in `STRUCT_GEN_MUTATIONS`: an optional nullable pointer loaded with the dictionary of one that is never null.
+NULL_GEN_MUTATIONS = {
+    'null-pointer-dictionary': ('Zig.Enc.optionWith (Zig.nullablePtrEnc); Zig.load',
+                                'Zig.Enc.optionWith (inferInstance); Zig.load', 'optStoreLoad_step'),
+}
 
 # CanonBinding.lean's wrong canonical functions, which the native binding must reject (V02's
 # designated mutants): ledger name -> the line the fixture prints for the rejection.
@@ -351,12 +356,13 @@ def check_null_pointers(binary, tmp):
     # The mutants run on a certificate of their own functions only, which is much smaller.
     few = tmp / 'null-pointers-mutated'
     few.mkdir()
-    for *_, theorem, _ in NULL_MUTATIONS.values():
-        fn = theorem.removesuffix('_step')
+    for fn in {m[2].removesuffix('_step') for m in [*NULL_MUTATIONS.values(), *NULL_GEN_MUTATIONS.values()]}:
         shutil.copy(air / f'nullpointers.{fn}.json', few)
     gen, cert, _ = certify(binary, few, tmp, 'NullMutants', 'nullpointers.')
     check_module(gen, cert, tmp)
-    together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in NULL_MUTATIONS.items()])
+    together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in NULL_MUTATIONS.items()]
+             + [(reject_generated_first, name, gen, cert, *mutation, tmp)
+                for name, mutation in NULL_GEN_MUTATIONS.items()])
 
 
 def check_slices(binary, tmp):
@@ -667,11 +673,12 @@ UNION_PARTS = [
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
-# field, another constant of a union, and the test of another tag.
+# field, another constant of a union, the test of another tag, and a load of a union that claims less alignment.
 UNION_GEN_MUTATIONS = {
     'union-made-of-other-field': ('pure (Side.left i1)', 'pure (Side.right i1)', 'leftSum_step'),
     'union-other-constant': ('(yes Unit_air2lean1.no)', '(yes Unit_air2lean1.yes)', 'swapArgs_step'),
     'union-other-tag': ('pure (i1 == Level.high)', 'pure (i1 == Level.low)', 'isHigh_step'),
+    'union-load-other-alignment': ('Zig.load (Side) 4 p0', 'Zig.load (Side) 2 p0', 'load_step'),
 }
 
 
@@ -839,6 +846,13 @@ def check_bit_operations(binary, tmp):
 
 # Not certified: an atomic op on a packed struct (`Certificate.instReason`).
 ATOMIC_EXCLUDED = ['addPacked']
+# Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, and another
+# value that is stored in an optional pointer.
+ATOMIC_MUTANTS = {
+    'atomic-enum-other-order': ('swapTag', 'Zig.AtomicOrder.seqCst 1 p0 p1', 'Zig.AtomicOrder.acquire 1 p0 p1'),
+    'atomic-optional-other-value': ('takeOpt', 'Zig.AtomicOrder.release 8 p0 none',
+                                    'Zig.AtomicOrder.release 8 p0 (some p0)'),
+}
 
 
 def check_atomic_arms(binary, tmp):
@@ -851,6 +865,9 @@ def check_atomic_arms(binary, tmp):
         if air.name in ('0.17.1', 'air-s390x'):
             check_module(gen, cert, tmp)
             print(f'atomic arms {air.name}: {len(certified)} certified functions check')
+    names = sorted(fn for fn, _, _ in ATOMIC_MUTANTS.values())
+    gen, cert = certify_some(binary, fixture / 'air/0.17.1', 'atomic_arms.', names, tmp, 'AtomicMutated')
+    reject_together(ATOMIC_MUTANTS, gen, cert, tmp)
 
 
 def reject_definitions(gen, cert, mutants, tmp):
