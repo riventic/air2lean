@@ -924,29 +924,22 @@ theorem packedBitCast_ok {f : Func} {src dst : TyId} {d₁ d₂ : PackedDict}
     · cases hr
   · cases hr
 
-/-- The pointee dictionary of a bit-pointer makes values with `P` of bits. -/
-theorem bitAccess_ofBits {f : Func} {o : Option TyId} {host off : Nat} {d : PackedDict}
-    (hb : o.bind (bitAccess? f) = some (host, off, d)) :
+/-- The pointee dictionary of a place makes values with `P` of bits. -/
+theorem place_ofBits {f : Func} {t : TyId} {r : BitRule} {host off : Nat} {d : PackedDict}
+    (hb : place? f t = some (.bits r host off d)) :
     ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
-  obtain ⟨t, _, hb⟩ := Option.bind_eq_some_iff.1 hb
-  unfold bitAccess? at hb
-  split at hb
-  · split at hb
-    · rename_i h₂
-      split at hb
-      · cases hb
-        obtain ⟨c, _, hc⟩ := Option.bind_eq_some_iff.1 h₂
-        exact h.ofBits_packedOf _ _ _ _ hc
-      · cases hb
-    · cases hb
-  · cases hb
+  obtain ⟨c, hc⟩ := place?_packable hb
+  exact h.ofBits_packedOf _ _ _ _ hc
 
-/-- A load through a bit-pointer gives a value of its dictionary's bits. -/
+/-- A load of some bits of a host gives a value of its dictionary's bits. -/
 theorem loadBits_ok {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b))
-    (host align off : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
-    ∀ r, ((@Zig.loadBits Value d.bits d.inst host align off p).run m).run = some (.ok r) → P r.1 := by
+    (rule : BitRule) (o : Zig.ByteOrder) (host align off : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
+    ∀ r, ((@BitRule.load rule o Value d.bits d.inst host align off p).run m).run = some (.ok r) →
+      P r.1 := by
   intro r hr
-  unfold Zig.loadBits at hr
+  obtain ⟨get, hget⟩ := @BitRule.load_eq rule o Value d.bits d.inst host align off p
+  rw [hget] at hr
+  unfold readPart at hr
   rw [StateT.run_bind] at hr
   obtain ⟨⟨bs, m'⟩, _, hr⟩ := Result.bind_ok hr
   try dsimp only at hr
@@ -1281,7 +1274,10 @@ theorem decodes_encOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
                   (fun _ _ hbs hd => decode_nullSlice_in h0 o hbs hd) _ _ hs
               · exact decodes_encVia (Q := fun s : Zig.Slice32 => R s.ptr)
                   (fun _ _ hbs hd => decode_nullSlice32_in h0 hbs hd) _ _ fun s h => hs (wideSlice s) h
-            · cases he
+            · split at he
+              · obtain ⟨w, rfl⟩ := ptrValEnc_some he
+                exact decodes_encVia (fun _ _ hbs hd => decode_ptr_in w hbs hd) _ _ hp
+              · cases he
     · exact h.decodes_optEncOf hp hs he fun e' he' => ih _ _ he'
     · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
       exact decodes_encVia (decodes_vectorWith (ih _ _ he') _) _ _ fun v hv => (h.ofList _).2 hv

@@ -13,6 +13,7 @@ import ZigLean.Conc.Future
 import Air2Lean.Air.Op
 import Air2Lean.Air.FloatRoutes
 import Air2Lean.SemAttr
+import Air2Lean.SemPlace
 import Air2Lean.Program
 
 /-!
@@ -65,7 +66,8 @@ The fragment:
   `@splat`, `@select`, `@reduce`, `@shuffle` and the casts between an array and a vector of its
   items have arms of their own; a vector of integers or `bool`s in memory goes through its lanes'
   encoding (`vecEncOf`: packed lanes, or the self-hosted x86_64 backend's strided lanes); an item
-  pointer into a vector exists only for lanes with a byte of their own (`byteLanes`);
+  pointer into a vector exists only for lanes with a byte of their own (`byteLanes`), and a pointer
+  whose type names a lane is the vector's address (§Bit-pointers and lane pointers);
 * direct calls through an oracle (`Ctx.call`); `run` ties the oracle to the program;
 * debug instructions have no effect.
 
@@ -1486,6 +1488,17 @@ closed. (Of a vector with float lanes there is a dictionary, and no `Value` yet:
 def vecEncOf (f : Func) (t : TyId) (n : Nat) (c : TyId) : Option (Zig.Enc Value) :=
   (vecLaneEnc f (f.layouts[t]?.getD {}) n c).filter fun e => layoutOf f t == some (e.size, e.align)
 
+/-- The type `t` is a single pointer whose type names the bits or bytes behind it, counted from its address: a
+bit-pointer into a packed struct (an export that does not tell it from a lane pointer has none), or a
+pointer to a comptime-known lane of a vector (`lanePtrTy`). Not `volatile` or `allowzero`. Its value is the
+address of the host or the vector. -/
+def _root_.Air2Lean.Func.placeTy (f : Func) (t : TyId) : Bool :=
+  match f.types[t]?, f.layouts[t]? with
+  | some (.ptr size _ _), some l =>
+    size == "one" && !l.isVolatile && !l.allowzero &&
+      if l.isLanePtr then l.laneBitPtr || l.laneStridePtr else l.hostSize != 0 && l.vectorIndexExported
+  | _, _ => false
+
 /-- The memory dictionary of the AIR type `t`, or `none` for a type that has no value in memory
 here. The fuel bounds the nesting of the type. -/
 def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
@@ -1514,6 +1527,7 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       else if f.plainSlice t then sliceValEnc f
       else if f.nullPtr t then nullPtrEnc f
       else if f.nullSlice t then nullSliceEnc f
+      else if f.placeTy t then ptrValEnc f
       else none
     | some (.optional c) => optEncOf f t c (encOf f n c)
     | some (.array len c sentinel) => (encOf f n c).map (arrayEnc (len + if sentinel then 1 else 0))
@@ -1667,7 +1681,7 @@ def rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) : Result Value :=
 /-- The pointer constant `v`, the globals having the blocks `blockOf`: into a global's block, address zero
 of a nullable pointer, or an integer's address, which has no block (every access through it is illegal). -/
 def ptrInit (f : Func) (blockOf : Nat → Option Nat) : Val → Option Zig.Ptr
-  | .ptrConst t g off => if f.ptrTy t then (blockOf g).map fun b => ⟨some b, Int.ofNat off⟩ else none
+  | .ptrConst t g off => if f.ptrTy t || f.placeTy t then (blockOf g).map fun b => ⟨some b, Int.ofNat off⟩ else none
   | .ptrNull t => if f.nullPtr t then some Zig.Ptr.null else none
   | .ptrInt t addr => if f.ptrTy t then some ⟨none, Int.ofNat addr⟩ else none
   | _ => none
@@ -1759,7 +1773,7 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | v@(.agg ..) | v@(.sliceConst ..) => constAgg f.noBody v
   -- A pointer constant into a global (`Air2Lean/SemGlobals.lean`): byte `off` of the global's block. A
   -- global without a block (`Global.block`) has none.
-  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with
+  | .ptrConst t g off => match f.ptrTy t || f.placeTy t, (f.globals[g]?).bind Global.block with
     | true, some b => pure (.ptr ⟨some b, off⟩)
     | _, _ => stuck
   | v@(.unionVal ..) => constAgg f.noBody v
@@ -2915,48 +2929,98 @@ def sliceOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Slice × Nat) :=
     | _, _, _ => stuck
   | none => stuck
 
-/-! ### Bit-pointers
+/-! ### Bit-pointers and lane pointers
 
 A pointer to a field of a packed struct that does not start and end at byte boundaries is a
 *bit-pointer* `*align(a:o:h) T`: the address of its host integer (`h` bytes) and the field's first
-bit `o` in it. A load and a store read and write the field's bits of the host (`Zig.loadBits`,
-`Zig.storeBits`, `Zig.storeUndefBits`, little-endian) through the pointee's `Zig.Packed`
-dictionary, as the generated code does (`Emit.lean`'s `loadMem` and `store`). -/
+bit `o` in it. A pointer to a lane of a vector (`&v[i]`, `*align(a:0:n:i) T`) is the address of the
+vector, and its type has the lane: the lane's bits are at the bit that `normalize` computes
+(`lanePtrLayout`: from the integer's highest lane down at a big-endian target) where the vector is one
+integer, and in the item's own bytes where its lanes keep their stride (`laneStrideLayout`). The
+type alone gives the *place* (`place?`), and a load and a store go through it at the target's byte
+order (`loadPlace`, `storePlace`), as the generated code's do (`Emit.lean`'s `loadMem` and `store`). -/
 
-/-- The host size and bit offset of a bit-pointer type `t` into a packed struct field: a single
-pointer, not `volatile` or `allowzero`, no vector lane pointer (an export that does not say so has
-no bit-pointer here), at a little-endian target. `none` for every other type. -/
+/-- The host size and bit offset of a bit-pointer type `t` into a packed struct field
+(`Func.placeTy`, no lane pointer). `none` for every other type. -/
 def bitPtr? (f : Func) (t : TyId) : Option (Nat × Nat) :=
-  match f.types[t]?, f.layouts[t]? with
-  | some (.ptr size _ _), some l =>
-    if size == "one" && l.hostSize != 0 && !l.isVolatile && !l.allowzero && !l.isLanePtr &&
-        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)
-    else none
-  | _, _ => none
-
-/-- A bit-pointer type's host size, bit offset and its pointee's `Zig.Packed` dictionary, when the
-pointee's bits lie inside the host (Sema checks only that the offset does: `*align(1:6:1) u3`
-is a type, through which no access is modelled here). -/
-def bitAccess? (f : Func) (t : TyId) : Option (Nat × Nat × PackedDict) :=
-  match bitPtr? f t with
-  | some (host, off) => match (pointee? f t).bind (packable? f) with
-    | some d => if off + d.bits ≤ 8 * host then some (host, off, d) else none
-    | none => none
+  match f.layouts[t]? with
+  | some l => if f.placeTy t && !l.isLanePtr then some (l.hostSize, l.bitOffset) else none
   | none => none
 
-/-- A plain pointer is no bit-pointer. -/
-theorem bitAccess?_plain {f : Func} {t : TyId} (hp : f.plainPtr t = true) : bitAccess? f t = none := by
-  have h : bitPtr? f t = none := by
-    unfold bitPtr?
-    unfold Func.plainPtr plainPtrOf at hp
-    split at hp <;> simp_all
-  simp only [bitAccess?, h]
+/-- What an access through a pointer whose type names it (`Func.placeTy`) reads or writes. -/
+inductive Place where
+  /-- The bits from bit `off` on of the host of `host` bytes at the pointer, of the pointee's
+  `Zig.Packed` dictionary `d`. -/
+  | bits (r : BitRule) (host off : Nat) (d : PackedDict)
+  /-- A value of the type `t` in its own bytes, `off` bytes after the pointer. -/
+  | cell (t : TyId) (off : Nat)
 
-/-- The base of a field pointer: a pointer (`Func.ptrTy`) or a bit-pointer, with its alignment. -/
+/-- The rule of the bits behind a pointer of the type `t` with the layout `l`: a lane's, or a packed field's
+in its host or in the host's ABI integer (`extHostSize?`). -/
+def bitRule (f : Func) (t : TyId) (l : Layout) : BitRule :=
+  if l.isLanePtr then .lane
+  else match extHostSize? f.dialect f.layouts t with
+    | some size => .padded size
+    | none => .field
+
+/-- The place of the pointer type `t` (`Func.placeTy`): the cell of a lane at its stride, or the
+pointee's bits when they lie inside the host (Sema checks only that a field's offset does:
+`*align(1:6:1) u3` is a type, through which no access is modelled here). -/
+def place? (f : Func) (t : TyId) : Option Place :=
+  match f.placeTy t, f.layouts[t]?, pointee? f t with
+  | true, some l, some c =>
+    if l.isLanePtr && !l.laneBitPtr then
+      match l.vectorIndex, layoutOf f c with
+      | some k, some (size, _) => some (.cell c (k * size))
+      | _, _ => none
+    else match packable? f c with
+      | some d =>
+        if l.bitOffset + d.bits ≤ 8 * l.hostSize then
+          some (.bits (bitRule f t l) l.hostSize l.bitOffset d)
+        else none
+      | none => none
+  | _, _, _ => none
+
+/-- A pointer to a value at its address names no place. -/
+theorem placeTy_ptrTy {f : Func} {t : TyId} (hp : f.ptrTy t = true) : f.placeTy t = false := by
+  unfold Func.ptrTy Func.plainPtr plainPtrOf Func.nullPtr at hp
+  unfold Func.placeTy
+  cases hl : f.layouts[t]? with
+  | none => split <;> first | rfl | (rename_i h; cases h)
+  | some l =>
+    cases ht : f.types[t]? with
+    | none => rfl
+    | some u =>
+      rw [hl, ht] at hp
+      cases u <;> try rfl
+      cases hi : l.isLanePtr <;> cases hh : l.hostSize == 0 <;> cases ha : l.allowzero <;>
+        simp_all
+
+theorem place?_ptrTy {f : Func} {t : TyId} (hp : f.ptrTy t = true) : place? f t = none := by
+  simp only [place?, placeTy_ptrTy hp]
+
+/-- The bits of a place are those of a packable type. -/
+theorem place?_packable {f : Func} {t : TyId} {r : BitRule} {host off : Nat} {d : PackedDict}
+    (h : place? f t = some (.bits r host off d)) : ∃ c, packable? f c = some d := by
+  unfold place? at h
+  split at h
+  · split at h
+    · split at h <;> cases h
+    · split at h
+      · rename_i hc
+        split at h
+        · simp only [Option.some.injEq, Place.bits.injEq] at h
+          exact ⟨_, h.2.2.2 ▸ hc⟩
+        · cases h
+      · cases h
+  · cases h
+
+/-- The base of a field pointer or of an access through a place: a pointer (`Func.ptrTy`), a bit-pointer or a
+lane pointer (`Func.placeTy`), with its alignment. -/
 def fieldBaseOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
   match operandTy env v with
   | some t =>
-    match f.ptrTy t || (bitPtr? f t).isSome, ptrAlignOf f t, ← operand f env v with
+    match f.ptrTy t || f.placeTy t, ptrAlignOf f t, ← operand f env v with
     | true, some a, .ptr p => pure (p, a)
     | _, _, _ => stuck
   | none => stuck
@@ -3150,7 +3214,8 @@ def laneIdx (k : Nat) : Val → Bool
 
 /-- The pointer of the type `rt` to the lane `idx` of the vector that `p` points to: the vector's
 address, as natively and in the generated code (`Emit.lean`); the type names the lane. An index past
-the lanes is illegal behaviour. No access through such a pointer has an arm (`Func.plainPtr`). -/
+the lanes is illegal behaviour. An access through such a pointer is one to the lane's place
+(`place?`), if the type names the lane. -/
 def lanePtrAt (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) : MemM Value :=
   match (operandTy env p).bind (lanePtr? f · rt) with
   | some (some k) => if laneIdx k idx then do pure (.ptr (← StateT.lift (ptrOperand f env p)).1) else StateT.lift stuck
@@ -3469,12 +3534,13 @@ def storeEnc (f : Func) (t : Option TyId) (p : Zig.Ptr) (align : Nat) (w : Value
     | none => StateT.lift stuck
   | none => StateT.lift stuck
 
-/-- Load a value of the AIR type `t` (a bit-pointer is a `Zig.Ptr` in memory, its host's address). -/
+/-- Load a value of the AIR type `t` (a bit-pointer or lane pointer is a `Zig.Ptr` in memory, its
+host's or vector's address). -/
 def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match tyOf f t with
   | .int s w => loadInt f s w p align
   | .bool => withBoolEnc f fun e => do pure (.bool (← @Zig.load Bool e align p))
-  | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then
+  | .ptr .. => if f.plainPtr t || f.placeTy t then
       withPtrEnc f (StateT.lift stuck) fun e => do pure (.ptr (← @Zig.load Zig.Ptr e align p))
     else loadEnc f t p align
   | _ => loadEnc f t p align
@@ -3487,7 +3553,7 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
   | .undef t => match tyOf f t with
     | .int s w => storeUndefInt f s w p align
     | .bool => withBoolEnc f fun e => @Zig.storeUndef Bool e align p
-    | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then
+    | .ptr .. => if f.plainPtr t || f.placeTy t then
         withPtrEnc f (StateT.lift stuck) fun e => @Zig.storeUndef Zig.Ptr e align p
       else storeUndefEnc f t p align
     | _ => storeUndefEnc f t p align
@@ -3502,16 +3568,43 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
     -- An aggregate, optional or slice of the operand's type.
     | w => storeEnc f (operandTy env v) p align w
 
-/-- Store the operand `v` through a bit-pointer to a field of the dictionary `d` (its host `host`
-bytes at alignment `align`, the field at bit `off`): its bits (`Zig.storeBits`); `undefined` makes
-them undefined (`Zig.storeUndefBits`). A value that is not of the field's type is stuck. -/
-def storeBitsAs (f : Func) (env : Env) (d : PackedDict) (host align off : Nat) (q : Zig.Ptr)
-    (v : Val) : MemM Unit :=
-  match v with
-  | .undef _ => Zig.storeUndefBits d.bits host align off q
-  | v => do
-    let x ← StateT.lift (operand f env v)
-    if d.ok x then @Zig.storeBits Value d.bits d.inst host align off q x else StateT.lift stuck
+/-- Load from the place `pl` behind the pointer `q` of alignment `align`: the bits of its host
+(`BitRule.load`), or the value in its own cell, whose alignment is what `align` leaves at its offset. -/
+def loadPlace (f : Func) (pl : Place) (align : Nat) (q : Zig.Ptr) : MemM Value :=
+  match pl with
+  | .bits r host off d => @BitRule.load r (byteOrder f) Value d.bits d.inst host align off q
+  | .cell t off => loadAs f t (q.add off) (Nat.gcd align off)
+
+/-- Store the operand `v` to the place `pl` behind the pointer `q` of alignment `align`: its bits
+(`BitRule.store`; `undefined` makes them undefined), or its bytes in its own cell. A value that is
+not of the dictionary's type is stuck. -/
+def storePlace (f : Func) (env : Env) (pl : Place) (align : Nat) (q : Zig.Ptr) (v : Val) : MemM Unit :=
+  match pl with
+  | .bits r host off d => match v with
+    | .undef _ => r.storeUndef (byteOrder f) d.bits host align off q
+    | v => do
+      let x ← StateT.lift (operand f env v)
+      if d.ok x then @BitRule.store r (byteOrder f) Value d.bits d.inst host align off q x
+      else StateT.lift stuck
+  | .cell _ off => storeAs f env (q.add off) (Nat.gcd align off) v
+
+/-- The place of lane `k`, known at run time, of the vector that a pointer of the type `t` and alignment
+`align` points to (`vector_store_elem`, `v[k] = x`), with the alignment of the access: the one that a
+pointer to that lane names (`place?`), so its bits in the vector's integer, or its cell at its stride,
+at the alignment that every lane has (`Zig.storeLaneAtOf`, `Zig.storeCellAt`). `none` for a vector whose export
+gives it neither layout. -/
+def laneAt? (f : Func) (t : TyId) (align : Nat) (k : Nat) : Option (Place × Nat) :=
+  match pointee? f t with
+  | none => none
+  | some vt => match f.types[vt]?, f.layouts[vt]? with
+    | some (.vector n c), some l =>
+      if l.stridedLanes && !(f.types[c]? matches some .bool) then
+        (layoutOf f c).map fun (size, _) => (.cell c (k * size), Nat.gcd align size)
+      else if l.packedLanes || l.stridedLanes then
+        (packable? f c).map fun d =>
+          (.bits .lane ((n * d.bits + 7) / 8) (Zig.laneBitOf (byteOrder f) n d.bits k) d, align)
+      else none
+    | _, _ => none
 
 /-! ## Optionals in memory
 
@@ -3879,25 +3972,35 @@ pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`), pointer compar
 memory, slicing, parent pointers, names and the address of a `threadlocal` global. -/
 def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   match i.op with
-  -- Through a bit-pointer: the field's bits of the host (`Zig.loadBits`).
-  | .load p => match (operandTy env p).bind (bitAccess? f) with
-    | some (host, off, d) => do
+  -- Through a bit-pointer or a lane pointer: the place that its type names (`loadPlace`).
+  | .load p => match (operandTy env p).bind (place? f) with
+    | some pl => do
       let (q, a) ← StateT.lift (fieldBaseOperand f env p)
-      @Zig.loadBits Value d.bits d.inst host a off q
+      loadPlace f pl a q
     | none => do
       let (q, a) ← StateT.lift (ptrOperand f env p)
       loadAs f i.ty q a
-  -- Through a bit-pointer: the field's bits of the host (`Zig.storeBits`, `Zig.storeUndefBits`);
-  -- a value that is not of the pointee type is stuck.
-  | .store p v => match (operandTy env p).bind (bitAccess? f) with
-    | some (host, off, d) => do
+  -- Through a bit-pointer or a lane pointer: the place that its type names (`storePlace`).
+  | .store p v => match (operandTy env p).bind (place? f) with
+    | some pl => do
       let (q, a) ← StateT.lift (fieldBaseOperand f env p)
-      storeBitsAs f env d host a off q v
+      storePlace f env pl a q v
       pure .void
     | none => do
       let (q, a) ← StateT.lift (ptrOperand f env p)
       storeAs f env q a v
       pure .void
+  -- A lane at a runtime index: an index past the lanes is illegal behaviour.
+  | .vectorStoreElem p idx v => do
+    let k ← StateT.lift (indexOperand f env idx)
+    let (q, a) ← StateT.lift (ptrOperand f env p)
+    let t := (operandTy env p).getD 0
+    checkBound f t k
+    match laneAt? f t a k.toNat with
+    | some (pl, al) => do
+      storePlace f env pl al q v
+      pure .void
+    | none => StateT.lift stuck
   -- Optionals in memory (§Optionals in memory).
   | .isNullPtr isNull p => do
     let (q, a) ← StateT.lift (ptrOperand f env p)
@@ -4094,7 +4197,13 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
         pure (.ptr (← projectTo f ((operandTy env p).getD 0) i.ty q (·.add (if len then (f.dialect.ptrBytes : Int) else 0))))
       else StateT.lift stuck
     | _, _ => StateT.lift stuck
-  | .slice p len => do
+  -- `@ptrCast` of a slice to `?[]T` slices a `?[*]T`: null stays null.
+  | .slice p len => if (operandTy env p).any (plainOptPtr f) then do
+    let (o, _) ← StateT.lift (optPtrOperand f env p)
+    let n ← StateT.lift (indexOperand f env len)
+    if (optPayloadTy? f i.ty).any f.plainSlice then pure (Value.ofOpt (fun q => .slice ⟨q, n⟩) o)
+    else StateT.lift stuck
+  else do
     let (q, _) ← StateT.lift (ptrOperand f env p)
     let n ← StateT.lift (indexOperand f env len)
     if f.sliceTy i.ty then
@@ -5194,8 +5303,7 @@ def outside? : Op → Option String
     some "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
   -- Vectors (stage 5): the lane-wise operations are their scalar arms' (`evalLanes`).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. => none
-  | .vectorStoreElem .. =>
-    some "a store of a vector's lane at a runtime index through the vector's pointer (stage 5)"
+  | .vectorStoreElem .. => none
   | .shift .. | .countBits .. | .permuteBits .. | .withOverflow .. | .shlWithOverflow .. => none
   -- Enums and unions (stage 4).
   | .tagName .. | .errorName .. | .errorsLenLe .. => none
@@ -5230,11 +5338,11 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | none => some "a type id outside the type table"
     | some (.int ..) | some .bool | some .void | some .noreturn | some (.errorSet _) => none
     | some (.ptr ..) =>
-      -- A lane pointer first: one whose `host_size` the normalizer cleared (strided lanes) looks
-      -- plain, but its value is the vector's address (`Layout.laneStridePtr`).
-      if f.layouts[t]?.any (·.isLanePtr) then some "pointers to a lane of a vector (stage 5)"
-      else if f.ptrTy t || f.sliceTy t || (bitAccess? f t).isSome then none
-      else some "volatile or bit-packed pointers (not staged)"
+      if f.ptrTy t || f.sliceTy t || (place? f t).isSome then none
+      else if (f.layouts[t]?).any (·.isVolatile) then
+        some "`volatile` pointers: an access is a device's (`Zig.vload`, `Zig.vstore`; not staged)"
+      else if f.laneTy t then some "pointers to a lane of a vector that the type does not place (no meaning)"
+      else some "bit-pointers that the export does not tell from lane pointers, or whose bits end past the host (no meaning)"
     | some (.optional c) =>
       if ptrOpt f t || f.nullable c then none
       else if f.types[c]? matches some (.ptr ..) then
@@ -5292,7 +5400,7 @@ def globalReason (f : Func) : Val → Option String
     if (f.globals[g]?).any (·.threadlocal) then
       some "pointer constants into a `threadlocal` global (not staged)"
     else if ((f.globals[g]?).bind Global.block).isNone then some noBlockReason
-    else if !f.ptrTy t then some pointerTypeReason else none
+    else if !(f.ptrTy t || f.placeTy t) then some pointerTypeReason else none
   | .ptrNull t => if !f.nullPtr t then some pointerTypeReason else none
   | .ptrInt t _ => if !f.ptrTy t then some pointerTypeReason else none
   | _ => none
@@ -5363,7 +5471,7 @@ def opVals : Op → List Val
   | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a => [a]
   | .atomicLoad p _ => [p]
   | .atomicStore p v _ | .atomicRmw _ _ p v => [p, v]
-  | .cmpxchg _ p x y _ _ => [p, x, y]
+  | .cmpxchg _ p x y _ _ | .vectorStoreElem p x y => [p, x, y]
   | _ => []
 
 /-- An operand's AIR type by the type of each instruction (`operandTy` without an environment). -/
@@ -5381,7 +5489,7 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "an integer with padding bits in memory, at a backend whose rule is unknown (not staged)"
   | some .bool => none
   | some (.ptr ..) =>
-    if ((f.plainPtr t || (bitPtr? f t).isSome) && (ptrWidth? f).isSome) || (encFor f t).isSome then none
+    if ((f.plainPtr t || f.placeTy t) && (ptrWidth? f).isSome) || (encFor f t).isSome then none
     else some "pointers and slices in memory at a profile without memory encodings (`Sem.hasDicts`, not staged)"
   | some (.optional _) => if (encFor f t).isSome then none else some "optionals in memory (stage 4)"
   | some (.errorUnion ..) => if (encFor f t).isSome then none
@@ -5451,7 +5559,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
   let cell : Val → Bool
     | .inst a => isCell a
     | _ => false
-  let bitPtrVal (v : Val) : Bool := (valTy tyOf v).any fun t => (bitAccess? f t).isSome
+  -- A pointer that names a place of bits, whose pointee `kindReason` decides; a cell is a value in memory.
+  let bitsVal (v : Val) : Bool := (valTy tyOf v).any fun t => place? f t matches some (.bits ..)
   let mem (t : Option TyId) : List String :=
     (t.bind fun t => if valued t then memReason f t else none).toList
   -- `ok t` of the operand's type, when it has a value kind.
@@ -5487,8 +5596,7 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
   let byteLane (p : Val) : List String :=
     operand p (byteLanes f) "an item, through its pointer, of a vector whose lanes have no byte of their own (stage 5)"
   match i.op with
-  -- A bit-pointer access reads the pointee's bits (`bitAccess?`), which `kindReason` decides.
-  | .load p => if cell p || bitPtrVal p then [] else mem (some i.ty)
+  | .load p => if cell p || bitsVal p then [] else mem (some i.ty)
   -- The loaded type is `retLoadTy?` of the return pointer's type, as in `retLoadVal`.
   | .retLoad p =>
     match (valTy tyOf p).bind (retLoadTy? f) with
@@ -5496,7 +5604,13 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
     | none => if ((valTy tyOf p).bind (retUnit? f)).isSome then [] else
       ["a result through the return pointer that is a `packed` struct or union without bits or has no " ++
         "size in the export, or through an operand that is no pointer (not staged)"]
-  | .store p v => if cell p || bitPtrVal p then [] else mem (valTy tyOf v)
+  | .store p v => if cell p || bitsVal p then [] else mem (valTy tyOf v)
+  | .vectorStoreElem p _ v =>
+    match (valTy tyOf p).bind (laneAt? f · 1 0) with
+    | some (.cell .., _) => mem (valTy tyOf v)
+    | some _ => []
+    | none => operand p (fun _ => false)
+        "a store of a lane at a runtime index into a vector that the export gives no lane layout (not staged)"
   | .ptrElemVal p _ => mem (some i.ty) ++ byteLane p
   -- A pointer whose type names its lane is `lanePtrAt`'s.
   | .elemPtr p _ => if f.laneTy i.ty then [] else byteLane p
@@ -5619,7 +5733,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       ["`@fieldParentPtr` to a packed struct, a union, a tuple or a struct without a layout (stage 4)"]
   | .sliceFieldPtr _ p => operand p (fun t => (pointee? f t).any f.sliceTy && f.ptrTy i.ty)
       "pointers into the fields of a slice that is volatile or bit-packed (not staged)"
-  | .slice p _ => operand p f.ptrTy "a slicing of a volatile or bit-packed pointer (not staged)"
+  | .slice p _ => operand p (fun t => f.ptrTy t || (plainOptPtr f t && (optPayloadTy? f i.ty).any f.plainSlice))
+      "a slicing of a value that is no plain pointer, or of an optional one to a slice that is not optional (not staged)"
   | .slicePtr s => operand s (fun t => !f.nullable t || f.nullable i.ty)
       "the pointer of a nullable slice as a nonnullable one (no meaning)"
   | .arrayToSlice p => operand p (fun t => (countOf? f t).isSome)
@@ -7032,7 +7147,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
   callValue_call callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
-  bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound

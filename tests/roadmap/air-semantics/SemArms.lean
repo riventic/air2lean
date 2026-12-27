@@ -1880,10 +1880,13 @@ def packedChecks : List Check := [
   -- 2-byte host (`10, 20`): the byte 20.
   ⟨"packed.bitptr.nested", withBytes fun p => exec (pfn #[pkPO] #[⟨1, pkBpI, .fieldPtr (.inst 0) 1⟩,
     ⟨2, pkBpIb, .fieldPtr (.inst 1) 1⟩, load 3 tU8 2, ret 4 (.inst 3)]) [.ptr p], .val (u8 20)⟩,
-  -- At a big-endian target a bit-pointer has no meaning here (`bitPtr?`).
-  ⟨"packed.bitptr.bigendian", withBytes fun p => exec { pfn #[pkPQ] #[⟨1, pkBpU4, .fieldPtr (.inst 0) 2⟩,
-    load 2 pkU4 1, ret 3 (.inst 2)] with dialect := { llvm .v0_17_1 with endian := .big } }
-    [.ptr (p.elem 1 3)], .stuck⟩]
+  -- At a big-endian target bit 8 of the 2-byte host is in its first byte: 10, and a store changes that byte.
+  ⟨"packed.bitptr.bigendian", withBytes fun p => exec { pfn #[pkPO] #[⟨1, pkBpI, .fieldPtr (.inst 0) 1⟩,
+    ⟨2, pkBpIb, .fieldPtr (.inst 1) 1⟩, load 3 tU8 2, ret 4 (.inst 3)] with
+      dialect := { llvm .v0_17_1 with endian := .big } } [.ptr p], .val (u8 10)⟩,
+  ⟨"packed.bitptr.bigendian.store", withBytes fun p => exec { pfn #[pkBpIb, tPU8]
+    #[store 2 0 (cU8 77), load 3 tU8 1, ret 4 (.inst 3)] with
+      dialect := { llvm .v0_17_1 with endian := .big } } [.ptr p, .ptr p], .val (u8 77)⟩]
 
 /-! ## Floats
 
@@ -3590,9 +3593,9 @@ def laneChecks : List Check :=
     good "lane.ptr.runtime" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 3) (.ptr p),
     bad "lane.ptr.runtime.bounds" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 4) .illegal,
     stuckOn "lane.cast.runtime" (laneFn tPV4B tLaneRt cast) (args 0),
-    -- The address is not the lane's: no access through the pointer has a meaning here.
+    -- The address is the vector's, and an access through the pointer is one to the lane that its type names.
     ⟨"lane.load", withBytes fun q => exec (laneFn tPV3U8s tLaneStr (item (cIdx 2)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3))
-      [.ptr q, u64 0], .stuck⟩,
+      [.ptr q, u64 0], .val (u8 30)⟩,
     -- Sema's placeholder is an `undefined` pointer: an access through it is illegal behaviour.
     good "placeholder" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0))) (args 0) (.ptr ⟨none, -1⟩),
     bad "placeholder.load" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3)) (args 0)
@@ -3602,6 +3605,167 @@ def laneChecks : List Check :=
     -- Another constant, and a pointer for which address zero is a value.
     stuckOn "placeholder.one" (laneFn tPU8 tPU8 (.bitcast false (cIdx 1))) (args 0),
     stuckOn "placeholder.nullable" (laneFn tPU8 tCP (.bitcast false (cIdx 0))) (args 0) ]
+
+/-! ## Accesses through pointers whose type names the lane (`place?`)
+
+The layouts are those that `normalize` computes (`lanePtrLayout`, `laneStrideLayout`). The bytes
+`10, 20, 30, 40` are the 32-bit integer `0x281E140A` at little endian and `0x0A141E28` at big endian; the
+expected lanes are their digits in base 512, from the low end up at little endian and down at big endian. -/
+
+/-- `*u9` to lane `k` of 3 in the 4-byte host at bit `off`. -/
+def laneBits (k off : Nat) : Layout :=
+  { ptrLayout 1 with vectorIndex := some k, hostSize := 4, bitOffset := off, packedLanes := true }
+
+/-- `*bool` to lane `k` of 4 in the 1-byte host at bit `off`. -/
+def laneBool (k off : Nat) : Layout := { laneBits k off with hostSize := 1 }
+
+def lpU9 : TyId := types.size
+
+/-- `u9`, then the pointers: `*u9` at the bits 0, 9 and 18, `*bool` at the bits 1 and 2, `*u16` to lane 1 with
+a stride (the vector's alignment 8), a `*u9` past its host, a volatile `*u9`, a `*u9` that `normalize` did not
+see, and `*align(1:8:3) u8`. -/
+def lpTypes : Array Ty := #[.int false 9] ++
+  (#[lpU9, lpU9, lpU9, tBool, tBool, tU16, lpU9, lpU9, lpU9, tU8].map (.ptr "one" false ·))
+
+def lpLayouts : Array Layout := #[{ size := some 2, align := some 2 }, laneBits 0 0, laneBits 1 9,
+  laneBits 2 18, laneBool 1 1, laneBool 1 2,
+  { ptrLayout 8 with vectorIndex := some 1, stridedLanes := true }, laneBits 3 27,
+  { laneBits 0 0 with isVolatile := true }, { laneBits 1 9 with packedLanes := false },
+  bitPtrLayout 3 8]
+
+def lp (k : Nat) : TyId := types.size + k
+
+def lpFn (dl : Dialect) (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with types := types ++ lpTypes, layouts := layouts ++ lpLayouts, dialect := dl }
+
+def leD : Dialect := llvm .v0_17_1
+/-- 0.16.0 accesses a packed host as its value bytes, without padding. -/
+def beD16 : Dialect := { llvm .v0_16_0 with endian := .big }
+
+/-- Load the type `c` through the pointer of the type `t` to the four bytes. -/
+def lpLoad (name : String) (dl : Dialect) (t c : TyId) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => exec (lpFn dl #[t] #[load 1 c 0, ret 2 (.inst 1)]) [.ptr p], want⟩
+
+/-- Store `v` through the pointer of the type `t`, then read byte `k` of the four. -/
+def lpStore (name : String) (dl : Dialect) (t : TyId) (v : Val) (k : Nat) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => exec (lpFn dl #[t, tPU8] #[store 2 0 v, load 3 tU8 1, ret 4 (.inst 3)])
+    [.ptr p, .ptr (p.elem 1 (BitVec.ofNat 64 k))], want⟩
+
+/-- `lpLoad` of a `u8` in the 3-byte host, after a store of `b` to the first byte. -/
+def lpHost (name : String) (dl : Dialect) (b : Nat) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => do
+    Zig.store 1 p (BitVec.ofNat 8 b)
+    exec (lpFn dl #[lp 10] #[load 1 tU8 0, ret 2 (.inst 1)]) [.ptr p], want⟩
+
+/-- `f` on a pointer to eight bytes of alignment 8 with the `u16` `0x1234` at byte 2. -/
+def lpCell (name : String) (body : Array Inst) (want : Outcome) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack 8 8
+    Zig.store 2 (p.elem 2 1) (0x1234 : BitVec 16)
+    exec (lpFn leD #[lp 6] body) [.ptr p], want⟩
+
+/-- Load the item of `[1]*T` from memory, where it is the address of the four bytes, then the lane behind it.
+`t`: the pointer type. -/
+def lpHeld (name : String) (t : TyId) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => do
+    let q ← Zig.allocStack 8 8
+    Zig.store 8 q p
+    let g := lpFn leD #[types.size + lpTypes.size + 1]
+      #[load 1 (types.size + lpTypes.size) 0, ⟨2, t, .arrayElemVal (.inst 1) (cIdx 0)⟩, load 3 lpU9 2, ret 4 (.inst 3)]
+    exec { g with
+      types := g.types ++ #[.array 1 t false, .ptr "one" false (types.size + lpTypes.size)],
+      layouts := g.layouts ++ #[{ size := some 8, align := some 8 }, ptrLayout 8] } [.ptr q], want⟩
+
+def lanePlaceChecks : List Check := [
+  lpHeld "place.lane.held" (lp 2) (.val (pkInt 9 266)),
+  lpHeld "place.lane.held.volatile" (lp 8) .stuck,
+  lpLoad "place.lane.low" leD (lp 1) lpU9 (.val (pkInt 9 10)),
+  lpLoad "place.lane.mid" leD (lp 2) lpU9 (.val (pkInt 9 266)),
+  lpLoad "place.lane.high" leD (lp 3) lpU9 (.val (pkInt 9 7)),
+  lpLoad "place.lane.big.low" big (lp 1) lpU9 (.val (pkInt 9 40)),
+  lpLoad "place.lane.big.mid" big (lp 2) lpU9 (.val (pkInt 9 15)),
+  lpLoad "place.lane.big.high" big (lp 3) lpU9 (.val (pkInt 9 133)),
+  lpLoad "place.lane.bool" leD (lp 4) tBool (.val (.bool true)),
+  lpLoad "place.lane.big.bool" big (lp 5) tBool (.val (.bool false)),
+  -- A store writes the lane's bits and keeps the others: `0x281FFE0A` and `0x0A17FE28`.
+  lpStore "place.lane.store" leD (lp 2) (.int lpU9 511) 1 (.val (u8 254)),
+  lpStore "place.lane.store.keeps" leD (lp 2) (.int lpU9 511) 2 (.val (u8 31)),
+  lpStore "place.lane.big.store" big (lp 2) (.int lpU9 511) 2 (.val (u8 254)),
+  lpStore "place.lane.big.store.keeps" big (lp 2) (.int lpU9 511) 1 (.val (u8 23)),
+  -- A value of another type than the lane's.
+  lpStore "place.lane.store.type" leD (lp 2) (cU8 1) 1 .stuck,
+  -- A cell at its stride: the alignment there is what the vector's leaves.
+  lpCell "place.cell.load" #[load 1 tU16 0, ret 2 (.inst 1)] (.val (pkInt 16 0x1234)),
+  lpCell "place.cell.store" #[store 1 0 (.int tU16 7), load 2 tU16 0, ret 3 (.inst 2)] (.val (pkInt 16 7)),
+  -- A lane past the host, a volatile pointer, and a lane pointer that `normalize` did not see.
+  lpLoad "place.lane.past" leD (lp 7) lpU9 .stuck,
+  lpLoad "place.lane.volatile" leD (lp 8) lpU9 .stuck,
+  lpLoad "place.lane.raw" leD (lp 9) lpU9 .stuck,
+  -- A 3-byte host at big endian: its ABI integer from 0.17.1 on, whose padding is zero, else its three bytes.
+  lpHost "place.host.padded" big 0 (.val (u8 30)),
+  lpHost "place.host.padded.nonzero" big 1 (.err .unspecified),
+  lpHost "place.host.unpadded" beD16 0 (.val (u8 20))]
+
+/-! ## A store of a lane at a runtime index (`vector_store_elem`) -/
+
+/-- `u9`; `@Vector(3, u9)` with its bits in one integer and a pointer to it; `@Vector(4, u16)` at its stride and
+a pointer to it (alignment 8); `@Vector(3, u9)` without a lane layout and a pointer to it. -/
+def rlFn (dl : Dialect) (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with
+    types := types ++ #[.int false 9, .vector 3 types.size, .ptr "one" false (types.size + 1),
+      .vector 4 tU16, .ptr "one" false (types.size + 3), .vector 3 types.size,
+      .ptr "one" false (types.size + 5)],
+    layouts := layouts ++ #[{ size := some 2, align := some 2 },
+      { size := some 4, align := some 4, packedLanes := true }, ptrLayout 1,
+      { size := some 8, align := some 8, stridedLanes := true }, ptrLayout 8,
+      { size := some 4, align := some 4 }, ptrLayout 1],
+    dialect := dl }
+
+/-- Store 511 to lane `i` (an index of the type `t`) of the three `u9` lanes, then read byte `k` of the four. -/
+def rlStore (name : String) (dl : Dialect) (i k : Nat) (want : Outcome) (w : Nat := 64) (vec : Nat := 2) : Check :=
+  ⟨name, withBytes fun p => exec (rlFn dl #[types.size + vec, if w == 32 then tU32 else tU64, tPU8]
+      #[⟨3, tVoid, .vectorStoreElem (.inst 0) (.inst 1) (.int types.size 511)⟩, load 4 tU8 2, ret 5 (.inst 4)])
+    [.ptr p, .int false w (BitVec.ofNat w i), .ptr (p.elem 1 (BitVec.ofNat 64 k))], want⟩
+
+/-- Store 7 to lane `i` of the four `u16` lanes `0x1111`, then read lane `k`. -/
+def rlCell (name : String) (i k : Nat) (want : Outcome) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack 8 8
+    Zig.store 8 p (0x1111111111111111 : BitVec 64)
+    exec (rlFn leD #[types.size + 4, tU64, tPU16]
+      #[⟨3, tVoid, .vectorStoreElem (.inst 0) (.inst 1) (.int tU16 7)⟩, load 4 tU16 2, ret 5 (.inst 4)])
+      [.ptr p, u64 i, .ptr (p.elem 2 (BitVec.ofNat 64 k))], want⟩
+
+def runtimeLaneChecks : List Check := [
+  -- The bytes are those of the store through the pointer to lane 1 (`place.lane.store`).
+  rlStore "lane.store.runtime" leD 1 1 (.val (u8 254)),
+  rlStore "lane.store.runtime.keeps" leD 1 2 (.val (u8 31)),
+  rlStore "lane.store.runtime.big" big 1 2 (.val (u8 254)),
+  rlStore "lane.store.runtime.big.first" big 0 3 (.val (u8 40)),
+  rlStore "lane.store.runtime.big.keeps" big 1 1 (.val (u8 23)),
+  rlStore "lane.store.runtime.last" leD 2 3 (.val (u8 47)),
+  rlStore "lane.store.runtime.past" leD 3 1 (.err .illegal),
+  rlStore "lane.store.runtime.index32" { leD with arch := "wasm32", ptrBytes := 4 } 1 1 (.val (u8 254)) (w := 32),
+  rlStore "lane.store.runtime.index.width" leD 1 1 .stuck (w := 32),
+  rlStore "lane.store.runtime.layout" leD 1 1 .stuck (vec := 6),
+  rlCell "lane.store.runtime.cell" 1 1 (.val (pkInt 16 7)),
+  rlCell "lane.store.runtime.cell.keeps" 1 2 (.val (pkInt 16 0x1111)),
+  rlCell "lane.store.runtime.cell.past" 4 1 (.err .illegal)]
+
+/-- Slice `?[*]u8` (null, or the four bytes) to two items of the type `t`, then `rest`. -/
+def optSlice (name : String) (null : Bool) (t : TyId) (rest : Array Inst) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => exec
+    { fn #[types.size] (#[⟨1, t, .slice (.inst 0) (cIdx 2)⟩] ++ rest) with
+      types := types.push (.optional tMany), layouts := layouts.push { size := some 8, align := some 8 } }
+    [if null then .optNone else .optSome (.ptr p)], want⟩
+
+def optSliceChecks : List Check :=
+  let item (k : Int) : Array Inst :=
+    #[⟨2, tSlice, .optPayload (.inst 1)⟩, ⟨3, tU8, .sliceElemVal (.inst 2) (cIdx k)⟩, ret 4 (.inst 3)]
+  [ optSlice "slice.opt" false tOptSl (item 1) (.val (u8 20)),
+    optSlice "slice.opt.bounds" false tOptSl (item 2) (.err .illegal),
+    optSlice "slice.opt.null" true tOptSl #[⟨2, tBool, .isNull (.inst 1)⟩, ret 3 (.inst 2)] (.val (.bool true)),
+    optSlice "slice.opt.plain" false tSlice #[ret 2 (cU8 0)] .stuck ]
 
 /-- A slice made by `op` from a pointer of the type `s`, then its length. -/
 def viaLen (s t : TyId) (op : Op) : Func :=
@@ -4506,7 +4670,7 @@ def checks : List Check :=
   modelChecks ++ targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
