@@ -283,8 +283,11 @@ theorem StoredArm.payload {α : Type} {po : Nat} {c : TyId} {enc : α → Value}
   rw [hv.size, hv.decode]
 
 theorem StoredArm.unit {po : Nat} {c : TyId} (h : f.types[c]? = some .void) :
-    ∃ d, StoredArm f (n + 1) po c (fun _ : Unit => Value.void) (fun _ => []) (fun _ => pure ()) d :=
-  ⟨_, by simp only [encOf, h], fun _ _ s o b => fields_empty s o po b, fun _ => rfl⟩
+    ∃ d, StoredArm f (n + 1) po c (fun _ : Unit => Value.void) (fun _ => []) (fun _ => pure ()) d := by
+  obtain ⟨d, hd, hv⟩ := Stored.void (n := n) h
+  refine ⟨d, hd, fun a ha s o b => ?_, fun bs => hv.decode _⟩
+  rw [hv.encode a ha]
+  exact fields_empty s o po b
 
 /-- The rest of a union's decoding (`unionEnc`) once its tag is `g`. -/
 def unionDec (po : Nat) (ds : List (Value × Zig.Enc Value)) (bs : Array Zig.Byte) (g : Value) : Zig.Result Value :=
@@ -442,7 +445,15 @@ theorem Stored.union {σ τ T : Type} {name layout : String} {tag : TyId} {field
     rw [Zig.Enc.tagged_encode, hparts, henc, he, ← ht, hg, ← hp]
     have he : (unionEnc size align to po dt ds).encode (.ofList [g, w]) = match ds.find? (·.1 == g) with
       | some a => Zig.Enc.fields size [(to, dt.encode g), (po, a.2.encode w)]
-      | none => Array.replicate size .undef := rfl
+      | none => Array.replicate size .undef := by
+      show (match (Value.ofList [g, w]).items? with | some [tag, _] => _ | _ => _) = _
+      rw [Value.items?_ofList]
+      show (match ds.find? (·.1 == g) with | some (_, e) => _ | none => _) = _
+      cases ds.find? (·.1 == g) with
+      | none => rfl
+      | some a =>
+        show (match (Value.ofList [g, w]).items? with | some vs => Zig.Enc.fields size _ | none => _) = _
+        rw [Value.items?_ofList]; rfl
     rw [he, hf]
   · rw [Zig.Enc.tagged_decode, map_bind]
     have hd : (unionEnc size align to po dt ds).decode bs =
