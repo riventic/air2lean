@@ -4718,9 +4718,11 @@ def osTarget? (f : Func) : Option Zig.Os.Target :=
 /-- The Linux ABI that the futex rows read (`Dialect.linuxAbiArg?`). -/
 def linuxAbi (f : Func) : Zig.Os.Linux.Abi where
   order := byteOrder f
-  errnos := match f.dialect.target?.map (·.linuxErrnos) with
-    | some .mips => .mips
-    | _ => .generic
+  errnos :=
+    let errnos := (f.dialect.target?.map (·.linuxErrnos)).getD .generic
+    match errnos with
+    | .generic => .generic
+    | .mips => .mips
   kernelHigh := (f.dialect.target?.map (·.linuxKernelHigh)).getD true
 
 /-- The 32 bits of a flags operand: of a packed struct, an enum or an integer. -/
@@ -5528,7 +5530,7 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
     let vals := match i.op with
       | .call (.func callee ..) args =>
         if panicCall then []
-        else if boundFn? f callee == some (.thread .spawn) then args.toList.drop 1 else args.toList
+        else if boundFn? f callee == some (BoundFn.thread .spawn) then args.toList.drop 1 else args.toList
       | op => opVals op
     -- `undefined` is the value of a `store` and of a `@memset` only (`cellVal`).
     let storeVal := match i.op with | .store _ v | .memset _ v => some v | _ => none

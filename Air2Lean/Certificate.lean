@@ -1072,7 +1072,7 @@ def valTy? (tys : Std.HashMap InstId TyId) : Val → Option TyId
 def callsIn (f : Func) : Array String :=
   (allInsts f.body).flatMap fun i => match i.op with
     | .call (.func n _ worker) _ =>
-      #[n] ++ if Sem.boundFn? f n == some (.thread .groupAsync) then worker.toArray else #[]
+      #[n] ++ if Sem.boundFn? f n == some (BoundFn.thread .groupAsync) then worker.toArray else #[]
     | _ => #[]
 
 /-- The functions that `f` starts as threads or as tasks of an `Io.Group`, each with the row of its call. -/
