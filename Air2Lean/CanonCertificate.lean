@@ -223,7 +223,7 @@ def formed (f : Func) (T : InstId → Option TyId) (undefs : Std.HashSet InstId)
 (`Sem.placeholder`) and the field pointers of one. -/
 def undefIds (f : Func) : Std.HashSet InstId :=
   f.allInsts.foldl (init := {}) fun s i => match i.op with
-    | .bitcast _ (.int t n) => if Sem.placeholder f i.ty (.int t n) then s.insert i.id else s
+    | .bitcast _ (.int t n) => if f.plainPtr i.ty && Sem.placeholder f i.ty (.int t n) then s.insert i.id else s
     | .fieldPtr (.inst b) _ => if s.contains b then s.insert i.id else s
     | _ => s
 
