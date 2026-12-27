@@ -159,6 +159,13 @@ class Check(unittest.TestCase):
         self.assertEqual(self.main(records, 'check')[0], 0)
         self.assertNotEqual(self.pin.read_bytes(), self.first)
 
+    def test_a_trusted_canonicalizer_step_never_passes(self):
+        records = self.changed(trusted_canon=['itemReads'])
+        status, out = self.main(records, 'update', '--accept-rise')
+        self.assertEqual(status, 1, out)
+        self.assertIn('demo.f: itemReads', out)
+        self.assertEqual(self.pin.read_bytes(), self.first)
+
     def test_a_fall_passes_and_update_lowers(self):
         fallen = {name: COVERED for name in RECORDS}
         status, out = self.main(fallen, 'check')
@@ -188,6 +195,9 @@ class Committed(unittest.TestCase):
             for reason, counts in reasons.items():
                 self.assertLessEqual(set(counts), groups, (table, reason))
                 self.assertTrue(all(n > 0 for n in counts.values()), (table, reason))
+
+    def test_no_canonicalizer_step_is_trusted(self):
+        self.assertEqual(census.read_pin(census.PIN)['trusted-canon'], {})
 
 
 if __name__ == '__main__':
