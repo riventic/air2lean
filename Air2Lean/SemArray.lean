@@ -113,20 +113,21 @@ theorem mapM_map_enc {β : Type} (enc : α → Value) (g : β → Zig.Result α)
   | x :: l => by simp only [List.mapM_cons, bind_map_left, map_bind, mapM_map_enc enc g l, map_pure, List.map_cons]
 
 /-- The dictionary of an array, item by item. -/
-theorem EncVia.array {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia enc d e) :
-    EncVia (Value.ofArr enc) (arrayEnc n d) (Zig.Enc.vectorWith n e) where
+theorem EncVia.array {ok : Value → Prop} {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia ok enc d e) :
+    EncVia (fun w => ∀ x ∈ w.items?.getD [], ok x) (Value.ofArr enc) (arrayEnc n d) (Zig.Enc.vectorWith n e) where
   size := congrArg (n * ·) h.size
   align := h.align
-  encode v := by
+  encode v hv := by
     have hl : (v.toList.map enc).length = n := by simp
     have hp : (arrayEnc n d).encode (Value.ofArr enc v) =
         (Zig.Enc.vectorWith n d).encode ⟨(v.toList.map enc).toArray, by simp⟩ :=
-      (EncVia.of_via (e := Zig.Enc.vectorWith n d) (inj := fun v => Value.ofList v.toList)
-        fun a => by simp [Value.items?_ofList]; rfl).encode ⟨(v.toList.map enc).toArray, by simp⟩
+      (EncVia.of_via (ok := fun _ => True) (e := Zig.Enc.vectorWith n d) (inj := fun v => Value.ofList v.toList)
+        fun a => by simp [Value.items?_ofList]; rfl).encode ⟨(v.toList.map enc).toArray, by simp⟩ trivial
     rw [hp]
     show ((v.toList.map enc).toArray.map d.encode).flatten = (v.toArray.map e.encode).flatten
     refine congrArg Array.flatten (Array.ext (by simp) fun i h₁ h₂ => ?_)
-    simp [h.encode]
+    rw [items?_ofArr, Option.getD_some] at hv
+    simpa using h.encode v.toArray[i] (hv _ (List.mem_map_of_mem (by simp)))
   decode bs := by
     show (fun v : Vector Value n => Value.ofList v.toList) <$> (do
         let xs ← (Array.range n).mapM fun i => d.decode (bs.extract (i * d.size) ((i + 1) * d.size))
@@ -148,16 +149,21 @@ theorem Stored.array {len : Nat} {s : Bool} {e : Zig.Enc α} (h : f.types[t]? = 
     (hn : (len + if s then 1 else 0) = n) (hc : Stored f m c enc e) :
     Stored f (m + 1) t (Value.ofArr enc : Vector α n → Value) (Zig.Enc.vectorWith n e) := by
   obtain ⟨d, hd, he⟩ := hc
-  exact ⟨arrayEnc n d, by simp only [encOf, h, hd, Option.map_some, hn], he.array⟩
+  have ha := he.array (n := n)
+  refine ⟨arrayEnc n d, by simp only [encOf, h, hd, Option.map_some, hn], ha.size, ha.align, fun a hv => ?_, ha.decode⟩
+  simp only [valOkIn, h, Bool.and_eq_true, List.all_eq_true] at hv
+  exact ha.encode a hv.2
 
 /-! ## Bulk memory -/
 
 /-- `@Zig.memset` through the interpreter's dictionary. -/
-theorem EncVia.memset {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia enc d e) (al : Nat) (p : Zig.Ptr)
-    (k : BitVec 64) (x : Option α) :
+theorem EncVia.memset {ok : Value → Prop} {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia ok enc d e) (al : Nat)
+    (p : Zig.Ptr) (k : BitVec 64) (x : Option α) (hx : ∀ a ∈ x, ok (enc a)) :
     @Zig.memset Value d al p k (x.map enc) = @Zig.memset α e al p k x := by
   unfold Zig.memset
-  cases x <;> simp only [h.size, h.encode, Option.map_none, Option.map_some]
+  cases x with
+  | none => simp only [h.size, Option.map_none]
+  | some a => simp only [h.size, h.encode a (hx a rfl), Option.map_some]
 
 /-- `@memset` of the items of the type `t` to `x`, a value of the operand (`memsetAs`). -/
 def memsetItem (f : Func) (t : TyId) (p : Zig.Ptr) (k : BitVec 64) (al : Nat) (x : Option Value) : MemM Unit :=
@@ -174,7 +180,7 @@ theorem memsetAs_item (h : (itemEnc? f t).isSome = true) (env : Env) (p : Zig.Pt
 
 /-- The dictionary of the items of a bulk memory operation. -/
 theorem Stored.itemEnc {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 1) t enc e) (hd : hasDicts f = true) :
-    ∃ d, itemEnc? f t = some d ∧ EncVia enc d e := by
+    ∃ d, itemEnc? f t = some d ∧ EncVia (valOkIn f.noBody (f.types.size + 1) t · = true) enc d e := by
   obtain ⟨d, hs, he⟩ := h
   exact ⟨d, by simp only [itemEnc?, hd, hs, Bool.not_true, Bool.false_eq_true, ↓reduceIte], he⟩
 
@@ -190,7 +196,7 @@ theorem Stored.memset {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 1) t
   obtain ⟨d, hs, he⟩ := h.itemEnc hd
   have hk := ht.ok_of hw
   simp only [memsetItem, hs, Option.all_some, valOkIn_noBody, hk, ↓reduceIte]
-  rw [← he.memset, Option.map_some, hw]
+  rw [← he.memset _ _ _ _ (fun a ha => by cases ha; rw [hw, valOkIn_noBody, hk]), Option.map_some, hw]
 
 /-- `@memset` to `undefined`. -/
 theorem Stored.memset_undef {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 1) t enc e)
@@ -198,7 +204,7 @@ theorem Stored.memset_undef {e : Zig.Enc α} (h : Stored f.noBody (f.types.size 
     memsetItem f t p k al none = @Zig.memset α e al p k none := by
   obtain ⟨d, hs, he⟩ := h.itemEnc hd
   simp only [memsetItem, hs, Option.all_none, ↓reduceIte]
-  exact he.memset al p k none
+  exact he.memset al p k none (fun _ ha => by cases ha)
 
 /-! ## Operations
 
