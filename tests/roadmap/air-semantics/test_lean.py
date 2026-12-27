@@ -52,7 +52,7 @@ their panic handler calls back into the program with an argument, which no compi
 (p) tests/roadmap/array-values: the same for the functions on arrays, `@memset`, `@memcpy` and slicings
     (`ARRAY_PARTS`, `ARRAY_MUTANTS`).
 
-`--jobs N` runs the same checks with up to N Lean processes at once (default 1); one takes up to 3 GB.
+`--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -982,7 +982,7 @@ def main():
     parser.add_argument('binary', type=Path)
     parser.add_argument('--native-binding-only', action='store_true',
                         help='run only complete native debug-ID binding and rejection controls')
-    parser.add_argument('--jobs', type=int, default=1, help='Lean processes at once (up to 3 GB each)')
+    parser.add_argument('--jobs', type=int, default=1, help='Lean processes at once (3 to 5.5 GB each)')
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('--jobs needs at least 1')
