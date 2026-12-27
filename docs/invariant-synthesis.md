@@ -1152,6 +1152,34 @@ each with its reason in the record: two stores to one array in an iteration (`tw
 (`upTo`), a stored value in a local that the loop changes (`powers`), and an item read at an index that is not known
 to be written (`shifted`).
 
+### Implemented: values folded over items (ledger #invgen-fold-by-crc)
+
+A loop that goes through items and moves locals or cells by a value of themselves and of the items passed: a checksum, a
+hash, a digest (`Air2Lean/InvGenDigest.lean`). The items are passed by an index that goes up by 1 below a bound, or at the
+front of a slice in a local that gets shorter by `c` items (`while (next.len >= c) next = next[c..]`). The new value of
+each changed place is read off the body as a term `f u x` over the number `u` of the iteration (or the index), the value
+`x` before and the items `v`; its calls and operations stay as they are, so the function that is folded may be any. The
+invariant of the slice form, with `n = (s0.next.len - s.next.len) / c` iterations made, is
+
+    F.loopN.inv v s0 s = ⟪s.next.len ≤ s0.next.len ∧ (s0.next.len - s.next.len) % c = 0 ∧
+      s.next.ptr = s0.next.ptr + size * (s0.next.len - s.next.len) ∧ … ∧ Folded f 0 s0.h n s.h⟫ ⋆ up (arr s0.next.ptr v) ⋆ …
+
+and with an index `Folded f s0.i s0.h s.i s.h`. A folded cell has its value under a quantifier. `Folded f lo x₀ n x`
+(`ZigLean/Sep/Inv/Fold.lean`) says that `x` is `x₀` after the steps `lo ≤ u < n`; a step that reads another changed value
+has that one's fold up to `u` in its place. `fsym` proves the entry by `Folded.start` and the iteration by `Folded.step`.
+
+The generator knows no specification function. A client turns the exit's fold into its own: `Folded.foldl` where the step
+is `g x v[u]!`, `foldUp_vectorFrom` where it reads `c` items at once, `foldUp_congr` and `foldUp_pair` before them.
+
+The ≤0.16 casts between a word and its bytes (`Zig.reprCast`) are read as the 0.17 `BitCast` by equations of the library
+(`ZigLean/VecCast.lean`), which the walks use too (`fsym_norm`), so the invariants need no contract file for them.
+
+Clients: `tests/roadmap/asm-crc32` (the CRC-32 and CRC-32C loops: the `crc32x` instruction over eight bytes at once and
+std's table lookup over single ones; the 12 hand-written definitions are deleted), and
+`tests/roadmap/loop-tactics/digest` (`digest.zig`, Zig 0.17.1 to 0.14.1). Outside, each with its reason in the record: two
+values computed from each other (`crossed`), an exit before the last item (`until`), two ways through an item (`either`), and
+a value stored into the items that are read (`into`).
+
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
 A loop of the family is `while (true)` around an attempt that returns when it succeeds and goes round
@@ -1786,11 +1814,10 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, a cell that is a struct; all four invariants also carry the heap order (`Rising`, `Sinking`, `Filled`, `Draining`), which no numeric fact gives |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
 | `tests/roadmap/std-sha2` | 4 | none | asked: the state behind a pointer is two translated structures. The length's bytes stored from the buffer's end (2, `invgen-store-from-end`), and the hash value that `round` folds block by block (2, `invgen-fold-by-call`) |
-| `tests/roadmap/asm-crc32` | 4 | not asked yet | the checksum of the bytes passed (`bytes poly ones (bs.take i)`): over a slice that the loop advances by eight bytes, and in a cell |
 | `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 72 loops keep a hand-written invariant: 18 concurrent and 54 sequential, 32 of these in the
+So 68 loops keep a hand-written invariant: 18 concurrent and 50 sequential, 32 of these in the
 translations of `des_queue_drain` (written once; the other translations have the same text).
 
 ### Engine ledger rows

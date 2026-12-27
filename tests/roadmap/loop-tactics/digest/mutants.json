@@ -1,0 +1,118 @@
+[
+ {
+  "name": "digest-step-other-value",
+  "def": "fnv.loop10.inv",
+  "old": "16777619",
+  "new": "16777617",
+  "in": ["fnv_total"]
+ },
+ {
+  "name": "digest-step-other-item",
+  "def": "triples.loop10.inv",
+  "old": "v0[(3 : Nat) * u + (1 : Nat)]!",
+  "new": "v0[(3 : Nat) * u]!",
+  "in": ["triples_total"]
+ },
+ {
+  "name": "digest-step-other-table",
+  "def": "pearson.loop6.inv",
+  "old": "(7 : BitVec (8 : Nat)), (12 : BitVec (8 : Nat))",
+  "new": "(12 : BitVec (8 : Nat)), (7 : BitVec (8 : Nat))",
+  "in": ["pearson_total"]
+ },
+ {
+  "name": "digest-step-first-value-at-entry",
+  "def": "sums.loop13.inv",
+  "old": "s0.local6.toNat u s0.a",
+  "new": "s0.local6.toNat 0 s0.a",
+  "in": ["sums_total"]
+ },
+ {
+  "name": "digest-other-start",
+  "def": "front.loop10.inv",
+  "old": "0 s0.h (",
+  "new": "0 (s0.h + 1) (",
+  "in": ["front_total"]
+ },
+ {
+  "name": "digest-one-item-more",
+  "def": "fnv.loop10.inv",
+  "old": "h0 s.local3.toNat w0",
+  "new": "h0 (s.local3.toNat + 1) w0",
+  "in": ["fnv_total"]
+ },
+ {
+  "name": "digest-exit-one-item-more",
+  "def": "pearson.loop6.post",
+  "old": "h0 p2.toNat w0",
+  "new": "h0 (p2.toNat + 1) w0",
+  "in": ["pearson_total"]
+ },
+ {
+  "name": "digest-exit-fold-forgotten",
+  "def": "front.loop10.post",
+  "old": "r.2.h⟫",
+  "new": "r.2.h ∨ True⟫",
+  "in": ["front_total"]
+ },
+ {
+  "name": "digest-items-not-owned",
+  "def": "fnv.loop10.inv",
+  "old": "i8.toNat ≤ v0.length",
+  "new": "True",
+  "in": ["fnv_total"]
+ },
+ {
+  "name": "digest-stride-dropped",
+  "def": "triples.loop10.inv",
+  "old": "(s0.next.len.toNat - s.next.len.toNat) % 3 = 0",
+  "new": "True",
+  "in": ["triples_total"]
+ },
+ {
+  "name": "digest-slice-other-place",
+  "def": "front.loop10.inv",
+  "old": "((4 * (s0.next.len.toNat - s.next.len.toNat) : Nat) : Int)",
+  "new": "((2 * (s0.next.len.toNat - s.next.len.toNat) : Nat) : Int)",
+  "in": ["front_total"]
+ },
+ {
+  "name": "digest-measure-constant",
+  "def": "pearson.loop6.meas",
+  "old": " - s.i.toNat",
+  "new": "",
+  "in": ["pearson_total"]
+ },
+ {
+  "name": "digest-program-other-value",
+  "inv": "Digest/Gen.lean",
+  "def": "fnv.loop10",
+  "old": "16777619",
+  "new": "16777617",
+  "in": ["fnv_total"]
+ },
+ {
+  "name": "digest-program-other-item",
+  "inv": "Digest/Gen.lean",
+  "def": "triples.loop10",
+  "old": "i38.ptr.elem 2 (2 : BitVec 64)",
+  "new": "i38.ptr.elem 2 (1 : BitVec 64)",
+  "in": ["triples_total"]
+ },
+ {
+  "name": "digest-program-old-value",
+  "inv": "Digest/Gen.lean",
+  "def": "sums.loop13",
+  "old": "Zig.addWrap i25 i26",
+  "new": "Zig.addWrap i25 i21",
+  "in": ["sums_total"]
+ },
+ {
+  "name": "digest-program-stops-early",
+  "inv": "Digest/Gen.lean",
+  "def": "triples.loop10",
+  "old": "Zig.ge false i14 (3 : BitVec 64)",
+  "new": "Zig.gt false i14 (3 : BitVec 64)",
+  "in": ["triples_total"]
+ }
+]

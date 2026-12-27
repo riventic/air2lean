@@ -698,4 +698,9 @@ example (o : Item) (a b x : Nat) (h : ¬ o.used = true)
 
 end BoolConditions
 
+/-- `Zig.Auto.toNat_mul` rewrites the product in the proof term: with the definitional `BitVec.toNat_mul` the kernel
+unfolded the multiplication by 16777619 (FNV-1a's prime) and ran out of memory. -/
+theorem large_factor (x y : BitVec 32) (h : y = x * 16777619#32) : y.toNat = x.toNat * 16777619 % 2 ^ 32 := by
+  fsym_arith
+
 end SepAuto.Arith

@@ -319,4 +319,10 @@ theorem table_step {poly acc : BitVec 32} {b : BitVec 8} {t : Vector (BitVec 32)
   simp only [ht, table, List.getElem_map, List.getElem_range, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   rfl
 
+/-- `table_step` with the low byte as a mask. -/
+theorem table_step_and {poly acc : BitVec 32} {b : BitVec 8} {t : Vector (BitVec 32) 256} (ht : t.toList = table poly) :
+    t[((acc ^^^ BitVec.ofNat 32 b.toNat) &&& 255).toNat]! ^^^ shr false acc (8 : BitVec 5) = crc32 poly acc b := by
+  rw [← table_step ht, trunc, BitVec.toNat_setWidth, BitVec.toNat_and]
+  exact congrArg (fun k => t[k]! ^^^ _) (Nat.and_two_pow_sub_one_eq_mod _ 8)
+
 end Zig.Crc
