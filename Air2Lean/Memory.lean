@@ -571,12 +571,16 @@ def byteLocals (f : Func) : Array InstId :=
   (undefAllocs f).filter fun a => !base.contains a && byteLocalOk f insts roots a
 
 /-- The `alloc`s of `f` that escape: by their uses (`usesEscapingAllocs`), and the `undefAllocs`
-that cannot be byte locals (`byteLocalOk`), whose undefined bytes memory holds. -/
+that cannot be byte locals (`byteLocalOk`), whose undefined bytes memory holds. They are in the order of
+the `alloc`s in the body, in which the generated function allocates their blocks: the order of the frame in
+the semantics (`Sem.slotsOf`). -/
 def escapingAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
   let roots := placeRoots insts
   let base := usesEscapingAllocs f
-  base ++ (undefAllocs f).filter fun a => !base.contains a && !byteLocalOk f insts roots a
+  let undef := undefAllocs f
+  ((insts.filter (·.op.isAlloc)).map (·.id)).filter fun a =>
+    base.contains a || (undef.contains a && !byteLocalOk f insts roots a)
 
 /-- The ordered constraints of an asm op: outputs, then inputs (`Air2Lean/AsmAllowlist.lean`). -/
 def asmConstraints (outputs inputs : Array AsmOperand) : List String :=

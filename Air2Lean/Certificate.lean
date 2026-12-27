@@ -1701,9 +1701,8 @@ def setBy (f : Func) (top : Array Inst) (a : InstId) (j : Nat) (t : TyId) : Exce
     | _ => if (allInsts #[i]).any fun k => uses (opVals k.op) then throw early
   return none
 
-/-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape; `conc`: `f`
-is concurrent. -/
-def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit := do
+/-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape. -/
+def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
@@ -1738,11 +1737,6 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     let some t := (tys[a]?).bind (Sem.pointee? f) | throw s!"inst {a}: a register local of no pointer type"
     unless (scalar? f t).isSome do throw s!"inst {a}: a register local of a type outside the fragment"
     let some k ← setBy f top a j t | throw s!"inst {a}: a register local that nothing sets"
-    -- One that a single store sets is set by the next instruction, unless `f` has a sync op: the one
-    -- function that this leaves out (`slices.reverse`) has a loop whose step is past `simp`'s limits.
-    let whole := match (top[k]?.map (·.op) : Option Op) with | some (.store (.inst b) _) => b == a | _ => false
-    unless conc || !whole || (top.extract (j + 1) k).all (·.op matches .line _ | .dbg ..) do
-      throw s!"inst {a}: a register local read before it is set"
     -- The loop lemmas map every register into the frame: it must be set before any loop.
     if firstLoop.any (· < k) then
       throw s!"inst {a}: a register local set after a loop"
@@ -1894,7 +1888,7 @@ def fragment (program : Program) (spawn : CertSpawn) (shapes : Array (String × 
         | some (_, sh) => if sh.split then .error "a split body (`<fn>.part<id>` definitions)" else
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) >>= fun cs => do
-            localsReason f sh (concFuncs.contains f.name)
+            localsReason f sh
             pure cs
     match reason with
     | .ok cs => cands := cands.push (f, cs)
@@ -2251,9 +2245,11 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
   else "{ (default : " ++ localsTy ++ ") with " ++ ", ".intercalate fs.toList ++ " }"
 
 /-- The options of the `simp` that normalizes a step of `f`. The term of a structure or an array repeats in every
-state after it, so a body with such values can exceed the default step limit (100000) in one call. -/
+state after it, and so do the registers of a loop, so a body with either can exceed the default step limit
+(100000) in one call. -/
 def stepOpt (f : Func) (opt : String := "") : String :=
-  opt ++ if (structTys f).isEmpty && (arrayTys f).isEmpty then "" else " (maxSteps := 2000000)"
+  opt ++ if (structTys f).isEmpty && (arrayTys f).isEmpty && !(allInsts f.body).any (·.op matches .loop _) then ""
+    else " (maxSteps := 2000000)"
 
 /-- The budget of the step of `f`. Every state after the entry has the frees of all stack blocks at its
 returns, so the cost of a normalization grows with their number, and with the length of the body: Lean's
