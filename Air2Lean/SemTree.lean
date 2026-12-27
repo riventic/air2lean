@@ -95,11 +95,6 @@ theorem threadStorage_mono (tls : Option (List (Zig.BlockId × Array Zig.Byte ×
   · exact MonoBind.bind_mono_right fun _ => MonoBind.bind_mono_left h
   · exact PartialOrder.rel_refl
 
-/-- A program without `threadlocal` globals: a child is the semantics of its function. -/
-theorem dispatch_eq {p : Prog} (names conc : List String) (h : tlsOf p = some []) (t : Tgt) :
-    dispatch p names conc t = runTask (runConc Tgt p names conc) t := by
-  simp only [dispatch, h, threadStorage]
-
 omit [SpawnTargets Tgt] in
 theorem liftMem_stuck_le {α : Type} (y : ConcM Tgt α) :
     (ConcM.liftMem (StateT.lift (stuck : Result α)) : ConcM Tgt α) ⊑ y :=
