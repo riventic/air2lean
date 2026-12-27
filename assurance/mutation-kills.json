@@ -952,13 +952,6 @@
       },
       "entry_sha256": "c03c6ae57c4ef9f393303be16767ea7a7c9518b111533f7c3d8bd8125f35a9ed"
     },
-    "tests/roadmap/air-semantics/indirect_mutations.py#fn-converted-called": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/air-semantics/indirect_mutations.py"
-      },
-      "entry_sha256": "2f2e218cbf1e505931d1ac6f44081c6461ef358dc641737a1f28a0a3b6545648"
-    },
     "tests/roadmap/air-semantics/indirect_mutations.py#fn-cut-called": {
       "killed_by": {
         "kind": "check",

@@ -132,7 +132,9 @@ Four more runners report kills of mutants that are not edits of a retained trans
   checks of `SemArms.lean` that it names.
 - `tests/roadmap/air-semantics/indirect_certificates.py` (V01, V02): changes of the generated calls
   through a pointer (`tests/roadmap/indirect-calls`): another function in an arm, an arm dropped,
-  another address, an address inside a function, a call at an address that is no function. The
+  another address, an address inside a function, a call at an address that is no function; and of the
+  C-ABI conversions (`tests/roadmap/extern-abi/air-fnptr`): a conversion, its alignment or its sentinel
+  dropped, another sentinel, a null result admitted. The
   certificate must fail, first at the step theorem of the changed function.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make
