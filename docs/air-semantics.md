@@ -1789,7 +1789,7 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 ```
 
 On 2026-12-27: 21366 functions in 1431 translations, 700 of them rejected and 20666 accepted. `Sem` covers
-15567 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
+15561 of the accepted ones. The generator certifies 7018, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. Of the other certificates only those that Lean accepts are
 counted ([below](#checked-certificates)); no run elaborates the 304. A translation with a model
@@ -1818,7 +1818,19 @@ python3 -B tests/roadmap/air-semantics/certificate_check.py update              
 Equal certificates are elaborated once, and a result is kept in `.lake/certificate-check` under the hash of
 the certificate, its module and the library sources that they import: a change of `Certificate.lean` alone
 repeats only the certificates that it changes, one of `Sem.lean` repeats all.
-@COST@
+
+On 2026-12-27 (macOS and Linux hosts together): 1273 different certificates for 6714 functions; 5744 functions
+check and 970 are named. That took 11.1 hours of Lean, at most 450 s for one certificate; one process may take
+12000 MiB. So the full run is one of main health or a nightly job, not of a pull request, and no job runs it yet.
+
+| Cause in `certificate-failures.json` | Functions | Translations |
+|---|---|---|
+| elaboration above 12000 MiB (the kernel evaluation `policies`, or the proofs of loops and concurrent functions) | 934 | 67 |
+| recursion depth in the lookup of a long function name | 16 | 6 |
+| recursion depth of a quoted function | 12 | 4 |
+| no case split of `Value.ofOpt` on an optional pointer erased to `*anyopaque` | 4 | 4 |
+| the big-endian encoding of an integer with excess alignment stays an unreduced `if` | 2 | 1 |
+| step of a loop body: heartbeat timeout | 2 | 1 |
 
 The functions of a module with a recursive declaration group (`metadata`) are neither checked nor named.
 
