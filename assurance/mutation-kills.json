@@ -665,6 +665,41 @@
       },
       "block_sha256": "61fb0f9325f58139bbf734c98be62ddfaba0e7c55c2d40d4e20044e249d3301f"
     },
+    "tests/roadmap/air-semantics/indirect_certificates.py#fnptr-arm-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/indirect_certificates.py"
+      },
+      "entry_sha256": "1c83d7b9faa6c27013554a41062a8d5f8d96c69555a20748fc39e647710f6c26"
+    },
+    "tests/roadmap/air-semantics/indirect_certificates.py#fnptr-inner-address": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/indirect_certificates.py"
+      },
+      "entry_sha256": "13a39971bdf02350ed437b077db2ac28c8600c57d7e56fce9a6ddb64f4eb066d"
+    },
+    "tests/roadmap/air-semantics/indirect_certificates.py#fnptr-no-function-called": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/indirect_certificates.py"
+      },
+      "entry_sha256": "06ac2d29860a9d02b15ca441becf8ac2824de333432902795c350da1c7b672fb"
+    },
+    "tests/roadmap/air-semantics/indirect_certificates.py#fnptr-other-address": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/indirect_certificates.py"
+      },
+      "entry_sha256": "ba1711b94e9387ad63beff5c26fb3740da578953efa59c88aaa132f03895c08b"
+    },
+    "tests/roadmap/air-semantics/indirect_certificates.py#fnptr-other-function": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/indirect_certificates.py"
+      },
+      "entry_sha256": "ad14e01730aacf086e46bac15a7d2b3620012b813b9b873274ea4c8e33e39f2e"
+    },
     "tests/roadmap/air-semantics/indirect_mutations.py#fn-converted-called": {
       "killed_by": {
         "kind": "check",
