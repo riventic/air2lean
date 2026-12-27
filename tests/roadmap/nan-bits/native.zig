@@ -33,4 +33,6 @@ pub fn main() void {
     hex("constStore", nb.constStore());
     hex("constGlobal", nb.constGlobal());
     hex("reloadIsNaN", @intFromBool(nb.reloadIsNaN(z, z)));
+    var lanes: @Vector(4, f32) = @splat(1.0);
+    hex("laneStore", nb.laneStore(&lanes, @ptrCast(&lanes), z, z));
 }

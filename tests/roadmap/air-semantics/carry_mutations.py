@@ -65,6 +65,8 @@ CARRIED = {
                                  'carried.make.sentinel'),
     'made-extern-pointer-bytes': one('if bs.any (·.isPtrFrag) then stuck else', 'if false then stuck else',
                                      'carried.make.extern.ptr'),
+    'made-extern-pointer-covered': one('(base a).isNone || !tyHoldsPtr f.types ft', 'true',
+                                       'carried.make.extern.ptr.outside'),
     # Memory: a part without a value is undefined in the copy, and stays undefined when it is stored.
     'load-part-decoded': one('      | none => orUndef e (@Zig.decodeLoad Value e blocks bs)',
                              '      | none => @Zig.decodeLoad Value e blocks bs',
@@ -81,8 +83,12 @@ CARRIED = {
 
 # name -> the edit of Air2Lean/SemCarry.lean, and the SemArms checks that must fail.
 PASS = {
-    'carry-operand-left': one('  if (← read).undefd v || floats && hasFloat v then', '  if false then',
+    'carry-operand-left': one('  if c.undefd v || nan && c.exactNan v then', '  if false then',
                               'carry.arg.unread carry.arg.part carry.result'),
+    # A NaN constant: exact bits where the emitter writes them, undefined ones elsewhere.
+    'carry-nan-defined-left': one('  if c.undefd v || nan && c.exactNan v then', '  if c.undefd v then', 'carry.nan.defined'),
+    'carry-nan-exact-in-optional': one('if !exact && c.exactNan e then viaTuple is t e false', 'if false then viaTuple is t e false',
+                                       'carry.nan.opt carry.nan.wrap'),
     'carry-unread-parameter-plain': one('if a.hasUndefExcept f.admitsUndefPtr || a.insts', 'if a.insts', 'carry.arg.unread'),
     'carry-result-kept': one('    if raw || !targets.any c.facts.rets.contains then', '    if true then',
                              'carry.result.decoded'),

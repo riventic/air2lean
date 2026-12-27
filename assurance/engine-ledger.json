@@ -3330,8 +3330,18 @@
    "title": "The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes",
    "status": "open",
    "requester": "V01, claude/v01-memdict (2026-12-26)",
-   "progress": "Not started; the second part of #1593's plan: lane pointers, bit-pointers at big endian, vector items without a byte of their own, `vector_store_elem`.",
+   "progress": "`Sem` reads and writes through pointers to a comptime-known lane and through bit-pointers at both byte orders (`Sem.place?`, `Air2Lean/SemPlace.lean`), stores a lane at a runtime index (`vector_store_elem`) and slices an optional many-pointer ([PR1627](https://github.com/riventic/air2lean/pull/1627)). Open: volatile pointers (a device's access: `layout.asVolatile` in 5 translations, 5 functions of `device_effects`) and the certificate rules for places (1075 functions with an access through a pointer outside the certificate fragment).",
    "request": "`bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "zl-lane-store-nan",
+   "title": "A lane store wrote a NaN's payload as defined bytes",
+   "status": "closed",
+   "requester": "V01, claude/v01-lane-pointers (2026-12-27)",
+   "progress": "Fixed in [PR1626](https://github.com/riventic/air2lean/pull/1626): `Zig.writeLane` writes the bits of a NaN lane as unspecified, as a store of the whole float does; `laneStore` in `tests/roadmap/nan-bits` is the reproducer.",
+   "request": "`Zig.storeLane` and `Zig.storeLaneOf`: the model returned `0x7fc00000` where native x86_64 code gives `0xffc00000`. Only a function with aliasing vector and integer pointers as parameters reaches it.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
   },
@@ -3400,7 +3410,7 @@
    "title": "`std.Io` and `Io.Group` values have no bytes in the interpreter",
    "status": "open",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "[PR1629](https://github.com/riventic/air2lean/pull/1629): `std.Thread` at every pointer width and `std.Io` at 64-bit pointers are loaded and stored (`Zig.threadEnc`, `Zig.Byte.handle`); `std.Io` at 32-bit pointers has its own reason. Open: `Io.Group`, which has no value in the interpreter.",
    "request": "Loads and stores of them are stuck; `iogroup.groupCounter` and `groupConcurrent` have no certificate for this reason.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3460,7 +3470,7 @@
    "title": "The compiled premises of the committed fixtures are not compared with the index",
    "status": "open",
    "requester": "E03, claude/e03-compiled-premises (2026-12-26)",
-   "progress": "#1613 (`claude/e03-audit-compare`), WIP.",
+   "progress": "[PR1613](https://github.com/riventic/air2lean/pull/1613): `theorem_universe.py audit` makes the comparison (`premises.compare_audit`, shared with `gate`): 97490 theorems of 1233 files, 0 gaps in collecting runs without kernel replay. Open: `audit` cannot pass on the committed tree yet (12 negative controls, 4 import-less fragments, 233 missing float-semantics labels), and 9 lemmas that Lean makes in tests/roadmap/asm-effects/Placement.lean carry ASM-07 without an architecture; claude/e03-audit-green has them.",
    "request": "`premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3571,9 +3581,9 @@
   {
    "id": "sem-constant-parts",
    "title": "The interpreter has no slice constants and no constants with a pointer or slice part",
-   "status": "open",
+   "status": "closed",
    "requester": "V01, claude/v01-arms (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Done in [PR1623](https://github.com/riventic/air2lean/pull/1623): slice constants, pointers inside constants, and optional and error-union constants with any payload have values, and a store of a constant with an `undefined` part writes its bytes (`Sem.constBytes`, `Sem.storeConst`), the undefined ones undefined. `undefined` operands are another matter (`Func.raw`, `Zig.undefPtr`).",
    "request": "`operand` and `constAgg` are stuck on `.sliceConst`, on pointer parts of aggregates, and on optional and error-union constants with such a payload. 303 functions are outside for slice constants (274 for nothing else), 524 for payloads. Reproducer: `constReason` in Air2Lean/Sem.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3854,6 +3864,16 @@
    "requester": "V02, coordinator (2026-12-27)",
    "progress": "Not started. Two cases are known, both on main: `wide_align` of tests/roadmap/big-endian (Zig 0.17.1, x86_64-linux; the generated file does not check: names of the struct `SF` are used and not emitted, and the steps of `i128FromBytes`, `enumTag` and `structField` do not close), and `observe` of tests/roadmap/undef-operands (`inMemory_step`, `itemOfItem_step`).",
    "request": "`air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "emit-f80-nan-constant-words",
+   "title": "A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17",
+   "status": "closed",
+   "requester": "claude/v01-globals (2026-12-27)",
+   "progress": "Fixed: `Zig.wordsEncOf` (ZigLean/Endian.lean) gives the bits of a constant in the words of `floatEncOf`, and `floatEncOf_decode_wordsEncOf` proves that a load gives the constant. The emitter uses it for a store, a global's initial value, a field and `@memset`, the interpreter's initial memory uses the same definition.",
+   "request": "Zig 0.17 stores an `f80` at big endian as a 64-bit word and a 16-bit word, and the emitter wrote a NaN constant as one 80-bit integer. A program that looks at the bytes, or loads the constant, got another value than the native one. Reproducer: `nanStore`, `nanGlobal`, `nanField` and `nanMemset` of tests/roadmap/big-endian/f80.zig, with native observations for 0.14.1 to 0.17.1.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
   }

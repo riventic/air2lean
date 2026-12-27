@@ -869,7 +869,7 @@ def topVals : Op → List Val
   -- The atomic ops (`evalAtomic`).
   | .atomicLoad p _ => [p]
   | .atomicStore p v _ | .atomicRmw _ _ p v => [p, v]
-  | .cmpxchg _ p e n _ _ => [p, e, n]
+  | .cmpxchg _ p e n _ _ | .vectorStoreElem p e n => [p, e, n]
   | _ => []
 
 /-- `E₁` holds at the renamed operand what `E₂` holds at the operand. -/
@@ -882,10 +882,12 @@ theorem storeAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {p :
   have hc := fun t => storeConst_ren ρ f t p a v
   cases v <;> simp only [renVal, Agree] at h hu hc <;> simp only [renVal, storeAs, h.1, h.2, hu, hc]
 
-theorem storeBitsAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {d : PackedDict}
-    {host a o : Nat} {q : Zig.Ptr} {v : Val} (h : Agree ρ f E₁ E₂ v) :
-    storeBitsAs f E₁ d host a o q (renVal ρ v) = storeBitsAs f E₂ d host a o q v := by
-  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeBitsAs, h.1]
+theorem storePlace_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {pl : Place} {a : Nat}
+    {q : Zig.Ptr} {v : Val} (h : Agree ρ f E₁ E₂ v) :
+    storePlace f E₁ pl a q (renVal ρ v) = storePlace f E₂ pl a q v := by
+  cases pl with
+  | cell t off => exact storeAs_congr h
+  | bits r host off d => cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storePlace, h.1]
 
 theorem memsetAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {t : TyId} {p : Zig.Ptr}
     {n : BitVec 64} {a : Nat} {v : Val} (h : Agree ρ f E₁ E₂ v) :
@@ -958,7 +960,11 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
     simp only [renFlat, evalMem, ptrOperand, fieldBaseOperand, h.1.1, h.1.2, storeAs_congr h.2,
-      storeBitsAs_congr h.2]
+      storePlace_congr h.2]
+  case vectorStoreElem p idx v =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true] at h
+    simp only [renFlat, evalMem, ptrOperand, indexOperand, h.1.1, h.1.2, h.2.1.1, storePlace_congr h.2.2]
   case setUnionTag p tag =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
@@ -1213,6 +1219,22 @@ theorem mok_loadInt (f : Func) (s : Bool) (w : Nat) (q : Zig.Ptr) (a : Nat) :
   · apply mok_bind; intro _; exact mok_pure rfl
   · exact mok_lift rok_stuck
 
+theorem mok_loadPlace {f : Func} {t : TyId} {pl : Place} (hpl : place? f t = some pl) (a : Nat) (q : Zig.Ptr) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((loadPlace f pl a q).run m) := by
+  cases pl with
+  | bits r host off d =>
+    exact fun m => noCell_partWise.loadBits_ok (noCell_partWise.place_ofBits hpl) r (byteOrder f) host a off q m
+  | cell t off =>
+    have henc : ∀ p al m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((loadEnc f t p al).run m) := fun p al m =>
+      noCell_inBytes.loadEnc_ok _ _ _ _ m (BlockBytesIn.true _ _)
+    simp only [loadPlace, loadAs, withBoolEnc, withPtrEnc]
+    repeat' (first
+      | exact mok_loadInt _ _ _ _ _
+      | exact henc _ _
+      | exact mok_lift rok_stuck
+      | (apply mok_bind; intro _; exact mok_pure rfl)
+      | split)
+
 theorem mok_tryPayloadAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) :
     ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((tryPayloadAt f u q a).run m) := by
   have hrun : ∀ x : MemM (Except Zig.ErrName Zig.Ptr),
@@ -1349,6 +1371,10 @@ theorem evalMem_field_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) (idx 
     · exact mok_bind_lift (fun r hr => noCell_partWise.field _ _ hv r hr) fun w hw => mok_pure hw
     · exact mok_lift rok_stuck
 
+/-- An optional slice names no cell. -/
+theorem noCell_optSlice (n : BitVec 64) (o : Option Zig.Ptr) :
+    (Value.ofOpt (fun q => .slice ⟨q, n⟩) o).noCell = true := by cases o <;> rfl
+
 /-- When `evalPure`'s and `evalLanes`' values have no cell names, neither has `evalMem`'s: its own
 arms load and build integers, `bool`s, pointers and errors, a cast may keep its operand, and a field
 pointer may be one into its operand. -/
@@ -1379,11 +1405,12 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     | with_reducible exact mok_nullCast _ _ _ _
     | with_reducible exact mok_sliceCast _ _ _ _
     | with_reducible exact mok_optPtrOfAddr _ _
+    | with_reducible exact mok_pure (noCell_optSlice _ _)
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact mok_lift (rok_bind fun _ _ => rok_tagNameOf _ _ _ _)
     | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)
     | exact fun m => noCell_inBytes.loadEnc_ok _ _ _ _ m (BlockBytesIn.true _ _)
-    | exact noCell_partWise.loadBits_ok (noCell_partWise.bitAccess_ofBits (by assumption)) _ _ _ _
+    | exact mok_loadPlace (Option.bind_eq_some_iff.1 (by assumption)).choose_spec.2 _ _
     | (apply mok_bind; intro _)
     | split)
 
@@ -2612,7 +2639,7 @@ theorem fieldBaseOperand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) 
     rcases result_split (operand f env v) with h | ⟨e, h⟩ | ⟨w, h⟩
     · rw [h]; rfl
     · rw [h]; rfl
-    · rw [h]; cases w <;> cases ptrAlignOf f t <;> cases (f.ptrTy t || (bitPtr? f t).isSome) <;> rfl
+    · rw [h]; cases w <;> cases ptrAlignOf f t <;> cases (f.ptrTy t || f.placeTy t) <;> rfl
 
 theorem field_renV (ρ : InstId → InstId) (idx : Nat) (v : Value) : (renV ρ v).field idx = renV ρ <$> v.field idx := by
   induction idx generalizing v with
@@ -3369,33 +3396,51 @@ theorem cellFree_adm : admissible (fun o : Oracle M => Oracle.CellFree o) := by
   apply admissible_apply (fun _ (o : List Value → M Value) => Returns (Value.noCell · = true) (o vs)) name
   exact admissible_apply (fun _ (x : M Value) => Returns (Value.noCell · = true) x) vs (LoopMonad.returns_adm _)
 
+/-- A registry model's call keeps the oracle contract, whatever the oracle: its value has the type of the
+call (`modelValue`), and no type has a register cell's name. -/
+theorem modelCall_cellFree (p : Prog) [Models p] : Oracle.CellFree (modelCall p) := by
+  intro name vs _
+  unfold modelCall
+  split
+  · refine LoopMonad.returns_bind (M := MemM) (LoopMonad.returns_true _) fun v _ => ?_
+    unfold modelValue
+    split
+    · split
+      · exact LoopMonad.returns_pure (M := MemM) (noCell_of_valOkIn _ _ _ _ ‹_›)
+      · exact returns_stuck (M := MemM)
+    · exact returns_stuck (M := MemM)
+  · exact returns_stuck (M := MemM)
+
 /-- The program's own semantics keeps the oracle contract: `run p` never returns a register
 cell's name. -/
-theorem run_cellFree (p : Prog) : Oracle.CellFree (run p) := by
+theorem run_cellFree (p : Prog) [Models p] : Oracle.CellFree (run p) := by
   apply run.fixpoint_induct p (motive := fun o => Oracle.CellFree o) cellFree_adm
-  intro o ho name vs _
+  intro o ho name vs hvs
   dsimp only
   split
   · exact execFunc_cellFree p ho _ vs
-  · exact returns_stuck (M := MemM)
+  · exact modelCall_cellFree p name vs hvs
 
 /-- `runOn p names` keeps the oracle contract too. -/
-theorem runOn_cellFree (p : Prog) (names : List String) : Oracle.CellFree (runOn p names) := by
+theorem runOn_cellFree (p : Prog) [Models p] (names : List String) : Oracle.CellFree (runOn p names) := by
   apply runOn.fixpoint_induct p names (motive := fun o => Oracle.CellFree o) cellFree_adm
-  intro o ho name vs _
+  intro o ho name vs hvs
   dsimp only
   split
   · split
     · exact execFunc_cellFree p ho _ vs
     · exact returns_stuck (M := MemM)
-  · exact returns_stuck (M := MemM)
+  · exact modelCall_cellFree p name vs hvs
 
 /-- The semantics with concurrent functions keeps the oracle contract, after every schedule. -/
-theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc : List String) :
+theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Models p] (names conc : List String) :
     Oracle.CellFree (runConc Tgt p names conc) := by
   apply runConc.fixpoint_induct Tgt p names conc (motive := fun o => Oracle.CellFree o) cellFree_adm
   intro o ho name vs hvs
   dsimp only
+  split
+  · exact LoopMonad.returns_bind (M := Zig.ConcM Tgt) (LoopMonad.returns_true _)
+      fun _ _ => LoopMonad.returns_mem (M := Zig.ConcM Tgt) (modelCall_cellFree p name vs hvs)
   split
   · split
     · exact execFunc_cellFree p ho _ vs
@@ -3405,13 +3450,13 @@ theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc 
 end Fixpoint
 
 /-- `execFunc_rename` under the program's own semantics. -/
-theorem execFunc_rename_run {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) (f : Func) (args : List Value) :
+theorem execFunc_rename_run {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) [Models p] (f : Func) (args : List Value) :
     execFunc p (run p) (renFunc ρ f) args = execFunc p (run p) f args :=
   execFunc_rename hρ p (run_cellFree p) f args
 
 /-- `execFunc_rename` for a concurrent function. -/
 theorem execFunc_rename_runConc {ρ : InstId → InstId} (hρ : Inj ρ) (Tgt : Type) [SpawnTargets Tgt] (p : Prog)
-    (names conc : List String) (f : Func) (args : List Value) :
+    [Models p] (names conc : List String) (f : Func) (args : List Value) :
     execFunc p (runConc Tgt p names conc) (renFunc ρ f) args = execFunc p (runConc Tgt p names conc) f args :=
   execFunc_rename hρ p (runConc_cellFree Tgt p names conc) f args
 
@@ -3469,7 +3514,7 @@ theorem zipRen_inj (pairs : List (InstId × InstId)) (h : (pairs.map (·.2)).Nod
   · subst hxy; exact eq_of_mem_nodup pairs h x y _ (lookup_mem pairs x _ hx) (lookup_mem pairs y _ hy)
 
 /-- `execFunc_rename` under a certified subprogram's semantics. -/
-theorem execFunc_rename_runOn {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) (names : List String)
+theorem execFunc_rename_runOn {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) [Models p] (names : List String)
     (f : Func) (args : List Value) :
     execFunc p (runOn p names) (renFunc ρ f) args = execFunc p (runOn p names) f args :=
   execFunc_rename hρ p (runOn_cellFree p names) f args

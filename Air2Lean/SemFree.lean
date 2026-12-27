@@ -213,11 +213,14 @@ theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) 
     | rfl
     | simp only [storeAs, operand_off h f hv, operandTy_off h hv]
 
-theorem storeBitsAs_off {v : Val} (hv : freeVal x v = true) (d : PackedDict) (host a o : Nat)
-    (q : Zig.Ptr) : storeBitsAs f env d host a o q v = storeBitsAs f env' d host a o q v := by
-  cases v <;> first
-    | rfl
-    | simp only [storeBitsAs, operand_off h f hv]
+theorem storePlace_off {v : Val} (hv : freeVal x v = true) (pl : Place) (a : Nat) (q : Zig.Ptr) :
+    storePlace f env pl a q v = storePlace f env' pl a q v := by
+  cases pl with
+  | cell t off => exact storeAs_off h f hv _ _
+  | bits r host off d =>
+    cases v <;> first
+      | rfl
+      | simp only [storePlace, operand_off h f hv]
 
 theorem errUnionOperand_off {v : Val} (hv : freeVal x v = true) :
     errUnionOperand f env v = errUnionOperand f env' v := by
@@ -249,7 +252,11 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
   case store p v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, ptrOperand, fieldBaseOperand, operand_off h f hf.1, operandTy_off h hf.1,
-      storeAs_off h f hf.2, storeBitsAs_off h f hf.2]
+      storeAs_off h f hf.2, storePlace_off h f hf.2]
+  case vectorStoreElem p idx v =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, indexOperand_off h f hf.2.1,
+      storePlace_off h f hf.2.2]
   case setUnionTag p tag =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]

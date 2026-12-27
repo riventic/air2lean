@@ -15,7 +15,11 @@ instance : Zig.Enc SA :=
   Zig.Enc.record 24 8 (fun (v : SA) => (v.a, v.f)) (fun t => ({ a := t.1, f := t.2 } : SA)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 0 (Zig.floatEncOf .big .f80 (some 8))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
-@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
+  -- 0: f80.nan_struct
+  ((Zig.writeBytes (Zig.Enc.encode (({ a := (1 : BitVec 8), f := (Zig.Float.ofBits (604458298121296160031235 : BitVec 80) : Zig.F80) } : SA) : SA)) 0 (Zig.Enc.encode (604458298121296160031235 : BitVec 80))), 1, .global),
+  -- 1: f80.nan_global
+  ((letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8); (Zig.Enc.encode (604458298121296160031235 : BitVec 80))), 1, .global)]
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
@@ -137,6 +141,82 @@ def f80OfBits (p0 : BitVec 80) : Zig.Result (Zig.F80) := do
   | .ret v => pure v
 
 attribute [zig_run] f80OfBits
+
+structure nanFieldLocals where
+  deriving Inhabited
+
+inductive nanFieldExit where
+  | ret (v : Vector (BitVec 8) 10)
+
+def nanField  : Zig.MemM (Vector (BitVec 8) 10) := do
+  let e ← ((do
+    let i0 ← Zig.load (Vector (BitVec 8) 10) 1 (⟨some 0, 0⟩ : Zig.Ptr)
+    pure (.ret i0)) : Zig.MM nanFieldLocals nanFieldExit).run' (default : nanFieldLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] nanField
+
+structure nanGlobalLocals where
+  deriving Inhabited
+
+inductive nanGlobalExit where
+  | ret (v : Vector (BitVec 8) 10)
+
+def nanGlobal  : Zig.MemM (Vector (BitVec 8) 10) := do
+  let e ← ((do
+    let i0 ← Zig.load (Vector (BitVec 8) 10) 1 (⟨some 1, 0⟩ : Zig.Ptr)
+    pure (.ret i0)) : Zig.MM nanGlobalLocals nanGlobalExit).run' (default : nanGlobalLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] nanGlobal
+
+structure nanMemsetLocals where
+  a : Zig.Ptr
+  deriving Inhabited
+
+inductive nanMemsetExit where
+  | ret (v : Vector (BitVec 8) 10)
+
+def nanMemset  : Zig.MemM (Vector (BitVec 8) 10) := do
+  let s0 ← Zig.allocStack 48 8
+  let e ← ((do
+    let i0 ← pure (← get).a
+    let _i1 ← (letI : Zig.Enc (Vector (Zig.F80) 3) := Zig.Enc.vectorWith 3 (Zig.floatEncOf .big .f80 (some 8)); Zig.store (α := Vector (Zig.F80) 3) 8 i0 (#v[(Zig.Float.ofBits (302222231531620438900736 : BitVec 80) : Zig.F80), (Zig.Float.ofBits (302240678275694148452352 : BitVec 80) : Zig.F80), (Zig.Float.ofBits (302245289961712575840256 : BitVec 80) : Zig.F80)] : Vector (Zig.F80) 3))
+    let i2 ← pure (⟨i0, (3 : BitVec 64)⟩ : Zig.Slice)
+    let _i3 ← Zig.callM ((letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8); Zig.memset (α := BitVec 80) 8 i2.ptr i2.len (some (604458298121296160031235 : BitVec 80))))
+    let i4 ← Zig.callM (Zig.ptrProject i0 (·.elem 16 (1 : BitVec 64)))
+    let i5 ← pure (i4)
+    let i6 ← Zig.load (Vector (BitVec 8) 10) 1 i5
+    pure (.ret i6)) : Zig.MM nanMemsetLocals nanMemsetExit).run' { (default : nanMemsetLocals) with a := s0 }
+  Zig.free s0
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] nanMemset
+
+structure nanStoreLocals where
+  v : Zig.Ptr
+  deriving Inhabited
+
+inductive nanStoreExit where
+  | ret (v : Vector (BitVec 8) 10)
+
+def nanStore  : Zig.MemM (Vector (BitVec 8) 10) := do
+  let s0 ← Zig.allocStack 16 8
+  let e ← ((do
+    let i0 ← pure (← get).v
+    let _i1 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8); Zig.store (α := Zig.F80) 8 i0 (Zig.Float.ofBits (0 : BitVec 80) : Zig.F80))
+    let _i2 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8); Zig.storeBytes i0 8 (Zig.Enc.encode (604458298121296160031235 : BitVec 80)))
+    let i3 ← pure (i0)
+    let i4 ← Zig.load (Vector (BitVec 8) 10) 1 i3
+    pure (.ret i4)) : Zig.MM nanStoreLocals nanStoreExit).run' { (default : nanStoreLocals) with v := s0 }
+  Zig.free s0
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] nanStore
 
 structure negBitsLocals where
   deriving Inhabited

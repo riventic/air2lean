@@ -412,9 +412,11 @@ instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args 
 def scheduleFuel : Nat := 100000
 
 /-- A run of `f`: over memory, or with a `schedule` the whole concurrent program at its choices, in the
-environment of `tests/diff/Concurrent.lean`. -/
+environment of `tests/diff/Concurrent.lean`. A program with a registry model has no oracle here. -/
 def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : List Value) (m0 : Zig.Mem) :
     Zig.Result (Value × Zig.Mem) :=
+  if h : p.models.isEmpty then
+  letI : Models p := .empty (Array.isEmpty_iff.1 h)
   match schedule with
   | none => (run p f.name args).run m0
   | some choices =>
@@ -422,6 +424,7 @@ def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : Lis
     let conc := p.concFuncs.toList
     Zig.Sched.run ⟨.any, .available⟩ (dispatch p names conc) scheduleFuel (choices.getD · 0)
       (runConc Target p names conc f.name args) m0
+  else stuck
 
 /-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:
 a returned value without a rendering, which the result's reason should have excluded). -/
@@ -574,13 +577,13 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
     vs := vs.push v
     rest := xs
   unless rest.isEmpty do throw "more arguments than parameters"
-  -- A result that is carried as bytes is read here, as a caller reads it.
-  let result : Zig.MemM Value := do
-    let v ← run p f.name vs.toList
+  let result := do
+    let (v, m) ← execute p f none vs.toList start
+    -- A result that is carried as bytes is read here, as a caller reads it.
     match carriedTy? f f.ret with
-    | some t => StateT.lift (settled f.noBody (f.types.size + 1) t v)
-    | none => pure v
-  match (result.run start).run with
+    | some t => pure (← settled f.noBody (f.types.size + 1) t v, m)
+    | none => pure (v, m)
+  match result.run with
   | none => throw "stuck"
   | some (.error e) => throw (reprStr e)
   | some (.ok (.void, _)) => pure "null"

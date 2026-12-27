@@ -52,13 +52,6 @@ def extend (f : Func) : Func :=
       (Array.range f.types.size).map (fun t => { size := some ((layoutOf t).size.getD 0), align := some 1 }) ++
       #[{ size := some 1, align := some 1 }, {}, {}] }
 
-/-- The constant `v` has a float, whose bytes are its bits (a NaN's too) where a callee gets the bytes. -/
-partial def hasFloat : Val → Bool
-  | .float .. => true
-  | .agg _ elems => elems.any hasFloat
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => hasFloat v
-  | _ => false
-
 structure Ctx where
   facts : Facts
   /-- The function before the pass. -/
@@ -88,6 +81,10 @@ def Ctx.carriedTy (c : Ctx) (t : TyId) : TyId := (3 * c.f.types.size + 3) + 1 + 
 value (`Zig.undefPtr`). -/
 def Ctx.undefd (c : Ctx) (v : Val) : Bool := v.hasUndefExcept c.f.admitsUndefPtr
 
+/-- The constant `v` has a NaN whose exact bits its bytes have (`nanConstParts`): `v` itself, an array item, or a
+field of a struct or tuple. A NaN in an optional, an error union or a union has undefined bits. -/
+def Ctx.exactNan (c : Ctx) (v : Val) : Bool := !(nanConstParts c.f.types c.f.layouts v).isEmpty
+
 def Ctx.isCarried (c : Ctx) : Val → Bool
   | .inst x => c.carried.contains x
   | _ => false
@@ -109,15 +106,15 @@ def viaTuple (is : Array Inst) (t : TyId) (v : Val) (raw : Bool) (id : Option In
   return (is.push ⟨id, if raw then c.carriedTy t else t, .structFieldVal x 0⟩, .inst id)
 
 /-- The constant `v` as a carried value: `is` with the instructions that make it, and the operand. A constant that
-no instruction makes of parts (a `packed` struct, a vector, a slice with one undefined part) stays. -/
-partial def build (is : Array Inst) (v : Val) : M (Array Inst × Val) := do
+no instruction makes of parts (a `packed` struct, a vector, a slice with one undefined part) stays. `exact`: a NaN
+in it has its exact bits where `exactNan` says so, and undefined ones elsewhere. -/
+partial def build (is : Array Inst) (v : Val) (exact : Bool) : M (Array Inst × Val) := do
   let c ← read
-  -- A part: `exact` if the instruction that keeps it takes `undefined` and floats as their bytes.
+  -- An `undefined` part and a float stay, for `carriedOperand`.
   let part (is : Array Inst) (exact : Bool) (e : Val) : M (Array Inst × Val) :=
     match e with
-    | .undef _ => pure (is, e)
-    | .float .. => if exact then pure (is, e) else build is e
-    | e => if c.undefd e || hasFloat e then build is e else pure (is, e)
+    | .undef _ | .float .. => pure (is, e)
+    | e => if c.undefd e || exact && c.exactNan e then build is e exact else pure (is, e)
   match v with
   | .undef t | .float t _ => viaTuple is t v true
   | .optSome t e => do
@@ -134,15 +131,20 @@ partial def build (is : Array Inst) (v : Val) : M (Array Inst × Val) := do
     let mut is := is
     let mut es := #[]
     for e in elems do
-      let (is', e') ← part is true e
+      -- `aggregate_init` keeps a NaN constant's exact bits, but not those of a value.
+      let (is', e') ← match e with
+        | .float t _ => if !exact && c.exactNan e then viaTuple is t e false else pure (is, e)
+        | e => part is exact e
       is := is'
       es := es.push e'
     emit is (c.carriedTy t) (.aggregateInit es)
   | v => return (is, v)
 
-/-- `v` for a place that takes a carried value. `floats`: the bytes of its floats are read too. -/
-def carry (is : Array Inst) (v : Val) (floats : Bool := false) : M (Array Inst × Val) := do
-  if (← read).undefd v || floats && hasFloat v then build is v else return (is, v)
+/-- `v` for a place that takes a carried value. `nan`: the place takes the exact bits of a NaN (`exactNan`) of a
+constant without an undefined part too. `exact`: as in `build`. -/
+def carry (is : Array Inst) (v : Val) (nan : Bool := false) (exact : Bool := true) : M (Array Inst × Val) := do
+  let c ← read
+  if c.undefd v || nan && c.exactNan v then build is v exact else return (is, v)
 
 mutual
 
@@ -152,8 +154,8 @@ partial def inst (i : Inst) : M (Array Inst) := do
   let raw := c.carried.contains i.id
   let ty := if raw then c.carriedTy i.ty else i.ty
   -- `i` with one operand carried.
-  let one (a : Val) (op : Val → Op) : M (Array Inst) := do
-    let (is, a) ← carry #[] a
+  let one (a : Val) (op : Val → Op) (nan := false) (exact := true) : M (Array Inst) := do
+    let (is, a) ← carry #[] a nan exact
     return is.push { i with ty, op := op a }
   let bodies (i : Inst) : M Inst := do
     let cases (cs : Array SwitchCase) := cs.mapM fun sc => return { sc with body := ← body sc.body }
@@ -172,8 +174,8 @@ partial def inst (i : Inst) : M (Array Inst) := do
   | .alloc =>
     if c.blocks.contains i.id then return (← emit #[i] i.ty (.bitcast false (.inst i.id))).1
     else return #[i]
-  | .ret v => if c.f.raw.ret then one v .ret else return #[i]
-  | .br t v => if c.carried.contains t then one v (.br t) else return #[i]
+  | .ret v => if c.f.raw.ret then one v .ret (nan := true) else return #[i]
+  | .br t v => if c.carried.contains t then one v (.br t) (nan := true) else return #[i]
   | .retLoad p =>
     if !raw then return #[i]
     let (is, v) ← emit #[] (c.carriedTy c.f.ret) (.load p)
@@ -188,16 +190,17 @@ partial def inst (i : Inst) : M (Array Inst) := do
   | .errPayload a => one a .errPayload
   | .errCode a => one a .errCode
   | .unionTag a => one a .unionTag
-  -- Made of its operands: an operand that is `undefined` itself stays (`carriedOperand`).
-  | .wrapOptional a => if raw && !a.isUndef then one a .wrapOptional else return #[{ i with ty }]
-  | .wrapErrPayload a => if raw && !a.isUndef then one a .wrapErrPayload else return #[{ i with ty }]
-  | .unionInit k a => if raw && !a.isUndef then one a (.unionInit k) else return #[{ i with ty }]
+  -- Made of its operands: an operand that is `undefined` itself stays (`carriedOperand`). A NaN in an optional, an
+  -- error union or a union has undefined bits.
+  | .wrapOptional a => if raw && !a.isUndef then one a .wrapOptional (exact := false) else return #[{ i with ty }]
+  | .wrapErrPayload a => if raw && !a.isUndef then one a .wrapErrPayload (exact := false) else return #[{ i with ty }]
+  | .unionInit k a => if raw && !a.isUndef then one a (.unionInit k) (exact := false) else return #[{ i with ty }]
   | .aggregateInit elems =>
     if !raw then return #[i]
     let mut is := #[]
     let mut es := #[]
     for e in elems do
-      let (is', e') ← if e.isUndef then pure (is, e) else carry is e
+      let (is', e') ← if e matches .undef _ | .float .. then pure (is, e) else carry is e (nan := true)
       is := is'
       es := es.push e'
     return is.push { i with ty, op := .aggregateInit es }

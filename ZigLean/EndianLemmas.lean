@@ -386,6 +386,27 @@ theorem floatEncOf_decode_encode_nan_words (o : ByteOrder) (fmt : FloatFmt) {v :
       intOfBytes_undef false hn (by simp [hn])]
     rfl
 
+/-- A float load of the bytes of the bits `v` stored at the same order, cap and words is the float with those
+bits, a NaN's too: the bytes of a NaN constant (`FCtx.nanConstBytes?`, `Air2Lean/Emit.lean`). -/
+theorem floatEncOf_decode_wordsEncOf (o : ByteOrder) (fmt : FloatFmt) (v : BitVec fmt.width)
+    (c : Option Nat) (ws : List Nat) :
+    (floatEncOf o fmt c ws).decode ((wordsEncOf o fmt.width c ws).encode v) = pure ⟨v⟩ := by
+  cases ws with
+  | nil =>
+    show (do pure (⟨← intOfBytesOf o fmt.width (padTo (intSizeAt c fmt.width) (intBytesOf o v)) false⟩ :
+      Float fmt)) = pure ⟨v⟩
+    rw [intOfBytesOf_padTo]
+    rfl
+  | cons k ks =>
+    show (do pure (⟨← intOfBytes fmt.width (o.arrangeWords (k :: ks)
+      ((padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (intBytes v))).extract
+        0 ((fmt.width + 7) / 8))) false⟩ : Float fmt)) = pure ⟨v⟩
+    have hx : (padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (intBytes v))).extract
+        0 ((fmt.width + 7) / 8) = o.arrangeWords (k :: ks) (intBytes v) := by
+      simp [padTo, Array.extract_append, intBytes_size v]
+    rw [hx, ByteOrder.arrangeWords_arrangeWords, intOfBytes_intBytes]
+    rfl
+
 /-- A slice reads back as stored: its pointer, then its length at order `o`. -/
 theorem sliceEncOf_lawful (o : ByteOrder) : @LawfulEnc Slice (sliceEncOf o) := by
   letI := sliceEncOf o
@@ -685,12 +706,13 @@ theorem Vec.storeLaneOf_vec (o : ByteOrder) {α : Type} {n w : Nat} [Packed α w
       intBytesOf o (Vec.packBitsOf o w Packed.toBits v))
     (hK : blk.kind ≠ .constGlobal)
     (hr : NoRace m b off (laneHost n w) .read)
-    (hw : NoRace (m.recordAt b off (laneHost n w) .read) b off (laneHost n w) .write) :
+    (hw : NoRace (m.recordAt b off (laneHost n w) .read) b off (laneHost n w) .write)
+    (hx : Packed.mask x = BitVec.allOnes w := by rfl) :
     (storeLaneOf o (laneHost n w) a (laneBitOf o n w i) p x).run m =
       pure ((), ((m.recordAt b off (laneHost n w) .read).recordAt b off (laneHost n w) .write).write
         b blk off (intBytesOf o (Vec.packBitsOf o w Packed.toBits (v.set i x)))) := by
   cases o with
-  | little => exact Vec.storeLane_vec v i x h hv hK hr hw
+  | little => exact Vec.storeLane_vec v i x h hv hK hr hw hx
   | big =>
     let r : Vec α n := ⟨v.lanes.reverse⟩
     let j : Fin n := ⟨n - 1 - i, by omega⟩
@@ -717,7 +739,7 @@ theorem Vec.storeLaneOf_vec (o : ByteOrder) {α : Type} {n w : Nat} [Packed α w
     rw [storeLaneOf, StateT.run_bind, loadBytes_run h hK hr, pure_bind]
     dsimp only
     simp only [laneBitOf]
-    rw [hbs]
+    rw [writeLane_of_mask _ _ hx, hbs]
     exact hst
 
 end Zig
