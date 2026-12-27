@@ -240,13 +240,16 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
   constant value `v`): the whole body has one `store` to the `alloc`, of an instruction's value;
   every other use is a cast to a const plain pointer to the same pointee, of at most the `alloc`'s
   alignment, or debug information; and every use of such a cast is the pointer of a `load`,
-  debug information, a `struct_field_ptr` as for a register local, or a `ptr_slice_len_ptr` to the length of a
-  slice (`Sem.lenPart?`: the target's `usize`, at an alignment that is at most the base pointer's and divides the
+  debug information, a `struct_field_ptr` as for a register local, one to a field of a union or a `packed`
+  struct too (`Sem.copyField?`: at the same alignments; a bit-pointer in both byte orders, since the value is
+  read and not its bytes), or a `ptr_slice_len_ptr` to the length of a slice (`Sem.lenPart?`: the target's `usize`, at an alignment that is at most the base pointer's and divides the
   length's offset), and the own uses of these pointers are again only these. (A cast to a stricter alignment is illegal at a misaligned address, which a
   value does not have: [audit](architecture-audit/2026-12-24-canon-copy-cast.md).) It
   is a value: the `alloc` binds an address without a value (`Value.refNew`), the `store` gives it
   the stored value, which must be of the pointee type (`Sem.refStore`, `Value.ref t v`), a cast
-  keeps it (`Sem.castPtr`), a field pointer is the address of that field of `v`, the pointer to the length is
+  keeps it (`Sem.castPtr`), a field pointer is the address of that field of `v` as `struct_field_val` reads it
+  (`Sem.copyPart`; stuck for the inactive field of a tagged union and for undefined bytes of another union,
+  which Zig may point to but not read), the pointer to the length is
   the address of that length (`Value.lenAs`), and a `load` at the type `t` is `v`. A `load` at another type or
   before the `store` is stuck. Every use that the test does not list (pass, return, compare,
   `@intFromPtr`, a store of the address or through it, an atomic or volatile access, an item pointer or the
@@ -811,7 +814,7 @@ the final function changes nothing. `≈` is:
 | 5 `dropDeadAllocPlaceholders` | `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)): `Sem` gives the address-0 placeholder an `undefined` pointer (`Sem.placeholder`), and a pointer derived from it that nothing reads is a formation like any other. A field pointer of an `undefined` pointer is `undefined` whether or not the field has an offset (`Sem.undefField`): Sema leaves such pointers of its placeholder whose type names a field of an optional's or error union's payload, or of a packed struct at a big-endian target. No equality: an index of such a formation is still checked where it runs | one generic kernel theorem (`Drop.execFunc_drop_ub`) plus the native obligation `Drop.dropOk .ub`; moves from `trusted-Canon` to `ub-refined-Canon` ([below](#generic-drop-theorems-and-native-binding)) |
 | `dropDeadRuntimeLanePtrs` | `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)). Neither `=` nor `⊑`: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | the theorem and the obligation of the row above; moves from `trusted-Canon` to `ub-refined-Canon` ([audit](architecture-audit/canon-drop-rewrites.md)) |
 | 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([audit](architecture-audit/canon-sink-rewrite.md)) |
-| 1 `forwardReadOnlyCopies` | a copy read whole, by its fields or by the length of a slice: refinement (`⊑`), for every oracle, argument list and full memory. No equality: the function before is stuck where the copied value is not of the copy's type ([kernel-checked](../tests/roadmap/air-semantics/CanonCopies.lean)). A slice's item is not in the copy: the rewrite leaves its pointers and loads alone (`s[i].f`). A copy with another use is a block, which moves every later block ([§Locals](#locals)), and the rewrite leaves it alone | one generic kernel theorem (`Copies.execFunc_forward_le`, [below](#forwarding-read-only-copies)) plus the native binding `CanonCertificate.copyBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds |
+| 1 `forwardReadOnlyCopies` | a copy read whole, by its fields (of a struct, a tuple or a union, `packed` ones too) or by the length of a slice: refinement (`⊑`), for every oracle, argument list and full memory. No equality: the function before is stuck where the copied value is not of the copy's type ([kernel-checked](../tests/roadmap/air-semantics/CanonCopies.lean)). A slice's item is not in the copy: the rewrite leaves its pointers and loads alone (`s[i].f`). A copy with another use is a block, which moves every later block ([§Locals](#locals)), and the rewrite leaves it alone | one generic kernel theorem (`Copies.execFunc_forward_le`, [below](#forwarding-read-only-copies)) plus the native binding `CanonCertificate.copyBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds |
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
@@ -1283,7 +1286,12 @@ output natively (TRU-02), as for the other rewrites. It binds a copy that is rea
 pointers to its parts, a field or a slice's length (`Copies.proj`, `Copies.PartOf`), which are all that the
 rewrite folds. `Copies.evalMem_proj` is the one step for both: before the rewrite the pointer is the address of
 that part of the copy's value (`Value.ref`), after it the instruction is the part, and the two are the same
-value. The length is the target's `usize` on both sides (`Value.lenAs`, `slice_len`), at 32 bits too.
+value. A field is `Sem.fieldVal` on both sides, of a struct, a tuple or a union, `packed` ones too. The length is the target's `usize` on both sides (`Value.lenAs`, `slice_len`), at 32 bits too.
+
+One copy stays in the function: one that holds the address of another local (`const p = &x; p[0]`, where the
+address of `p` is taken too), if that local would be a read-only copy itself without it. Before the rewrite the
+local is a memory block, since its address is stored, and after it none. The two functions have other memories, no
+relation holds between them, and `Raw.forwardReadOnlyCopies` stops there.
 
 `tests/roadmap/air-semantics/CanonCopies.lean` has the kernel-checked boundaries: `copy_not_eq` (no
 equality: an oracle returns a value of another type, and the `store` is stuck), and
