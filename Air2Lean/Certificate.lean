@@ -421,6 +421,7 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
     let dec (v : String) := s!"(Value.toVec {n} {sc.decF} {v})"
     some {
       lean := s!"Zig.Vec ({sc.lean}) {n}", enc := fun v => s!"(Value.ofVec {sc.encF} {v})", decT := dec,
+      encF := s!"(Value.ofVec (n := {n}) {sc.encF})", decF := s!"(Value.toVec {n} {sc.decF})",
       dec := fun i => dec s!"(args.getD {i} .void)", decVar := fun i => dec s!"v{i}",
       ok := fun air v => argTest air t v,
       inv := fun air h => s!"({air}_typed{t} {argFuel f t}).inv _ {h}" }
@@ -1639,8 +1640,12 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
     s!"theorem {x}.count {defined} : ({x}.enc u).hasCount 2 = true := by",
     "  cases u <;> first | rfl | cases h",
     s!"theorem {x}.noCell (u : {x}) : ({x}.enc u).noCell = true := by",
-    "  cases u <;> simp only [air_sem, ↓reduceIte, " ++ s!"{x}.enc]"]
-  names := names ++ [s!"{x}.tag", s!"{x}.count", s!"{x}.noCell"]
+    "  cases u <;> simp only [air_sem, ↓reduceIte, " ++ s!"{x}.enc]",
+    s!"theorem {x}.storeAs \{motive : Type} (u : {x}) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive)",
+    s!"    (ptr : Zig.Ptr → motive) (other : Value → motive) :",
+    s!"    storeAs.match_1 (motive := fun _ => motive) ({x}.enc u) int bool ptr other = other ({x}.enc u) := by",
+    "  cases u <;> rfl"]
+  names := names ++ [s!"{x}.tag", s!"{x}.count", s!"{x}.noCell", s!"{x}.storeAs"]
   for ((m, tv, _, _, sc), i) in alts.zipIdx do
     names := names ++ [s!"{x}.field_{i}"]
     out := out ++ #[
@@ -2846,7 +2851,7 @@ def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array S
       s!"    (atomicRmwBits {o} op r a p {D} w : {cm "Value"}) = {enc} <$> Zig.atomicRmwAsC{big} (rmwOf op) r a p ({dec} w) := (Cert.atomicRmwBits_at (Tgt := Tgt) {via} {o} r a p op hw :)"] ++
       (([("casBits", "false", ""), ("casWeakBits", "true", "Weak")]).toArray.flatMap fun (m, weak, word) => #[
       s!"theorem {air}_{m}{t} \{Tgt : Type} (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) {enc' "w"} {enc' "v"} :",
-      s!"    (cmpxchgBits {o} {weak} s l a p {D} w v : {cm "Value"}) = Value.ofOpt {enc} <$> Zig.cmpxchg{word}AsC{big} s l a p ({dec} w) ({dec} v) := Cert.cmpxchgBits_at {via} {o} s l a p {weak} hw hv"]) ++ #[
+      s!"    (cmpxchgBits {o} {weak} s l a p {D} w v : {cm "Value"}) = Value.ofOpt {enc} <$> Zig.cmpxchg{word}AsC{big} s l a p ({dec} w) ({dec} v) := (Cert.cmpxchgBits_at (Tgt := Tgt) {via} {o} s l a p {weak} hw hv :)"]) ++ #[
       s!"attribute [local air_sem ↓] {" ".intercalate (names'.drop 1)}"]
   let aggs := (allInsts f.body).filterMap fun i => match i.op with
     | .aggregateInit es => some (i.ty, arr printVal es)
@@ -4714,7 +4719,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
-      (if frag.any hasArrays then "\nimport Air2Lean.SemArray" else "") ++
+      (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
       (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
       (if frag.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else ""),

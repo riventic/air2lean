@@ -291,6 +291,15 @@ namespace Cert
   unfold Value.ofVec
   cases v.lanes.toList.map enc <;> rfl
 
+/-- A vector has no arm of its own in `storeAs`. -/
+@[air_sem] theorem storeAs_ofVec {α : Type} {n : Nat} {motive : Type} (enc : α → Value) (v : Vec α n)
+    (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)
+    (other : Value → motive) :
+    storeAs.match_1 (motive := fun _ => motive) (Value.ofVec enc v) int bool ptr other =
+      other (Value.ofVec enc v) := by
+  unfold Value.ofVec
+  cases v.lanes.toList.map enc <;> rfl
+
 attribute [air_sem] id_map' List.map_cons List.map_nil lanes_ofVec mapM_pure map2M_pure laneOperand laneEnv vecOperand splatOf vecLane
   shuffleLane List.size_toArray List.length_cons List.length_nil Nat.reduceAdd selectOf_ofVec
 
