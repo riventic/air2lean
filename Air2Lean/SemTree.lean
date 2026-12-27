@@ -116,7 +116,7 @@ omit [SpawnTargets Tgt] in
 theorem Lifts.of_empty {p : Prog} {conc : List String} {G : Oracle (ConcM Tgt)} {H : Oracle}
     (h : p.models = #[]) (hm : ∀ name args, name ∉ conc → G name args = ConcM.liftMem (H name args)) :
     Lifts p conc G H := fun name args =>
-  ⟨fun h' => by rw [isModel_of_empty h name] at h'; cases h', fun _ => hm name args⟩
+  ⟨fun h' => (Bool.false_ne_true ((isModel_of_empty h name).symm.trans h')).elim, fun _ => hm name args⟩
 
 /-- Soundness of any fixpoint, as `runOn_le_of_fixpoint`: `G` answers the names in `conc` with a
 solution of their equations and the others with `H`, which is above their semantics. -/
