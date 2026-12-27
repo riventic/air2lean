@@ -1318,6 +1318,20 @@ SEM = {
     'lane-store-any-layout': one('      else if l.packedLanes || l.stridedLanes then\n        (packable? f c).map fun d =>',
                                  '      else if true then\n        (packable? f c).map fun d =>',
                                  'lane.store.runtime.layout'),
+    # A NaN constant in memory (`nanIn`, `nanItem?`): its exact bits where the generated code writes them, and
+    # none for a NaN that is a value or is stored as one.
+    'store-nan-bits-dropped': one('  | v => if undefIn v || exact && nanIn f.noBody v then storeConst f', '  | v => if undefIn v then storeConst f',
+                                  'nan.store.le.f32 nan.store.struct.be.f64 nan.store.array.le.f16 '
+                                  'nan.store.nested.be.f80 nan.store.lane.le.f64'),
+    'store-nan-value-exact': one(
+        '    | w => storeEnc f (operandTy env v) p align w\n',
+        '    | .float _ x => storeConst f (operandTy env v) p align (.float ((operandTy env v).getD 0) x.bits.toNat)\n'
+        '    | w => storeEnc f (operandTy env v) p align w\n',
+        'nan.value.store.le.f32 nan.value.store.be.f64 nan.value.store.be.f80 nan.lane.runtime.le.f64'),
+    'memset-nan-bits-dropped': one('  match nanItem? f t v with\n', '  match (none : Option (Zig.Enc Value)) with\n',
+                                   'nan.memset.le.f32 nan.memset.be.f80'),
+    'lane-store-nan-exact': one('storePlace f env pl al q v (exact := false)', 'storePlace f env pl al q v (exact := true)',
+                                'nan.lane.runtime.le.f32 nan.lane.runtime.be.f64'),
     # A slicing of an optional many-item pointer.
     'slice-opt-past-end': one('pure (Value.ofOpt (fun q => .slice ⟨q, n⟩) o)', 'pure (Value.ofOpt (fun q => .slice ⟨q, n + 1⟩) o)',
                               'slice.opt.bounds'),
@@ -1402,8 +1416,8 @@ SEM = {
                                     '  | .optSome t v => if true then do pure (.optSome (← constAgg f.noBody v)) else stuck',
                                     'const.opt.type'),
     # A store of a constant with an `undefined` part (`storeConst`), which only a block holds.
-    'const-part-store-by-value': one('  | v => if undefIn v then storeConst f (operandTy env v) p align v else do\n',
-                                     '  | v => if false then storeConst f (operandTy env v) p align v else do\n',
+    'const-part-store-by-value': one('  | v => if undefIn v || exact && nanIn f.noBody v then storeConst f',
+                                     '  | v => if exact && nanIn f.noBody v then storeConst f',
                                      'store.part.struct store.part.opt.flag store.part.local'),
     'const-part-store-in-register': one('  | .store _ v => clearOf a v && !partUndef v\n',
                                         '  | .store _ v => clearOf a v\n', 'store.part.local store.part.local.undef'),

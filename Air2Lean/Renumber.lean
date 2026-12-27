@@ -552,6 +552,23 @@ termination_by structural vs => vs
 
 end
 
+mutual
+
+theorem nanIn_ren (ρ : InstId → InstId) (f : Func) : ∀ v : Val, nanIn f (renVal ρ v) = nanIn f v
+  | .agg _ ⟨elems⟩ => by simp only [renVal, nanIn, nanInAny_ren ρ f elems]
+  | .optSome .. | .errUnionOk .. | .unionVal .. | .sliceConst ..
+  | .inst _ | .int .. | .float .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err ..
+  | .errUnionErr .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => rfl
+termination_by structural v => v
+
+theorem nanInAny_ren (ρ : InstId → InstId) (f : Func) :
+    ∀ vs : List Val, nanInAny f (renParts ρ vs) = nanInAny f vs
+  | [] => rfl
+  | v :: vs => by simp only [renParts, nanInAny, nanIn_ren ρ f v, nanInAny_ren ρ f vs]
+termination_by structural vs => vs
+
+end
+
 theorem isUndef_ren (ρ : InstId → InstId) (v : Val) : (renVal ρ v).isUndef = v.isUndef := by
   cases v
   case agg t elems => cases elems; rfl
@@ -876,14 +893,17 @@ def Agree (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (v : Val) : Prop
   operand f E₁ (renVal ρ v) = operand f E₂ v ∧ operandTy E₁ (renVal ρ v) = operandTy E₂ v
 
 theorem storeAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {p : Zig.Ptr} {a : Nat} {v : Val}
-    (h : Agree ρ f E₁ E₂ v) : storeAs f E₁ p a (renVal ρ v) = storeAs f E₂ p a v := by
+    {exact : Bool} (h : Agree ρ f E₁ E₂ v) :
+    storeAs f E₁ p a (renVal ρ v) exact = storeAs f E₂ p a v exact := by
   have hu := undefIn_ren ρ v
+  have hn := nanIn_ren ρ f.noBody v
   have hc := fun t => storeConst_ren ρ f t p a v
-  cases v <;> simp only [renVal, Agree] at h hu hc <;> simp only [renVal, storeAs, h.1, h.2, hu, hc]
+  cases v <;> simp only [renVal, Agree] at h hu hn hc <;>
+    simp only [renVal, storeAs, h.1, h.2, hu, hn, hc]
 
 theorem storePlace_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {pl : Place} {a : Nat}
-    {q : Zig.Ptr} {v : Val} (h : Agree ρ f E₁ E₂ v) :
-    storePlace f E₁ pl a q (renVal ρ v) = storePlace f E₂ pl a q v := by
+    {q : Zig.Ptr} {v : Val} {exact : Bool} (h : Agree ρ f E₁ E₂ v) :
+    storePlace f E₁ pl a q (renVal ρ v) exact = storePlace f E₂ pl a q v exact := by
   cases pl with
   | cell t off => exact storeAs_congr h
   | bits r host off d => cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storePlace, h.1]
@@ -892,6 +912,12 @@ theorem memsetAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {t 
     {n : BitVec 64} {a : Nat} {v : Val} (h : Agree ρ f E₁ E₂ v) :
     memsetAs f E₁ t p n a (renVal ρ v) = memsetAs f E₂ t p n a v := by
   cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, memsetAs, cellVal, h.1]
+
+theorem memsetOp_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {t : TyId} {p : Zig.Ptr}
+    {n : BitVec 64} {a : Nat} {v : Val} (h : Agree ρ f E₁ E₂ v) :
+    memsetOp f E₁ t p n a (renVal ρ v) = memsetOp f E₂ t p n a v := by
+  have hi : nanItem? f t (renVal ρ v) = nanItem? f t v := by cases v <;> rfl
+  simp only [memsetOp, hi, memsetAs_congr h]
 
 theorem mapM_agree {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} :
     ∀ l : List Val, (∀ v ∈ l, Agree ρ f E₁ E₂ v) →
@@ -978,7 +1004,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     have hd := h.1
     simp only [Agree] at hd
     simp only [renFlat, evalMem, itemsOperand, ptrOperand, sliceOperand, hd.1, hd.2,
-      memsetAs_congr h.2]
+      memsetOp_congr h.2]
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h

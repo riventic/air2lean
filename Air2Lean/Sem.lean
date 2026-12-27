@@ -3498,7 +3498,32 @@ end
 `Val.hasNestedUndef`; this one recurses on the structure, so a certificate evaluates it. -/
 def partUndef (v : Val) : Bool := !v.isUndef && undefIn v
 
-/-- Store the constant `v` of the type `t`, which has an `undefined` part, by its bytes (`constBytes`). -/
+mutual
+
+/-- Has the constant `v` a NaN whose exact bits a store of `v` writes: `v` itself, or at any depth an array
+item or a field of a struct or tuple? The translator asks the same with `nanConstParts`; this one recurses
+on the structure, so a certificate evaluates it. A NaN in any other constant has undefined bits. -/
+def nanIn (f : Func) : Val → Bool
+  | .float t bits => match tyOf f t with
+    | .float w => floatBitsNaN w bits
+    | _ => false
+  | .agg t ⟨elems⟩ => match tyOf f t with
+    | .struct _ layout _ => layout != "packed" && nanInAny f elems
+    | .tuple _ | .array .. => nanInAny f elems
+    | _ => false
+  | _ => false
+termination_by structural v => v
+
+/-- `nanIn` of a part of an aggregate constant. -/
+def nanInAny (f : Func) : List Val → Bool
+  | [] => false
+  | v :: vs => nanIn f v || nanInAny f vs
+termination_by structural vs => vs
+
+end
+
+/-- Store the constant `v` of the type `t`, which has an `undefined` part or a NaN, by its bytes
+(`constBytes`). -/
 def storeConst (f : Func) (t : Option TyId) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM Unit :=
   match t.bind fun t => constBytes f.noBody (globalBlock f) true t v with
   | some bs => Zig.storeBytes p align bs
@@ -3552,8 +3577,10 @@ def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
 
 /-- Store the operand `v`: an integer, `bool` or pointer through its ZigLean dictionary, an
 aggregate, optional or slice through `encFor`'s; `undefined` makes the bytes of its type
-undefined, and a constant with an `undefined` part is stored by its bytes (`storeConst`). -/
-def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM Unit :=
+undefined, and a constant with an `undefined` part or a NaN is stored by its bytes (`storeConst`). A NaN
+that an operation made is a value, whose bits its dictionary leaves undefined; `exact := false` stores a
+NaN constant as such a value too. -/
+def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) (exact : Bool := true) : MemM Unit :=
   match v with
   | .undef t => match tyOf f t with
     | .int s w => storeUndefInt f s w p align
@@ -3562,7 +3589,7 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
         withPtrEnc f (StateT.lift stuck) fun e => @Zig.storeUndef Zig.Ptr e align p
       else storeUndefEnc f t p align
     | _ => storeUndefEnc f t p align
-  | v => if undefIn v then storeConst f (operandTy env v) p align v else do
+  | v => if undefIn v || exact && nanIn f.noBody v then storeConst f (operandTy env v) p align v else do
     match ← StateT.lift (operand f env v) with
     | .int s _ x => storeInt f s x p align
     | .bool b => withBoolEnc f fun e => @Zig.store Bool e align p b
@@ -3582,8 +3609,9 @@ def loadPlace (f : Func) (pl : Place) (align : Nat) (q : Zig.Ptr) : MemM Value :
 
 /-- Store the operand `v` to the place `pl` behind the pointer `q` of alignment `align`: its bits
 (`BitRule.store`; `undefined` makes them undefined), or its bytes in its own cell. A value that is
-not of the dictionary's type is stuck. -/
-def storePlace (f : Func) (env : Env) (pl : Place) (align : Nat) (q : Zig.Ptr) (v : Val) : MemM Unit :=
+not of the dictionary's type is stuck. `exact` is `storeAs`'s. -/
+def storePlace (f : Func) (env : Env) (pl : Place) (align : Nat) (q : Zig.Ptr) (v : Val) (exact : Bool := true) :
+    MemM Unit :=
   match pl with
   | .bits r host off d => match v with
     | .undef _ => r.storeUndef (byteOrder f) d.bits host align off q
@@ -3591,7 +3619,7 @@ def storePlace (f : Func) (env : Env) (pl : Place) (align : Nat) (q : Zig.Ptr) (
       let x ← StateT.lift (operand f env v)
       if d.ok x then @BitRule.store r (byteOrder f) Value d.bits d.inst host align off q x
       else StateT.lift stuck
-  | .cell _ off => storeAs f env (q.add off) (Nat.gcd align off) v
+  | .cell _ off => storeAs f env (q.add off) (Nat.gcd align off) v exact
 
 /-- The place of lane `k`, known at run time, of the vector that a pointer of the type `t` and alignment
 `align` points to (`vector_store_elem`, `v[k] = x`), with the alignment of the access: the one that a
@@ -3937,6 +3965,27 @@ def memsetAs (f : Func) (env : Env) (t : TyId) (p : Zig.Ptr) (n : BitVec 64) (a 
     else StateT.lift stuck
   | none => StateT.lift stuck
 
+/-- The dictionary of the items of the type `t` with the exact bytes of the float constant `v`, a NaN; `none`
+for every other operand. The generated code fills with the exact bits of no NaN that is a part of an
+aggregate, so those stay undefined. -/
+def nanItem? (f : Func) (t : TyId) (v : Val) : Option (Zig.Enc Value) :=
+  match v with
+  | .float .. =>
+    if nanIn f.noBody v then
+      match itemEnc? f t, constBytes f.noBody (globalBlock f) true t v with
+      | some e, some bs => some { e with encode := fun _ => bs }
+      | _, _ => none
+    else none
+  | _ => none
+
+/-- `@memset` of the `n` items of the type `t` at `p` to `v`: to a NaN constant's exact bytes (`nanItem?`),
+or to the operand (`memsetAs`). -/
+def memsetOp (f : Func) (env : Env) (t : TyId) (p : Zig.Ptr) (n : BitVec 64) (a : Nat) (v : Val) :
+    MemM Unit :=
+  match nanItem? f t v with
+  | some e => @Zig.memset Value e a p n (some .void)
+  | none => memsetAs f env t p n a v
+
 /-- The parent check of `@fieldParentPtr` to the type `c` (`docs/illegal-behavior.md` row 40):
 `some none` for an `extern` struct, which needs none; `some (some (size, align))` for a parent
 with no defined layout (`parentUnchecked`: an `auto` struct or union, a tuple), which must be a
@@ -4003,7 +4052,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     checkBound f t k
     match laneAt? f t a k.toNat with
     | some (pl, al) => do
-      storePlace f env pl al q v
+      -- The generated code stores the value (`Zig.storeCellAt`): a NaN constant's bits are undefined.
+      storePlace f env pl al q v (exact := false)
       pure .void
     | none => StateT.lift stuck
   -- Optionals in memory (§Optionals in memory).
@@ -4172,7 +4222,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   | .memset dst v => do
     let (p, n, a, t) ← StateT.lift (itemsOperand f env dst)
     match n with
-    | some n => do memsetAs f env t p n a v; pure .void
+    | some n => do memsetOp f env t p n a v; pure .void
     | none => StateT.lift stuck
   -- The count is the destination's, else the source's; both check the source's, if it has one
   -- (`Zig.checkCopyLen`), and `@memcpy` the overlap (`Zig.memcpy`).
@@ -5437,12 +5487,12 @@ def constReasons (f : Func) (storeOk : Bool) : List Val → Option String
 
 end
 
-/-- Why the value `v` of a `store` (`storeAs`) or a `@memset` (`memsetAs`) has no bytes, or `none`. -/
+/-- Why the value `v` of a `store` (`storeAs`) or a `@memset` (`memsetOp`) has no bytes, or `none`. -/
 def storedReason (f : Func) (memset : Bool) (v : Val) : Option String :=
   if memset then if v.isUndef then none else constReason f false false v
   else (constReason f true false v).orElse fun _ =>
-    if !partUndef v || ((v.constTy?.bind fun t => constBytes f.noBody (globalBlock f) true t v).isSome) then none
-    else some "a store of a constant with an `undefined` part whose type has no bytes here (stage 4)"
+    if !(partUndef v || nanIn f v) || ((v.constTy?.bind fun t => constBytes f.noBody (globalBlock f) true t v).isSome) then none
+    else some "a store of a constant with an `undefined` part or a NaN whose type has no bytes here (stage 4)"
 
 /-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
 without an arm has its `outside?` reason instead). -/
@@ -7168,6 +7218,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
   onlyUses cellStep fieldOf cellField? alignedAt cellFields? regUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
+  nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero

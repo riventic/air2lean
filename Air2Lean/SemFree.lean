@@ -207,16 +207,16 @@ theorem refStore_off {p v : Val} (hp : freeVal x p = true) (hv : freeVal x v = t
     refStore f env p v = refStore f env' p v := by
   simp only [refStore, operand_off h f hv, operandTy_off h hp, operandTy_off h hv]
 
-theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) :
-    storeAs f env p a v = storeAs f env' p a v := by
+theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) (exact : Bool) :
+    storeAs f env p a v exact = storeAs f env' p a v exact := by
   cases v <;> first
     | rfl
     | simp only [storeAs, operand_off h f hv, operandTy_off h hv]
 
-theorem storePlace_off {v : Val} (hv : freeVal x v = true) (pl : Place) (a : Nat) (q : Zig.Ptr) :
-    storePlace f env pl a q v = storePlace f env' pl a q v := by
+theorem storePlace_off {v : Val} (hv : freeVal x v = true) (pl : Place) (a : Nat) (q : Zig.Ptr)
+    (exact : Bool) : storePlace f env pl a q v exact = storePlace f env' pl a q v exact := by
   cases pl with
-  | cell t off => exact storeAs_off h f hv _ _
+  | cell t off => exact storeAs_off h f hv _ _ _
   | bits r host off d =>
     cases v <;> first
       | rfl
@@ -268,7 +268,7 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
       operand_off h f hf.1, operandTy_off h hf.1]
   case memset d v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
-    simp only [evalMem, itemsOperand, ptrOperand, sliceOperand, memsetAs, operand_off h f hf.1,
+    simp only [evalMem, itemsOperand, ptrOperand, sliceOperand, memsetOp, memsetAs, operand_off h f hf.1,
       operandTy_off h hf.1, cellVal_off h f hf.2]
   case shuffle a b mask =>
     have hv := List.all_eq_true.mp hf

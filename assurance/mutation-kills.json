@@ -2028,7 +2028,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "8036c1b61677e970edf720b8c302b0e807d81ef6e54b79ec1ed5e3bd1f524953"
+      "entry_sha256": "e20bd8017e6259d51e7b42bcb0eb7276d57df5b4b229e00ef120a9d438f7d16f"
     },
     "tests/roadmap/air-semantics/mutations.py#const-part-store-in-register": {
       "killed_by": {
@@ -3388,6 +3388,13 @@
       },
       "entry_sha256": "e38a0d4ae90c1a6a09b8ff738a091d3e7a73f8483f3df245beecda4085514a1a"
     },
+    "tests/roadmap/air-semantics/mutations.py#lane-store-nan-exact": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "cf2e5ea393b51e2e4a9c1bb06d2a8d60b8d001a69b322f882d1a4c03965cedf4"
+    },
     "tests/roadmap/air-semantics/mutations.py#load-address-off-by-one": {
       "killed_by": {
         "kind": "check",
@@ -3534,6 +3541,13 @@
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
       "entry_sha256": "df0b607ea2734011bd4fa484be38d8ca4b31f8fc4e4a84aecd1d6b6e3785bc79"
+    },
+    "tests/roadmap/air-semantics/mutations.py#memset-nan-bits-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "d7997e7b354bb068a47559b19911c4f2c1e233298381e8b73f4fd26cd7a99c09"
     },
     "tests/roadmap/air-semantics/mutations.py#memset-value-unchecked": {
       "killed_by": {
@@ -4626,6 +4640,20 @@
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
       "entry_sha256": "6b97e79508facdd8a7f7720fb5aa73f98f588a97607a4f97fac8ba651978cc2e"
+    },
+    "tests/roadmap/air-semantics/mutations.py#store-nan-bits-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "b75fdbcbe030f5217542059271dc91cc0bd812dae0e3008f3ee05e6a75c445e6"
+    },
+    "tests/roadmap/air-semantics/mutations.py#store-nan-value-exact": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "6cb894b3f471c5a58fd34499226cc668d335d67c36e303f32006bbc7b0865b63"
     },
     "tests/roadmap/air-semantics/mutations.py#store-undef-keeps-bytes": {
       "killed_by": {
