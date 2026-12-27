@@ -1880,10 +1880,10 @@ def packedChecks : List Check := [
   -- 2-byte host (`10, 20`): the byte 20.
   ⟨"packed.bitptr.nested", withBytes fun p => exec (pfn #[pkPO] #[⟨1, pkBpI, .fieldPtr (.inst 0) 1⟩,
     ⟨2, pkBpIb, .fieldPtr (.inst 1) 1⟩, load 3 tU8 2, ret 4 (.inst 3)]) [.ptr p], .val (u8 20)⟩,
-  -- At a big-endian target a bit-pointer has no meaning here (`bitPtr?`).
+  -- At a big-endian target the bit offset counts from the host's last bit too: bits 4 … 7 of its one byte, 40.
   ⟨"packed.bitptr.bigendian", withBytes fun p => exec { pfn #[pkPQ] #[⟨1, pkBpU4, .fieldPtr (.inst 0) 2⟩,
     load 2 pkU4 1, ret 3 (.inst 2)] with dialect := { llvm .v0_17_1 with endian := .big } }
-    [.ptr (p.elem 1 3)], .stuck⟩]
+    [.ptr (p.elem 1 3)], .val (pkInt 4 2)⟩]
 
 /-! ## Floats
 
@@ -2425,14 +2425,14 @@ def unionChecks : List Check := [
     (.ofList [.int false 2 1, u8 4]),
   stuckOn "union.mem.padded.tag.unknown" (onU unP2 unPP2
     #[load 4 unP2 2, ret 5 (.inst 4)]) [.ofList [.int false 2 1, u8 4]],
-  -- Every field of an `extern` union, and of a `packed` one at a little-endian target, is at byte 0.
+  -- Every field of an `extern` union, and of a `packed` one, is at byte 0.
   ⟨"union.extern.fieldptr", withBytes fun p => exec (ufn #[unPE] #[⟨1, unPU8, .fieldPtr (.inst 0) 1⟩,
     load 2 tU8 1, ret 3 (.inst 2)]) [.ptr p], .val (u8 10)⟩,
   ⟨"union.packed.fieldptr", withBytes fun p => exec (ufn #[unPPk] #[⟨1, unPI8, .fieldPtr (.inst 0) 1⟩,
     load 2 tI8 1, ret 3 (.inst 2)]) [.ptr (p.elem 1 3)], .val (i8 40)⟩,
   ⟨"union.packed.fieldptr.bigendian", withBytes fun p => exec { ufn #[unPPk] #[⟨1, unPI8,
     .fieldPtr (.inst 0) 1⟩, load 2 tI8 1, ret 3 (.inst 2)] with
-    dialect := { llvm .v0_17_1 with endian := .big } } [.ptr p], .stuck⟩,
+    dialect := { llvm .v0_17_1 with endian := .big } } [.ptr p], .val (i8 10)⟩,
   -- The vestigial `set_union_tag` of an `extern` union (old AIR) does nothing.
   ⟨"union.extern.set.tag", withBytes fun p => exec (ufn #[unPE] #[⟨1, tVoid, .setUnionTag (.inst 0)
     (.enumTag unTag 1)⟩, ⟨2, unPU8, .fieldPtr (.inst 0) 1⟩, load 3 tU8 2, ret 4 (.inst 3)]) [.ptr p],
@@ -4402,6 +4402,110 @@ def reprChecks : List Check := [
   good "coerce.tuple.const" (rcun rcTup rcTupC) [.ofList [.ptr ⟨none, 8⟩]] (.ofList [.ptr ⟨none, 8⟩]),
   stuckOn "coerce.tuple.mutable" (rcun rcTupC rcTup) [.ofList [.ptr ⟨none, 8⟩]]]
 
+/-! ## Equality of errors and optionals, and pointers to the fields of the remaining types
+
+The types `NV = union(UTag) { a: u32, b: u8, c: noreturn }`, `X = packed struct { lo: u4, u: Nib, r: u8 }`, `T3 = packed
+struct { a: u16, b: u8 }` (a host of 3 bytes in an ABI integer of 4) and `Thread` (an opaque std handle) with
+their pointers, the bit-pointers `*align(1:4:2) Nib`, `*align(1:4:2) u4`, `*align(1:0:2) u4` and `*align(1:0:3) u16`, and
+`*H`. Their ids follow `ufn`'s. -/
+
+def fdTy (k : Nat) : TyId := types.size + pkTypes.size + unTypes.size + k
+def fdNV : TyId := fdTy 0
+def fdPNV : TyId := fdTy 1
+def fdX : TyId := fdTy 2
+def fdPX : TyId := fdTy 3
+def fdBpNib : TyId := fdTy 4
+def fdBpU4 : TyId := fdTy 5
+def fdBpU4At0 : TyId := fdTy 6
+def fdT3 : TyId := fdTy 7
+def fdPT3 : TyId := fdTy 8
+def fdBpU16 : TyId := fdTy 9
+def fdThread : TyId := fdTy 10
+def fdPThread : TyId := fdTy 11
+def fdPH : TyId := fdTy 12
+
+def fdTypes : Array Ty := #[
+  .union "NV" "auto" (some unTag) #[("a", tU32), ("b", tU8), ("c", tNoret)], .ptr "one" false fdNV,
+  .struct "X" "packed" #[("lo", pkU4), ("u", unNib), ("r", tU8)], .ptr "one" false fdX,
+  .ptr "one" false unNib, .ptr "one" false pkU4, .ptr "one" false pkU4,
+  .struct "T3" "packed" #[("a", unU16), ("b", tU8)], .ptr "one" false fdT3, .ptr "one" false unU16,
+  .thread, .ptr "one" false fdThread, .ptr "one" false unH]
+
+def fdLayouts : Array Layout := #[
+  { size := some 8, align := some 4 }, ptrLayout 4, { size := some 2, align := some 2 }, ptrLayout 1,
+  bitPtrLayout 2 4, bitPtrLayout 2 4, bitPtrLayout 2 0, { size := some 4, align := some 4 }, ptrLayout 1,
+  bitPtrLayout 3 0, { size := some 4, align := some 1, offsets := #[0, 2] }, ptrLayout 1, ptrLayout 1]
+
+def fdfn (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1) : Func :=
+  { ufn params body with dialect := d, types := (ufn #[] #[]).types ++ fdTypes, layouts := (ufn #[] #[]).layouts ++ fdLayouts }
+
+/-- The argument `u : t` stored in a block (its pointer 2, of type `pt`), then `rest`. -/
+def fdOn (t pt : TyId) (rest : Array Inst) (d : Dialect := llvm .v0_17_1) : Func :=
+  fdfn #[t] (#[⟨1, pt, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest) d
+
+/-- `f` on the pointer to byte `k` of the four bytes 10, 20, 30, 40. -/
+def fdAt (name : String) (k : Nat) (f : Func) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => exec f [.ptr (p.elem 1 k)], want⟩
+
+/-- The field `a` of the `T3` at the pointer argument. -/
+def fdT3a (d : Dialect) : Func := fdfn #[fdPT3] #[⟨1, fdBpU16, .fieldPtr (.inst 0) 0⟩, load 2 unU16 1, ret 3 (.inst 2)] d
+
+def fieldChecks : List Check := [
+  -- An error is its name, whatever the sets; an optional is `null` or its payload.
+  good "cmp.err.eq" (bin tSet tBool (.cmp .eq)) [.errName "A", .errName "A"] (.bool true),
+  good "cmp.err.eq.differ" (bin tSet tBool (.cmp .eq)) [.errName "A", .errName "B"] (.bool false),
+  good "cmp.err.ne" (bin tSet tBool (.cmp .ne)) [.errName "A", .errName "B"] (.bool true),
+  stuckOn "cmp.err.lt" (bin tSet tBool (.cmp .lt)) [.errName "A", .errName "B"],
+  good "cmp.opt.eq" (bin tOpt tBool (.cmp .eq)) [.optSome (u8 0), .optSome (u8 0)] (.bool true),
+  good "cmp.opt.eq.differ" (bin tOpt tBool (.cmp .eq)) [.optSome (u8 0), .optSome (u8 1)] (.bool false),
+  good "cmp.opt.null.some" (bin tOpt tBool (.cmp .eq)) [.optNone, .optSome (u8 0)] (.bool false),
+  good "cmp.opt.some.null" (bin tOpt tBool (.cmp .ne)) [.optSome (u8 0), .optNone] (.bool true),
+  good "cmp.opt.nulls" (bin tOpt tBool (.cmp .eq)) [.optNone, .optNone] (.bool true),
+  good "cmp.opt.err" (bin tOptE tBool (.cmp .eq)) [.optSome (.errName "A"), .optSome (.errName "B")] (.bool false),
+  -- A `noreturn` field takes no part in the layout (a `u8` tag after the `u32`), and its tag is no value.
+  good "union.noreturn.mem" (fdOn fdNV fdPNV #[load 4 fdNV 2, ret 5 (.inst 4)]) [uv 1 (u8 9)] (uv 1 (u8 9)),
+  good "union.noreturn.fieldptr" (fdOn fdNV fdPNV #[⟨4, unPU32, .fieldPtr (.inst 2) 0⟩, load 5 tU32 4, ret 6 (.inst 5)])
+    [uv 0 (u32 9)] (u32 9),
+  good "union.noreturn.set.tag" (fdOn fdNV fdPNV #[⟨4, tVoid, .setUnionTag (.inst 2) (.enumTag unTag 1)⟩,
+    load 5 fdNV 2, ret 6 (.inst 5)]) [uv 0 (u32 5)] (uv 1 (u8 5)),
+  bad "union.noreturn.tag" (fdOn fdNV fdPNV #[⟨4, unPU8, .ptrAdd false (.inst 2) (cIdx 4)⟩, store 5 4 (cU8 2),
+    load 6 fdNV 2, ret 7 (.inst 6)]) [uv 1 (u8 9)] .illegal,
+  -- A tuple's field, and a field of a std handle, at the exporter's offset.
+  good "fieldptr.tuple" (fdOn tTup tPTup #[⟨4, tPBool, .fieldPtr (.inst 2) 1⟩, load 5 tBool 4, ret 6 (.inst 5)])
+    [two (u8 7) (.bool true)] (.bool true),
+  fdAt "fieldptr.handle" 0 (fdfn #[fdPThread] #[⟨1, tPU8, .fieldPtr (.inst 0) 1⟩, load 2 tU8 1, ret 3 (.inst 2)])
+    (.val (u8 30)),
+  stuckOn "fieldptr.tuple.past" (fdOn tTup tPTup #[⟨4, tPBool, .fieldPtr (.inst 2) 5⟩, ret 5 (cU8 0)])
+    [two (u8 7) (.bool true)],
+  -- The parent of a field of a tuple, a tagged union and an `extern` union; none of a packed struct.
+  good "parent.tuple" (fdOn tTup tPTup #[⟨4, tPBool, .fieldPtr (.inst 2) 1⟩, ⟨5, tPTup, .fieldParentPtr (.inst 4) 1⟩,
+    load 6 tTup 5, ret 7 (.inst 6)]) [two (u8 7) (.bool true)] (two (u8 7) (.bool true)),
+  good "parent.union" (fdOn unTU unPTU #[⟨4, unPU8, .fieldPtr (.inst 2) 1⟩, ⟨5, unPTU, .fieldParentPtr (.inst 4) 1⟩,
+    load 6 unTU 5, ret 7 (.inst 6)]) [.ofList [u32 7, u8 3]] (.ofList [u32 7, u8 3]),
+  fdAt "parent.union.outside" 0 (fdfn #[unPU32] #[⟨1, unPU, .fieldParentPtr (.inst 0) 0⟩, ret 2 (cU8 0)]) (.err .illegal),
+  fdAt "parent.extern.union" 1 (fdfn #[unPU8] #[⟨1, unPE, .fieldParentPtr (.inst 0) 1⟩, ⟨2, unPU8, .fieldPtr (.inst 1) 1⟩,
+    load 3 tU8 2, ret 4 (.inst 3)]) (.val (u8 20)),
+  fdAt "parent.packed.struct" 0 (fdfn #[tPU8] #[⟨1, pkPW, .fieldParentPtr (.inst 0) 2⟩, ret 2 (cU8 0)]) .stuck,
+  -- A field of a packed union inside a packed struct has the union's bit-pointer: 20 = 0x14.
+  fdAt "packed.bitptr.union" 1 (fdfn #[fdPX] #[⟨1, fdBpNib, .fieldPtr (.inst 0) 1⟩, ⟨2, fdBpU4, .fieldPtr (.inst 1) 0⟩,
+    load 3 pkU4 2, ret 4 (.inst 3)]) (.val (pkInt 4 1)),
+  fdAt "packed.bitptr.union.offset" 1 (fdfn #[fdPX] #[⟨1, fdBpNib, .fieldPtr (.inst 0) 1⟩,
+    ⟨2, fdBpU4At0, .fieldPtr (.inst 1) 0⟩, load 3 pkU4 2, ret 4 (.inst 3)]) .stuck,
+  -- Big endian: the host's bytes are in the other order (10, 20, 30 is `0x0a141e`).
+  fdAt "packed.bitptr.big.order" 0 (fdT3a { llvm .v0_15_2 with endian := .big }) (.val (.int false 16 0x141e)),
+  fdAt "packed.bitptr.little.order" 0 (fdT3a (llvm .v0_15_2)) (.val (.int false 16 0x140a)),
+  -- Zig 0.17 reads the host's 4-byte ABI integer, whose padding must be 0.
+  fdAt "packed.bitptr.big.padding" 0 (fdT3a bigEndian) (.err .unspecified),
+  good "packed.bitptr.big.cell" (fdOn fdT3 fdPT3 #[⟨4, fdBpU16, .fieldPtr (.inst 2) 0⟩, store 5 4 (.int unU16 0x1234),
+    load 6 fdT3 2, ret 7 (.inst 6)] bigEndian) [two (.int false 16 7) (u8 9)] (two (.int false 16 0x1234) (u8 9)),
+  bad "packed.bitptr.big.undef" (fdOn fdT3 fdPT3 #[⟨4, fdBpU16, .fieldPtr (.inst 2) 0⟩, store 5 4 (.undef unU16),
+    load 6 unU16 4, ret 7 (.inst 6)] bigEndian) [two (.int false 16 7) (u8 9)] .unspecified,
+  -- A field narrower than its packed union is not in the union's first byte at big endian.
+  fdAt "union.packed.fieldptr.narrow" 0 (fdfn #[fdPH] #[⟨1, unPU8, .fieldPtr (.inst 0) 1⟩, load 2 tU8 1, ret 3 (.inst 2)])
+    (.val (u8 10)),
+  fdAt "union.packed.fieldptr.narrow.bigendian" 0 (fdfn #[fdPH] #[⟨1, unPU8, .fieldPtr (.inst 0) 1⟩, load 2 tU8 1,
+    ret 3 (.inst 2)] bigEndian) .stuck]
+
 /-- The bytes of the constant `v` in a global of the type `t` at the target `d` (`constBytes`). -/
 def constAre (name : String) (d : Dialect) (t : TyId) (v : Val) (bs : List Value) : Check :=
   ⟨name, constImage d t v, .val (.ofList bs)⟩
@@ -4448,7 +4552,7 @@ def checks : List Check :=
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
-  reprChecks
+  reprChecks ++ fieldChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
