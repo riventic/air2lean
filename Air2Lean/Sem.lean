@@ -1770,9 +1770,9 @@ function that `Air2Lean/Emit.lean` writes for the instruction, with the same sel
 function's dialect: its Zig version and target (`Dialect.floatRules`, `Dialect.f16MulAdd`) and its
 `--float-semantics` (`Dialect.floatSemantics`): at the default `ieee` (the semantics that proofs
 assume) the IEEE operations, at `compiler-rt` the compiler_rt routines of the reference target
-where they differ (`floatRt`, the emitter's `FCtx.rtSuffix`). The transcendental functions
-(`libm`) stay stuck: the emitted `Zig.Float.libmCall` picks an opaque function by a word of the
-oracle (premise MTH-02, `docs/air-semantics.md` §Floats). -/
+where they differ (`floatRt`, the emitter's `FCtx.rtSuffix`). A transcendental function (`libm`) is
+`Zig.Float.libmCall`, an opaque function that a word of the oracle picks (premise MTH-02,
+`docs/air-semantics.md` §Floats), so it is `evalMem`'s (`libmScalar`, `libmLanes`). -/
 
 /-- `--float-semantics compiler-rt` (`Dialect.floatSemantics`; the emitter's `FCtx.rtSuffix`). -/
 def floatRt (f : Func) : Bool := f.dialect.floatSemantics == .compilerRt
@@ -1791,6 +1791,37 @@ def softF80 (f : Func) {α : Type} (vs : List Value) (r : Result α) : Result α
   if f.dialect.floatRules == .aarch64 then
     Zig.Float.softF80Chk (vs.filterMap Value.f80?) r
   else r
+
+/-- The model's name of a transcendental function. -/
+def libmOp : LibmOp → Zig.LibmOp
+  | .sin => .sin | .cos => .cos | .tan => .tan | .exp => .exp
+  | .exp2 => .exp2 | .log => .log | .log2 => .log2 | .log10 => .log10
+
+/-- What computes the transcendental calls of `f` (premise MTH-02): the generated module's `libmImpl`,
+from the profile of the function (`Emit.lean`'s `libmDecl`). -/
+def libmImpl? (f : Func) : Option Zig.LibmImpl :=
+  f.libmKey.map fun key => { key, folds := f.dialect.libmFolds }
+
+/-- A transcendental function at the float `v` of the type `t`: one call, whose routine the next word of
+the oracle picks. -/
+def libmScalar (f : Func) (op : LibmOp) (t : TyId) (v : Value) : MemM Value :=
+  match libmImpl? f, floatTy? f t with
+  | some impl, some fmt => do
+    let x ← StateT.lift (v.asFloat fmt)
+    StateT.lift (softF80 f [v] (pure ()))
+    pure (.float fmt (← Zig.Float.libmCall impl (libmOp op) x))
+  | _, _ => StateT.lift stuck
+
+/-- On the lanes `vs` of the lane type `c`: one call for each lane, lane 0 first, after the check of all
+operands. -/
+def libmLanes (f : Func) (op : LibmOp) (c : TyId) (vs : List Value) : MemM Value :=
+  match libmImpl? f, floatTy? f c with
+  | some impl, some fmt => do
+    let xs ← StateT.lift (vs.mapM (·.asFloat fmt))
+    StateT.lift (softF80 f vs (pure ()))
+    let ys ← xs.mapM (Zig.Float.libmCall impl (libmOp op))
+    pure (.ofList (ys.map (.float fmt)))
+  | _, _ => StateT.lift stuck
 
 /-- A unary float operation of the instruction's format `fmt`: the operand must be a float of
 the format. -/
@@ -2646,8 +2677,8 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   | _ => stuck
 
 /-- The operations that act on vectors lane by lane: their operands, and the same operation on
-the operands `.inst 0`, `.inst 1`, … (the lanes of one index, `laneEnv`). An operation without a
-scalar arm (a transcendental function) is stuck on each lane as it is on a scalar. -/
+the operands `.inst 0`, `.inst 1`, … (the lanes of one index, `laneEnv`). A transcendental function
+reads the oracle on each lane, so it is not here (`libmLanes`). -/
 def laneOf? : Op → Option (List Val × Op)
   | .arith op mode a b => some ([a, b], .arith op mode (.inst 0) (.inst 1))
   | .div op a b => some ([a, b], .div op (.inst 0) (.inst 1))
@@ -2667,7 +2698,6 @@ def laneOf? : Op → Option (List Val × Op)
   | .trunc a => some ([a], .trunc (.inst 0))
   | .floatRound op a => some ([a], .floatRound op (.inst 0))
   | .sqrt a => some ([a], .sqrt (.inst 0))
-  | .libm op a => some ([a], .libm op (.inst 0))
   | .floatConv a => some ([a], .floatConv (.inst 0))
   | .floatFromInt a => some ([a], .floatFromInt (.inst 0))
   | .intFromFloat safe a => some ([a], .intFromFloat safe (.inst 0))
@@ -3823,6 +3853,10 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | some .w64 => do pure (.int false 64 (← Zig.returnAddress))
     | some .w32 => do pure (.int false 32 (← Zig.returnAddressOf .w32))
     | none => StateT.lift stuck
+  -- A transcendental function reads the oracle too: a word per call (`Zig.Float.libmCall`).
+  | .libm op a => match vecTy? f i.ty with
+    | some (n, c) => do libmLanes f op c (← StateT.lift (laneOperand f env n a)).2
+    | none => do libmScalar f op i.ty (← StateT.lift (operand f env a))
   -- The null tests and the unwrap of a C or `allowzero` pointer: its address (`Zig.ptrIsNull`).
   | .isNull a =>
     if (operandTy env a).any f.nullPtr then do
@@ -4891,8 +4925,8 @@ def outside? : Op → Option String
   -- Floats (stage 5, `Zig.Float`, the FLT premises; `ieee` semantics).
   | .divFloat .. | .sqrt .. | .mulAdd .. | .floatConv .. | .floatFromInt .. | .intFromFloat ..
   | .floatRound .. | .neg .. | .abs .. => none
-  | .libm .. =>
-    some "float transcendental functions: `Zig.Float.libmCall` picks an opaque function, premise MTH-02 (stage 5)"
+  -- A transcendental function: an opaque function that the oracle picks (`Zig.Float.libmCall`, premise MTH-02).
+  | .libm .. => none
   | .fastBin .. | .fastUn .. =>
     some "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
   -- Vectors (stage 5): the lane-wise operations are their scalar arms' (`evalLanes`).
@@ -5057,7 +5091,7 @@ def opVals : Op → List Val
   | .setUnionTag p tag => [p, tag]
   | .countBits _ a | .permuteBits _ a => [a]
   | .shift _ a b | .withOverflow _ a b | .shlWithOverflow a b => [a, b]
-  -- Vectors, and the lane-wise operation that only `evalLanes` reads (each lane is stuck).
+  -- Vectors, and the transcendental functions.
   | .splat a | .reduce _ a | .arrayToVector a | .libm _ a => [a]
   | .select a b c => [a, b, c]
   | .shuffle a b mask => a :: b.toList ++ mask.toList.flatMap laneVals
@@ -5298,6 +5332,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       | some (.union _ _ (some tt) _) => mem (some tt)
       | _ => [])
   | .runtimeNavPtr g => if (navKey? f g i.ty).isSome then [] else [noBlockReason]
+  | .libm .. => if (libmImpl? f).isSome then [] else
+      ["a transcendental function at a profile without a libm key (`BuildProfile.libmKey`; the translator rejects it)"]
   -- Atomic ops (stage 6).
   | .atomicLoad p ord => atomic .load p !writeOrder ord
   | .atomicStore p _ ord => atomic .store p !readOrder ord

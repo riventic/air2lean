@@ -743,7 +743,7 @@ def topVals : Op → List Val
   | .isErrPtr _ a | .errPayloadPtr _ a | .errCodePtr a | .tryPtr a _ => [a]
   | .shift _ a b | .withOverflow _ a b | .shlWithOverflow a b => [a, b]
   | .countBits _ a | .permuteBits _ a => [a]
-  -- The vector arms, and the lane-wise operation that only `evalLanes` reads (`laneOf?`).
+  -- The vector arms, and the transcendental functions.
   | .splat a | .reduce _ a | .arrayToVector a | .libm _ a => [a]
   | .select a b c => [a, b, c]
   | .shuffle a b mask => a :: b.toList ++ mask.toList.flatMap laneVals
@@ -1122,6 +1122,22 @@ theorem mok_bind_lift {α β : Type} {P : β → Prop} {Q : α → Prop} {x : Re
   obtain ⟨p, hp, hk⟩ := Result.bind_ok hr
   exact h p.1 (mok_lift hx m p hp) _ _ hk
 
+theorem mok_libmScalar (f : Func) (op : LibmOp) (t : TyId) (v : Value) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((Sem.libmScalar f op t v).run m) := by
+  unfold Sem.libmScalar
+  split
+  · exact mok_bind fun _ => mok_bind fun _ => mok_bind fun _ => mok_pure rfl
+  · exact mok_lift rok_stuck
+
+theorem mok_libmLanes (f : Func) (op : LibmOp) (c : TyId) (vs : List Value) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((Sem.libmLanes f op c vs).run m) := by
+  unfold Sem.libmLanes
+  split
+  · refine mok_bind fun _ => mok_bind fun _ => mok_bind fun ys => mok_pure ((noCell_partWise.ofList _).2 fun x hx => ?_)
+    obtain ⟨y, _, rfl⟩ := List.mem_map.1 hx
+    rfl
+  · exact mok_lift rok_stuck
+
 theorem mok_castPtr {f : Func} {E : Env} {a : Val} (h : OkR (Value.noCell · = true) (operand f E a))
     (b : Nat) : ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((castPtr f E a b).run m) := by
   unfold castPtr
@@ -1227,6 +1243,8 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     | with_reducible exact mok_nullCast _ _ _ _
     | with_reducible exact mok_sliceCast _ _ _ _
     | with_reducible exact mok_optPtrOfAddr _ _
+    | with_reducible exact mok_libmScalar _ _ _ _
+    | with_reducible exact mok_libmLanes _ _ _ _
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact mok_lift (rok_bind fun _ _ => rok_tagNameOf _ _ _ _)
     | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)

@@ -684,6 +684,9 @@ theorem returnAddress : ReadCongr Zig.returnAddress := arbitraryWord
 
 theorem returnAddressOf (w : PtrWidth) : ReadCongr (Zig.returnAddressOf w) := returnAddress.map _
 
+theorem libmCall (impl : LibmImpl) (op : LibmOp) {fmt : FloatFmt} (x : Zig.Float fmt) :
+    ReadCongr (Zig.Float.libmCall impl op x) := arbitraryWord.bind fun _ => .pure _
+
 /-- The current thread's instance of a `threadlocal` global: its record, not its clock. -/
 theorem tlsPtr (key : BlockId) : ReadCongr (Zig.tlsPtr key) :=
   of_read (fun m => match m.tlsInstance m.current key with

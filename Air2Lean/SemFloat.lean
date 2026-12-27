@@ -122,7 +122,7 @@ attribute [air_sem] Value.f80? floatUn floatBin floatMinMax floatArith floatCmp 
 certificate's facts would not find the function's name in the body; it rewrites by an equation after them. -/
 
 attribute [air_sem] softF80.eq_def floatRoundFn.eq_def floatQuot.anyFmt.eq_def floatMulAdd.eq_def
-  floatMulAdd.fused.eq_def floatMulAdd.chk.eq_def
+  floatMulAdd.fused.eq_def floatMulAdd.chk.eq_def libmScalar.eq_def libmOp
 
 end Cert
 
