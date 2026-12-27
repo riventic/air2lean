@@ -1656,6 +1656,12 @@ The bounded run on aarch64-macos (`--examples "vectors atomics"`, at 0.16.0 with
 illegal) and 71 functions and 19825 cases at 0.16.0 (18295 equal values, 1084 panics, 446 excluded as
 illegal or unspecified), with no disagreement and no stuck run.
 
+With the memory at program start (row *Globals*) and the families merged before it, nine more
+functions run: `layout.bumpDigit`, `numInt`, `numRoundTrip`, `slices.subZ`, `variants.radius`,
+`vectors.fDot`, `fMax`, `fMin` and `vToFloat`: 160 of 191 functions at Zig 0.17.1, 162 of 191 at
+Zig 0.16.0. At 0.16.0 on aarch64-macos the four examples agree with the native runs: 30121 cases
+of 106 functions, no disagreement.
+
 The corpus is small, so the order of the next arms comes from the same classifier over every committed
 AIR export ([§Census](#census)). On the exports that these three families found unchanged, 4962
 functions were outside before them and 4060 are after, and none is newly outside.
