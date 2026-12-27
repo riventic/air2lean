@@ -652,6 +652,9 @@ theorem storeAs_ofOpt {α : Type} {motive : Type} (g : α → Value) (o : Option
 theorem constAgg_agg (f : Func) (t : TyId) (elems : List Val) : constAgg f (.agg t elems.toArray) =
     if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck := rfl
 
+/-- `undefIn` at an array of parts as the certificate writes it. -/
+theorem undefIn_agg (t : TyId) (elems : List Val) : undefIn (.agg t elems.toArray) = undefInAny elems := rfl
+
 theorem noBody_types (f : Func) : f.noBody.types = f.types := rfl
 theorem noBody_layouts (f : Func) : f.noBody.layouts = f.layouts := rfl
 theorem noBody_dialect (f : Func) : f.noBody.dialect = f.dialect := rfl
@@ -663,6 +666,7 @@ simplified. -/
 attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 constAgg.eq_4 constAgg.eq_5
   constAgg.eq_6 constAgg.eq_7 constAgg.eq_8 constAgg.eq_9 constAgg.eq_10 constAgg.eq_12 constAgg.eq_13
   constAgg.eq_14 constAgg.eq_15 constAgg.eq_16
+attribute [air_sem] undefIn_agg undefIn undefInAny partUndef Val.isUndef
 attribute [air_sem] ptrInit sliceInit globalBlock constOf noBody_globals constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
   toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true valOk_ofOpt valOk_ofExcept storeAs_ofOpt structTy aggCount? initCount?
   sentinelValue?_struct Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
