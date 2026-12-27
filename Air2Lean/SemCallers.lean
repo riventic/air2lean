@@ -104,12 +104,19 @@ theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) : ReadCong
     · exact .ite (storeEnc ..) (withPtrEnc f fun e => store ..)
     · exact storeEnc ..
 
-theorem storeBitsAs (f : Func) (env : Env) (d : PackedDict) (host al off : Nat) (q : Ptr) (v : Val) :
-    ReadCongr (Sem.storeBitsAs f env d host al off q v) := by
-  unfold Sem.storeBitsAs
+theorem loadPlace (f : Func) (pl : Place) (al : Nat) (q : Ptr) : ReadCongr (Sem.loadPlace f pl al q) := by
+  cases pl with
+  | bits r host off d => exact @bitLoad _ _ d.inst ..
+  | cell t off => exact loadAs ..
+
+theorem storePlace (f : Func) (env : Env) (pl : Place) (al : Nat) (q : Ptr) (v : Val) :
+    ReadCongr (Sem.storePlace f env pl al q v) := by
+  unfold Sem.storePlace
   split
-  · exact storeUndefBits ..
-  · exact (lift _).bind fun _ => .ite (@storeBits _ _ d.inst ..) .stuck
+  · split
+    · exact bitStoreUndef ..
+    · exact (lift _).bind fun _ => .ite (@bitStore _ _ _ ..) .stuck
+  · exact storeAs ..
 
 theorem optIsSomeAt (f : Func) (o : TyId) (q : Ptr) (a : Nat) : ReadCongr (Sem.optIsSomeAt f o q a) := by
   unfold Sem.optIsSomeAt
@@ -289,9 +296,9 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact .pure _
       | with_reducible exact .lift _
       | with_reducible exact .throw _
-      | with_reducible exact @loadBits _ _ (PackedDict.inst _) ..
+      | with_reducible exact loadPlace ..
       | with_reducible exact loadAs ..
-      | with_reducible exact storeBitsAs ..
+      | with_reducible exact storePlace ..
       | with_reducible exact storeAs ..
       | with_reducible exact optIsSomeAt ..
       | with_reducible exact optSetSomeAt f _ _ (sameAddr ..)

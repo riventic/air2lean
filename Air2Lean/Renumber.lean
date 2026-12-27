@@ -761,10 +761,12 @@ theorem storeAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {p :
     (h : Agree ρ f E₁ E₂ v) : storeAs f E₁ p a (renVal ρ v) = storeAs f E₂ p a v := by
   cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeAs, h.1, h.2]
 
-theorem storeBitsAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {d : PackedDict}
-    {host a o : Nat} {q : Zig.Ptr} {v : Val} (h : Agree ρ f E₁ E₂ v) :
-    storeBitsAs f E₁ d host a o q (renVal ρ v) = storeBitsAs f E₂ d host a o q v := by
-  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeBitsAs, h.1]
+theorem storePlace_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {pl : Place} {a : Nat}
+    {q : Zig.Ptr} {v : Val} (h : Agree ρ f E₁ E₂ v) :
+    storePlace f E₁ pl a q (renVal ρ v) = storePlace f E₂ pl a q v := by
+  cases pl with
+  | cell t off => exact storeAs_congr h
+  | bits r host off d => cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storePlace, h.1]
 
 theorem memsetAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {t : TyId} {p : Zig.Ptr}
     {n : BitVec 64} {a : Nat} {v : Val} (h : Agree ρ f E₁ E₂ v) :
@@ -824,7 +826,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
     simp only [renFlat, evalMem, ptrOperand, fieldBaseOperand, h.1.1, h.1.2, storeAs_congr h.2,
-      storeBitsAs_congr h.2]
+      storePlace_congr h.2]
   case setUnionTag p tag =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
@@ -1061,6 +1063,22 @@ theorem mok_loadInt (f : Func) (s : Bool) (w : Nat) (q : Zig.Ptr) (a : Nat) :
   · apply mok_bind; intro _; exact mok_pure rfl
   · exact mok_lift rok_stuck
 
+theorem mok_loadPlace {f : Func} {t : TyId} {pl : Place} (hpl : place? f t = some pl) (a : Nat) (q : Zig.Ptr) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((loadPlace f pl a q).run m) := by
+  cases pl with
+  | bits r host off d => exact fun m => noCell_partWise.loadBits_ok (noCell_partWise.place_ofBits hpl) ..
+  | cell t off =>
+    have henc : ∀ p al m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((loadEnc f t p al).run m) := fun p al m =>
+      noCell_partWise.loadEnc_ok (R := fun _ => True) trivial (fun _ _ => rfl)
+        (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
+    simp only [loadPlace, loadAs, withBoolEnc, withPtrEnc]
+    repeat' (first
+      | exact mok_loadInt _ _ _ _ _
+      | exact henc _ _
+      | exact mok_lift rok_stuck
+      | (apply mok_bind; intro _; exact mok_pure rfl)
+      | split)
+
 theorem mok_tryPayloadAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) :
     ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((tryPayloadAt f u q a).run m) := by
   have hrun : ∀ x : MemM (Except Zig.ErrName Zig.Ptr),
@@ -1232,7 +1250,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)
     | exact fun m => noCell_partWise.loadEnc_ok (R := fun _ => True) trivial (fun _ _ => rfl)
         (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
-    | exact noCell_partWise.loadBits_ok (noCell_partWise.bitAccess_ofBits (by assumption)) _ _ _ _
+    | exact mok_loadPlace (Option.bind_eq_some_iff.1 (by assumption)).choose_spec.2 _ _
     | (apply mok_bind; intro _)
     | split)
 
@@ -2459,7 +2477,7 @@ theorem fieldBaseOperand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) 
     rcases result_split (operand f env v) with h | ⟨e, h⟩ | ⟨w, h⟩
     · rw [h]; rfl
     · rw [h]; rfl
-    · rw [h]; cases w <;> cases ptrAlignOf f t <;> cases (f.ptrTy t || (bitPtr? f t).isSome) <;> rfl
+    · rw [h]; cases w <;> cases ptrAlignOf f t <;> cases (f.ptrTy t || f.placeTy t) <;> rfl
 
 theorem field_renV (ρ : InstId → InstId) (idx : Nat) (v : Value) : (renV ρ v).field idx = renV ρ <$> v.field idx := by
   induction idx generalizing v with

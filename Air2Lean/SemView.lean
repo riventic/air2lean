@@ -1686,9 +1686,11 @@ theorem memFree_load {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr → Prop
   simp [StateT.run_bind, hm.blocks]
 
 theorem memFree_loadBits {α : Type} {n : Nat} [Zig.Packed α n] {m₀ : Mem} {R : Zig.Ptr → Prop}
-    {P : α → Prop} {p : Zig.Ptr} (hp : RoPtr m₀ R p) (host al off : Nat)
-    (hP : ∀ b, P (Zig.Packed.ofBits b)) : MemFree m₀ P (Zig.loadBits α host al off p) := by
-  unfold Zig.loadBits
+    {P : α → Prop} {p : Zig.Ptr} (hp : RoPtr m₀ R p) (r : BitRule) (o : Zig.ByteOrder) (host al off : Nat)
+    (hP : ∀ b, P (Zig.Packed.ofBits b)) : MemFree m₀ P (r.load o α host al off p) := by
+  obtain ⟨get, h⟩ := r.load_eq o α host al off p
+  rw [h]
+  unfold readPart
   refine memFree_bind (memFree_loadBytes hp _ _) fun bs _ => ?_
   split
   · refine memFree_lift fun a ha => ?_
@@ -1999,19 +2001,31 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
       · exact withPtrEnc_ind (motive := MemFree m₀ _) (memFree_lift okR_stuck) fun _ => hs _ _
     · exact henc _ _
 
-theorem memFree_storeBitsAs (env : Env) (d : PackedDict) (host al off : Nat) (v : Val) :
-    MemFree m₀ (fun _ => True) (storeBitsAs f env d host al off q v) := by
-  have hs := fun (al : Nat) (bs : Array Zig.Byte) =>
-    memFree_storeBytes (P := fun _ => True) (hg.roPtr hq) al bs .write
-  unfold storeBitsAs
+theorem memFree_loadPlace {t : TyId} {pl : Place} (hpl : place? f t = some pl) (al : Nat) :
+    MemFree m₀ (·.PtrsIn (InGlobals f)) (loadPlace f pl al q) := by
+  cases pl with
+  | bits r host off d =>
+    exact @memFree_loadBits Value d.bits d.inst _ _ _ _ (hg.roPtr hq) _ _ _ _ _
+      ((ptrsIn_partWise _).place_ofBits hpl)
+  | cell t off => exact memFree_loadAs hg (hq.add _) _ _
+
+theorem memFree_storePlace (env : Env) (pl : Place) (al : Nat) (v : Val) :
+    MemFree m₀ (fun _ => True) (storePlace f env pl al q v) := by
+  have hw : ∀ put size al, MemFree m₀ (fun _ => True) (writePart put size al q) := fun _ _ al =>
+    memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ =>
+      memFree_storeBytes (P := fun _ => True) (hg.roPtr hq) al _ .write
+  unfold storePlace
   split
-  · unfold Zig.storeUndefBits
-    exact memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ => hs _ _
-  · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun x _ => ?_
+  · rename_i r host off d
     split
-    · unfold Zig.storeBits
-      exact memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ => hs _ _
-    · exact memFree_lift okR_stuck
+    · obtain ⟨put, h⟩ := r.storeUndef_eq (byteOrder f) d.bits host al off q
+      rw [h]; exact hw _ _ _
+    · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun x _ => ?_
+      split
+      · obtain ⟨put, h⟩ := @BitRule.store_eq r (byteOrder f) Value d.bits d.inst host al off q x
+        rw [h]; exact hw _ _ _
+      · exact memFree_lift okR_stuck
+  · exact memFree_storeAs hg (hq.add _) _ _ _
 
 theorem memFree_optIsSomeAt (o : TyId) (a : Nat) :
     MemFree m₀ (fun _ => True) (optIsSomeAt f o q a) := by
@@ -2331,15 +2345,14 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
   cases op <;> simp only at hop <;> simp only [evalMem]
   case load p =>
     split
-    · rename_i host off d hb
-      exact memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq =>
-        @memFree_loadBits Value d.bits d.inst _ _ _ _ (hg.roPtr hq) _ _ _
-          ((ptrsIn_partWise _).bitAccess_ofBits hb)
+    · rename_i pl hb
+      obtain ⟨t, _, hpl⟩ := Option.bind_eq_some_iff.1 hb
+      exact memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq => memFree_loadPlace hg hq hpl _
     · exact memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => memFree_loadAs hg hq _ _
   case store p v =>
     split
     · exact memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq =>
-        memFree_bind (memFree_storeBitsAs hg hq _ _ _ _ _ _) fun _ _ => memFree_pure trivial
+        memFree_bind (memFree_storePlace hg hq _ _ _ _) fun _ _ => memFree_pure trivial
     · exact memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq =>
         memFree_bind (memFree_storeAs hg hq _ _ _) fun _ _ => memFree_pure trivial
   case setUnionTag p tag =>
