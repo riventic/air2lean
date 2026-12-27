@@ -29,9 +29,9 @@ export fn addBlock(h: *[8]u32, v: *const [8]u32) void {
     for (h, v) |*d, s| d.* +%= s;
 }
 
-/// Items of several bytes at a computed index.
-export fn bytesOf(out: *[32]u8, v: *const [8]u32) void {
-    for (v, 0..) |x, i| out[4 * i ..][0..4].* = @bitCast(@byteSwap(x));
+/// Items of several bytes at a computed index, each loaded at once.
+export fn chunks(out: *[32]u8, xs: *const [32]u8) void {
+    for (0..8) |i| out[4 * i ..][0..4].* = xs[4 * i ..][0..4].*;
 }
 
 /// Two stores to one array in an iteration.

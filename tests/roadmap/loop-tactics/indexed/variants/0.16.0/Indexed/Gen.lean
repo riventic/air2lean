@@ -126,67 +126,79 @@ def addInto (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Unit) := 
 
 attribute [zig_run] addInto.loop20 addInto
 
-structure bytesOfLocals where
+structure chunksLocals where
   local2 : BitVec 64
   deriving Inhabited
 
-inductive bytesOfExit where
+inductive chunksExit where
   | ret
-  | br18
+  | br17
+  | br28
   | br7
   | br4
   | rep5
 
-def bytesOf.again5 : bytesOfExit → Bool
+def chunks.again5 : chunksExit → Bool
   | .rep5 => true
   | _ => false
 
-def bytesOf.loop5 (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MM bytesOfLocals bytesOfExit := do
+def chunks.loop5 (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MM chunksLocals chunksExit := do
   Zig.callM Zig.tick
   let i6 ← pure ((← get).local2)
   match ← ((do
     let i8 ← pure (i6)
     let i9 ← pure (Zig.lt false i8 (8 : BitVec 64))
     if i9 then (do
-      let i11 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) i6 >>= fun _ => Zig.load (BitVec 32) 4 (p1.elem 4 i6))
-      let i12 ← Zig.mul false (4 : BitVec 64) i6
-      let i13 ← pure (p0)
-      let i14 ← Zig.callM (Zig.ptrProject i13 (·.elem 1 i12))
-      let i15 ← Zig.add false i12 (4 : BitVec 64) (safe := false)
-      let i16 ← pure (i14)
-      let i17 ← pure (Zig.le false i15 (32 : BitVec 64))
+      let i11 ← Zig.mul false (4 : BitVec 64) i6
+      let i12 ← pure (p0)
+      let i13 ← Zig.callM (Zig.ptrProject i12 (·.elem 1 i11))
+      let i14 ← Zig.add false i11 (4 : BitVec 64) (safe := false)
+      let i15 ← pure (i13)
+      let i16 ← pure (Zig.le false i14 (32 : BitVec 64))
       match ← ((do
-        if i17 then (do
-          pure .br18)
+        if i16 then (do
+          pure .br17)
         else (do
-          throw (.site bytesOfLocals 21 .outOfBounds))) : Zig.MM bytesOfLocals bytesOfExit) with
-      | .br18 => (do
-        let i23 ← pure (Zig.byteSwap i11)
-        let i24 ← Zig.reprCast (Vector (BitVec 8) 4) (i23 : BitVec 32)
-        let _i25 ← Zig.store (α := Vector (BitVec 8) 4) 1 i16 i24
-        pure .br7)
+          throw (.site chunksLocals 20 .outOfBounds))) : Zig.MM chunksLocals chunksExit) with
+      | .br17 => (do
+        let i22 ← Zig.mul false (4 : BitVec 64) i6
+        let i23 ← pure (p1)
+        let i24 ← Zig.callM (Zig.ptrProject i23 (·.elem 1 i22))
+        let i25 ← Zig.add false i22 (4 : BitVec 64) (safe := false)
+        let i26 ← pure (i24)
+        let i27 ← pure (Zig.le false i25 (32 : BitVec 64))
+        match ← ((do
+          if i27 then (do
+            pure .br28)
+          else (do
+            throw (.site chunksLocals 31 .outOfBounds))) : Zig.MM chunksLocals chunksExit) with
+        | .br28 => (do
+          let i33 ← Zig.load (Vector (BitVec 8) 4) 1 i26
+          let _i34 ← Zig.store (α := Vector (BitVec 8) 4) 1 i15 i33
+          pure .br7)
+        | e => pure e)
       | e => pure e)
     else (do
-      pure .br4)) : Zig.MM bytesOfLocals bytesOfExit) with
+      pure .br4)) : Zig.MM chunksLocals chunksExit) with
   | .br7 => (do
-    let i28 ← Zig.add false i6 (1 : BitVec 64) (safe := false)
-    let _i29 ← modify (fun s => { s with local2 := i28 })
+    let i37 ← Zig.add false i6 (1 : BitVec 64) (safe := false)
+    let _i38 ← modify (fun s => { s with local2 := i37 })
     pure .rep5)
   | e => pure e
 
-def bytesOf (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
+def chunks (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let _i3 ← modify (fun s => { s with local2 := (0 : BitVec 64) })
     match ← ((do
-      Zig.loop (bytesOf.loop5 p0 p1) bytesOf.again5) : Zig.MM bytesOfLocals bytesOfExit) with
+      Zig.loop (chunks.loop5 p0 p1) chunks.again5) : Zig.MM chunksLocals chunksExit) with
     | .br4 => (do
       pure .ret)
-    | e => pure e) : Zig.MM bytesOfLocals bytesOfExit).run' (default : bytesOfLocals)
+    | e => pure e) : Zig.MM chunksLocals chunksExit).run' (default : chunksLocals)
   match e with
   | .ret => pure ()
   | _ => throw .panic
 
-attribute [zig_run] bytesOf.loop5 bytesOf
+attribute [zig_run] chunks.loop5 chunks
 
 structure fibLocals where
   i : BitVec 64

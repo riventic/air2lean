@@ -75,7 +75,7 @@
   "name": "indexed-update-overwrites",
   "def": "addInto.loop20.inv",
   "old": "addWrap y[u]! v0[u]!",
-  "new": "v0[u]!",
+  "new": "(4 : Nat) * (u + 1)",
   "in": [
    "addInto_total"
   ]
@@ -90,12 +90,12 @@
   ]
  },
  {
-  "name": "indexed-bytes-unswapped",
-  "def": "bytesOf.loop5.inv",
-  "old": "byteSwap v0[u]!",
-  "new": "v0[u]!",
+  "name": "indexed-chunk-other-place",
+  "def": "chunks.loop5.inv",
+  "old": "(4 : Nat) * u",
+  "new": "(4 : Nat) * (u + 1)",
   "in": [
-   "bytesOf_total"
+   "chunks_total"
   ]
  },
  {
@@ -148,13 +148,13 @@
   ]
  },
  {
-  "name": "indexed-program-unswapped",
+  "name": "indexed-program-other-chunk",
   "inv": "Indexed/Gen.lean",
-  "def": "bytesOf.loop5",
-  "old": "Zig.byteSwap i11",
-  "new": "i11",
+  "def": "chunks.loop5",
+  "old": "i23 (·.elem 1 i22)",
+  "new": "i23 (·.elem 1 i6)",
   "in": [
-   "bytesOf_total"
+   "chunks_total"
   ]
  }
 ]

@@ -80,14 +80,13 @@ theorem addBlock_total (p q : Ptr) (H v : Vector (BitVec 32) 8) (ha : 4 ∣ a) :
   unfold addBlock
   fsym [EUpd.folded_zipWith (g := addWrap)]
 
-/-- The big-endian bytes of each word, at a computed index. -/
-theorem bytesOf_total (p q : Ptr) (v : Vector (BitVec 32) 8) (ha : 4 ∣ a) (hs : ws.size = 32) :
-    FTotalTriple (up (regionIn p A S K a ws) ⋆ up (pts q a v) ⋆ unmetered) (bytesOf p q)
-      (fun _ => up (arr p ((List.range 8).map fun u => BitCast.toLanes (n := 4) (w := 8) (byteSwap v[u]!))) ⋆
-        up (pts q a v) ⋆ unmetered) := by
+/-- Items of 4 bytes at a computed index, each loaded from as many bytes at once. -/
+theorem chunks_total (p q : Ptr) (xs : List (BitVec 8)) (hx : xs.length = 32) (hs : ws.size = 32) :
+    FTotalTriple (up (regionIn p A S K a ws) ⋆ up (arr q xs) ⋆ unmetered) (chunks p q)
+      (fun _ => up (arr p ((List.range 8).map fun u => vectorFrom xs (4 * u) 4)) ⋆ up (arr q xs) ⋆ unmetered) := by
   have := lawfulEnc_vector (α := BitVec 8) 4
-  unfold bytesOf
-  fsym [EUpd.region_fillUp_zero (T := Vector (BitVec 8) 4) (ha := Nat.one_dvd a) (fun u => BitCast.toLanes (n := 4) (w := 8) (byteSwap v[u]!))
+  unfold chunks
+  fsym [EUpd.region_fillUp_zero (T := Vector (BitVec 8) 4) (ha := Nat.one_dvd a) (fun u => vectorFrom xs (4 * u) 4)
     fun _ _ _ _ => rfl]
 
 end Indexed

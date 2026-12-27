@@ -1150,8 +1150,7 @@ block's words, the message schedule, the sum with the hash value, the digest's b
 `Added` and `Digested` are deleted), and `tests/roadmap/loop-tactics/indexed` (`indexed.zig`, Zig 0.17.1 and 0.16.0). Outside,
 each with its reason in the record: two stores to one array in an iteration (`twice`), an exit before the last item
 (`upTo`), a stored value in a local that the loop changes (`powers`), and an item read at an index that is not known
-to be written (`shifted`). In the 0.16.0 translation `bytesOf` is outside too: its byte cast is a call (`reprCast`), and the fixture
-gives no equation for it (SHA-2's `CallsInv.lean` does).
+to be written (`shifted`).
 
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
