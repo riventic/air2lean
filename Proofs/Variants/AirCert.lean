@@ -15847,7 +15847,7 @@ theorem air_severity_slots : slotsOf air_severity = [] := slotsOf_flat 3 (by dec
 attribute [local air_sem ↓] air_severity_slots
 
 theorem callee_0 : panicOf? "variants.next" = none := rfl
-theorem bound_0 : threadFn? "variants.next" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "variants.next" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).corruptSwitch" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37" = some .panic := rfl
 

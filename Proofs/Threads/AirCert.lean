@@ -42187,13 +42187,13 @@ attribute [local air_sem ↓] air_xchgRace_slots air_xchgRace_reg2 air_xchgRace_
 attribute [local air_sem] air_xchgRace_reg2 air_xchgRace_copy2 air_xchgRace_reg5 air_xchgRace_copy5 air_xchgRace_reg10 air_xchgRace_copy10
 
 theorem callee_0 : panicOf? "Thread.spawn__anon_38b097f79758" = none := rfl
-theorem bound_0 : threadFn? "Thread.spawn__anon_38b097f79758" .std = some .spawn := (rfl)
+theorem bound_0 : boundStdFn? "Thread.spawn__anon_38b097f79758" .std = some (.thread .spawn) := (rfl)
 theorem callee_1 : panicOf? "Thread.join" = none := rfl
-theorem bound_1 : threadFn? "Thread.join" .std = some .join := (rfl)
+theorem bound_1 : boundStdFn? "Thread.join" .std = some (.thread .join) := (rfl)
 theorem callee_2 : panicOf? "atomic.Value(u32).init" = none := rfl
-theorem bound_2 : threadFn? "atomic.Value(u32).init" .std = none := (rfl)
+theorem bound_2 : boundStdFn? "atomic.Value(u32).init" .std = none := (rfl)
 theorem callee_3 : panicOf? "Thread.spawn__anon_5f7c1be7b058" = none := rfl
-theorem bound_3 : threadFn? "Thread.spawn__anon_5f7c1be7b058" .std = some .spawn := (rfl)
+theorem bound_3 : boundStdFn? "Thread.spawn__anon_5f7c1be7b058" .std = some (.thread .spawn) := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
