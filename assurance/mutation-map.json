@@ -7696,6 +7696,8 @@
         {"name": "os-munmap-skipped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "os-clock-linux-is-darwin", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "os-env-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+  {"name": "os-bits-enum-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+  {"name": "packed-enum-unnamed-operand", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "spawn-other-worker", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "spawn-other-argument", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "spawn-other-dispatch", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},

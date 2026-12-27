@@ -1505,6 +1505,11 @@ SEM = {
     'os-clock-linux-is-darwin': one('BodyMonad.conc (Zig.Os.Linux.clock_gettime os clock tp)',
                                     'do let _ ← BodyMonad.conc (Zig.Os.Darwin.clock_gettime os clock tp); pure 0',
                                     'os.clock os.clock.number'),
+    # A flags operand that is an enum (`clockid_t`): `bits32` without it, and any tag as a value.
+    'os-bits-enum-dropped': one('  match (operandTy env v).bind (packable? f) with\n  | some d =>\n    if h : d.bits = 32',
+                                '  match (operandTy env v).bind (fun t => if (enumTag? f t).isSome then none else packable? f t) with\n'
+                                '  | some d =>\n    if h : d.bits = 32', 'os.clock.enum os.clock.enum.open'),
+    'packed-enum-unnamed-operand': one(" && (!exhaustive || v.named fields)", '', 'os.clock.enum.unnamed'),
     'os-env-dropped': one('  osEnv := osEnv\n', '  osEnv := none\n', 'os.clock os.clock.macos'),
 }
 

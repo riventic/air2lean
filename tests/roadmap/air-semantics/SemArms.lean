@@ -3967,12 +3967,15 @@ def tEUTh : TyId := at' 16
 def tCap : TyId := at' 17
 
 /-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, a packed struct
-of 32 bits (the flags of an OS row) and `i32`. -/
+of 32 bits (the flags of an OS row), `i32`, and an enum of 32 bits with a `_` and one without. -/
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
-  .tuple #[tPU32, tU32, tIo], .struct "Bits" "packed" #[("bits", tU32)], .int true 32]
+  .tuple #[tPU32, tU32, tIo], .struct "Bits" "packed" #[("bits", tU32)], .int true 32,
+  .enum "clockid_t" tU32 false #[("REALTIME", 0), ("MONOTONIC", 1)],
+  .enum "Clock" tU32 true #[("REALTIME", 0), ("MONOTONIC", 1)]]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
-  { size := some 32, align := some 8 }, { size := some 4, align := some 4 }, { size := some 4, align := some 4 }]
+  { size := some 32, align := some 8 }, { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
+  { size := some 4, align := some 4 }, { size := some 4, align := some 4 }]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
     (io : IoModel := .std) : Func :=
@@ -4461,8 +4464,8 @@ def osChecks : List Check := [
 
 /-- `clock_gettime` of the clock `clk` into the 16 bytes of `g`, twice, then the nanoseconds: the reads of
 `Zig.Os.Env.example` are 0 and 1. -/
-def clockTwice (t : TyId) (name : String) (clk : Int) : Array Inst :=
-  let get (k : InstId) := bcall k t name #[.agg (at' 18) #[cU32 clk], .inst 1]
+def clockTwice (t : TyId) (name : String) (clk : Val) : Array Inst :=
+  let get (k : InstId) := bcall k t name #[clk, .inst 1]
   #[get 10, get 11, ⟨12, tMany, .bitcast false (.inst 1)⟩, ⟨13, tPU8, .elemPtr (.inst 12) (cIdx 8)⟩,
     load 14 tU8 13, ret 15 (.inst 14)]
 
@@ -4473,10 +4476,19 @@ def osBoundChecks : List Whole := [
   { name := "os.yield", main := #[bcall 10 tU64 "os.linux.sched_yield" #[], ret 11 (.inst 10)], want := [.val (u64 0)] },
   { name := "os.yield.macos", main := #[bcall 10 (at' 19) "extern:sched_yield" #[], ret 11 (.inst 10)],
     want := [.val (.int true 32 0)] },
-  { name := "os.clock", main := clockTwice tU64 "os.linux.clock_gettime" 1, want := [.val (u8 1)] },
-  { name := "os.clock.macos", main := clockTwice (at' 19) "extern:clock_gettime" 8, want := [.val (u8 1)] },
+  { name := "os.clock", main := clockTwice tU64 "os.linux.clock_gettime" (.agg (at' 18) #[cU32 1]), want := [.val (u8 1)] },
+  { name := "os.clock.macos", main := clockTwice (at' 19) "extern:clock_gettime" (.agg (at' 18) #[cU32 8]), want := [.val (u8 1)] },
   -- The clocks have the target's numbers.
-  { name := "os.clock.number", main := clockTwice tU64 "os.linux.clock_gettime" 8, want := [.err .unspecified] },
+  { name := "os.clock.number", main := clockTwice tU64 "os.linux.clock_gettime" (.agg (at' 18) #[cU32 8]),
+    want := [.err .unspecified] },
+  -- `clockid_t` is an enum with a `_`: a tag without a name is a value too, here of a clock without a model.
+  { name := "os.clock.enum", main := clockTwice tU64 "os.linux.clock_gettime" (.enumTag (at' 20) 1),
+    want := [.val (u8 1)] },
+  { name := "os.clock.enum.open", main := clockTwice tU64 "os.linux.clock_gettime" (.enumTag (at' 20) 8),
+    want := [.err .unspecified] },
+  -- Without the `_` it is no value.
+  { name := "os.clock.enum.unnamed", main := clockTwice tU64 "os.linux.clock_gettime" (.enumTag (at' 21) 8),
+    want := [.stuck] },
   -- The word is not the expected one.
   { name := "os.futex.miss", main := #[bcall 10 tU64 "os.linux.futex_4arg"
       #[.inst 0, .agg (at' 18) #[cU32 0x80], cU32 5, .optNull tOptP], ret 11 (.inst 10)],
