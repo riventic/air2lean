@@ -766,6 +766,30 @@ partial def allInsts (body : Array Inst) : Array Inst :=
     | .switchBr _ cs e => allInsts e ++ cs.flatMap (allInsts ·.body)
     | _ => #[]
 
+/-- The arrays in the constant `v` that are in no other array. -/
+partial def constArrays (f : Func) (v : Val) : Array Val := match v with
+  | .agg t elems => if isArray f t then #[v] else elems.flatMap (constArrays f)
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constArrays f v
+  | _ => #[]
+
+/-- The array constants of `f` that need a generated term (`arrayFacts`). -/
+def arrayConsts (f : Func) : List Val :=
+  (((allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)).filter
+    fun v => (v.constTy?.bind (scalar? f)).isSome).toList.eraseDups
+
+/-- A pointer or a slice is in the constant `v`: its value is an address, so it has no generated term
+(`constTerm`). -/
+partial def addrConst : Val → Bool
+  | .ptrConst .. | .ptrNull _ | .ptrInt .. | .ptrOther .. | .sliceConst .. | .func .. => true
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => addrConst v
+  | .agg _ elems => elems.any addrConst
+  | _ => false
+
+/-- An array constant with an address in it is outside the fragment: `arrayFacts` cannot state its value. -/
+def arrayConstReason (f : Func) : Except String Unit := do
+  if (arrayConsts f).any addrConst then
+    throw "an operand outside the fragment: an array constant with a pointer"
+
 /-- The value of a captured tuple of constants (`Sem.constAgg`), integers and `bool`s. -/
 def constTuple? (f : Func) (v : Val) : Option String := do
   let some (.ok w) := (Sem.constAgg f.noBody v).run | none
@@ -2237,6 +2261,7 @@ def fragment (program : Program) (spawn : CertSpawn) (shapes : Array (String × 
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) >>= fun cs => do
             localsReason f sh (concFuncs.contains f.name)
+            arrayConstReason f
             indirectReason program f
             pure (cs ++ indirectTargets program f)
     match reason with
@@ -2890,19 +2915,12 @@ partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
     | _ => none
   | _ => none
 
-/-- The arrays in the constant `v` that are in no other array. -/
-partial def constArrays (f : Func) (v : Val) : Array Val := match v with
-  | .agg t elems => if isArray f t then #[v] else elems.flatMap (constArrays f)
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constArrays f v
-  | _ => #[]
-
 /-- The arrays that `f` makes, each as the encoding of a generated `Vector`: its constants, and per
 `aggregate_init` the items and the sentinel after them (`Air2Lean/SemArray.lean`). -/
 def arrayFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
   let mut out := #[]
   let mut names := []
-  let consts := (allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)
-  for (v, k) in consts.toList.eraseDups.toArray.zipIdx do
+  for (v, k) in (arrayConsts f).toArray.zipIdx do
     let some sc := v.constTy?.bind (scalar? f) | continue
     let some term := constTerm c f v | throw s!"function {f.name}: an array constant without a generated term"
     names := names ++ [s!"{air}_array{k}"]
