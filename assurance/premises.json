@@ -431,6 +431,7 @@
     "ZigLean.Sep.Mem.Typed": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Mem.Tagged": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "OSM-01"],
     "ZigLean.Sep.Mem.Try": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
+    "ZigLean.Sep.Mem.OptionEnc": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Mem.TryPayload": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Mem.TryWidth": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Mem.TryBlock": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
@@ -577,7 +578,10 @@
     "ZigLean.Sep.Std.ThreadGroup": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"]
   },
   "tactic_modules": {
-    "fsym": ["ZigLean.Sep.Fsym.AutoAll"]
+    "fsym": ["ZigLean.Sep.Fsym.AutoAll"],
+    "fsym_arith": ["ZigLean.Sep.Fsym.AutoArith"],
+    "fsym_entail": ["ZigLean.Sep.Fsym.AutoAll"],
+    "fsym_fact": ["ZigLean.Sep.Fsym.AutoAll"]
   },
   "rules": [
     {"premise": "ALC-02", "scope": "closure", "pattern": "(?:^|\\.)[Aa]llocPolicy\\.(?:maxBytes|failures|fails|budget)$"},

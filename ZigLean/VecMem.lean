@@ -651,15 +651,17 @@ theorem Vec.loadLane_vec {α : Type} {n w : Nat} [Packed α w] (v : Vec α n) (i
     pure, ExceptT.pure, ExceptT.mk, bind, ExceptT.bind, ExceptT.bindCont, StateT.run,
     liftM, monadLift, MonadLift.monadLift, StateT.lift]
 
-/-- A store through the lane pointer `&v[i]` (`Zig.storeLane`) writes the host bytes of the vector
-with lane `i` replaced, and no other byte. -/
+/-- A store through the lane pointer `&v[i]` (`Zig.storeLane`) of a value whose bits are determined
+(every integer and `bool`, a float that is no NaN) writes the host bytes of the vector with lane `i`
+replaced, and no other byte. A NaN's lane is undefined instead (`Vec.storeLane_undetermined`). -/
 theorem Vec.storeLane_vec {α : Type} {n w : Nat} [Packed α w] (v : Vec α n) (i : Fin n) (x : α)
     {m : Mem} {p : Ptr} {a : Nat} {b : BlockId} {blk : Block} {o : Nat}
     (h : m.access p (laneHost n w) a = pure (b, blk, o))
     (hv : blk.bytes.extract o (o + laneHost n w) = intBytes (v.packBits w Packed.toBits))
     (hK : blk.kind ≠ .constGlobal)
     (hr : NoRace m b o (laneHost n w) .read)
-    (hw : NoRace (m.recordAt b o (laneHost n w) .read) b o (laneHost n w) .write) :
+    (hw : NoRace (m.recordAt b o (laneHost n w) .read) b o (laneHost n w) .write)
+    (hx : Packed.mask x = BitVec.allOnes w := by rfl) :
     (Zig.storeLane (laneHost n w) a (i * w) p x).run m =
       pure ((), ((m.recordAt b o (laneHost n w) .read).recordAt b o (laneHost n w) .write).write
         b blk o (intBytes ((v.set i x).packBits w Packed.toBits))) := by
@@ -679,8 +681,15 @@ theorem Vec.storeLane_vec {α : Type} {n w : Nat} [Packed α w] (v : Vec α n) (
   rw [hsize] at hst
   rw [Zig.storeLane, StateT.run_bind, loadBytes_run h hK hr, pure_bind]
   dsimp only
-  rw [hbs]
+  rw [writeLane_of_mask _ _ hx, hbs]
   exact hst
+
+/-- A lane store of a value with an undetermined bit (a NaN) is the store of `undefined` to the lane's
+bits, so no read of them as another type has a value. -/
+theorem Vec.storeLane_undetermined {α : Type} {w : Nat} [Packed α w] (host a off : Nat) (p : Ptr)
+    {x : α} (hx : Packed.mask x ≠ BitVec.allOnes w) :
+    Zig.storeLane host a off p x = storeUndefBits w host a off p := by
+  simp only [Zig.storeLane, storeUndefBits, writeLane, Packed.defBits?, hx, ↓reduceIte]
 
 /-- `intOfBytes` reads only its first `⌈n / 8⌉` bytes. -/
 theorem intOfBytes_congr {n : Nat} {bs bs' : Array Byte}

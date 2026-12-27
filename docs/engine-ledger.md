@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 364 rows, 99 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 365 rows, 98 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -98,7 +98,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 | [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
 | [timed-wait-deadline-copies](#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | review of PR #1547 (2026-12-26) | `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean`, `tests/roadmap/io-threaded/IoThreaded/CondTimed.lean`, `tests/roadmap/event-reuse/EventReuse/Timed.lean`, `tests/roadmap/cond-timeout/CondTimeout/Spec.lean` | State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements. |
-| [sem-constant-parts](#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [sem-aggregate-bitcast](#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [air-certificate-switches](#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [aircert-copy-slice-length](#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
@@ -385,10 +384,12 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
 | [v01-memory-dictionaries](#row-v01-memory-dictionaries) | The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only |
+| [zl-lane-store-nan](#row-zl-lane-store-nan) | A lane store wrote a NaN's payload as defined bytes |
 | [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets |
 | [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it |
 | [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
+| [sem-constant-parts](#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part |
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 | [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
 | [cached-set-lost-lemma](#row-cached-set-lost-lemma) | a simp set cached by a run names an auxiliary lemma that a restore dropped |
@@ -3713,9 +3714,20 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: Not started; the second part of #1593's plan: lane pointers, bit-pointers at big endian, vector items without a byte of their own, `vector_store_elem`.
+Progress: `Sem` reads and writes through pointers to a comptime-known lane and through bit-pointers at both byte orders (`Sem.place?`, `Air2Lean/SemPlace.lean`), stores a lane at a runtime index (`vector_store_elem`) and slices an optional many-pointer ([PR1627](https://github.com/riventic/air2lean/pull/1627)). Open: volatile pointers (a device's access: `layout.asVolatile` in 5 translations, 5 functions of `device_effects`) and the certificate rules for places (1075 functions with an access through a pointer outside the certificate fragment).
 
 Request: `bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-zl-lane-store-nan"></a>
+### #zl-lane-store-nan A lane store wrote a NaN's payload as defined bytes
+
+Status: **closed**. Requester: V01, claude/v01-lane-pointers (2026-12-27).
+
+Historical note: Fixed in [PR1626](https://github.com/riventic/air2lean/pull/1626): `Zig.writeLane` writes the bits of a NaN lane as unspecified, as a store of the whole float does; `laneStore` in `tests/roadmap/nan-bits` is the reproducer.
+
+Request: `Zig.storeLane` and `Zig.storeLaneOf`: the model returned `0x7fc00000` where native x86_64 code gives `0xffc00000`. Only a function with aliasing vector and integer pointers as parameters reaches it.
 
 Deletion plan: None: nothing works around it.
 
@@ -3790,7 +3802,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: Not started.
+Progress: [PR1629](https://github.com/riventic/air2lean/pull/1629): `std.Thread` at every pointer width and `std.Io` at 64-bit pointers are loaded and stored (`Zig.threadEnc`, `Zig.Byte.handle`); `std.Io` at 32-bit pointers has its own reason. Open: `Io.Group`, which has no value in the interpreter.
 
 Request: Loads and stores of them are stuck; `iogroup.groupCounter` and `groupConcurrent` have no certificate for this reason.
 
@@ -3856,7 +3868,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: E03, claude/e03-compiled-premises (2026-12-26).
 
-Progress: #1613 (`claude/e03-audit-compare`), WIP.
+Progress: [PR1613](https://github.com/riventic/air2lean/pull/1613): `theorem_universe.py audit` makes the comparison (`premises.compare_audit`, shared with `gate`): 97490 theorems of 1233 files, 0 gaps in collecting runs without kernel replay. Open: `audit` cannot pass on the committed tree yet (12 negative controls, 4 import-less fragments, 233 missing float-semantics labels), and 9 lemmas that Lean makes in tests/roadmap/asm-effects/Placement.lean carry ASM-07 without an architecture; claude/e03-audit-green has them.
 
 Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
 
@@ -3950,9 +3962,9 @@ Deletion plan: State the structures and prove their contracts in `ZigLean/Sep/St
 <a id="row-sem-constant-parts"></a>
 ### #sem-constant-parts The interpreter has no slice constants and no constants with a pointer or slice part
 
-Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-arms (2026-12-26).
 
-Progress: Not started.
+Historical note: Done in [PR1623](https://github.com/riventic/air2lean/pull/1623): slice constants, pointers inside constants, and optional and error-union constants with any payload have values, and a store of a constant with an `undefined` part writes its bytes (`Sem.constBytes`, `Sem.storeConst`), the undefined ones undefined. `undefined` operands are another matter (`Func.raw`, `Zig.undefPtr`).
 
 Request: `operand` and `constAgg` are stuck on `.sliceConst`, on pointer parts of aggregates, and on optional and error-union constants with such a payload. 303 functions are outside for slice constants (274 for nothing else), 524 for payloads. Reproducer: `constReason` in Air2Lean/Sem.lean.
 
