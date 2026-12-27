@@ -184,6 +184,21 @@ those integer words: Zig 0.17's `f80` off x86 is `[8, 2]` (`Dialect.f80Words`). 
       | [] => intOfBytesOf o fmt.width bs false
       | ws => intOfBytes fmt.width (o.arrangeWords ws (bs.extract 0 ((fmt.width + 7) / 8))) false⟩
 
+/-- The dictionary of the bits of a float that `floatEncOf` stores with the same order, cap and words: all of
+them determined. A NaN constant is stored through it (`docs/floats.md` §NaN in memory), and a float load of
+its bytes gives the constant (`floatEncOf_decode_wordsEncOf`). Without words it is `intEncOf`. -/
+@[instance_reducible] def wordsEncOf (o : ByteOrder) (n : Nat) (c : Option Nat := none)
+    (ws : List Nat := []) : Enc (BitVec n) where
+  size := intSizeAt c n
+  align := intAlignAt c n
+  encode v := padTo (intSizeAt c n) (o.arrangeWords ws (intBytes v))
+  decode bs := match ws with
+    | [] => intOfBytesOf o n bs false
+    | ws => intOfBytes n (o.arrangeWords ws (bs.extract 0 ((n + 7) / 8))) false
+
+theorem wordsEncOf_nil (o : ByteOrder) (n : Nat) (c : Option Nat) :
+    wordsEncOf o n c [] = intEncOf o n c := rfl
+
 theorem floatEncOf_little (fmt : FloatFmt) :
     floatEncOf .little fmt = (inferInstance : Enc (Float fmt)) := rfl
 

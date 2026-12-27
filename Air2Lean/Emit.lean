@@ -237,6 +237,15 @@ def capArg : Option Nat → String
   | some c => s!" (some {c})"
   | none => ""
 
+/-- The cap and the words (`Layout.floatWords`) of the `bits`-bit float type `id`, as the last arguments of
+`Zig.floatEncOf` and `Zig.wordsEncOf`; `none` for a float stored as one integer. -/
+def floatWordArgs? (layouts : Array Layout) (id : TyId) (bits : Nat) : Option String :=
+  match ((layouts[id]?).map (·.floatWords)).getD [] with
+  | [] => none
+  | ws =>
+    let cap := match alignCapBelow layouts id (Zig.intAlign bits) with | some c => s!"(some {c})" | none => "none"
+    some s!"{cap} {ws}"
+
 /-- The storage dictionary of an integer with padding bits (`bits ≠ 8 * intSizeAt cap bits`) where
 the dialect stores it extended (`Dialect.intExtOrder?`, Zig 0.17.1): `Zig.intEncExt`. -/
 def intExtEnc (intExt : Option String) (signed : Bool) (bits : Nat) (cap : Option Nat := none) :
@@ -363,12 +372,10 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
   -- profile's byte order with that cap (`Zig.capAlign`, `ZigLean/Endian.lean`).
   -- An `f80` stored as integer words (`Layout.floatWords`) names them after the cap.
   | some (.float bits) =>
-    let cap := alignCapBelow layouts id (Zig.intAlign bits)
-    match ((layouts[id]?).map (·.floatWords)).getD [] with
-    | [] => cap.map fun c => s!"Zig.floatEncOf {order} .f{bits} (some {c})"
-    | ws =>
-      let capTerm := match cap with | some c => s!"(some {c})" | none => "none"
-      some s!"Zig.floatEncOf {order} .f{bits} {capTerm} {ws}"
+    match floatWordArgs? layouts id bits with
+    | none => (alignCapBelow layouts id (Zig.intAlign bits)).map fun c =>
+      s!"Zig.floatEncOf {order} .f{bits} (some {c})"
+    | some args => some s!"Zig.floatEncOf {order} .f{bits} {args}"
   | some (.ptr size ..) =>
     if !nullablePtrTy types layouts id then none
     else if ptrBits != 64 then
@@ -1413,17 +1420,24 @@ def FCtx.storageRhs (fc : FCtx) (tid : TyId) (r : Rhs) (reprOpt : Bool := false)
   | none => r
   | some _ => r.wrap (fc.storageExpr tid · (reprOpt := reprOpt))
 
+/-- The dictionary of the bits of the `w`-bit float type `ty` where it is stored as integer words
+(`Zig.wordsEncOf`); `none` where the instance of an integer of the width gives its bytes. -/
+def FCtx.floatBitsEnc? (fc : FCtx) (ty : TyId) (w : Nat) : Option String :=
+  (floatWordArgs? fc.layouts ty w).map fun args => s!"Zig.wordsEncOf {fc.dialect.orderTerm} {w} {args}"
+
 /-- The bytes `enc` of the constant `v` with the exact bits of each NaN constant in it written
 over its undefined bits (`nanConstParts`, `docs/floats.md` §NaN in memory); `none` if `v` has no
 NaN constant. -/
 def FCtx.nanConstBytes? (fc : FCtx) (v : Val) (enc : String) : Option String :=
-  let bitsBytes (w bits : Nat) := s!"(Zig.Enc.encode ({bits} : BitVec {w}))"
+  let bitsBytes (ty : TyId) (w bits : Nat) := match fc.floatBitsEnc? ty w with
+    | none => s!"(Zig.Enc.encode ({bits} : BitVec {w}))"
+    | some enc => s!"(({enc}).encode ({bits} : BitVec {w}))"
   match v, nanConstParts fc.types fc.layouts v with
   | _, #[] => none
   -- A NaN constant itself: the bytes of its bits, an integer of its width (same `Enc` size).
-  | .float .., #[(_, w, bits)] => some (bitsBytes w bits)
-  | _, parts => some <| parts.foldl (init := enc) fun acc (off, w, bits) =>
-    s!"(Zig.writeBytes ({acc}) {off} {bitsBytes w bits})"
+  | .float .., #[(_, ty, w, bits)] => some (bitsBytes ty w bits)
+  | _, parts => some <| parts.foldl (init := enc) fun acc (off, ty, w, bits) =>
+    s!"(Zig.writeBytes ({acc}) {off} {bitsBytes ty w bits})"
 
 /-- The bytes `bytes` of the constant `v` of type `tid` with each `undefined` part of it undefined
 (`undefParts`); `none` if a part has no known place, which `Check.lean` rejects. `bytes` has any
@@ -4288,11 +4302,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (ptr, n) := fc.itemsOf dst (rv dst)
     -- A NaN constant item: its exact bits, as the integer of its width (same size and alignment).
     let itemTy := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId (fc.itemTyId dst))
-    let (item, v') := match v, nanConstParts fc.types fc.layouts v with
-      | .float .., #[(_, w, bits)] => (s!"BitVec {w}", s!"(some ({bits} : BitVec {w}))")
-      | .undef _, _ => (itemTy, "none")
-      | _, _ => (itemTy, s!"(some {rv v})")
-    (env, some <| .unit inst.id s!"{fc.callMName} ({fc.storageExpr (fc.itemTyId dst) s!"{fc.widthFn "Zig.memset" "Zig.memsetOf"} (α := {item}) {fc.ptrAlign dst} {ptr} {n} {v'}"})")
+    let (item, v', bitsEnc) := match v, nanConstParts fc.types fc.layouts v with
+      | .float .., #[(_, ty, w, bits)] => (s!"BitVec {w}", s!"(some ({bits} : BitVec {w}))",
+          ((fc.floatBitsEnc? ty w).map fun enc => s!"letI : Zig.Enc (BitVec {w}) := {enc}; ").getD "")
+      | .undef _, _ => (itemTy, "none", "")
+      | _, _ => (itemTy, s!"(some {rv v})", "")
+    (env, some <| .unit inst.id s!"{fc.callMName} ({fc.storageExpr (fc.itemTyId dst) s!"{bitsEnc}{fc.widthFn "Zig.memset" "Zig.memsetOf"} (α := {item}) {fc.ptrAlign dst} {ptr} {n} {v'}"})")
   | .memcpy move dst src =>
     -- The item count of the operand that has one. The source's count must agree: `Zig.memcpy`
     -- checks it (and the overlap) itself, `memmove` checks it first (`Zig.checkCopyLen`); with

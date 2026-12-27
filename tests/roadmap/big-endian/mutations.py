@@ -33,8 +33,9 @@ padding encoding):
   (`bytes_s390x`, `flags_s390x`, `whole_s390x`, `tags`) fails;
 * `BigEndian/F80/V0_17_1/S390x/Gen.lean` (`f80.zig`): an `f80` stored as one `u80` (Zig 0.16's
   layout) or loaded with its two words swapped, an `f80` struct field encoded at the
-  little-endian order, or an optional `f80`'s alignment cap dropped (stride 32, not 24).
-  `BigEndian.F80.V0_17_1.Proofs` (`f80_s390x`) fails;
+  little-endian order, an optional `f80`'s alignment cap dropped (stride 32, not 24), or a NaN
+  constant written as one `u80` in a global or by `@memset`.
+  `BigEndian.F80.V0_17_1.Proofs` (`f80_s390x`, `nan_s390x`) fails;
 * `BigEndian/Names/V0_17_1/S390x/Gen.lean` (`names.zig`): a slice of an `allowzero` pointer stored
   with a little-endian length. `BigEndian.Names.V0_17_1.Proofs` (`storedNullableLenByte_s390x`) fails;
 * `BigEndian/Conc/V0_15_2/{S390x,Mips64}/Gen.lean` (`concurrency.zig`): the OS futex WAIT row
@@ -159,6 +160,12 @@ MUTANTS = {
     "f80-optional-cap-dropped": (
         F80, "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 (some 8) [8, 2]))",
         "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 none [8, 2]))"),
+    "f80-nan-global-one-integer": (
+        F80, "abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [(((Zig.wordsEncOf .big 80 (some 8) [8, 2])",
+        "abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [(((Zig.wordsEncOf .big 80 (some 8) [])"),
+    "f80-nan-memset-one-integer": (
+        F80, "letI : Zig.Enc (BitVec 80) := Zig.wordsEncOf .big 80 (some 8) [8, 2]; Zig.memset",
+        "letI : Zig.Enc (BitVec 80) := Zig.wordsEncOf .big 80 (some 8) []; Zig.memset"),
     "nullable-slice-little-order": (NAMES, "Zig.nullableSliceEncAt .big", "Zig.nullableSliceEncAt .little"),
     "futex-wait-little-order": (
         FUTEX_S390X, "(abi := { order := .big, errnos := .generic, kernelHigh := false })",
