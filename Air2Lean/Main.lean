@@ -738,7 +738,7 @@ private def run (args : List String) : IO UInt32 := do
                   program.funcs.mapM fun f => match (before.zip fs).find? (·.2.name == f.name) with
                     | some (e, func) => pure { e with func }
                     | none => throw s!"no exported function of {f.name}"
-                match Certificate.emit program a.ns parts genModule metadata canonFired >>=
+                match (Certificate.emit program a.ns parts genModule metadata canonFired).map
                     (RawCertificate.extend · program before a.ns parts) with
                 | .ok cert => pure (some (path, cert))
                 | .error error => throw (IO.userError (certificateFailure error))

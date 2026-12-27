@@ -123,6 +123,8 @@ private def Final.below (t : Final) (x : String) : String × String :=
   | .view le => ({ t with form := .view true }.stmt x, s!"RelLe.of_le hr {if le then "h" else "(relLe_false.2 h)"}")
   | .near _ => ({ t with form := .near true }.stmt x, "RelN.of_le hr h")
 
+private def noFinal : String := "the certificate has no final theorem that this section knows"
+
 /-- The final theorem of the function `f` in `Zig.MemM`. `has`: the certificate has the theorem of that name.
 `view`: `f` has a viewed slice. `reaches`: it calls such a function, directly or not. -/
 private def final (f : Func) (d gen source : String) (has : String → Bool) (isMem view reaches caller : Bool) :
@@ -151,7 +153,7 @@ private def final (f : Func) (d gen source : String) (has : String → Bool) (is
     if has name then
       return { binders := s!"{s.binders} {mem}", encArgs := s.encArgs, bridge, rhs, form := .eq,
                proof := s!"{name} {s.argNames}{s.hypArgs} m" }
-  unless has s!"{d}_sound" do throw s!"no final theorem of `{f.name}`"
+  unless has s!"{d}_sound" do throw noFinal
   return { binders := s!"{if caller then s.binders else params ++ s.unionBinders} {mem}", encArgs := s.encArgs, bridge, rhs,
            form := .below, proof := s!"{d}_sound {s.argNames}{if caller then s.hypArgs else unions} m" }
 
@@ -165,47 +167,20 @@ private def called (fact : String → String) (side : String) (indices : Array N
   indices.foldr (init := "trivial") fun i t =>
     s!"⟨⟨{side}_{i}, _, rfl, {fact s!"{side}_calls_{i}"}, by decide +kernel⟩, {t}⟩"
 
-/-- `text`, the certificate of `program` (`Certificate.emit`), with its theorems about the exported functions
-`exported` (`exported[i]` is `program.funcs[i]` before its rewrites), or the text with the reason that
-there is none. -/
-def extend (text : String) (program : Program) (exported : Except String (Array Exported)) (ns : String)
-    (parts : EmitParts) : Except String String := do
+/-- The section's report, a line per function. -/
+private def note (lines : Array String) : String := "\n".intercalate
+  (["/-! ## The exported functions", "", "`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:", ""] ++
+    lines.toList ++ ["-/", ""])
+
+/-- `extend` for the certified functions `frag` of `program`; an error is one of the whole section. -/
+private def withSection (text : String) (program : Program) (frag : Array Func) (exported : Array Exported)
+    (ns : String) (parts : EmitParts) : Except String String := do
   let tail := s!"end {ns}.AirCert\n"
   let some body := text.dropSuffix? tail | throw "the certificate has another end"
   let body := body.toString
-  let program := Certificate.withBlocks program parts.globalIds
-  let frag := (Certificate.fragment program parts.spawn parts.shapes).1
-  if frag.isEmpty then return text
-  let note (lines : Array String) := "\n".intercalate
-    (["/-! ## The exported functions", "", "`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:", ""] ++
-      lines.toList ++ ["-/", ""])
-  let exported ← match exported with
-    | .ok e => pure e
-    | .error e => return body ++ note (frag.map fun f => s!"* `{f.name}` raw: no theorem ({e})") ++ "\n" ++ tail
   let raw := Certificate.withBlocks { program with funcs := exported.map (·.func) } parts.globalIds
   let (rawPolicies, policies) := (raw.tickPolicies, program.tickPolicies)
   let index (n : String) : Nat := (program.funcs.findIdx? (·.name == n)).getD 0
-  -- Each function's chain, then up to the calls: a function runs in the weakest relation of its callees.
-  let mut status : Array (Except String Chain) := #[]
-  for f in program.funcs, i in [:program.funcs.size] do
-    let (some e, some g) := (exported[i]?, raw.funcs[i]?) | throw s!"no exported function of {f.name}"
-    unless g.name == f.name do throw s!"the exported function of {f.name} is {g.name}"
-    status := status.push (e.steps.bind fun (steps, back) => do
-      unless rawPolicies[i]? == policies[i]? do throw "another step policy before the rewrites"
-      check g f steps back)
-  let chains := status
-  let mut rels : Array (Except String Rel) := chains.map fun c : Except String Chain => c.map (·.rel)
-  for _ in frag do
-    for f in frag do
-      let i := index f.name
-      let mut own := rels[i]!
-      for c in Certificate.usesIn f do
-        if frag.any (·.name == c) then
-          own := match own, rels[index c]! with
-            | .ok r, .ok s => .ok (join r s)
-            | .ok _, .error _ => .error s!"calls `{c}`"
-            | .error e, _ => .error e
-      rels := rels.set! i own
   let declNames := parts.declNames
   let leanDecl (n : String) : String := (declNames.find? (·.1 == n)).map (·.2) |>.getD n
   let declOf (n : String) : String :=
@@ -221,6 +196,35 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
   -- A plain function has its fixpoint equation in `table`, a caller in memory its answer to `callGen`.
   let caller (f : Func) := !has s!"{declOf f.name}_fix" || has s!"{declOf f.name}_callee" && has s!"{declOf f.name}_calls"
   let plain := frag.filter fun f => !conc.any (·.name == f.name) && !views.any (·.name == f.name) && !caller f
+  -- A function's own final theorem, with the reason that this section cannot state it.
+  let stated (f : Func) : Except String Unit := do
+    let d := declOf f.name
+    if conc.any (·.name == f.name) then
+      unless has s!"{d}_run" || has s!"{d}_sound" do throw noFinal
+    else discard <| final f d "" "" has (memFuncs.contains f.name) (views.any (·.name == f.name))
+      (reaching.contains f.name) (caller f)
+  -- Each function's chain, then up to the calls: a function runs in the weakest relation of its callees.
+  let mut status : Array (Except String Chain) := #[]
+  for f in program.funcs, i in [:program.funcs.size] do
+    let (some e, some g) := (exported[i]?, raw.funcs[i]?) | throw s!"no exported function of {f.name}"
+    unless g.name == f.name do throw s!"the exported function of {f.name} is {g.name}"
+    status := status.push (e.steps.bind fun (steps, back) => do
+      unless rawPolicies[i]? == policies[i]? do throw "another step policy before the rewrites"
+      if frag.any (·.name == f.name) then stated f
+      check g f steps back)
+  let chains := status
+  let mut rels : Array (Except String Rel) := chains.map fun c : Except String Chain => c.map (·.rel)
+  for _ in frag do
+    for f in frag do
+      let i := index f.name
+      let mut own := rels[i]!
+      for c in Certificate.usesIn f do
+        if frag.any (·.name == c) then
+          own := match own, rels[index c]! with
+            | .ok r, .ok s => .ok (join r s)
+            | .ok _, .error _ => .error s!"calls `{c}`"
+            | .error e, _ => .error e
+      rels := rels.set! i own
   let mems := frag.filter fun f => !conc.any (·.name == f.name)
   let relOf (f : Func) : Except String Rel := rels[index f.name]!
   let has? (f : Func) : Bool := bound? (fun _ => true) (relOf f)
@@ -386,5 +390,18 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
     | head :: rest@(_ :: _) => some (head, import_.intercalate rest)
     | _ => none) | throw "the certificate has other imports"
   return head ++ import_ ++ "\nimport Air2Lean.CanonChain" ++ rest ++ "\n".intercalate lines.toList ++ "\n" ++ tail
+
+/-- `text`, the certificate of `program` (`Certificate.emit`), with its theorems about the exported functions
+`exported` (`exported[i]` is `program.funcs[i]` before its rewrites). Nothing here costs the certificate: a function
+without such a theorem has its reason in the report, and where the section cannot be made at all, each function has
+that reason. -/
+def extend (text : String) (program : Program) (exported : Except String (Array Exported)) (ns : String)
+    (parts : EmitParts) : String :=
+  let program := Certificate.withBlocks program parts.globalIds
+  let frag := (Certificate.fragment program parts.spawn parts.shapes).1
+  if frag.isEmpty then text else
+  match exported >>= (withSection text program frag · ns parts) with
+  | .ok text => text
+  | .error e => text ++ "\n" ++ note (frag.map fun f => s!"* `{f.name}` raw: no theorem ({e})")
 
 end Air2Lean.RawCertificate
