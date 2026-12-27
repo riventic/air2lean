@@ -9709,8 +9709,7 @@ theorem absDiff_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int true 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_absDiff _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [absDiff_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -9732,8 +9731,7 @@ theorem clampAdd_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int false 16) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_clampAdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [clampAdd_step gen (v0.toBV 16) (v1.toBV 16)]
   simp only [gen, air_sem]
 
@@ -9752,8 +9750,7 @@ theorem classify_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_classify _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [classify_step gen (v0.toBV 8)]
   simp only [gen, air_sem]
 
@@ -9775,8 +9772,7 @@ theorem scale_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int false 8) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_scale _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [scale_step gen (v0.toBV 32) (v1.toBV 8)]
   simp only [gen, air_sem]
 
@@ -9798,8 +9794,7 @@ theorem tardiness_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_tardiness _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [tardiness_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -9821,8 +9816,7 @@ theorem weightedTardiness_fix (args : List Value)
   rw [(air_weightedTardiness_typed0 5).inv _ h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_weightedTardiness _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [weightedTardiness_step (struct_basic'Job.dec v0) (v1.toBV 32)]
   simp only [gen, air_sem]
 

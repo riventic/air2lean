@@ -122007,8 +122007,7 @@ theorem debug_assert_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk .bool v0 = true := h0
   rw [valOk_bool h0]
-  funext m
-  show (execFunc program gen air_debug_assert _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [debug_assert_step gen v0.toBool]
   simp only [gen, air_sem]
 

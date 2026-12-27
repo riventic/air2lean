@@ -24194,8 +24194,7 @@ theorem andLanes_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_andLanes (air_andLanes.types.size + 1) 0 v0 = true := h0
   rw [(air_andLanes_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_andLanes _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [andLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24217,8 +24216,7 @@ theorem checkedAdd_fix (args : List Value)
   rw [(air_checkedAdd_typed0 3).inv _ h0]
   replace h1 : valOkIn air_checkedAdd (air_checkedAdd.types.size + 1) 0 v1 = true := h1
   rw [(air_checkedAdd_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_checkedAdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [checkedAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24240,8 +24238,7 @@ theorem interleave_fix (args : List Value)
   rw [(air_interleave_typed0 3).inv _ h0]
   replace h1 : valOkIn air_interleave (air_interleave.types.size + 1) 0 v1 = true := h1
   rw [(air_interleave_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_interleave _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [interleave_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24260,8 +24257,7 @@ theorem maxLane_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_maxLane (air_maxLane.types.size + 1) 0 v0 = true := h0
   rw [(air_maxLane_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_maxLane _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [maxLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24280,8 +24276,7 @@ theorem minLane_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_minLane (air_minLane.types.size + 1) 0 v0 = true := h0
   rw [(air_minLane_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_minLane _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [minLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24300,8 +24295,7 @@ theorem orLanes_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_orLanes (air_orLanes.types.size + 1) 0 v0 = true := h0
   rw [(air_orLanes_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_orLanes _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [orLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24326,8 +24320,7 @@ theorem pick_fix (args : List Value)
   rw [(air_pick_typed1 5).inv _ h1]
   replace h2 : valOkIn air_pick (air_pick.types.size + 1) 1 v2 = true := h2
   rw [(air_pick_typed1 5).inv _ h2]
-  funext m
-  show (execFunc program gen air_pick _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [pick_step gen (Value.toVec 4 Value.toBool v0) (Value.toVec 4 (Value.toBV 32) v1) (Value.toVec 4 (Value.toBV 32) v2)]
   simp only [gen, air_sem]
 
@@ -24346,8 +24339,7 @@ theorem reverse_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_reverse (air_reverse.types.size + 1) 0 v0 = true := h0
   rw [(air_reverse_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_reverse _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [reverse_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24369,8 +24361,7 @@ theorem sMod_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int true 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_sMod _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [sMod_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -24392,8 +24383,7 @@ theorem sRem_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int true 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_sRem _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [sRem_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -24415,8 +24405,7 @@ theorem satAdd_fix (args : List Value)
   rw [(air_satAdd_typed0 3).inv _ h0]
   replace h1 : valOkIn air_satAdd (air_satAdd.types.size + 1) 0 v1 = true := h1
   rw [(air_satAdd_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_satAdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [satAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24438,8 +24427,7 @@ theorem splatAdd_fix (args : List Value)
   rw [(air_splatAdd_typed0 3).inv _ h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_splatAdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [splatAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -24461,8 +24449,7 @@ theorem uDotWrap_fix (args : List Value)
   rw [(air_uDotWrap_typed0 3).inv _ h0]
   replace h1 : valOkIn air_uDotWrap (air_uDotWrap.types.size + 1) 0 v1 = true := h1
   rw [(air_uDotWrap_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_uDotWrap _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [uDotWrap_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24481,8 +24468,7 @@ theorem uMinLane_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_uMinLane (air_uMinLane.types.size + 1) 0 v0 = true := h0
   rw [(air_uMinLane_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_uMinLane _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [uMinLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24501,8 +24487,7 @@ theorem vAbs_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_vAbs (air_vAbs.types.size + 1) 0 v0 = true := h0
   rw [(air_vAbs_typed0 5).inv _ h0]
-  funext m
-  show (execFunc program gen air_vAbs _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vAbs_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24524,8 +24509,7 @@ theorem vBits_fix (args : List Value)
   rw [(air_vBits_typed0 3).inv _ h0]
   replace h1 : valOkIn air_vBits (air_vBits.types.size + 1) 0 v1 = true := h1
   rw [(air_vBits_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_vBits _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vBits_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24547,8 +24531,7 @@ theorem vLess_fix (args : List Value)
   rw [(air_vLess_typed0 5).inv _ h0]
   replace h1 : valOkIn air_vLess (air_vLess.types.size + 1) 0 v1 = true := h1
   rw [(air_vLess_typed0 5).inv _ h1]
-  funext m
-  show (execFunc program gen air_vLess _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vLess_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24570,8 +24553,7 @@ theorem vMinMax_fix (args : List Value)
   rw [(air_vMinMax_typed0 3).inv _ h0]
   replace h1 : valOkIn air_vMinMax (air_vMinMax.types.size + 1) 0 v1 = true := h1
   rw [(air_vMinMax_typed0 3).inv _ h1]
-  funext m
-  show (execFunc program gen air_vMinMax _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vMinMax_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24590,8 +24572,7 @@ theorem vNarrow_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_vNarrow (air_vNarrow.types.size + 1) 0 v0 = true := h0
   rw [(air_vNarrow_typed0 5).inv _ h0]
-  funext m
-  show (execFunc program gen air_vNarrow _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vNarrow_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 
@@ -24613,8 +24594,7 @@ theorem vShift_fix (args : List Value)
   rw [(air_vShift_typed0 5).inv _ h0]
   replace h1 : valOkIn air_vShift (air_vShift.types.size + 1) 0 v1 = true := h1
   rw [(air_vShift_typed0 5).inv _ h1]
-  funext m
-  show (execFunc program gen air_vShift _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [vShift_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
   simp only [gen, air_sem]
 
@@ -24633,8 +24613,7 @@ theorem xorLanes_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_xorLanes (air_xorLanes.types.size + 1) 0 v0 = true := h0
   rw [(air_xorLanes_typed0 3).inv _ h0]
-  funext m
-  show (execFunc program gen air_xorLanes _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [xorLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
   simp only [gen, air_sem]
 

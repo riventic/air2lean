@@ -45753,8 +45753,7 @@ theorem atomic_Value_u32_init_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_atomic_Value_u32_init _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [atomic_Value_u32_init_step gen (v0.toBV 32)]
   simp only [gen, air_sem]
 

@@ -79,6 +79,15 @@ structure Typed {α : Type} (f : Func) (n : Nat) (t : TyId) (enc : α → Value)
   ok_of : ∀ {v}, enc (dec v) = v → valOkIn f n t v = true
   inv : ∀ v, valOkIn f n t v = true → v = enc (dec v)
 
+/-- `w` is the encoding of its decoding: the side condition of a certificate's rules on values of a type. Not
+stated as the equation: `simp` proves that of pointer fields by unfolding alone and then rejects its own proof
+(`rfl` up to definitions that are not reducible). -/
+def Encodes {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) : Prop := enc (dec w) = w
+
+/-- Not a `rfl` rule, so that a proof that starts with it has the type `Encodes enc dec w`. -/
+theorem encodes_eq {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) :
+    Encodes enc dec w = (enc (dec w) = w) := propext ⟨id, id⟩
+
 /-- The values `vs` are of the types `ts`, one for one. -/
 def fieldsOk (f : Func) (n : Nat) (ts : List TyId) (vs : List Value) : Bool :=
   vs.length == ts.length && (ts.zip vs).all fun (t, x) => valOkIn f n t x
@@ -617,9 +626,19 @@ theorem encFor_dict (hu : untaggedUnion f t = false) (hd : hasDicts f = true)
 
 A certificate unfolds a structure's encoding to the aggregate of its fields' values. -/
 
-theorem sentinelValue?_struct {name layout : String} {fields : Array (String × TyId)}
-    (h : f.types[t]? = some (.struct name layout fields)) : sentinelValue? f t = none := by
-  simp only [sentinelValue?, arraySentinel?, h, Option.join_none]
+/-- Is `ty` a struct or a tuple? -/
+def Ty.isRecord : Ty → Bool
+  | .struct .. | .tuple _ => true
+  | _ => false
+
+/-- The premise is a test: a `simp` that has to solve `f.types[t]? = some (.struct ?name ?layout ?fields)` for the
+type's parts fails. -/
+theorem sentinelValue?_record (h : (f.types[t]?).any Ty.isRecord = true) : sentinelValue? f t = none := by
+  cases ht : f.types[t]? with
+  | none => simp only [sentinelValue?, arraySentinel?, ht, Option.join_none]
+  | some ty =>
+    rw [ht, Option.any_some] at h
+    cases ty <;> first | exact absurd h Bool.false_ne_true | simp only [sentinelValue?, arraySentinel?, ht, Option.join_none]
 
 /-! A predicate of an optional's or error union's value, as one of its payload: without a hypothesis about
 the payload, whose proof `simp` would have to find under a binder. -/
@@ -635,11 +654,23 @@ theorem optAll_true {α : Type} (o : Option α) : (o.all fun _ => true) = true :
 theorem noCell_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).noCell = e.toOption.all fun a => (g a).noCell := by cases e <;> rfl
 
-theorem valOk_ofOpt {α : Type} {c : TyId} (g : α → Value) (o : Option α) :
-    valOk (.optional c) (Value.ofOpt g o) = o.all fun a => (g a).noCell := by cases o <;> rfl
+/-- `valOk` of an optional's value, for any type: `simp` unfolds `valOk` before it knows the type (`tyOf f t`),
+and the `match` on both is then stuck at an optional that is no constructor. -/
+theorem valOk_ofOpt {α : Type} (ty : Ty) (g : α → Value) (o : Option α) :
+    valOk ty (Value.ofOpt g o) = ((ty matches .optional _) && o.all fun a => (g a).noCell) := by
+  cases ty <;> cases o <;> first
+    | rfl
+    | (simp [valOk, Value.ofOpt, Value.hasCount, Value.items?]; done)
+    | (rename_i tag _; cases tag <;> rfl)
+    | (rename_i tag _ _; cases tag <;> rfl)
 
-theorem valOk_ofExcept {α : Type} {e c : TyId} (g : α → Value) (x : Except Zig.ErrName α) :
-    valOk (.errorUnion e c) (Value.ofExcept g x) = x.toOption.all fun a => (g a).noCell := by cases x <;> rfl
+theorem valOk_ofExcept {α : Type} (ty : Ty) (g : α → Value) (x : Except Zig.ErrName α) :
+    valOk ty (Value.ofExcept g x) = ((ty matches .errorUnion ..) && x.toOption.all fun a => (g a).noCell) := by
+  cases ty <;> cases x <;> first
+    | rfl
+    | (simp [valOk, Value.ofExcept, Value.hasCount, Value.items?]; done)
+    | (rename_i tag _; cases tag <;> rfl)
+    | (rename_i tag _ _; cases tag <;> rfl)
 
 /-- The arms of `storeAs` at an optional: its dictionary, whatever it holds. -/
 theorem storeAs_ofOpt {α : Type} {motive : Type} (g : α → Value) (o : Option α)
@@ -661,9 +692,11 @@ equations at a low priority, where the name of the definition would unfold it be
 simplified. -/
 attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 constAgg.eq_4 constAgg.eq_5
   constAgg.eq_6 constAgg.eq_7 constAgg.eq_8 constAgg.eq_9 constAgg.eq_10 constAgg.eq_12
+-- `↓`: before `enc`, `dec` and `valOk` are unfolded.
+attribute [air_sem ↓] encodes_eq valOk_ofOpt valOk_ofExcept
 attribute [air_sem] constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
-  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true valOk_ofOpt valOk_ofExcept storeAs_ofOpt structTy aggCount? initCount?
-  sentinelValue?_struct Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
+  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt structTy aggCount? initCount?
+  sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
 /-- An undefined struct in a register local, once a store sets a field of it (`Value.setPart`): the list of its
 fields. A `@splat` keeps its `List.replicate`. -/

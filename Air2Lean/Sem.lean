@@ -1887,8 +1887,13 @@ def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
   | .rem =>
     if floatSeveral f .rem fmt then Zig.Float.remRoutes a b
     else if floatRt f then Zig.Float.remRtChk a b else Zig.Float.remChk a b
+  -- The self-hosted x86_64 backend has a lowering of its own (`Dialect.floatModLowering?`; `Check` rejects a
+  -- backend without one).
   | .mod =>
-    if floatSeveral f .rem fmt then Zig.Float.modRoutes a b
+    if f.dialect.floatModLowering? == some .addOnce then
+      if floatSeveral f .rem fmt then Zig.Float.modAddOnceRoutes a b
+      else if floatRt f then Zig.Float.modAddOnceRtChk a b else Zig.Float.modAddOnceChk a b
+    else if floatSeveral f .rem fmt then Zig.Float.modRoutes a b
     else if floatRt f then Zig.Float.modRtChk a b else Zig.Float.modChk a b
 where
   /-- The quotient, rounded to an integer by `round`. -/
@@ -5237,6 +5242,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
         ("casts other than integer to integer, between an integer and a float, between pointers, " ++
           "between a pointer and its address, between slices, between error sets and between an array and a " ++
           "vector of its items (stage 4)") ++
+      operand a (fun t => !(f.ptrTy t && usize i.ty) || (ptrAlignOf f t).isSome)
+        "the address of a pointer to a function, whose type has no alignment in the export (not staged)" ++
       (if !f.ptrTy i.ty then []
         else if (ptrAlignOf f i.ty).isNone then ["a pointer cast to a type without an alignment in the export (not staged)"]
         else match a with
@@ -6604,7 +6611,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
-  Val.constTy? Value.toPtr ptrProject_add_zero Zig.callM Zig.callR Zig.tick
+  Val.constTy? Value.toPtr Value.toThread Option.forM_some ptrProject_add_zero Zig.callM Zig.callR Zig.tick
   Bool.true_or Bool.or_true Bool.not_false Bool.not_true Bool.false_and Bool.and_false
   Option.map_some Option.map_none Option.bind_some Option.bind_none Option.pure_def
   Option.bind_eq_bind String.reduceBEq String.reduceBNe Nat.reduceBEq Nat.reduceBNe Option.getD_none

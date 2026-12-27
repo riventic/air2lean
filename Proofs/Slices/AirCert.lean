@@ -37840,6 +37840,11 @@ theorem enum_slices'Color.named (v : enum_slices'Color) :
 theorem enum_slices'Color.beq (a b : enum_slices'Color) : (a == b) = (enum_slices'Color.bits a == enum_slices'Color.bits b) := beq_bits enum_slices'Color.ofBits_bits a b
 theorem enum_slices'Color.bne (a b : enum_slices'Color) : (a != b) = (enum_slices'Color.bits a != enum_slices'Color.bits b) := congrArg not (enum_slices'Color.beq a b)
 theorem enum_slices'Color.toBits (v : enum_slices'Color) : Slices.Color.toBits v = enum_slices'Color.bits v := rfl
+theorem enum_slices'Color.ofTags :
+    enum_slices'Color.ofBits 0#2 = Slices.Color.red ∧
+    enum_slices'Color.ofBits 1#2 = Slices.Color.green ∧
+    enum_slices'Color.ofBits 2#2 = Slices.Color.blue := ⟨rfl, rfl, rfl⟩
+attribute [local air_sem] enum_slices'Color.ofTags
 theorem enum_slices'Color.tags :
     enum_slices'Color.bits Slices.Color.red = 0#2 ∧
     enum_slices'Color.bits Slices.Color.green = 1#2 ∧
@@ -38270,8 +38275,7 @@ theorem at_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   replace h1 : valOk (.int false 64) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_at _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [at_step gen v0.toPtr (v1.toBV 64)]
   simp only [gen, air_sem]
 
@@ -38310,8 +38314,7 @@ theorem bumpAt_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   replace h1 : valOk (.int false 64) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_bumpAt _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [bumpAt_step gen v0.toPtr (v1.toBV 64)]
   simp only [gen, air_sem]
 
@@ -38330,8 +38333,7 @@ theorem clear_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.ptr "slice" false 3) v0 = true := h0
   rw [valOk_slice h0]
-  funext m
-  show (execFunc program gen air_clear _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [clear_step gen v0.toSlice]
   simp only [gen, air_sem]
 
@@ -38350,8 +38352,7 @@ theorem colorName_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int false 2) v0 && valOk (.enum "slices.Color" 7 true #[("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))]) v0) = true := h0
   rw [enum_slices'Color.inv h0]
-  funext m
-  show (execFunc program gen air_colorName _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [colorName_step gen (enum_slices'Color.ofBits (v0.toBV 2))]
   simp only [gen, air_sem]
 
@@ -38383,8 +38384,7 @@ theorem copy_fix (args : List Value)
   rw [valOk_slice h0]
   replace h1 : valOk (.ptr "slice" true 9) v1 = true := h1
   rw [valOk_slice h1]
-  funext m
-  show (execFunc program gen air_copy _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [copy_step gen v0.toSlice v1.toSlice]
   simp only [gen, air_sem]
 
@@ -38422,8 +38422,7 @@ theorem copyWithin_fix (args : List Value)
   rw [valOk_int h2]
   replace h3 : valOk (.int false 64) v3 = true := h3
   rw [valOk_int h3]
-  funext m
-  show (execFunc program gen air_copyWithin _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [copyWithin_step gen v0.toSlice (v1.toBV 64) (v2.toBV 64) (v3.toBV 64)]
   simp only [gen, air_sem]
 
@@ -38442,8 +38441,7 @@ theorem factorial_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 64) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_factorial _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [factorial_step gen (v0.toBV 64)]
   simp only [gen, air_sem]
 
@@ -38462,8 +38460,7 @@ theorem failName_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_failName _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [failName_step gen (v0.toBV 8)]
   simp only [gen, air_sem]
 
@@ -38485,8 +38482,7 @@ theorem fill_fix (args : List Value)
   rw [valOk_slice h0]
   replace h1 : valOk (.int false 8) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_fill _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [fill_step gen v0.toSlice (v1.toBV 8)]
   simp only [gen, air_sem]
 
@@ -38664,8 +38660,7 @@ theorem lenOr_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOkIn air_lenOr (air_lenOr.types.size + 1) 0 v0 = true := h0
   rw [(air_lenOr_typed0 9).inv _ h0]
-  funext m
-  show (execFunc program gen air_lenOr _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [lenOr_step gen (Value.toOpt (fun x => (Value.toSlice x)) v0)]
   simp only [gen, air_sem]
 
@@ -38684,8 +38679,7 @@ theorem localArr_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 64) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_localArr _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [localArr_step gen (v0.toBV 64)]
   simp only [gen, air_sem]
 
@@ -38704,8 +38698,7 @@ theorem prevItem_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.ptr "many" true 1) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
-  funext m
-  show (execFunc program gen air_prevItem _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [prevItem_step gen v0.toPtr]
   simp only [gen, air_sem]
 
@@ -38724,8 +38717,7 @@ theorem second_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.ptr "many" true 1) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
-  funext m
-  show (execFunc program gen air_second _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [second_step gen v0.toPtr]
   simp only [gen, air_sem]
 
@@ -38745,8 +38737,7 @@ theorem sentinelArr_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 64) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_sentinelArr _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [sentinelArr_step gen (v0.toBV 64)]
   simp only [gen, air_sem]
 
@@ -38781,8 +38772,7 @@ theorem subZ_fix (args : List Value)
   rw [valOk_int h1]
   replace h2 : valOk (.int false 64) v2 = true := h2
   rw [valOk_int h2]
-  funext m
-  show (execFunc program gen air_subZ _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [subZ_step gen v0.toSlice (v1.toBV 64) (v2.toBV 64)]
   simp only [gen, air_sem]
 
@@ -38969,8 +38959,7 @@ theorem sumZ_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.ptr "many" true 10) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
-  funext m
-  show (execFunc program gen air_sumZ _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [sumZ_step gen v0.toPtr]
   simp only [gen, air_sem]
 
@@ -39564,8 +39553,7 @@ theorem sumMid_fix (args : List Value) :
     obtain rfl := argsOk_nil h
     replace h0 : valOk (.ptr "slice" false 1) v0 = true := h0
     rw [valOk_slice h0]
-    funext m
-    show (execFunc program callGen air_sumMid _).run m = (callGen _ _).run m
+    refine StateT.ext fun m => ?_
     rw [sumMid_step v0.toSlice, callGen_sumMid]
     simp only [air_sem]
   · simp only [callGen, h, Bool.false_eq_true, ite_false]
@@ -39615,8 +39603,7 @@ theorem total_fix (args : List Value) :
     obtain rfl := argsOk_nil h
     replace h0 : valOk (.ptr "one" true 6) v0 = true := h0
     rw [valOk_ptr (hs := by decide) h0]
-    funext m
-    show (execFunc program callGen air_total _).run m = (callGen _ _).run m
+    refine StateT.ext fun m => ?_
     rw [total_step v0.toPtr, callGen_total]
     simp only [air_sem]
   · simp only [callGen, h, Bool.false_eq_true, ite_false]

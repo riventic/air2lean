@@ -15505,6 +15505,11 @@ theorem enum_variants'Light.named (v : enum_variants'Light) :
 theorem enum_variants'Light.beq (a b : enum_variants'Light) : (a == b) = (enum_variants'Light.bits a == enum_variants'Light.bits b) := beq_bits enum_variants'Light.ofBits_bits a b
 theorem enum_variants'Light.bne (a b : enum_variants'Light) : (a != b) = (enum_variants'Light.bits a != enum_variants'Light.bits b) := congrArg not (enum_variants'Light.beq a b)
 theorem enum_variants'Light.toBits (v : enum_variants'Light) : Variants.Light.toBits v = enum_variants'Light.bits v := rfl
+theorem enum_variants'Light.ofTags :
+    enum_variants'Light.ofBits 0#8 = Variants.Light.red ∧
+    enum_variants'Light.ofBits 1#8 = Variants.Light.yellow ∧
+    enum_variants'Light.ofBits 2#8 = Variants.Light.green := ⟨rfl, rfl, rfl⟩
+attribute [local air_sem] enum_variants'Light.ofTags
 theorem enum_variants'Light.tags :
     enum_variants'Light.bits Variants.Light.red = 0#8 ∧
     enum_variants'Light.bits Variants.Light.yellow = 1#8 ∧
@@ -15525,6 +15530,12 @@ theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.beq (a b : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) : (a == b) = (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits a == enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits b) := beq_bits enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits_bits a b
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bne (a b : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) : (a != b) = (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits a != enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits b) := congrArg not (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.beq a b)
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.toBits (v : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) : Variants.ShapeTag.toBits v = enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits v := rfl
+theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofTags :
+    enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits 0#2 = Variants.ShapeTag.circle ∧
+    enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits 1#2 = Variants.ShapeTag.rect ∧
+    enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits 2#2 = Variants.ShapeTag.square ∧
+    enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits 3#2 = Variants.ShapeTag.empty := ⟨rfl, rfl, rfl, rfl⟩
+attribute [local air_sem] enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofTags
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.tags :
     enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits Variants.ShapeTag.circle = 0#2 ∧
     enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits Variants.ShapeTag.rect = 1#2 ∧
@@ -15546,6 +15557,12 @@ theorem enum_variants'Code.named (v : enum_variants'Code) :
 theorem enum_variants'Code.beq (a b : enum_variants'Code) : (a == b) = (enum_variants'Code.bits a == enum_variants'Code.bits b) := beq_bits enum_variants'Code.ofBits_bits a b
 theorem enum_variants'Code.bne (a b : enum_variants'Code) : (a != b) = (enum_variants'Code.bits a != enum_variants'Code.bits b) := congrArg not (enum_variants'Code.beq a b)
 theorem enum_variants'Code.toBits (v : enum_variants'Code) : Variants.Code.toBits v = enum_variants'Code.bits v := rfl
+theorem enum_variants'Code.bits_ofBits (x : BitVec 8) : enum_variants'Code.bits (enum_variants'Code.ofBits x) = x := rfl
+attribute [local air_sem] enum_variants'Code.bits_ofBits
+theorem enum_variants'Code.ofTags :
+    enum_variants'Code.ofBits 0#8 = Variants.Code.ok ∧
+    enum_variants'Code.ofBits 1#8 = Variants.Code.warn := ⟨rfl, rfl⟩
+attribute [local air_sem] enum_variants'Code.ofTags
 theorem enum_variants'Code.tags :
     enum_variants'Code.bits Variants.Code.ok = 0#8 ∧
     enum_variants'Code.bits Variants.Code.warn = 1#8 := ⟨rfl, rfl⟩
@@ -15565,6 +15582,11 @@ theorem enum_variants'Prio.named (v : enum_variants'Prio) :
 theorem enum_variants'Prio.beq (a b : enum_variants'Prio) : (a == b) = (enum_variants'Prio.bits a == enum_variants'Prio.bits b) := beq_bits enum_variants'Prio.ofBits_bits a b
 theorem enum_variants'Prio.bne (a b : enum_variants'Prio) : (a != b) = (enum_variants'Prio.bits a != enum_variants'Prio.bits b) := congrArg not (enum_variants'Prio.beq a b)
 theorem enum_variants'Prio.toBits (v : enum_variants'Prio) : Variants.Prio.toBits v = enum_variants'Prio.bits v := rfl
+theorem enum_variants'Prio.ofTags :
+    enum_variants'Prio.ofBits 255#8 = Variants.Prio.low ∧
+    enum_variants'Prio.ofBits 0#8 = Variants.Prio.mid ∧
+    enum_variants'Prio.ofBits 5#8 = Variants.Prio.high := ⟨rfl, rfl, rfl⟩
+attribute [local air_sem] enum_variants'Prio.ofTags
 theorem enum_variants'Prio.tags :
     enum_variants'Prio.bits Variants.Prio.low = 255#8 ∧
     enum_variants'Prio.bits Variants.Prio.mid = 0#8 ∧
@@ -16050,8 +16072,7 @@ theorem advance_fix (args : List Value)
   rw [enum_variants'Light.inv h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_advance _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [advance_step (enum_variants'Light.ofBits (v0.toBV 8)) (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -16079,8 +16100,7 @@ theorem area_fix (args : List Value)
   have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_area_typed0 7).inv _ h0).symm
   rw [(air_area_typed0 7).inv _ h0]
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
-  funext m
-  show (execFunc program gen air_area _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [area_step gen p0 u0]
   simp only [gen, ↓u0, air_sem]
 
@@ -16099,8 +16119,7 @@ theorem codeOf_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_codeOf _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [codeOf_step gen (v0.toBV 8)]
   simp only [gen, air_sem]
 
@@ -16121,8 +16140,7 @@ theorem isRound_fix (args : List Value)
   have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_isRound_typed0 6).inv _ h0).symm
   rw [(air_isRound_typed0 6).inv _ h0]
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
-  funext m
-  show (execFunc program gen air_isRound _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isRound_step gen p0 u0]
   simp only [gen, ↓u0, air_sem]
 
@@ -16141,8 +16159,7 @@ theorem isUrgent_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int true 8) v0 && valOk (.enum "variants.Prio" 4 true #[("low", (-1 : Int)), ("mid", (0 : Int)), ("high", (5 : Int))]) v0) = true := h0
   rw [enum_variants'Prio.inv h0]
-  funext m
-  show (execFunc program gen air_isUrgent _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isUrgent_step gen (enum_variants'Prio.ofBits (v0.toBV 8))]
   simp only [gen, air_sem]
 
@@ -16161,8 +16178,7 @@ theorem lightOf_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_lightOf _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [lightOf_step gen (v0.toBV 8)]
   simp only [gen, air_sem]
 
@@ -16188,8 +16204,7 @@ theorem next_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int false 8) v0 && valOk (.enum "variants.Light" 4 true #[("red", (0 : Int)), ("yellow", (1 : Int)), ("green", (2 : Int))]) v0) = true := h0
   rw [enum_variants'Light.inv h0]
-  funext m
-  show (execFunc program gen air_next _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [next_step gen (enum_variants'Light.ofBits (v0.toBV 8))]
   simp only [gen, air_sem]
 
@@ -16208,8 +16223,7 @@ theorem prioValue_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int true 8) v0 && valOk (.enum "variants.Prio" 1 true #[("low", (-1 : Int)), ("mid", (0 : Int)), ("high", (5 : Int))]) v0) = true := h0
   rw [enum_variants'Prio.inv h0]
-  funext m
-  show (execFunc program gen air_prioValue _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [prioValue_step gen (enum_variants'Prio.ofBits (v0.toBV 8))]
   simp only [gen, air_sem]
 
@@ -16230,8 +16244,7 @@ theorem radius_fix (args : List Value)
   have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_radius_typed0 7).inv _ h0).symm
   rw [(air_radius_typed0 7).inv _ h0]
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
-  funext m
-  show (execFunc program gen air_radius _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [radius_step gen p0 u0]
   simp only [gen, ↓u0, air_sem]
 
@@ -16250,8 +16263,7 @@ theorem severity_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int false 8) v0 && valOk (.enum "variants.Code" 1 false #[("ok", (0 : Int)), ("warn", (1 : Int))]) v0) = true := h0
   rw [enum_variants'Code.inv h0]
-  funext m
-  show (execFunc program gen air_severity _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [severity_step gen (enum_variants'Code.ofBits (v0.toBV 8))]
   simp only [gen, air_sem]
 

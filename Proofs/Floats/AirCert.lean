@@ -8289,8 +8289,7 @@ theorem celsius_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 32) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_celsius _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [celsius_step gen (v0.toFloat Zig.FloatFmt.f32)]
   simp only [gen, air_sem]
 
@@ -8315,8 +8314,7 @@ theorem clamp_fix (args : List Value)
   rw [valOk_float (hf := rfl) h1]
   replace h2 : valOk (.float 32) v2 = true := h2
   rw [valOk_float (hf := rfl) h2]
-  funext m
-  show (execFunc program gen air_clamp _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [clamp_step gen (v0.toFloat Zig.FloatFmt.f32) (v1.toFloat Zig.FloatFmt.f32) (v2.toFloat Zig.FloatFmt.f32)]
   simp only [gen, air_sem]
 
@@ -8338,8 +8336,7 @@ theorem hypot2_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   replace h1 : valOk (.float 64) v1 = true := h1
   rw [valOk_float (hf := rfl) h1]
-  funext m
-  show (execFunc program gen air_hypot2 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [hypot2_step gen (v0.toFloat Zig.FloatFmt.f64) (v1.toFloat Zig.FloatFmt.f64)]
   simp only [gen, air_sem]
 
@@ -8358,8 +8355,7 @@ theorem isNan_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 64) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_isNan _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isNan_step gen (v0.toFloat Zig.FloatFmt.f64)]
   simp only [gen, air_sem]
 
@@ -8384,8 +8380,7 @@ theorem lerp_fix (args : List Value)
   rw [valOk_float (hf := rfl) h1]
   replace h2 : valOk (.float 64) v2 = true := h2
   rw [valOk_float (hf := rfl) h2]
-  funext m
-  show (execFunc program gen air_lerp _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [lerp_step gen (v0.toFloat Zig.FloatFmt.f64) (v1.toFloat Zig.FloatFmt.f64) (v2.toFloat Zig.FloatFmt.f64)]
   simp only [gen, air_sem]
 

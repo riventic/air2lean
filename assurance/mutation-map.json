@@ -7536,6 +7536,7 @@
         {"name": "float-div-exact-check-any-cmp", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-div-trunc-as-exact", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-rem-unguarded", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "float-mod-self-as-llvm", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-mod-as-rem", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "packed-fields-at-bit-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "packed-enum-unnamed-valid", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

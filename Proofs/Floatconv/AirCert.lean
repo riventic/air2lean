@@ -6305,8 +6305,7 @@ theorem bits32_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 32) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_bits32 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [bits32_step gen (v0.toFloat Zig.FloatFmt.f32)]
   simp only [gen, air_sem]
 
@@ -6325,8 +6324,7 @@ theorem f16ToF128_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 16) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_f16ToF128 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [f16ToF128_step gen (v0.toFloat Zig.FloatFmt.f16)]
   simp only [gen, air_sem]
 
@@ -6345,8 +6343,7 @@ theorem f64ToF16_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 64) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_f64ToF16 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [f64ToF16_step gen (v0.toFloat Zig.FloatFmt.f64)]
   simp only [gen, air_sem]
 
@@ -6365,8 +6362,7 @@ theorem f80ToF64_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 80) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_f80ToF64 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [f80ToF64_step gen (v0.toFloat Zig.FloatFmt.f80)]
   simp only [gen, air_sem]
 
@@ -6385,8 +6381,7 @@ theorem fromI64_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int true 64) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_fromI64 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [fromI64_step gen (v0.toBV 64)]
   simp only [gen, air_sem]
 
@@ -6405,8 +6400,7 @@ theorem fromU128_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 128) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_fromU128 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [fromU128_step gen (v0.toBV 128)]
   simp only [gen, air_sem]
 
@@ -6425,8 +6419,7 @@ theorem ofBits64_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 64) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_ofBits64 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [ofBits64_step gen (v0.toBV 64)]
   simp only [gen, air_sem]
 
@@ -6445,8 +6438,7 @@ theorem toByte_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 32) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_toByte _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [toByte_step gen (v0.toFloat Zig.FloatFmt.f32)]
   simp only [gen, air_sem]
 
@@ -6465,8 +6457,7 @@ theorem toI32_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 64) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_toI32 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [toI32_step gen (v0.toFloat Zig.FloatFmt.f64)]
   simp only [gen, air_sem]
 
@@ -6485,8 +6476,7 @@ theorem toU64_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.float 32) v0 = true := h0
   rw [valOk_float (hf := rfl) h0]
-  funext m
-  show (execFunc program gen air_toU64 _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [toU64_step gen (v0.toFloat Zig.FloatFmt.f32)]
   simp only [gen, air_sem]
 

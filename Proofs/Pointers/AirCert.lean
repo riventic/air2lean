@@ -12681,8 +12681,7 @@ theorem addTo_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_addTo _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [addTo_step gen v0.toPtr (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -12704,8 +12703,7 @@ theorem copyJob_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   replace h1 : valOk (.ptr "one" true 3) v1 = true := h1
   rw [valOk_ptr (hs := by decide) h1]
-  funext m
-  show (execFunc program gen air_copyJob _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [copyJob_step gen v0.toPtr v1.toPtr]
   simp only [gen, air_sem]
 
@@ -12727,8 +12725,7 @@ theorem delay_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_delay _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [delay_step gen v0.toPtr (v1.toBV 32)]
   simp only [gen, air_sem]
 
@@ -12747,8 +12744,7 @@ theorem dueOf_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.ptr "one" false 6) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
-  funext m
-  show (execFunc program gen air_dueOf _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [dueOf_step gen v0.toPtr]
   simp only [gen, air_sem]
 
@@ -12770,8 +12766,7 @@ theorem maxPtr_fix (args : List Value)
   rw [(air_maxPtr_typed0 5).inv _ h0]
   replace h1 : valOkIn air_maxPtr (air_maxPtr.types.size + 1) 0 v1 = true := h1
   rw [(air_maxPtr_typed0 5).inv _ h1]
-  funext m
-  show (execFunc program gen air_maxPtr _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [maxPtr_step gen (Value.toOpt (fun x => (Value.toPtr x)) v0) (Value.toOpt (fun x => (Value.toPtr x)) v1)]
   simp only [gen, air_sem]
 
@@ -12793,8 +12788,7 @@ theorem same_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   replace h1 : valOk (.ptr "one" true 4) v1 = true := h1
   rw [valOk_ptr (hs := by decide) h1]
-  funext m
-  show (execFunc program gen air_same _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [same_step gen v0.toPtr v1.toPtr]
   simp only [gen, air_sem]
 
@@ -12816,8 +12810,7 @@ theorem setOpt_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   replace h1 : valOkIn air_setOpt (air_setOpt.types.size + 1) 1 v1 = true := h1
   rw [(air_setOpt_typed1 4).inv _ h1]
-  funext m
-  show (execFunc program gen air_setOpt _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [setOpt_step gen v0.toPtr (Value.toOpt (fun x => (Value.toBV 32 x)) v1)]
   simp only [gen, air_sem]
 
@@ -12839,8 +12832,7 @@ theorem swap_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   replace h1 : valOk (.ptr "one" false 2) v1 = true := h1
   rw [valOk_ptr (hs := by decide) h1]
-  funext m
-  show (execFunc program gen air_swap _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [swap_step gen v0.toPtr v1.toPtr]
   simp only [gen, air_sem]
 
@@ -13029,8 +13021,7 @@ theorem addDown_fix (args : List Value) :
     rw [valOk_ptr (hs := by decide) h0]
     replace h1 : valOk (.int false 32) v1 = true := h1
     rw [valOk_int h1]
-    funext m
-    show (execFunc program callGen air_addDown _).run m = (callGen _ _).run m
+    refine StateT.ext fun m => ?_
     rw [addDown_step v0.toPtr (v1.toBV 32), callGen_addDown]
     simp only [air_sem]
   · simp only [callGen, h, Bool.false_eq_true, ite_false]
@@ -13289,8 +13280,7 @@ theorem sumTo_fix (args : List Value) :
     obtain rfl := argsOk_nil h
     replace h0 : valOk (.int false 32) v0 = true := h0
     rw [valOk_int h0]
-    funext m
-    show (execFunc program callGen air_sumTo _).run m = (callGen _ _).run m
+    refine StateT.ext fun m => ?_
     rw [sumTo_step (v0.toBV 32), callGen_sumTo]
     simp only [air_sem]
   · simp only [callGen, h, Bool.false_eq_true, ite_false]
