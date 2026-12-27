@@ -1677,7 +1677,7 @@
     "../big-endian/heap_word.zig": "feb227cd3d8c9eaf17ff9f42dcc0398f414abe97ac2fd0090d298e22ba462f47",
     "../big-endian/heap_word_run.zig": "c0ae6f1b72dd9ba265d8152258c88468c5da8736347db4ce2fbdba88bfd3e86f",
     "../big-endian/heap_word_run_native.zig": "571fa00ce24d99cdcabd569d8402642b67fc7217ebe1dcebc595d1205b6b750e",
-    "../big-endian/names.zig": "8e9686ac5697d7810b154b889977f0b711bcbb7776a62f8a6b25b7625c6a39dc",
+    "../big-endian/names.zig": "4e6c4040767a65a882ae2b95e1d9fc612a08c238d5d15257f7ae946f076822a7",
     "../big-endian/native.zig": "9de5768185dab65b1a489f17f836c57e46d8f1a12cf4769c70b8ff7d9ecb6463",
     "../big-endian/packed_bits.zig": "4e931c4774fbe8ab06b2b57da138e72d947f7d2c229d1a6c88585f7316944744",
     "../big-endian/padded_packed.zig": "41397e76d0af33cdca52c0cd4ed6e66bcebf2580935383945cbc92eac280b151",
