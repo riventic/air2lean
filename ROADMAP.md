@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(365 rows: 98 open, 267 closed); the open rows are [below](#open-engine-rows).
+(366 rows: 99 open, 267 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -247,6 +247,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | - |
 | [sem-undefined-array-items](docs/engine-ledger.md#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | - |
 | [certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | - |
+| [kernel-long-type-names](docs/engine-ledger.md#row-kernel-long-type-names) | The kernel's comparison of long type names costs the square of their length | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

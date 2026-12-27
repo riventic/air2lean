@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 365 rows, 98 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 366 rows, 99 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -122,6 +122,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [refuted-target-case-search](#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | P09, claude/p09-join-facts (2026-12-27) | - | None: nothing works around it. |
 | [sem-undefined-array-items](#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | V02, claude/v02-array-item (2026-12-27) | - | None: nothing works around it; the functions are counted by the census. |
 | [certificates-not-elaborated](#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | V02, coordinator (2026-12-27) | - | None: nothing works around it. |
+| [kernel-long-type-names](#row-kernel-long-type-names) | The kernel's comparison of long type names costs the square of their length | V02, claude/v02-cheap-certs (2026-12-27) | - | With an index the theorems `policies_targets_i` go, and `Eval.tickPolicies_of` evaluates the targets itself. |
 
 ## Closed rows
 
@@ -4266,6 +4267,17 @@ Progress: Not started. Two cases are known, both on main: `wide_align` of tests/
 Request: `air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-kernel-long-type-names"></a>
+### #kernel-long-type-names The kernel's comparison of long type names costs the square of their length
+
+Status: **open**. Requester: V02, claude/v02-cheap-certs (2026-12-27).
+
+Progress: Each called function type has a theorem of its own (`policies_targets_i`, `Eval.targets_of` in Air2Lean/PolicyEval.lean), so its memory is freed before the next. A table that gives each name a number, checked by `rfl`, was measured and not kept: 4 s in the kernel, but 17 s in Lean's elaborator for each table.
+
+Request: The kernel turns a string literal into bytes by nested `List.concat`, so reading the first characters of a name of n characters takes about n steps for each. `Eval.targetsIn` compares the name of a called function type with the names of all address-taken functions: in tests/roadmap/io-threaded (Zig 0.17.1, 114 names of up to 478 characters) 14 s and 3 GB for each called type. Programs with `Io.VTable` are affected (6 of the 1273 different certificates of 2026-12-27). Wanted: type names compared by an index into one table of names, in the quoted program or beside it.
+
+Deletion plan: With an index the theorems `policies_targets_i` go, and `Eval.tickPolicies_of` evaluates the targets itself.
 
 <a id="row-emit-f80-nan-constant-words"></a>
 ### #emit-f80-nan-constant-words A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17
