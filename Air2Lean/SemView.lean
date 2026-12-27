@@ -1,4 +1,5 @@
 import Air2Lean.SemParts
+import Air2Lean.SemRewrite
 import Air2Lean.SemTargets
 import ZigLean.Mem.Lemmas
 
@@ -3262,7 +3263,7 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     simp only [execInst, he, callValue_memM, h name hi]
     exact bind_congr fun v => ih v hrest
   case case30 =>
-    intro i rest env callee args hnf hop ih hc hrest
+    intro i rest env callee vals hnf hop ih hc hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hi := Walk.everyInst_self hc
     have ht : (prog.fnTargets f).all names.contains = true := by
