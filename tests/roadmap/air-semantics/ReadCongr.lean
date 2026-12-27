@@ -192,6 +192,7 @@ def first : Func := fn "t.first" #[⟨0, tSlice, .arg 0⟩, ⟨1, tU8, .sliceEle
 def caller : Func :=
   fn "t.caller" #[⟨0, tSlice, .arg 0⟩, ⟨1, tU8, .call (.func "t.first" false) #[.inst 0]⟩, ⟨2, tNoret, .ret (.inst 1)⟩]
 def prog : Prog := { funcs := #[first, caller] }
+instance : Models prog := .empty rfl
 
 /-- Two items, the second one undefined. -/
 def mUndef : Zig.Mem :=
