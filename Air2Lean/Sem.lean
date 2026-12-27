@@ -961,9 +961,12 @@ def intCap (f : Func) (w : Nat) : Option Nat :=
   if Zig.intAlign w ≤ 8 then none else f.dialect.intAlignCap
 
 /-- Only s390x, and mips64 under Zig 0.14.1, cap an integer's alignment (`Target.intAlign8`): a certificate
-rewrites the cap of any other target with this, from its architecture and version. -/
-theorem intAlignCap_none {d : Dialect} (hs : d.arch ≠ "s390x") (hm : ¬ (d.arch = "mips64" ∧ d.version = .v0_14_1)) :
+rewrites the cap of any other target with this (`simp` evaluates the hypothesis on the dialect's fields). -/
+theorem intAlignCap_none {d : Dialect}
+    (h : (d.arch == "s390x" || match d.version with | .v0_14_1 => d.arch == "mips64" | _ => false) = false) :
     d.intAlignCap = none := by
+  rw [Bool.or_eq_false_iff, beq_eq_false_iff_ne] at h
+  obtain ⟨hs, hm⟩ := h
   unfold Dialect.intAlignCap Dialect.alignCap8 Dialect.target?
   cases h : Target.find? d.arch d.os with
   | none => rfl
@@ -979,7 +982,7 @@ theorem intAlignCap_none {d : Dialect} (hs : d.arch ≠ "s390x") (hm : ¬ (d.arc
     simp only [Option.any_some, List.contains_iff_mem] at hc
     rcases hq t (List.mem_of_find?_eq_some h) _ hc with e | e
     · exact hs (ha ▸ e)
-    · exact hm (ha ▸ e)
+    · simp [e.2, ← ha, e.1] at hm
 
 /-- A dictionary of `Value`s from a ZigLean dictionary of the Lean type that the generated code
 gives the AIR type: `inj` wraps a decoded value, `proj` unwraps a value of the type (a value of
