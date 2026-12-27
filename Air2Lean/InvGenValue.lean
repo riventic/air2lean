@@ -1,4 +1,5 @@
 import Air2Lean.InvGenSwept
+import ZigLean.VecCast
 
 /-!
 # What an iteration reads and computes (P09, docs/invariant-synthesis.md)
@@ -37,9 +38,11 @@ def sizeOf (T d : Expr) : MetaM Nat := do
   return n
 
 /-- The command `c` with its value where it is a pure one: a call that an equation of `eqs` says the value of, or one
-that unfolds to `pure v`. The equation's name is returned with it. -/
+that unfolds to `pure v`. The equation's name is returned with it. A ≤0.16 cast between an integer and its lanes has the
+value that the walks give it (`fsym_norm`, `ZigLean/VecCast.lean`). -/
 def valueOf? (ns : Name) (eqs : Array Name) (c : Expr) : MetaM (Option (Expr × Option Name)) := do
   let some f := c.getAppFn.constName? | return none
+  if let some (v, _) ← Zig.reprCastLanes? c then return some (← norm v.appArg!, none)
   for rule in eqs do
     let (ms, _, concl) ← forallMetaTelescope (← getConstInfo rule).type
     let some (_, lhs, rhs) := concl.eq? | continue
@@ -58,12 +61,6 @@ def valueOf? (ns : Name) (eqs : Array Name) (c : Expr) : MetaM (Option (Expr × 
   let some p ← observing? (mkAppOptM ``Pure.pure #[ty.appFn!, none, none, some v]) | return none
   if ← isDefEq c p then return some (← norm v, none) else return none
 
-/-- The library's own equations of calls, which a walk uses unasked (`fsym_norm`): the ≤0.16 casts between a word and its
-bytes (`ZigLean/VecCast.lean`). -/
-def library : Array Name :=
-  #[`Zig.reprCast_bytes_16, `Zig.reprCast_bytes_32, `Zig.reprCast_bytes_64, `Zig.reprCast_bytes_128,
-    `Zig.reprCast_16_bytes, `Zig.reprCast_32_bytes, `Zig.reprCast_64_bytes, `Zig.reprCast_128_bytes]
-
 /-- The run `r` with the values of its pure commands (`valueOf?`), and the given equations used. -/
 def evaluate (ns : Name) (eqs : Array Name) (r : Run) : MetaM (Run × Array Name) := do
   let mut r := r
@@ -71,9 +68,9 @@ def evaluate (ns : Name) (eqs : Array Name) (r : Run) : MetaM (Run × Array Name
   for i in [0:r.cmds.size] do
     let (x, c) := r.cmds[i]!
     unless x.isMVar do continue
-    let some (v, rule) ← valueOf? ns (library ++ eqs) c | continue
+    let some (v, rule) ← valueOf? ns eqs c | continue
     r := r.subst x v
-    if let some rule := rule then unless library.contains rule || used.contains rule do used := used.push rule
+    if let some rule := rule then unless used.contains rule do used := used.push rule
   return (r, used)
 
 /-- The loads of the iteration: the result, its type and encoding, its alignment and its pointer. -/

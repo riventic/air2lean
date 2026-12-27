@@ -1,5 +1,6 @@
 import ZigLean.Sep.Fsym.Auto
 import ZigLean.Sep.Inv.TSum
+import ZigLean.VecCast
 
 /-!
 # `fsym_arith`: the arithmetic solver of `fsym` (`docs/proof-automation.md`)
@@ -702,5 +703,35 @@ end BoolConditions
 unfolded the multiplication by 16777619 (FNV-1a's prime) and ran out of memory. -/
 theorem large_factor (x y : BitVec 32) (h : y = x * 16777619#32) : y.toNat = x.toNat * 16777619 % 2 ^ 32 := by
   fsym_arith
+
+/-! ## The ≤0.16 casts between an integer and its lanes (`Zig.reprCastLanes`, ZigLean/VecCast.lean)
+
+One rule for every width: the lanes are whole bytes, and neither side has padding. -/
+
+section ReprCastLanes
+
+example (v : Vector (BitVec 8) 32) : reprCast (BitVec 256) v = pure (BitCast.ofLanes v) := by simp only [reprCastLanes]
+example (x : BitVec 256) : reprCast (Vector (BitVec 8) 32) x = pure (BitCast.toLanes x) := by simp only [reprCastLanes]
+example (v : Vector (BitVec 32) 2) : reprCast (BitVec 64) v = pure (BitCast.ofLanes v) := by simp only [reprCastLanes]
+example (v : Vector (BitVec 8) 1) : reprCast (BitVec 8) v = pure (BitCast.ofLanes v) := by simp only [reprCastLanes]
+
+open Zig.FAssn in
+/-- A walk reads a `u256` from its 32 bytes. -/
+theorem word256 (v : Vector (BitVec 8) 32) :
+    FTotalTriple FAssn.emp ((reprCast (BitVec 256) v : Result (BitVec 256)) : MemM (BitVec 256))
+      (fun r => ⟪r = BitCast.ofLanes v⟫) := by
+  fsym
+
+/-- An integer of 24 bits has a byte of padding: no rule. -/
+example (v : Vector (BitVec 8) 3) : True := by
+  fail_if_success have : reprCast (BitVec 24) v = pure (BitCast.ofLanes v) := by simp only [reprCastLanes]
+  trivial
+
+/-- So have lanes of 24 bits. -/
+example (x : BitVec 96) : True := by
+  fail_if_success have : reprCast (Vector (BitVec 24) 4) x = pure (BitCast.toLanes x) := by simp only [reprCastLanes]
+  trivial
+
+end ReprCastLanes
 
 end SepAuto.Arith
