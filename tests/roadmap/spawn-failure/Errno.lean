@@ -3,11 +3,13 @@ import ZigLean.Sep.Thread.ThreadSpawn
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# A spawn may change the caller's `errno` (premise OSK-02)
+# A spawn, an await and a cancel may change the caller's `errno` (premise OSK-02)
 
 std's code that starts a thread calls `mmap`, `malloc` and `pthread_create`, and each of them may
 store `errno`, also when the spawn fails. So the rows of `Thread.spawn`, `Io.Group` and `Io.async`
-end with `Os.errnoReturn` (`ConcM.syncErrno`, `spawnOutcomeC`).
+end with `Os.errnoReturn` (`ConcM.syncErrno`, `spawnOutcomeC`). `await` and `cancel` of a group or a
+future end with it too: std's code calls `pthread_kill` for a cancelation and `free` for the future's
+record. `Thread.join` keeps the cell.
 
 - **Negative**: the counterexample to the frame that a refused spawn had before (`m' = m`): a
   memory in which the cell holds 0 before and 12 after (`cell_changes`), so neither "every frame
@@ -118,9 +120,12 @@ theorem refused_read (hP : P.Partial) {p : Ptr} (ho : FOwned own rO m) (hc : m.c
 
 /-! ## Runs -/
 
-/-- Clears `errno`, runs `row`, reads `errno`, then runs the cleanup that `row` returns. -/
-private def reads (row : CM Target Unit (CM Target Unit Unit)) : ConcM Target (BitVec 32) := (do
+/-- Runs `setup`, clears `errno`, runs the row that `setup` returns, reads `errno`, then runs the
+cleanup that the row returns. -/
+private def reads (setup : CM Target Unit (CM Target Unit (CM Target Unit Unit))) :
+    ConcM Target (BitVec 32) := (do
   let p ← callMC Os.errnoPtr
+  let row ← setup
   callMC (store 4 p (0 : BitVec 32))
   let cleanup ← row
   let e ← callMC (load (BitVec 32) 4 p)
@@ -184,23 +189,95 @@ private def mutants : List (String × CM Target Unit (CM Target Unit Unit)) := [
     let _ : Except ErrName Unit := .error "ConcurrencyUnavailable"
     return await g)]
 
-/-- What `row` leaves in a cleared `errno` when the environment's words are all 12, over 24
-schedules; `none` is a run that did not return. -/
-private def results (row : CM Target Unit (CM Target Unit Unit)) : List (Option (BitVec 32)) :=
+/-- A group with one task, then `op` on it. -/
+private def onGroup (op : Ptr → CM Target Unit Unit) :
+    CM Target Unit (CM Target Unit (CM Target Unit Unit)) := do
+  let g ← newGroup
+  discard (groupConcurrentC g {} .worker)
+  return do
+    op g
+    return pure ()
+
+/-- A pending future, then `op` on it. -/
+private def onFuture (op : Ptr → CM Target Unit (BitVec 32)) :
+    CM Target Unit (CM Target Unit (CM Target Unit Unit)) := do
+  let f ← asyncC (α := BitVec 32) .task (pure 1)
+  let p ← callMC (alloc .stack 16 8)
+  callMC (store 8 p f)
+  return do
+    discard (op p)
+    return pure ()
+
+/-- The rows that wait for a task, each after the start of the task. -/
+private def ends : List (String × CM Target Unit (CM Target Unit (CM Target Unit Unit))) := [
+  ("Io.Group.await", onGroup await),
+  ("Io.Group.cancel", onGroup fun g => groupCancelC g {}),
+  ("Io.Future.await", onFuture fun p => awaitC {} p),
+  ("Io.Future.cancel", onFuture fun p => cancelC {} p)]
+
+/-- `ends` without the change. -/
+private def endMutants : List (String × CM Target Unit (CM Target Unit (CM Target Unit Unit))) := [
+  ("group-await-keeps-errno", onGroup fun g => do
+    yieldC
+    let tids ← callMC (Thread.groupTake g)
+    for tid in tids do joinC tid
+    callMC (Thread.groupDone g tids)),
+  ("group-cancel-keeps-errno", onGroup fun g => do
+    yieldC
+    let tids ← callMC (Thread.groupTake g)
+    groupRequestC tids.toList
+    for tid in tids do joinC tid
+    callMC (Thread.dropCancels tids)
+    callMC (Thread.groupDone g tids)),
+  ("future-await-keeps-errno", onFuture (consume false)),
+  ("future-cancel-keeps-errno", onFuture (consume true))]
+where
+  /-- `awaitC`, or `cancelC`, of a pending future. -/
+  consume (cancel : Bool) (p : Ptr) : CM Target Unit (BitVec 32) := do
+    let f ← callMC (load (Future (BitVec 32)) 8 p)
+    let some slot := f.task | callMC (throw .unspecified)
+    let tid ← callMC (load ThreadId 8 slot)
+    if cancel then
+      yieldC
+      callMC (Future.requestCancel tid)
+    joinC tid
+    let r ← callMC (Future.take (BitVec 32) slot)
+    callMC (store 8 p ({ task := none, result := some r } : Future (BitVec 32)))
+    if cancel then callMC (Future.dropCancel tid)
+    pure r
+
+/-- `Thread.join`, which calls no libc function that stores `errno`. -/
+private def threadJoin : CM Target Unit (CM Target Unit (CM Target Unit Unit)) := do
+  let r ← spawnC .worker
+  return do
+    join r
+    return pure ()
+
+/-- What the row of `setup` leaves in a cleared `errno` when the environment's words are all 12, over
+24 schedules; `none` is a run that did not return. -/
+private def results (spawn : SpawnPolicy)
+    (setup : CM Target Unit (CM Target Unit (CM Target Unit Unit))) : List (Option (BitVec 32)) :=
   (List.range 24).map fun seed =>
-    match (Sched.run ⟨.any, .fallible⟩ dispatch 200 (fun turn => seed + turn * 7) (reads row)
+    match (Sched.run ⟨.any, spawn⟩ dispatch 200 (fun turn => seed + turn * 7) (reads setup)
       { arbitrary := Array.replicate 32 12 }).run with
     | some (.ok (e, _)) => some e
     | _ => none
 
 def main : IO Unit := do
-  for (name, row) in rows do
-    unless (results row).all (· == some 12) do
-      throw (IO.userError s!"{name}: a run kept errno or did not return: {results row}")
-  for (name, row) in mutants do
-    unless (results row).all (· == some 0) do
-      throw (IO.userError s!"mutant {name} is not the row without the change: {results row}")
+  let changed := rows.map (fun (name, row) => (name, results .fallible (pure row))) ++
+    ends.map (fun (name, setup) => (name, results .available setup))
+  let kept := mutants.map (fun (name, row) => (name, results .fallible (pure row))) ++
+    endMutants.map (fun (name, setup) => (name, results .available setup))
+  for (name, rs) in changed do
+    unless rs.all (· == some 12) do
+      throw (IO.userError s!"{name}: a run kept errno or did not return: {rs}")
+  for (name, rs) in kept do
+    unless rs.all (· == some 0) do
+      throw (IO.userError s!"mutant {name} is not the row without the change: {rs}")
     IO.println s!"mutant {name} rejected"
+  unless (results .available threadJoin).all (· == some 0) do
+    throw (IO.userError "Thread.join: a run changed errno or did not return")
+  IO.println "errno after an await and a cancel passed"
   IO.println "errno after a spawn passed"
 
 end SpawnFailure.Errno

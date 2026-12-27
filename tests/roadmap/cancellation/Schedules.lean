@@ -238,7 +238,7 @@ def await (s : Points) (g : Ptr) (_ : Io) : CM Tgt σ (Except ErrName Unit) :=
         for tid in tids do joinC tid
         pure (.ok ())
     callMC (done s g tids (canceled r))
-    pure r
+    callMC (Os.errnoReturn fun _ => r)
 
 def cancel (s : Points) (g : Ptr) (_ : Io) : CM Tgt σ Unit :=
   stopIf s.cancelTake do
@@ -247,6 +247,7 @@ def cancel (s : Points) (g : Ptr) (_ : Io) : CM Tgt σ Unit :=
     for tid in tids do joinC tid
     callMC (Thread.dropCancels tids)
     callMC (done s g tids false)
+    callMC (Os.errnoReturn fun _ => ())
 
 theorem awaitTask_model : ∀ tids, (awaitTask {} tids : CM Tgt σ _) = groupAwaitTaskC tids
   | [] => rfl

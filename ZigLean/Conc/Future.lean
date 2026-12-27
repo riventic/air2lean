@@ -177,12 +177,14 @@ def asyncWithPolicyC (_policy : SpawnPolicy) (mk : Ptr → Tgt) (eager : ConcM T
   asyncOutcomeC choice mk eager
 
 /-- Consume the pending task of the future at `p`: join it, take its result, free the record
-and store the consumed future. -/
+and store the consumed future. The caller's `errno` may change (`Os.errnoReturn`, premise OSK-02):
+std's code frees the record with `free`, and before that it sends the signals of a cancelation with
+`pthread_kill`. One change covers both, because only the caller can read its cell. -/
 def consumeC (p : Ptr) (slot : Ptr) (tid : ThreadId) : CM Tgt σ α := do
   joinC tid
   let r ← callMC (Future.take α slot)
   callMC (store (Future.align α) p ({ task := none, result := some r } : Future α))
-  pure r
+  callMC (Os.errnoReturn fun _ => r)
 
 /-- `Future(T).await(io)` on the future at `p`. -/
 def awaitC (_ : Io) (p : Ptr) : CM Tgt σ α := do

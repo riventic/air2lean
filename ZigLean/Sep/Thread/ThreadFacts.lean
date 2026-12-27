@@ -155,6 +155,12 @@ theorem keep (hb : m.BlkOk b S a K) {x : Nat} (hx : x < S) (hlo : K.mappedLo ≤
   obtain ⟨-, hA, hS, hK⟩ := he
   exact ⟨blk', hblk', by simpa using hl', by rw [← hS, hs], by rw [← hA, ha], by rw [← hK, hk]⟩
 
+/-- A block that is no `errno` cell of the current thread stays when a libc call changes the cell. -/
+theorem changeErrno (hb : m.BlkOk b S a K) (hK : K ≠ .errno m.current) :
+    m.changeErrno.BlkOk b S a K := by
+  obtain ⟨blk, hblk, hl, hs, ha, rfl⟩ := hb
+  exact ⟨blk, Mem.changeErrno_block hblk fun h => absurd h hK, hl, hs, ha, rfl⟩
+
 end Mem.BlkOk
 
 section

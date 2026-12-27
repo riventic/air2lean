@@ -1134,8 +1134,11 @@ private theorem wp_consume_step {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : N
   dsimp only
   refine WP.bind (WP.callMC_fowned ((hstore x).frameL (R := M ⋆ Done tgt x)) ho₅' hc₅
     (hc₅ ▸ hsz₅) (by rw [ownOf_main]; exact sep_emp.mp hpost₅)
-    fun _ m₆ r₆ _ ho₆ hq₆ hc₆ ht₆ => WP.pure' ?_)
-  exact hQ x G₁ m₆ k r₆ hR (Inv.mainStep hi₅ ho₆ ht₆) hc₆ hq₆
+    fun _ m₆ r₆ _ ho₆ hq₆ hc₆ ht₆ => WP.callC (WP.errnoReturn ?_))
+  -- libc's change of `errno`
+  have hi₇ := ErrnoStable.changeErrno (P := proto slotOf Cap Done R) (Inv.mainStep hi₅ ho₆ ht₆)
+    (by rw [hc₆, ht₆]; exact hsz₅)
+  exact hQ x G₁ _ k r₆ hR hi₇ (m₆.changeErrno_current.trans hc₆) hq₆
 
 /-- Consume at a stop where the ghost map already records the current main resource. -/
 theorem wp_consume {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
