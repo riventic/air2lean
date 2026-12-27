@@ -14,4 +14,7 @@ def oneBe : Vector (BitVec 8) 10 := #v[0x80, 0, 0, 0, 0, 0, 0, 0x01, 0x3f, 0xff]
 /-- The value bytes of `0xc063_a1b2_c3d4_e5f6_0718` at big endian. -/
 def otherBe : Vector (BitVec 8) 10 := #v[0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18, 0xc0, 0x63]
 
+/-- The value bytes of `0x7fff_c000_0000_0001_0203` (a quiet NaN with a payload) at big endian. -/
+def nanBe : Vector (BitVec 8) 10 := #v[0xc0, 0, 0, 0, 0, 0x01, 0x02, 0x03, 0x7f, 0xff]
+
 end BigEndian.F80.V0_17_1.Expected
