@@ -1072,14 +1072,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       have hm := evalStep_congr (M := M) (ren R) c.func env' env id id ty op
       clear ih hok hs hrest
       cases op
-      case call cv args =>
-        simp only [okInst, Bool.and_eq_true] at hi
-        have hm := hm (h.agrees c.func hi.2)
-        cases cv <;> first
-          | exact (h14 _ _ _ _ rfl).elim
-          | (simp only [renFlat, renVal] at hm
-             simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, evalStep_withBody, hm]
-             exact Rl.bind_right ih')
+      case call cv args => exact (h23 _ _ rfl).elim
       case sliceElemVal sv idx =>
         simp only [okInst, Bool.and_eq_true] at hi
         have hm := hm (h.agrees c.func hi.2)

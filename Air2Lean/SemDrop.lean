@@ -1026,11 +1026,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
         rw [dropBody_keep D F rest hD hF]
         clear ih hok hi hrest henv
         cases op
-        case call cv args =>
-          cases cv <;> first
-            | exact (h14 _ _ _ _ rfl).elim
-            | (simp only [dropInst, execBody, execInst, dctx, evalStep_withBody]
-               exact Rl.bind_right ih')
+        case call cv args => exact (h23 _ _ rfl).elim
         case sliceElemVal sv idx =>
           cases sv <;> first
             | exact (h18 _ _ rfl).elim
