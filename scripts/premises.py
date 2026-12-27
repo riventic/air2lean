@@ -740,7 +740,7 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             opens = tuple(file_opens + [o for s in scopes for o in s[2]])
             lean.tagged += [Decl(name, "attribute", lean, number, body, namespaces, opens,
                                  tokens=name_tokens(body[match.end():])) for name in sorted(name_tokens(match.group(1)))]
-        elif keyword == "deriving" and references:
+        elif keyword == "deriving":
             classes, _, types = rest.strip().removeprefix("instance ").partition(" for ")
             if types:  # `deriving instance C for T`: a declaration of its own
                 opens = tuple(file_opens + [o for s in scopes for o in s[2]])
