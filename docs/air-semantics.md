@@ -810,7 +810,7 @@ A load and a store through a pointer whose type names bits, a bit-pointer or a p
 lane of a vector (`Sem.place?`), go through the same relation (`Air2Lean/CertPlace.lean`): one rule for the load
 (`Cert.loadPlace_via`) and one for the store (`Cert.putPlace_via`), for every host, first bit, byte order,
 pointer width and kind of place (`BitRule`: a field, a field in a padded host, a lane), over one `PackedVia` rule
-per kind of value: an integer, a `bool`, a float, an exhaustive and an open enum. `Certificate.placeFacts` states them
+per kind of value: an integer, a `bool`, a float, an exhaustive and an open enum. `Certificate.bitPlaceFacts` states them
 at each pointer type of the function, and the place and each field and lane offset as facts that the kernel
 evaluates. `PackedVia` relates the determined bits too: a NaN has none, so its store leaves the bits undefined on
 both sides. A lane at its own stride is a load and a store of its cell. Such a pointer is itself a value, also in
