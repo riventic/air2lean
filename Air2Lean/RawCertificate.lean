@@ -1,0 +1,331 @@
+import Air2Lean.CanonCertificate
+import Air2Lean.Certificate
+
+/-!
+# The certificate's theorems about the exported functions
+
+`Certificate.emit` proves its theorems about the canonical functions. `extend` adds to that file, for each
+certified function whose rewrites all have a generic theorem, the theorem about the function before every
+rewrite (`<f>_raw`):
+
+* `raw_<i>`: the decoded exported function, quoted;
+* `raw_bound_<i>`: the kernel evaluates the steps (`Sem.Step.chain`) from it to the canonical `source_<i>`,
+  each with its theorem's obligation, and composes the theorems (`Sem.Step.bound_of_chain`);
+* `rawPolicies`: the exported program's step policy, compared with the canonical one's;
+* `raw_run_<r>`, `raw_conc_<r>`: the two programs run in the relation `r` on the functions bound in it
+  (`Sem.run_linked`, `Sem.runConc_linked`).
+
+The steps are hints of the native rewrites. Each is evaluated here first, so that a function whose chain does
+not check gets a reason and no theorem, as does every function that calls it.
+-/
+
+namespace Air2Lean.RawCertificate
+
+open Certificate (str list opt bool)
+open Sem (Rel Step)
+
+/-- A function of the translation before its rewrites, with the steps to the canonical one
+(`CanonCertificate.chainSteps`). -/
+structure Exported where
+  func : Func
+  steps : Except String (List Step × List Step)
+  deriving Inhabited
+
+/-- A function's relation to its canonical form with the steps that prove it. -/
+private structure Chain where
+  rel : Rel
+  steps : List Step
+  back : List Step
+
+private def relName : Rel → String
+  | .eq => "eq" | .le => "le" | .ub => "ub"
+
+private def join (a b : Rel) : Rel := if a.within b then b else a
+
+/-- The steps, evaluated. -/
+private def check (raw canon : Func) (steps back : List Step) : Except String Chain := do
+  let rel := steps.foldl (fun r s => join r s.rel) .eq
+  let some f := Step.chain rel steps raw | throw "a step of its chain without its obligation"
+  let some g := Step.chain .eq back canon | throw "debug information that a step reads"
+  unless CanonCertificate.sameFunction f g do throw "a chain that does not end in the canonical function"
+  return { rel, steps, back }
+
+private def printStep : Step → String
+  | .rename pairs => s!"(.rename {pair toString pairs})"
+  | .boolOps => ".boolOps"
+  | .lanes ids => s!"(.lanes {ids})"
+  | .dup ids => s!"(.dup {ids})"
+  | .dupTyped ids types => s!"(.dupTyped {ids} {pair toString types})"
+  | .debug ids => s!"(.debug {ids})"
+  | .zeroLe ids => s!"(.zeroLe {ids})"
+  | .copies ids => s!"(.copies {ids})"
+  | .drop ids folds types =>
+    let fold : Drop.Fold → String := fun | .pair b => s!".pair {b}" | .alone => ".alone"
+    s!"(.drop {ids} {pair fold folds} {pair toString types})"
+  | .sink ids => s!"(.sink {ids})"
+where
+  pair {α : Type} (p : α → String) (xs : List (InstId × α)) : String :=
+    list (fun (i, x) => s!"({i}, {p x})") xs.toArray
+
+/-- The exported function: the canonical one with another body, where nothing else differs and the compact
+printer has every operation; else quoted whole. -/
+private def quote (raw canon : Func) (source : String) : Except String String := do
+  if CanonCertificate.sameFunction raw canon then return source
+  if CanonCertificate.sameFunction { raw with body := canon.body } canon then
+    if let some body := Certificate.printBody raw.body then
+      return s!"\{ {source} with body :=\n    {body} }"
+  (Reify.func raw).mapError (s!"source-program quotation for {raw.name}: " ++ ·)
+
+/-- How a final theorem of the certificate relates a function's AIR run to the generated definition's. -/
+private inductive Form where
+  | eq | below
+  /-- `Sem.RelR` (`false`) or `Sem.RelLe true`: the memory of a function with a viewed slice. -/
+  | view (le : Bool)
+  /-- `Sem.RelN`: a caller of such a function. -/
+  | near (le : Bool)
+
+/-- A final theorem of the certificate about one function in `Zig.MemM`, over the program's own run. -/
+private structure Final where
+  /-- The binders of its statement, the memory `m` included. -/
+  binders : String
+  /-- The encoded arguments of the run. -/
+  encArgs : String
+  /-- The rewrite of the theorem's run to `run program`, if it is another one. -/
+  bridge : Option String
+  /-- The theorem, applied. -/
+  proof : String
+  form : Form
+  rhs : String
+
+private def viewRel : String := "(fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)"
+
+/-- The statement about the run `x`. -/
+private def Final.stmt (t : Final) (x : String) : String :=
+  match t.form with
+  | .eq => s!"{x} =\n      {t.rhs}"
+  | .below => s!"Lean.Order.PartialOrder.rel ({x})\n      ({t.rhs})"
+  | .view le => s!"{if le then "RelLe true" else "RelR"} {viewRel}\n      ({x})\n      ({t.rhs})"
+  | .near le => s!"RelN ReadErr {bool le} false ({x})\n      ({t.rhs})"
+
+/-- The statement about a run below the canonical one, and its proof from `h` (the canonical statement) and
+`hr` (the run is below the canonical one). -/
+private def Final.below (t : Final) (x : String) : String × String :=
+  match t.form with
+  | .eq => ({ t with form := .below }.stmt x, "h ▸ hr")
+  | .below => (t.stmt x, "Lean.Order.PartialOrder.rel_trans hr h")
+  | .view le => ({ t with form := .view true }.stmt x, s!"RelLe.of_le hr {if le then "h" else "(relLe_false.2 h)"}")
+  | .near _ => ({ t with form := .near true }.stmt x, "RelN.of_le hr h")
+
+/-- The final theorem of the function `f` in `Zig.MemM`. `has`: the certificate has the theorem of that name.
+`view`: `f` has a viewed slice. `reaches`: it calls such a function, directly or not. -/
+private def final (f : Func) (d gen source : String) (has : String → Bool) (isMem view reaches caller : Bool) :
+    Except String Final := do
+  let s := Certificate.sig f
+  let params := " ".intercalate (s.ps.toList.map fun (i, sc) => s!"(p{i} : {sc.lean})")
+  let unions := String.join (s.unionNames.map (" " ++ ·))
+  let mem := "(m : Zig.Mem)"
+  if view then
+    let direct := (Certificate.callsIn f).isEmpty || !(has s!"{d}_run" || has s!"{d}_sound")
+    let vs ← Certificate.viewSig f (!direct)
+    let names := " ".intercalate (s.ps.toList.map fun (i, _) => s!"p{i}")
+    let reads := " ".intercalate (vs.views.toList.map fun v => s!"a{v.idx} m{v.idx} r{v.idx}")
+    let rhs := s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {vs.genArgs}"
+    let name := if direct then s!"{d}_step (run program)" else if has s!"{d}_run" then s!"{d}_run" else s!"{d}_sound"
+    return { binders := s!"{vs.params} {mem} (hwf : m.ClockWf)\n    {vs.reads}", encArgs := vs.encArgs, rhs,
+             bridge := if direct then some s!"run_of_lookup (show program.lookup {str f.name} = some {source} from rfl)" else none,
+             proof := s!"{name} {names} m hwf {reads}", form := .view (!direct && !has s!"{d}_run") }
+  let rhs := Certificate.genResult f s.argNames gen isMem
+  let bridge := if caller then none else some "← runOn_eq_run rawClosedTable (by decide)"
+  if reaches then
+    let le := !has s!"{d}_run"
+    return { binders := s!"{s.binders} {mem} (hwf : m.ReadsWf)", encArgs := s.encArgs, bridge, rhs, form := .near le,
+             proof := s!"{d}_{if le then "sound" else "run"} {s.argNames}{s.hypArgs} m hwf" }
+  for name in [s!"{d}_run", s!"{d}_eq"] do
+    if has name then
+      return { binders := s!"{s.binders} {mem}", encArgs := s.encArgs, bridge, rhs, form := .eq,
+               proof := s!"{name} {s.argNames}{s.hypArgs} m" }
+  unless has s!"{d}_sound" do throw s!"no final theorem of `{f.name}`"
+  return { binders := s!"{if caller then s.binders else params ++ s.unionBinders} {mem}", encArgs := s.encArgs, bridge, rhs,
+           form := .below, proof := s!"{d}_sound {s.argNames}{if caller then s.hypArgs else unions} m" }
+
+/-- A table of names as a proof of `Linked`. -/
+private def linked (indices : List (Nat × Rel)) : String :=
+  indices.foldr (init := "trivial") fun (i, _) t =>
+    s!"⟨⟨raw_{i}, source_{i}, rfl, rfl, raw_bound_{i}.mono (by decide)⟩, {t}⟩"
+
+/-- `text`, the certificate of `program` (`Certificate.emit`), with its theorems about the exported functions
+`exported` (`exported[i]` is `program.funcs[i]` before its rewrites), or the text with the reason that
+there is none. -/
+def extend (text : String) (program : Program) (exported : Except String (Array Exported)) (ns : String)
+    (parts : EmitParts) : Except String String := do
+  let tail := s!"end {ns}.AirCert\n"
+  let some body := text.dropSuffix? tail | throw "the certificate has another end"
+  let body := body.toString
+  let program := Certificate.withBlocks program parts.globalIds
+  let frag := (Certificate.fragment program parts.spawn parts.shapes).1
+  if frag.isEmpty then return text
+  let note (lines : Array String) := "\n".intercalate
+    (["/-! ## The exported functions", "", "`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:", ""] ++
+      lines.toList ++ ["-/", ""])
+  let exported ← match exported with
+    | .ok e => pure e
+    | .error e => return body ++ note (frag.map fun f => s!"* `{f.name}` raw: no theorem ({e})") ++ "\n" ++ tail
+  let raw := Certificate.withBlocks { program with funcs := exported.map (·.func) } parts.globalIds
+  let (rawPolicies, policies) := (raw.tickPolicies, program.tickPolicies)
+  let index (n : String) : Nat := (program.funcs.findIdx? (·.name == n)).getD 0
+  -- Each function's chain, then up to the calls: a function runs in the weakest relation of its callees.
+  let mut status : Array (Except String Chain) := #[]
+  for f in program.funcs, i in [:program.funcs.size] do
+    let (some e, some g) := (exported[i]?, raw.funcs[i]?) | throw s!"no exported function of {f.name}"
+    unless g.name == f.name do throw s!"the exported function of {f.name} is {g.name}"
+    status := status.push (e.steps.bind fun (steps, back) => do
+      unless rawPolicies[i]? == policies[i]? do throw "another step policy before the rewrites"
+      check g f steps back)
+  let chains := status
+  let mut rels : Array (Except String Rel) := chains.map (·.map (·.rel))
+  for _ in frag do
+    for f in frag do
+      let i := index f.name
+      let mut own := rels[i]!
+      for c in Certificate.usesIn f do
+        if frag.any (·.name == c) then
+          own := match own, rels[index c]! with
+            | .ok r, .ok s => .ok (join r s)
+            | .ok _, .error _ => .error s!"calls `{c}`"
+            | .error e, _ => .error e
+      rels := rels.set! i own
+  let declNames := parts.declNames
+  let leanDecl (n : String) : String := (declNames.find? (·.1 == n)).map (·.2) |>.getD n
+  let declOf (n : String) : String :=
+    String.ofList ((plainName (leanDecl n)).toList.map fun c => if c.isAlphanum then c else '_')
+  let concFuncs := program.concFuncs
+  let memFuncs := program.memFuncs ++ concFuncs
+  let theorems : Std.HashSet String := .ofList <| (body.splitOn "\ntheorem ").tail.map fun s =>
+    (s.takeWhile fun c => !c.isWhitespace).toString
+  let has (n : String) := theorems.contains n
+  let conc := frag.filter (concFuncs.contains ·.name)
+  let views := frag.filter (Certificate.isView · memFuncs)
+  let reaching := Certificate.viewCallers frag memFuncs
+  -- A plain function has its fixpoint equation in `table`, a caller in memory its answer to `callGen`.
+  let caller (f : Func) := !has s!"{declOf f.name}_fix" || has s!"{declOf f.name}_callee" && has s!"{declOf f.name}_calls"
+  let plain := frag.filter fun f => !conc.any (·.name == f.name) && !views.any (·.name == f.name) && !caller f
+  let mems := frag.filter fun f => !conc.any (·.name == f.name)
+  let relOf (f : Func) := rels[index f.name]!
+  let within (r : Rel) (fs : Array Func) := fs.filter fun f => (relOf f).toOption.any (·.within r)
+  let names (fs : Array Func) := list (str ·.name) fs
+  let links (fs : Array Func) := linked (fs.toList.map fun f => (index f.name, Rel.eq))
+  let used (r : Rel) (fs : Array Func) := fs.any fun f => (relOf f).toOption.any (· == r)
+  -- A concurrent function of a program with other relations runs over smaller tables: only `⊑` then.
+  let whole := (within .ub (plain ++ conc)).size == (plain ++ conc).size
+  let concRel : Rel := if !whole then .ub else
+    (plain ++ conc).foldl (fun r f => match relOf f with | .ok s => join r s | .error _ => r) .eq
+  let concOf (r : Rel) : Rel := if whole && concRel.within r then concRel else join r .le
+  let mut lines : Array String := #[]
+  lines := lines.push <| note <| frag.map fun f => s!"* `{f.name}` raw: " ++ match relOf f with
+    | .ok .eq => "an equality" | .ok .le => "`⊑`" | .ok .ub => "`≼`, up to illegal behaviour before"
+    | .error e => s!"no theorem ({e})"
+  if frag.all fun f => (relOf f).toOption.isNone then
+    return body ++ "\n".intercalate lines.toList ++ "\n" ++ tail
+  for g in raw.funcs, i in [:raw.funcs.size] do
+    let some f := program.funcs[i]? | continue
+    lines := lines ++ #[s!"/-- `{g.name}` as exported, decoded (`normalizeCanonical`), before every rewrite. -/",
+      s!"def raw_{i} : Func :=\n  {← quote g f s!"source_{i}"}", ""]
+  let sources := (Array.range raw.funcs.size).map fun i => s!"raw_{i}"
+  lines := lines ++ #["/-- The exported program. -/",
+    s!"def rawProgram : Program := \{ program with funcs := {Certificate.arr id sources} }", ""]
+  for f in frag do
+    if (relOf f).toOption.isNone then continue
+    let i := index f.name
+    let .ok c := chains[i]! | continue
+    let steps (ss : List Step) := list printStep ss.toArray
+    lines := lines ++ #[
+      s!"theorem raw_bound_{i} : Bound .{relName c.rel} raw_{i} source_{i} :=",
+      s!"  Step.bound_of_chain {steps c.steps}", s!"    {steps c.back} (by cbv) (by cbv)", ""]
+  let entry (p : String × TickPolicy) : String :=
+    s!"({str p.1}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry}, frame := {bool p.2.frame} })"
+  lines := lines ++ #["/-- The exported program's step policy. -/", s!"theorem rawPolicies : rawProgram.tickPolicies =\n    #[" ++
+    ",\n      ".intercalate (rawPolicies.toList.map entry) ++ "] := by\n  decide +kernel", ""]
+  let run := "run rawProgram"
+  for r in [Rel.eq, .le, .ub] do
+    unless used r mems do continue
+    let n := relName r
+    let fs := within r mems
+    let stmt (p : String) := s!"(run {p} n args)"
+    lines := lines ++ #[s!"def rawNames_{n} : Table := {names fs}", "",
+      s!"theorem raw_run_{n} \{n : String} (hn : n ∈ rawNames_{n}) (args : List Value) :",
+      s!"    {if r == .eq then s!"{stmt "rawProgram"} = {stmt "program"}" else s!"RlM .{n} {stmt "rawProgram"} {stmt "program"}"} :=",
+      s!"  have h : Linked .{n} rawProgram program rawNames_{n} := {links fs}",
+      s!"  run_linked (r := .{n}) h (samePolicy_of_tables rawPolicies policies h (by decide)) (by cbv) (by cbv) hn args", ""]
+  if plain.any fun f => (relOf f).toOption.isSome then
+    lines := lines ++ #["theorem rawClosedTable : Closed program table = true := by cbv", ""]
+  for f in mems do
+    let .ok r := relOf f | continue
+    let i := index f.name
+    let d := declOf f.name
+    let gen := s!"{ns}.{leanDecl f.name}"
+    let isView := views.any (·.name == f.name)
+    let t ← final f d gen s!"source_{i}" has (memFuncs.contains f.name) isView (reaching.contains f.name) (caller f)
+    let x := s!"({run} {str f.name} [{t.encArgs}]).run m"
+    let canon := s!"(run program {str f.name} [{t.encArgs}]).run m"
+    let (belowStmt, belowProof) := t.below x
+    let bound := s!"raw_run_{relName r} (n := {str f.name}) (by decide) [{t.encArgs}]"
+    let (stmt, proof) := match r with
+      | .eq => (t.stmt x, #[s!"  rw [{bound}]", "  exact h"])
+      | .le => (belowStmt, #[s!"  have hr := RlM.le_at ({bound}) m", s!"  exact {belowProof}"])
+      | .ub => (s!"({x}).run = some (.error .illegal) ∨\n      {belowStmt}",
+          #[s!"  exact (RlM.ub_at ({bound}) m).imp id fun hr => {belowProof}"])
+    lines := lines ++ #[s!"/-- `{f.name}`, as exported. -/", s!"theorem {d}_raw {t.binders} :", s!"    {stmt} := by",
+      s!"  have h : {t.stmt canon} := by"] ++ (t.bridge.map (s!"    rw [{·}]")).toArray ++
+      #[s!"    exact {t.proof}"] ++ proof ++ [""]
+  let T := s!"{ns}.Tgt"
+  for r in [Rel.eq, .le, .ub] do
+    unless conc.any fun f => (relOf f).toOption.any (concOf · == r) do continue
+    let n := relName r
+    let full := whole && concRel.within r
+    let (ps, cs) := (within r plain, within r conc)
+    let (table, concTable) := if full then ("table", "concTable") else (s!"rawTable_{n}", s!"rawConc_{n}")
+    unless full do
+      lines := lines ++ #[s!"def {table} : Table := {names ps}", "", s!"def {concTable} : Table := {names cs}", ""]
+    let stmt (p t c : String) := s!"runConc {T} {p} {t} {c} n args"
+    lines := lines ++ #[
+      s!"theorem raw_conc_{n} (n : String) (args : List Value) :",
+      s!"    RlM .{n} ({stmt "rawProgram" table concTable}) ({stmt "program" "table" "concTable"}) :="] ++
+      #[s!"  have h : Linked .{n} rawProgram program {table} := {links ps}",
+        s!"  have hc : Linked .{n} rawProgram program {concTable} := {links cs}",
+        s!"  have hr := runConc_linked (r := .{n}) {T} h (samePolicy_of_tables rawPolicies policies h (by decide))",
+        "    hc (samePolicy_of_tables rawPolicies policies hc (by decide)) n args"] ++
+      (if full then #["  hr", ""] else
+        #["  RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))", ""])
+  for f in conc do
+    let .ok own := relOf f | continue
+    let r := concOf own
+    let full := whole && concRel.within r
+    let n := relName r
+    let (table, concTable) := if full then ("table", "concTable") else (s!"rawTable_{n}", s!"rawConc_{n}")
+    let d := declOf f.name
+    let s := Certificate.sig f
+    let exact := has s!"{d}_run"
+    let unions := String.join (s.unionNames.map (" " ++ ·))
+    let binders := if exact then s.binders else
+      " ".intercalate (s.ps.toList.map fun (i, sc) => s!"(p{i} : {sc.lean})") ++ s.unionBinders
+    let thm := s!"{d}_{if exact then "run" else "sound"} {s.argNames}{if exact then s.hypArgs else unions}"
+    let x := s!"runConc {T} rawProgram {table} {concTable} {str f.name} [{s.encArgs}]"
+    let rhs := s!"(fun {s.ret.binder} => {s.ret.enc "v"}) <$> {ns}.{leanDecl f.name} {s.argNames}"
+    let hr := s!"raw_conc_{n} {str f.name} [{s.encArgs}]"
+    let final := if exact then r else join r .le
+    let hr := if final == r then hr else s!"(RlM.mono (by decide) ({hr}))"
+    let stmt := match final with
+      | .eq => s!"{x} =\n      {rhs}"
+      | .le => s!"Lean.Order.PartialOrder.rel ({x})\n      ({rhs})"
+      | .ub => s!"UbM ({x})\n      ({rhs})"
+    lines := lines ++ #[s!"/-- `{f.name}`, as exported. -/", s!"theorem {d}_raw {binders} :", s!"    {stmt} :=",
+      s!"  RlM.trans (r := .{relName final}) ({hr})",
+      s!"    ({if exact then "RlM.of_eq" else "RlM.of_le (by decide)"} ({thm}))", ""]
+  -- The import of the theorems, after the certificate's own first one.
+  let import_ := "\nimport Air2Lean.SemLocals"
+  let some (head, rest) := (match body.splitOn import_ with
+    | head :: rest@(_ :: _) => some (head, import_.intercalate rest)
+    | _ => none) | throw "the certificate has other imports"
+  return head ++ import_ ++ "\nimport Air2Lean.CanonChain" ++ rest ++ "\n".intercalate lines.toList ++ "\n" ++ tail
+
+end Air2Lean.RawCertificate

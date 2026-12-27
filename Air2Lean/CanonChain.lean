@@ -6,7 +6,7 @@ import Air2Lean.RenumberProgram
 import Air2Lean.SemCheck
 import Air2Lean.SemCopies
 import Air2Lean.SemSink
-import Air2Lean.SemView
+import Air2Lean.SemCallers
 
 /-!
 # The chain from the exported function to the canonical one
@@ -78,6 +78,7 @@ theorem mem {r : Rel} {α : Type} {x y : MemM α} (h : RlM r x y) : RlM r (BodyM
   · exact LawfulBody.mem_mono h
   · exact UbM.mem h
 
+omit [LawfulMonad M] in
 /-- A refinement is admissible in its left argument. -/
 theorem admissible_left {r : Rel} (hr : r ≠ .eq) {α : Type} (y : M α) :
     admissible fun x : M α => RlM r x y := by
@@ -216,8 +217,10 @@ theorem execBody_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.cal
       | (try simp only [*, ↓reduceIte, Bool.false_eq_true]
          refine Rl.bind_right fun _ => ?_
          first | (apply_assumption; done) | (refine Rl.bind_right fun _ => ?_; apply_assumption; done))
-      | (repeat' (first
+      | (try simp only [*, ↓reduceIte, Bool.false_eq_true]
+         repeat' (first
           | assumption
+          | (simp_all only [Option.some.injEq, reduceCtorEq]; done)
           | (apply_assumption; done)
           | exact Rl.refl _
           | refine Rl.ite ?_ ?_
@@ -257,6 +260,9 @@ def Bound (r : Rel) (f g : Func) : Prop :=
   ∀ {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
     [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M] (p : Prog) (o : Oracle M),
     Renumber.Oracle.CellFree o → ∀ args, RlM r (execFunc p o f args) (execFunc p o g args)
+
+theorem Bound.mono {r s : Rel} {f g : Func} (h : Bound r f g) (hr : r.within s = true) : Bound s f g :=
+  fun p o ho args => RlM.mono hr (h p o ho args)
 
 /-- Each function of `names` has a body in both programs, and the first program's is bound to the second's. -/
 def Linked (r : Rel) (p q : Prog) : List String → Prop
@@ -479,6 +485,15 @@ theorem RelLe.of_le {b : Bool} {α β : Type} {R : α → β → Prop} {a x : Re
   | bot => exact .inl ⟨rfl, ha⟩
   | refl => rw [show a = x from ExceptT.ext ha]; exact hx.weaken
 
+/-- `RelLe.of_le` for a caller of a function with a slice parameter. -/
+theorem RelN.of_le {l r : Bool} {α : Type} {E : Zig.Error → Prop} {a x y : Result (α × Zig.Mem)} (h : a ⊑ x)
+    (hx : RelN E l r x y) : RelN E true r a y := by
+  have h : FlatOrder.rel (b := none) a.run x.run := h
+  generalize ha : a.run = o at h
+  cases h with
+  | bot => exact .inl ⟨rfl, ha⟩
+  | refl => rw [show a = x from ExceptT.ext ha]; exact hx.imp (fun h => ⟨rfl, h.2⟩) id
+
 /-! ## The steps -/
 
 /-- One rewrite of a function as data, for the theorem named at each. The instruction IDs and tables are the
@@ -573,17 +588,18 @@ theorem chain_bound {r : Rel} : ∀ (steps : List Step) (f g : Func), chain r st
     split at h
     · rename_i hs
       have hs := (Bool.and_eq_true _ _).mp hs
-      intro M Tgt _ _ _ _ _ _ _ _ p o ho args
-      exact RlM.trans (RlM.mono hs.1 (bound s f hs.2 p o ho args)) (chain_bound rest _ g h p o ho args)
+      exact fun p o ho args =>
+        RlM.trans (RlM.mono hs.1 (bound s f hs.2 p o ho args)) (chain_bound rest _ g h p o ho args)
     · cases h
 
 /-- **The function before the steps is bound to a function after them.** `back` are steps of the function after
 them that keep the execution: a rewrite is bound without the debug information of both functions. -/
-theorem bound_of_chain {r : Rel} {f g : Func} (steps back : List Step) {k : Func} (h : chain r steps f = some k)
-    (hb : chain .eq back g = some k) : Bound r f g := by
+theorem bound_of_chain {r : Rel} {f g : Func} (steps back : List Step) (h : chain r steps f = chain .eq back g)
+    (hb : (chain .eq back g).isSome = true) : Bound r f g := by
+  obtain ⟨k, hk⟩ := Option.isSome_iff_exists.mp hb
   intro M Tgt _ _ _ _ _ _ _ _ p o ho args
-  exact RlM.trans (chain_bound steps f k h p o ho args)
-    (RlM.of_eq (Eq.symm (chain_bound back g k hb p o ho args : _ = _)))
+  exact RlM.trans (chain_bound steps f k (h.trans hk) p o ho args)
+    (RlM.of_eq (Eq.symm (chain_bound back g k hk p o ho args : _ = _)))
 
 end Step
 
