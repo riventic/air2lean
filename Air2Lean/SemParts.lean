@@ -934,31 +934,29 @@ theorem bitAccess_ofBits {f : Func} {o : Option TyId} {host off : Nat} {d : Pack
   · cases hb
 
 omit h in
-/-- A load of bytes that reads the dictionary's bits from them (`g`) gives a value of its bits. -/
+/-- A load of bytes whose continuation `k` reads the dictionary's bits from them (`g`) gives a value of its
+bits. -/
 theorem loadBitsBy_ok {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b))
-    (g : Array Zig.Byte → Option (BitVec d.bits)) (size align : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
-    ∀ r, ((do
-      let bs ← Zig.loadBytes p size align
-      match g bs with
-      | some b => @Zig.Packed.ofBits? Value d.bits d.inst b
-      | none => throw .unspecified : Zig.MemM Value).run m).run = some (.ok r) → P r.1 := by
+    (g : Array Zig.Byte → Option (BitVec d.bits)) (k : Array Zig.Byte → Zig.MemM Value)
+    (hk : ∀ bs, k bs = match g bs with
+      | some b => StateT.lift (@Zig.Packed.ofBits? Value d.bits d.inst b)
+      | none => StateT.lift (throw .unspecified))
+    (size align : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
+    ∀ r, ((Zig.loadBytes p size align >>= k).run m).run = some (.ok r) → P r.1 := by
   intro r hr
   rw [StateT.run_bind] at hr
   obtain ⟨⟨bs, m'⟩, _, hr⟩ := Result.bind_ok hr
-  try dsimp only at hr
+  dsimp only at hr
+  rw [hk] at hr
   split at hr
-  · change ((StateT.lift (@Zig.Packed.ofBits? Value d.bits d.inst _) : Zig.MemM Value).run m').run =
-      some (.ok r) at hr
-    rw [StateT.run_lift] at hr
+  · rw [StateT.run_lift] at hr
     obtain ⟨a, ha, hk⟩ := Result.bind_ok hr
     cases hk
     unfold Zig.Packed.ofBits? at ha
     split at ha
     · cases ha; exact hd _
     · cases ha
-  · change ((StateT.lift (throw .unspecified : Zig.Result Value) : Zig.MemM Value).run m').run =
-      some (.ok r) at hr
-    rw [StateT.run_lift] at hr
+  · rw [StateT.run_lift] at hr
     obtain ⟨a, ha, _⟩ := Result.bind_ok hr
     cases ha
 
@@ -969,9 +967,15 @@ theorem loadHost_ok {f : Func} {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBi
   unfold loadHost
   split
   · split
-    · exact loadBitsBy_ok hd (fun bs => Zig.readHostExt .big host bs off d.bits) _ _ _ _
-    · exact loadBitsBy_ok hd (fun bs => Zig.readBits (Zig.ByteOrder.big.arrange bs) off d.bits) _ _ _ _
-  · exact loadBitsBy_ok hd (fun bs => Zig.readBits bs off d.bits) _ _ _ _
+    · unfold Zig.loadBitsExt
+      exact loadBitsBy_ok hd (fun bs => Zig.readHostExt .big host bs off d.bits) _
+        (fun bs => by split <;> simp_all <;> rfl) _ _ _ _
+    · unfold Zig.loadBitsOf
+      exact loadBitsBy_ok hd (fun bs => Zig.readBits (Zig.ByteOrder.big.arrange bs) off d.bits) _
+        (fun bs => by split <;> simp_all <;> rfl) _ _ _ _
+  · unfold Zig.loadBits
+    exact loadBitsBy_ok hd (fun bs => Zig.readBits bs off d.bits) _
+      (fun bs => by split <;> simp_all <;> rfl) _ _ _ _
 
 /-- A packed struct's dictionary decodes a value of its bits. -/
 theorem decodes_packedEnc {R : Zig.Ptr → Prop} (s : PackedStore) (d : PackedDict)

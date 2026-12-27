@@ -1756,34 +1756,31 @@ theorem memFree_load {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr → Prop
   refine ⟨Zig.decodeLoad m₀.blocks bs, decodeLoad_in hd _ hbs, fun m hm => ?_⟩
   simp [StateT.run_bind, hm.blocks]
 
-/-- A load of bytes that reads a packed value's bits from them (`g`). -/
-theorem memFree_loadBitsBy {α : Type} {n : Nat} [Zig.Packed α n] {m₀ : Mem} {R : Zig.Ptr → Prop}
-    {P : α → Prop} {p : Zig.Ptr} (hp : RoPtr m₀ R p) (g : Array Zig.Byte → Option (BitVec n))
-    (size al : Nat) (hP : ∀ b, P (Zig.Packed.ofBits b)) : MemFree m₀ P (do
-      let bs ← Zig.loadBytes p size al
-      match g bs with
-      | some b => Zig.Packed.ofBits? (α := α) b
-      | none => throw .unspecified : MemM α) := by
-  refine memFree_bind (memFree_loadBytes hp _ _) fun bs _ => ?_
-  split
-  · refine memFree_lift fun a ha => ?_
-    unfold Zig.Packed.ofBits? at ha
-    split at ha
-    · cases ha; exact hP _
-    · cases ha
-  · exact memFree_throw _
+/-- The value of a dictionary's bits. -/
+theorem memFree_ofBits {α : Type} {n : Nat} [Zig.Packed α n] {m₀ : Mem} {P : α → Prop}
+    (hP : ∀ b, P (Zig.Packed.ofBits b)) (b : BitVec n) :
+    MemFree m₀ P (StateT.lift (Zig.Packed.ofBits? b) : MemM α) := by
+  refine memFree_lift fun a ha => ?_
+  unfold Zig.Packed.ofBits? at ha
+  split at ha
+  · cases ha; exact hP _
+  · cases ha
 
 theorem memFree_loadHost {m₀ : Mem} {R : Zig.Ptr → Prop} {P : Value → Prop} {p : Zig.Ptr} (f : Func)
     (hp : RoPtr m₀ R p) (d : PackedDict) (host al off : Nat)
     (hP : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b)) : MemFree m₀ P (loadHost f d host al off p) := by
-  unfold loadHost
+  unfold loadHost Zig.loadBitsExt Zig.loadBitsOf Zig.loadBits
   split
   · split
-    · exact @memFree_loadBitsBy Value d.bits d.inst _ _ _ _ hp
-        (fun bs => Zig.readHostExt .big host bs off d.bits) _ _ hP
-    · exact @memFree_loadBitsBy Value d.bits d.inst _ _ _ _ hp
-        (fun bs => Zig.readBits (Zig.ByteOrder.big.arrange bs) off d.bits) _ _ hP
-  · exact @memFree_loadBitsBy Value d.bits d.inst _ _ _ _ hp (fun bs => Zig.readBits bs off d.bits) _ _ hP
+    all_goals
+      refine memFree_bind (memFree_loadBytes hp _ _) fun bs _ => ?_
+      split
+      · exact @memFree_ofBits Value d.bits d.inst _ _ hP _
+      · exact memFree_throw _
+  · refine memFree_bind (memFree_loadBytes hp _ _) fun bs _ => ?_
+    split
+    · exact @memFree_ofBits Value d.bits d.inst _ _ hP _
+    · exact memFree_throw _
 
 theorem memFree_optIsSome {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr → Prop} {p : Zig.Ptr}
     (hp : RoPtr m₀ R p) : MemFree m₀ (fun _ => True) (Zig.optIsSome α p) := by
