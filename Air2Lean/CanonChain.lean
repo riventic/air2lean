@@ -1,0 +1,508 @@
+import Air2Lean.CanonBoolOps
+import Air2Lean.CanonDebug
+import Air2Lean.CanonDupCheck
+import Air2Lean.CanonLanes
+import Air2Lean.RenumberProgram
+import Air2Lean.SemCheck
+import Air2Lean.SemCopies
+import Air2Lean.SemSink
+
+/-!
+# The chain from the exported function to the canonical one
+
+A certificate proves its theorem about the canonical function, the output of Canon's rewrites. Each
+rewrite has a generic theorem about `Sem.execFunc`. This module composes them, so that a certificate
+states its theorem about the exported function, before every rewrite:
+
+* a `Step` is one rewrite as data. `Step.ok` is the obligation of its theorem, and `Step.bound` is the
+  theorem;
+* `Bound r f g`: the functions `f` and `g` run in the relation `r` (`Sem.Rel`), in every program, under every
+  oracle that keeps `Oracle.CellFree`. `Chain.bound` gives it for a list of steps;
+* `runOn_bound` and `runConc_bound` lift it to programs: where every selected function of a program is
+  bound to the function of that name in another one, with the same step policy, the two programs run in the
+  relation, recursion and concurrent callees included.
+
+The steps are a hint of the native rewrites (`CanonCertificate`). A certificate evaluates `Step.ok` and the
+result of the steps in its proof, so a wrong step fails there.
+
+These are compiler-correctness statements about `Sem`, not program judgments or premises.
+-/
+
+namespace Air2Lean.Sem
+
+open Zig hiding Env
+open Lean.Order
+
+/-! ## Relations of runs -/
+
+namespace RlM
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
+  [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
+theorem trans {r : Rel} {α : Type} {x y z : M α} (h₁ : RlM r x y) (h₂ : RlM r y z) : RlM r x z := by
+  cases r
+  · exact Eq.trans h₁ h₂
+  · exact PartialOrder.rel_trans h₁ h₂
+  · exact UbM.trans h₁ h₂
+
+theorem of_eq {r : Rel} {α : Type} {x y : M α} (h : x = y) : RlM r x y := h ▸ refl x
+
+theorem of_le {r : Rel} (hr : r ≠ .eq) {α : Type} {x y : M α} (h : x ⊑ y) : RlM r x y := by
+  cases r
+  · exact absurd rfl hr
+  · exact h
+  · exact UbM.of_le h
+
+/-- The relations by strength: `=`, `⊑`, `≼`. -/
+def _root_.Air2Lean.Sem.Rel.within : Rel → Rel → Bool
+  | .eq, _ | _, .ub | .le, .le => true
+  | _, _ => false
+
+theorem mono {r s : Rel} (hr : r.within s = true) {α : Type} {x y : M α} (h : RlM r x y) : RlM s x y := by
+  cases r
+  · exact of_eq h
+  · cases s
+    · cases hr
+    · exact h
+    · exact UbM.of_le h
+  · cases s
+    · cases hr
+    · cases hr
+    · exact h
+
+/-- Related memory steps are related in every body monad. -/
+theorem mem {r : Rel} {α : Type} {x y : MemM α} (h : RlM r x y) : RlM r (BodyMonad.mem x : M α) (BodyMonad.mem y) := by
+  cases r
+  · exact congrArg BodyMonad.mem (h : x = y)
+  · exact LawfulBody.mem_mono h
+  · exact UbM.mem h
+
+/-- A refinement is admissible in its left argument. -/
+theorem admissible_left {r : Rel} (hr : r ≠ .eq) {α : Type} (y : M α) :
+    admissible fun x : M α => RlM r x y := by
+  cases r
+  · exact absurd rfl hr
+  · exact fun c hc h => csup_le hc h
+  · exact LawfulBody.noIllegal_adm y
+
+end RlM
+
+/-! ## A body under two oracles -/
+
+section Oracle
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
+  [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] {r : Rel}
+
+theorem Rl.lift {α : Type} {x y : M α} (h : RlM r x y) : Rl r (StateT.lift x : StateT Frame M α) (StateT.lift y) := by
+  have hb := fun fr : Frame => RlM.bind h fun a => RlM.refl (r := r) (pure (a, fr) : M (α × Frame))
+  cases r
+  · exact congrArg StateT.lift (h : x = y)
+  · exact hb
+  · exact hb
+
+/-- A direct call under related oracles. -/
+theorem callValue_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.call n args) (o n args)) (env : Env)
+    (name : String) (worker : Option String) (args : Array Val) :
+    Rl r (callValue c env name worker args : StateT Frame M Value) (callValue { c with call := o } env name worker args) := by
+  unfold callValue
+  dsimp only
+  split
+  · exact Rl.bind_right fun vs => Rl.lift (h name vs)
+  · refine Rl.bind_right fun eager => ?_
+    split
+    · split
+      · exact Rl.bind (Rl.lift (h _ _)) fun _ => Rl.refl _
+      · exact Rl.refl _
+    · exact Rl.refl _
+  · exact Rl.refl _
+
+/-- **A body runs in the relation of its call oracles**, for each of the three relations. -/
+theorem execBody_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.call n args) (o n args)) :
+    ∀ l env, Rl r (execBody c l env) (execBody { c with call := o } l env) := by
+  apply execBody.induct c
+    (motive2 := fun i rest env => Rl r (execInst c i rest env) (execInst { c with call := o } i rest env))
+    (motive4 := fun x cs el env =>
+      Rl r (execSwitch c x cs el env) (execSwitch { c with call := o } x cs el env))
+    (motive5 := fun id body env => Rl r (execLoop c id body env) (execLoop { c with call := o } id body env))
+    (motive3 := fun id cs el env =>
+      Rl r (execDispatch c id cs el env) (execDispatch { c with call := o } id cs el env))
+  case case1 => intros; simp only [execBody]; exact Rl.refl _
+  case case2 =>
+    intro i rest env ih
+    simp only [execBody]
+    exact ih
+  case case32 =>
+    intro x el env ih
+    simpa only [execSwitch] using ih
+  case case33 =>
+    intro x sc more el env ihb ihm
+    simp only [execSwitch]
+    exact Rl.bind_right fun b => Rl.ite ihb ihm
+  case case34 =>
+    intro id body env ih
+    simp only [execLoop]
+    exact Rl.loop _ (Rl.iteration c _ rfl rfl ih)
+  case case31 =>
+    intro id cs el env ih
+    simp only [execDispatch]
+    refine Rl.loop _ (Rl.iteration c _ rfl rfl (Rl.bind_right fun fr => ?_))
+    split
+    · exact ih _
+    · exact Rl.refl _
+  case case5 =>
+    intro i rest env bd hop ihb ihr
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+    refine Rl.bind ihb fun e => ?_
+    cases e with
+    | br t v =>
+      by_cases ht : t = id
+      · subst ht
+        simp only [↓reduceIte]
+        exact ihr _ _ rfl
+      · simp only [ht, ↓reduceIte]
+        exact Rl.refl _
+    | rep t => exact Rl.refl _
+    | ret v => exact Rl.refl _
+  case case12 =>
+    intro i rest env cv th el hop iht ihe
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+    exact Rl.bind_right fun w => Rl.bind_right fun bv => Rl.ite iht ihe
+  case case20 =>
+    intro i rest env name nr sp args hop hn ih
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, hn]
+    exact Rl.bind (callValue_oracle c o h env name sp args) fun v => ih v
+  case case23 =>
+    intro i rest env v eb hop ihr ihe
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+    refine Rl.bind_right fun w => ?_
+    cases w
+    case errOk x => exact ihr x
+    case errErr n => exact ihe
+    all_goals exact Rl.refl _
+  case case24 =>
+    intro i rest env k idx hop items hv ih
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, hv]
+    refine Rl.bind_right fun sa => Rl.bind_right fun j => ?_
+    cases hL : itemLayout c.func ty sa.2 with
+    | none => exact Rl.refl _
+    | some lay => exact Rl.bind_right fun v => ih v
+  case case27 =>
+    intro i rest env p eb hop ihr ihe
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+    refine Rl.bind_right fun w => ?_
+    cases w
+    case errOk x => exact ihr x
+    case errErr n => exact ihe
+    all_goals exact Rl.refl _
+  all_goals
+    intro i
+    obtain ⟨id, ty, op⟩ := i
+    intro rest env
+    intros
+    simp only at *
+    subst_vars
+    simp only [execInst]
+    first
+      | exact Rl.refl _
+      | (simp only [*, ↓reduceIte, Bool.false_eq_true]; exact Rl.refl _)
+      | (simp only [*, ↓reduceIte, Bool.false_eq_true]; assumption)
+      | (try simp only [*, ↓reduceIte, Bool.false_eq_true]
+         refine Rl.bind_right fun _ => ?_
+         first | (apply_assumption; done) | (refine Rl.bind_right fun _ => ?_; apply_assumption; done))
+      | trace_state
+
+/-- A function runs in the relation of its call oracles. -/
+theorem execFunc_oracle (p : Prog) {o o' : Oracle M} (h : ∀ n args, RlM r (o n args) (o' n args)) (f : Func)
+    (args : List Value) : RlM r (execFunc p o f args) (execFunc p o' f args) := by
+  simp only [execFunc]
+  by_cases ha : argsOk f f.params.toList args = true
+  · simp only [ha, ↓reduceIte]
+    have hk := RlM.bind_right (x := (allocSlots (slotsOf f) : M _)) fun slots =>
+      RlM.bind ((execBody_oracle ⟨p, f, args, o, fun _ => none, slots⟩ o' h f.body.toList (fun _ => none)).run {})
+        fun (e : Exit × Frame) => RlM.refl (do
+      slots.reverse.forM fun s => BodyMonad.mem (Zig.free s.2)
+      if p.framed f.name then BodyMonad.mem Zig.leaveFrame
+      match e.1 with
+      | .ret v => pure v
+      | _ => BodyMonad.mem (StateT.lift stuck) : M Value)
+    by_cases ht : p.entryTicked f.name = true <;> by_cases hf : p.framed f.name = true <;>
+      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
+      first
+        | exact hk
+        | exact RlM.bind_right fun _ => hk
+        | exact RlM.bind_right fun _ => RlM.bind_right fun _ => hk
+  · simp only [ha, Bool.false_eq_true, ↓reduceIte]
+    exact RlM.refl _
+
+end Oracle
+
+/-! ## Bound functions and linked programs -/
+
+open Renumber (Oracle.CellFree LoopMonad)
+
+/-- `f` runs in the relation `r` to `g`, in every body monad, program and full memory, under every oracle that
+keeps the contract of a program's own (`Oracle.CellFree`). -/
+def Bound (r : Rel) (f g : Func) : Prop :=
+  ∀ {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
+    [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M] (p : Prog) (o : Oracle M),
+    Oracle.CellFree o → ∀ args, RlM r (execFunc p o f args) (execFunc p o g args)
+
+/-- Each function of `names` has a body in both programs, and the first program's is bound to the second's. -/
+def Linked (r : Rel) (p q : Prog) : List String → Prop
+  | [] => True
+  | n :: t => (∃ f g, p.lookup n = some f ∧ q.lookup n = some g ∧ Bound r f g) ∧ Linked r p q t
+
+/-- The two programs give each name of `names` one step policy. -/
+def SamePolicy (p q : Prog) (names : List String) : Prop := ∀ n ∈ names, p.tickPolicy n = q.tickPolicy n
+
+theorem lookup_name {p : Prog} {n : String} {f : Func} (h : p.lookup n = some f) : f.name = n :=
+  beq_iff_eq.mp (Array.find?_some h)
+
+/-- One policy for each name that both policy tables have with one entry. -/
+theorem samePolicy_of_tables {r : Rel} {p q : Prog} {names : List String} {xs ys : Array (String × TickPolicy)}
+    (hp : p.tickPolicies = xs) (hq : q.tickPolicies = ys) (h : Linked r p q names)
+    (ht : (xs.toList.all fun e => !names.contains e.1 || ys.toList.contains e) = true) :
+    SamePolicy p q names := by
+  have entry : ∀ {p : Prog} {e : String × TickPolicy}, e ∈ p.tickPolicies → e.2 = p.tickPolicy e.1 := by
+    intro p e he
+    obtain ⟨f, -, rfl⟩ := Array.mem_map.mp he
+    rfl
+  intro n hn
+  have hl : ∃ f, p.lookup n = some f := by
+    induction names with
+    | nil => cases hn
+    | cons k t ih =>
+      rcases List.mem_cons.mp hn with rfl | hn
+      · obtain ⟨⟨f, -, hf, -⟩, -⟩ := h; exact ⟨f, hf⟩
+      · refine ih h.2 (List.all_eq_true.mpr fun e he => ?_) hn
+        have := List.all_eq_true.mp ht e he
+        simp only [List.contains_cons, Bool.or_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff] at this ⊢
+        rcases this with h | h
+        · exact .inl h.2
+        · exact .inr h
+  obtain ⟨f, hf⟩ := hl
+  have hm : (n, p.tickPolicy n) ∈ p.tickPolicies :=
+    Array.mem_map.mpr ⟨f, Array.mem_of_find?_eq_some hf, by rw [lookup_name hf]; rfl⟩
+  have := List.all_eq_true.mp ht (n, p.tickPolicy n) (Array.mem_toList_iff.mpr (hp ▸ hm))
+  simp only [List.contains_iff_mem.mpr hn, Bool.not_true, Bool.false_or] at this
+  exact entry (hq ▸ Array.mem_toList_iff.mp (List.contains_iff_mem.mp this))
+
+section Programs
+variable {r : Rel} {p q : Prog} {names conc : List String}
+
+theorem Linked.get (h : Linked r p q names) {n : String} (hn : n ∈ names) :
+    ∃ f g, p.lookup n = some f ∧ q.lookup n = some g ∧ Bound r f g := by
+  induction names with
+  | nil => cases hn
+  | cons k t ih =>
+    rcases List.mem_cons.mp hn with rfl | hn
+    · exact h.1
+    · exact ih h.2 hn
+
+/-- The two bodies of a name run in the relation, each in its own program. -/
+theorem Linked.exec {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
+    [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M] (h : Linked r p q names)
+    (hp : SamePolicy p q names) {n : String} (hn : n ∈ names) (o : Oracle M) (ho : Oracle.CellFree o) :
+    ∃ f g, p.lookup n = some f ∧ q.lookup n = some g ∧
+      ∀ args, RlM r (execFunc p o f args) (execFunc q o g args) := by
+  obtain ⟨f, g, hf, hg, hb⟩ := h.get hn
+  refine ⟨f, g, hf, hg, fun args => ?_⟩
+  rw [execFunc_prog p q o g args (by rw [lookup_name hg]; exact (hp n hn).symm)]
+  exact hb p o ho args
+
+/-- **Linked programs run in the relation of their functions**, for the selected names: recursive functions,
+their callees and the full memory included. -/
+theorem runOn_linked (h : Linked r p q names) (hp : SamePolicy p q names) (n : String) (args : List Value) :
+    RlM r (runOn p names n args) (runOn q names n args) := by
+  by_cases hr : r = .eq
+  · subst hr
+    refine congrFun (congrFun (PartialOrder.rel_antisymm ?_ ?_ : runOn p names = runOn q names) n) args
+    · apply runOn_le_of_fixpoint
+      intro n f args hn hf _
+      obtain ⟨f', g, hf', hg, hb⟩ := h.exec hp hn _ (Renumber.runOn_cellFree q names)
+      cases hf.symm.trans hf'
+      rw [runOn_of_lookup hn hg]
+      exact hb args
+    · apply runOn_le_of_fixpoint
+      intro n g args hn hg _
+      obtain ⟨f, g', hf, hg', hb⟩ := h.exec hp hn _ (Renumber.runOn_cellFree p names)
+      cases hg.symm.trans hg'
+      rw [runOn_of_lookup hn hf]
+      exact (hb args : _ = _).symm
+  · revert n args
+    apply runOn.fixpoint_induct p names (motive := fun o => ∀ n args, RlM r (o n args) (runOn q names n args))
+    · exact admissible_pi _ fun n => admissible_pi _ fun args =>
+        admissible_apply (β := fun _ => List Value → MemM Value) (fun n (o : List Value → MemM Value) => RlM r (o args) (runOn q names n args)) n
+          (admissible_apply (β := fun _ => MemM Value) (fun args (x : MemM Value) => RlM r x (runOn q names n args)) args
+            (RlM.admissible_left hr _))
+    · intro o ho n args
+      dsimp only
+      have bot : ∀ y : MemM Value, RlM r (StateT.lift stuck) y := fun y => RlM.of_le hr (LawfulBody.stuck_le (M := MemM) y)
+      split
+      · rename_i hn
+        have hn := List.contains_iff_mem.mp hn
+        obtain ⟨f, g, hf, hg, hb⟩ := h.exec hp hn _ (Renumber.runOn_cellFree q names)
+        rw [runOn_of_lookup hn hg]
+        simp only [hf]
+        exact RlM.trans (execFunc_oracle p ho f args) (hb args)
+      · exact bot _
+
+/-- `runOn_linked` with concurrent functions: after every schedule, for every memory at each sync op. -/
+theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] (h : Linked r p q names) (hp : SamePolicy p q names)
+    (hc : Linked r p q conc) (hcp : SamePolicy p q conc) (n : String) (args : List Value) :
+    RlM r (runConc Tgt p names conc n args) (runConc Tgt q names conc n args) := by
+  by_cases hr : r = .eq
+  · subst hr
+    have hon : runOn p names = runOn q names := funext fun n => funext fun args => runOn_linked h hp n args
+    refine congrFun (congrFun (PartialOrder.rel_antisymm ?_ ?_ : runConc Tgt p names conc = runConc Tgt q names conc) n) args
+    · refine runConc_le_of_fixpoint p names conc _ (runOn q names) (hon ▸ PartialOrder.rel_refl) ?_
+        fun _ args hn => runConc_of_not_mem hn args
+      intro n f args hn hf _
+      obtain ⟨f', g, hf', hg, hb⟩ := hc.exec hcp hn _ (Renumber.runConc_cellFree Tgt q names conc)
+      cases hf.symm.trans hf'
+      rw [runConc_of_lookup hn hg]
+      exact hb args
+    · refine runConc_le_of_fixpoint q names conc _ (runOn p names) (hon ▸ PartialOrder.rel_refl) ?_
+        fun _ args hn => runConc_of_not_mem hn args
+      intro n g args hn hg _
+      obtain ⟨f, g', hf, hg', hb⟩ := hc.exec hcp hn _ (Renumber.runConc_cellFree Tgt p names conc)
+      cases hg.symm.trans hg'
+      rw [runConc_of_lookup hn hf]
+      exact (hb args : _ = _).symm
+  · revert n args
+    apply runConc.fixpoint_induct Tgt p names conc
+      (motive := fun o => ∀ n args, RlM r (o n args) (runConc Tgt q names conc n args))
+    · exact admissible_pi _ fun n => admissible_pi _ fun args =>
+        admissible_apply (β := fun _ => List Value → ConcM Tgt Value) (fun n (o : List Value → ConcM Tgt Value) => RlM r (o args) (runConc Tgt q names conc n args)) n
+          (admissible_apply (β := fun _ => ConcM Tgt Value) (fun args (x : ConcM Tgt Value) => RlM r x (runConc Tgt q names conc n args)) args
+            (RlM.admissible_left hr _))
+    · intro o ho n args
+      dsimp only
+      split
+      · rename_i hn
+        have hn := List.contains_iff_mem.mp hn
+        obtain ⟨f, g, hf, hg, hb⟩ := hc.exec hcp hn _ (Renumber.runConc_cellFree Tgt q names conc)
+        rw [runConc_of_lookup hn hg]
+        simp only [hf]
+        exact RlM.trans (execFunc_oracle p ho f args) (hb args)
+      · rename_i hn
+        rw [runConc_of_not_mem fun h => hn (List.contains_iff_mem.mpr h)]
+        exact RlM.mem (M := ConcM Tgt) (runOn_linked h hp n args)
+
+end Programs
+
+/-! ## The steps -/
+
+/-- One rewrite of a function as data, for the theorem named at each. The instruction IDs and tables are the
+rewrite's; `Step.ok` checks what the theorem asks of them. -/
+inductive Step where
+  /-- `Renumber.execFunc_rename`: every instruction ID renamed (`Renumber.zipRen`). -/
+  | rename (pairs : List (InstId × InstId))
+  /-- `BoolOps.execFunc_boolOps`. -/
+  | boolOps
+  /-- `Lanes.execFunc_lanes`: the casts to lane pointers. -/
+  | lanes (casts : List InstId)
+  /-- `DupCheck.execFunc_dup`: repeated checks. -/
+  | dup (gone : List InstId)
+  /-- `DupCheck.execFunc_dupTyped`: repeated checks, with the static types of the instructions. -/
+  | dupTyped (gone : List InstId) (types : List (InstId × TyId))
+  /-- `Drop.execFunc_dropDebug`: debug information. -/
+  | debug (gone : List InstId)
+  /-- `TrueCheck.execFunc_zeroLe`: checks of `0 <= x`. -/
+  | zeroLe (gone : List InstId)
+  /-- `Copies.execFunc_forward_le`: read-only copies, by their `alloc`s. -/
+  | copies (gone : List InstId)
+  /-- `Drop.execFunc_drop_ub`: item pointers folded with their `load`, and pointers that nothing reads. -/
+  | drop (gone : List InstId) (folds : List (InstId × Drop.Fold)) (types : List (InstId × TyId))
+  /-- `Sink.execFunc_sink`: pointer formations moved past checks. -/
+  | sink (moved : List InstId)
+  deriving Inhabited, Repr
+
+namespace Step
+
+/-- The function after the rewrite. -/
+def apply : Step → Func → Func
+  | .rename pairs, f => Renumber.renFunc (Renumber.zipRen pairs) f
+  | .boolOps, f => BoolOps.boolFunc f
+  | .lanes casts, f => Lanes.laneFunc casts.contains f
+  | .dup gone, f => DupCheck.dupFunc gone.contains f
+  | .dupTyped gone types, f => DupCheck.dupTypedFunc gone.contains (types.lookup ·) f
+  | .debug gone, f => Drop.noDebug gone.contains f
+  | .zeroLe gone, f => TrueCheck.zeroLeFunc gone.contains f
+  | .copies gone, f => Copies.fwdFunc gone.contains f
+  | .drop gone folds _, f => Drop.dropFunc gone.contains (folds.lookup ·) f
+  | .sink moved, f => Sink.sinkFunc moved.contains f
+
+/-- The obligation of the rewrite's theorem. -/
+def ok : Step → Func → Bool
+  | .rename pairs, _ => decide (pairs.map (·.2)).Nodup
+  | .boolOps, _ | .sink _, _ => true
+  | .lanes casts, f => Walk.keeps (Lanes.laneHead f casts.contains) f
+  | .dup gone, f => Walk.keeps (DupCheck.dupHead gone.contains) f
+  | .dupTyped gone types, f => Walk.everyBody (DupCheck.typedAt (types.lookup ·)) f.body.toList &&
+      Walk.keeps (DupCheck.typedHead f (types.lookup ·) gone.contains) f
+  | .debug gone, f => Drop.noDebugOk gone.contains f
+  | .zeroLe gone, f => Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe f) gone.contains) f
+  | .copies gone, f => Copies.fwdOk gone.contains f
+  | .drop gone folds types, f => Drop.dropOk .ub gone.contains (folds.lookup ·) (types.lookup ·) f
+
+/-- The relation of the rewrite's theorem. -/
+def rel : Step → Rel
+  | .rename _ | .boolOps | .lanes _ | .dup _ | .dupTyped .. | .debug _ => .eq
+  | .zeroLe _ | .copies _ => .le
+  | .drop .. | .sink _ => .ub
+
+/-- Each rewrite binds the function before it to the function after it. -/
+theorem bound (s : Step) (f : Func) (h : s.ok f = true) : Bound s.rel f (s.apply f) := by
+  intro M Tgt _ _ _ _ _ _ _ _ p o ho args
+  cases s
+  case rename pairs =>
+    exact (Renumber.execFunc_rename (Renumber.zipRen_inj pairs (of_decide_eq_true h)) p ho f args).symm
+  case boolOps => exact BoolOps.execFunc_boolOps p o f args
+  case lanes casts => exact Lanes.execFunc_lanes p o f casts.contains args h
+  case dup gone => exact DupCheck.execFunc_dup gone.contains p o f h args
+  case dupTyped gone types =>
+    have h := (Bool.and_eq_true _ _).mp h
+    exact DupCheck.execFunc_dupTyped gone.contains (types.lookup ·) p o f h.1 h.2 args
+  case debug gone => exact (Drop.execFunc_dropDebug p o f args h).symm
+  case zeroLe gone => exact TrueCheck.execFunc_zeroLe gone.contains p o f h args
+  case copies gone => exact Copies.execFunc_forward_le gone.contains p o f h args
+  case drop gone folds types => exact Drop.execFunc_drop_ub p o f args h
+  case sink moved => exact Sink.execFunc_sink moved.contains p o f args
+
+/-- The function after the steps, where each meets its obligation and holds within `r`. -/
+def chain (r : Rel) : List Step → Func → Option Func
+  | [], f => some f
+  | s :: rest, f => if s.rel.within r && s.ok f then chain r rest (s.apply f) else none
+
+theorem chain_bound {r : Rel} : ∀ (steps : List Step) (f g : Func), chain r steps f = some g → Bound r f g
+  | [], f, g, h => by
+    cases h
+    intros
+    exact RlM.refl _
+  | s :: rest, f, g, h => by
+    simp only [chain] at h
+    split at h
+    · rename_i hs
+      have hs := (Bool.and_eq_true _ _).mp hs
+      intro M Tgt _ _ _ _ _ _ _ _ p o ho args
+      exact RlM.trans (RlM.mono hs.1 (bound s f hs.2 p o ho args)) (chain_bound rest _ g h p o ho args)
+    · cases h
+
+/-- **The function before the steps is bound to a function after them.** `back` are steps of the function after
+them that keep the execution: a rewrite is bound without the debug information of both functions. -/
+theorem bound_of_chain {r : Rel} {f g : Func} (steps back : List Step) {k : Func} (h : chain r steps f = some k)
+    (hb : chain .eq back g = some k) : Bound r f g := by
+  intro M Tgt _ _ _ _ _ _ _ _ p o ho args
+  exact RlM.trans (chain_bound steps f k h p o ho args)
+    (RlM.of_eq (Eq.symm (chain_bound back g k hb p o ho args : _ = _)))
+
+end Step
+
+end Air2Lean.Sem
