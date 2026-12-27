@@ -585,7 +585,7 @@ class FixtureTests(unittest.TestCase):
 
     def test_field_of_a_structure_field(self):
         """`h.ok.lent` is `Ghost.Ok.lent` for the field `ok : g.Ok` on the parameter `g : Ghost`."""
-        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "lent$"})
+        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "Ghost\\.(?:Ok\\.)?lent$"})
         self.fixture.files["Proofs/Asm/Ghosts.lean"] = """\
             structure Ghost where
               g : Nat
