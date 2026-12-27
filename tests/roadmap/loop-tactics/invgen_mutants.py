@@ -46,8 +46,10 @@ def spans(proof):
 
 def scope(text, name):
     """The definition `name` in the generated file, as (start, end): from its `def` or `abbrev` up to
-    and including the newline before the next blank line. None unless it is defined exactly once."""
-    heads = [m.start() for m in re.finditer(rf'\b(?:def|abbrev) {re.escape(name)} ', text)]
+    and including the newline before the next blank line. None unless it is defined exactly once.
+    A `*` in `name` is a number: `f.loop*.inv` where the loop has another number in another Zig version."""
+    pattern = re.escape(name).replace(r'\*', r'\d+')
+    heads = [m.start() for m in re.finditer(rf'\b(?:def|abbrev) {pattern} ', text)]
     if len(heads) != 1:
         return None
     start, = heads

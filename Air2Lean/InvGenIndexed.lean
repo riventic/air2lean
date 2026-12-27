@@ -28,7 +28,8 @@ namespace Indexed
 open Offer (Run norm show')
 open Swept (Parts)
 
-/-- An access of the body at `base[k]`: the pointer `base.elem stride k`. -/
+/-- An access of the body at `base[k]`: the pointer `base.elem stride k`, or `base.elemOf stride k` where a `usize`
+has not 64 bits. -/
 structure Access where
   base : Expr
   stride : Nat
@@ -36,9 +37,9 @@ structure Access where
 
 /-- The access through the pointer `ptr`. -/
 def access? (ptr : Expr) : Option Access := do
-  guard (ptr.isAppOfArity `Zig.Ptr.elem 3)
+  guard (ptr.isAppOfArity `Zig.Ptr.elem 3 || ptr.isAppOfArity `Zig.Ptr.elemOf 4)
   let stride ← natLit? (ptr.getArg! 1)
-  return { base := ptr.getArg! 0, stride, k := ptr.getArg! 2 }
+  return { base := ptr.getArg! 0, stride, k := ptr.appArg! }
 
 /-- The size of a type, given its encoding. -/
 def sizeOf (T d : Expr) : MetaM Nat := do

@@ -1,7 +1,7 @@
 [
  {
   "name": "sift-other-order",
-  "def": "upMin.loop9.inv",
+  "def": "upMin.loop*.inv",
   "old": "SiftUp (lt false)",
   "new": "SiftUp (gt false)",
   "in": [
@@ -10,7 +10,7 @@
  },
  {
   "name": "sift-other-signedness",
-  "def": "upMax.loop9.inv",
+  "def": "upMax.loop*.inv",
   "old": "SiftUp (gt true)",
   "new": "SiftUp (gt false)",
   "in": [
@@ -19,7 +19,7 @@
  },
  {
   "name": "sift-place-forgotten",
-  "def": "upMin.loop9.inv",
+  "def": "upMin.loop*.inv",
   "old": "(listAt w0) s.i.toNat⟫",
   "new": "(listAt w0) s0.i.toNat⟫",
   "in": [
@@ -28,7 +28,7 @@
  },
  {
   "name": "sift-index-bound-dropped",
-  "def": "upMin.loop9.inv",
+  "def": "upMin.loop*.inv",
   "old": "s.i.toNat ≤ s0.i.toNat",
   "new": "True",
   "in": [
@@ -37,7 +37,7 @@
  },
  {
   "name": "sift-length-dropped",
-  "def": "down.loop8.inv",
+  "def": "down.loop*.inv",
   "old": "w0.length = h0.length",
   "new": "True",
   "in": [
@@ -45,26 +45,26 @@
   ]
  },
  {
-  "name": "sift-one-item-less",
-  "def": "down.loop8.inv",
-  "old": "SiftDown (lt false) i4.len.toNat",
-  "new": "SiftDown (lt false) (i4.len.toNat - 1)",
+  "name": "sift-down-other-order",
+  "def": "down.loop*.inv",
+  "old": "SiftDown (lt false)",
+  "new": "SiftDown (gt false)",
   "in": [
    "down_total"
   ]
  },
  {
-  "name": "sift-overflow-bound-dropped",
-  "def": "downLeast.loop8.inv",
+  "name": "sift-smaller-bound",
+  "def": "downLeast.loop*.inv",
   "old": "2 * h0.length < 2 ^ 64",
-  "new": "True",
+  "new": "2 * h0.length < 2 ^ 32",
   "in": [
    "downLeast_total"
   ]
  },
  {
   "name": "sift-exit-other-order",
-  "def": "downLeast.loop8.post",
+  "def": "downLeast.loop*.post",
   "old": "SiftedDown (lt false)",
   "new": "SiftedDown (gt false)",
   "in": [
@@ -73,9 +73,9 @@
  },
  {
   "name": "sift-measure-constant",
-  "def": "down.loop8.meas",
-  "old": "i4.len.toNat - s.i.toNat",
-  "new": "i4.len.toNat",
+  "def": "down.loop*.meas",
+  "old": " - s.i.toNat",
+  "new": "",
   "in": [
    "down_total"
   ]
@@ -83,9 +83,9 @@
  {
   "name": "sift-program-other-order",
   "inv": "Sift/Gen.lean",
-  "def": "upMin.loop9",
-  "old": "Zig.ge false i28 i36",
-  "new": "Zig.le false i28 i36",
+  "def": "upMin.loop*",
+  "old": "Zig.ge false",
+  "new": "Zig.le false",
   "in": [
    "upMin_total"
   ]
@@ -93,19 +93,9 @@
  {
   "name": "sift-program-other-parent",
   "inv": "Sift/Gen.lean",
-  "def": "upMin.loop9",
-  "old": "Zig.divTrunc false i17 (2 : BitVec 64)",
-  "new": "Zig.divTrunc false i17 (4 : BitVec 64)",
-  "in": [
-   "upMin_total"
-  ]
- },
- {
-  "name": "sift-program-item-lost",
-  "inv": "Sift/Gen.lean",
-  "def": "upMin.loop9",
-  "old": "4 i75 i49",
-  "new": "4 i75 i66",
+  "def": "upMin.loop*",
+  "old": "(2 : BitVec 64)",
+  "new": "(4 : BitVec 64)",
   "in": [
    "upMin_total"
   ]
@@ -113,19 +103,9 @@
  {
   "name": "sift-program-other-child",
   "inv": "Sift/Gen.lean",
-  "def": "down.loop8",
-  "old": "{ s with m := i13 }",
-  "new": "{ s with m := i12 }",
-  "in": [
-   "down_total"
-  ]
- },
- {
-  "name": "sift-program-greatest-child",
-  "inv": "Sift/Gen.lean",
-  "def": "down.loop8",
-  "old": "Zig.lt false i62 i71",
-  "new": "Zig.gt false i62 i71",
+  "def": "down.loop*",
+  "old": "Zig.mul false (2 : BitVec 64)",
+  "new": "Zig.mul false (1 : BitVec 64)",
   "in": [
    "down_total"
   ]

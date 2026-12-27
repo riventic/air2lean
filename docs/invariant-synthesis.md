@@ -1180,7 +1180,8 @@ Clients: the event queue of `tests/roadmap/wasm-correspondence` (`des_queue_drai
 events of 16 bytes in a local array, ordered by a call), and `tests/roadmap/loop-tactics/sift` (Zig 0.17.1 to 0.14.1; both
 directions, both ways of comparing, signed and unsigned words, a greatest item first, a local array). Outside,
 each with its reason in the record: a child that is not compared (`leftOnly`), the greater child (`wrongChild`), an item that is
-moved and not exchanged (`lost`), and a heap with four children an item (`wide`).
+moved and not exchanged (`lost`), and a heap with four children an item (`wide`). Zig 0.15.2 and 0.14.1 read each item of a
+local array through a copy of the whole array, so `least` has an invariant from 0.16.0 on only.
 
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
