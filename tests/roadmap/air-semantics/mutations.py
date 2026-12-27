@@ -120,10 +120,12 @@ def guarded(arm, guard, kills):
     return one(f'  | .{arm} a => if {guard} then do', f'  | .{arm} a => if true then do', kills)
 
 
+READ_STORE = '  | .store x y => clearOf b x && clearOf b y\n'
+
+
 def read_use(arm, kind):
     """A cast of a read-only copy may be used by the operation ARM (`readUse`)."""
-    first = '  | .store x y | .setUnionTag x y'
-    return one(first, f'  | {arm} => true\n{first}', f'copy.class.{kind}')
+    return one(READ_STORE, f'  | {arm} => true\n{READ_STORE}', f'copy.class.{kind}')
 
 
 def reg_use(arm, free, kind):
@@ -558,7 +560,7 @@ SEM = {
                              'mem.cell.type'),
     # A register local by its fields (`cellPtr`): the class, the part read and the part written.
     # (`notUse_inst` states the same test.)
-    'cell-path-escape-unseen': both([('(cellStep f a t i && onlyUses u f n i.id i.ty)', 'cellStep f a t i'),
+    'cell-path-escape-unseen': both([('(partStep u f a t i && onlyUses u f n i.id i.ty)', 'partStep u f a t i'),
                                      ('= true then !onlyUses u f n id ty else true := by', '= true then false else true := by')],
                                     'reg.class.path.escapes reg.class.path.stored'),
     'copy-path-reads-first': one('| some c => do pure (.ref c (← StateT.lift (v.field idx)))',
@@ -617,12 +619,12 @@ SEM = {
     'copy-use-field-pointer': read_use('.fieldPtr ..', 'fieldPtr'),
     'copy-use-wrap': read_use('.wrapOptional _', 'wrapOptional'),
     'copy-use-branch-value': read_use('.br ..', 'block.result copy.class.loop.result'),
-    'copy-use-asm-in': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)',
-                           'outs.toList.all fun o => o.ref.all (clearOf b)', 'copy.class.asm.in'),
-    'copy-use-asm-out': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)',
-                            'ins.toList.all fun o => o.ref.all (clearOf b)', 'copy.class.asm.out'),
-    'copy-asm-is-use': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)',
-                           '(outs.toList ++ ins.toList).all fun o => o.ref.isNone', 'copy.class.asm.others'),
+    'copy-use-asm-in': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf a)',
+                           'outs.toList.all fun o => o.ref.all (clearOf a)', 'copy.class.asm.in reg.class.use.asm.in'),
+    'copy-use-asm-out': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf a)',
+                            'ins.toList.all fun o => o.ref.all (clearOf a)', 'copy.class.asm.out reg.class.use.asm.out'),
+    'copy-asm-is-use': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf a)',
+                           '(outs.toList ++ ins.toList).all fun o => o.ref.isNone', 'copy.class.asm.others reg.class.by.asm.in'),
     'copy-nav-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .retAddr => true\n', 'copy.class.nav'),
     'copy-ret-addr-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .runtimeNavPtr _ => true\n',
                                 'copy.class.retAddr'),
@@ -650,18 +652,32 @@ SEM = {
     'clear-not-ptr-null': clear_not('.ptrNull _', 'ptr.null'),
     'clear-not-ptr-other': clear_not('.ptrOther ..', 'ptr.other'),
     'clear-not-ptr-int': clear_not('.ptrInt ..', 'ptr.int'),
-    'copy-use-ret-load': one('  | .retLoad x | .libm _ x', '  | .retLoad _ => true\n  | .libm _ x',
-                             'copy.class.retLoad'),
-    'copy-use-stored': one('  | .store x y | .setUnionTag x y',
-                           '  | .store x _ => clearOf b x\n  | .setUnionTag x y', 'copy.class.store.of'),
-    'copy-use-stored-through': one('  | .store x y | .setUnionTag x y',
-                                   '  | .store _ y => clearOf b y\n  | .setUnionTag x y',
+    'copy-use-ret-load': one('  | .retLoad x => clearOf b x\n', '', 'copy.class.retLoad'),
+    'copy-use-stored': one(READ_STORE, '  | .store x _ => clearOf b x\n', 'copy.class.store.of'),
+    'copy-use-stored-through': one(READ_STORE, '  | .store _ y => clearOf b y\n',
                                    'copy.class.store.through copy.class.store.const'),
-    'copy-use-atomic-load': one('  | .structFieldVal x _ | .atomicLoad x _ => clearOf b x\n',
-                                '  | .structFieldVal x _ => clearOf b x\n  | .atomicLoad .. => true\n',
-                                'copy.class.atomicLoad'),
-    'copy-use-aggregate': one('  | .aggregateInit xs => xs.toList.all (clearOf b ·)\n',
-                              '  | .aggregateInit _ => true\n', 'copy.class.aggregate'),
+    'copy-use-atomic-load': one('  | .atomicLoad p _ => clearOf a p\n', '  | .atomicLoad .. => true\n',
+                                'copy.class.atomicLoad reg.class.use.atomicLoad'),
+    'copy-use-aggregate': one('  | .aggregateInit elems => elems.toList.all (clearOf a ·)\n',
+                              '  | .aggregateInit _ => true\n', 'copy.class.aggregate reg.class.use.aggregate'),
+    # A register local beside an operation that `regUse` does not list, and one whose address such an
+    # operation takes.
+    'reg-use-bulk-any': one('.slice x y | .memset x y |', '.slice x y |', 'reg.class.use.memset'),
+    # The pointer to the length of a copied slice (`lenPart?`): which ones the class has, then its value.
+    'copy-len-block': one('partStep u f a t i && onlyUses', 'cellStep f a t i && onlyUses', 'copy.len copy.len.32'),
+    'reg-len-in-class': one('def regUses : Uses := ⟨regUse, false⟩', 'def regUses : Uses := ⟨regUse, true⟩', 'reg.class.len'),
+    'copy-len-item-pointer': one('  | .sliceFieldPtr true (.inst b) => b == a\n', '  | .sliceFieldPtr _ (.inst b) => b == a\n',
+                                 'copy.class.len.items'),
+    'copy-len-width-any': one('filter fun c => intTy? f c == some (false, 8 * f.dialect.ptrBytes)', 'filter fun _ => true',
+                              'copy.class.len.narrow copy.class.len.wide.32 copy.class.len.signed'),
+    'copy-len-offset-unchecked': one('alignedAt f t rt f.dialect.ptrBytes', 'alignedAt f t rt 0',
+                                     'copy.class.len.align.offset'),
+    'copy-len-of-any': one('(fun s => f.sliceTy s && (ptrAlignOf f s).isSome)', '(fun _ => true)', 'copy.class.len.struct'),
+    'copy-len-reads-one': one('then pure (.int false 32 (s.len.setWidth 32))', 'then pure (.int false 32 1)', 'copy.len.32'),
+    # A field pointer of an `undefined` pointer.
+    'undef-field-any-base': one('if q.isUndef && (ptrAlignOf f rt).isSome', 'if (ptrAlignOf f rt).isSome', 'undef.field.base'),
+    'undef-field-any-type': one('if q.isUndef && (ptrAlignOf f rt).isSome', 'if q.isUndef', 'undef.field.type'),
+    'undef-field-stuck': one('if q.isUndef && (ptrAlignOf f rt).isSome', 'if false', 'undef.field.payload undef.field.nested'),
     'copy-load-untyped': one('      | .ref t v => liftR (if t = i.ty then pure v else stuck)\n',
                              '      | .ref _ v => pure v\n', 'copy.load.type'),
     'copy-store-untyped': one("    if t == t' && valOk (tyOf f t) w then pure (.ref t w) else stuck\n",
@@ -1610,7 +1626,10 @@ CERT = {
     'copy-bound-unchecked': one('  Copies.fwdOk gone.contains pre && sameFunction', '  sameFunction',
                                 'lines.copy.class.trusted'),
     # A pointer whose formation is stuck counts as a `≼` binding.
-    'ub-stuck-formation-bound': one(' || formed pre (types[·]?) i', ' || true', 'lines.lanePtr.array.trusted'),
+    'ub-stuck-formation-bound': one(' || formed pre (types[·]?) undefs i', ' || true', 'lines.lanePtr.array.trusted'),
+    # A field pointer of a placeholder that is no pointer of `Sem` counts as a `≼` binding.
+    'ub-stuck-field-bound': one(' && undefs.contains b && (Sem.ptrAlignOf f i.ty).isSome', ' && undefs.contains b',
+                                'lines.placeholder.field.type.trusted'),
     # 0.17.1's cast to a lane pointer without the binding to its theorem.
     'lane-cast-unbound': one(' || lanesBound pre post', '', 'lines.laneCast.bound'),
     # The pairs are compared with their debug information only: a source line between an item pointer

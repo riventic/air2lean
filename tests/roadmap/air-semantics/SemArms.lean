@@ -866,7 +866,8 @@ def usesOf (p : Val) : List (String × Op) := [
   ("sliceLen", .sliceLen p), ("slicePtr", .slicePtr p), ("sliceElemVal", .sliceElemVal p (cIdx 0)),
   ("arrayToSlice", .arrayToSlice p), ("sliceFieldPtr", .sliceFieldPtr true p), ("memset", .memset p (cU8 0)),
   ("memcpy.to", .memcpy false p (cU8 0)), ("memcpy.from", .memcpy false (cU8 0) p), ("tagName", .tagName p),
-  ("errorName", .errorName p), ("aggregate", .aggregateInit #[cU8 0, p]),
+  ("errorName", .errorName p), ("isNamedEnum", .isNamedEnum p), ("libm", .libm .sin p),
+  ("fastUn", .fastUn .neg p), ("fastBin", .fastBin .quot (cU8 1) p), ("aggregate", .aggregateInit #[cU8 0, p]),
   ("callee", .call p #[]), ("pass", .call (.func "arms.pair" false none) #[.inst 0, p]),
   ("block.result", .block #[⟨5, tNoret, .br 4 p⟩]), ("loop.result", .loop #[⟨5, tNoret, .br 4 p⟩]),
   ("condBr", .condBr p #[] #[]), ("condBr.then", .condBr (.bool true) #[ret 5 p] #[]),
@@ -3064,9 +3065,10 @@ def intBitChecks : List Check := [
   inRegs "beside.shift" (localFn #[⟨4, tU8, .shift .shl (.inst 3) (.inst 0)⟩,
     ⟨5, tOvU8, .withOverflow .add (.inst 3) (.inst 0)⟩, ⟨6, tOvU8, .shlWithOverflow (.inst 3) (.inst 0)⟩,
     ⟨7, tU4, .countBits .clz (.inst 3)⟩, ⟨8, tU8, .permuteBits .bitReverse (.inst 3)⟩]) true]
-  ++ (usesOf (.inst 1)).filterMap fun (n, op) =>
-    if ["shift", "overflow", "shl.overflow", "count", "permute"].contains n then
-      some (inRegs s!"use.{n}" (localFn #[⟨4, tU8, op⟩]) false) else none
+  -- So it does beside every operation on other values; as an operand it takes only the uses through it.
+  ++ (usesOf (.inst 3)).map (fun (n, op) => inRegs s!"by.{n}" (localFn #[⟨4, tU8, op⟩]) true)
+  ++ (usesOf (.inst 1)).map fun (n, op) =>
+    inRegs s!"use.{n}" (localFn #[⟨4, tU8, op⟩]) (["store.through", "store.const", "retLoad"].contains n)
 
 /-! ## The bits of every packable type
 

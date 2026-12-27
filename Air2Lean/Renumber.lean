@@ -561,11 +561,11 @@ theorem readUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
   cases op <;> simp only [renInst, renFlat] at hr ⊢ <;>
     first | exact hr | simp only [readUse, clearOf_ren hρ]
 
-theorem lenOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
-    lenOf (ρ a) (renInst ρ i).op = lenOf a i.op := by
+theorem sliceLenOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
+    sliceLenOf (ρ a) (renInst ρ i).op = sliceLenOf a i.op := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [renInst, renFlat, lenOf]
-  case sliceFieldPtr len p => cases len <;> cases p <;> simp only [renVal, lenOf, beq_ren hρ]
+  cases op <;> simp only [renInst, renFlat, sliceLenOf]
+  case sliceFieldPtr len p => cases len <;> cases p <;> simp only [renVal, sliceLenOf, beq_ren hρ]
 
 /-- The uses of an address are renamed with it. -/
 theorem onlyUses_ren {u : Uses} {ρ : InstId → InstId} (hρ : Inj ρ)
@@ -575,7 +575,7 @@ theorem onlyUses_ren {u : Uses} {ρ : InstId → InstId} (hρ : Inj ρ)
   | n + 1, a, t => by
     simp only [onlyUses, show (renFunc ρ f).body.toList = renBody ρ f.body.toList from rfl]
     rw [cntBody_ren _ (fun i => notUse u f n a t i) fun i => ?_]
-    simp only [notUse, partStep, cellStep, lenStep, hu, fieldOf_ren hρ, lenOf_ren hρ, show (renInst ρ i).id = ρ i.id by simp only [renInst],
+    simp only [notUse, partStep, cellStep, lenStep, hu, fieldOf_ren hρ, sliceLenOf_ren hρ, show (renInst ρ i).id = ρ i.id by simp only [renInst],
       show (renInst ρ i).ty = i.ty by simp only [renInst], onlyUses_ren hρ hu f n]
     rfl
 
@@ -1655,10 +1655,10 @@ theorem partStep_isPart {u : Uses} {f : Func} {a : InstId} {t : TyId} {i : Inst}
       by_cases hb : b = a
       · subst hb; exact .inl ⟨idx, rfl⟩
       · simp [fieldOf, hb] at h
-  · cases op <;> try (simp [lenOf] at h; done)
+  · cases op <;> try (simp [sliceLenOf] at h; done)
     case sliceFieldPtr len p =>
-      cases len <;> cases p <;> try (simp [lenOf] at h; done)
-      simp only [lenOf, beq_iff_eq] at h
+      cases len <;> cases p <;> try (simp [sliceLenOf] at h; done)
+      simp only [sliceLenOf, beq_iff_eq] at h
       subst h
       exact .inr ⟨hl, rfl⟩
 

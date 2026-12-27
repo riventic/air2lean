@@ -4004,13 +4004,13 @@ def cellStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
   (fieldOf a i.op).any fun idx => (cellField? f t idx i.ty).isSome
 
 /-- `op` is the pointer to the length of the slice at `a` (`ptr_slice_len_ptr`). -/
-def lenOf (a : InstId) : Op → Bool
+def sliceLenOf (a : InstId) : Op → Bool
   | .sliceFieldPtr true (.inst b) => b == a
   | _ => false
 
 /-- `i` is the pointer to the length of the slice at `a`, whose pointers have the type `t`. -/
 def lenStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  lenOf a i.op && (lenPart? f t i.ty).isSome
+  sliceLenOf a i.op && (lenPart? f t i.ty).isSome
 
 /-- The uses that keep an address out of the memory: the operations `use` of the address itself, the
 pointers to the fields of its place (`cellStep`) and, with `len`, the pointer to its length (`lenStep`). -/
@@ -6687,7 +6687,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  onlyUses regUses readUses partStep cellStep fieldOf cellField? lenStep lenOf lenPart? Value.lenAs alignedAt cellFields? regUse clearOf clearOfs
+  onlyUses regUses readUses partStep cellStep fieldOf cellField? lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse clearOf clearOfs
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
