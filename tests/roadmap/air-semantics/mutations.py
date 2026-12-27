@@ -120,12 +120,10 @@ def guarded(arm, guard, kills):
     return one(f'  | .{arm} a => if {guard} then do', f'  | .{arm} a => if true then do', kills)
 
 
-READ_STORE = '  | .store x y => clearOf b x && clearOf b y\n'
-
-
 def read_use(arm, kind):
     """A cast of a read-only copy may be used by the operation ARM (`readUse`)."""
-    return one(READ_STORE, f'  | {arm} => true\n{READ_STORE}', f'copy.class.{kind}')
+    first = '  | .store x y | .setUnionTag x y'
+    return one(first, f'  | {arm} => true\n{first}', f'copy.class.{kind}')
 
 
 def reg_use(arm, free, kind):
@@ -653,8 +651,10 @@ SEM = {
     'clear-not-ptr-other': clear_not('.ptrOther ..', 'ptr.other'),
     'clear-not-ptr-int': clear_not('.ptrInt ..', 'ptr.int'),
     'copy-use-ret-load': one('  | .retLoad x => clearOf b x\n', '', 'copy.class.retLoad'),
-    'copy-use-stored': one(READ_STORE, '  | .store x _ => clearOf b x\n', 'copy.class.store.of'),
-    'copy-use-stored-through': one(READ_STORE, '  | .store _ y => clearOf b y\n',
+    'copy-use-stored': one('  | .store x y | .setUnionTag x y',
+                           '  | .store x _ => clearOf b x\n  | .setUnionTag x y', 'copy.class.store.of'),
+    'copy-use-stored-through': one('  | .store x y | .setUnionTag x y',
+                                   '  | .store _ y => clearOf b y\n  | .setUnionTag x y',
                                    'copy.class.store.through copy.class.store.const'),
     'copy-use-atomic-load': one('  | .atomicLoad p _ => clearOf a p\n', '  | .atomicLoad .. => true\n',
                                 'copy.class.atomicLoad reg.class.use.atomicLoad'),

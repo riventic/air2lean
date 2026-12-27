@@ -7311,6 +7311,17 @@
 
         {"name": "cell-agg-address-unseen", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "cell-path-escape-unseen", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "reg-use-bulk-any", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "reg-len-in-class", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "copy-len-block", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "copy-len-item-pointer", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "copy-len-width-any", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "copy-len-offset-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "copy-len-of-any", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "copy-len-reads-one", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "undef-field-any-base", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "undef-field-any-type", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "undef-field-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "copy-path-reads-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-field-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-offset-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
@@ -8065,6 +8076,11 @@
         },
         {
           "name": "ub-stuck-formation-bound",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "ub-stuck-field-bound",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },

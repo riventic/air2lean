@@ -4,8 +4,9 @@ import Air2Lean.SemDrop
 # Forwarding a read-only copy preserves a function's execution
 
 Sema lowers `&v` of a constant value `v` to a copy: an `alloc`, one `store` of `v`, casts to const
-pointers and `load`s through them, or through pointers to fields. `Raw.forwardReadOnlyCopies` (Canon) drops
-the copy, makes a pointer to a field the field of `v`, and lets every use of such a `load` name the value itself. `Sem` gives such an `alloc` no memory block (`Value.ref`,
+pointers and `load`s through them, or through pointers to parts: a field, or the length of a slice.
+`Raw.forwardReadOnlyCopies` (Canon) drops the copy, makes a pointer to a part that part of `v`, and lets every
+use of such a `load` name the value itself. `Sem` gives such an `alloc` no memory block (`Value.ref`,
 SEM-06): its address holds the value, from the `store` on. This module states what the rewrite does
 to `Sem.execFunc`, for every function, every set of forwarded copies, every argument list, the full
 memory and every call oracle: the function after the rewrite **refines** the function before it
@@ -17,7 +18,7 @@ the boundaries).
 
 The rewrite is one walk (`fwdBody`) that carries what it knows of the instructions that it dropped
 (`Roles`): a copy without a value (`new`), an address of a copy that holds the value of `y` (`ref y`),
-the value of `y` (`val y`). A pointer to a field is not dropped: the field takes its place (`proj`), and
+the value of `y` (`val y`). A pointer to a part is not dropped: the part takes its place (`proj`), and
 its address then holds the value of that instruction. What it knows is scoped as `Sem`'s environment is: a nested body starts
 from what its instruction knows, and the rest after it does too. So no dominance test is needed: a
 read that the walk does not know to run after the `store` is no instruction that it drops, and

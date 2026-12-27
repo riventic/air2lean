@@ -224,8 +224,8 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
   debug information, or a `struct_field_ptr` to a field of a struct that is not `packed`, or of a tuple,
   between plain or nullable pointer types, whose alignment is at most the base pointer's and divides the
   field's offset (`Sem.alignedAt`: an access through another could be illegal, which a cell would not show), and
-  whose own uses are again only these (`regUse` lists the operations whose operands may be checked and
-  `cellStep` the field pointers; any other operation counts as taking the address). An operand names the
+  whose own uses are again only these (`regUse` has a row for every operation, `cellStep` admits the field
+  pointers; an operation that names the address in any other operand takes it). An operand names the
   `alloc` if it is a reference to it or a constant with one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
   a value, `Sem.clearOf_of_value`). It is a cell of the frame (`Frame.cells`, `none` while
   undefined): a `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store`
@@ -240,15 +240,17 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
   constant value `v`): the whole body has one `store` to the `alloc`, of an instruction's value;
   every other use is a cast to a const plain pointer to the same pointee, of at most the `alloc`'s
   alignment, or debug information; and every use of such a cast is the pointer of a `load`,
-  debug information, or a `struct_field_ptr` as for a register local whose own uses are again only these. (A cast to a stricter alignment is illegal at a misaligned address, which a
+  debug information, a `struct_field_ptr` as for a register local, or a `ptr_slice_len_ptr` to the length of a
+  slice (`Sem.lenPart?`: the target's `usize`, at an alignment that is at most the base pointer's and divides the
+  length's offset), and the own uses of these pointers are again only these. (A cast to a stricter alignment is illegal at a misaligned address, which a
   value does not have: [audit](architecture-audit/2026-12-24-canon-copy-cast.md).) It
   is a value: the `alloc` binds an address without a value (`Value.refNew`), the `store` gives it
   the stored value, which must be of the pointee type (`Sem.refStore`, `Value.ref t v`), a cast
-  keeps it (`Sem.castPtr`), a field pointer is the address of that field of `v`, and a `load` at the type
-  `t` is `v`. A `load` at another type or
+  keeps it (`Sem.castPtr`), a field pointer is the address of that field of `v`, the pointer to the length is
+  the address of that length (`Value.lenAs`), and a `load` at the type `t` is `v`. A `load` at another type or
   before the `store` is stuck. Every use that the test does not list (pass, return, compare,
-  `@intFromPtr`, a store of the address or through it, an atomic or volatile access, a field or
-  item pointer, a block's result, an operand of inline assembly) leaves the `alloc` a block;
+  `@intFromPtr`, a store of the address or through it, an atomic or volatile access, an item pointer or the
+  pointer to a slice's item pointer (`ptr_slice_ptr_ptr`), a block's result, an operand of inline assembly) leaves the `alloc` a block;
 * otherwise an **addressable local**: a `Zig.Mem` stack block (`Zig.allocStack`), freed at
   `ret`.
 
@@ -806,34 +808,25 @@ the final function changes nothing. `≈` is:
 | 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` after its `add`, with `x`'s static type unsigned at the `add`'s type: equality. `x <= x + y` with `x` signed and a duplicate of two pointers past an instruction that may change the memory: no theorem; the first is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate and `x <= x + y`, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; for a function that loses checks of both kinds, their composition in `⊑` (`DupCheck.execFunc_trueChecks`, `CanonCertificate.trueChecksBound`); every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
 | 2 `itemReads` | no equality: the rewrite folds an item pointer only with a `load` directly after it (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns, the item pointer plain or nullable (`Func.ptrTy`); debug information between the pointer and its `load` goes first, on both sides (`Drop.execFunc_noDebug`); where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([below](#the-refinement-that-admits-illegal-behaviour-before)). A whole-array `load` then `array_elem_val` is not folded: one item read has another race record and decodes less, so no relation holds ([audit](architecture-audit/2026-12-24-narrowed-reads.md)) |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
-| 5 `dropDeadAllocPlaceholders` | `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)): `Sem` gives the address-0 placeholder an `undefined` pointer (`Sem.placeholder`), and a pointer derived from it that nothing reads is a formation like any other. No equality: an index of such a formation is still checked where it runs | one generic kernel theorem (`Drop.execFunc_drop_ub`) plus the native obligation `Drop.dropOk .ub`; moves from `trusted-Canon` to `ub-refined-Canon` ([below](#generic-drop-theorems-and-native-binding)) |
+| 5 `dropDeadAllocPlaceholders` | `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)): `Sem` gives the address-0 placeholder an `undefined` pointer (`Sem.placeholder`), and a pointer derived from it that nothing reads is a formation like any other. A field pointer of an `undefined` pointer is `undefined` whether or not the field has an offset (`Sem.undefField`): Sema leaves such pointers of its placeholder whose type names a field of an optional's or error union's payload, or of a packed struct at a big-endian target. No equality: an index of such a formation is still checked where it runs | one generic kernel theorem (`Drop.execFunc_drop_ub`) plus the native obligation `Drop.dropOk .ub`; moves from `trusted-Canon` to `ub-refined-Canon` ([below](#generic-drop-theorems-and-native-binding)) |
 | `dropDeadRuntimeLanePtrs` | `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)). Neither `=` nor `⊑`: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | the theorem and the obligation of the row above; moves from `trusted-Canon` to `ub-refined-Canon` ([audit](architecture-audit/canon-drop-rewrites.md)) |
 | 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([audit](architecture-audit/canon-sink-rewrite.md)) |
-| 1 `forwardReadOnlyCopies` | a copy read by whole `load`s only: refinement (`⊑`), for every oracle, argument list and full memory. No equality: the function before is stuck where the copied value is not of the copy's type ([kernel-checked](../tests/roadmap/air-semantics/CanonCopies.lean)). A copy with a field or slice-field projection: none of the three relations, since it is a block and moves every later block ([§Locals](#locals)). A slice's item is not in the copy: the rewrite leaves its pointers and loads alone (`s[i].f`) | one generic kernel theorem (`Copies.execFunc_forward_le`, [below](#forwarding-read-only-copies)) plus the native binding `CanonCertificate.copyBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds; the projections stay trusted |
+| 1 `forwardReadOnlyCopies` | a copy read whole, by its fields or by the length of a slice: refinement (`⊑`), for every oracle, argument list and full memory. No equality: the function before is stuck where the copied value is not of the copy's type ([kernel-checked](../tests/roadmap/air-semantics/CanonCopies.lean)). A slice's item is not in the copy: the rewrite leaves its pointers and loads alone (`s[i].f`). A copy with another use is a block, which moves every later block ([§Locals](#locals)), and the rewrite leaves it alone | one generic kernel theorem (`Copies.execFunc_forward_le`, [below](#forwarding-read-only-copies)) plus the native binding `CanonCertificate.copyBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds |
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
-that function. Today the certificates cover `renumber` (live IDs and debug-definition IDs),
-`versionTags`, `argRanks` and `errTraces` (decoding), `boolOps`, `forwardReadOnlyCopies` for the copies read
-by whole `load`s, and the `0 <= x` checks, the duplicates with only still instructions between and
-the duplicates with an integer constant of `dropTrueChecks`, and up to `≼` the item reads
-(`itemReads`), the pointers that nothing reads (`dropDeadRuntimeLanePtrs`,
-`dropDeadAllocPlaceholders`) and the formations moved past checks (`sinkPastChecks`), which a report
-names on a line of their own; `laneElemPtrs` is bound in `=`. The other fired rewrites stay
-trusted. The drop theorem ([below](#generic-drop-theorems-and-native-binding)) is bound by
-`CanonCertificate.ubDropBound`, which rejects a drop that rests on a step `Sem` leaves stuck.
+that function. Every rewrite has a generic theorem: `=` for `laneElemPtrs`, `versionTags`, `argRanks`,
+`errTraces`, `boolOps`, `renumber` and the duplicates of `dropTrueChecks`; `⊑` for its `0 <= x` checks and for
+`forwardReadOnlyCopies`; `≼`, on a report line of its own, for `itemReads`, `dropDeadRuntimeLanePtrs`,
+`dropDeadAllocPlaceholders` and `sinkPastChecks`. `CanonLines.stepTheorems` lists the steps of the pipeline
+(`Raw.rewrites` and `renumber`) with their theorems, by resolved name, and its check fails for a step without
+a row. The theorem holds for every function; that a fired rewrite is an instance of it is checked natively for
+the function at hand (`CanonCertificate.boundRel`).
 
-What is still trusted, over the tracked AIR of 2026-12-27 (the fired rewrites of the 20,079
-functions that `Raw.canonicalizeTraced` normalizes, each bound or not by `boundRel`):
-
-| Rewrite | Functions trusted | Functions bound | Why the rest stays trusted |
-|---|---|---|---|
-| `forwardReadOnlyCopies` | 740 | 6,436 (`⊑`) | the length of a copied slice, or a field of a copied packed struct or union |
-| `dropDeadAllocPlaceholders` | 28 | 82 (`≼`) | a pointer formed from the placeholder that `Sem` leaves stuck: a field pointer into the payload of an optional or error union, or a bit-pointer it does not model |
-
-`laneElemPtrs` (180), `versionTags` (4,327), `errTraces` (24), `argRanks` (1,129), `boolOps` (143),
-`dropTrueChecks` (834), `itemReads` (1,288, `≼`), `dropDeadRuntimeLanePtrs` (26, `≼`),
-`renumber` (19,986) and `sinkPastChecks` (20) are bound wherever they fire.
+No rewrite of the tracked AIR is trusted: the `trusted-canon` section of
+[`census.json`](../tests/roadmap/air-semantics/census.json) is empty, and `census.py` rejects an entry in it, an
+accepted rise included. The gate for a function is the same: one with a rewrite that no binding holds for is
+outside the certificate fragment (`Certificate.fragment`: *a canonicalizer step without a theorem*).
 
 Each certificate's report names, for every function of the program, the rewrites that fired on
 it, as a line ``* `<fn>` trusted-Canon: <passes>`` (or `none`), in pipeline order. `Raw.canonicalizeTraced`
@@ -847,8 +840,8 @@ excludes (`trueChecksBound`, `copyBound`) takes the rewrite off; a binding only 
 `sinkBound`) moves it to a second line ``* `<fn>` ub-refined-Canon: <passes>`` (a report has
 these lines only where some function has such a rewrite;
 [below](#the-refinement-that-admits-illegal-behaviour-before)). The rewrite stays on
-`trusted-Canon` where no binding holds or where its input or output does not decode. These are the Canon rewrites a certified function trusts;
-a function the translator gives no trace fails the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
+`trusted-Canon` where no binding holds or where its input or output does not decode, and the function then has no certificate; a function the translator gives no trace fails
+the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
 declarations (`Anon.lean`, on the JSON text before parsing) and the error-table merge stay in the
 trusted base for every function ([§Trusted base](#trusted-base-of-a-certificate)).
 
@@ -1287,9 +1280,10 @@ before it. In a loop the roles hold for the iteration that binds them.
 
 `CanonCertificate.copyBound` compares `fwdFunc` of the actual decoded input with the actual decoded
 output natively (TRU-02), as for the other rewrites. It binds a copy that is read whole or through
-pointers to its fields (`Copies.proj`). A function stays `trusted-Canon` if the rewrite folds a pointer to a
-slice's length or pointer (`ptr_slice_len_ptr`, `ptr_slice_ptr_ptr`) or an item pointer of the copy with its
-`load`: `Sem.copyAlloc` leaves such a copy a block.
+pointers to its parts, a field or a slice's length (`Copies.proj`, `Copies.PartOf`), which are all that the
+rewrite folds. `Copies.evalMem_proj` is the one step for both: before the rewrite the pointer is the address of
+that part of the copy's value (`Value.ref`), after it the instruction is the part, and the two are the same
+value. The length is the target's `usize` on both sides (`Value.lenAs`, `slice_len`), at 32 bits too.
 
 `tests/roadmap/air-semantics/CanonCopies.lean` has the kernel-checked boundaries: `copy_not_eq` (no
 equality: an oracle returns a value of another type, and the `store` is stuck), and
@@ -1764,7 +1758,8 @@ examples; every Zig version and target) with each option set that a check of the
   count at the callee;
 * `certificates`: the accepted functions for which `--air-certificate` makes no certificate, by the
   one reason that it prints;
-* `trusted-canon`: the Canon rewrites on the functions' `trusted-Canon` lines;
+* `trusted-canon`: the Canon rewrites on the functions' `trusted-Canon` lines. It is empty, and `check` and
+  `update` fail on any entry;
 * `rejected`: the functions that the checker rejects in their own call closure, by the code of the
   first diagnostic.
 
@@ -1918,11 +1913,9 @@ instruction. Each theorem unfolds only its own function.
 ### Trusted base of a certificate
 
 * the exporter and the compiler (V03); the renaming of anonymous declarations (`Anon.lean`),
-  JSON parsing, `Canon.lean` (the rewrites on the function's `trusted-Canon` line) and
-  `Normalize.lean` (with the error-table merge);
-* for a function whose `renumber` is bound ([§Canonicalization](#generic-renaming-theorem-and-native-binding)),
-  instead of `renumber` itself: the native run of `CanonCertificate.renumberBound` (`renFunc`
-  and `sameFunction`) on the decoded snapshots before and after it (TRU-02);
+  JSON parsing and `Normalize.lean` (with the error-table merge);
+* of `Canon.lean` no rewrite, but the native run of each one's binding (`CanonCertificate.boundRel`; for
+  `renumber`, `renumberBound`) on the decoded functions before and after it (TRU-02);
 * `printFunc`, checked by the round trip (it prints every field, so equal prints are equal
   values);
 * `Sem` itself and ZigLean's primitives and memory model, shared with the generated code
@@ -1955,8 +1948,8 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    than pointers; pointers in memory at a 32-bit target.
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops in a function with escaping locals.
-4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)), with the placement
-   obstruction of [§Locals](#locals) for the projections of `forwardReadOnlyCopies`.
+4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): every rewrite is bound; a
+   certificate does not yet embed the raw function.
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on an enum

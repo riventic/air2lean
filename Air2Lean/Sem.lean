@@ -4143,10 +4143,10 @@ pointers, which `load`s read. Such a copy's address is unobservable too, and it 
 either (`Value.ref`). The test is on the decoded AIR alone, like `regAlloc`, and conservative: a
 use that is not listed leaves the `alloc` a block. -/
 
-/-- `op` uses `b` at most as the pointer of a `load`, or in debug information: as `regUse`, but for a `store`
+/-- `op` uses `b` at most as the pointer of a `load`, or in debug information: as `regUse`, but for a write
 through it and a `ret_load`. -/
 def readUse (b : InstId) : Op → Bool
-  | .store x y => clearOf b x && clearOf b y
+  | .store x y | .setUnionTag x y => clearOf b x && clearOf b y
   | .retLoad x => clearOf b x
   | op => regUse b op
 
