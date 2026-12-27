@@ -1656,21 +1656,23 @@ end BodyOk
 def IsPart (u : Uses) (a : InstId) (op : Op) : Prop :=
   (∃ idx, op = .fieldPtr (.inst a) idx) ∨ (u.copy = true ∧ op = .sliceFieldPtr true (.inst a))
 
+theorem isPart_of_fieldOf {u : Uses} {a : InstId} {op : Op} {P : Nat → Bool} (h : (fieldOf a op).any P = true) :
+    IsPart u a op := by
+  cases op <;> try (simp [fieldOf] at h; done)
+  case fieldPtr p idx =>
+    cases p <;> try (simp [fieldOf] at h; done)
+    rename_i b
+    by_cases hb : b = a
+    · subst hb; exact .inl ⟨idx, rfl⟩
+    · simp [fieldOf, hb] at h
+
 theorem partStep_isPart {u : Uses} {f : Func} {a : InstId} {t : TyId} {i : Inst} (h : partStep u f a t i = true) :
     IsPart u a i.op := by
   obtain ⟨id, ty, op⟩ := i
-  have hf : ∀ {P : Nat → Bool}, (fieldOf a op).any P = true → IsPart u a op := fun h => by
-    cases op <;> try (simp [fieldOf] at h; done)
-    case fieldPtr p idx =>
-      cases p <;> try (simp [fieldOf] at h; done)
-      rename_i b
-      by_cases hb : b = a
-      · subst hb; exact .inl ⟨idx, rfl⟩
-      · simp [fieldOf, hb] at h
   simp only [partStep, cellStep, copyStep, lenStep, Bool.or_eq_true, Bool.and_eq_true] at h
   rcases h with h | ⟨hl, h | ⟨h, _⟩⟩
-  · exact hf h
-  · exact hf h
+  · exact isPart_of_fieldOf h
+  · exact isPart_of_fieldOf h
   · cases op <;> try (simp [sliceLenOf] at h; done)
     case sliceFieldPtr len p =>
       cases len <;> cases p <;> try (simp [sliceLenOf] at h; done)
@@ -2579,7 +2581,9 @@ theorem fieldVal_renV (ρ : InstId → InstId) (f : Func) (t : TyId) (idx : Nat)
       rw [hk]
       split <;> rfl
   · have h : rawFieldVal f t idx (renV ρ v) = rawFieldVal f t idx v := by
-      cases v <;> first | rfl | (simp only [renV, rawFieldVal])
+      cases v <;> first
+        | rfl
+        | (simp only [renV, rawFieldVal]; rcases rawField? f t idx with _ | ⟨_, _ | _⟩ <;> rfl)
     rw [h]
     rcases result_split (rawFieldVal f t idx v) with h | ⟨_, h⟩ | ⟨w, h⟩
     · rw [h]; rfl
