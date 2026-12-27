@@ -915,7 +915,8 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     simp only [fwdInst, renFlat, renVal, execBody, execInst, hn]
     rw [show (callValue (Drop.dctx c b) env' name sp (args.map (renVal (ren R))) : StateT Frame M Value) =
         callValue c env name sp args from
-      callValue_congr c name sp (renVal (ren R)) args fun v hv => ha v (by simp only [topVals]; exact List.mem_cons_of_mem _ hv)]
+      (callValue_withBody b c env' name sp _).trans <|
+        callValue_congr c name sp (renVal (ren R)) args fun v hv => ha v (by simp only [topVals]; exact List.mem_cons_of_mem _ hv)]
     exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
   case case21 =>
     intro i rest env n hop ih R env' h hok
