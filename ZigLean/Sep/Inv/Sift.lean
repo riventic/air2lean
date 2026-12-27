@@ -35,6 +35,12 @@ class WeakOrder (lt : T → T → Bool) : Prop where
   asymm : ∀ {a b}, lt a b = true → lt b a = false
   trans : ∀ {a b c}, lt b a = false → lt c b = false → lt c a = false
 
+theorem WeakOrder.lt_trans {lt : T → T → Bool} [WeakOrder lt] (h1 : lt a b = true) (h2 : lt b c = true) :
+    lt a c = true := by
+  cases h : lt a c with
+  | true => rfl
+  | false => rw [trans (asymm h2) h] at h1; cases h1
+
 /-- The order by a number of each item. -/
 theorem WeakOrder.of_key {lt : T → T → Bool} (key : T → Nat) (h : ∀ a b, lt a b = decide (key a < key b)) :
     WeakOrder lt where
@@ -184,7 +190,7 @@ structure SiftedUp (lt : T → T → Bool) (f₀ : Nat → T) (i₀ : Nat) (f : 
 
 @[fsym] theorem SiftUp.root (h : SiftUp lt f₀ i₀ f i) (h0 : i = 0) : SiftedUp lt f₀ i₀ f := ⟨i, h.path, .inl h0⟩
 
-@[fsym] theorem SiftUp.stop (h : SiftUp lt f₀ i₀ f i) (hj : j = (i - 1) / 2) (hle : lt (f i) (f j) = false) :
+theorem SiftUp.stop (h : SiftUp lt f₀ i₀ f i) (hj : j = (i - 1) / 2) (hle : lt (f i) (f j) = false) :
     SiftedUp lt f₀ i₀ f := ⟨i, h.path, .inr (hj ▸ hle)⟩
 
 theorem UpPath.le (h : UpPath lt f₀ i₀ f i) : i ≤ i₀ := by
@@ -247,7 +253,7 @@ structure SiftedDown (lt : T → T → Bool) (n : Nat) (f₀ : Nat → T) (i₀ 
 @[fsym] theorem SiftDown.leaf (h : SiftDown lt n f₀ i₀ f i) (hl : n ≤ 2 * i + 1) : SiftedDown lt n f₀ i₀ f :=
   ⟨i, h.path, fun _ _ _ => by omega⟩
 
-@[fsym] theorem SiftDown.stop_left (h : SiftDown lt n f₀ i₀ f i) (hr : n ≤ 2 * i + 2) (hl : j = 2 * i + 1)
+theorem SiftDown.stop_left (h : SiftDown lt n f₀ i₀ f i) (hr : n ≤ 2 * i + 2) (hl : j = 2 * i + 1)
     (hle : lt (f j) (f i) = false) : SiftedDown lt n f₀ i₀ f :=
   ⟨i, h.path, fun k hn hk => .inl <| by
     subst hl
@@ -255,7 +261,7 @@ structure SiftedDown (lt : T → T → Bool) (n : Nat) (f₀ : Nat → T) (i₀ 
     · exact hle
     · omega⟩
 
-@[fsym] theorem SiftDown.stop (h : SiftDown lt n f₀ i₀ f i) (hl : j = 2 * i + 1) (hr : m = 2 * i + 2)
+theorem SiftDown.stop (h : SiftDown lt n f₀ i₀ f i) (hl : j = 2 * i + 1) (hr : m = 2 * i + 2)
     (h1 : lt (f j) (f i) = false) (h2 : lt (f m) (f i) = false) : SiftedDown lt n f₀ i₀ f :=
   ⟨i, h.path, fun k _ hk => .inl <| by
     subst hl hr
@@ -264,7 +270,7 @@ structure SiftedDown (lt : T → T → Bool) (n : Nat) (f₀ : Nat → T) (i₀ 
     · exact h2⟩
 
 /-- The left child is a least one, and not before the item. -/
-@[fsym] theorem SiftDown.stop_least_left (h : SiftDown lt n f₀ i₀ f i) (hl : j = 2 * i + 1) (hr : m = 2 * i + 2)
+theorem SiftDown.stop_least_left (h : SiftDown lt n f₀ i₀ f i) (hl : j = 2 * i + 1) (hr : m = 2 * i + 2)
     (h1 : lt (f j) (f i) = false) (h2 : lt (f m) (f j) = false) : SiftedDown lt n f₀ i₀ f :=
   ⟨i, h.path, fun k _ hk => by
     subst hl hr
@@ -273,7 +279,7 @@ structure SiftedDown (lt : T → T → Bool) (n : Nat) (f₀ : Nat → T) (i₀ 
     · exact .inr ⟨_, h1, .inl h2⟩⟩
 
 /-- The right child is before the left one, and not before the item. -/
-@[fsym] theorem SiftDown.stop_least_right (h : SiftDown lt n f₀ i₀ f i) (hl : j = 2 * i + 1) (hr : m = 2 * i + 2)
+theorem SiftDown.stop_least_right (h : SiftDown lt n f₀ i₀ f i) (hl : j = 2 * i + 1) (hr : m = 2 * i + 2)
     (h1 : lt (f m) (f i) = false) (h2 : lt (f m) (f j) = true) : SiftedDown lt n f₀ i₀ f :=
   ⟨i, h.path, fun k _ hk => by
     subst hl hr
@@ -374,6 +380,29 @@ theorem itemBytes_write_out {cs : Array Byte} (hfit : o + cs.size ≤ bs.size)
 theorem itemAt_congr (h : itemBytes T bs i = itemBytes T bs₀ i) : itemAt T bs i = itemAt T bs₀ i := by
   unfold itemAt HasItem; rw [h]
 
+/-! The exits of the loops: the items that the program has read (`HasItem`) are the ones that it has compared. -/
+
+@[fsym] theorem SiftUp.region_stop (h : SiftUp lt f₀ i₀ (itemAt T bs) i) (_ : HasItem T bs j) (hj : j = (i - 1) / 2)
+    (hle : lt (itemAt T bs i) (itemAt T bs j) = false) : SiftedUp lt f₀ i₀ (itemAt T bs) := h.stop hj hle
+
+@[fsym] theorem SiftDown.region_stop_left (h : SiftDown lt n f₀ i₀ (itemAt T bs) i) (hr : n ≤ 2 * i + 2)
+    (_ : HasItem T bs j) (hl : j = 2 * i + 1) (hle : lt (itemAt T bs j) (itemAt T bs i) = false) :
+    SiftedDown lt n f₀ i₀ (itemAt T bs) := h.stop_left hr hl hle
+
+@[fsym] theorem SiftDown.region_stop (h : SiftDown lt n f₀ i₀ (itemAt T bs) i) (_ : HasItem T bs j)
+    (hl : j = 2 * i + 1) (_ : HasItem T bs m) (hr : m = 2 * i + 2) (h1 : lt (itemAt T bs j) (itemAt T bs i) = false)
+    (h2 : lt (itemAt T bs m) (itemAt T bs i) = false) : SiftedDown lt n f₀ i₀ (itemAt T bs) := h.stop hl hr h1 h2
+
+@[fsym] theorem SiftDown.region_stop_least_left (h : SiftDown lt n f₀ i₀ (itemAt T bs) i) (_ : HasItem T bs j)
+    (hl : j = 2 * i + 1) (_ : HasItem T bs m) (hr : m = 2 * i + 2) (h1 : lt (itemAt T bs j) (itemAt T bs i) = false)
+    (h2 : lt (itemAt T bs m) (itemAt T bs j) = false) : SiftedDown lt n f₀ i₀ (itemAt T bs) :=
+  h.stop_least_left hl hr h1 h2
+
+@[fsym] theorem SiftDown.region_stop_least_right (h : SiftDown lt n f₀ i₀ (itemAt T bs) i) (_ : HasItem T bs j)
+    (hl : j = 2 * i + 1) (_ : HasItem T bs m) (hr : m = 2 * i + 2) (h1 : lt (itemAt T bs m) (itemAt T bs i) = false)
+    (h2 : lt (itemAt T bs m) (itemAt T bs j) = true) : SiftedDown lt n f₀ i₀ (itemAt T bs) :=
+  h.stop_least_right hl hr h1 h2
+
 variable [LawfulEnc T]
 
 /-- The bytes after the items at `i` and `j` are stored in each other's place. -/
@@ -464,6 +493,16 @@ theorem SiftDown.region (h : SiftDown lt n f₀ i₀ (itemAt T bs) i) (h1 : HasI
       (itemAt T (writeBytes (writeBytes bs o (Enc.encode (itemAt T bs m))) o' (Enc.encode (itemAt T bs i)))) m :=
   h.region h1 h2 hm (.inr hr) hlt (fun k _ hk hne => .inr (.inl ((by omega : k = j) ▸ hle))) ho ho' hi hj'
 
+/-- The right child, which is before the left one, and that before the item: the program compared it with the least so
+far. -/
+@[fsym] theorem SiftDown.region_right_least [WeakOrder lt] (h : SiftDown lt n f₀ i₀ (itemAt T bs) i) (h1 : HasItem T bs i)
+    (h2 : HasItem T bs m) (h3 : HasItem T bs j) (hr : m = 2 * i + 2) (hl : j = 2 * i + 1) (hm : m < n)
+    (hle : lt (itemAt T bs m) (itemAt T bs j) = true) (hlt : lt (itemAt T bs j) (itemAt T bs i) = true)
+    (ho : o = Enc.size T * i) (ho' : o' = Enc.size T * m) (hi : o + Enc.size T ≤ bs.size) (hj' : o' + Enc.size T ≤ bs.size) :
+    SiftDown lt n f₀ i₀
+      (itemAt T (writeBytes (writeBytes bs o (Enc.encode (itemAt T bs m))) o' (Enc.encode (itemAt T bs i)))) m :=
+  h.region_right h1 h2 h3 hr hl hm (WeakOrder.lt_trans hle hlt) hle ho ho' hi hj'
+
 /-- The right child, and the left one is not before the item. -/
 @[fsym] theorem SiftDown.region_right' (h : SiftDown lt n f₀ i₀ (itemAt T bs) i) (h1 : HasItem T bs i) (h2 : HasItem T bs m)
     (_ : HasItem T bs j) (hr : m = 2 * i + 2) (hl : j = 2 * i + 1) (hm : m < n)
@@ -484,7 +523,8 @@ variable [Inhabited T] {xs : List T} {x y : T}
 /-- The items of a list, by a total index. -/
 def listAt (xs : List T) : Nat → T := fun k => xs[k]!
 
-theorem listAt_eq (h : k < xs.length) : listAt xs k = xs[k] := getElem!_pos xs k h
+/-- The item that the program read there. -/
+@[fsym_arith] theorem listAt_eq (h : k < xs.length) : listAt xs k = xs[k] := getElem!_pos xs k h
 
 theorem listAt_swap (hi : i < xs.length) (hj : j < xs.length) (hx : x = listAt xs j) (hy : y = listAt xs i) :
     listAt ((xs.set i x).set j y) = swapAt (listAt xs) i j := by
@@ -510,6 +550,29 @@ theorem map_listAt (h : xs.length = n) : (List.range n).map (listAt xs) = xs := 
 @[fsym] theorem SiftedDown.list_perm {ys : List T} (h : SiftedDown lt n (listAt xs) i₀ (listAt ys)) (hn : n = xs.length)
     (hy : ys.length = xs.length) : ys.Perm xs := by
   subst hn; simpa only [map_listAt hy, map_listAt rfl] using h.perm
+
+/-! The exits of the loops over a list. The places are written as sums, which the walk's arithmetic compares with the
+indices that the program has computed. -/
+
+@[fsym] theorem SiftUp.list_stop (h : SiftUp lt f₀ i₀ (listAt xs) i)
+    (hle : lt (listAt xs i) (listAt xs ((i - 1) / 2)) = false) : SiftedUp lt f₀ i₀ (listAt xs) := h.stop rfl hle
+
+@[fsym] theorem SiftDown.list_stop_left (h : SiftDown lt n f₀ i₀ (listAt xs) i) (hr : n ≤ 2 * i + 2)
+    (hle : lt (listAt xs (2 * i + 1)) (listAt xs i) = false) : SiftedDown lt n f₀ i₀ (listAt xs) := h.stop_left hr rfl hle
+
+@[fsym] theorem SiftDown.list_stop (h : SiftDown lt n f₀ i₀ (listAt xs) i)
+    (h1 : lt (listAt xs (2 * i + 1)) (listAt xs i) = false) (h2 : lt (listAt xs (2 * i + 2)) (listAt xs i) = false) :
+    SiftedDown lt n f₀ i₀ (listAt xs) := h.stop rfl rfl h1 h2
+
+@[fsym] theorem SiftDown.list_stop_least_left (h : SiftDown lt n f₀ i₀ (listAt xs) i)
+    (h1 : lt (listAt xs (2 * i + 1)) (listAt xs i) = false)
+    (h2 : lt (listAt xs (2 * i + 2)) (listAt xs (2 * i + 1)) = false) :
+    SiftedDown lt n f₀ i₀ (listAt xs) := h.stop_least_left rfl rfl h1 h2
+
+@[fsym] theorem SiftDown.list_stop_least_right (h : SiftDown lt n f₀ i₀ (listAt xs) i)
+    (h1 : lt (listAt xs (2 * i + 2)) (listAt xs i) = false)
+    (h2 : lt (listAt xs (2 * i + 2)) (listAt xs (2 * i + 1)) = true) :
+    SiftedDown lt n f₀ i₀ (listAt xs) := h.stop_least_right rfl rfl h1 h2
 
 /-- One iteration of a sift up over a list. -/
 @[fsym] theorem SiftUp.list (h : SiftUp lt f₀ i₀ (listAt xs) i) (hj : j = (i - 1) / 2) (h0 : 0 < i) (hi : i < xs.length)
@@ -546,6 +609,13 @@ theorem SiftDown.list (h : SiftDown lt n f₀ i₀ (listAt xs) i) (hn : n ≤ xs
     (hle : lt x (listAt xs (2 * i + 1)) = true) :
     SiftDown lt n f₀ i₀ (listAt ((xs.set i x).set m y)) m :=
   h.list hn hm (.inr hr) hx hy hlt fun k _ hk hne => .inr (.inl ((by omega : k = 2 * i + 1) ▸ hx ▸ hle))
+
+/-- The right child, which is before the left one, and that before the item. -/
+@[fsym] theorem SiftDown.list_right_least [WeakOrder lt] (h : SiftDown lt n f₀ i₀ (listAt xs) i) (hn : n ≤ xs.length)
+    (hr : m = 2 * i + 2) (hm : m < n) (hx : x = listAt xs m) (hy : y = listAt xs i)
+    (hle : lt x (listAt xs (2 * i + 1)) = true) (hlt : lt (listAt xs (2 * i + 1)) y = true) :
+    SiftDown lt n f₀ i₀ (listAt ((xs.set i x).set m y)) m :=
+  h.list_right hn hr hm hx hy (WeakOrder.lt_trans hle hlt) hle
 
 /-- The right child, and the left one is not before the item. -/
 @[fsym] theorem SiftDown.list_right' (h : SiftDown lt n f₀ i₀ (listAt xs) i) (hn : n ≤ xs.length) (hr : m = 2 * i + 2)

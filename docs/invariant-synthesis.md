@@ -1152,6 +1152,36 @@ each with its reason in the record: two stores to one array in an iteration (`tw
 (`upTo`), a stored value in a local that the loop changes (`powers`), and an item read at an index that is not known
 to be written (`shifted`).
 
+### Implemented: the order of a binary heap (ledger #invgen-heap-order)
+
+A loop that exchanges item `i` of an array with another one and goes on from there (`Air2Lean/InvGenHeap.lean`): with its
+parent, the item at `(i - 1) / 2`, until it is not before it (**sift up**), or with a least child, at `2 * i + 1` or
+`2 * i + 2` below a bound, until none is before it (**sift down**). The paths of the body say which one it is. The
+comparison `lt` is read off the test of the two items on a path that repeats: an operation on the items or their
+fields, or a call whose value an equation says (`--contract`).
+
+The invariant says what the exchanges have done, not that there is a heap (`ZigLean/Sep/Inv/Sift.lean`):
+
+    F.loopN.inv … h s0 s = ∃ w, ⟪… ∧ SiftUp lt (itemAt T h) s0.i (itemAt T w) s.i ∧ s = { s0 with i := i' }⟫ ⋆ up (regionIn p A S K al w) ⋆ …
+
+So it holds for any comparison function and any items, and it asks nothing about the order of the caller, who does not
+have to name the length of its heap either. The exit post says that the item is in its place (`SiftedUp`, `SiftedDown`). A
+client gets a heap from it by a pure rule: `SiftedUp.heap` and `SiftedDown.heap`, for a weak order (`WeakOrder lt`) and items
+that were a heap but for the one at `s0.i` (`HeapUp`, `HeapDown`), at any length above `s0.i`; `SiftedUp.perm` and
+`SiftedDown.perm` say that the items are the same ones.
+
+The items are a function of their index, in two forms. Where the indices are checked against a literal, the array is a region
+of bytes, whose items may be undefined from some index on; the invariant asks for the ones that the loop may read
+(`HasItems`). Otherwise it is the list behind a slice (`listAt`). `fsym` checks that the tests of an iteration make its child a
+least one, by one rule for each way of comparing: each child against the least item so far, or the children first and the
+lesser one against the item.
+
+Clients: the event queue of `tests/roadmap/wasm-correspondence` (`des_queue_drain`, two of its four loops in 8 translations:
+events of 16 bytes in a local array, ordered by a call), and `tests/roadmap/loop-tactics/sift` (Zig 0.17.1 to 0.14.1; both
+directions, both ways of comparing, signed and unsigned words, a greatest item first, a local array). Outside,
+each with its reason in the record: a child that is not compared (`leftOnly`), the greater child (`wrongChild`), an item that is
+moved and not exchanged (`lost`), and a heap with four children an item (`wide`).
+
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
 A loop of the family is `while (true)` around an attempt that returns when it succeeds and goes round

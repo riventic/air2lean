@@ -110,6 +110,12 @@ def order? (r : Run) (idx : Expr) (sw : Swap) : MetaM (Option Expr) := do
     let some (_, k) := items.find? (·.1 == x) | return none
     place? r idx k
   r.conds.findSomeM? fun (c, o) => do
+    -- (`!c` that holds is `c` that fails)
+    let rec bare (c : Expr) (o : Bool) : Expr × Bool :=
+      match c with
+      | .app (.const ``not _) c => bare c !o
+      | _ => (c, o)
+    let (c, o) := bare c o
     let named := items.filter fun (x, _) => Offer.mentions x c
     let mut lo : Option Expr := none
     let mut hi : Option Expr := none

@@ -87,18 +87,30 @@ where
       else if e.isConstOf empN then go rest acc
       else go rest (acc.push e)
 
-/-- The applications in a term (each once, outermost first). -/
-partial def subterms (e : Expr) : Array Expr :=
-  go e #[]
-where go (e : Expr) (acc : Array Expr) : Array Expr :=
-  match e with
-  | .app f a => go a (go f (if acc.contains e then acc else acc.push e))
-  | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
-  | .mdata _ b => go b acc
-  | _ => acc
-
 /-- An item read `c[i]'h` (`GetElem.getElem`) without bound variables (`itemFacts`). -/
 def isItemRead (e : Expr) : Bool := e.isAppOfArity ``GetElem.getElem 8 && !e.hasLooseBVars
+
+/-- `f` over the subterms of `e`, a term before its parts and each term once, without the in-bounds proofs of item
+reads: a proof is no term of the problem, and it can be large (the cases of what joined paths know, `byPaths`),
+much larger still as a tree. -/
+partial def foldTerms {σ : Type} (f : σ → Expr → σ) (init : σ) (e : Expr) : σ :=
+  (go e (init, {})).1
+where
+  go (e : Expr) (s : σ × Std.HashSet Expr) : σ × Std.HashSet Expr :=
+    if e.isAtomic then (f s.1 e, s.2)
+    else if s.2.contains e then s
+    else
+      let s := (f s.1 e, s.2.insert e)
+      match e with
+      | .app g a => if g.isAppOfArity ``GetElem.getElem 7 then go g s else go a (go g s)
+      | .lam _ t b _ | .forallE _ t b _ => go b (go t s)
+      | .letE _ t v b _ => go b (go v (go t s))
+      | .mdata _ b | .proj _ _ b => go b s
+      | _ => s
+
+/-- The applications in a term (each once, outermost first; `foldTerms`). -/
+def subterms (e : Expr) : Array Expr :=
+  foldTerms (init := #[]) (e := e) fun acc e => if e.isApp then acc.push e else acc
 
 /-- The number that the closed term `e` is by evaluation: a numeral, a sum of such numbers (the index
 `0 + 1` of the second item), or a word's numeral read by `toNat` (a loop's index at its entry). -/
@@ -803,36 +815,20 @@ def isSymPow (e : Expr) : Bool :=
     (e.getAppArgs[5]!.nat?).isNone && (e.getArg! 0).isConstOf ``Nat
 
 /-- The subterms `2 ^ x` (`isSymPow`) and `z % 2 ^ x` of `e`. -/
-partial def powTerms (e : Expr) : Array Expr × Array Expr :=
-  go e (#[], #[])
-where
-  go (e : Expr) (acc : Array Expr × Array Expr) : Array Expr × Array Expr :=
-    let (ps, ms) := acc
-    let ps := if isSymPow e && !ps.contains e then ps.push e else ps
-    let ms := if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat && isSymPow e.appArg! &&
-        !ms.contains e then ms.push e else ms
-    let acc := (ps, ms)
-    match e with
-    | .app f a => go a (go f acc)
-    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
-    | .letE _ t v b _ => go b (go v (go t acc))
-    | .mdata _ b | .proj _ _ b => go b acc
-    | _ => acc
+def powTerms (e : Expr) : Array Expr × Array Expr :=
+  foldTerms (init := (#[], #[])) (e := e) fun (ps, ms) e =>
+    (if isSymPow e then ps.push e else ps,
+      if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat && isSymPow e.appArg! then ms.push e else ms)
 
 /-- The remainders `z % m` of natural numbers in `e` by a divisor `m` that is neither a literal
 (which `omega` reads) nor a symbolic power of two (`powTerms`); not under a binder whose variable
 they name (`∀ i, … (h + i) % c …`: no fact about them is a term of the context). Added to `acc`,
 each once. -/
-partial def symMods (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
-  let acc := if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat &&
+def symMods (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
+  foldTerms (init := acc) (e := e) fun acc e =>
+    if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat &&
       (e.getArg! 1).isConstOf ``Nat && e.appArg!.nat?.isNone && !isSymPow e.appArg! &&
       !e.hasLooseBVars && !acc.contains e then acc.push e else acc
-  match e with
-  | .app f a => symMods a (symMods f acc)
-  | .lam _ t b _ | .forallE _ t b _ => symMods b (symMods t acc)
-  | .letE _ t v b _ => symMods b (symMods v (symMods t acc))
-  | .mdata _ b | .proj _ _ b => symMods b acc
-  | _ => acc
 
 /-- A hypothesis of a join of paths (`joinWalk`): the rest's statement, or what the paths know. No
 search reads it as a fact. -/
@@ -1441,13 +1437,26 @@ partial def eraseReadProofs (e : Expr) : Expr :=
       else none
     | _ => none
 
+/-- `e` with the index and the in-bounds proof of every item read replaced by constants, `none` without a
+read: the same for all reads `c[i].f` of one collection (for a comparison of terms only). -/
+def eraseReadIndices? (e : Expr) : Option Expr :=
+  let e' := e.replace fun x =>
+    if isItemRead x then
+      let mark := mkConst ``True.intro
+      some (mkAppN x.getAppFn ((x.getAppArgs.set! 6 mark).set! 7 mark))
+    else none
+  if e' == e then none else some e'
+
 /-- The facts relevant to `ty`: those connected to it by shared atoms (transitively; an item read
 is one atom whatever its in-bounds proof, `eraseReadProofs`), and those without atoms. All facts
 for a goal without atoms (`False`: a refutation of the context, which is how an unreachable branch
 is closed; a side goal on an unreachable path whose contradiction does not touch its atoms is left
-to that refutation). -/
-def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Expr) := Id.run do
-  let atoms (t : Expr) : Array Expr := (arithAtoms t).toArray.map eraseReadProofs
+to that refutation). With `reads`, two reads of one collection are connected whatever their indices: for
+the congruence of atoms (`atomCongr`), which finds out whether they are one item. -/
+def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) (reads := false) : Array (Expr × Expr) := Id.run do
+  let atoms (t : Expr) : Array Expr :=
+    let as := (arithAtoms t).toArray.map eraseReadProofs
+    if reads then as ++ as.filterMap eraseReadIndices? else as
   let mut seen : Std.HashSet Expr := .ofArray (atoms ty)
   if seen.isEmpty then return facts
   let fa := facts.map fun (_, t) => atoms t
@@ -1605,68 +1614,38 @@ def omegaFacts (facts : Array Expr) (ty : Expr) (cases := true) (budget := false
   omegaFactsOn arith ty
 
 /-- The subterms `a &&& b` of natural numbers in `e`. -/
-partial def natAnds (e : Expr) : Array Expr :=
-  go e #[]
-where
-  go (e : Expr) (acc : Array Expr) : Array Expr :=
-    let acc := if e.isAppOfArity ``HAnd.hAnd 6 && (e.getArg! 0).isConstOf ``Nat && !acc.contains e
-      then acc.push e else acc
-    match e with
-    | .app f a => go a (go f acc)
-    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
-    | .mdata _ b | .proj _ _ b => go b acc
-    | _ => acc
+def natAnds (e : Expr) : Array Expr :=
+  foldTerms (init := #[]) (e := e) fun acc e =>
+    if e.isAppOfArity ``HAnd.hAnd 6 && (e.getArg! 0).isConstOf ``Nat then acc.push e else acc
 
 /-- The literal powers of two `L` of the remainders `z % L` of natural numbers in `e`. -/
-partial def litPowMods (e : Expr) : Array Nat :=
-  go e #[]
-where
-  go (e : Expr) (acc : Array Nat) : Array Nat :=
-    let acc := if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat then
-        match e.appArg!.nat? with
-        | some c => if c > 1 && c &&& (c - 1) == 0 && !acc.contains c then acc.push c else acc
-        | none => acc
-      else acc
-    match e with
-    | .app f a => go a (go f acc)
-    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
-    | .mdata _ b | .proj _ _ b => go b acc
-    | _ => acc
+def litPowMods (e : Expr) : Array Nat :=
+  foldTerms (init := #[]) (e := e) fun acc e =>
+    if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat then
+      match e.appArg!.nat? with
+      | some c => if c > 1 && c &&& (c - 1) == 0 && !acc.contains c then acc.push c else acc
+      | none => acc
+    else acc
 
 /-- The truncated differences `2 ^ x - L` of natural numbers in `e`, `L` a literal power of two
 (`mem.Alignment`'s extra bytes over a page, `@max(alignment, page) - page`). -/
-partial def powSubLits (e : Expr) : Array (Expr × Nat) :=
-  go e #[]
-where
-  go (e : Expr) (acc : Array (Expr × Nat)) : Array (Expr × Nat) :=
-    let acc := if e.isAppOfArity ``HSub.hSub 6 && (e.getArg! 0).isConstOf ``Nat &&
+def powSubLits (e : Expr) : Array (Expr × Nat) :=
+  foldTerms (init := #[]) (e := e) fun acc e =>
+    if e.isAppOfArity ``HSub.hSub 6 && (e.getArg! 0).isConstOf ``Nat &&
         isSymPow (e.getArg! 4) && !(e.getArg! 4).hasLooseBVars then
-        match e.appArg!.nat? with
-        | some c => if c > 1 && c &&& (c - 1) == 0 && !acc.contains (e.getArg! 4, c) then
-            acc.push (e.getArg! 4, c) else acc
-        | none => acc
-      else acc
-    match e with
-    | .app f a => go a (go f acc)
-    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
-    | .mdata _ b | .proj _ _ b => go b acc
-    | _ => acc
+      match e.appArg!.nat? with
+      | some c => if c > 1 && c &&& (c - 1) == 0 then acc.push (e.getArg! 4, c) else acc
+      | none => acc
+    else acc
 
 /-- The widths `w` of the terms `x.toNat` (`x : BitVec w`, `w` a literal) of `e`. -/
-partial def bvWidths (e : Expr) : Array Nat :=
-  go e #[]
-where
-  go (e : Expr) (acc : Array Nat) : Array Nat :=
-    let acc := if e.isAppOfArity ``BitVec.toNat 2 then
-        match (e.getArg! 0).nat? with
-        | some w => if acc.contains w then acc else acc.push w
-        | none => acc
-      else acc
-    match e with
-    | .app f a => go a (go f acc)
-    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
-    | .mdata _ b | .proj _ _ b => go b acc
-    | _ => acc
+def bvWidths (e : Expr) : Array Nat :=
+  foldTerms (init := #[]) (e := e) fun acc e =>
+    if e.isAppOfArity ``BitVec.toNat 2 then
+      match (e.getArg! 0).nat? with
+      | some w => if acc.contains w then acc else acc.push w
+      | none => acc
+    else acc
 
 /-- The conjuncts of the fact `pf : ty` (`len + 2 ^ k ≤ N ∧ k ≤ 12`), each a fact of its own with
 its type; the fact itself where it is no conjunction. -/
@@ -2079,7 +2058,7 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
   if eqs.isEmpty && diffs.isEmpty then return #[]
   -- (and the products of two variable terms, which `omega` reads as atoms of their own: the
   -- product of two words whose values the facts give, `i₁.toNat * i₂.toNat = w.toNat * h.toNat`)
-  let ats := (relevantFacts facts tgt).foldl (fun s (_, ty) => varProducts ty (arithAtoms ty s))
+  let ats := (relevantFacts facts tgt (reads := true)).foldl (fun s (_, ty) => varProducts ty (arithAtoms ty s))
     (varProducts tgt (arithAtoms tgt))
   -- (a difference's fact `x + y = a` for `x` and, apart from that, for its sum `a`: one after the other they
   -- undo each other where the fact is there twice)
@@ -2147,6 +2126,11 @@ where
     let (ctx, procs) ← arithSimpCtx
     let (res, _) ← fsimp cur.expr ctx procs (discharge? := some (omegaDisch cases))
     let res ← cur.mkEqTrans res
+    -- (`xs[i + 1 + 1]` of two steps is the read `xs[i + 2]`; after the normal form, which takes the steps
+    -- of a sum up to `i + 1 + 1` one by one)
+    let merge ← Simp.mkContext (congrTheorems := ← getSimpCongrTheorems)
+    let (lits, _) ← fsimp res.expr merge #[← ({} : Simp.Simprocs).add ``reduceAddLits true]
+    let res ← res.mkEqTrans lits
     if res.expr == t then return none
     let some pf := res.proof? | return none
     return some (← mkExpectedTypeHint pf (← mkEq t res.expr))
@@ -2561,7 +2545,11 @@ def assumptionEq (g : MVarId) (cases := true) : TacticM Bool := g.withContext do
     let differ ← pairs.filterM fun (a, b) => return !(← withReducibleAndInstances (isDefEq a b))
     let [(a, b)] := differ.toList | s.restore; continue
     unless (← whnfR (← inferType a)).isConstOf ``Bool do s.restore; continue
-    if ← withDefault (isDefEq a b) then
+    -- (one test of the caller's at two arguments: `congrEq` compared them. Unfolding would evaluate them, as far
+    -- as the bytes of a structure read from memory)
+    if sameHead a b then
+      if let .const c _ := a.getAppFn then unless ← isLibrary c do s.restore; continue
+    if (← withBudget probeCaseBudget do return if ← withDefault (isDefEq a b) then some () else none).isSome then
       -- (the Boolean argument's unfolding definitional)
       close d dt dt' (mkExpectedTypeHint · t'); return true
     s.restore
@@ -11533,7 +11521,13 @@ partial def byPaths (m : MVarId) (quick := false) (depth : Nat := 4) : TacticM B
   let s ← saveState
   let cs ← caches
   let substs ← cs.substs.get
-  let ok ← try go m depth catch ex => trace[fsym.join] "paths: {ex.toMessageData}"; pure false
+  -- (without the rests of the joins, `JoinRest ?φ`: `?φ` is stated once the paths have ended, with the terms
+  -- of the walk, which may name this goal's proof (the bound of a read `xs[i]'h`). A case split carries the
+  -- hypotheses into the proof: it would contain itself)
+  let rests := (← m.getDecl).lctx.decls.toArray.filterMap fun d? =>
+    d?.bind fun d => if d.type.isAppOfArity ``JoinRest 1 then some d.fvarId else none
+  let ok ← try go (← m.tryClearMany rests) depth
+    catch ex => trace[fsym.join] "paths: {ex.toMessageData}"; pure false
   cs.substs.set substs
   unless ok do s.restore
   return ok
@@ -11546,6 +11540,28 @@ where
     (← openPaths m h).allM fun m => do
       if ← arith m (quick := true) then return true
       go m (depth - 1)
+
+/-- The goal `m` that `byPaths` proved, as a fact and its proof. -/
+def pathFact? (m : MVarId) : MetaM (Option (Expr × Expr)) := do
+  let (φ, pf) := (← instantiateMVars (← m.getType), ← instantiateMVars (.mvar m))
+  return if φ.hasExprMVar || pf.hasExprMVar then none else some (φ, pf)
+
+/-- `g` with the facts that it does not have as hypotheses; `none` if there is no new one or one names other locals.
+A fact that the walk proved by the cases of joined paths (`byPaths`) is stated once: its proof has the cases in it,
+and the terms after it would repeat it (the bound in each read `xs[m]'h`, in every fact about that item), while the
+next steps ask for it again (`m < xs.length` after `m < n`). -/
+def assertNew (g : MVarId) (facts : Array (Expr × Expr)) : MetaM (Option MVarId) := g.withContext do
+  let lctx ← getLCtx
+  if facts.any fun (φ, pf) => hasFVarOutside lctx φ || hasFVarOutside lctx pf then return none
+  let mut g := g
+  let mut seen : Std.HashSet Expr := {}
+  for d in lctx do seen := seen.insert (← instantiateMVars d.type)
+  let old := seen.size
+  for (φ, pf) in facts do
+    unless seen.contains φ do
+      seen := seen.insert φ
+      g := (← (← g.assert `hpath φ pf).intro1P).2
+  return if seen.size == old then none else some g
 
 mutual
 /-- An indirect call `callIndirect f ((p, y) :: arms) d` that no rule covers: `y` if the facts
@@ -12274,6 +12290,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       for pos in [true, false] do
         let h ← mkFreshExprMVar (if pos then cond else mkNot cond)
         if ← byPaths h.mvarId! (quick := true) then
+          if let some fact ← pathFact? h.mvarId! then
+            if let some g' ← assertNew g #[fact] then return ← walk g' user extra (fuel - 1)
           return ← ran (← branch g (← instantiateMVars h) pos)
     -- a condition that matches on a variable (an error union's tag): split the variable
     let mut found : Option Expr := none
@@ -12440,8 +12458,18 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let d := ((← IO.getNumHeartbeats) - h3) / 1000
     if d > 300 then trace[fsym.prof] "try {d} {r} {res.isSome}"
     if let some (k, left) := res then
+      let all := left
       let left ← left.filterM fun m => return !(← byPaths m)
       if left.isEmpty then
+        if !all.isEmpty then
+          -- (the rule again with what the cases proved as facts)
+          let facts ← all.toArray.filterMapM (pathFact? ·)
+          s.restore
+          if let some g' ← assertNew g facts then
+            restoreArith
+            return ← walk g' user extra (fuel - 1)
+          let some (k, left) ← tryRule g r x f (keepPre := keepPre) (recCmd := protectedCall) | continue
+          return ← ran k (← left.filterM fun m => return !(← byPaths m))
         trace[fsym.prof] "rule {((← IO.getNumHeartbeats)-h2)/1000} {r}"
         return ← ran k
       trace[fsym] "rule {r}: side goals left {← left.mapM fun g => do instantiateMVars (← g.getType)}"

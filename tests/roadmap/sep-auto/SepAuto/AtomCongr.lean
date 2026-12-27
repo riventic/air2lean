@@ -146,4 +146,29 @@ theorem sum_of_tested_items (xs : Array Item) (i i' v w : BitVec 64) (h : i.toNa
     w.toNat = tsum i'.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0 := by
   fsym_arith
 
+/-- An index computed in two steps is the read at their sum. -/
+theorem read_two_steps (xs : List (BitVec 32)) (i j k : BitVec 64) (hj : j.toNat = i.toNat + 1)
+    (hk : k.toNat = j.toNat + 1) (h : k.toNat < xs.length) : xs[k.toNat] = xs[i.toNat + 2]'(by fsym_arith) := by
+  fsym_arith
+
+/-- A comparison of two items, under other names of both indices: the fact shares no atom with the goal, only the
+list that it reads. -/
+theorem compare_two_reads (xs : List (BitVec 32)) (i j k : BitVec 64) (hj : j.toNat = i.toNat + 1)
+    (hk : k.toNat = j.toNat + 1) (h : k.toNat < xs.length) (hlt : xs[k.toNat].toNat < xs[j.toNat].toNat) :
+    (xs[i.toNat + 2]'(by fsym_arith)).toNat < (xs[i.toNat + 1]'(by fsym_arith)).toNat := by
+  fsym_arith
+
+/-- A sum over two steps still takes both terms. -/
+theorem sum_two_steps (g : Nat → Nat) (i j k : BitVec 64) (hj : j.toNat = i.toNat + 1)
+    (hk : k.toNat = j.toNat + 1) : tsum k.toNat g = tsum i.toNat g + g i.toNat + g (i.toNat + 1) := by
+  fsym_arith
+
+set_option linter.unusedVariables false in
+/-- The read at another index: nothing is proved. -/
+example (xs : List (BitVec 32)) (i j k : BitVec 64) (hj : j.toNat = i.toNat + 1)
+    (hk : k.toNat = j.toNat + 1) (h : i.toNat + 3 < xs.length) : True := by
+  fail_if_success
+    have : xs[k.toNat]'(by fsym_arith) = xs[i.toNat + 3] := by fsym_arith
+  trivial
+
 end SepAuto.AtomCongr

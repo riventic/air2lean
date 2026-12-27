@@ -327,6 +327,44 @@ theorem left (p : Ptr) (v : BitVec 64) (b c : Bool) (z : MemM Unit)
   refine FTotalTriple.bind hz fun _ => ?_
   fsym
 
+/-! ## A read whose bound the paths prove -/
+
+/-- The index of the least of three items, `j` and `k` only below `n`. -/
+def least (p : Ptr) (n i j k : BitVec 64) : MemM (BitVec 64) := do
+  let m ← if lt false j n then do
+      let x ← Zig.load (BitVec 32) 4 (p.elem 4 j)
+      let y ← Zig.load (BitVec 32) 4 (p.elem 4 i)
+      if lt false x y then pure j else pure i
+    else pure i
+  if lt false k n then do
+    let x ← Zig.load (BitVec 32) 4 (p.elem 4 k)
+    let y ← Zig.load (BitVec 32) 4 (p.elem 4 m)
+    if lt false x y then pure k else pure m
+  else pure m
+
+/-- The value of the item `k`. -/
+def item (xs : List (BitVec 32)) (k : Nat) : Nat := xs[k]!.toNat
+
+@[fsym_arith] theorem item_eq {xs : List (BitVec 32)} {k : Nat} (h : k < xs.length) : item xs k = xs[k].toNat := by
+  rw [item, getElem!_pos xs k h]
+
+/-- The item `r` is not after the item `k`, if there is one. -/
+inductive NotAfter (xs : List (BitVec 32)) (n r k : Nat) : Prop
+  | same (h : r = k) : NotAfter xs n r k
+  | none (h : n ≤ k) : NotAfter xs n r k
+  | read (h : item xs r ≤ item xs k) : NotAfter xs n r k
+
+attribute [fsym] NotAfter.same NotAfter.none NotAfter.read
+
+/-- Where `m` is read, its bound holds by the cases of the first join; what the paths know next names the read with
+that proof, and so does the statement of the rest. The proof is closed: it does not contain that statement. -/
+theorem least_spec (p : Ptr) (n i j k : BitVec 64) (xs : List (BitVec 32)) (hn : n.toNat ≤ xs.length)
+    (hi : i.toNat < n.toNat) :
+    FTotalTriple (up (arr p xs)) (least p n i j k)
+      (fun r => ⟪r.toNat < n.toNat ∧ NotAfter xs n.toNat r.toNat k.toNat⟫ ⋆ up (arr p xs)) := by
+  unfold least
+  fsym
+
 /-! ## A step that no case gets past (ledger #stuck-step-tried-per-case) -/
 
 /-- `n` conditionals whose branches leave different values, then `z`. -/
