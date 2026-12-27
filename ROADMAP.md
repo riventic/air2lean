@@ -47,7 +47,7 @@ In the order in which it should be finished.
 |---|---|---|
 | [E03](#e03-environment-operations) | a premise index without holes | #1600 WIP; `errno`: done (#1588, #1609) |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
-| [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | #1587 and `claude/p09-join-state`, WIP |
+| [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | #1587, WIP; join engine: #1610 and #1612; the step itself: `claude/p09-join-facts` |
 | [V01](#v01-and-v02-certified-translation) | formal semantics for every operation the translator accepts | #1591 and #1593, WIP |
 | [V02](#v01-and-v02-certified-translation) | a certificate for every accepted translation; no trusted rewrite | steps 4, 5, 7, 10 and 11 below |
 
@@ -77,7 +77,8 @@ In the order in which it should be finished.
   of the arena and loops over the items of a slice.
 - **Open:** the step of the patched arena's `alloc` needs three times the heartbeats the acceptance allows and has
   hand-written states where its paths join
-  ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths), `claude/p09-join-state`). About 72
+  ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612, the cost of one walk is
+  open, `claude/p09-join-facts`). About 72
   hand-written loop invariants remain, listed by family in
   [invariant synthesis](docs/invariant-synthesis.md).
 - **Next families:** arrays filled by index (#1587: std's software SHA-2, 12 loops), the CRC loops (4), then labelled
