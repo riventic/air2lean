@@ -17,6 +17,12 @@ type: in `var out: [32]u8 = undefined; fill(&out); return out;` the array may be
 decoded, and undefined bytes that are still there throw `.unspecified`. A loop is taken to do the
 writes of its body, so a local that a loop fills is decoded too.
 
+**A loaded array of which only items are read.** Zig 0.14.1 and 0.15.2 lower `a[i]` of a local array
+to a `load` of the array and an `array_elem_val`: in `var w: [64]u32 = undefined;` with a loop that
+computes `w[i]` from `w[i - 16]`, the `load` meets items that are still undefined and that nothing
+uses. For such a `load` (`itemLoads`) an undefined byte that *may* be left is enough (`.unset`): the
+array is carried as bytes, and the item is decoded where it is read.
+
 **Which uses.** A value is carried as bytes only if each of its uses can take bytes (`useOk`): a
 copy (`ret`, a block result, a `store`, an argument, an optional, error union or aggregate made of
 it) or the read of a part. A part without parts of its own (an integer, a pointer, a vector) is
@@ -84,6 +90,7 @@ structure Ctx where
   /-- The allocs that are byte locals, and those that are stack blocks. -/
   byteLocals : Array InstId
   escaping : Array InstId
+  itemLoads : Std.HashSet InstId
   /-- The function uses memory: only there can a value with a pointer be bytes. -/
   mem : Bool
   /-- The function can return bytes. -/
@@ -197,13 +204,21 @@ def Ctx.writes (c : Ctx) (i : Inst) : Array (InstId × Nat × Nat) :=
 
 /-! ## The walk -/
 
-/-- What is known at one point: the undefined bytes of each local. `none`: no path reaches it. -/
-abbrev Locals := Option (Array (InstId × Ranges))
+/-- Which undefined bytes of a local: those that no write since can have reached (`known`), or those
+that no `store` since has surely written (`unset`: a call, a loop or a pointer to some item may
+have). -/
+inductive Track where
+  | known
+  | unset
+  deriving BEq
 
-def Locals.get (l : Locals) (a : InstId) : Ranges :=
+/-- What is known at one point: the undefined bytes of each local. `none`: no path reaches it. -/
+abbrev Locals := Option (Array ((InstId × Track) × Ranges))
+
+def Locals.get (l : Locals) (a : InstId × Track) : Ranges :=
   ((l.getD #[]).find? (·.1 == a)).map (·.2) |>.getD #[]
 
-def Locals.set (l : Locals) (a : InstId) (rs : Ranges) : Locals :=
+def Locals.set (l : Locals) (a : InstId × Track) (rs : Ranges) : Locals :=
   l.map fun xs => let xs := xs.filter (·.1 != a); if rs.isEmpty then xs else xs.push (a, rs)
 
 def Locals.join (a b : Locals) : Locals :=
@@ -270,15 +285,25 @@ def loadKnown (p : Val) (ty : TyId) : M (Option Ranges) := do
   let (c, _) ← read
   let some pl := c.place? p | return none
   if pl.ty.isNone || !((c.index.valTy? p).any (plainAccess c.f)) then return none
-  let rs := within ((← get).mem.get pl.root) pl.off (c.sizeOf ty)
+  let rs := within ((← get).mem.get (pl.root, .known)) pl.off (c.sizeOf ty)
   if c.byteLocals.contains pl.root then
     -- The bytes of a whole byte local are at hand.
     return if p.isInst pl.root || c.hasParts ty && !rs.isEmpty then some rs else none
   return if c.escaping.contains pl.root && c.hasParts ty && !rs.isEmpty then some rs else none
 
-def write (ranges : Array (InstId × Nat × Nat)) : M Unit :=
+/-- A load through `p` can meet a byte of a local that is still undefined. -/
+def loadUnset (p : Val) : M Bool := do
+  let (c, _) ← read
+  let some pl := c.place? p | return false
+  return (c.byteLocals.contains pl.root || c.escaping.contains pl.root) &&
+    (c.index.valTy? p).any (plainAccess c.f) &&
+    !(within ((← get).mem.get (pl.root, .unset)) pl.off pl.size).isEmpty
+
+/-- The bytes `ranges` of locals are written: they leave the undefined bytes `track`. -/
+def write (track : Track) (ranges : Array (InstId × Nat × Nat)) : M Unit :=
   modify fun s =>
-    let mem := ranges.foldl (init := s.mem) fun mem (a, o, n) => mem.set a (minus (mem.get a) #[(o, n)])
+    let mem := ranges.foldl (init := s.mem) fun mem (a, o, n) =>
+      mem.set (a, track) (minus (mem.get (a, track)) #[(o, n)])
     { s with mem }
 
 /-- One instruction, without its bodies. -/
@@ -286,20 +311,26 @@ def step (i : Inst) : M Unit := do
   let (c, tables, _, paramOk) ← read
   let types := c.f.types
   let layouts := c.f.layouts
-  write (c.writes i)
+  write .known (c.writes i)
   match i.op with
   | .arg k => if let some rs := tables.params[(c.f.name, k)]? then setVal i.id i.ty rs
-  | .load p => if let some rs ← loadKnown p i.ty then setVal i.id i.ty rs
+  | .load p =>
+    if let some rs ← loadKnown p i.ty then setVal i.id i.ty rs
+    else if c.itemLoads.contains i.id && (← loadUnset p) then setVal i.id i.ty #[]
   | .retLoad p =>
     if c.retOk && c.tyOk c.f.ret then
       if let some rs ← loadKnown p c.f.ret then
         modify fun s => { s with
           vals := s.vals.insert i.id rs, ret := some (union (s.ret.getD #[]) rs) }
   | .store p v =>
-    if let some rs ← flowing v then
+    let rs? ← flowing v
+    if let some pl := c.place? p then
+      if pl.ty.isSome then write .unset #[(pl.root, pl.off, pl.size)]
+    if let some rs := rs? then
       if let some pl := c.place? p then
         if pl.ty.isSome then
-          modify fun s => { s with mem := s.mem.set pl.root (union (s.mem.get pl.root) (shift rs pl.off)) }
+          for key in [(pl.root, Track.known), (pl.root, .unset)] do
+            modify fun s => { s with mem := s.mem.set key (union (s.mem.get key) (shift rs pl.off)) }
         if v matches .inst _ then
           modify fun s => if s.locals.contains pl.root then s else { s with locals := s.locals.push pl.root }
   | .ret v =>
@@ -362,7 +393,7 @@ partial def walk (body : Array Inst) : M Unit := do
       modify fun s => { s with mem := none }
     | .loop bodies =>
       -- The loop is taken to do its writes.
-      write ((bodies.flatMap fun b => b.foldl flattenInst #[]).flatMap c.writes)
+      write .known ((bodies.flatMap fun b => b.foldl flattenInst #[]).flatMap c.writes)
       let mem := (← get).mem
       for b in bodies do
         modify fun s => { s with mem }
@@ -412,6 +443,20 @@ function, `f` has no value to carry as bytes. -/
 private def hasUndefined (insts : Array Inst) : Bool :=
   insts.any fun i => (placeOperands i.op).any (·.hasUndefExcept fun _ => false)
 
+/-- The `load`s of `insts` of which only items are read: each use is an `array_elem_val` or debug
+information. -/
+private def itemLoads (insts : Array Inst) : Std.HashSet InstId := Id.run do
+  let mut items : Std.HashSet InstId := {}
+  let mut others : Std.HashSet InstId := {}
+  for u in insts do
+    for x in (placeOperands u.op).flatMap Val.insts do
+      match u.op with
+      | .dbg .. => pure ()
+      | .arrayElemVal a k => if a.isInst x && !k.isInst x then items := items.insert x else others := others.insert x
+      | _ => others := others.insert x
+  return .ofArray ((insts.filter fun i => i.op matches .load _).map (·.id) |>.filter fun x =>
+    items.contains x && !others.contains x)
+
 /-- The functions of `funcs` whose signature code outside them fixes: the target of a thread or a
 task, of a call with a C-ABI conversion, or of a function pointer that the environment of an open
 interface can have (`Func.openFnTys`). `refs`: `fnRefs`. -/
@@ -439,7 +484,8 @@ partial def apply (funcs : Array Func) (modelled : String → Bool := fun _ => f
     let f := { f with raw := { locals } }
     let c : Ctx := {
       f, index := f.operandTypes, places := {}
-      byteLocals := byteLocals f, escaping := escapingAllocs f, mem := mem.contains f.name,
+      byteLocals := byteLocals f, escaping := escapingAllocs f, itemLoads := itemLoads insts[j]!,
+      mem := mem.contains f.name,
       retOk := !fixed.contains f.name && translated f.name
       targets := f.callTargets? refs translated
       known := fun callee => match callee with

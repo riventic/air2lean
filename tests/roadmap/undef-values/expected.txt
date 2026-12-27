@@ -57,3 +57,5 @@ badPointer true 2
 okPointerArg false 0
 okPointerArg true 3
 badPointerArg unspecified
+okFilled 7 14
+badFilled 7 unspecified

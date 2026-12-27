@@ -1536,46 +1536,19 @@ CANON = {
                                           'itemReads.slice.stricter.align'),
     'item-read-ptr-stricter-align': one('if !lane && itemAligned f tyOf x && u.tag', 'if !lane && u.tag',
                                         'itemReads.ptr.stricter.align'),
-    # itemReads: an item of a loaded array is read from memory after a later write.
-    'item-read-past-write': one(' && stretch[x.id]? == stretch[u.id]? then', ' then',
-                                'itemReads.write.between itemReads.write.after.check itemReads.barriers '
-                                'itemReads.item.in.loop'),
-    # itemReads: what may stand between a loaded array and its item (`readPassable`, `stretches`). One
-    # mutant per condition: a device read passes, a branch passes whatever it holds, and a body continues
-    # the stretch of the one before it.
-    'item-read-past-device-read': one('.bind (f.layouts[·]?)).any (!·.isVolatile)', '.bind (f.layouts[·]?)).isSome',
-                                      'itemReads.device.read.between'),
-    'item-read-past-any-branch': one('(controlTags.contains i.tag && nested.all (·.all (readPassable f tyOf)))',
-                                     'controlTags.contains i.tag', 'itemReads.barriers'),
-    'item-read-in-other-body': one('      unless pass i do n := n + 1\n    n := n + 1\n',
-                                   '      unless pass i do n := n + 1\n', 'itemReads.item.in.block'),
-    # itemReads: a loaded value with a second reader loses its load.
+    # itemReads: an item pointer with a second use is folded with its first one.
     'item-read-second-use': one('    | #[u] => some u\n    | _ => none\n  -- The non-debug',
-                                '    | us => us.back?\n  -- The non-debug', 'itemReads.second.use'),
-    # itemReads: a whole-array load that another thread's write can race with becomes the read of one
-    # item (docs/architecture-audit/2026-12-24-narrowed-reads.md). One mutant per condition: any
-    # pointer, a load of another type than the pointee, a base that a cast formed, a bit-pointer, a
-    # volatile one, any use of the address, an address that is not the pointer operand, and one that
-    # is a second operand too.
-    'item-read-any-pointer': one('      if isLocal && !packed', '      if !packed', 'itemReads.other.pointer'),
-    'item-read-other-type': one('(places[b]?).any (some · == x.ty)', '(places[b]?).isSome', 'itemReads.other.type'),
-    'item-read-cast-base': one('| some (.inst b) => allocAddressTags.contains i.tag && places.contains b',
-                               '| some (.inst b) => places.contains b', 'itemReads.cast.base'),
-    'item-read-bit-pointer': one('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with hostSize := 0 })) do',
-                                 'itemReads.bit.pointer'),
-    # A volatile load is also no read that an item may move past (`readPassable`), so both tests go.
-    'item-read-volatile': both([('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with isVolatile := false })) do'),
-                                ('.any (!·.isVolatile)', '.isSome')], 'itemReads.volatile'),
-    'item-read-any-use': one('(asPointer && (access || root.contains i.id))', 'asPointer',
-                             'itemReads.escape.call itemReads.escape.item.call itemReads.escape.int.call '
-                             'itemReads.escape.slice itemReads.escape.atomic'),
-    'item-read-stored-address': one('i.args[0]? == some (.inst p) && (i.uses.filter (· == p)).size == 1',
-                                    '(i.uses.filter (· == p)).size == 1', 'itemReads.escape.stored'),
-    'item-read-stored-in-itself': one('i.args[0]? == some (.inst p) && (i.uses.filter (· == p)).size == 1',
-                                      'i.args[0]? == some (.inst p)', 'itemReads.escape.stored.in.itself'),
-    # An address formed from the local's address is not followed.
-    'item-read-formed-address': one('unless isDbgTag i.tag || (asPointer', 'unless root[p]? != some p || isDbgTag i.tag || (asPointer',
-                                    'itemReads.escape.item.call itemReads.escape.int.call'),
+                                '    | us => us[0]?\n  -- The non-debug', 'itemReads.second.use'),
+    # itemReads: a whole-array load and its item become the read of the item
+    # (docs/architecture-audit/2026-12-24-narrowed-reads.md, 1).
+    'item-read-folds-whole-array': one(
+        '    | _, _, _, _ => pure ()\n  let body := rewriteBody',
+        '    | "load", some p, _, some u =>\n'
+        '      if u.tag == "array_elem_val" && u.args[0]? == some (.inst x.id) then\n'
+        '        if let some i := u.args[1]? then\n'
+        '          repl := repl.insert u.id ("ptr_elem_val", p, i); gone := gone.insert x.id\n'
+        '    | _, _, _, _ => pure ()\n  let body := rewriteBody',
+        'itemReads.whole.local itemReads.whole.checked itemReads.whole.parameter'),
     # dropTrueChecks: `0 <= x` counts as always true for a signed `x`.
     'true-check-signed-dropped': one('        | ("cmp_lte", #[.int t 0, _]) => unsigned (some t)',
                                      '        | ("cmp_lte", #[.int _ 0, _]) => true', 'dropTrueChecks.signed'),

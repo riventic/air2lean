@@ -281,3 +281,18 @@ pub export fn okPointerArg(f: bool) u32 {
 pub export fn badPointerArg() u32 {
     return pass(&bufOf);
 }
+/// A loop fills the array, each item from the one before it: a read meets items that are still undefined.
+pub export fn okFilled(x: u32) u32 {
+    var w: [8]u32 = undefined;
+    w[0] = x;
+    var i: usize = 1;
+    while (i < w.len) : (i += 1) w[i] = w[i - 1] + 1;
+    return w[7];
+}
+pub export fn badFilled(x: u32) u32 {
+    var w: [8]u32 = undefined;
+    w[0] = x;
+    var i: usize = 1;
+    while (i < 4) : (i += 1) w[i] = w[i - 1] + 1;
+    return w[i];
+}

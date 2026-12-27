@@ -6,7 +6,8 @@ import ZigLean.Sep.Mem.Items
 # `fsym` with array values read and written by item
 
 Library-only examples: an `undefined` array filled in order, each item from an earlier one
-(`FirstItems`, `Mem/Items.lean`), as an array value at its end (`EUpd.region_firstItems`); an owned
+(`FirstItems`, `Mem/Items.lean`), also through a copy of the whole array (`Mem/ItemCopy.lean`), as an array
+value at its end (`EUpd.region_firstItems`); an owned
 `[n]T` read and written at an index that the code computes (`vector_loadElem`, `vector_storeElem`,
 `Mem/Typed.lean`) and at literal ones (`vectorGetSet`, `Mem/EncViews.lean`); a block assigned whole
 (`store_value`), some bytes of a buffer read as one array (`arr_loadVecAt`, `Mem/ArrVec.lean`), and a buffer
@@ -33,6 +34,37 @@ theorem copyLast_total (i : BitVec 64) (x : BitVec 32) (h0 : 0 < i.toNat) (h : i
         up (regionIn p A S K 4 ws)) := by
   unfold copyLast
   fsym
+
+/-- `w[i] = w[i - 1]` as Zig 0.14.1 and 0.15.2 lower it: the item of a copy of the whole array
+(`regionLoadCopy`, `copiedItemFirst`, `Mem/ItemCopy.lean`). -/
+def copyLastWhole (i : BitVec 64) : MemM Unit := (do
+  let w ← Zig.callM (Zig.loadCopy (Vector (BitVec 32) 16) 64 4 p
+    (Zig.Bytes.Copy.items 16 4 (Zig.Bytes.Copy.leaf (BitVec 32))))
+  let j ← Zig.sub false i 1
+  let x ← Zig.callR (Zig.Bytes.item (BitVec 32) w 16 4 j >>= fun bs => Zig.Bytes.get (BitVec 32) bs 0)
+  Zig.callM (Zig.store 4 (p.elem 4 i) x) : Zig.MM Unit Unit).run' ()
+
+/-- The same step of the filling loop. -/
+theorem copyLastWhole_total (i : BitVec 64) (x : BitVec 32) (h0 : 0 < i.toNat) (h : i.toNat < 16) :
+    FTotalTriple (FAssn.ex fun ws : Array Byte => ⟪ws.size = 64 ∧ FirstItems (fun _ => x) ws i.toNat⟫ ⋆
+        up (regionIn p A S K 4 ws)) (copyLastWhole p i)
+      (fun _ => FAssn.ex fun ws : Array Byte => ⟪ws.size = 64 ∧ FirstItems (fun _ => x) ws (i.toNat + 1)⟫ ⋆
+        up (regionIn p A S K 4 ws)) := by
+  unfold copyLastWhole
+  fsym
+
+set_option linter.unusedVariables false in
+/-- Rejected: an item of the copy that may be undefined. -/
+example (i : BitVec 64) (x : BitVec 32) (ws : Array Byte) (hs : ws.size = 64) (h : i.toNat < 16)
+    (hf : FirstItems (fun _ => x) ws i.toNat) : True := by
+  fail_if_success
+    have : FTotalTriple (up (regionIn p A S K 4 ws))
+        ((do let w ← Zig.callM (Zig.loadCopy (Vector (BitVec 32) 16) 64 4 p
+               (Zig.Bytes.Copy.items 16 4 (Zig.Bytes.Copy.leaf (BitVec 32))))
+             Zig.callR (Zig.Bytes.item (BitVec 32) w 16 4 i >>= fun bs => Zig.Bytes.get (BitVec 32) bs 0) :
+          Zig.MM Unit (BitVec 32)).run' ())
+        (fun _ => up (regionIn p A S K 4 ws)) := by fsym; done
+  trivial
 
 /-- At the end of the loop the region is an array value. -/
 theorem filled_total (x : BitVec 32) :

@@ -38,6 +38,12 @@ omit [Enc T] in
 @[simp] theorem itemsAt_toList (vs : List T) (k n : Nat) (h : k + n ≤ vs.length) :
     (itemsAt vs k n h).toList = (vs.drop k).take n := rfl
 
+omit [Enc T] in
+/-- An item of the loaded vector is the array's item. -/
+@[fsym_arith] theorem itemsAt_getElem (vs : List T) {k n i : Nat} (h : k + n ≤ vs.length) (hi : i < n) :
+    (itemsAt vs k n h)[i] = vs[k + i] := by
+  simp [itemsAt]
+
 /-- An array split at two boundaries goes back together in an actual memory. -/
 private theorem arr_rejoin {k n : Nat} {m : Mem} {h hF : Heap} (hn : 0 < Enc.size T)
     (hk : k + n ≤ vs.length)
@@ -96,5 +102,12 @@ theorem FTotalTriple.arr_loadVec_nat {n k : Nat} (hn : 0 < Enc.size T) (h0 : 0 <
   generalize (q.off - p.off).toNat / Enc.size T = k at h e ⊢
   subst e
   exact FTotalTriple.arr_loadVec_nat hn h0 hs h
+
+/-- `arr_loadVecAt` through the array's own pointer (`p.*` of a `*[n]T`): the first `n` items. -/
+@[fsym] theorem FTotalTriple.arr_loadVec {n : Nat} (hn : 0 < Enc.size T) (h0 : 0 < n)
+    (hs : Enc.align T ∣ Enc.size T) (h : 0 + n ≤ vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load (Vector T n) (Enc.align T) p)
+      (fun v => ⟪v = itemsAt vs 0 n h⟫ ⋆ up (Zig.arr p vs)) := by
+  simpa [Ptr.add_zero] using FTotalTriple.arr_loadVec_nat (p := p) (vs := vs) (k := 0) hn h0 hs h
 
 end Zig

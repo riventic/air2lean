@@ -37,6 +37,14 @@ theorem load_vector {vs : List (BitVec 16)} {k : Nat} (hk : k + 4 ≤ vs.length)
       (fun v => ⟪v = itemsAt vs k 4 hk⟫ ⋆ up (arr p vs)) := by
   fsym
 
+/-- `p.*[i]` as Zig 0.14.1 and 0.15.2 lower it: the whole array, then an item of the value. -/
+theorem load_whole {vs : List (BitVec 16)} {i : BitVec 64} (hl : vs.length = 4) (hi : i.toNat < 4) :
+    FTotalTriple (up (arr p vs))
+      ((do let v ← Zig.callM (Zig.load (Vector (BitVec 16) 4) 2 p)
+           Zig.callR (Zig.vindex v i) : Zig.MM Unit (BitVec 16)).run' ())
+      (fun r => ⟪r = vs[i.toNat]⟫ ⋆ up (arr p vs)) := by
+  fsym
+
 /-- Forming the pointer one past the end, by a signed offset. -/
 theorem project_end {vs : List (BitVec 32)} {k : Nat} {i : BitVec 64} (hb : p.block = some b)
     (hi : (k : Int) + i.toInt = vs.length) (hk : k < vs.length) :

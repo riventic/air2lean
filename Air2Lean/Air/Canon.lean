@@ -45,27 +45,19 @@ supported version, so one translation (and the proofs over it) serves all versio
    `s[i].len`) keeps its pointers and its `load`, because a read of the whole item would read the
    other parts too. An item that is read as a whole is `itemReads`'.
 2. `itemReads`. A read of one item through a pointer is `ptr_elem_val` in 0.15.2, and
-   `ptr_elem_ptr` then `load` in 0.16.0. Some reads of one item of an array (`a[i]` of a local,
-   `p.*[i]`) are a `load` of the whole array then `array_elem_val` in 0.14.1 and 0.15.2, and the
-   same `ptr_elem_ptr` and `load` in 0.16.0.
-   The pass changes the first pair to one `ptr_elem_val`, and the second one only for an array in a
-   local that no other thread can reach (`localPlaces`). The whole-array load reads every item, so
-   it races with another thread's write of any item, which the read of one item does not
-   (docs/architecture-audit/2026-12-24-narrowed-reads.md). Every other whole-array load stays, and
-   the model reads the whole array, as the AIR says. A pair is changed only if its first instruction
-   has no other use and is not a lane pointer (`vector_index`), which stays a bit-pointer; a load of
-   a vector whose lanes are not power-of-two bytes (`bool`, `u3`, `u24`, `f80`) is not folded either.
+   `ptr_elem_ptr` then `load` in 0.16.0; the pass changes the pair to one `ptr_elem_val`. It does
+   so only if the item pointer has no other use and is not a lane pointer (`vector_index`), which
+   stays a bit-pointer.
    A `slice_elem_ptr`/`load` pair similarly becomes `slice_elem_val` at the load's position.
    An item pointer is folded only at the alignment that the item read loads with
    (`itemPtrAligned`): item 0 of an `align(4)` array of bytes has an `align(4)` pointer, and its
    `load` stays.
    An item pointer's `load` must come directly after it in its body (debug instructions aside): the
    pointer's bounds check is not moved past anything that could end the run first.
-   A whole-array `load` and its `array_elem_val` may have instructions between them, as the bounds
-   checks of the index: the item read takes the place of the `array_elem_val`, where the index is
-   known. The two are in one body, the `array_elem_val` is the load's only reader, and everything
-   between them only reads (`readPassable`), so the item has the bytes that the `load` read. After a
-   store, a call or anything else that is not in that class, the pair stays.
+   Some reads of one item of an array (`a[i]` of a local, `p.*[i]`) are a `load` of the whole array
+   then `array_elem_val` in 0.14.1 and 0.15.2. That pair stays: the `load` reads every item, so it
+   races with another thread's write of any item, and no relation of the certificates holds between
+   the two (docs/architecture-audit/2026-12-24-narrowed-reads.md).
 3. `dropTrueChecks`. For `s[a..b]`, 0.15.2 checks `a <= b` a second time, after the check
    that panics when it is false, and for `s[0..b]` it checks `0 <= b`; 0.16.0 does neither. The
    pass drops a safety check (`checkCond?`) that is always true, and its comparison: `0 <= x`,
@@ -559,10 +551,10 @@ check: a conservative over-approximation. -/
 def sinkPassable (i : RawInst) : Bool :=
   isDbgTag i.tag || (checkCond? i).isSome || sinkPassTags.contains i.tag
 
-/-- The number of the stretch of `pass` instructions that each instruction is in, nested bodies
-included. Two instructions have one number only if they are in one body and everything from the first
-up to the second is `pass`. -/
-def stretches (pass : RawInst → Bool) (body : Array RawInst) : Std.HashMap InstId Nat := Id.run do
+/-- The number of the stretch of `sinkPassable` instructions that each instruction is in, nested
+bodies included. Two instructions have one number only if they are in one body and everything from
+the first up to the second is `sinkPassable`. -/
+def stretches (body : Array RawInst) : Std.HashMap InstId Nat := Id.run do
   let bodies := #[body] ++ (flatten body).flatMap fun i =>
     #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
   let mut n : Nat := 0
@@ -570,7 +562,7 @@ def stretches (pass : RawInst → Bool) (body : Array RawInst) : Std.HashMap Ins
   for b in bodies do
     for i in b do
       stretch := stretch.insert i.id n
-      unless pass i do n := n + 1
+      unless sinkPassable i do n := n + 1
     n := n + 1
   return stretch
 
@@ -592,7 +584,7 @@ partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
     | .inst y => isInt ((byId[y]?).bind (·.ty))
     | _ => false
   -- A pointer comparison repeats an earlier one only in the same stretch (module doc).
-  let epochs := stretches sinkPassable f.body
+  let epochs := stretches f.body
   let mut gone : Std.HashSet InstId := {}
   let bodies := #[f.body] ++ all.flatMap fun i =>
     #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
@@ -628,93 +620,6 @@ def allocAddressTags : List String :=
   ["struct_field_ptr", "struct_field_ptr_index_0", "struct_field_ptr_index_1",
    "struct_field_ptr_index_2", "struct_field_ptr_index_3", "ptr_elem_ptr"]
 
-/-- The `alloc`s whose address does not escape: no other thread, callee or caller has it or can get
-it. An address is the `alloc` or a value formed from an address: a field or item pointer, pointer
-arithmetic, or a `bitcast` (to a type of any kind). It is used only as the pointer of a plain `load`
-or store, as the base of another address, or by a debug instruction. Every other use is an escape:
-a stored or returned address, a call argument, integer arithmetic, an atomic operation, a slice, and
-every tag that is not listed here.
-
-It admits a cast to another pointee, because it is a fact about who has the address.
-`usesEscapingAllocs` (`Air2Lean/Memory.lean`) asks another question, on the decoded function: which
-`alloc` must be a memory block because a `Locals` field cannot hold it. -/
-def unsharedAllocs (f : RawFunc) : Std.HashSet InstId := Id.run do
-  let all := flatten f.body
-  let formsAddress (tag : String) : Bool :=
-    allocAddressTags.contains tag || tag == "ptr_add" || tag == "ptr_sub" || tag == "bitcast"
-  -- Each address, with the `alloc` that it comes from.
-  let mut root : Std.HashMap InstId InstId := {}
-  let mut unshared : Std.HashSet InstId := {}
-  for i in all do
-    if i.tag == "alloc" then
-      root := root.insert i.id i.id
-      unshared := unshared.insert i.id
-    else if formsAddress i.tag then
-      if let some (.inst b) := (i.args[0]? : Option Val) then
-        if let some r := root[b]? then root := root.insert i.id r
-  for i in all do
-    for p in i.uses do
-      let some r := root[p]? | continue
-      -- `p` is the pointer operand and nothing else: `store(p, p)` stores the address.
-      let asPointer := i.args[0]? == some (.inst p) && (i.uses.filter (· == p)).size == 1
-      let access := i.tag == "load" || i.tag == "store" || i.tag == "store_safe"
-      unless isDbgTag i.tag || (asPointer && (access || root.contains i.id)) do
-        unshared := unshared.erase r
-  return unshared
-
-/-- The pointers to a whole object in an `alloc` that no other thread can reach
-(`unsharedAllocs`), each with its pointee type: the `alloc`, and the field and item pointers of such
-an object. A `load` of the pointee type through one is in bounds, aligned and in no data race. A
-cast or pointer arithmetic can point past the object, a bit-pointer names bits of a host integer,
-and a volatile read is a device effect of every item (`plainPtrOf`), so none of them is here. -/
-def localPlaces (f : RawFunc) : Std.HashMap InstId TyId := Id.run do
-  let unshared := unsharedAllocs f
-  let mut places : Std.HashMap InstId TyId := {}
-  for i in flatten f.body do
-    let t := i.ty.bind (f.types[·]?)
-    let l := i.ty.bind (f.layouts[·]?)
-    let some (.ptr _ _ child) := t | continue
-    unless plainPtrOf t l do continue
-    let inObject := match (i.args[0]? : Option Val) with
-      | some (.inst b) => allocAddressTags.contains i.tag && places.contains b
-      | _ => false
-    if unshared.contains i.id || inObject then places := places.insert i.id child
-  return places
-
-/-- The tags of the operations, besides those of `sinkPassTags`, that change no memory: a value
-computed from the operands, a pointer cast or a slice formation. With `sinkPassTags` they are the
-raw tags of `DupCheck.stillOp` and of `bitcast` (`tests/roadmap/air-semantics/CanonItemReads.lean`
-decodes every tag and checks it, and proves that each keeps the memory's blocks). An allow-list. -/
-def valueTags : Array String := #[
-  "div_float", "add_with_overflow", "sub_with_overflow", "mul_with_overflow", "shl_with_overflow",
-  "clz", "ctz", "popcount", "byte_swap", "bit_reverse", "neg", "abs", "sqrt", "floor", "ceil",
-  "trunc_float", "round", "sin", "cos", "tan", "exp", "exp2", "log", "log2", "log10", "mul_add",
-  "fptrunc", "fpext", "float_from_int", "int_from_float", "int_from_float_safe", "shl", "shl_exact",
-  "shl_sat", "shr", "shr_exact", "cmp_vector", "splat", "select", "reduce", "shuffle_one",
-  "shuffle_two", "shuffle", "array_to_vector", "bitcast", "bitcast_safe", "is_named_enum_value",
-  "get_union_tag", "union_init", "runtime_nav_ptr", "slice_len", "slice", "slice_ptr",
-  "array_to_slice", "tag_name", "error_name", "cmp_lt_errors_len", "cmp_lte_errors_len",
-  "struct_field_val", "aggregate_init", "array_elem_val"]
-
-/-- The tags of the plain reads. They change no memory but the record of accesses. -/
-def readTags : Array String := #["load", "ptr_elem_val", "slice_elem_val"]
-
-/-- The tags of the control flow inside one body: a block or a branch, and what leaves one. -/
-def controlTags : Array String := #[
-  "block", "dbg_inline_block", "cond_br", "switch_br", "br", "repeat", "ret", "ret_safe", "unreach", "trap"]
-
-/-- An instruction after which every block of the memory has the bytes that it had before, if the
-run goes on after it: debug information, a safety check (`checkCond?`: its failing side ends the
-run), an operation that changes no memory, a plain read, or a block or branch of only such
-instructions. A `volatile` read is a device effect and an atomic one synchronises: neither is here,
-nor is any tag that is not listed. `tyOf`: the type of an operand. -/
-partial def readPassable (f : RawFunc) (tyOf : Val → Option TyId) (i : RawInst) : Bool :=
-  let plainRead := readTags.contains i.tag &&
-    (((i.args[0]?).bind tyOf).bind (f.layouts[·]?)).any (!·.isVolatile)
-  let nested := #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
-  sinkPassable i || valueTags.contains i.tag || plainRead ||
-    (controlTags.contains i.tag && nested.all (·.all (readPassable f tyOf)))
-
 /-- `itemReads` (module doc). -/
 def itemReads (f : RawFunc) : RawFunc := Id.run do
   let all := flatten f.body
@@ -728,9 +633,7 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
     | _ => none
   -- The non-debug instruction after each one in the same body.
   let next := nextNonDebug f.body
-  let places := localPlaces f
   let tyOf := operandTypes f
-  let stretch := stretches (readPassable f tyOf) f.body
   -- The item read that replaces each instruction, and the instructions that go.
   let mut repl : Std.HashMap InstId (String × Val × Val) := {}
   let mut gone : Std.HashSet InstId := {}
@@ -747,26 +650,6 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
       if !lane && itemAligned f tyOf x && u.tag == "load" && u.args[0]? == some (.inst x.id) &&
           next[x.id]? == some u.id then
         repl := repl.insert u.id ("ptr_elem_val", p, i); gone := gone.insert x.id
-    | "load", some p, _, some u =>
-      -- A lane of a bit-packed vector (`bool`, `u3`, `u24`, `f80`) is not an item at a byte
-      -- stride: the whole-vector load and `array_elem_val` stay.
-      let packed := match x.ty.bind (f.types[·]?) with
-        | some (.vector _ c) => match f.types[c]? with
-          | some (.int _ bits) | some (.float bits) => bits < 8 || bits &&& (bits - 1) != 0
-          | _ => true
-        | _ => false
-      -- A `load` that is itself folded with its item pointer stays as that item read: folding it
-      -- again would name the pointer that goes.
-      let folded := repl.contains x.id
-      -- The load reads every item, the item read one: another thread must not reach the others.
-      let isLocal := match p with
-        | .inst b => (places[b]?).any (some · == x.ty)
-        | _ => false
-      -- Nothing from the load up to the item changes the memory, so the item is still there.
-      if isLocal && !packed && !folded && u.tag == "array_elem_val" &&
-          u.args[0]? == some (.inst x.id) && stretch[x.id]? == stretch[u.id]? then
-        if let some i := u.args[1]? then
-          repl := repl.insert u.id ("ptr_elem_val", p, i); gone := gone.insert x.id
     | _, _, _, _ => pure ()
   let body := rewriteBody (body := f.body) fun i =>
     if gone.contains i.id || (isDbgTag i.tag && i.uses.any gone.contains) then none
