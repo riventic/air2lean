@@ -93,12 +93,12 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 20,666 functions of the committed exports that the translator accepts, the semantics covers 15,567 and
-7,056 have a certificate (2026-12-27; an upper bound: not every one of them has been elaborated by Lean,
-[certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)); of the 146 example functions, 115. The largest groups
-without a certificate are translations with a model registry (3,562); without semantics, for one reason only, pointers
-to vector lanes (646), casts (563), indirect calls (439), `@returnAddress` (421), functions outside the program (305)
-and slice constants (294).
+Of the 20,734 functions of the committed exports that the translator accepts, the semantics covers 17,203 and
+7,067 have a certificate (2026-12-27; an upper bound: not every one of them has been elaborated by Lean,
+[certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)); of the 146 example functions, 117. The largest groups
+without a certificate are translations with a model registry (3,562); without semantics, for one reason only, indirect calls (832), casts (584),
+`@returnAddress` (421), functions outside the program (228), `undefined` pointer operands (166) and fields of packed
+structs and unions (137).
 
 | Step | What is left | Branch |
 |---|---|---|
@@ -109,9 +109,9 @@ and slice constants (294).
 | 5 | A certificate states its theorem about the raw function, checked in the kernel | `claude/v02-raw-theorem` |
 | 6 | Globals, function addresses, `threadlocal`, `extern` (#1591) | done, but for certificates of a spawn in a program with `threadlocal` globals |
 | 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | `claude/v01-indirect-calls` for a, `claude/v01-externals` for b and c |
-| 8 | Values in memory at every pointer width and byte order: done (#1593). Pointers to vector lanes, big-endian bit-pointers, vector items without a byte of their own ([v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | `claude/v01-lane-pointers` |
-| 9 | Remaining instruction arms: casts, labelled switch, packed and union fields, float lanes, flagged floats; constants with payloads, slices and undefined parts | `claude/v01-casts`, `claude/v01-constants` |
-| 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), atomics on enums (d), `std.Io` in memory (e) | `claude/v02-memory-rules` for c and d; handoff `claude/v02-arrays` for b |
+| 8 | Values in memory at every pointer width and byte order (#1593), pointers to vector lanes, big-endian bit-pointers and runtime lane stores (#1627). Open: `volatile` pointers (10 functions, [v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | done, but for the 10 functions |
+| 9 | Remaining instruction arms: casts, comparisons, packed and union fields, flagged floats, operands with undefined parts (constants with parts: done, #1623 and #1629) | `claude/v01-casts`, `claude/v01-undef-operands`, `claude/v01-nan-const-stores` |
+| 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), atomics on enums (d), `std.Io` in memory (e) | `claude/v02-memory-rules` for c and d; handoff `claude/v02-arrays` for b; bit-pointers, lane pointers and packed structs: `claude/v02-place-rules` |
 | 11 | Certificates for translations with a model registry; for `layout`, `lists`, `sync`, `threadsync`, `floatops` (187 functions), then the fixtures | `claude/v02-registry-certs` |
 | 12 | Elaborate every certificate that the census counts ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)) | `claude/v02-cert-check` |
 | 13 | Refresh the trust report and close | last |
