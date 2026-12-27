@@ -161,8 +161,7 @@ MUTANTS = {
         F80, "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 (some 8) [8, 2]))",
         "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 none [8, 2]))"),
     "f80-nan-global-one-integer": (
-        F80, "abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [(((Zig.wordsEncOf .big 80 (some 8) [8, 2])",
-        "abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [(((Zig.wordsEncOf .big 80 (some 8) [])"),
+        F80, "[8, 2]; ((Zig.wordsEncOf .big 80 (some 8) [8, 2])", "[8, 2]; ((Zig.wordsEncOf .big 80 (some 8) [])"),
     "f80-nan-memset-one-integer": (
         F80, "letI : Zig.Enc (BitVec 80) := Zig.wordsEncOf .big 80 (some 8) [8, 2]; Zig.memset",
         "letI : Zig.Enc (BitVec 80) := Zig.wordsEncOf .big 80 (some 8) []; Zig.memset"),
