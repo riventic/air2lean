@@ -2732,7 +2732,9 @@ def arrayFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
     let some sc := v.constTy?.bind (scalar? f) | continue
     let some term := constTerm c f v | throw s!"function {f.name}: an array constant without a generated term"
     names := names ++ [s!"{air}_array{k}"]
-    out := out.push s!"theorem {air}_array{k} : constAgg {air}.noBody {printVal v} =\n    pure {sc.enc term} := rfl"
+    -- That an error is one of its declared set compares names, which `rfl` unfolds only so.
+    let proof := if v.constTy?.any (hasDeclaredErr f) then "by with_unfolding_all rfl" else "rfl"
+    out := out.push s!"theorem {air}_array{k} : constAgg {air}.noBody {printVal v} =\n    pure {sc.enc term} := {proof}"
   for i in allInsts f.body do
     let .aggregateInit elems := i.op | continue
     let some (.array _ item _) := f.types[i.ty]? | continue
