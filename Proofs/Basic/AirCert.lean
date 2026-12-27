@@ -10064,6 +10064,7 @@ def enc_sum : Basic.sumExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
+set_option maxHeartbeats 600000 in
 theorem sum_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Basic.sumLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sum, args, call, (view_sum a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
@@ -10223,6 +10224,7 @@ def enc_totalWeightedTardiness : Basic.totalWeightedTardinessExit → Exit
   | .br7 => .br 7 .void
   | .rep8 => .rep 8
 
+set_option maxHeartbeats 1400000 in
 theorem totalWeightedTardiness_loop8_body (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) 
     (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (5, .cell 3 5 [])) (h5 : env 5 = some (6, .cell 5 6 [])) (s : Basic.totalWeightedTardinessLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0), slots⟩ (Array.toList #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
