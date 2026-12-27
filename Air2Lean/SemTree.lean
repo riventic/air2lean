@@ -34,10 +34,12 @@ variable [SpawnTargets Tgt]
 concurrent callees run by this oracle; every other name is `runOn`'s, a run with no stop (as
 `Zig.callMC` calls it). An atomic op of a function that is not in `conc` is stuck there
 (`Sem.evalStep_memM`), and so is a bound call (`Sem.callValue_memM`). `Tgt`: the program's spawn
-targets (`Emit.lean`). -/
-def runConc (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc : List String) (name : String)
+targets (`Emit.lean`). A registry model can step on state that other threads change, so the
+interpreter stops before it (`ConcM.shared`), as the generated call does (`Zig.callSharedC`). -/
+def runConc (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Models p] (names conc : List String) (name : String)
     (args : List Value) : ConcM Tgt Value :=
-  if conc.contains name then
+  if p.isModel name then ConcM.shared (modelCall p name args)
+  else if conc.contains name then
     match p.lookup name with
     | some f => execFunc p (runConc Tgt p names conc) f args
     | none => ConcM.liftMem (StateT.lift stuck)
@@ -76,7 +78,7 @@ def runTask (G : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
 
 /-- The interpreter's dispatcher: a child runs the semantics of its function, between making and freeing
 its own instances of the program's `threadlocal` globals (`threadStorage`). -/
-def dispatch (p : Prog) (names conc : List String) (t : Tgt) : ConcM Tgt Unit :=
+def dispatch (p : Prog) [Models p] (names conc : List String) (t : Tgt) : ConcM Tgt Unit :=
   threadStorage (tlsOf p) (runTask (runConc Tgt p names conc) t)
 
 theorem runTask_mono {G H : Oracle (ConcM Tgt)} (h : G ⊑ H) (t : Tgt) : runTask G t ⊑ runTask H t := by
@@ -99,20 +101,42 @@ theorem liftMem_stuck_le {α : Type} (y : ConcM Tgt α) :
     (ConcM.liftMem (StateT.lift (stuck : Result α)) : ConcM Tgt α) ⊑ y :=
   fun _ _ => Zig.CoN.le.bot _
 
+omit [SpawnTargets Tgt] in
+theorem shared_mono {α : Type} {x y : MemM α} (h : x ⊑ y) : (ConcM.shared x : ConcM Tgt α) ⊑ ConcM.shared y :=
+  MonoBind.bind_mono_right fun _ => ConcM.monotone_liftMem (fun x : MemM α => x) monotone_id _ _ h
+
+/-- `G` answers the names outside `conc` with `H`: a registry model after a stop, any other function
+without one. -/
+def Lifts (p : Prog) (conc : List String) (G : Oracle (ConcM Tgt)) (H : Oracle) : Prop :=
+  ∀ name args, (p.isModel name = true → G name args = ConcM.shared (H name args)) ∧
+    (p.isModel name = false → name ∉ conc → G name args = ConcM.liftMem (H name args))
+
+omit [SpawnTargets Tgt] in
+/-- The case of a program without a registry. -/
+theorem Lifts.of_empty {p : Prog} {conc : List String} {G : Oracle (ConcM Tgt)} {H : Oracle}
+    (h : p.models = #[]) (hm : ∀ name args, name ∉ conc → G name args = ConcM.liftMem (H name args)) :
+    Lifts p conc G H := fun name args =>
+  ⟨fun h' => by rw [isModel_of_empty h name] at h'; cases h', fun _ => hm name args⟩
+
 /-- Soundness of any fixpoint, as `runOn_le_of_fixpoint`: `G` answers the names in `conc` with a
 solution of their equations and the others with `H`, which is above their semantics. -/
-theorem runConc_le_of_fixpoint (p : Prog) (names conc : List String) (G : Oracle (ConcM Tgt))
+theorem runConc_le_of_fixpoint (p : Prog) [Models p] (names conc : List String) (G : Oracle (ConcM Tgt))
     (H : Oracle) (hH : runOn p names ⊑ H)
     (hG : ∀ name f args, name ∈ conc → p.lookup name = some f →
       argsOk f f.params.toList args = true → execFunc p G f args = G name args)
-    (hm : ∀ name args, name ∉ conc → G name args = ConcM.liftMem (H name args)) :
+    (hm : Lifts p conc G H) :
     runConc Tgt p names conc ⊑ G := by
   apply runConc.fixpoint_induct Tgt p names conc (motive := fun r => r ⊑ G)
   · exact fun c hc h => csup_le hc h
   · intro r hr name args
-    show (if conc.contains name then
+    show (if p.isModel name then ConcM.shared (modelCall p name args) else if conc.contains name then
       match p.lookup name with | some f => execFunc p r f args | none => ConcM.liftMem (StateT.lift stuck)
       else ConcM.liftMem (runOn p names name args)) ⊑ G name args
+    split
+    · rename_i h
+      rw [(hm name args).1 h, ← runOn_of_model (names := names) h]
+      exact shared_mono (hH name args)
+    rename_i hx
     split
     · rename_i hn
       split
@@ -124,20 +148,33 @@ theorem runConc_le_of_fixpoint (p : Prog) (names conc : List String) (G : Oracle
           exact liftMem_stuck_le _
       · exact liftMem_stuck_le _
     · rename_i hn
-      rw [hm name args fun h => hn (List.contains_iff_mem.mpr h)]
+      rw [(hm name args).2 (Bool.eq_false_iff.mpr hx) fun h => hn (List.contains_iff_mem.mpr h)]
       exact ConcM.monotone_liftMem (fun x : MemM Value => x) monotone_id _ _ (hH name args)
 
-theorem runConc_of_lookup {p : Prog} {names conc : List String} {name : String} {f : Func}
+theorem runConc_of_lookup {p : Prog} [Models p] {names conc : List String} {name : String} {f : Func}
     (hn : name ∈ conc) (hf : p.lookup name = some f) (args : List Value) :
     runConc Tgt p names conc name args = execFunc p (runConc Tgt p names conc) f args := by
   rw [runConc]
-  simp only [List.contains_iff_mem.mpr hn, ite_true, hf]
+  simp only [isModel_of_lookup hf, Bool.false_eq_true, ite_false, List.contains_iff_mem.mpr hn, ite_true, hf]
+
+/-- A registry model's call stops first: another thread can run between the last step and the model's. -/
+theorem runConc_of_model {p : Prog} [Models p] {names conc : List String} {name : String}
+    (h : p.isModel name = true) (args : List Value) :
+    runConc Tgt p names conc name args = ConcM.shared (modelCall p name args) := by
+  rw [runConc]
+  simp only [h, ite_true]
 
 /-- A function outside `conc` runs without a stop. -/
-theorem runConc_of_not_mem {p : Prog} {names conc : List String} {name : String} (hn : name ∉ conc)
-    (args : List Value) : runConc Tgt p names conc name args = ConcM.liftMem (runOn p names name args) := by
+theorem runConc_of_not_mem {p : Prog} [Models p] {names conc : List String} {name : String}
+    (hx : p.isModel name = false) (hn : name ∉ conc) (args : List Value) :
+    runConc Tgt p names conc name args = ConcM.liftMem (runOn p names name args) := by
   rw [runConc]
-  simp only [mt List.contains_iff_mem.mp hn, Bool.false_eq_true, ite_false]
+  simp only [hx, mt List.contains_iff_mem.mp hn, Bool.false_eq_true, ite_false]
+
+/-- The semantics answers the names outside `conc` with `runOn`'s. -/
+theorem runConc_lifts (p : Prog) [Models p] (names conc : List String) :
+    Lifts p conc (runConc Tgt p names conc) (runOn p names) := fun _ args =>
+  ⟨fun h => by rw [runConc_of_model h, runOn_of_model h], fun hx hn => runConc_of_not_mem hx hn args⟩
 
 /-- Every selected concurrent function satisfies its equation under `G` on well-typed arguments. -/
 def FixpointC (p : Prog) (G : Oracle (ConcM Tgt)) : Table → Prop
@@ -146,9 +183,9 @@ def FixpointC (p : Prog) (G : Oracle (ConcM Tgt)) : Table → Prop
     (∀ f args, p.lookup n = some f → argsOk f f.params.toList args = true →
       execFunc p G f args = G n args) ∧ FixpointC p G t
 
-theorem runConc_le_of_table {p : Prog} {names conc : Table} {G : Oracle (ConcM Tgt)} {H : Oracle}
+theorem runConc_le_of_table {p : Prog} [Models p] {names conc : Table} {G : Oracle (ConcM Tgt)} {H : Oracle}
     (hH : runOn p names ⊑ H) (h : FixpointC p G conc)
-    (hm : ∀ name args, name ∉ conc → G name args = ConcM.liftMem (H name args)) :
+    (hm : Lifts p conc G H) :
     runConc Tgt p names conc ⊑ G := by
   refine runConc_le_of_fixpoint p names conc G H hH (fun name f args hmem hp => ?_) hm
   clear hm hH

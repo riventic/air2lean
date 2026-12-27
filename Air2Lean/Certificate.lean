@@ -4381,7 +4381,7 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
     "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
     "result, panic and stop at a sync op that it has is the generated definition's. -/",
     s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC := by",
-    "  refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_",
+    "  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl fun name args h => ?_)",
     "  unfold genC",
     "  split <;> first | rfl | exact absurd (by decide) h", ""]
   if spawn.outside.isNone then out := out ++ dispatchCert T ns covered others declOf
