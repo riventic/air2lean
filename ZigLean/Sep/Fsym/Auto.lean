@@ -10815,6 +10815,8 @@ structure PathView where
   rest : FVarId
   /-- The path's own locals (data and facts), their types converted (`conv`). -/
   locals : Array LocalDecl
+  /-- The outer hypotheses `Paths` that the path still has. -/
+  has : Array FVarId
   /-- The outer context with the path's own locals. -/
   lctx : LocalContext
   insts : LocalInstances
@@ -10864,7 +10866,9 @@ def pathView? (Φ : MVarId) (outer : LocalContext) (xs : Array Expr) (p : JoinPa
     locals := locals.push d
     lctx := lctx.mkLocalDecl d.fvarId d.userName ty d.binderInfo d.kind
   let conv (e : Expr) : MetaM Expr := return (← instantiateMVars e).replaceFVars from' to
-  return some { path := p, vals, rest, locals, lctx, insts := ← getLocalInstances, from', to,
+  let has := (← getLCtx).decls.toArray.reduceOption.filterMap fun d =>
+    if d.type.isAppOfArity ``Paths 1 && outer.contains d.fvarId then some d.fvarId else none
+  return some { path := p, vals, rest, locals, has, lctx, insts := ← getLocalInstances, from', to,
                 B, α, P, ats := atoms (← conv P), c := ← conv c, Q := ← conv Q }
 
 /-- The facts of the outer context that the path has, with its values of the data locals `xs`, and for
@@ -11116,6 +11120,8 @@ structure JoinGoal where
   path's values of the outer data; how many they are. -/
   general : Expr
   used : Nat
+  /-- The outer hypotheses `Paths` whose cases every path opened: what the paths know says it again. -/
+  opened : Array FVarId
   /-- Its leading `∀`: the variables, the common facts, what the paths know. -/
   binders : Nat
   /-- For each path: the arguments of the statement, the joined precondition at them, and the proof
@@ -11262,7 +11268,11 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
           return some (v, args, P', ← acEq v.P P')
         | throwError "the statement has no premise for what the paths know"
       paths := paths.push r
-    return some { stmt, general, used := used.size, paths, binders := ys.size + facts.size + (if known?.isSome then 1 else 0) }
+    let opened := if known?.isNone then #[] else outer.decls.toArray.reduceOption.filterMap fun d =>
+      if d.type.isAppOfArity ``Paths 1 && paths.all fun (v, _) =>
+          !v.has.contains d.fvarId && v.locals.all (·.type != d.type)
+        then some d.fvarId else none
+    return some { stmt, general, used := used.size, opened, paths, binders := ys.size + facts.size + (if known?.isSome then 1 else 0) }
   catch ex =>
     s.restore
     trace[fsym.join] "join: {ex.toMessageData}"
@@ -11681,6 +11691,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
         if let some J ← joinGoal? outer insts xs group then
           let k ← withLCtx outer insts (mkFreshExprSyntheticOpaqueMVar J.stmt)
           let (_, k') ← k.mvarId!.introNP J.binders
+          let k' ← k'.tryClearMany J.opened
           trace[fsym.join] "join {id}: {group.size} paths of {paths.size} at {(← IO.getNumHeartbeats) / 1000}{indentD (← ppGoal k')}"
           joined := joined.push (J, stmts.size)
           stmts := stmts.push (J.general, J.generalize k)
