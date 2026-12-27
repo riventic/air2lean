@@ -74,6 +74,8 @@ DOT_FIELD_RE = re.compile(r"·\.(" + IDENT + r")")
 # `{ x with f := v }`, and a field of the structure that it copies.
 UPDATE_RE = re.compile(r"\{\s*(" + IDENT + r"(?:\." + IDENT + r")*)\s+with\b")
 FIELD_RE = re.compile(r"^\s+(" + IDENT + r"(?:\s+" + IDENT + r")*)[^:\n]*:", re.M)
+# The clause `deriving Repr, DecidableEq` that ends a structure or an inductive.
+DERIVING_RE = re.compile(r"\sderiving\s+([^\n]+)\s*\Z")
 # `(a b : T ...)`, `{a : T}`, `[a : T]`, `⦃a : T⦄`: bound names and the head token of their type.
 BINDER_RE = re.compile(r"[(\[{⦃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*:(?!=)\s*@?("
                        + IDENT + r"(?:\." + IDENT + r")*)")
@@ -588,6 +590,7 @@ class Decl:
     targets: list | None = None
     markers: dict = field(default_factory=dict)  # premise ID -> parameter indices
     variables: str = ""  # the binders of the `variable` commands in scope
+    derived: set = field(default_factory=set)  # the instances that its `deriving` clause makes
 
 
 @dataclass
@@ -624,6 +627,13 @@ def module_name(rel: Path) -> str:
 def binders(text: str) -> list[tuple[str, str]]:
     """(name, type head) of every explicit binder group in `text`."""
     return [(name, match.group(2)) for match in BINDER_RE.finditer(text) for name in match.group(1).split()]
+
+
+def derived_instance(class_name: str, type_name: str, namespaces: tuple[str, ...]) -> str:
+    """The name that Lean gives the instance of `deriving class_name` for `type_name`, in the namespace
+    of the clause: `NS.instReprPage_layout` for `Repr` and `NS.page_layout`."""
+    last = type_name.rsplit(".", 1)[-1]
+    return ".".join([*namespaces, f"inst{class_name.rsplit('.', 1)[-1]}{last[:1].upper()}{last[1:]}"])
 
 
 def type_head(decl: Decl, allow_parameters: bool = False) -> str:
@@ -703,6 +713,16 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             opens = tuple(file_opens + [o for s in scopes for o in s[2]])
             lean.tagged += [Decl(name, "attribute", lean, number, body, namespaces, opens,
                                  tokens=name_tokens(body[match.end():])) for name in sorted(name_tokens(match.group(1)))]
+        elif keyword == "deriving" and references:
+            classes, _, types = rest.strip().removeprefix("instance ").partition(" for ")
+            if types:  # `deriving instance C for T`: a declaration of its own
+                opens = tuple(file_opens + [o for s in scopes for o in s[2]])
+                lean.decls += [Decl(derived_instance(c, t, namespaces), "instance", lean, number, body, namespaces, opens,
+                                    tokens=name_tokens(body)) for c in TOKEN_RE.findall(classes)
+                               for t in TOKEN_RE.findall(types)]
+            elif lean.decls:  # the clause of the type above, on a line of its own
+                lean.decls[-1].derived |= {derived_instance(c, lean.decls[-1].name, namespaces)
+                                           for c in TOKEN_RE.findall(classes)}
         elif keyword == "end":
             if scopes:
                 scopes.pop()
@@ -754,6 +774,8 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
                 decl.binders.setdefault(name, set()).add(head)
             if keyword in {"theorem", "lemma", "example"}:
                 decl.statement = statement_of(body)
+            elif keyword in {"structure", "class", "inductive"} and (match := DERIVING_RE.search(body)):
+                decl.derived = {derived_instance(c, full, namespaces) for c in TOKEN_RE.findall(match.group(1))}
     # A marker that does not sit directly above a `def` would silently drop its premise.
     lean.errors += [f"{lean.rel}:{number - 1}: air2lean-premises marker does not precede a def"
                     for number in markers]
@@ -938,7 +960,8 @@ def load_repository(root: Path, config: dict) -> Repository:
                     decl.tokens.discard(name)
         for decl in lean.decls:
             if decl.name:
-                table.setdefault(decl.name, []).append(decl)
+                for name in (decl.name, *sorted(decl.derived)):
+                    table.setdefault(name, []).append(decl)
                 if decl.kind == "inductive":
                     first, _, rest = decl.text.partition("\n")
                     for line in [first.partition(" where")[2], *rest.split("\n")]:
@@ -1807,7 +1830,8 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
                          source_files: dict[str, str] | None = None, made=()) -> dict[str, set[str]]:
     """Conservative source bounds for the theorems of `roots` that Lean made and the source does not
     state (`d.eq_1`, `d.match_1.eq_1`, `d._proof_1`, `S.mk.injEq`): what the source shows of the
-    declaration `d` that the helper is named after. That one is of the module of the longest prefix
+    declaration `d` that the helper is named after, or of the type for whose `deriving` clause Lean
+    made `d` (`instReprT.repr.match_1.eq_1`). That one is of the module of the longest prefix
     in the graph, else of the helper's own. A definition of a module that a gate made (`made`) has no
     source: what the index gives to any theorem that sees the module. One of Lean's own brings nothing
     of the project, so its helper may rest on the universal premises only."""
@@ -1820,7 +1844,7 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
 
     def declared(name: str, module: str) -> list[Decl]:
         source_file = (source_files or {}).get(module)
-        return [d for d in repo.table.get(name, ()) if d.name == name and
+        return [d for d in repo.table.get(name, ()) if (d.name == name or name in d.derived) and
                 (d.file.rel == source_file if source_file is not None else d.file.module == module)]
 
     for theorem in roots:
