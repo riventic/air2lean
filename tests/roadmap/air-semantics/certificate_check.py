@@ -405,6 +405,11 @@ def shard_of(text):
     return int(index), int(count)
 
 
+def in_shard(key, index, count):
+    """By the unit's own key: another certificate that changes moves no unit to another shard."""
+    return int(key[:12], 16) % count == index - 1
+
+
 def main(argv=None):
     if argv is None and sys.argv[1:2] == ['elaborate']:
         return elaborate(Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]))
@@ -414,7 +419,7 @@ def main(argv=None):
     parser.add_argument('--state', type=Path, default=STATE, help='the directory of the results')
     parser.add_argument('--jobs', type=int, help='processes at once (default: scripts/par.py)')
     parser.add_argument('--mem-mib', type=int, help='memory of the elaborations at once (default: scripts/par.py)')
-    parser.add_argument('--shard', type=shard_of, help='I/N: every N-th unit from the I-th')
+    parser.add_argument('--shard', type=shard_of, help='I/N: one of N parts of the units, by their keys')
     parser.add_argument('--only', default='', help='translations whose label contains TEXT')
     parser.add_argument('--accept-rise', action='store_true', help='update: pin new failures too')
     args = parser.parse_args(argv)
@@ -426,7 +431,7 @@ def main(argv=None):
         selected = [t for t in census.translations(census.exports()) if args.only in t.label]
         results, units = collect(selected, args.translator.resolve())
         if args.shard:
-            units = units[args.shard[0] - 1::args.shard[1]]
+            units = [unit for unit in units if in_shard(unit.key, *args.shard)]
         if args.command == 'run':
             elaborate_all(units, args.state.resolve(), args.jobs, args.mem_mib or census.load('par').memory_budget_mib())
         found = failures_of(units, args.state)
