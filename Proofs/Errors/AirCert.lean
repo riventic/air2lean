@@ -4896,8 +4896,8 @@ def rawSteps_2 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 
 set_option maxHeartbeats 1000000 in
 set_option cbv.maxSteps 1600000 in
 set_option maxRecDepth 11500 in
-/-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
-theorem raw_steps :
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_0 :
     Walk.everyBody (callsTo ["errors.parseDigit"]) source_0.body.toList = true ∧
     Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
     Walk.everyBody (callsTo ["errors.parseDigit"]) raw_0.body.toList = true ∧
@@ -4910,13 +4910,13 @@ theorem raw_steps :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
-  Step.bound_of_chain _ _ raw_steps.2.1 rfl
+  Step.bound_of_chain _ _ raw_steps_0.2.1 rfl
 
 theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
-  Step.bound_of_chain _ _ raw_steps.2.2.2.2.1 rfl
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.1 rfl
 
 theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
-  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.1 rfl
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.1 rfl
 
 /-- The exported program's step policy. -/
 theorem rawPolicies : rawProgram.tickPolicies =
@@ -4931,11 +4931,11 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
   run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_steps.2.2.1, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_steps.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_steps.2.2.2.2.2.2.2.2, by decide +kernel⟩, trivial⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, _, rfl, raw_steps.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps.2.2.2.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps.2.2.2.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩) hn args
+    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_steps_0.2.2.1, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_steps_0.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2, by decide +kernel⟩, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, _, rfl, raw_steps_0.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps_0.2.2.2.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps_0.2.2.2.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩) hn args
 
 theorem rawClosedTable : Closed program table = true :=
-  closed_of_calls ⟨⟨source_0, _, rfl, raw_steps.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps.2.2.2.1, by decide +kernel⟩, trivial⟩⟩
+  closed_of_calls ⟨⟨source_0, _, rfl, raw_steps_0.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps_0.2.2.2.1, by decide +kernel⟩, trivial⟩⟩
 
 /-- `errors.digitOrZero`, as exported. -/
 theorem digitOrZero_raw (p0 : BitVec 8) (m : Zig.Mem) :

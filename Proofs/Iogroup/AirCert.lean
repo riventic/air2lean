@@ -122437,15 +122437,15 @@ def rawSteps_4 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 8 
 set_option maxHeartbeats 480000 in
 set_option cbv.maxSteps 300000 in
 set_option maxRecDepth 5000 in
-/-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
-theorem raw_steps :
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_0 :
     Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) source_4.body.toList = true ∧
     Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 ∧
     Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) raw_4.body.toList = true := by
   refine ⟨?_, ?_, ?_⟩ <;> cbv
 
 theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
-  Step.bound_of_chain _ _ raw_steps.2.1 rfl
+  Step.bound_of_chain _ _ raw_steps_0.2.1 rfl
 
 /-- The exported program's step policy. -/
 theorem rawPolicies : rawProgram.tickPolicies =
@@ -122465,11 +122465,11 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, trivial⟩
   run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_4, _, rfl, raw_steps.2.2, by decide +kernel⟩, trivial⟩)
-    (closed_of_calls ⟨⟨source_4, _, rfl, raw_steps.1, by decide +kernel⟩, trivial⟩) hn args
+    (closed_of_calls ⟨⟨raw_4, _, rfl, raw_steps_0.2.2, by decide +kernel⟩, trivial⟩)
+    (closed_of_calls ⟨⟨source_4, _, rfl, raw_steps_0.1, by decide +kernel⟩, trivial⟩) hn args
 
 theorem rawClosedTable : Closed program table = true :=
-  closed_of_calls ⟨⟨source_4, _, rfl, raw_steps.1, by decide +kernel⟩, trivial⟩
+  closed_of_calls ⟨⟨source_4, _, rfl, raw_steps_0.1, by decide +kernel⟩, trivial⟩
 
 /-- `debug.assert`, as exported. -/
 theorem debug_assert_raw (p0 : Bool) (m : Zig.Mem) :

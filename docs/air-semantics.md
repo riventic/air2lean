@@ -862,7 +862,7 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
 
 * **Per function**, the rewrites that fired become a list of `Sem.Step`: one constructor per generic theorem,
   with the IDs, the renaming or the types that it needs. `Step.chain` applies the steps and checks each
-  theorem's obligation. The kernel evaluates it on the two quoted functions (`raw_steps`, by `cbv`), and
+  theorem's obligation. The kernel evaluates it on the two quoted functions (`raw_steps_<k>`, by `cbv`), and
   `Step.bound_of_chain` composes the generic theorems to `raw_bound_<i>`: the function before is bound to the one
   after under every call oracle that keeps `Oracle.CellFree`. The steps are hints: wrong ones do not check.
 * **Per program**, `run_linked` and `runConc_linked` lift that to the two programs' own runs, on names closed
@@ -1945,7 +1945,7 @@ instruction. Each theorem unfolds only its own function.
 
 The theorems about the exported functions add, on the same machine (2026-12-27, whole certificate before and
 after): `Basic` (8 functions) 18.5 s to 27 s, `Iogroup` 11 s to 18 s, `Slices` (19 of its 21) 84 s to 135 s. `cbv`
-costs about 4 s per proof for its own preparation, so one proof (`raw_steps`) evaluates every chain. It evaluates
+costs about 4 s per proof for its own preparation, so small functions share one (`raw_steps_<k>`). It evaluates
 both sides of an `&&`; the laws that decide the first one early (`Cert.notUse_inst`, `Cert.castUsed_inst`) keep the
 walk over the uses of a local from growing exponentially.
 

@@ -9,7 +9,7 @@ certified function whose rewrites all have a generic theorem, the theorem about 
 rewrite (`<f>_raw`):
 
 * `raw_<i>`: the decoded exported function, quoted;
-* `raw_steps`: the steps from it to the canonical `source_<i>`, evaluated (`Sem.Step.chain`), each with its
+* `raw_steps_<k>`: the steps from it to the canonical `source_<i>`, evaluated (`Sem.Step.chain`), each with its
   theorem's obligation; `raw_bound_<i>`: these theorems composed (`Sem.Step.bound_of_chain`);
 * `rawPolicies`: the exported program's step policy, compared with the canonical one's;
 * `raw_run_<r>`, `raw_conc_<r>`: the two programs run in the relation `r` on the functions bound in it
@@ -246,44 +246,47 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
   let sources := (Array.range raw.funcs.size).map fun i => s!"raw_{i}"
   lines := lines ++ #["/-- The exported program. -/",
     s!"def rawProgram : Program := \{ program with funcs := {Certificate.arr id sources} }", ""]
-  let mut facts : Array (String × String) := #[]
-  let mut size := 0
+  -- The facts that `cbv` evaluates, with the size of their functions. It prepares its equations again for each
+  -- proof (about 4 s), so small functions share one; a proof of many large ones takes too much memory.
+  let mut groups : Array (Nat × Array (String × String)) := #[]
   let mut bounds : Array (Nat × Rel × Bool) := #[]
   let callsFact (side : String) (f g : Func) : String × String :=
     (s!"{side}_calls_{index f.name}",
       s!"Walk.everyBody (callsTo {list str (Certificate.callsIn g).toList.eraseDups.toArray}) {side}_{index f.name}.body.toList = true")
   for f in frag do
     let i := index f.name
-    if mems.any (·.name == f.name) then
-      size := size + f.allInsts.size
-      facts := facts.push (callsFact "source" f f)
-    if !has? f then continue
-    let .ok c := chains[i]! | continue
-    let some g := raw.funcs[i]? | continue
-    size := size + g.allInsts.size
-    let chained := s!"raw_chain_{i}"
-    lines := lines ++ #[s!"/-- The steps from `raw_{i}` to `source_{i}`. -/",
-      s!"def rawSteps_{i} : List Step := {list printStep c.steps.toArray}", ""]
-    unless c.back.isEmpty do
-      lines := lines ++ #["/-- The debug information without which the two agree. -/",
-        s!"def rawBack_{i} : List Step := {list printStep c.back.toArray}", ""]
-    let back := if c.back.isEmpty then "[]" else s!"rawBack_{i}"
-    facts := facts.push (chained, s!"Step.chain .{relName c.rel} rawSteps_{i} raw_{i} = Step.chain .eq {back} source_{i}")
-    unless c.back.isEmpty do
-      facts := facts.push (s!"raw_end_{i}", s!"(Step.chain .eq {back} source_{i}).isSome = true")
-    bounds := bounds.push (i, c.rel, c.back.isEmpty)
-    if mems.any (·.name == f.name) then
-      facts := facts.push (callsFact "raw" f g)
-  -- One proof for all functions: `cbv` prepares its equations again for each proof (about 4 s).
-  lines := lines ++ #[s!"set_option maxHeartbeats {400000 + 4000 * size} in", s!"set_option cbv.maxSteps {100000 + 10000 * size} in",
-    s!"set_option maxRecDepth {4000 + 50 * size} in",
-    "/-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/",
-    s!"theorem raw_steps :\n    {" ∧\n    ".intercalate (facts.toList.map (·.2))} := by",
-    if facts.size == 1 then "  cbv" else s!"  refine ⟨{", ".intercalate (facts.toList.map fun _ => "?_")}⟩ <;> cbv", ""]
-  let factNames := facts.map (·.1)
-  let fact (name : String) : String := match factNames.findIdx? (· == name) with
-    | some k => "raw_steps" ++ String.join (List.replicate k ".2") ++ if k + 1 == factNames.size then "" else ".1"
-    | none => s!"no fact {name}"
+    let isMem := mems.any (·.name == f.name)
+    let mut size := f.allInsts.size
+    let mut facts := if isMem then #[callsFact "source" f f] else #[]
+    if let (true, .ok c, some g) := (has? f, chains[i]!, raw.funcs[i]?) then
+      size := size + g.allInsts.size
+      lines := lines ++ #[s!"/-- The steps from `raw_{i}` to `source_{i}`. -/",
+        s!"def rawSteps_{i} : List Step := {list printStep c.steps.toArray}", ""]
+      unless c.back.isEmpty do
+        lines := lines ++ #["/-- The debug information without which the two agree. -/",
+          s!"def rawBack_{i} : List Step := {list printStep c.back.toArray}", ""]
+      let back := if c.back.isEmpty then "[]" else s!"rawBack_{i}"
+      facts := facts.push (s!"raw_chain_{i}",
+        s!"Step.chain .{relName c.rel} rawSteps_{i} raw_{i} = Step.chain .eq {back} source_{i}")
+      unless c.back.isEmpty do
+        facts := facts.push (s!"raw_end_{i}", s!"(Step.chain .eq {back} source_{i}).isSome = true")
+      if isMem then facts := facts.push (callsFact "raw" f g)
+      bounds := bounds.push (i, c.rel, c.back.isEmpty)
+    if facts.isEmpty then continue
+    groups := match groups.back? with
+      | some (n, fs) => if n + size ≤ 200 then groups.pop.push (n + size, fs ++ facts) else groups.push (size, facts)
+      | none => #[(size, facts)]
+  let mut proofs : Std.HashMap String String := {}
+  for (size, facts) in groups, k in [:groups.size] do
+    lines := lines ++ #[s!"set_option maxHeartbeats {400000 + 4000 * size} in",
+      s!"set_option cbv.maxSteps {100000 + 10000 * size} in", s!"set_option maxRecDepth {4000 + 50 * size} in",
+      "/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/",
+      s!"theorem raw_steps_{k} :\n    {" ∧\n    ".intercalate (facts.toList.map (·.2))} := by",
+      if facts.size == 1 then "  cbv" else s!"  refine ⟨{", ".intercalate (facts.toList.map fun _ => "?_")}⟩ <;> cbv", ""]
+    for (name, _) in facts, n in [:facts.size] do
+      proofs := proofs.insert name
+        (s!"raw_steps_{k}" ++ String.join (List.replicate n ".2") ++ if n + 1 == facts.size then "" else ".1")
+  let fact (name : String) : String := proofs.getD name s!"no fact {name}"
   let calls (side : String) (fs : Array Func) := called fact side (fs.map (index ·.name))
   for (i, rel, whole) in bounds do
     lines := lines ++ #[s!"theorem raw_bound_{i} : Bound .{relName rel} raw_{i} source_{i} :=",
