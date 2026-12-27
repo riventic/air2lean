@@ -23,6 +23,11 @@ open Zig Zig.FAssn Zig.Crc
 
 namespace Crc32
 
+/-- The list of several items loaded at once. -/
+theorem vectorFrom_toList [Inhabited T] {xs : List T} {k n : Nat} (h : k + n ≤ xs.length) :
+    (vectorFrom xs k n).toList = (xs.drop k).take n := by
+  rw [← itemsAt_eq_vectorFrom h, itemsAt_toList]
+
 /-- The initial state of both algorithms. -/
 abbrev ones : BitVec 32 := 0xffffffff
 
@@ -104,12 +109,12 @@ theorem crc32cHard_spec (p : Ptr) (n : BitVec 64) (bs : List (BitVec 8)) (h : n.
   unfold crc32cHard
   fsym [crc32cx, crc32cw, crc32ch, crc32cb]
   · rw [show bs.length - i3.toNat = 0 by fsym_arith]; rfl
-  · refine crc32_next (itemsAt_toList ..) (Eq.trans (by assumption) ?_) (by fsym_arith)
+  · refine crc32_next (vectorFrom_toList (by fsym_arith)) (Eq.trans (by assumption) ?_) (by fsym_arith)
     exact congrArg (fun k => bytes castagnoli ones (bs.take k)) (by fsym_arith)
   all_goals
     refine congrArg (fun c : BitVec 32 => ~~~c) (Eq.trans ?_ (congrArg (bytes castagnoli ones) bs.take_length))
     repeat first
-      | with_reducible refine crc32_next (itemsAt_toList ..) ?_ ?_
+      | with_reducible refine crc32_next (vectorFrom_toList ?_) ?_ ?_; rotate_left
       | with_reducible refine crc32_next_byte _ ?_ ?_
     refine Eq.trans (by assumption) (congrArg (fun k => bytes castagnoli ones (bs.take k)) ?_)
   all_goals fsym_arith
@@ -208,12 +213,12 @@ theorem crc32Hard_spec (p : Ptr) (n : BitVec 64) (bs : List (BitVec 8)) (h : n.t
   unfold crc32Hard
   fsym [crc32x, crc32w, crc32h, crc32b]
   · rw [show bs.length - i3.toNat = 0 by fsym_arith]; rfl
-  · refine crc32_next (itemsAt_toList ..) (Eq.trans (by assumption) ?_) (by fsym_arith)
+  · refine crc32_next (vectorFrom_toList (by fsym_arith)) (Eq.trans (by assumption) ?_) (by fsym_arith)
     exact congrArg (fun k => bytes ieee ones (bs.take k)) (by fsym_arith)
   all_goals
     refine congrArg (fun c : BitVec 32 => ~~~c) (Eq.trans ?_ (congrArg (bytes ieee ones) bs.take_length))
     repeat first
-      | with_reducible refine crc32_next (itemsAt_toList ..) ?_ ?_
+      | with_reducible refine crc32_next (vectorFrom_toList ?_) ?_ ?_; rotate_left
       | with_reducible refine crc32_next_byte _ ?_ ?_
     refine Eq.trans (by assumption) (congrArg (fun k => bytes ieee ones (bs.take k)) ?_)
   all_goals fsym_arith
