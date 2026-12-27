@@ -97,10 +97,10 @@
           "⊢ l'.wrote = l.wrote ++ bytes"
         ],
         "IoOpen.IoFileNeg.stream_all": [
-          "X"
+          "x : Unit ⊢ ∀ (n : BitVec 64), Except.ok w = Except.ok n → n.toNat = (fileBytes hd D splat.toNat).length"
         ],
         "IoOpen.IoFileNeg.close_twice": [
-          "fsym: no rule for the command extCall (Ext.call1"
+          "⋆ R ⋆ Closed f l) (extCall (Ext.call1 i7 io.userdata { ptr := x, len := 1#64 }) >>= fun"
         ]
       }
     },
@@ -108,13 +108,13 @@
       "reason": "Clients outside the contract of the interface's slot.",
       "fails": {
         "IoOpen.IoSlotNeg.roll_other_slot": [
-          "fsym: no rule for the command ConcM.liftMem (load Ptr 8 (io.vtable.add 728))"
+          "⋆ R) (ConcM.liftMem (load Ptr 8 (io.vtable.add 728)) >>= fun"
         ],
         "IoOpen.IoSlotNeg.roll_beyond_contract": [
-          "⊢ X.toNat = 1"
+          "⊢ i7.toNat = 1"
         ],
         "IoOpen.IoSlotNeg.clock_value": [
-          "⊢ X.nanoseconds.toNat = 7"
+          "⊢ i5.nanoseconds.toNat = 7"
         ]
       }
     },
