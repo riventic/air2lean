@@ -3012,7 +3012,7 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
         s.restore
         match ← ask last why with
         | .ok out => return .ok out
-        | .error why => return .error (better why (← reasonOf ex)))
+        | .error e => return .error (better e (← reasonOf ex)))
     fun ex => return .error (← reasonOf ex)
 
 /-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the

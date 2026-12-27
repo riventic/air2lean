@@ -84,7 +84,8 @@ structure Moved where
   ty : Expr
   /-- The value after the iteration. -/
   new : Expr
-  deriving Inhabited
+
+instance : Inhabited Moved := ⟨{ place := .inl default, ty := default, new := default }⟩
 
 /-- The number of items of the first list literal in `e` (a table): its text needs so much depth to elaborate. -/
 def tableLength (e : Expr) : Nat :=
@@ -174,7 +175,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     if let some q := sources.find? (!·.cell) then
       throwError "an item of `{← text q.base}`, which is not the slice that gets shorter"
   -- the names
-  let ghosts := (List.range folds.size).toArray.flatMap (fun j => #[s!"a{j}", s!"h{j}", s!"w{j}"]) ++
+  let ghosts := (List.range folds.size).toArray.flatMap (fun j => #[s!"h{j}", s!"w{j}"]) ++
     (List.range (sources.size + 1)).toArray.flatMap (fun j => #[s!"b{j}", s!"v{j}"])
   for x in xs do
     let n := (← x.fvarId!.getDecl).userName
@@ -248,11 +249,11 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   for (f, j) in folds.zipIdx do
     let .inr (p, al) := f.place | continue
     let ty ← text f.ty
-    binders := s!"{binders}(a{j} : Nat) (h{j} : {ty}) "
-    args := s!"{args}a{j} h{j} "
+    binders := s!"{binders}(h{j} : {ty}) "
+    args := s!"{args}h{j} "
     hidden := s!"{hidden}FAssn.ex fun w{j} : {ty} =>\n  "
-    facts := facts.push s!"{← text al} ∣ a{j}"
-    atoms := atoms.push s!"up (pts {paren (← text p)} a{j} w{j})"
+    -- (at the store's alignment: a store leaves the cell at it)
+    atoms := atoms.push s!"up (pts {paren (← text p)} {← text al} w{j})"
   -- where the loop is: the index's range, or what is left of the slice
   let len ← match index? with
     | some (_, _, bound) => match ← Swept.bvLit? bound with

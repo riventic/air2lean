@@ -66,6 +66,12 @@ theorem foldUp_succ {f : Nat → α → α} {lo hi : Nat} {a : α} (h : lo ≤ h
     xs[k]! = xs[k] :=
   getElem!_pos xs k h
 
+/-- Two reads of one list at equal places: a step names its item by the counter (`xs[u]!`), the program reads it at a
+pointer's distance from the first one. -/
+@[fsym_arith] theorem getElem_eq_getElem_list {xs : List α} {j k : Nat} {hj : j < xs.length} {hk : k < xs.length}
+    (e : j = k) : (xs[j] = xs[k]) = True := by
+  subst e; exact eq_self _
+
 /-- Steps that agree on the counter's values fold to the same value. -/
 theorem foldUp_congr {f g : Nat → α → α} {lo hi : Nat} {a : α} (h : ∀ u x, lo ≤ u → u < hi → f u x = g u x) :
     foldUp f lo hi a = foldUp g lo hi a := by
