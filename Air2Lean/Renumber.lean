@@ -1220,6 +1220,10 @@ theorem evalMem_field_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) (idx 
     · exact mok_bind_lift (fun r hr => noCell_partWise.field _ _ hv r hr) fun w hw => mok_pure hw
     · exact mok_lift rok_stuck
 
+/-- An optional slice names no cell. -/
+theorem noCell_optSlice (n : BitVec 64) (o : Option Zig.Ptr) :
+    (Value.ofOpt (fun q => .slice ⟨q, n⟩) o).noCell = true := by cases o <;> rfl
+
 /-- When `evalPure`'s and `evalLanes`' values have no cell names, neither has `evalMem`'s: its own
 arms load and build integers, `bool`s, pointers and errors, a cast may keep its operand, and a field
 pointer may be one into its operand. -/
@@ -1250,6 +1254,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     | with_reducible exact mok_nullCast _ _ _ _
     | with_reducible exact mok_sliceCast _ _ _ _
     | with_reducible exact mok_optPtrOfAddr _ _
+    | with_reducible exact mok_pure (noCell_optSlice _ _)
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact mok_lift (rok_bind fun _ _ => rok_tagNameOf _ _ _ _)
     | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)
