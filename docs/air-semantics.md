@@ -1687,6 +1687,10 @@ functions run: `layout.bumpDigit`, `numInt`, `numRoundTrip`, `slices.subZ`, `var
 Zig 0.16.0. At 0.16.0 on aarch64-macos the four examples agree with the native runs: 30121 cases
 of 106 functions, no disagreement.
 
+With the transcendental functions (row *libm*) `floatops.op16`, `op32`, `op64`, `op80` and `op128` run too: 165 of 191
+functions at Zig 0.17.1, 167 of 191 at Zig 0.16.0. On aarch64-macos `--examples floatops` compares 6 functions
+and 39331 cases at each version (37915 equal values, 1416 excluded as unspecified), no disagreement.
+
 The corpus is small, so the order of the next arms comes from the same classifier over every committed
 AIR export ([§Census](#census)). On the exports that these three families found unchanged, 4962
 functions were outside before them and 4060 are after, and none is newly outside.
