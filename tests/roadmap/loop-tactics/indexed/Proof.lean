@@ -65,43 +65,20 @@ theorem sums_total (p q : Ptr) (n : BitVec 64) (x : BitVec 16) (xs : List (BitVe
   have h0 : ∀ k, k < 1 → itemAt (BitVec 16) ws k = sumsOf x xs k := fun k hk => h.itemAt_eq hk
   fsym [EUpd.region_fillUp (T := BitVec 16) (ha := ha) (sumsOf x xs) fun u hu _ => sumsOf_step u hu]
 
-/-- The items of a list after the sum with those of another one. -/
-theorem added_list {p : Ptr} {xs ys zs : List (BitVec 16)} {lo n : Nat}
-    (h : Folded (fun u (y : List (BitVec 16)) => y.set u (addWrap y[u]! ys[u]!)) lo xs n zs) (h0 : lo = 0)
-    (hz : zs.length = xs.length) (hx : xs.length = n) (hy : ys.length = n) :
-    EUpd (up (arr p zs)) (up (arr p (List.zipWith addWrap xs ys))) := by
-  subst h0
-  have e : zs = List.zipWith addWrap xs ys := by
-    refine List.ext_getElem (by simp [hz, hx, hy]) fun k h1 h2 => ?_
-    have g := foldUp_listSet_getElem (t := fun u x => addWrap x ys[u]!) (lo := 0) (hi := n) (xs := xs) (k := k) (by omega)
-    rw [← folded_iff.mp h, List.getElem?_eq_getElem h1, ite_eq_left ⟨Nat.zero_le k, by omega⟩] at g
-    rw [Option.some.inj g, List.getElem_zipWith, list_getElem!_eq_item (by omega)]
-  exact e ▸ .of_imp fun _ h => h
-
 /-- `dst[i] += src[i]` over two slices. -/
 theorem addInto_total (p q : Ptr) (n : BitVec 64) (xs ys : List (BitVec 16)) (hx : xs.length = n.toNat)
     (hy : ys.length = n.toNat) :
     FTotalTriple (up (arr p xs) ⋆ up (arr q ys) ⋆ unmetered) (addInto p q n)
       (fun _ => up (arr p (List.zipWith addWrap xs ys)) ⋆ up (arr q ys) ⋆ unmetered) := by
   unfold addInto
-  fsym [added_list]
-
-theorem added_vector {p : Ptr} {H v u : Vector (BitVec 32) 8} {lo n : Nat}
-    (h : Folded (fun k (y : Vector (BitVec 32) 8) => y.setIfInBounds k (addWrap y[k]! v[k]!)) lo H n u) (h0 : lo = 0)
-    (hn : n = 8) : EUpd (up (pts p a u)) (up (pts p a (Vector.zipWith addWrap H v))) := by
-  subst h0 hn
-  have e : u = Vector.zipWith addWrap H v := by
-    ext1 j hj
-    rw [folded_iff.mp h, foldUp_set_getElem (t := fun k x => addWrap x v[k]!) hj, ite_eq_left ⟨Nat.zero_le j, hj⟩, Vector.getElem_zipWith,
-      vector_getElem!_eq_item hj]
-  exact e ▸ .of_imp fun _ h => h
+  fsym [EUpd.folded_listZipWith (g := addWrap)]
 
 /-- `h[i] += v[i]` over two arrays of a fixed length. -/
 theorem addBlock_total (p q : Ptr) (H v : Vector (BitVec 32) 8) (ha : 4 ∣ a) :
     FTotalTriple (up (pts p a H) ⋆ up (pts q a v) ⋆ unmetered) (addBlock p q)
       (fun _ => up (pts p a (Vector.zipWith addWrap H v)) ⋆ up (pts q a v) ⋆ unmetered) := by
   unfold addBlock
-  fsym [added_vector]
+  fsym [EUpd.folded_zipWith (g := addWrap)]
 
 /-- The big-endian bytes of each word, at a computed index. -/
 theorem bytesOf_total (p q : Ptr) (v : Vector (BitVec 32) 8) (ha : 4 ∣ a) (hs : ws.size = 32) :

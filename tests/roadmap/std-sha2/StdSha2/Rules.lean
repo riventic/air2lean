@@ -136,14 +136,8 @@ end Schedule
 /-- After all eight additions. -/
 theorem sums_done {H v u : Vector (BitVec w) 8} {lo n : Nat}
     (h : Folded (fun k (y : Vector (BitVec w) 8) => y.setIfInBounds k (addWrap y[k]! v[k]!)) lo H n u) (h0 : lo = 0)
-    (hn : n = 8) : EUpd (up (pts p al u)) (up (pts p al (Vector.zipWith (· + ·) H v))) := by
-  subst h0 hn
-  have e : u = Vector.zipWith (· + ·) H v := by
-    ext1 j hj
-    rw [folded_iff.mp h, foldUp_set_getElem (t := fun k x => addWrap x v[k]!) hj, ite_eq_left ⟨Nat.zero_le j, hj⟩, Vector.getElem_zipWith,
-      vector_getElem!_eq_item hj]
-    rfl
-  exact e ▸ .of_imp fun _ h => h
+    (hn : n = 8) : EUpd (up (pts p al u)) (up (pts p al (Vector.zipWith (· + ·) H v))) :=
+  .folded_zipWith (g := addWrap) h h0 hn
 
 /-! ## Contracts
 

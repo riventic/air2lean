@@ -210,4 +210,28 @@ theorem foldUp_set_getElem [Inhabited T] {N : Nat} {t : Nat → T → T} {xs : V
       · next e => rw [ih]; exact ite_congr (propext (by omega)) (fun _ => rfl) (fun _ => rfl)
     · rw [foldUp_of_le (by omega), ite_eq_right (by omega)]
 
+/-- **One array combined into another** item by item, over all items. -/
+theorem EUpd.folded_zipWith [Enc T] [Inhabited T] {N : Nat} {g : T → T → T} {xs ys zs : Vector T N} {p : Ptr} {a : Nat}
+    (h : Folded (fun u (y : Vector T N) => y.setIfInBounds u (g y[u]! ys[u]!)) lo xs hi zs) (h0 : lo = 0) (hn : hi = N) :
+    EUpd (up (pts p a zs)) (up (pts p a (Vector.zipWith g xs ys))) := by
+  subst h0 hn
+  have e : zs = Vector.zipWith g xs ys := by
+    ext1 k hk
+    rw [folded_iff.mp h, foldUp_set_getElem (t := fun u x => g x ys[u]!) hk, ite_eq_left ⟨Nat.zero_le k, hk⟩,
+      Vector.getElem_zipWith, vector_getElem!_eq_item hk]
+  exact e ▸ .of_imp fun _ h => h
+
+/-- `EUpd.folded_zipWith` for lists of one length. -/
+theorem EUpd.folded_listZipWith [Enc T] [Inhabited T] {g : T → T → T} {xs ys zs : List T} {p : Ptr}
+    (h : Folded (fun u (y : List T) => y.set u (g y[u]! ys[u]!)) lo xs hi zs) (h0 : lo = 0)
+    (hz : zs.length = xs.length) (hx : xs.length = hi) (hy : ys.length = hi) :
+    EUpd (up (arr p zs)) (up (arr p (List.zipWith g xs ys))) := by
+  subst h0
+  have e : zs = List.zipWith g xs ys := by
+    refine List.ext_getElem (by simp [hz, hx, hy]) fun k h1 h2 => ?_
+    have e := foldUp_listSet_getElem (t := fun u x => g x ys[u]!) (lo := 0) (hi := hi) (xs := xs) (k := k) (by omega)
+    rw [← folded_iff.mp h, List.getElem?_eq_getElem h1, ite_eq_left ⟨Nat.zero_le k, by omega⟩] at e
+    rw [Option.some.inj e, List.getElem_zipWith, list_getElem!_eq_item (by omega)]
+  exact e ▸ .of_imp fun _ h => h
+
 end Zig
