@@ -4445,7 +4445,7 @@ def fnOutside (name : String) (c : FnProg) (want : Bool) (gone : Bool := false) 
   let p := if c.bare then p else (withGlobals p).toOption.elim p (·.prog)
   -- With `fp.gone` the call can leave the program.
   let p := if gone then p else { p with funcs := p.funcs.map fun f => { f with globals := f.globals.pop } }
-  ⟨name, pure (.bool ((p.fnTypeReason (p.funcs.getD 0 default) tPF1).isSome)), .val (.bool want)⟩
+  ⟨name, pure (.bool (p.funcs[0]?.bind (p.fnTypeReason · tPF1)).isSome),.val (.bool want)⟩
 
 def fnChecks : List Check :=
   let via : AbiCall := { callee := "fp.wide", via := some "fn (u8) u8", params := #[none], ret := none }
