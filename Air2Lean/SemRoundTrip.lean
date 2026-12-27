@@ -2,6 +2,8 @@ import Air2Lean.SemStruct
 import ZigLean.EndianLemmas
 import ZigLean.PackedExtLemmas
 import ZigLean.VecStride
+import ZigLean.Mem.WidthLemmas
+import ZigLean.Conc.Lemmas
 import ZigLean.Sep.Mem.ReadsBack
 
 /-!
@@ -112,6 +114,22 @@ theorem floatEnc_roundTrips {f : Func} {t : TyId} {fmt : FloatFmt} {e : Zig.Enc 
   dsimp only at he
   split at he <;> cases he
   exact .via (by simp [floatLane]) (floatEncAt_readsBack f t fmt h)
+
+/-! ## Model handles -/
+
+/-- A `std.Thread` at either pointer width. -/
+theorem threadEnc_roundTrips {f : Func} {n : Nat} {t : TyId} {e : Zig.Enc Value} (ht : f.types[t]? = some .thread)
+    (he : encOf f (n + 1) t = some e) (tid : Zig.ThreadId) : RoundTrips e (.handle (.thread tid)) := by
+  simp only [encOf, ht] at he
+  obtain ⟨w, _, rfl⟩ := Option.map_eq_some_iff.1 he
+  exact .via rfl (readsBack_of_lawful (Zig.threadEnc_lawful w) tid)
+
+/-- A `std.Io`. -/
+theorem ioEnc_roundTrips {f : Func} {n : Nat} {t : TyId} {e : Zig.Enc Value} (ht : f.types[t]? = some .io)
+    (he : encOf f (n + 1) t = some e) : RoundTrips e (.handle .io) := by
+  simp only [encOf, ht] at he
+  split at he <;> cases he
+  exact .via rfl (readsBack_of_lawful (inferInstance : Zig.LawfulEnc Zig.Io) ⟨⟩)
 
 /-! ## Pointers and slices -/
 

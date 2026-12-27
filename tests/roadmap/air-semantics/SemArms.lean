@@ -3242,47 +3242,56 @@ def gives (v : Value) (storage : List Zig.ExternBlock := []) : ExtInit :=
 def gTls (n : String) (t : TyId) (init : Val) : Global :=
   { gNamed n false t (some init) with threadlocal := true }
 
-/-- Every kind of initial value, byte by byte: the defined parts and the `undefined` ones around them. -/
-def initChecks : List Check :=
+/-- The byte `k` of a variable of the type `t` after a store of the constant `v`. -/
+def storeByte (name : String) (t : TyId) (v : Val) (k : Nat) (want : Outcome) : Check :=
+  ⟨name, execG { ufn #[] #[⟨0, tVoid, .store (gptr tPU8 0) v⟩, ⟨1, tU8, .load (gptr tPU8 0 k)⟩, ret 2 (.inst 1)] with
+    globals := #[gNamed "g" false t (some (.undef t))] }, want⟩
+
+/-- Every kind of constant with an `undefined` part, byte by byte: the defined parts and the `undefined` ones
+around them, where `mk` puts the constant in memory. -/
+def undefParts (mk : String → TyId → Val → Nat → Outcome → Check) : List Check :=
   let s := .agg tS #[cU8 1, .undef tU8, .int tU32 0x01020304]
   let a := .agg tArr #[cU8 1, .undef tU8, cU8 3, cU8 4]
   let o := .agg pkO #[.undef pkU4, .agg pkI #[.int pkU4 5, cU8 7]]
   let v := .agg tV3U8s #[cU8 1, .undef tU8, cU8 3]
   let w := .agg tV4U7 #[.int tU7 1, .undef tU7, .int tU7 3, .int tU7 4]
   let d := .sliceConst tSlice (.undef tMany) (cIdx 3)
+  [mk "struct" tS s 4 (.val (u8 4)), mk "struct.undef" tS s 1 undet, mk "struct.padding" tS s 2 undet,
+    mk "array" tArr a 2 (.val (u8 3)), mk "array.undef" tArr a 1 undet,
+    mk "array.sentinel" tArrZ (.agg tArrZ #[cU8 1, .undef tU8, cU8 0]) 2 (.val (u8 0)),
+    mk "tuple.undef" tTup (.agg tTup #[.undef tU8, .bool true]) 0 undet,
+    mk "opt.flag" tOpt (.optSome tOpt (.undef tU8)) 1 (.val (u8 1)),
+    mk "opt.undef" tOpt (.optSome tOpt (.undef tU8)) 0 undet,
+    mk "errunion.code" tEU32 (.errUnionOk tEU32 (.undef tU32)) 4 (.val (u8 0)),
+    mk "errunion.undef" tEU32 (.errUnionOk tEU32 (.undef tU32)) 0 undet,
+    mk "union.tag" unU (.unionVal unU 1 (.undef tU8)) 4 (.val (u8 1)),
+    mk "union.undef" unU (.unionVal unU 1 (.undef tU8)) 0 undet,
+    mk "packed.part" pkO o 1 (.val (u8 7)), mk "packed.undef" pkO o 0 undet,
+    -- A lane at its stride is its bytes; the bits of packed lanes run on: lane 2 has the bits 14 to 20.
+    mk "vec" tV3U8s v 2 (.val (u8 3)), mk "vec.undef" tV3U8s v 1 undet,
+    mk "vec.bits" tV4U7 w 2 (.val (u8 0x80)), mk "vec.bits.undef" tV4U7 w 1 undet,
+    -- An `undefined` pointer of a slice leaves its length determined.
+    mk "slice.len" tSlice d 8 (.val (u8 3)), mk "slice.undef" tSlice d 0 undet]
+
+/-- Every kind of initial value, byte by byte. -/
+def initChecks : List Check :=
   let nan := .float tF32 0x7fc00001
-  [initByte "init.struct" tS s 4 (.val (u8 4)), initByte "init.struct.undef" tS s 1 undet,
-    initByte "init.struct.padding" tS s 2 undet,
-    initByte "init.array" tArr a 2 (.val (u8 3)), initByte "init.array.undef" tArr a 1 undet,
-    initByte "init.array.sentinel" tArrZ (.agg tArrZ #[cU8 1, .undef tU8, cU8 0]) 2 (.val (u8 0)),
-    -- A `bool` is read as one: only bit 0 of its byte is determined at this dialect (`Zig.boolEncLoose`).
+  undefParts (fun n => initByte ("init." ++ n)) ++
+  [ -- A `bool` is read as one: only bit 0 of its byte is determined at this dialect (`Zig.boolEncLoose`).
     globalCheck "init.tuple" #[gNamed "g" true tTup (some (.agg tTup #[.undef tU8, .bool true]))]
       #[⟨0, tBool, .load (gptr tPBool 0 1)⟩, ret 1 (.inst 0)] (.val (.bool true)),
-    initByte "init.tuple.undef" tTup (.agg tTup #[.undef tU8, .bool true]) 0 undet,
-    initByte "init.opt.flag" tOpt (.optSome tOpt (.undef tU8)) 1 (.val (u8 1)),
-    initByte "init.opt.undef" tOpt (.optSome tOpt (.undef tU8)) 0 undet,
     initByte "init.opt.payload" tOpt (.optSome tOpt (cU8 9)) 0 (.val (u8 9)),
     initByte "init.opt.null" tOpt (.optNull tOpt) 1 (.val (u8 0)),
     initByte "init.opt.null.payload" tOpt (.optNull tOpt) 0 undet,
-    initByte "init.errunion.code" tEU32 (.errUnionOk tEU32 (.undef tU32)) 4 (.val (u8 0)),
-    initByte "init.errunion.undef" tEU32 (.errUnionOk tEU32 (.undef tU32)) 0 undet,
-    initByte "init.union.tag" unU (.unionVal unU 1 (.undef tU8)) 4 (.val (u8 1)),
-    initByte "init.union.undef" unU (.unionVal unU 1 (.undef tU8)) 0 undet,
     initByte "init.union.payload" unU (.unionVal unU 1 (cU8 9)) 0 (.val (u8 9)),
     initByte "init.union.rest" unU (.unionVal unU 1 (cU8 9)) 1 undet,
     initByte "init.union.tag.first" unTU (.unionVal unTU 1 (cU8 9)) 0 (.val (u8 7)),
     initByte "init.union.extern" unE (.unionVal unE 1 (cU8 9)) 0 (.val (u8 9)),
     initByte "init.union.extern.rest" unE (.unionVal unE 1 (cU8 9)) 1 undet,
     initByte "init.packed" pkQ (.agg pkQ #[.int pkU3 5, .bool true, .int pkU4 2]) 0 (.val (u8 45)),
-    initByte "init.packed.part" pkO o 1 (.val (u8 7)), initByte "init.packed.undef" pkO o 0 undet,
     initByte "init.union.packed" unH (.unionVal unH 1 (cU8 9)) 0 (.val (u8 9)),
     initByte "init.union.packed.rest" unH (.unionVal unH 1 (cU8 9)) 1 undet,
     initByte "init.enum" tL (.enumTag tL 2) 0 (.val (u8 2)),
-    -- A lane at its stride is its bytes; the bits of packed lanes run on: lane 2 has the bits 14 to 20.
-    initByte "init.vec" tV3U8s v 2 (.val (u8 3)), initByte "init.vec.undef" tV3U8s v 1 undet,
-    initByte "init.vec.bits" tV4U7 w 2 (.val (u8 0x80)), initByte "init.vec.bits.undef" tV4U7 w 1 undet,
-    -- An `undefined` pointer of a slice leaves its length determined.
-    initByte "init.slice.len" tSlice d 8 (.val (u8 3)), initByte "init.slice.undef" tSlice d 0 undet,
     -- A NaN has its exact bits as the value itself, and none under an optional.
     initByte "init.nan" tF32 nan 0 (.val (u8 1)),
     initByte "init.nan.high" tF32 nan 3 (.val (u8 0x7f)),
@@ -3292,7 +3301,20 @@ def initChecks : List Check :=
     initByte "init.part.type" tS (.agg tS #[cU8 1, cU8 2, cU8 3]) 0 .stuck,
     initByte "init.agg.short" tArr (.agg tArr #[cU8 1]) 0 .stuck]
 
-def globalChecks : List Check := initChecks ++ [
+/-- A store of a constant with an `undefined` part, in memory and in a local. -/
+def storePartChecks : List Check :=
+  let s := .agg tS #[cU8 1, .undef tU8, .int tU32 0x01020304]
+  let field (k : Nat) (pt t : TyId) := fn #[] #[⟨0, tPS, .alloc⟩, store 1 0 s, ⟨2, pt, .fieldPtr (.inst 0) k⟩,
+    load 3 t 2, ret 4 (.inst 3)]
+  undefParts (fun n => storeByte ("store.part." ++ n)) ++
+  [ storeByte "store.part.type" tS (.agg tS #[cU8 1, .undef tU8, cU8 3]) 0 .stuck,
+    storeByte "store.part.short" tArr (.agg tArr #[.undef tU8]) 0 .stuck,
+    good "store.part.local" (field 2 tPU32 tU32) [] (u32 0x01020304),
+    bad "store.part.local.undef" (field 1 tPU8 tU8) [] .unspecified,
+    -- The whole value has an undefined byte.
+    bad "store.part.local.load" (fn #[] #[⟨0, tPS, .alloc⟩, store 1 0 s, load 2 tS 0, ret 3 (.inst 2)]) [] .unspecified]
+
+def globalChecks : List Check := initChecks ++ storePartChecks ++ [
   -- An extern union copies all fragments of a read-only global pointer.
   ⟨"global.const.union-roundtrip", execG { ufn #[]
     #[⟨0, unPUn, .unionInit 0 (gptr tPU8 0)⟩, ⟨1, tPU8, .structFieldVal (.inst 0) 0⟩,
@@ -3357,6 +3379,29 @@ def globalChecks : List Check := initChecks ++ [
   globalCheck "global.optptr.init"
     #[gNamed "p" true tOptP (some (.optSome tOptP (gptr tPU8 1))), gNamed "x" true tU8 (some (cU8 5))]
     #[⟨0, tPU8, .load (gptr tPPU8 0)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 5)),
+  -- Constants with a pointer in them as operands: a slice, and a pointer or a slice under an optional or in a
+  -- union. Each part has a value of its own type only, and a pointer into a global needs the global's block.
+  globalCheck "const.slice" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.sliceConst tSlice (gptr tMany 0 1) (cIdx 2))] (.val (.slice ⟨⟨some 0, 1⟩, 2⟩)),
+  globalCheck "const.slice.item" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[⟨0, tU8, .sliceElemVal (.sliceConst tSlice (gptr tMany 0 1) (cIdx 2)) (cIdx 1)⟩, ret 1 (.inst 0)] (.val (u8 3)),
+  globalCheck "const.slice.empty" #[] #[ret 0 (.sliceConst tSlice (.ptrInt tMany 1) (cIdx 0))]
+    (.val (.slice ⟨⟨none, 1⟩, 0⟩)),
+  globalCheck "const.slice.type" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.sliceConst tMany (gptr tMany 0) (cIdx 2))] .stuck,
+  globalCheck "const.slice.len.undef" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.sliceConst tSlice (gptr tMany 0) (.undef tU64))] .stuck,
+  globalCheck "const.opt.ptr" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.optSome tOptP (gptr tPU8 0 1))] (.val (.optSome (.ptr ⟨some 0, 1⟩))),
+  globalCheck "const.opt.slice" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.optSome tOptSl (.sliceConst tSlice (gptr tMany 0) (cIdx 4)))] (.val (.optSome (.slice ⟨⟨some 0, 0⟩, 4⟩))),
+  globalCheck "const.opt.type" #[] #[ret 0 (.optSome tU8 (cU8 1))] .stuck,
+  globalCheck "const.ptr.part.type" #[gNamed "g" false tU8 (some (cU8 2))]
+    #[ret 0 (.optSome tOptP (gptr tSlice 0))] .stuck,
+  ⟨"const.ptr.part.unassigned", exec (fnG #[gNamed "g" false tU8 (some (cU8 2))]
+    #[ret 0 (.optSome tOptP (gptr tPU8 0))]) [], .stuck⟩,
+  ⟨"const.union.ptr", execG { ufn #[] #[⟨0, tPU8, .structFieldVal (.unionVal unPUn 0 (gptr tPU8 0)) 0⟩, load 1 tU8 0,
+    ret 2 (.inst 1)] with globals := #[gNamed "g" true tU8 (some (cU8 7))] }, .val (u8 7)⟩,
   globalCheck "global.func.distinct" #[gNamed "f" true tNoret (some (.func "f" false)), gNamed "h" true tNoret (some (.func "h" false))]
     #[⟨0, tBool, .cmp .eq (gptr tPU8 0) (gptr tPU8 1)⟩, ret 1 (.inst 0)] (.val (.bool false)),
   globalCheck "global.func.load" #[gNamed "f" true tNoret (some (.func "f" false))]
@@ -4129,12 +4174,13 @@ def tPGroup : TyId := at' 15
 def tEUTh : TyId := at' 16
 def tCap : TyId := at' 17
 
-/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread` and the captured tuple `{ *u32, u32, Io }`. -/
+/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`
+and a pointer to the tuple. -/
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
-  .tuple #[tPU32, tU32, tIo]]
+  .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
-  { size := some 32, align := some 8 }]
+  { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
     (io : IoModel := .std) : Func :=
@@ -4347,11 +4393,31 @@ def boundChecks : List Whole := [
     want := [.stuck] }]
 
 /-- A body over memory has no bound call; a parameter of a handle type takes its own handle only. -/
-def handleChecks : List Check := [
+def handleChecks : List Check :=
+  -- The argument, of the type `t`, stored in a block (its pointer type is the `k`th of `at'`), then `rest`.
+  let handleMem (t : TyId) (k : Nat) (rest : Array Inst) := bfn "arms.f" #[t]
+    (#[⟨1, at' k, .alloc⟩, ⟨2, at' k, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest)
+  let narrow (f : Func) := { f with
+    dialect := { f.dialect with ptrBytes := 4 }, layouts := f.layouts.set! tTh { size := some 4, align := some 4 } }
+  let captured : Value := .ofList [.ptr ⟨none, 8⟩, u32 7, .handle .io]
+  [
   ⟨"bound.arg.io", exec (bfn "arms.f" #[tIo] ok3) [.handle .io], .val (u8 3)⟩,
   ⟨"bound.arg.io.wrong", exec (bfn "arms.f" #[tIo] ok3) [.handle (.thread 0)], .stuck⟩,
   ⟨"bound.arg.thread", exec (bfn "arms.f" #[tTh] ok3) [.handle (.thread 0)], .val (u8 3)⟩,
   ⟨"bound.arg.thread.wrong", exec (bfn "arms.f" #[tTh] ok3) [.handle .io], .stuck⟩,
+  -- A handle in memory, alone and as a part, is read back as itself, and no other type reads its bytes.
+  ⟨"handle.mem.thread", exec (handleMem tTh 18 #[load 4 tTh 2, ret 5 (.inst 4)]) [.handle (.thread 3)],
+    .val (.handle (.thread 3))⟩,
+  ⟨"handle.mem.io", exec (handleMem tIo 19 #[load 4 tIo 2, ret 5 (.inst 4)]) [.handle .io], .val (.handle .io)⟩,
+  ⟨"handle.mem.part", exec (handleMem tCap 20 #[load 4 tCap 2, ret 5 (.inst 4)]) [captured], .val captured⟩,
+  ⟨"handle.mem.byte", exec (handleMem tTh 18 #[⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4, ret 6 (.inst 5)])
+    [.handle (.thread 3)], .err .unspecified⟩,
+  ⟨"handle.mem.undefined", exec (handleMem tIo 19 #[store 4 2 (.undef tIo), load 5 tIo 2, ret 6 (.inst 5)])
+    [.handle .io], .err .unspecified⟩,
+  -- At 32-bit pointers a thread's handle has 4 bytes, and `std.Io` no encoding.
+  ⟨"handle.mem.thread.w32", exec (narrow (handleMem tTh 18 #[load 4 tTh 2, ret 5 (.inst 4)])) [.handle (.thread 3)],
+    .val (.handle (.thread 3))⟩,
+  ⟨"handle.mem.io.w32", exec (narrow (handleMem tIo 19 #[load 4 tIo 2, ret 5 (.inst 4)])) [.handle .io], .stuck⟩,
   onBytes "bound.sequential" tPU8 .ptr (#[bcall 1 tVoid "Thread.join" #[.inst 0], ret 2 (cU8 0)]) .stuck]
 
 /-- The value as `atomics.zig` prints it. -/
@@ -4543,8 +4609,65 @@ def targetInitChecks : List Check :=
     constNone "init.32.slice.length" le32 tSlice (.sliceConst tSlice (.undef tMany) (cIdx 0x100000000)),
     constAre "init.32.ptr" le32 tPU8 (gptr tPU8 0 1) (ptrBytes 4)]
 
+/-! ## Registry models
+
+`arms.caller(x: u8) u8` calls one function by name. The registry names the functions `m.*` below but
+`m.unregistered`; `m.body` has a body as well. -/
+
+def modelCaller (callee : String) : Func :=
+  { fn #[tU8] #[⟨1, tU8, .call (.func callee false none) #[.inst 0]⟩, ret 2 (.inst 1)] with name := "arms.caller" }
+
+def modelBinding (symbol : String) : ModelBinding :=
+  { symbol, profile := { name := "arms", schema := 11, zigVersion := "0.17.1" }, params := #[], ret := .null,
+    importModule := "", implementation := "", contract := "", proof := none, termination := "total",
+    errors := #[], effects := "", dependencies := #[] }
+
+def modelProg (callee : String) : Prog where
+  funcs := #[modelCaller callee, { fn #[tU8] #[ret 1 (cU8 9)] with name := "m.body" }]
+  models := #["m.succ", "m.word", "m.panic", "m.bool", "m.missing", "m.body"].map modelBinding
+
+/-- A certificate of a program with a model cannot forget its oracle: there is no default, and the oracle
+of a program without a registry does not elaborate. -/
+theorem models_not_forgotten : True := by
+  fail_if_success have : Models (modelProg "m.succ") := inferInstance
+  fail_if_success have : Models (modelProg "m.succ") := .empty rfl
+  trivial
+
+instance (callee : String) : Models (modelProg callee) where
+  ext
+    | "m.succ", [.int _ _ n] => pure (u8 (n.toNat + 1))
+    -- A model with an effect on the memory: a word of the oracle.
+    | "m.word", _ => do pure (u8 (← Zig.arbitraryWord).toNat)
+    | "m.panic", _ => StateT.lift (throw .panic)
+    | "m.bool", _ => pure (.bool true)
+    | "m.unregistered", _ => pure (u8 1)
+    | "m.body", _ => pure (u8 1)
+    | _, _ => StateT.lift Sem.stuck
+
+def runModel (callee : String) : Zig.MemM Value := do
+  modify ({ · with arbitrary := #[7] })
+  run (modelProg callee) "arms.caller" [u8 3]
+
+def modelChecks : List Check := [
+  ⟨"model.call", runModel "m.succ", .val (u8 4)⟩,
+  ⟨"model.effect", runModel "m.word", .val (u8 7)⟩,
+  ⟨"model.error", runModel "m.panic", .err .panic⟩,
+  -- The names of a certified subprogram do not hold the model's.
+  ⟨"model.call.on", runOn (modelProg "m.succ") ["arms.caller"] "arms.caller" [u8 3], .val (u8 4)⟩,
+  -- A body of the program is its meaning.
+  ⟨"model.body", runModel "m.body", .val (u8 9)⟩,
+  ⟨"model.type", runModel "m.bool", .stuck⟩,
+  ⟨"model.missing", runModel "m.missing", .stuck⟩,
+  ⟨"model.unregistered", runModel "m.unregistered", .stuck⟩]
+
+/-- In a concurrent function another thread can run before the model does. -/
+def modelStops : Bool :=
+  match runConc Empty (modelProg "m.succ") [] ["arms.caller"] "arms.caller" [u8 3] 8 {} with
+  | .sync .yield _ _ => true
+  | _ => false
+
 def checks : List Check :=
-  targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  modelChecks ++ targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks
@@ -4579,7 +4702,7 @@ def main (args : List String) : IO Unit := do
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
   let results := results ++ SemArms.boundChecks.map (fun check => (check.name, check.passes)) ++
-    [("panic.tables.agree", SemArms.panicTablesAgree)]
+    [("model.stop", SemArms.modelStops), ("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
   for (name, passed) in results do
     if passed then IO.println s!"check ok {name}"

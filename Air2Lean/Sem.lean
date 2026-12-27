@@ -1512,11 +1512,22 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
     | some (.float w) => (floatFmt? w).bind (floatEnc f t)
     | some .bool => some (encVia (boolEnc f) .bool fun | .bool b => some b | _ => none)
     | some .void => some (encVia (inferInstance : Zig.Enc Unit) (fun _ => .void) fun | .void => some () | _ => none)
+    -- The bytes of a model handle, which no other type reads (`Zig.Byte.handle`). `std.Io` is two pointers
+    -- of 8 bytes in ZigLean, so it has none at another pointer width.
+    | some .thread => (ptrWidth? f).map fun w => encVia (Zig.threadEnc w) (fun tid => .handle (.thread tid)) fun
+        | .handle (.thread tid) => some tid
+        | _ => none
+    | some .io => if f.dialect.ptrBytes == 8 then
+        some (encVia (inferInstance : Zig.Enc Zig.Io) (fun _ => .handle .io) fun
+          | .handle .io => some ⟨⟩
+          | _ => none)
+      else none
     | some (.ptr ..) =>
-      if f.plainPtr t || f.placeTy t then ptrValEnc f
+      if f.plainPtr t then ptrValEnc f
       else if f.plainSlice t then sliceValEnc f
       else if f.nullPtr t then nullPtrEnc f
       else if f.nullSlice t then nullSliceEnc f
+      else if f.placeTy t then ptrValEnc f
       else none
     | some (.optional c) => optEncOf f t c (encOf f n c)
     | some (.array len c sentinel) => (encOf f n c).map (arrayEnc (len + if sentinel then 1 else 0))
@@ -1559,8 +1570,14 @@ def errTy (f : Func) (t : TyId) : Bool :=
   | some (.errorSet _) | some (.errorUnion ..) => true
   | _ => false
 
+/-- `std.Thread` or `std.Io`, whose value is a model handle (`Value.handle`). -/
+def handleTy (f : Func) (t : TyId) : Bool :=
+  match f.types[t]? with
+  | some .thread | some .io => true
+  | _ => false
+
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, a nullable
-pointer, an enum, a float, a union, an error set or an error union: the kinds that `loadAs` and `storeAs` read and write
+pointer, an enum, a float, a union, an error set, an error union or a model handle: the kinds that `loadAs` and `storeAs` read and write
 through `encOf`. A profile without dictionaries (`hasDicts`) has none, except for an `extern` or `packed`
 union, whose bytes are the same at every target (`rawEnc`). -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
@@ -1569,6 +1586,7 @@ def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   else if (aggCount? f t).isSome || optTy f t || f.sliceTy t || f.nullPtr t || (enumTag? f t).isSome ||
       (floatTy? f t).isSome || unionTy f t || errTy f t then
     encOf f.noBody (f.types.size + 1) t
+  else if handleTy f t then encOf f.noBody (f.types.size + 1) t
   else none
 
 /-- The memory dictionary of the items of the type `t` of a bulk memory operation, and of a field of
@@ -1660,10 +1678,32 @@ def rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) : Result Value :=
     if d.ok v then pure (.bytes (@Zig.PackedU.initOf o w Value d.bits d.inst size v).toArray) else stuck
   | none => stuck
 
+/-- The pointer constant `v`, the globals having the blocks `blockOf`: into a global's block, address zero
+of a nullable pointer, or an integer's address, which has no block (every access through it is illegal). -/
+def ptrInit (f : Func) (blockOf : Nat → Option Nat) : Val → Option Zig.Ptr
+  | .ptrConst t g off => if f.ptrTy t || f.placeTy t then (blockOf g).map fun b => ⟨some b, Int.ofNat off⟩ else none
+  | .ptrNull t => if f.nullPtr t then some Zig.Ptr.null else none
+  | .ptrInt t addr => if f.ptrTy t then some ⟨none, Int.ofNat addr⟩ else none
+  | _ => none
+
+/-- The slice constant of the type `t` with the pointer `p` and the length `n`: both are constants. -/
+def sliceInit (f : Func) (blockOf : Nat → Option Nat) (t : TyId) (p : Val) : Val → Option Zig.Slice
+  | .int _ n => if f.sliceTy t then (ptrInit f blockOf p).map fun q => ⟨q, BitVec.ofInt 64 n⟩ else none
+  | _ => none
+
+/-- The block of the global `g` at program start (`Global.block`, `Air2Lean/SemGlobals.lean`). -/
+def globalBlock (f : Func) (g : Nat) : Option Nat := (f.globals[g]?).bind Global.block
+
+/-- A constant's value from an `Option`; `none` is stuck. -/
+def constOf (v : Option Value) : Result Value :=
+  match v with
+  | some v => pure v
+  | none => stuck
+
 mutual
 
-/-- A constant without an instruction reference: an integer, `bool`, `void`, an optional
-(`null` or a payload), an error, an error union (an error or a payload) and an array, struct or
+/-- A constant without an instruction reference: an integer, `bool`, `void`, a pointer or a slice, an
+optional (`null` or a payload), an error, an error union (an error or a payload) and an array, struct or
 tuple of these (`Val.agg`, the items of an array with a sentinel include the sentinel). The type of
 each part is the constant's own. -/
 def constAgg (f : Func) : Val → Result Value
@@ -1675,7 +1715,7 @@ def constAgg (f : Func) : Val → Result Value
   | .bool b => pure (.bool b)
   | .void => pure .void
   | .optNull t => if optTy f t then pure .optNone else stuck
-  | .optSome t v => if plainOpt f t then do pure (.optSome (← constAgg f v)) else stuck
+  | .optSome t v => if optTy f t then do pure (.optSome (← constAgg f v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
   | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constAgg f v)) else stuck
@@ -1686,6 +1726,8 @@ def constAgg (f : Func) : Val → Result Value
     | some tag => if unionTy f t then do pure (.ofList [tag, ← constAgg f v]) else stuck
     -- An `extern` or `packed` union: the bytes of its field's payload (`rawInit`).
     | none => do rawInit f t idx (← constAgg f v)
+  | v@(.ptrConst ..) | v@(.ptrNull _) | v@(.ptrInt ..) => constOf ((ptrInit f (globalBlock f) v).map .ptr)
+  | .sliceConst t p n => constOf ((sliceInit f (globalBlock f) t p n).map .slice)
   | _ => stuck
 termination_by structural v => v
 
@@ -1724,11 +1766,11 @@ def operand (f : Func) (env : Env) : Val → Result Value
     | none => stuck
   | v@(.int ..) | v@(.enumTag ..) | v@(.float ..) | v@(.bool _) | v@.void => constVal f v
   | .optNull t => if optTy f t then pure .optNone else stuck
-  | .optSome t v => if plainOpt f t then do pure (.optSome (← constVal f v)) else stuck
+  | .optSome t v => if optTy f t then do pure (.optSome (← constAgg f.noBody v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
-  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constVal f v)) else stuck
-  | v@(.agg ..) => constAgg f.noBody v
+  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constAgg f.noBody v)) else stuck
+  | v@(.agg ..) | v@(.sliceConst ..) => constAgg f.noBody v
   -- A pointer constant into a global (`Air2Lean/SemGlobals.lean`): byte `off` of the global's block. A
   -- global without a block (`Global.block`) has none.
   | .ptrConst t g off => match f.ptrTy t || f.placeTy t, (f.globals[g]?).bind Global.block with
@@ -3197,6 +3239,266 @@ def loadInt (f : Func) (s : Bool) (w : Nat) (p : Zig.Ptr) (align : Nat) : MemM V
   | some e => do pure (.int s w (← @Zig.load (BitVec w) e align p))
   | none => StateT.lift stuck
 
+/-! ### The bytes of a constant
+
+The bytes of a constant in memory, part by part (`constBytes`): each part through the memory dictionary of
+its type (`itemEnc?`, the one loads and stores use), put together by the dictionary of the type around it
+(`structEncOf`, `arrayEnc`, `optEncOf`, `errUnionEncOf`, `unionEncOf`, …), so no layout is restated here. They
+are the initial value of a global (`Air2Lean/SemGlobals.lean`), and what a store writes of a constant with an
+`undefined` part (`undefIn`, `storeConst`). Two parts have no `Value`, so they are bytes at once:
+
+* an `undefined` part, at any depth, is undefined bytes, or undefined bits in a packed struct, packed
+  union or bit-packed vector; the parts around it (an optional's flag, a union's tag) are defined;
+* a NaN constant has its exact bits, which the dictionary of a float leaves undefined because an
+  operation's NaN has none. As in the generated code, only a NaN that is the value itself, an array item
+  or a field of a struct or tuple: elsewhere its bits stay undefined (an over-approximation). -/
+
+/-- The dictionary `e` for a part whose bytes are known already: they are the value (`Value.bytes`). -/
+@[instance_reducible] def carry (e : Zig.Enc Value) : Zig.Enc Value :=
+  { e with encode := fun
+    | .bytes bs => (Zig.Raw.ofArray e.size bs).toArray
+    | _ => Array.replicate e.size .undef }
+
+/-- The constant's own type `t'` is the type `t` of its place, possibly under another id. -/
+def sameTy (f : Func) (t' t : TyId) : Bool := t' == t || f.types[t']? == f.types[t]?
+
+/-- The value of a constant without parts (`constVal`'s, `null`, an error, a pointer, a slice of a pointer
+and a length); `none` for every other one. -/
+def scalarInit (f : Func) (blockOf : Nat → Option Nat) : Val → Option Value
+  | v@(.ptrConst ..) | v@(.ptrNull _) | v@(.ptrInt ..) => (ptrInit f blockOf v).map .ptr
+  | .sliceConst t p n => (sliceInit f blockOf t p n).map .slice
+  | .optNull t => if optTy f t then some .optNone else none
+  | .err t n => if errIn f t n then some (.errName n) else none
+  | .errUnionErr t n => if errUnionIn f t n then some (.errErr n) else none
+  | v => match (constVal f v).run with
+    | some (.ok w) => some w
+    | _ => none
+
+/-- The value `w`, if it is one of the type `t` (`valOkIn`). -/
+def ofTy (f : Func) (t : TyId) (w : Value) : Option Value :=
+  if valOkIn f (f.types.size + 1) t w then some w else none
+
+/-- The dictionary of the one value `x` of `d`: its bits and which of them are determined. -/
+def constPacked (d : PackedDict) (x : Value) : PackedDict where
+  bits := d.bits
+  inst := {
+    toBits := fun _ => @Zig.Packed.toBits Value d.bits d.inst x
+    ofBits := fun _ => .void
+    mask := fun _ => if d.det then BitVec.allOnes _ else @Zig.Packed.mask Value d.bits d.inst x }
+  ok := fun _ => true
+  det := d.det
+
+/-- `w` undefined bits. -/
+def undefPacked (w : Nat) : PackedDict where
+  bits := w
+  inst := { toBits := fun _ => 0, ofBits := fun _ => .void, mask := fun _ => 0 }
+  ok := fun _ => true
+  det := false
+
+/-- The constants `ds` one after the other, the first in the lowest bits (`structPacked`), as one. -/
+def packedAgg (ds : List PackedDict) : PackedDict :=
+  constPacked (structPacked ds) (.ofList (ds.map fun _ => .void))
+
+/-- The value of the packed union type `t` whose field is the constant `x`: its bits low, those above it
+undefined (`rawInit`). -/
+def packedUnionVal (f : Func) (t : TyId) (x : PackedDict) : Option Value :=
+  match packedUnion? f t, layoutOf f t with
+  | some d, some (size, _) =>
+    some (.bytes (@Zig.PackedU.initOf (byteOrder f) (packedWidth f d.bits size) Value x.bits x.inst size .void).toArray)
+  | _, _ => none
+
+mutual
+
+/-- The logical bits of the constant `v` of the packable type `t` (`packedOf`), an `undefined` part's not
+determined: a packed struct's fields and a vector's lanes from the lowest bit up, a packed union's field in
+the low bits and the bits above it undefined. `undefOk`: an `undefined` part is admitted. -/
+def packedInit (f : Func) (undefOk : Bool) (t : TyId) : Val → Option PackedDict
+  | .undef _ => if undefOk then (packable? f t).map (undefPacked ·.bits) else none
+  | .agg t' ⟨elems⟩ =>
+    if !sameTy f t' t then none else
+    match f.types[t]? with
+    | some (.struct _ layout fields) =>
+      if layout == "packed" && fields.size == elems.length then
+        (packedInits f undefOk (fields.toList.map (·.2)) elems).map packedAgg
+      else none
+    | some (.vector n c) =>
+      if n == elems.length then (packedInits f undefOk (List.replicate n c) elems).map packedAgg else none
+    | _ => none
+  | .unionVal t' k v =>
+    if !sameTy f t' t then none else
+    match f.types[t]?, packedUnion? f t with
+    | some (.union _ _ none fields), some d => match fields[k]? with
+      | some ft => ((packedInit f undefOk ft.2 v).bind (packedUnionVal f t)).map (constPacked d)
+      | none => none
+    | _, _ => none
+  | v => match packable? f t, scalarInit f (fun _ => none) v with
+    | some d, some x => if d.ok x then some (constPacked d x) else none
+    | _, _ => none
+termination_by structural v => v
+
+/-- `packedInit` of the constants `vs` of the types `ts`. -/
+def packedInits (f : Func) (undefOk : Bool) : List TyId → List Val → Option (List PackedDict)
+  | t :: ts, v :: vs => do pure ((← packedInit f undefOk t v) :: (← packedInits f undefOk ts vs))
+  | _, _ => some []
+termination_by structural _ vs => vs
+
+end
+
+/-- May a packed struct or union constant have an `undefined` part? Not where the type is stored extended
+(`Dialect.packedExt`): the padding then depends on the value, and the emitter has no such constant
+(`Check.lean`'s `undefParts`). -/
+def packedUndefOk (f : Func) : Bool := !f.dialect.packedExt
+
+/-- The bytes of the vector type `t` with lanes of the type `c`, of which one is `undefined`, from the
+lanes' own bytes (`parts`) and bits (`bits`), `size` in all: a lane at its stride (`vecStride?`; not a `bool`
+lane of the self-hosted x86_64 backend) is its bytes, any other its bits in the vector's integer, lane 0
+the highest at big endian (`Zig.Vec.packedEncOf`). -/
+def undefLanes (f : Func) (t c : TyId) (size : Nat) (parts : Option (List Value))
+    (bits : Option (List PackedDict)) : Option (Array Zig.Byte) :=
+  let strided := match vecStride? (f.layouts[t]?.getD {}) with
+    | some (.x86 _) => !isBool f c
+    | some .array => true
+    | none => false
+  if strided then
+    parts.map fun ps => Zig.padTo size (ps.toArray.flatMap fun | .bytes bs => bs | _ => #[])
+  else bits.map fun ds =>
+    let d := packedAgg (if f.dialect.bigEndian then ds.reverse else ds)
+    Zig.padTo size ((byteOrder f).arrange (@Zig.Packed.bytes Value d.bits d.inst .void))
+
+/-- The bytes of a type of parts with the bytes `parts`, through its dictionary `e` over `carry`. -/
+def joined (e : Option (Zig.Enc Value)) (parts : Option Value) : Option (Array Zig.Byte) :=
+  match e, parts with
+  | some e, some w => some (e.encode w)
+  | _, _ => none
+
+mutual
+
+/-- The bytes of the constant `v` in a place of the type `t`; `none`: no bytes here (see above).
+`exact`: a NaN here has its exact bits. -/
+def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyId) :
+    Val → Option (Array Zig.Byte)
+  | .undef _ => (layoutOf f t).map fun l => Array.replicate l.1 .undef
+  | .agg t' ⟨elems⟩ =>
+    if !sameTy f t' t then none else
+    match f.types[t]?, itemEnc? f t with
+    | some (.struct _ layout fields), some _ =>
+      if fields.size != elems.length then none
+      else if layout == "packed" then
+        joined (packedEncOf f t ((packedInits f (packedUndefOk f) (fields.toList.map (·.2)) elems).map packedAgg))
+          (some .void)
+      else joined (structEncOf f.layouts[t]? fields.size
+          (fields.toList.mapM fun ft => (itemEnc? f ft.2).map carry))
+        ((constParts f blockOf exact (fields.toList.map (·.2)) elems).map .ofList)
+    | some (.tuple fields), some _ =>
+      if fields.size != elems.length then none
+      else joined (structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => (itemEnc? f ft).map carry))
+        ((constParts f blockOf exact fields.toList elems).map .ofList)
+    | some (.array _ c _), some _ =>
+      if aggCount? f t != some elems.length then none
+      else joined ((itemEnc? f c).map fun e => arrayEnc elems.length (carry e))
+        ((constParts f blockOf exact (List.replicate elems.length c) elems).map .ofList)
+    | some (.vector n c), some e =>
+      if n != elems.length then none
+      else if elems.any Val.isUndef then
+        undefLanes f t c e.size (constParts f blockOf false (List.replicate n c) elems)
+          (packedInits f true (List.replicate n c) elems)
+      else joined (some e) ((elems.mapM fun v => (scalarInit f blockOf v).bind (ofTy f c)).map .ofList)
+    | _, _ => none
+  | .optSome t' v =>
+    if !sameTy f t' t then none else
+    match f.types[t]?, itemEnc? f t with
+    | some (.optional c), some _ =>
+      let payload := constBytes f blockOf false c v
+      -- An optional pointer, slice or error has no flag: it is its payload's bytes.
+      if ptrOpt f t || (f.types[c]? matches some (.errorSet _)) then payload
+      else joined (optEncOf f t c ((itemEnc? f c).map carry)) (payload.map (.optSome <| .bytes ·))
+    | _, _ => none
+  | .errUnionOk t' v =>
+    if !sameTy f t' t then none else
+    match f.types[t]?, itemEnc? f t with
+    | some (.errorUnion s p), some _ =>
+      joined (errUnionEncOf f t s ((itemEnc? f p).map carry))
+        ((constBytes f blockOf false p v).map (.errOk <| .bytes ·))
+    | _, _ => none
+  | .unionVal t' k p =>
+    if !sameTy f t' t then none else
+    match f.types[t]?, itemEnc? f t with
+    | some (.union _ layout tag fields), some e => match fields[k]?, tag with
+      | none, _ => none
+      | some ft, some tag => match unionTagVal? f t k with
+        | some tv => joined (unionEncOf (itemEnc? f tag) (unionOffsets? f t) (layoutOf f t)
+            (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
+              (unionTagVal? f t k).bind fun tv => (itemEnc? f ft).map fun e => (tv, carry e)))
+          ((constBytes f blockOf false ft.2 p).map fun bs => .ofList [tv, .bytes bs])
+        | none => none
+      | some ft, none =>
+        if layout == "packed" then joined (some e) ((packedInit f (packedUndefOk f) ft.2 p).bind (packedUnionVal f t))
+        else joined (some e) ((constBytes f blockOf false ft.2 p).map .bytes)
+    | _, _ => none
+  | .sliceConst t' p n =>
+    -- An `undefined` pointer or length is a word of undefined bytes.
+    let part (undef : Bool) (off : Nat) (bs : Array Zig.Byte) :=
+      if undef then Zig.writeBytes bs off (Array.replicate f.dialect.ptrBytes .undef) else bs
+    if p.isUndef || n.isUndef then
+      let p' := if p.isUndef then some Zig.Ptr.null else ptrInit f blockOf p
+      match p', (match n with | .int _ k => some k | .undef _ => some 0 | _ => none), itemEnc? f t with
+      | some q, some k, some e =>
+        let v : Value := .slice ⟨q, BitVec.ofInt 64 k⟩
+        if f.sliceTy t' && f.sliceTy t && sliceFits f v then
+          some (part n.isUndef f.dialect.ptrBytes (part p.isUndef 0 (e.encode v)))
+        else none
+      | _, _, _ => none
+    else joined (itemEnc? f t) ((scalarInit f blockOf (.sliceConst t' p n)).bind (ofTy f t))
+  | .float t' bits => match floatTy? f t, itemEnc? f t with
+    | some fmt, some e =>
+      if exact && sameTy f t' t && (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN then
+        let l := f.layouts[t]?.getD {}
+        some ((Zig.wordsEncOf (byteOrder f) fmt.width (capBelow l.alignCap (Zig.intAlign fmt.width)) l.floatWords).encode
+          (BitVec.ofNat fmt.width bits))
+      else joined (some e) ((scalarInit f blockOf (.float t' bits)).bind (ofTy f t))
+    | _, _ => none
+  | v => joined (itemEnc? f t) ((scalarInit f blockOf v).bind (ofTy f t))
+termination_by structural v => v
+
+/-- The bytes of the parts `vs` of the types `ts`, each as a value of `carry`. -/
+def constParts (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) :
+    List TyId → List Val → Option (List Value)
+  | t :: ts, v :: vs => do
+    pure (.bytes (← constBytes f blockOf exact t v) :: (← constParts f blockOf exact ts vs))
+  | _, _ => some []
+termination_by structural _ vs => vs
+
+end
+
+mutual
+
+/-- Has the constant `v` an `undefined` part, itself included, at any depth? -/
+def undefIn : Val → Bool
+  | .undef _ => true
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => undefIn v
+  | .sliceConst _ p n => undefIn p || undefIn n
+  | .agg _ ⟨elems⟩ => undefInAny elems
+  | _ => false
+termination_by structural v => v
+
+/-- `undefIn` of a part of an aggregate constant. -/
+def undefInAny : List Val → Bool
+  | [] => false
+  | v :: vs => undefIn v || undefInAny vs
+termination_by structural vs => vs
+
+end
+
+/-- Is the constant `v` not `undefined` but has an `undefined` part? The translator asks the same with
+`Val.hasNestedUndef`; this one recurses on the structure, so a certificate evaluates it. -/
+def partUndef (v : Val) : Bool := !v.isUndef && undefIn v
+
+/-- Store the constant `v` of the type `t`, which has an `undefined` part, by its bytes (`constBytes`). -/
+def storeConst (f : Func) (t : Option TyId) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM Unit :=
+  match t.bind fun t => constBytes f.noBody (globalBlock f) true t v with
+  | some bs => Zig.storeBytes p align bs
+  | none => StateT.lift stuck
+
 /-- Make the bytes of an integer `uN`/`iN` undefined. -/
 def storeUndefInt (f : Func) (s : Bool) (w : Nat) (p : Zig.Ptr) (align : Nat) : MemM Unit :=
   match intEnc f s w with
@@ -3245,7 +3547,7 @@ def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
 
 /-- Store the operand `v`: an integer, `bool` or pointer through its ZigLean dictionary, an
 aggregate, optional or slice through `encFor`'s; `undefined` makes the bytes of its type
-undefined. -/
+undefined, and a constant with an `undefined` part is stored by its bytes (`storeConst`). -/
 def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM Unit :=
   match v with
   | .undef t => match tyOf f t with
@@ -3255,7 +3557,7 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
         withPtrEnc f (StateT.lift stuck) fun e => @Zig.storeUndef Zig.Ptr e align p
       else storeUndefEnc f t p align
     | _ => storeUndefEnc f t p align
-  | v => do
+  | v => if undefIn v then storeConst f (operandTy env v) p align v else do
     match ← StateT.lift (operand f env v) with
     | .int s _ x => storeInt f s x p align
     | .bool b => withBoolEnc f fun e => @Zig.store Bool e align p b
@@ -3999,7 +4301,8 @@ or in debug information. -/
 def regUse (a : InstId) : Op → Bool
   | .arg _ | .alloc | .line _ | .dbg .. | .unreach | .trap | .«repeat» _ | .block _ | .loop _
   | .load _ | .retLoad _ => true
-  | .store _ v => clearOf a v
+  -- A constant with an `undefined` part is stored by its bytes (`storeConst`), which only a block holds.
+  | .store _ v => clearOf a v && !partUndef v
   | .arith _ _ x y | .div _ x y | .minMax _ x y | .bit _ x y | .cmp _ x y | .boolAnd x y
   | .boolOr x y => clearOf a x && clearOf a y
   | .not x | .intCast _ x | .trunc x | .br _ x | .ret x | .bitcast _ x | .fieldPtr x _
@@ -5081,44 +5384,6 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.floatExpr _) => some "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
-/-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or
-`none`: it takes an integer, enum, float, `bool` or `void`. -/
-def payloadReason : Val → Option String
-  | .int .. | .enumTag .. | .float .. | .bool _ | .void => none
-  | _ => some "optional and error-union constants with a payload that is no integer, enum, float, `bool` or `void` (stage 4)"
-
-mutual
-
-/-- Why `operand` has no value for the constant `v`, or `none` (`undefined` is the value of a
-`store` or a `@memset` only: `storeOk`). -/
-def constReason (storeOk inAgg : Bool) : Val → Option String
-  | .int .. | .enumTag .. | .float .. | .bool _ | .void | .optNull _ => none
-  -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction or `undefined` inside.
-  | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
-  -- Outside an aggregate, the payload of an optional or error-union constant is `constVal`'s.
-  | .optSome _ v => if inAgg then constReason false true v else payloadReason v
-  | .errUnionOk _ v => if inAgg then constReason false true v else payloadReason v
-  | .err .. | .errUnionErr .. => none
-  | .undef _ =>
-    if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
-    else if storeOk then none else some "`undefined` operands (not staged)"
-  | .func .. => some "function values: indirect calls (stage 6)"
-  -- A union constant's payload is `constAgg`'s (the union's own type is `kindReason`'s).
-  | .unionVal _ _ v => constReason false true v
-  | .agg _ ⟨elems⟩ => constReasons elems
-  -- A pointer constant outside an aggregate is `operand`'s (`globalReason`).
-  | .ptrConst .. | .ptrNull _ | .ptrInt .. =>
-    if inAgg then some "aggregate constants with a pointer part (stage 4)" else none
-  | .ptrOther .. => some "comptime pointers (not staged)"
-  | .sliceConst .. => some "slice constants (stage 4)"
-
-/-- The first reason among the parts of an aggregate constant. -/
-def constReasons : List Val → Option String
-  | [] => none
-  | e :: es => (constReason false true e).orElse fun _ => constReasons es
-
-end
-
 /-- Why a pointer constant of a type outside `Func.ptrTy` has no value. -/
 def pointerTypeReason : String := "pointer constants of a type that is no pointer of the interpreter (not staged)"
 
@@ -5128,7 +5393,7 @@ def noBlockReason : String :=
   "pointers to a global without a block in the interpreter's initial memory: its initial value has a " ++
     "part, or points to a global with one, without a memory encoding (`withGlobals`, not staged)"
 
-/-- Why `operand` has no value for the pointer constant `v` of `f`, or `none`: it takes address
+/-- Why the pointer constant `v` of `f` has no value (`ptrInit`), or `none`: it takes address
 zero of a nullable pointer, a comptime address, and a pointer into a global that has a block (`Global.block`). -/
 def globalReason (f : Func) : Val → Option String
   | .ptrConst t g _ =>
@@ -5139,6 +5404,40 @@ def globalReason (f : Func) : Val → Option String
   | .ptrNull t => if !f.nullPtr t then some pointerTypeReason else none
   | .ptrInt t _ => if !f.ptrTy t then some pointerTypeReason else none
   | _ => none
+
+mutual
+
+/-- Why `operand` has no value for the constant `v`, or `none`. `storeOk`: `v` is the value of a `store`, which
+may be or have an `undefined` part (`storeAs`). `inAgg`: `v` is a part of another constant. -/
+def constReason (f : Func) (storeOk inAgg : Bool) : Val → Option String
+  | .int .. | .enumTag .. | .float .. | .bool _ | .void | .optNull _ | .err .. | .errUnionErr .. => none
+  | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
+  -- The type of an optional, an error union and a union is `kindReason`'s.
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constReason f storeOk true v
+  | .undef t =>
+    if storeOk then none
+    else if f.admitsUndefPtr t then some "`undefined` pointers in an operand: an arbitrary address, `Zig.undefPtr` (not staged)"
+    else some "operands with an `undefined` part: `Zig.undefArg` or bytes, `Func.raw` (not staged)"
+  | .func .. => some "function values: indirect calls (stage 6)"
+  | .agg _ ⟨elems⟩ => constReasons f storeOk elems
+  | v@(.ptrConst ..) | v@(.ptrNull _) | v@(.ptrInt ..) => globalReason f v
+  | .ptrOther .. => some "comptime pointers (not staged)"
+  | .sliceConst t p n => ((constReason f storeOk true p).orElse fun _ => constReason f storeOk true n).orElse fun _ =>
+      if f.sliceTy t then none else some pointerTypeReason
+
+/-- The first reason among the parts of an aggregate constant. -/
+def constReasons (f : Func) (storeOk : Bool) : List Val → Option String
+  | [] => none
+  | e :: es => (constReason f storeOk true e).orElse fun _ => constReasons f storeOk es
+
+end
+
+/-- Why the value `v` of a `store` (`storeAs`) or a `@memset` (`memsetAs`) has no bytes, or `none`. -/
+def storedReason (f : Func) (memset : Bool) (v : Val) : Option String :=
+  if memset then if v.isUndef then none else constReason f false false v
+  else (constReason f true false v).orElse fun _ =>
+    if !partUndef v || ((v.constTy?.bind fun t => constBytes f.noBody (globalBlock f) true t v).isSome) then none
+    else some "a store of a constant with an `undefined` part whose type has no bytes here (stage 4)"
 
 /-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
 without an arm has its `outside?` reason instead). -/
@@ -5208,7 +5507,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | some (.vector ..) => if (encFor f t).isSome then none
     else some "a vector in memory whose lanes or layout have no memory encoding here (stage 5)"
-  | some .thread | some .io => some "a thread's handle or `std.Io` in memory (stage 6)"
+  | some .thread | some .io => if (encFor f t).isSome then none
+    else some "a thread's handle or `std.Io` in memory at a target without its encoding (not staged)"
   | _ => some "`void` in memory (not staged)"
 
 /-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
@@ -5478,10 +5778,12 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
         if panicCall then []
         else if boundFn? f callee == some ThreadFn.spawn then args.toList.drop 1 else args.toList
       | op => opVals op
-    -- `undefined` is the value of a `store` and of a `@memset` only (`cellVal`).
-    let storeVal := match i.op with | .store _ v | .memset _ v => some v | _ => none
+    -- `undefined` is the value of a `store` and of a `@memset` only (`storeAs`, `cellVal`).
+    let stored := match i.op with | .store _ v => some (false, v) | .memset _ v => some (true, v) | _ => none
     let ofVal (v : Val) : List String :=
-      match (constReason (storeVal == some v) false v).orElse fun _ => globalReason f v with
+      match (match stored with
+        | some (memset, w) => if w == v then storedReason f memset v else constReason f false false v
+        | none => constReason f false false v) with
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal
@@ -5757,13 +6059,83 @@ theorem execFunc_mono {γ : Type} [PartialOrder γ] (prog : Prog) (g : γ → Or
 end Monotone
 
 
+/-! ## Calls of registry models
+
+A function outside the program has a meaning only if the model registry names it: then a call runs
+the definition that the generated code calls (`air2lean_model_<i>`, `Emit.emitModel`), through the
+oracle `Models.ext`. The interpreter has no model of its own. A certificate gives the oracle from the
+generated definitions, so it adds no premise beyond those of the registry.
+
+The oracle is in `Zig.MemM`, which is every model's type: a pure model, one that reads or writes memory, and
+one that steps on state of the operating system. In a concurrent function the interpreter
+stops before the model runs (`ConcM.shared`), as the generated call does (`Zig.callSharedC`). -/
+
+/-- What the registry models of `p` do. The class has the program as its parameter, so the oracles of
+two programs cannot be taken for each other. It has no default instance: a stuck run is below every other,
+so an oracle that a certificate forgot would make its inequalities hold of nothing. -/
+class Models (p : Prog) where
+  ext : Oracle
+
+/-- The oracle of a program without a registry. No program with a model has it. -/
+@[instance_reducible] def Models.empty {p : Prog} (_ : p.models = #[]) : Models p :=
+  ⟨fun _ _ => StateT.lift stuck⟩
+
+/-- The value `v` if it is one of the type of the calls of `name`. -/
+def modelValue (p : Prog) (name : String) (v : Value) : MemM Value :=
+  match p.callRet? name with
+  | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
+  | none => StateT.lift stuck
+
+/-- A call of a function without a body: the oracle's answer for a registry model. Any other name and
+a value that has not the type of the call are stuck. -/
+def modelCall (p : Prog) [Models p] (name : String) (args : List Value) : MemM Value :=
+  if p.isModel name then do modelValue p name (← Models.ext p name args) else StateT.lift stuck
+
+theorem modelCall_stuck {p : Prog} [Models p] {name : String} (h : p.isModel name = false)
+    (args : List Value) : modelCall p name args = StateT.lift stuck := by
+  simp only [modelCall, h, Bool.false_eq_true, ite_false]
+
+theorem isModel_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f) :
+    p.isModel name = false := by
+  simp only [Program.isModel, h, Option.isNone_some, Bool.and_false]
+
+theorem lookup_of_isModel {p : Prog} {name : String} (h : p.isModel name = true) : p.lookup name = none :=
+  Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.1 h).2
+
+open Lean.Order in
+/-- What holds of a registry model's answer holds of `modelCall`: every other answer is no behaviour. -/
+theorem modelCall_le {p : Prog} [Models p] {name : String} {args : List Value} {y : MemM Value}
+    (h : p.isModel name = true → modelCall p name args ⊑ y) : modelCall p name args ⊑ y := by
+  cases hm : p.isModel name with
+  | true => exact h hm
+  | false => rw [modelCall_stuck hm]; intro m; exact FlatOrder.rel.bot
+
+/-- No name of `names` is a registry model's. A certificate decides it of the functions that it is about. -/
+abbrev NoModel (p : Prog) (names : List String) : Prop := names.all (!p.isModel ·) = true
+
+theorem modelCall_of_noModel {p : Prog} [Models p] {names : List String} (h : NoModel p names) {name : String}
+    (hn : name ∈ names) (args : List Value) : modelCall p name args = StateT.lift stuck :=
+  modelCall_stuck (by simpa using List.all_eq_true.1 h name hn) args
+
+/-- A program without a registry has no model. -/
+theorem isModel_of_empty {p : Prog} (h : p.models = #[]) (name : String) : p.isModel name = false := by
+  simp [Program.isModel, Program.modelNames, h]
+
+theorem NoModel.of_empty {p : Prog} {names : List String} (h : p.models = #[]) : NoModel p names :=
+  List.all_eq_true.2 fun name _ => by rw [isModel_of_empty h name]; rfl
+
+/-- Does a direct call of `name` have a meaning in `p`? `name` has a body, or it is a registry model that
+the program calls (`modelValue`). -/
+def callOk (p : Prog) (name : String) : Bool :=
+  (p.lookup name).isSome || p.isModel name && (p.callRet? name).isSome
+
 /-- The semantics of a program: the least oracle that each function's body satisfies (the
 least fixpoint of `execFunc`, in `Zig.MemM`'s order where non-termination and stuck states
-are the bottom). A call to a name outside the program is stuck. -/
-def run (p : Prog) (name : String) (args : List Value) : MemM Value :=
+are the bottom). A call to a name outside the program is `modelCall`'s: stuck, but for a registry model. -/
+def run (p : Prog) [Models p] (name : String) (args : List Value) : MemM Value :=
   match p.lookup name with
   | some f => execFunc p (run p) f args
-  | none => StateT.lift stuck
+  | none => modelCall p name args
 partial_fixpoint
 
 open Lean.Order in
@@ -5771,14 +6143,15 @@ open Lean.Order in
 well-typed arguments (`execFunc p G f args = G name args`), the program semantics is below it.
 So every terminating AIR behaviour (a value or a panic) is `G`'s behaviour too
 (`Result.eq_of_le`). -/
-theorem run_le_of_fixpoint (p : Prog) (G : Oracle)
+theorem run_le_of_fixpoint (p : Prog) [Models p] (G : Oracle)
     (hG : ∀ name f args, p.lookup name = some f → argsOk f f.params.toList args = true →
-      execFunc p G f args = G name args) :
+      execFunc p G f args = G name args)
+    (hM : ∀ name args, p.isModel name = true → modelCall p name args ⊑ G name args) :
     run p ⊑ G := by
   apply run.fixpoint_induct p (motive := fun r => r ⊑ G)
   · exact fun c hc h => csup_le hc h
   · intro r hr name args
-    show (match p.lookup name with | some f => execFunc p r f args | none => StateT.lift stuck) ⊑ G name args
+    show (match p.lookup name with | some f => execFunc p r f args | none => modelCall p name args) ⊑ G name args
     split
     · rename_i f hf
       by_cases ht : argsOk f f.params.toList args = true
@@ -5786,56 +6159,66 @@ theorem run_le_of_fixpoint (p : Prog) (G : Oracle)
         exact execFunc_mono p (fun o : Oracle => o) monotone_id f args _ _ hr
       · simp only [execFunc, ht]
         intro m; exact FlatOrder.rel.bot
-    · intro m; exact FlatOrder.rel.bot
+    · exact modelCall_le (hM name args)
 
-theorem run_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f)
+theorem run_of_lookup {p : Prog} [Models p] {name : String} {f : Func} (h : p.lookup name = some f)
     (args : List Value) : run p name args = execFunc p (run p) f args := by
   rw [run]; simp only [h]
 
+/-- A registry model's call. -/
+theorem run_of_model {p : Prog} [Models p] {name : String} (h : p.isModel name = true) (args : List Value) :
+    run p name args = modelCall p name args := by
+  rw [run]; simp only [lookup_of_isModel h]
+
 /-- A call whose arguments do not match the parameters is stuck. -/
-theorem run_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
+theorem run_illTyped {p : Prog} [Models p] {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
     (h : ¬argsOk f f.params.toList args = true) : run p n args = StateT.lift stuck := by
   rw [run_of_lookup hf, execFunc, ite_eq_right h, mem_memM]
 
 /-- Execute a certified subprogram's names while retaining the complete original program
 for every MM/CM and recursion decision. Restricting the lookup domain never rebuilds its
-call graph or supplies replacement bodies for functions outside the fragment. -/
-def runOn (p : Prog) (names : List String) (name : String) (args : List Value) : MemM Value :=
-  if names.contains name then
-    match p.lookup name with
-    | some f => execFunc p (runOn p names) f args
-    | none => StateT.lift stuck
-  else StateT.lift stuck
+call graph or supplies replacement bodies for functions outside the fragment. A registry model has no
+body, so its call has its meaning whatever the names are. -/
+def runOn (p : Prog) [Models p] (names : List String) (name : String) (args : List Value) : MemM Value :=
+  match p.lookup name with
+  | some f => if names.contains name then execFunc p (runOn p names) f args else StateT.lift stuck
+  | none => modelCall p name args
 partial_fixpoint
 
 open Lean.Order in
-theorem runOn_le_of_fixpoint (p : Prog) (names : List String) (G : Oracle)
+theorem runOn_le_of_fixpoint (p : Prog) [Models p] (names : List String) (G : Oracle)
     (hG : ∀ name f args, name ∈ names → p.lookup name = some f →
-      argsOk f f.params.toList args = true → execFunc p G f args = G name args) :
+      argsOk f f.params.toList args = true → execFunc p G f args = G name args)
+    (hM : ∀ name args, p.isModel name = true → modelCall p name args ⊑ G name args) :
     runOn p names ⊑ G := by
   apply runOn.fixpoint_induct p names (motive := fun r => r ⊑ G)
   · exact fun c hc h => csup_le hc h
   · intro r hr name args
-    show (if names.contains name then
-      match p.lookup name with | some f => execFunc p r f args | none => StateT.lift stuck
-      else StateT.lift stuck) ⊑ G name args
+    show (match p.lookup name with
+      | some f => if names.contains name then execFunc p r f args else StateT.lift stuck
+      | none => modelCall p name args) ⊑ G name args
     split
-    · rename_i hn
+    · rename_i f hf
       split
-      · rename_i f hf
+      · rename_i hn
         by_cases ht : argsOk f f.params.toList args = true
         · rw [← hG name f args (List.contains_iff_mem.mp hn) hf ht]
           exact execFunc_mono p (fun o : Oracle => o) monotone_id f args _ _ hr
         · simp only [execFunc, ht]
           intro m; exact FlatOrder.rel.bot
       · intro m; exact FlatOrder.rel.bot
-    · intro m; exact FlatOrder.rel.bot
+    · exact modelCall_le (hM name args)
 
-theorem runOn_of_lookup {p : Prog} {names : List String} {name : String} {f : Func}
+theorem runOn_of_lookup {p : Prog} [Models p] {names : List String} {name : String} {f : Func}
     (hn : name ∈ names) (hf : p.lookup name = some f) (args : List Value) :
     runOn p names name args = execFunc p (runOn p names) f args := by
   rw [runOn]
   simp only [List.contains_iff_mem.mpr hn, ite_true, hf]
+
+/-- A registry model's call in a certified subprogram. -/
+theorem runOn_of_model {p : Prog} [Models p] {names : List String} {name : String} (h : p.isModel name = true)
+    (args : List Value) : runOn p names name args = modelCall p name args := by
+  rw [runOn]; simp only [lookup_of_isModel h]
 
 open Lean.Order in
 /-- In `Zig.Result`'s order a defined result is maximal: below means equal. -/
@@ -6484,9 +6867,18 @@ def Fixpoint (p : Prog) (G : Oracle) : Table → Prop
     (∀ f args, p.lookup n = some f → argsOk f f.params.toList args = true →
       execFunc p G f args = G n args) ∧ Fixpoint p G t
 
-theorem run_le_of_table {p : Prog} {t : Table} {G : Oracle} (h : Fixpoint p G t) :
+/-- `G` answers the calls of the registry models of `p`: where a model has a behaviour, it is `G`'s. -/
+def ModelsBelow (p : Prog) [Models p] (G : Oracle) : Prop :=
+  ∀ name args, p.isModel name = true → Lean.Order.PartialOrder.rel (modelCall p name args) (G name args)
+
+/-- A program without a registry asks nothing of `G`. -/
+theorem ModelsBelow.of_empty {p : Prog} [Models p] {G : Oracle} (h : p.models = #[]) : ModelsBelow p G :=
+  fun name _ hm => by rw [isModel_of_empty h name] at hm; cases hm
+
+theorem run_le_of_table {p : Prog} [Models p] {t : Table} {G : Oracle} (h : Fixpoint p G t)
+    (hM : ModelsBelow p G := by exact ModelsBelow.of_empty rfl) :
     Lean.Order.PartialOrder.rel (runOn p t) G := by
-  apply runOn_le_of_fixpoint
+  refine runOn_le_of_fixpoint p t G ?_ hM
   intro name f args hmem hp
   induction t with
   | nil => cases hmem
@@ -6745,7 +7137,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  onlyUses cellStep fieldOf cellField? alignedAt cellFields? regUse clearOf clearOfs
+  onlyUses cellStep fieldOf cellField? alignedAt cellFields? regUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero

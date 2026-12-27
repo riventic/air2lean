@@ -207,10 +207,10 @@ theorem constVal_run (f : Func) (v : Val) :
 theorem operand_run (f : Func) (env : Env) (v : Val) :
     (operand f env v).run = none ∨ ∃ w, (operand f env v).run = some (.ok w) := by
   have hmap : ∀ (g : Value → Value) (u : Val),
-      (do pure (g (← constVal f u)) : Result Value).run = none ∨
-        ∃ w, (do pure (g (← constVal f u)) : Result Value).run = some (.ok w) := by
+      (do pure (g (← constAgg f.noBody u)) : Result Value).run = none ∨
+        ∃ w, (do pure (g (← constAgg f.noBody u)) : Result Value).run = some (.ok w) := by
     intro g u
-    rcases constVal_run f u with h | ⟨w, h⟩
+    rcases constAgg_run f.noBody u with h | ⟨w, h⟩
     · left; rw [ExceptT.run_bind, h]; rfl
     · right; exact ⟨g w, by rw [ExceptT.run_bind, h]; rfl⟩
   cases v <;> simp only [operand] <;> first

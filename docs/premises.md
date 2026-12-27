@@ -53,7 +53,8 @@ the tool:
    above a `def` fails the check.
 5. Closes the set under the `implies` table and adds TRU-01 to every theorem.
 
-The check fails if a runtime module with declarations has no mapping, if any ID is not
+The check fails if a runtime module with declarations has no mapping, if a tactic that one declares
+is not in `tactic_modules`, if any ID is not
 defined here, if a defined premise is referenced by no rule/module/report, if an import is
 neither resolvable nor an allowed generated import, if `generated_imports` names a module that no
 file imports, or if the committed index is stale.
@@ -64,7 +65,9 @@ uses no runtime model.
 source: simp sets such as `zig_unfold`, unification and tactic-generated terms, and field
 notation on a value whose type is not written in a binder. The `compiled` mode applies the
 same tables to the kernel dependency graph of `scripts/assumptions.sh`. That is the
-authoritative closure for `Proofs/` and `ZigLean/`. It derives every selected compiled
+authoritative closure for `Proofs/` and `ZigLean/`; `theorem_universe.py audit` makes the same
+comparison for every other indexed file that needs no gate-time translation, and `gate` (below) for
+the files that do. The mode derives every selected compiled
 theorem before attempting source comparison, retaining that graph and a failing diagnostic
 when the source index is unavailable. It lists each theorem's `source_gaps` (compiled
 premises absent from its source bound) with the reason for each (`gap_via`).
@@ -104,9 +107,26 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   the union of every `@[fsym]` rule module (THR-01, ORD-01, OSM-01, THR-08, SEM-04 for the
   concurrent and mmap rules).
 - A registered simp set (`simp only [air_sem]`) is the lemmas that visible files outside the library
-  tag with it. The library's own sets are left to its modules' premises and the import fallback.
+  tag with it. From the library's own sets (`simp only [fsym_norm]`) it may use a tagged lemma that is
+  about what the theorem reaches: the module of that lemma joins the import fallback.
 - `{ x with f := v }` copies the other fields of `x`, so its term names their projections: closure
   rules see every field of the structure that `x` has.
+- An instance argument of a library declaration (`Zig.load T` needs `[Enc T]`) counts its class as named, so
+  the instance for `T` is used; a type of the project must be the one that the closure reaches, not a
+  namesake.
+- `.f` with an expected type is `T.f` for a type `T` that the declaration names. `x.f` on a variable
+  whose type is left out (`fun x => x.f`) may be the library's `T.f` for any `T` that a named declaration
+  mentions; that guess joins the import fallback only.
+- `open A B` opens `A.B`, and a `notation` stands for what its body names.
+- `(c x).f` is `T.f` for the type `T` that the declaration or the bound function `c` returns, and
+  `x.f.g` is `T.g` for the type `T` of the structure field `f`.
+- `nonvacuity_witness T := proof` (also `liveness_witness`, `reachability_witness`) declares the theorem
+  `T.nonvacuous` (`T.returns`, `T.reachable`). It has an index row of its own, its statement is that of `T`,
+  and its proof is no part of the theorem above it.
+- What Lean makes for a type is compared with what the source shows of the type: the lemmas of a
+  derived instance (`instReprT.repr.match_1.eq_1`), `T.ofNat_ctorIdx`, and the fields of a
+  proposition (`structure S : Prop`), which are theorems. An instance of a proposition is one too; when the
+  source does not name it, the one instance that fits Lean's name for it counts, and none if several do.
 - A model binding's extern premise (EXT-03) is derived from a generated module's
   `-- air2lean-models:` record when the closure names one of the binding's declarations
   (`air2lean_model_<i>*`) or its implementation, as the audit derives it from the evidence
@@ -143,7 +163,14 @@ fixture and list it in `scripts/gen-integrity.py`, which translates it again on 
 
 `premises.py check` fails on an object that no indexed theorem sees, because no gate compares it.
 
-Other roadmap clients outside `Proofs/` have only the source derivation. Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
+**Committed fixtures.** `theorem_universe.py audit` compiles every other indexed file outside
+`Proofs/` and audits it. It then compares the premises of all their compiled theorems with the source
+index, with the function that `gate` uses (`premises.compare_audit`). A missing premise, a theorem
+without a source bound and a module without a source fail the audit; `premises-N.json` beside
+`audit-N.json` has the comparison. An `example` has an index row but never reaches the olean, so it
+has only the source derivation.
+
+Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
 `scripts/check.sh` replaces them per Zig version. The index describes the committed files.
 
 ### Lists in documents

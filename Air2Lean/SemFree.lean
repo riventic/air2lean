@@ -34,7 +34,18 @@ theorem constAgg_clear (a : InstId) (f : Func) :
     ∀ v : Val, OkR (fun _ => clearOf a v = true) (constAgg f v)
   | .int .. | .float .. | .bool _ | .void | .optNull _ | .err .. | .errUnionErr .. | .enumTag ..
   | .undef _ | .func .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => fun _ _ => rfl
-  | .inst _ | .sliceConst .. => Renumber.rok_stuck
+  | .inst _ => Renumber.rok_stuck
+  | .sliceConst _ p n => by
+    intro r hr
+    simp only [constAgg] at hr
+    obtain ⟨s, h, _⟩ := Option.map_eq_some_iff.1 (constOf_ok hr)
+    unfold sliceInit at h
+    split at h
+    · split at h
+      · obtain ⟨q, hq, _⟩ := Option.map_eq_some_iff.1 h
+        cases p <;> first | rfl | cases hq
+      · cases h
+    · cases h
   | .optSome _ v | .errUnionOk _ v => by
     simp only [constAgg]
     split
@@ -69,18 +80,16 @@ end
 `a` is clear of `a`. So the test loses no local of a function that `Sem` runs. -/
 theorem clearOf_of_value {a : InstId} {f : Func} {env : Env} {v : Val} {w : Value}
     (hv : freeVal a v = true) (hw : (operand f env v).run = some (.ok w)) : clearOf a v = true := by
-  have hc : ∀ u : Val, OkR (fun _ => clearOf a u = true) (constVal f u) := fun u => by
-    cases u <;> first | exact fun _ _ => rfl | exact Renumber.rok_stuck
   cases v
   case inst b => exact hv
   case optSome t u | errUnionOk t u =>
     simp only [operand] at hw
     split at hw
-    · obtain ⟨x, hx, _⟩ := Result.bind_ok hw; exact hc u x hx
+    · obtain ⟨x, hx, _⟩ := Result.bind_ok hw; exact constAgg_clear a _ u x hx
     · cases hw
   case agg t elems => exact constAgg_clear a _ _ w hw
   case unionVal t k u => exact constAgg_clear a _ _ w hw
-  case sliceConst t p n => cases hw
+  case sliceConst t p n => exact constAgg_clear a _ _ w hw
   all_goals rfl
 
 /-- What is clear of `a` is no reference to `a`: `Sem` reads it the same without the binding of `a`

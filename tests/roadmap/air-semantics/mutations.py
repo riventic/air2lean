@@ -488,7 +488,8 @@ SEM = {
     'err-wrap-payload-untyped': guarded('wrapErrPayload', 'isErrorUnion f i.ty', 'err.wrap.type'),
     'err-wrap-as-payload': one('then do (← operand f env a).errWrap else stuck',
                                'then do pure (.errOk (← operand f env a)) else stuck', 'err.wrap.err'),
-    'const-error-unchecked': one(ERR_CONST + OK_CONST.format('constVal'), ERR_CONST_ANY + OK_CONST.format('constVal'),
+    'const-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg').replace(' f v', ' f.noBody v'),
+                                 ERR_CONST_ANY + OK_CONST.format('constAgg').replace(' f v', ' f.noBody v'),
                                  'const.errunion.unknown'),
     'const-agg-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg'),
                                      ERR_CONST_ANY + OK_CONST.format('constAgg'), 'mem.err.agg.const.unknown'),
@@ -1295,7 +1296,7 @@ SEM = {
     'place-volatile-accepted': one('    size == "one" && !l.isVolatile && !l.allowzero &&\n      if l.isLanePtr then l.laneBitPtr',
                                    '    size == "one" && !l.allowzero &&\n      if l.isLanePtr then l.laneBitPtr',
                                    'place.lane.volatile'),
-    'place-held-no-encoding': one('if f.plainPtr t || f.placeTy t then ptrValEnc f', 'if f.plainPtr t then ptrValEnc f',
+    'place-held-no-encoding': one('else if f.placeTy t then ptrValEnc f', 'else if f.placeTy t then none',
                                   'place.lane.held'),
     'place-cell-first-lane': one('      | some k, some (size, _) => some (.cell c (k * size))',
                                  '      | some _, some (_, _) => some (.cell c 0)', 'lane.load place.cell.load'),
@@ -1382,6 +1383,35 @@ SEM = {
     'global-ptr-type-unchecked': one(
         '  | .ptrConst t g off => match f.ptrTy t || f.placeTy t, (f.globals[g]?).bind Global.block with\n',
         '  | .ptrConst t g off => match true, (f.globals[g]?).bind Global.block with\n', 'global.ptr.type'),
+    # A pointer or slice in another constant (`ptrInit`, `sliceInit`), and the types around it.
+    'const-ptr-offset-dropped': one('(blockOf g).map fun b => ⟨some b, Int.ofNat off⟩ else none',
+                                    '(blockOf g).map fun b => ⟨some b, 0⟩ else none',
+                                    'const.slice const.slice.item const.opt.ptr'),
+    'const-ptr-type-unchecked': one('  | .ptrConst t g off => if f.ptrTy t then (blockOf g)',
+                                    '  | .ptrConst t g off => if true then (blockOf g)', 'const.ptr.part.type'),
+    'const-ptr-unassigned-block-zero': one('def globalBlock (f : Func) (g : Nat) : Option Nat := (f.globals[g]?).bind Global.block',
+                                           'def globalBlock (f : Func) (g : Nat) : Option Nat := (f.globals[g]?).map (·.block.getD 0)',
+                                           'const.ptr.part.unassigned'),
+    'const-slice-type-unchecked': one('  | .int _ n => if f.sliceTy t then (ptrInit f blockOf p)',
+                                      '  | .int _ n => if true then (ptrInit f blockOf p)', 'const.slice.type'),
+    'const-slice-length-zero': one('fun q => ⟨q, BitVec.ofInt 64 n⟩ else none', 'fun q => ⟨q, 0⟩ else none',
+                                   'const.slice const.opt.slice'),
+    'const-opt-type-unchecked': one('  | .optSome t v => if optTy f t then do pure (.optSome (← constAgg f.noBody v)) else stuck',
+                                    '  | .optSome t v => if true then do pure (.optSome (← constAgg f.noBody v)) else stuck',
+                                    'const.opt.type'),
+    # A store of a constant with an `undefined` part (`storeConst`), which only a block holds.
+    'const-part-store-by-value': one('  | v => if undefIn v then storeConst f (operandTy env v) p align v else do\n',
+                                     '  | v => if false then storeConst f (operandTy env v) p align v else do\n',
+                                     'store.part.struct store.part.opt.flag store.part.local'),
+    'const-part-store-in-register': one('  | .store _ v => clearOf a v && !partUndef v\n',
+                                        '  | .store _ v => clearOf a v\n', 'store.part.local store.part.local.undef'),
+    # `std.Thread` and `std.Io` in memory (`encOf`, `encFor`).
+    'handle-mem-none': one('  else if handleTy f t then encOf f.noBody (f.types.size + 1) t\n',
+                           '  else if false then encOf f.noBody (f.types.size + 1) t\n', 'handle.mem.thread handle.mem.io'),
+    'handle-mem-thread-wide': one('encVia (Zig.threadEnc w) (fun tid', 'encVia (Zig.threadEnc (let _ := w; .w64)) (fun tid',
+                                  'handle.mem.thread.w32'),
+    'handle-mem-io-any-width': one('    | some .io => if f.dialect.ptrBytes == 8 then\n', '    | some .io => if true then\n',
+                                   'handle.mem.io.w32'),
     'global-unassigned-block-zero': one(
         '  | .ptrConst t g off => match f.ptrTy t || f.placeTy t, (f.globals[g]?).bind Global.block with\n',
         '  | .ptrConst t g off => match f.ptrTy t || f.placeTy t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',
@@ -1517,6 +1547,11 @@ SEM = {
     'valok-thread-any-handle': one('  | .thread, .handle (.thread _) => true\n', '  | .thread, .handle _ => true\n',
                                    'bound.arg.thread.wrong', proof=['valOk_thread']),
     'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),
+    # Registry models: a name that the registry does not have, and a value of another type.
+    'model-name-unchecked': one('  if p.isModel name then do modelValue p name (← Models.ext p name args) else StateT.lift stuck\n',
+                                '  do modelValue p name (← Models.ext p name args)\n', '', proof=['modelCall_stuck']),
+    'model-type-unchecked': one('if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck', 'let _ := (f, t); pure v',
+                                'model.type'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
