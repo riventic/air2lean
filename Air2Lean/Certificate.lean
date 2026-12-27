@@ -2247,9 +2247,8 @@ def certOpen (program : Program) (tn : String) : Except String CertModel := do
     unless (scalar? f p).isSome do throw "an open function type with a parameter type outside the fragment"
   unless (retScalar? f ret).isSome do throw "an open function type with a result type outside the fragment"
   if let some why := restricted? func then throw s!"an open function type with a parameter of {why}"
-  -- A result of `?*T` has the type of the calls by its two cases.
-  let plain := match f.types[ret]? with | some (.optional c) => f.plainPtr c | _ => false
-  unless (lawTys (if plain then { func with ret := params[0]! } else func)).isEmpty do
+  -- The two cases of a `?*T` compute; the other types of `lawTys` need their laws.
+  unless (lawTys func).all (Sem.plainOptPtr f) do
     throw "an open function type with an aggregate, optional or error union"
   return { index, source, func }
 
@@ -4621,6 +4620,8 @@ def environmentCert (program : Program) (opens : Array CertModel) (T ns : String
   for { func := f, source, index } in opens do
     let d := openStem index
     let s := sig f
+    let opts := (s.ps.filter fun (i, _) => (f.params[i]?).any (Sem.plainOptPtr f)).map fun (i, _) => s!"cases p{i}"
+    let proof := if opts.isEmpty then byDecode f [] ["environment", s!"typed_{d}_ok"] else s!"by {" <;> ".intercalate opts.toList} <;> rfl"
     let res (args : String) := s!"(fun {s.ret.binder} => {s.ret.enc "v"}) <$> {ns}.Ext.call{index} {args}"
     out := out ++ #[s!"/-- The signature of the open type `{f.name}`, in the types of its first caller: the pointer, then the arguments. -/",
       s!"def air_{d} : _root_.Air2Lean.Func := \{ source_{source} with name := {str f.name}, params := {arr toString f.params}, ret := {f.ret} }", ""] ++
@@ -4632,7 +4633,7 @@ def environmentCert (program : Program) (opens : Array CertModel) (T ns : String
     equations := equations ++ #[
       s!"theorem {d}_isOpen : program.isOpen {str f.name} = true := by decide +kernel",
       s!"theorem {d}_type : program.openRet? {str f.name} = some (source_{source}, {f.ret}) :=\n  openRet?_of (i := {source}) (by decide +kernel) rfl (by decide +kernel)",
-      s!"theorem environment_{d} {s.binders} : environment {str f.name} [{s.encArgs}] = {res s.argNames} := {byDecode f [] ["environment", s!"typed_{d}_ok"]}", "",
+      s!"theorem environment_{d} {s.binders} : environment {str f.name} [{s.encArgs}] = {res s.argNames} := {proof}", "",
       s!"/-- **The equation of the open type `{f.name}`**: a call of the AIR semantics at a pointer that is no",
       s!"function of the program is `Ext.call{index}`, the environment's function there, for every environment. -/",
       s!"theorem {d}_call {s.binders} :",
