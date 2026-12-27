@@ -156,10 +156,6 @@ theorem EUpd.region_fillUp_zero [Enc T] {bs : Array Byte} {p : Ptr} {A S a : Nat
 @[fsym_arith] theorem vector_getElem!_eq_item [Inhabited T] {xs : Vector T n} {k : Nat} (h : k < n) : xs[k]! = xs[k] :=
   getElem!_pos xs k h
 
-@[fsym_arith] theorem list_getElem!_eq_item [Inhabited T] {xs : List T} {k : Nat} (h : k < xs.length) :
-    xs[k]! = xs[k] :=
-  getElem!_pos xs k h
-
 /-- The `n` items of `xs` from item `k` on, by total indices: what a load of several items at once reads.
 The walk states a load so (`itemsAt_eq_vectorFrom`): the place is then a number like any other, with no proof in it. -/
 def vectorFrom [Inhabited T] (xs : List T) (k n : Nat) : Vector T n := Vector.ofFn fun j => xs[k + j.val]!
@@ -231,7 +227,7 @@ theorem EUpd.folded_listZipWith [Enc T] [Inhabited T] {g : T → T → T} {xs ys
     refine List.ext_getElem (by simp [hz, hx, hy]) fun k h1 h2 => ?_
     have e := foldUp_listSet_getElem (t := fun u x => g x ys[u]!) (lo := 0) (hi := hi) (xs := xs) (k := k) (by omega)
     rw [← folded_iff.mp h, List.getElem?_eq_getElem h1, ite_eq_left ⟨Nat.zero_le k, by omega⟩] at e
-    rw [Option.some.inj e, List.getElem_zipWith, list_getElem!_eq_item (by omega)]
+    rw [Option.some.inj e, List.getElem_zipWith, getElem!_eq_item_list (by omega)]
   exact e ▸ .of_imp fun _ h => h
 
 end Zig
