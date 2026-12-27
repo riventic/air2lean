@@ -94,7 +94,7 @@ def one(old, new, kills, cert=None, proof=(), view_proof=(), view=(), local=()):
 
 
 def both(edits, kills, cert=None):
-    """An arm of `callValue` and a proof about it changed alike."""
+    """Several edits: an arm of `callValue` and a proof about it changed alike, or a rewrite's parts."""
     return dict(one(*edits[0], kills, cert), edits=list(edits))
 
 
@@ -1502,9 +1502,17 @@ CANON = {
                                  '(i.ty.bind (f.layouts[·]?)).any (·.runtimeLane)', 'dropDeadRuntimeLanePtrs.read'),
     # laneElemPtrs: a cast to a lane pointer is an item pointer to another lane.
     'lane-cast-other-lane': one('args := i.args.push .void }', 'args := i.args.push (.int 0 0) }', 'laneElemPtrs.lane'),
-    # forwardReadOnlyCopies: an item read as a whole is folded here, not by `itemReads`.
-    'copy-folds-whole-item': one("      if (users.getD i.id #[]).all (·.tag != \"load\") &&\n", '      if true &&\n',
-                                 'forwardReadOnlyCopies.slice.item'),
+    # forwardReadOnlyCopies: a read of a slice item, or of a part of one, becomes a read of the item.
+    'copy-folds-slice-item': both([
+        ('  | "ptr_slice_len_ptr" => some ("slice_len", none)\n',
+         '  | "ptr_slice_len_ptr" => some ("slice_len", none)\n  | "slice_elem_ptr" => some ("slice_elem_val", none)\n'),
+        ('    | "bitcast", some (.inst a) => if copyVal.contains a then ptrs := ptrs.insert i.id\n',
+         '    | "bitcast", some (.inst a) => if copyVal.contains a then ptrs := ptrs.insert i.id\n'
+         '    | "slice_elem_ptr", _ => ptrs := ptrs.insert i.id\n'),
+        ('        | some i => i.tag == "bitcast" ||\n',
+         '        | some i => i.tag == "bitcast" || i.tag == "slice_elem_ptr" ||\n')],
+        'forwardReadOnlyCopies.slice.item forwardReadOnlyCopies.slice.item.field '
+        'forwardReadOnlyCopies.slice.stricter.align'),
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
@@ -1524,8 +1532,6 @@ CANON = {
     # An item pointer that is more aligned than the item read loads with becomes that read, and its
     # alignment check is lost (docs/architecture-audit/2026-12-24-narrowed-reads.md, 2): one mutant
     # per pattern (`itemAligned`).
-    'copy-slice-stricter-align': one('!isVolatilePtr i.ty && itemAligned f tyOf i && adjacentRead', '!isVolatilePtr i.ty && adjacentRead',
-                                     'forwardReadOnlyCopies.slice.stricter.align'),
     'item-read-slice-stricter-align': one('if itemAligned f tyOf x && u.tag == "load"', 'if u.tag == "load"',
                                           'itemReads.slice.stricter.align'),
     'item-read-ptr-stricter-align': one('if !lane && itemAligned f tyOf x && u.tag', 'if !lane && u.tag',

@@ -1,4 +1,5 @@
 import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Typed
 
 /-!
 # Arrays in the full-state logic (`docs/sep-full-state.md`, Plan A library lane A1)
@@ -14,8 +15,9 @@ import ZigLean.Sep.Alloc.Region
 * **Step rules** (`@[fsym]`): `FTotalTriple.arr_load` and `FTotalTriple.arr_store` of an
   in-bounds item `p.elem (Enc.size T) i` at the type's alignment, keeping the whole array, and
   `arr_load_zero`/`arr_store_zero` of item `0` through `p` itself (the form `fsym_norm` gives
-  `p.elem _ 0`, `Norm.elem_zero`); `arr_ptrProjectOf` (the pointer to an item, one past the end
-  and the empty array included);
+  `p.elem _ 0`, `Norm.elem_zero`); `arr_loadField…`/`arr_storeField…` of one field of an item
+  (`xs[i].f`), which touch that field's bytes only; `arr_ptrProjectOf` (the pointer to an item,
+  one past the end and the empty array included);
   `arr_memset` (all items) and `arr_memmove` (ranges that may overlap), both from the rules on
   owned bytes (`arr_of`); the facts of an array (`facts_arr`) and its extent for pointer
   formation `&xs[i]` (`Live.arr`); in a thread the rules apply with the locality of the item's
@@ -380,6 +382,153 @@ theorem FTotalTriple.arr_store_nat [LawfulEnc T] {k : Nat} (hn : 0 < Enc.size T)
   FTotalTriple.eupd (EUpd.arr_focus hi hs) <|
     FTotalTriple.eupd_post (FTotalTriple.frame (FTotalTriple.store hn w)) fun _ =>
       EUpd.arr_unfocus hn hi
+
+/-! ### A field of an item (`xs[i].f`)
+
+Generated code reads and writes a part of an item in place: the item's pointer, the field's pointer and a
+`load` of the field's type. The array stays whole: a read gives `get vs[i]`, a write makes the item
+`set vs[i] w`, by the field's `EncField` (`Typed.lean`; `fsym` derives it, a field of a field included).
+The item size of generated code is a literal (`hsz`). Declared before the rules for whole items, which
+`fsym` therefore tries first. -/
+
+section Field
+
+variable {U : Type} [Enc U] {b : Nat} {get : T → U} {set : T → U → T}
+
+/-- Load of the field at byte `o` of item `k`, by its byte offset: the common form of the loads below. -/
+theorem FTotalTriple.arr_loadField_nat {k o : Nat} (hf : EncField T U o get set) (hn : 0 < Enc.size U)
+    (hs : Enc.align T ∣ Enc.size T) (hb : b ∣ Enc.align T) (ho : b ∣ o) (hi : k < vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load U b (p.add ((Enc.size T * k + o : Nat) : Int)))
+      (fun x => ⟪x = get vs[k]⟫ ⋆ up (Zig.arr p vs)) := by
+  have hT : 0 < Enc.size T := by have := hf.fit; omega
+  rw [Int.natCast_add, Int.natCast_mul, ← Ptr.add_add]
+  refine FTotalTriple.eupd (EUpd.arr_focus hi hs) <|
+    FTotalTriple.eupd_post (FTotalTriple.frame (FTotalTriple.encField_load (k := (o : Int)) (s := vs[k])
+      hf hn hb (Int.natCast_nonneg _) ho)) fun _ m r rF hh hq hs' => ?_
+  obtain ⟨hv, hq⟩ := sep_lift.mp (sep_assoc hq)
+  obtain ⟨r', hh', hp'⟩ := EUpd.arr_unfocus (w := vs[k]) hT hi m r rF hh hq hs'
+  exact ⟨r', hh', sep_lift.mpr ⟨hv, by simpa using hp'⟩⟩
+
+/-- Store to the field at byte `o` of item `k` (`arr_loadField_nat`). -/
+theorem FTotalTriple.arr_storeField_nat [LawfulEnc U] {k o : Nat} (hf : EncField T U o get set)
+    (hn : 0 < Enc.size U) (hs : Enc.align T ∣ Enc.size T) (hb : b ∣ Enc.align T) (ho : b ∣ o)
+    (hi : k < vs.length) (w : U) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store b (p.add ((Enc.size T * k + o : Nat) : Int)) w)
+      (fun _ => up (Zig.arr p (vs.set k (set vs[k] w)))) := by
+  have hT : 0 < Enc.size T := by have := hf.fit; omega
+  rw [Int.natCast_add, Int.natCast_mul, ← Ptr.add_add]
+  exact FTotalTriple.eupd (EUpd.arr_focus hi hs) <|
+    FTotalTriple.eupd_post (FTotalTriple.frame (FTotalTriple.encField_store (k := (o : Int)) (s := vs[k])
+      w hf hn hb (Int.natCast_nonneg _) ho)) fun _ => EUpd.arr_unfocus hT hi
+
+/-- **Load of the field at byte `k` of item `i`**, the index a `usize` of any width. -/
+@[fsym] theorem FTotalTriple.arr_loadFieldOf {w sz : Nat} {i : BitVec w} {k : Int} (hsz : sz = Enc.size T)
+    (hf : EncField T U k.toNat get set) (hn : 0 < Enc.size U) (hs : Enc.align T ∣ Enc.size T)
+    (hb : b ∣ Enc.align T) (h0 : 0 ≤ k) (ho : b ∣ k.toNat) (hi : i.toNat < vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load U b ((p.elemOf sz i).add k))
+      (fun x => ⟪x = get vs[i.toNat]⟫ ⋆ up (Zig.arr p vs)) := by
+  subst hsz
+  have t := FTotalTriple.arr_loadField_nat (p := p) hf hn hs hb ho hi
+  rwa [Int.natCast_add, Int.toNat_of_nonneg h0, ← Ptr.add_add] at t
+
+/-- **Store to the field at byte `k` of item `i`**, the index a `usize` of any width. -/
+@[fsym] theorem FTotalTriple.arr_storeFieldOf [LawfulEnc U] {n sz : Nat} {i : BitVec n} {k : Int}
+    (hsz : sz = Enc.size T) (hf : EncField T U k.toNat get set) (hn : 0 < Enc.size U)
+    (hs : Enc.align T ∣ Enc.size T) (hb : b ∣ Enc.align T) (h0 : 0 ≤ k) (ho : b ∣ k.toNat)
+    (hi : i.toNat < vs.length) (w : U) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store b ((p.elemOf sz i).add k) w)
+      (fun _ => up (Zig.arr p (vs.set i.toNat (set vs[i.toNat] w)))) := by
+  subst hsz
+  have t := FTotalTriple.arr_storeField_nat (p := p) hf hn hs hb ho hi w
+  rwa [Int.natCast_add, Int.toNat_of_nonneg h0, ← Ptr.add_add] at t
+
+/-- `arr_loadFieldOf` at 64 bits. -/
+@[fsym] theorem FTotalTriple.arr_loadField {sz : Nat} {i : BitVec 64} {k : Int} (hsz : sz = Enc.size T)
+    (hf : EncField T U k.toNat get set) (hn : 0 < Enc.size U) (hs : Enc.align T ∣ Enc.size T)
+    (hb : b ∣ Enc.align T) (h0 : 0 ≤ k) (ho : b ∣ k.toNat) (hi : i.toNat < vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load U b ((p.elem sz i).add k))
+      (fun x => ⟪x = get vs[i.toNat]⟫ ⋆ up (Zig.arr p vs)) :=
+  FTotalTriple.arr_loadFieldOf hsz hf hn hs hb h0 ho hi
+
+/-- `arr_storeFieldOf` at 64 bits. -/
+@[fsym] theorem FTotalTriple.arr_storeField [LawfulEnc U] {sz : Nat} {i : BitVec 64} {k : Int}
+    (hsz : sz = Enc.size T) (hf : EncField T U k.toNat get set) (hn : 0 < Enc.size U)
+    (hs : Enc.align T ∣ Enc.size T) (hb : b ∣ Enc.align T) (h0 : 0 ≤ k) (ho : b ∣ k.toNat)
+    (hi : i.toNat < vs.length) (w : U) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store b ((p.elem sz i).add k) w)
+      (fun _ => up (Zig.arr p (vs.set i.toNat (set vs[i.toNat] w)))) :=
+  FTotalTriple.arr_storeFieldOf hsz hf hn hs hb h0 ho hi w
+
+/-- `arr_loadFieldOf` at byte 0, through the item's pointer itself. -/
+@[fsym] theorem FTotalTriple.arr_loadFirstOf {w sz : Nat} {i : BitVec w} (hsz : sz = Enc.size T)
+    (hf : EncField T U 0 get set) (hn : 0 < Enc.size U) (hs : Enc.align T ∣ Enc.size T)
+    (hb : b ∣ Enc.align T) (hi : i.toNat < vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load U b (p.elemOf sz i))
+      (fun x => ⟪x = get vs[i.toNat]⟫ ⋆ up (Zig.arr p vs)) := by
+  simpa only [Ptr.add_zero] using
+    FTotalTriple.arr_loadFieldOf (p := p) (k := 0) hsz hf hn hs hb (Int.le_refl 0) (Nat.dvd_zero b) hi
+
+/-- `arr_storeFieldOf` at byte 0, through the item's pointer itself. -/
+@[fsym] theorem FTotalTriple.arr_storeFirstOf [LawfulEnc U] {n sz : Nat} {i : BitVec n}
+    (hsz : sz = Enc.size T) (hf : EncField T U 0 get set) (hn : 0 < Enc.size U)
+    (hs : Enc.align T ∣ Enc.size T) (hb : b ∣ Enc.align T) (hi : i.toNat < vs.length) (w : U) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store b (p.elemOf sz i) w)
+      (fun _ => up (Zig.arr p (vs.set i.toNat (set vs[i.toNat] w)))) := by
+  simpa only [Ptr.add_zero] using
+    FTotalTriple.arr_storeFieldOf (p := p) (k := 0) hsz hf hn hs hb (Int.le_refl 0) (Nat.dvd_zero b) hi w
+
+/-- `arr_loadFirstOf` at 64 bits. -/
+@[fsym] theorem FTotalTriple.arr_loadFirst {sz : Nat} {i : BitVec 64} (hsz : sz = Enc.size T)
+    (hf : EncField T U 0 get set) (hn : 0 < Enc.size U) (hs : Enc.align T ∣ Enc.size T)
+    (hb : b ∣ Enc.align T) (hi : i.toNat < vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load U b (p.elem sz i))
+      (fun x => ⟪x = get vs[i.toNat]⟫ ⋆ up (Zig.arr p vs)) :=
+  FTotalTriple.arr_loadFirstOf hsz hf hn hs hb hi
+
+/-- `arr_storeFirstOf` at 64 bits. -/
+@[fsym] theorem FTotalTriple.arr_storeFirst [LawfulEnc U] {sz : Nat} {i : BitVec 64} (hsz : sz = Enc.size T)
+    (hf : EncField T U 0 get set) (hn : 0 < Enc.size U) (hs : Enc.align T ∣ Enc.size T)
+    (hb : b ∣ Enc.align T) (hi : i.toNat < vs.length) (w : U) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store b (p.elem sz i) w)
+      (fun _ => up (Zig.arr p (vs.set i.toNat (set vs[i.toNat] w)))) :=
+  FTotalTriple.arr_storeFirstOf hsz hf hn hs hb hi w
+
+/-- **Load of a field of item `0`**: its item pointer is the array's own (`Norm.elem_zero`). -/
+@[fsym] theorem FTotalTriple.arr_loadField_zero {k : Int} (hf : EncField T U k.toNat get set)
+    (hn : 0 < Enc.size U) (hs : Enc.align T ∣ Enc.size T) (hb : b ∣ Enc.align T) (h0 : 0 ≤ k)
+    (ho : b ∣ k.toNat) (hi : 0 < vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load U b (p.add k))
+      (fun x => ⟪x = get vs[0]⟫ ⋆ up (Zig.arr p vs)) := by
+  simpa only [Norm.elem_zero, show (0 : BitVec 64).toNat = 0 from rfl] using
+    FTotalTriple.arr_loadField (p := p) (i := 0) rfl hf hn hs hb h0 ho hi
+
+/-- **Store to a field of item `0`** (`arr_loadField_zero`). -/
+@[fsym] theorem FTotalTriple.arr_storeField_zero [LawfulEnc U] {k : Int} (hf : EncField T U k.toNat get set)
+    (hn : 0 < Enc.size U) (hs : Enc.align T ∣ Enc.size T) (hb : b ∣ Enc.align T) (h0 : 0 ≤ k)
+    (ho : b ∣ k.toNat) (hi : 0 < vs.length) (w : U) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store b (p.add k) w)
+      (fun _ => up (Zig.arr p (vs.set 0 (set vs[0] w)))) := by
+  simpa only [Norm.elem_zero, show (0 : BitVec 64).toNat = 0 from rfl] using
+    FTotalTriple.arr_storeField (p := p) (i := 0) rfl hf hn hs hb h0 ho hi w
+
+/-- `arr_loadField_zero` at byte 0, through the array's own pointer. -/
+@[fsym] theorem FTotalTriple.arr_loadFirst_zero (hf : EncField T U 0 get set) (hn : 0 < Enc.size U)
+    (hs : Enc.align T ∣ Enc.size T) (hb : b ∣ Enc.align T) (hi : 0 < vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load U b p)
+      (fun x => ⟪x = get vs[0]⟫ ⋆ up (Zig.arr p vs)) := by
+  simpa only [Ptr.add_zero] using
+    FTotalTriple.arr_loadField_zero (p := p) (k := 0) hf hn hs hb (Int.le_refl 0) (Nat.dvd_zero b) hi
+
+/-- `arr_storeField_zero` at byte 0, through the array's own pointer. -/
+@[fsym] theorem FTotalTriple.arr_storeFirst_zero [LawfulEnc U] (hf : EncField T U 0 get set)
+    (hn : 0 < Enc.size U) (hs : Enc.align T ∣ Enc.size T) (hb : b ∣ Enc.align T) (hi : 0 < vs.length)
+    (w : U) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store b p w)
+      (fun _ => up (Zig.arr p (vs.set 0 (set vs[0] w)))) := by
+  simpa only [Ptr.add_zero] using
+    FTotalTriple.arr_storeField_zero (p := p) (k := 0) hf hn hs hb (Int.le_refl 0) (Nat.dvd_zero b) hi w
+
+end Field
 
 /-- A pointer into `p`'s block a whole number of `n`-byte items after `p`, as that item of `p`. -/
 theorem _root_.Zig.Ptr.eq_add_items {q : Ptr} {n : Nat} (hqb : q.block = p.block) (h0 : p.off ≤ q.off)

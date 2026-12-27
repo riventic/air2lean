@@ -43,7 +43,10 @@ The same Case pipeline generates all four disjoint modules and their uncondition
 `FTotalTriple` for each case's `clampAdd`: every pair of 16-bit inputs returns their
 sum saturated at 65535 while preserving any frame. The proofs use `fsym` and the
 existing width-generic saturating-add rule; Full returning-input witnesses cover
-every input with empty resources. Other Basic functional contracts,
+every input with empty resources. The 0.16.0 and 0.17.1 modules differ from the public one in
+`totalWeightedTardiness`: their AIR reads `jobs[i].duration` in place, so the translation takes the
+slice and reads memory. `Proofs.Basic.TwtCases` proves the public result over each of the two, for a
+slice that owns its items. Other Basic functional contracts,
 profile-plus-Gen contract receipts, their wrong-version negative control and
 version-gate retirement remain open.
 

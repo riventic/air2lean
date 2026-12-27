@@ -8,6 +8,7 @@ import Proofs.Basic.Arith
 import Proofs.Basic.Common
 import Proofs.Basic.Proofs
 import Proofs.Basic.Twt
+import Proofs.Basic.TwtCases
 import Proofs.Errors.Proofs
 import Proofs.Floatconv.Proofs
 import Proofs.Floatops.Proofs

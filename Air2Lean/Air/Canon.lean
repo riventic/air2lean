@@ -35,15 +35,15 @@ supported version, so one translation (and the proofs over it) serves all versio
    payload) to a read-only stack copy: `alloc`, one `store` of `v`, and `bitcast`s to a const
    pointer after the store in the store's own body. Only this shape is rewritten: a `bitcast`
    outside that body, a second store, or a `bitcast` that is no plain view of the copy (a stricter
-   alignment, a bit-pointer, `volatile`, `allowzero`, a C pointer) keeps the `alloc`. Zig 0.16.0 reads a field, the
-   length or an element of a struct, union or slice value through such a copy
-   (`struct_field_ptr_index_N`, `ptr_slice_len_ptr`, `slice_elem_ptr`, then `load`), where 0.15.2
-   reads the value (`struct_field_val`, `slice_len`, `slice_elem_val`). Nothing writes the copy,
+   alignment, a bit-pointer, `volatile`, `allowzero`, a C pointer) keeps the `alloc`. Zig 0.16.0 reads a field or the
+   length of a struct, union or slice value through such a copy
+   (`struct_field_ptr_index_N`, `ptr_slice_len_ptr`, then `load`), where 0.15.2
+   reads the value (`struct_field_val`, `slice_len`). Nothing writes the copy,
    so a read through it equals the read of the value. The pass changes each such pointer
-   projection to the value read, and drops the copy, the `bitcast`s and the `load`s. A slice's
-   elements remain memory: only an adjacent, single projection/load chain that reads a part of one
-   (`s[i].f`, `s[i].len`) is changed here, to a read of the item and of that part of its value. An
-   item that is read as a whole is `itemReads`'.
+   projection to the value read, and drops the copy, the `bitcast`s and the `load`s. An item
+   of a slice is memory of its own, not part of the copy: a read of a part of one (`s[i].f`,
+   `s[i].len`) keeps its pointers and its `load`, because a read of the whole item would read the
+   other parts too. An item that is read as a whole is `itemReads`'.
 2. `itemReads`. A read of one item through a pointer is `ptr_elem_val` in 0.15.2, and
    `ptr_elem_ptr` then `load` in 0.16.0. Some reads of one item of an array (`a[i]` of a local,
    `p.*[i]`) are a `load` of the whole array then `array_elem_val` in 0.14.1 and 0.15.2, and the
@@ -58,7 +58,7 @@ supported version, so one translation (and the proofs over it) serves all versio
    A `slice_elem_ptr`/`load` pair similarly becomes `slice_elem_val` at the load's position.
    An item pointer is folded only at the alignment that the item read loads with
    (`itemPtrAligned`): item 0 of an `align(4)` array of bytes has an `align(4)` pointer, and its
-   `load` stays. `forwardReadOnlyCopies` has the same condition for a slice's item pointer.
+   `load` stays.
    An item pointer's `load` must come directly after it in its body (debug instructions aside): the
    pointer's bounds check is not moved past anything that could end the run first.
    A whole-array `load` and its `array_elem_val` may have instructions between them, as the bounds
@@ -374,8 +374,8 @@ def nextNonDebug (body : Array RawInst) : Std.HashMap InstId InstId := Id.run do
     for (a, c) in ids.zip (ids.extract 1 ids.size) do next := next.insert a c
   return next
 
-/-- For a pointer projection: the value read that a `load` through it equals, and the field
-index for a struct field. `slice_elem_ptr` takes the slice value itself, not a pointer. -/
+/-- For a pointer to a part of a value: the value read that a `load` through it equals, and the
+field index for a struct field. -/
 def projection? (i : RawInst) : Option (String × Option Nat) :=
   match i.tag with
   | "struct_field_ptr" => some ("struct_field_val", i.index)
@@ -384,7 +384,6 @@ def projection? (i : RawInst) : Option (String × Option Nat) :=
   | "struct_field_ptr_index_2" => some ("struct_field_val", some 2)
   | "struct_field_ptr_index_3" => some ("struct_field_val", some 3)
   | "ptr_slice_len_ptr" => some ("slice_len", none)
-  | "slice_elem_ptr" => some ("slice_elem_val", none)
   | _ => none
 
 /-- For each instruction (nested bodies included): its position as a chain of (body number,
@@ -441,24 +440,7 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
   -- condition: at a stricter alignment a misaligned address is illegal, which a value has not.
   let plainView (s t : Option TyId) : Bool :=
     match plainAlign? s, plainAlign? t with | some a, some b => b ≤ a | _, _ => false
-  -- A volatile read is an observable device effect (L13), never a forwardable copy read.
-  let isVolatilePtr (ty : Option TyId) : Bool :=
-    ((ty.bind (f.layouts[·]?)).map (·.isVolatile)).getD false
   let pos := positions f.body
-  -- Adjacent projection/load chains have no intervening write or call. This retains the
-  -- value form for pure slice reads, while delayed or repeated reads stay at each load.
-  let next := nextNonDebug f.body
-  let rec adjacentRead (p : InstId) (fuel : Nat) : Bool :=
-    match fuel with
-    | 0 => false
-    | fuel + 1 =>
-    match (users.getD p #[]).filter (!isDbgTag ·.tag) with
-    | #[u] =>
-      next[p]? == some u.id && u.args[0]? == some (.inst p) &&
-        !isVolatilePtr u.ty &&
-        (u.tag == "load" || (u.tag != "slice_elem_ptr" && (projection? u).isSome &&
-          adjacentRead u.id fuel))
-    | _ => false
   -- Copies: an `alloc` whose uses are one `store` of a value into it, and `bitcast`s to a const
   -- pointer after that store in the store's own body (`runsAfter`). So the store runs before
   -- every read on every path, and the stored value (an SSA value) never changes.
@@ -477,22 +459,14 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
               (a.ty.bind fun sourceTy => u.ty.map (samePointee f.types sourceTy)).getD false &&
               runsAfter pos s.id u.id) then
           copyVal := copyVal.insert a.id v
-  -- Read-only pointers into the copy itself. Slice elements live in separate, mutable memory;
-  -- their loads must stay at the load's position even if the slice value is immutable.
-  -- A field pointer's alignment follows from its item pointer's, so the item pointer's decides.
-  let tyOf := operandTypes f
+  -- Read-only pointers into the copy itself. An item of a slice is not in the copy: its pointers
+  -- and loads stay as the AIR has them.
   let mut ptrs : Std.HashSet InstId := {}
   for i in all do
     match i.tag, (i.args[0]? : Option Val) with
     | "bitcast", some (.inst a) => if copyVal.contains a then ptrs := ptrs.insert i.id
-    | "slice_elem_ptr", _ =>
-      -- An item read as a whole is `itemReads`' (whose relation is bound); here only a part of one.
-      if (users.getD i.id #[]).all (·.tag != "load") &&
-          !isVolatilePtr i.ty && itemAligned f tyOf i && adjacentRead i.id all.size then
-        ptrs := ptrs.insert i.id
     | _, some (.inst p) =>
-      if i.tag != "slice_elem_ptr" && (projection? i).isSome && ptrs.contains p then
-        ptrs := ptrs.insert i.id
+      if (projection? i).isSome && ptrs.contains p then ptrs := ptrs.insert i.id
     | _, _ => pure ()
   -- Keep only pointers read by `load`, by a kept projection, or by a debug instruction, and
   -- projections of a kept pointer.
@@ -502,13 +476,12 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
     changed := false
     for p in ptrs.toArray do
       let baseOk := match byId[p]? with
-        | some i => i.tag == "bitcast" || i.tag == "slice_elem_ptr" ||
+        | some i => i.tag == "bitcast" ||
           match (i.args[0]? : Option Val) with | some (.inst b) => ptrs.contains b | _ => false
         | none => false
       let ok := baseOk && (users.getD p #[]).all fun u =>
         isDbgTag u.tag || (u.tag == "load" && u.args[0]? == some (.inst p)) ||
-          ((projection? u).isSome && u.tag != "slice_elem_ptr" && u.args[0]? == some (.inst p) &&
-            ptrs.contains u.id)
+          ((projection? u).isSome && u.args[0]? == some (.inst p) && ptrs.contains u.id)
       if !ok then ptrs := ptrs.erase p; changed := true
   -- A copy is dropped only if every `bitcast` of it is kept.
   let copies := copyVal.toArray.filterMap fun (a, _) =>

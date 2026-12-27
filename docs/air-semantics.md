@@ -807,7 +807,7 @@ the final function changes nothing. `≈` is:
 | 5 `dropDeadAllocPlaceholders` | `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)): `Sem` gives the address-0 placeholder an `undefined` pointer (`Sem.placeholder`), and a pointer derived from it that nothing reads is a formation like any other. No equality: an index of such a formation is still checked where it runs | one generic kernel theorem (`Drop.execFunc_drop_ub`) plus the native obligation `Drop.dropOk .ub`; moves from `trusted-Canon` to `ub-refined-Canon` ([below](#generic-drop-theorems-and-native-binding)) |
 | `dropDeadRuntimeLanePtrs` | `≼` ([below](#the-refinement-that-admits-illegal-behaviour-before)). Neither `=` nor `⊑`: `Sem` checks an item pointer's index where the pointer is formed, so the function before is `.illegal` for an index past the vector's count and the function after is not ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | the theorem and the obligation of the row above; moves from `trusted-Canon` to `ub-refined-Canon` ([audit](architecture-audit/canon-drop-rewrites.md)) |
 | 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([audit](architecture-audit/canon-sink-rewrite.md)) |
-| 1 `forwardReadOnlyCopies` | a copy read by whole `load`s only: refinement (`⊑`), for every oracle, argument list and full memory. No equality: the function before is stuck where the copied value is not of the copy's type ([kernel-checked](../tests/roadmap/air-semantics/CanonCopies.lean)). A copy with a field or slice-field projection: none of the three relations, since it is a block and moves every later block ([§Locals](#locals)). An item pointer folded with its `load` (`slice_elem_ptr`): at best `≼`, as `itemReads` | one generic kernel theorem (`Copies.execFunc_forward_le`, [below](#forwarding-read-only-copies)) plus the native binding `CanonCertificate.copyBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds; the projections and the item pointers stay trusted |
+| 1 `forwardReadOnlyCopies` | a copy read by whole `load`s only: refinement (`⊑`), for every oracle, argument list and full memory. No equality: the function before is stuck where the copied value is not of the copy's type ([kernel-checked](../tests/roadmap/air-semantics/CanonCopies.lean)). A copy with a field or slice-field projection: none of the three relations, since it is a block and moves every later block ([§Locals](#locals)). A slice's item is not in the copy: the rewrite leaves its pointers and loads alone (`s[i].f`) | one generic kernel theorem (`Copies.execFunc_forward_le`, [below](#forwarding-read-only-copies)) plus the native binding `CanonCertificate.copyBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds; the projections stay trusted |
 
 Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
 compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
@@ -821,18 +821,18 @@ names on a line of their own; `laneElemPtrs` is bound in `=`. The other fired re
 trusted. The drop theorem ([below](#generic-drop-theorems-and-native-binding)) is bound by
 `CanonCertificate.ubDropBound`, which rejects a drop that rests on a step `Sem` leaves stuck.
 
-What is still trusted, over the tracked AIR of 2026-12-26 (the fired rewrites of the 20,139
+What is still trusted, over the tracked AIR of 2026-12-27 (the fired rewrites of the 20,079
 functions that `Raw.canonicalizeTraced` normalizes, each bound or not by `boundRel`):
 
 | Rewrite | Functions trusted | Functions bound | Why the rest stays trusted |
 |---|---|---|---|
-| `forwardReadOnlyCopies` | 770 | 6,448 (`⊑`) | the length of a copied slice, a field of a copied packed struct or union, or a part of a slice item (`s[i].f`) |
+| `forwardReadOnlyCopies` | 740 | 6,436 (`⊑`) | the length of a copied slice, or a field of a copied packed struct or union |
 | `itemReads` | 67 | 1,288 (`≼`) | the third pattern, a whole-array or vector `load` then `array_elem_val` |
 | `dropDeadAllocPlaceholders` | 28 | 82 (`≼`) | a pointer formed from the placeholder that `Sem` leaves stuck: a field pointer into the payload of an optional or error union, or a bit-pointer it does not model |
 
-`laneElemPtrs` (180), `versionTags` (4,332), `errTraces` (24), `argRanks` (1,175), `boolOps` (143),
+`laneElemPtrs` (180), `versionTags` (4,327), `errTraces` (24), `argRanks` (1,129), `boolOps` (143),
 `dropTrueChecks` (834), `dropDeadRuntimeLanePtrs` (26, `≼`),
-`renumber` (20,046) and `sinkPastChecks` (20) are bound wherever they fire.
+`renumber` (19,986) and `sinkPastChecks` (20) are bound wherever they fire.
 
 Each certificate's report names, for every function of the program, the rewrites that fired on
 it, as a line ``* `<fn>` trusted-Canon: <passes>`` (or `none`), in pipeline order. `Raw.canonicalizeTraced`

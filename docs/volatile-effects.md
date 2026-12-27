@@ -48,8 +48,8 @@ Forming a volatile pointer, casting to one, comparing, storing, passing to trans
 functions and returning one stays accepted. These are address metadata, not accesses. A callee
 that accesses the pointer is checked itself.
 
-Canonicalization runs first. `forwardReadOnlyCopies` already kept volatile slice-item reads in
-place. It now also never forwards a local copy read through a volatile pointer, so
+Canonicalization runs first. `forwardReadOnlyCopies` leaves every pointer to a slice item in
+place, and it never forwards a local copy read through a volatile pointer, so
 `var x = 5; (&x as *const volatile u32).*` stays a load and reaches the checker.
 The item-read rewrites keep the volatile pointer operand, and the checker rejects the result.
 

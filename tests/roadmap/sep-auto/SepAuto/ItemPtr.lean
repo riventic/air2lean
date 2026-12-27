@@ -6,7 +6,8 @@ import ZigLean.Sep.Fsym.AutoAll
 A moving pointer, an index before it and a C pointer's signed index (`Ptr.elemSigned`) are items of
 the owned array by their offset (`FTotalTriple.arr_loadAt`/`arr_storeAt`), at every index width and
 item size. The items `vs[i]` and `vs[j]` of equal indices are equal although their bounds are other
-proofs (`congrArgs`). A run of `n` items loads as one `[n]T` (`FTotalTriple.arr_loadVecAt`).
+proofs (`congrArgs`). A run of `n` items loads as one `[n]T` (`FTotalTriple.arr_loadVecAt`). A field of
+an item (`xs[i].f`) is read and written in place (`FTotalTriple.arr_loadFieldOf` and the rules after it).
 -/
 
 namespace SepAuto.ItemPtr
@@ -85,6 +86,86 @@ example {vs : List (BitVec 32)} {i j : Nat} (hi : i < vs.length) (hj : j + 1 < v
     (h : i = j) : True := by
   fail_if_success
     have : vs[i] = vs[j + 1] := by fsym_arith; done
+  trivial
+
+/-! ## A field of an item -/
+
+/-- An item with padding between its fields, as the translator writes it. -/
+structure Row where
+  tag : BitVec 8
+  name : Zig.Slice
+  count : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Row :=
+  Zig.Enc.record 32 8 (fun (v : Row) => (v.tag, v.name, v.count))
+    (fun t => ({ tag := t.1, name := t.2.1, count := t.2.2 } : Row))
+    (Zig.Enc.Parts.cons 24 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 32)))))
+
+/-- `rows[i].count`, and the item still a whole. -/
+theorem load_field {rows : List Row} {i : BitVec 64} (hi : i.toNat < rows.length) :
+    FTotalTriple (up (arr p rows))
+      (do let n ← Zig.load (BitVec 32) 4 ((p.elem 32 i).add 16)
+          let r ← Zig.load Row 8 (p.elem 32 i)
+          pure (n, r))
+      (fun r => ⟪r = (rows[i.toNat].count, rows[i.toNat])⟫ ⋆ up (arr p rows)) := by
+  fsym
+
+/-- `rows[i].name.len`, a field of a field, 32-bit index. -/
+theorem load_field_len {rows : List Row} {i : BitVec 32} (hi : i.toNat < rows.length) :
+    FTotalTriple (up (arr p rows)) (Zig.load (BitVec 64) 8 ((p.elemOf 32 i).add 8))
+      (fun r => ⟪r = rows[i.toNat].name.len⟫ ⋆ up (arr p rows)) := by
+  fsym
+
+/-- The field at byte 0, through the item's pointer itself, and through the array's. -/
+theorem load_first {rows : List Row} {i : BitVec 64} (hi : i.toNat < rows.length) :
+    FTotalTriple (up (arr p rows))
+      (do let a ← Zig.load Zig.Slice 8 (p.elem 32 i); let b ← Zig.load Zig.Slice 8 p; pure (a, b))
+      (fun r => ⟪r = (rows[i.toNat].name, rows[0].name)⟫ ⋆ up (arr p rows)) := by
+  fsym
+
+/-- `rows[i].count = c`: the other fields and items stay. -/
+theorem store_field {rows : List Row} {i : BitVec 64} (hi : i.toNat < rows.length) (c : BitVec 32) :
+    FTotalTriple (up (arr p rows)) (Zig.store 4 ((p.elem 32 i).add 16) c)
+      (fun _ => up (arr p (rows.set i.toNat { rows[i.toNat] with count := c }))) := by
+  fsym
+
+/-- `rows[0].name = s`, through the array's own pointer. -/
+theorem store_first {rows : List Row} (h0 : 0 < rows.length) (s : Zig.Slice) :
+    FTotalTriple (up (arr p rows)) (Zig.store 8 p s)
+      (fun _ => up (arr p (rows.set 0 { rows[0] with name := s }))) := by
+  fsym
+
+set_option linter.unusedVariables false in
+/-- Rejected: a field of an item that may be past the end. -/
+example {rows : List Row} {i : BitVec 64} (hi : i.toNat ≤ rows.length) : True := by
+  fail_if_success
+    have : FTotalTriple (up (arr p rows)) (Zig.load (BitVec 32) 4 ((p.elem 32 i).add 16))
+        (fun _ => up (arr p rows)) := by fsym; done
+  trivial
+
+set_option linter.unusedVariables false in
+/-- Rejected: bytes of an item that are no field (its padding). -/
+example {rows : List Row} {i : BitVec 64} (hi : i.toNat < rows.length) : True := by
+  fail_if_success
+    have : FTotalTriple (up (arr p rows)) (Zig.load (BitVec 32) 4 ((p.elem 32 i).add 20))
+        (fun _ => up (arr p rows)) := by fsym; done
+  trivial
+
+set_option linter.unusedVariables false in
+/-- Rejected: an alignment that the item does not give. -/
+example {rows : List Row} {i : BitVec 64} (hi : i.toNat < rows.length) : True := by
+  fail_if_success
+    have : FTotalTriple (up (arr p rows)) (Zig.load (BitVec 32) 32 ((p.elem 32 i).add 16))
+        (fun _ => up (arr p rows)) := by fsym; done
+  trivial
+
+set_option linter.unusedVariables false in
+/-- Rejected: the value of another field. -/
+example {rows : List Row} {i : BitVec 64} (hi : i.toNat < rows.length) : True := by
+  fail_if_success
+    have : FTotalTriple (up (arr p rows)) (Zig.load (BitVec 8) 1 ((p.elem 32 i).add 24))
+        (fun r => ⟪r = rows[i.toNat].count.setWidth 8⟫ ⋆ up (arr p rows)) := by fsym; done
   trivial
 
 end SepAuto.ItemPtr
