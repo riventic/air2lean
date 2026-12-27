@@ -42578,6 +42578,7 @@ def enc_bump : Threads.bumpExit → Exit
   | .br3 => .br 3 .void
   | .rep4 => .rep 4
 
+set_option maxHeartbeats 800000 in
 theorem bump_loop4_body (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1 4 [])) (s : Threads.bumpLocals) :
     (execIteration ⟨program, air_bump, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨5, 1, (.block #[⟨26, 1, (.line 3)⟩,

@@ -15671,10 +15671,10 @@ theorem union_variants'Shape.enc_ofSum : ∀ v, union_variants'Shape.enc (union_
   | (.inr (.inr (.inl _))) => rfl
   | (.inr (.inr (.inr _))) => rfl
 theorem union_variants'Shape.dec_ofSum : ∀ v, union_variants'Shape.dec (union_variants'Shape.enc (union_variants'Shape.ofSum v)) = union_variants'Shape.ofSum v
-  | (.inl _) => by first | rfl | (simp only [union_variants'Shape.enc, union_variants'Shape.ofSum, air_sem]; done) | (simp only [union_variants'Shape.enc, union_variants'Shape.ofSum, air_sem]; rfl)
-  | (.inr (.inl _)) => by first | rfl | (simp only [union_variants'Shape.enc, union_variants'Shape.ofSum, air_sem]; done) | (simp only [union_variants'Shape.enc, union_variants'Shape.ofSum, air_sem]; rfl)
-  | (.inr (.inr (.inl _))) => by first | rfl | (simp only [union_variants'Shape.enc, union_variants'Shape.ofSum, air_sem]; done) | (simp only [union_variants'Shape.enc, union_variants'Shape.ofSum, air_sem]; rfl)
-  | (.inr (.inr (.inr _))) => by first | rfl | (simp only [union_variants'Shape.enc, union_variants'Shape.ofSum, air_sem]; done) | (simp only [union_variants'Shape.enc, union_variants'Shape.ofSum, air_sem]; rfl)
+  | (.inl _) => rfl
+  | (.inr (.inl _)) => rfl
+  | (.inr (.inr (.inl _))) => rfl
+  | (.inr (.inr (.inr _))) => rfl
 theorem union_variants'Shape.of_count : ∀ u, (union_variants'Shape.enc u).hasCount 2 = true → ∃ v, union_variants'Shape.ofSum v = u
   | (.circle v), _ => ⟨(.inl v), rfl⟩
   | (.rect v), _ => ⟨(.inr (.inl v)), rfl⟩
