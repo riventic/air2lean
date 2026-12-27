@@ -7199,10 +7199,15 @@ theorem match_isPtr {β : Type} (p : Zig.Ptr → β) (o : Value → β) :
   cases v <;> first | rfl | cases h
 attribute [air_sem] match_isPtr
 
+/-- `packedCast?`, once the type of the operand is known: before that the match on the dictionaries is stuck, and the
+fact of a certificate no longer applies. -/
+theorem packedCast?_known {f : Func} {src dst : TyId} (_ : f.types[src]?.isSome = true) :
+    type_of% (packedCast?.eq_def f src dst) := packedCast?.eq_def f src dst
+
 /-! A certificate has its own law for each lane-wise operation on vectors (`Certificate.vecFacts`) and for the
 dictionaries of each cast of a packed struct (`Certificate.packedCastFacts`), which goes first: an equation at a low
 priority, where the name of the definition would unfold it before its arguments are simplified. -/
-attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def packedCast?.eq_def
+attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def packedCast?_known
 
 /-! `onlyUses` walks the body once for each pointer into the local. `simp` normalizes both sides of an `&&`, so by
 the definitions it would walk the body once for each instruction, at every depth. These laws have an `if` there,
