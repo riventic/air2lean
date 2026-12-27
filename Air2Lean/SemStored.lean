@@ -469,13 +469,19 @@ theorem Stored.union {σ τ T : Type} {name layout : String} {tag : TyId} {field
     have he : (unionEnc size align to po dt ds).encode (.ofList [g, w]) = match ds.find? (·.1 == g) with
       | some a => Zig.Enc.fields size [(to, dt.encode g), (po, a.2.encode w)]
       | none => Array.replicate size .undef := by
-      show (match (Value.ofList [g, w]).items? with | some [tag, _] => _ | _ => _) = _
+      show (match (Value.ofList [g, w]).items? with
+        | some [tag, _] => match ds.find? (·.1 == tag) with
+          | some (_, e) => (structEnc size align [(to, dt), (po, e)]).encode (.ofList [g, w])
+          | none => Array.replicate size .undef
+        | _ => Array.replicate size .undef) = _
       rw [Value.items?_ofList]
       dsimp only
       cases ds.find? (·.1 == g) with
       | none => rfl
       | some a =>
-        show (match (Value.ofList [g, w]).items? with | some vs => Zig.Enc.fields size _ | none => _) = _
+        show (match (Value.ofList [g, w]).items? with
+          | some vs => Zig.Enc.fields size (([(to, dt), (po, a.2)].zip vs).map fun (part, w) => (part.1, part.2.encode w))
+          | none => Array.replicate size .undef) = _
         rw [Value.items?_ofList]; rfl
     rw [he, hf]
   · rw [Zig.Enc.tagged_decode, map_bind]
