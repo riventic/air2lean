@@ -463,12 +463,39 @@ theorem pointee_of_copyField {f : Func} {u rt c : TyId} {idx : Nat} (h : copyFie
   · simpa using (Option.filter_eq_some_iff.mp h).2
   · cases h
 
-/-- `struct_field_val` reads the field `idx` of its operand (`fieldVal`). -/
-theorem evalPure_structFieldVal {f : Func} {env : Env} {id y : InstId} {t c : TyId} {v : Value} {idx : Nat}
-    (hy : env y = some (t, v)) : evalPure f env ⟨id, c, .structFieldVal (.inst y) idx⟩ = fieldVal f t idx v := by
+/-- Only an `extern` or `packed` union has fields that are read from its bytes. -/
+theorem rawFieldVal_stuck {f : Func} {t : TyId} {idx : Nat} {v : Value} (h : untaggedUnion f t = false) :
+    rawFieldVal f t idx v = stuck := by
+  have hn : rawField? f t idx = none := by
+    unfold rawField?
+    split
+    · rename_i layout fields size al ht hl
+      simp only [untaggedUnion, tyOf, ht, Option.getD_some, Bool.or_eq_false_iff] at h
+      split
+      · simp only [h.1, h.2, Bool.false_eq_true, ↓reduceIte]
+      · rfl
+    · rfl
+  simp only [rawFieldVal, hn]
+
+/-- `struct_field_val` reads the field `idx` of its operand (`fieldVal`), where that has a value: a value that is
+carried as bytes has parts of its own (`carriedPart`), which `fieldVal` does not read. -/
+theorem evalPure_structFieldVal {f : Func} {env : Env} {id y : InstId} {t c : TyId} {v w : Value} {idx : Nat}
+    (hy : env y = some (t, v)) (hw : fieldVal f t idx v = pure w) :
+    evalPure f env ⟨id, c, .structFieldVal (.inst y) idx⟩ = pure w := by
   have ho : operand f env (.inst y) = pure v := by simp only [operand, hy]
   have hty : operandTy env (.inst y) = some t := by simp only [operandTy, hy, Option.map_some]
-  simp only [evalPure, hty, Option.getD_some, ho, pure_bind, fieldVal]
+  unfold fieldVal at hw
+  simp only [evalPure, hty, Option.getD_some, ho, pure_bind]
+  split <;> rename_i hs
+  · rwa [ite_eq_left hs] at hw
+  · rw [ite_eq_right hs] at hw
+    split <;> rename_i hu
+    · rwa [ite_eq_left hu] at hw
+    · rw [ite_eq_right hu] at hw
+      split <;> rename_i hr
+      · exact hw
+      · rw [rawFieldVal_stuck (Bool.eq_false_iff.2 hr)] at hw
+        cases hw
 
 /-- A field of the value that a dropped copy holds is the same before the rewrite, as the address of the
 field, and after it: of a struct, a tuple or a union, `packed` ones too (`fieldVal`). -/
@@ -490,7 +517,7 @@ theorem evalMem_field {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : 
       · exact .inl (by rw [hw]; rfl)
       · refine .inr ⟨w, hw, by rw [hp]; rfl, ?_⟩
         show StateT.lift (evalPure f env' ⟨id, c', .structFieldVal (.inst y) idx⟩) = _
-        rw [evalPure_structFieldVal hy, hw]
+        rw [evalPure_structFieldVal hy hw]
     · cases hs
   · exact .inl rfl
 
