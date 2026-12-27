@@ -373,12 +373,16 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
 
 end Indexed
 
+/-- The equations among the given contracts: each says the value of a call. -/
+def equationsOf (contracts : Array (Name × Name)) : MetaM (Array Name) :=
+  contracts.filterMapM fun (f, rule) => do
+    unless f == rule do return none
+    forallTelescope (← getConstInfo rule).type fun _ ty => return if ty.isAppOf ``Eq then some rule else none
+
 /-- The loops that write an array by index (`Air2Lean/InvGenIndexed.lean`). -/
 def indexedFamily : Family := fun ns body again contracts => do
   let some (.defnInfo d) := (← getEnv).find? body | return none
-  let eqs ← contracts.filterMapM fun (f, rule) => do
-    unless f == rule do return none
-    forallTelescope (← getConstInfo rule).type fun _ ty => return if ty.isAppOf ``Eq then some rule else none
+  let eqs ← equationsOf contracts
   lambdaTelescope (nameInsts 0 d.value) fun xs code => Indexed.define ns body again xs code eqs (!contracts.isEmpty)
 
 end Air2Lean.InvGen

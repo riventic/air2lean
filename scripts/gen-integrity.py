@@ -322,7 +322,9 @@ FIXTURES = [
      ["--namespace", "Items", "--prefix", "items."], "exact"),
     ("tests/roadmap/loop-tactics/indexed/Indexed/Gen.lean", "tests/roadmap/loop-tactics/indexed/air",
      ["--namespace", "Indexed", "--prefix", "indexed."], "exact"),
-    ("tests/roadmap/loop-tactics/retry/Retry/Gen.lean", "tests/roadmap/loop-tactics/retry/air",
+    ("tests/roadmap/loop-tactics/heap/Heap/Gen.lean", "tests/roadmap/loop-tactics/heap/air",
+     ["--namespace", "Heap", "--prefix", "heap."], "exact"),
+    ("tests/roadmap/loop-tactics/retry/Retry/Gen.lean","tests/roadmap/loop-tactics/retry/air",
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
      ["--namespace", "Consume", "--prefix", "consume."], "exact"),
@@ -347,7 +349,8 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/sweep", "Sweep", "sweep."),
                                       ("tests/roadmap/loop-tactics/items", "Items", "items."),
                                       ("tests/roadmap/loop-tactics/indexed", "Indexed", "indexed."),
-                                      ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
+                                      ("tests/roadmap/loop-tactics/heap", "Heap", "heap."),
+                                      ("tests/roadmap/loop-tactics/retry","Retry", "retry."),
                                       ("tests/roadmap/loop-tactics/consume", "Consume", "consume.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source

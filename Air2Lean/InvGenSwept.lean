@@ -249,6 +249,10 @@ structure Parts where
   /-- The number of items, and the bound of the index, as the text names them. -/
   len : String
   bound : String := len
+  /-- What is left at the locals `s` (the measure), and what the exit says of the locals `r.2`, where the loop does not
+  count its index up to `len`. -/
+  measure? : Option String := none
+  atExit? : Option (Array String) := none
   /-- The local that the handled items' assertions depend on. -/
   flag? : Option Name := none
   /-- The repeating paths and the exits, from the locals `s`. -/
@@ -317,7 +321,7 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
   let conj (fs : Array String) := s!"⟪{" ∧\n      ".intercalate fs.toList}⟫"
   let inv := movedText ++ o.hidden ++ sep (#[conj (o.given ++ o.place ++ pins "s")] ++ o.sweep ++ frameText)
   let post := movedText ++ o.left ++ sep (#[conj (#[s!"r.1 = {← text o.exit}"] ++ pins "r.2" ++
-    #[s!"r.2.{index}.toNat = {o.len}"] ++ o.kept)] ++ o.swept ++ frameText)
+    o.atExit?.getD #[s!"r.2.{index}.toNat = {o.len}"] ++ o.kept)] ++ o.swept ++ frameText)
   let unsaid := if changed.isEmpty then "" else
     s!"\nNothing is said of {", ".intercalate (changed.map (s!"`{·}`")).toList}, which an iteration changes."
   let out := s!"{o.items}/-- The invariant of `{name}`, {o.says}. `s0` holds the locals at loop entry.{unsaid} -/\n\
@@ -328,8 +332,9 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
     s!"F{if o.thread then "T" else ""}{if o.total then "Total" else ""}Triple"
   let bodyBinders := String.join (← o.xs.mapM fun x => do
     return s!"({← x.fvarId!.getUserName} : {← text (← inferType x)}) ").toList
-  let out := if !o.total then out else s!"{out}\n/-- The measure of `{name}`: the items left. -/\n\
-    @[fsym_inv] def {name}.meas {bodyBinders}(s : {loc}) : Nat :=\n  {o.bound} - s.{index}.toNat\n"
+  let out := if !o.total then out else s!"{out}\n/-- The measure of `{name}`{if o.measure?.isSome then "" else ": the items left"}. -/\n\
+    @[fsym_inv] def {name}.meas {bodyBinders}(s : {loc}) : Nat :=\n  \
+    {o.measure?.getD s!"{o.bound} - s.{index}.toNat"}\n"
   let less := if o.total then s!"⟪{q name}.meas {bodyArgs}r.2 < {q name}.meas {bodyArgs}s⟫ ⋆ " else ""
   let residuals ← stepResiduals ns s!"{out}\n\
     set_option fsym.report true in\n\
