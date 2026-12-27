@@ -4840,18 +4840,25 @@ Reducible: `simp` compares the discharged side condition of `callValue_bound` wi
   | .groupAsync => true
   | _ => false
 
+/-- The row of a call on the thread model. Any other call has the one that `callValue_bound` is not about. -/
+def threadRow : Option BoundFn → ThreadFn
+  | some (.thread fn) => fn
+  | _ => .groupAsync
+
 /-- Every other row (`callValue_groupAsync` in `Air2Lean/SemConc.lean` is about that one). `h` names the row for
-`simp`, which finds `fn` by it. -/
+`simp`, which finds `fn` by it: it is one side of `h`, since `simp` does not solve for it below a constructor. -/
 theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} {fn : ThreadFn}
-    (h : (boundFn? c.func name).getD (.thread .groupAsync) = .thread fn) (hf : callsBack fn = false) (env : Env)
+    (h : threadRow (boundFn? c.func name) = fn) (hf : callsBack fn = false) (env : Env)
     (worker : Option String) (args : Array Val) : (callValue c env name worker args : StateT Frame M Value) =
       liftC (evalBound (BodyMonad.targets M) c.func env fn worker args.toList) := by
   unfold callValue
   cases h' : boundFn? c.func name with
   | none => rw [h'] at h; cases h; cases hf
-  | some fn' =>
-    rw [h'] at h; cases h
-    cases fn <;> first | rfl | cases hf
+  | some row =>
+    rw [h'] at h
+    cases row with
+    | os _ => cases h; cases hf
+    | thread fn' => cases h; cases fn' <;> first | rfl | cases hf
 
 /-- Over memory only a bound concurrent call is stuck, before its operands. -/
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
@@ -6899,7 +6906,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
-  callValue_call callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
+  callValue_call callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
