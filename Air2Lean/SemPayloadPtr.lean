@@ -72,12 +72,12 @@ theorem errIsErrAtW_sixteen (a : Nat) (q : Ptr) : Zig.errIsErrAtW 16 α a q = Zi
   rfl
 
 theorem errCodeAtW_sixteen (a : Nat) (q : Ptr) : Zig.errCodeAtW 16 α a q = Zig.errCodeAt α a q := by
-  show (do match ← (do
+  show ((do match ← (do
       let (eo, _) := errUnionOffsetsW 16 (Enc.size α) (Enc.align α)
       errOfBytesW 16 (← loadBytes (q.add eo) (errCodeSize 16) (Nat.min a (errCodeAlign 16))) :
         MemM (Option ErrName)) with
     | some e => pure e
-    | none => throw .unspecified) = _
+    | none => throw Zig.Error.unspecified) : MemM ErrName) = _
   simp only [errUnionOffsetsW_sixteen, errCodeSize_sixteen, errCodeAlign_sixteen, errOfBytesW_sixteen, bind_assoc]
   rfl
 
@@ -90,12 +90,12 @@ theorem errSetOkW_sixteen (a : Nat) (q : Ptr) : Zig.errSetOkW 16 α a q = Zig.er
     errPayloadPtrW_sixteen]
 
 theorem tryPayloadPtrW_sixteen (a : Nat) (q : Ptr) : Zig.tryPayloadPtrW 16 α a q = Zig.tryPayloadPtr α a q := by
-  show (do match ← (do
+  show ((do match ← (do
       let (eo, _) := errUnionOffsetsW 16 (Enc.size α) (Enc.align α)
       errOfBytesW 16 (← loadBytes (q.add eo) (errCodeSize 16) (Nat.min a (errCodeAlign 16))) :
         MemM (Option ErrName)) with
-    | some e => pure (.error e)
-    | none => .ok <$> ptrProject q (Zig.errPayloadPtrW 16 α)) = _
+    | some e => pure (Except.error e)
+    | none => Except.ok <$> ptrProject q (Zig.errPayloadPtrW 16 α)) : MemM (Except ErrName Ptr)) = _
   simp only [errUnionOffsetsW_sixteen, errCodeSize_sixteen, errCodeAlign_sixteen, errOfBytesW_sixteen,
     errPayloadPtrW_sixteen, bind_assoc]
   rfl
@@ -117,8 +117,13 @@ theorem finiteErrIsErrAtW_sixteen (dom : ErrorDomain) (a : Nat) (q : Ptr) :
     | some e => (do let _ ← requireError dom e; pure true)
     | none => pure false) = _
   simp only [errUnionOffsetsW_sixteen, errCodeSize_sixteen, errCodeAlign_sixteen, errOfBytesW_sixteen, bind_assoc,
-    finiteErrIsErrAt, optionalErrorEnc]
+    finiteErrIsErrAt]
   refine bind_congr fun bs => ?_
+  have hd : (optionalErrorEnc dom).decode bs = (do
+      match ← errOfBytes bs with
+      | none => pure none
+      | some e => if dom.names.contains e then pure (some e) else throw Zig.Error.unspecified) := rfl
+  rw [hd]
   cases h : errOfBytes bs with
   | none => rfl
   | some r => cases r with
@@ -126,12 +131,13 @@ theorem finiteErrIsErrAtW_sixteen (dom : ErrorDomain) (a : Nat) (q : Ptr) :
     | ok o => cases o with
       | none => rfl
       | some x =>
-        simp only [requireError]
-        by_cases hx : dom.names.contains x = true <;> simp only [hx] <;> rfl
+        by_cases hx : dom.names.contains x = true <;>
+        simp only [requireError, hx, ↓reduceIte, Bool.false_eq_true] <;> rfl
 
 theorem optionalErrorIsSomeW_sixteen (dom : ErrorDomain) (a : Nat) (q : Ptr) :
     Zig.optionalErrorIsSomeW 16 dom a q = Zig.optionalErrorIsSome dom a q := by
   simp only [optionalErrorIsSomeW, optionalErrorIsSome, optionalErrorEncW_sixteen, errCodeSize_sixteen]
+  rfl
 
 end
 
@@ -139,24 +145,20 @@ end
 
 variable {f : Func} {α : Type} {enc : α → Value} {e : Zig.Enc α} {o u c : TyId}
 
-theorem optIsSomeAt_of (ho : f.types[o]? = some (.optional c)) (hd : (encFor f o).isSome = true)
-    (hp : plainOpt f o = true) (hn : optErrIn? f o = none)
-    (hc : (f.types[c]? matches some (.errorSet _)) = false)
+theorem optIsSomeAt_of (hp : plainOpt f o = true) (hn : optErrIn? f o = none)
+    (hq : payloadEnc? f o = encOf f.noBody (f.types.size + 1) c)
     (h : Stored f.noBody (f.types.size + 1) c enc e) (q : Ptr) (a : Nat) :
     optIsSomeAt f o q a = @Zig.optIsSome α e q := by
-  obtain ⟨d, hd', he⟩ := h
-  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hd
-  simp only [optIsSomeAt, hn, hp, payloadEnc?, hx, ho, hc, hd', ↓reduceIte, Bool.false_eq_true]
+  obtain ⟨d, hd, he⟩ := h
+  simp only [optIsSomeAt, hn, hp, hq, hd, ↓reduceIte]
   exact optIsSome_congr he.size q
 
-theorem optSetSomeAt_of (ho : f.types[o]? = some (.optional c)) (hd : (encFor f o).isSome = true)
-    (hp : plainOpt f o = true) (hn : optErrIn? f o = none)
-    (hc : (f.types[c]? matches some (.errorSet _)) = false)
+theorem optSetSomeAt_of (hp : plainOpt f o = true) (hn : optErrIn? f o = none)
+    (hq : payloadEnc? f o = encOf f.noBody (f.types.size + 1) c)
     (h : Stored f.noBody (f.types.size + 1) c enc e) (q : Ptr) (same : MemM Ptr) :
     optSetSomeAt f o q same = @Zig.optSetSome α e q := by
-  obtain ⟨d, hd', he⟩ := h
-  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hd
-  simp only [optSetSomeAt, hn, hp, payloadEnc?, hx, ho, hc, hd', ↓reduceIte, Bool.false_eq_true, Option.isSome_none]
+  obtain ⟨d, hd, he⟩ := h
+  simp only [optSetSomeAt, hn, hp, hq, hd, ↓reduceIte, Bool.false_eq_true, Option.isSome_none]
   exact optSetSome_congr he.size q
 
 theorem optErrIn?_declared {b : Nat} {dom : ErrorDomain} (h : f.types[o]? = some (.optional c))
@@ -173,7 +175,7 @@ theorem optSetSomeAt_err {b : Nat} {dom : ErrorDomain} (h : optErrIn? f o = some
 
 /-- An optional pointer or slice has no flag: its test reads it. -/
 theorem optIsSomeAt_ptr (hn : optErrIn? f o = none) (hp : plainOpt f o = false) (ho : ptrOpt f o = true) (q : Ptr)
-    (a : Nat) : optIsSomeAt f o q a = do let v ← loadEnc f o q a; StateT.lift (v.optIsSome true) := by
+    (a : Nat) : optIsSomeAt f o q a = (do let v ← loadEnc f o q a; StateT.lift (v.optIsSome true)) := by
   simp only [optIsSomeAt, hn, hp, ho, ↓reduceIte, Bool.false_eq_true]
 
 theorem optSetSomeAt_ptr (hn : optErrIn? f o = none) (hp : plainOpt f o = false) (ho : ptrOpt f o = true) (q : Ptr)
@@ -222,6 +224,12 @@ theorem tryPayloadAt_of : Sem.tryPayloadAt f u q a = Value.ofExcept Value.ptr <$
     exact bind_congr fun x => by cases x <;> rfl
 
 end
+
+/-! ### Tags and parents (`Certificate.placeFacts`) -/
+
+attribute [air_sem] checkParentOf
+
+@[air_sem] theorem natMin_eq (a b : Nat) : Nat.min a b = min a b := rfl
 
 end Cert
 
