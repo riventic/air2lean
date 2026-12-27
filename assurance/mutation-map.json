@@ -7368,6 +7368,7 @@
         {"name": "place-padded-store-value-bytes", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "place-padded-undef-value-bytes", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "place-lane-other-order", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
+        {"name": "place-cell-other-lane", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "agg-init-reversed","path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "agg-item-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-item-bounds-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

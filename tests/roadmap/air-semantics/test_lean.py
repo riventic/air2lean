@@ -58,7 +58,7 @@ their panic handler calls back into the program with an argument, which no compi
     a broken one with its failing theorems.
 (s) places/places.zig: the accesses through bit-pointers and lane pointers certify at every Zig version, both byte
     orders and both pointer widths, all these certificates check, and none over a mutated generated module
-    (`PLACE_MUTANTS`).
+    (`PLACE_MUTANTS`); so do the lanes at their own stride of vector-layouts/strided_lanes.zig (`PLACE_CELL_MUTANTS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -877,6 +877,10 @@ PLACE_MUTANTS = {
         'place-lane-other-order': ('setLane', 'Zig.storeLaneOf .big (α := BitVec 3)', 'Zig.storeLane (α := BitVec 3)'),
     },
 }
+# The same of `i9Lanes` of strided_lanes.zig: the cell of another lane.
+PLACE_CELL_MUTANTS = {
+    'place-cell-other-lane': ('i9Lanes', '(i10.add 4) (100 : BitVec 9)', '(i10.add 2) (100 : BitVec 9)'),
+}
 
 
 def check_places(binary, tmp):
@@ -897,6 +901,25 @@ def check_places(binary, tmp):
         print(f'places {version} {target}: {len(certified)} certificates check')
         if version == '0.17.1' and target in PLACE_MUTANTS:
             reject_together(PLACE_MUTANTS[target], gen, cert, here)
+    # A lane at its own stride, which only the self-hosted x86_64 backend has: `i9Lanes` of strided_lanes.zig and the
+    # functions that it calls.
+    prefix = 'strided_lanes.'
+    for air in sorted((ROOT / 'tests/roadmap/vector-layouts/air-strided-lanes').iterdir()):
+        here = tmp / f'{air.name}-cells'
+        part = here / 'air'
+        part.mkdir(parents=True)
+        todo = [f'{prefix}i9Lanes']
+        while todo:
+            source = air / f'{todo.pop()}.json'
+            if source.exists() and not (part / source.name).exists():
+                shutil.copy(source, part)
+                todo += re.findall(rf'{re.escape(prefix)}\w+', source.read_text())
+        gen, cert, certified = certify(binary, part, here, 'Cells', prefix, '--allow-unqualified-build-mode')
+        assert len(certified) == len(list(part.iterdir())) == 4, (air.name, certified)
+        check_module(gen, cert, here)
+        print(f'lanes at their stride {air.name}: {len(certified)} certificates check')
+        if air.name == '0.17.1':
+            reject_together(PLACE_CELL_MUTANTS, gen, cert, here)
 
 
 # Not certified: an atomic op on a packed struct (`Certificate.instReason`).
