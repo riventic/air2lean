@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemUnion
@@ -15367,6 +15368,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("variants.advance", { loop := false, entry := false, frame := false }),
       ("variants.area", { loop := false, entry := false, frame := false }),
@@ -15379,8 +15383,21 @@ theorem policies : program.tickPolicies =
       ("variants.radius", { loop := false, entry := false, frame := false }),
       ("variants.scale", { loop := false, entry := false, frame := false }),
       ("variants.severity", { loop := false, entry := false, frame := false }),
-      ("variants.totalArea", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("variants.totalArea", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 49
+    [⟨"variants.advance", #["variants.next"], #["variants.next"], #[], false, false, false, false⟩,
+      ⟨"variants.area", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.codeOf", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.isRound", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.isUrgent", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.lightOf", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.next", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.prioValue", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.radius", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.scale", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.severity", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.totalArea", #["variants.area"], #["variants.area"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `variants.advance` in the original program. -/
 def air_advance : _root_.Air2Lean.Func := source_0

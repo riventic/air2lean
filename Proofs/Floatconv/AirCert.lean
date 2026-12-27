@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemFloat
 import Proofs.Floatconv.Gen
 
@@ -5883,6 +5884,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("floatconv.bits32", { loop := false, entry := false, frame := false }),
       ("floatconv.f16ToF128", { loop := false, entry := false, frame := false }),
@@ -5893,8 +5897,19 @@ theorem policies : program.tickPolicies =
       ("floatconv.ofBits64", { loop := false, entry := false, frame := false }),
       ("floatconv.toByte", { loop := false, entry := false, frame := false }),
       ("floatconv.toI32", { loop := false, entry := false, frame := false }),
-      ("floatconv.toU64", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("floatconv.toU64", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 5
+    [⟨"floatconv.bits32", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floatconv.f16ToF128", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floatconv.f64ToF16", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floatconv.f80ToF64", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floatconv.fromI64", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floatconv.fromU128", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floatconv.ofBits64", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floatconv.toByte", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floatconv.toI32", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floatconv.toU64", #[], #[], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `floatconv.bits32` in the original program. -/
 def air_bits32 : _root_.Air2Lean.Func := source_0

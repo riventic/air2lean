@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemStruct
 import Proofs.Pointers.Gen
 
@@ -12367,6 +12368,11 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
+instance : ModelsCongr program := .of_empty rfl
+
 theorem policies : program.tickPolicies =
     #[("pointers.addDown", { loop := true, entry := true, frame := true }),
       ("pointers.addTo", { loop := true, entry := false, frame := false }),
@@ -12379,8 +12385,21 @@ theorem policies : program.tickPolicies =
       ("pointers.setOpt", { loop := true, entry := false, frame := false }),
       ("pointers.setOptJob", { loop := true, entry := false, frame := false }),
       ("pointers.sumTo", { loop := true, entry := false, frame := false }),
-      ("pointers.swap", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("pointers.swap", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 34
+    [⟨"pointers.addDown", #["pointers.addDown"], #["pointers.addDown"], #[], true, false, false, false⟩,
+      ⟨"pointers.addTo", #[], #[], #[], true, false, false, false⟩,
+      ⟨"pointers.bumpOpt", #[], #[], #[], true, false, false, false⟩,
+      ⟨"pointers.copyJob", #[], #[], #[], true, false, false, false⟩,
+      ⟨"pointers.delay", #[], #[], #[], true, false, false, false⟩,
+      ⟨"pointers.dueOf", #[], #[], #[], true, false, false, false⟩,
+      ⟨"pointers.maxPtr", #[], #[], #[], true, false, false, false⟩,
+      ⟨"pointers.same", #[], #[], #[], true, false, false, false⟩,
+      ⟨"pointers.setOpt", #[], #[], #[], true, false, false, false⟩,
+      ⟨"pointers.setOptJob", #[], #[], #[], true, false, false, false⟩,
+      ⟨"pointers.sumTo", #["pointers.addTo"], #["pointers.addTo"], #[], true, false, false, false⟩,
+      ⟨"pointers.swap", #[], #[], #[], true, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `pointers.addDown` in the original program. -/
 def air_addDown : _root_.Air2Lean.Func := source_0
@@ -12984,7 +13003,7 @@ theorem swap_complete (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, air_addTo, source_1, lookup_copyJob, source_3, lookup_delay, air_delay, source_4, lookup_dueOf, air_dueOf, source_5, lookup_maxPtr, source_6, lookup_same, air_same, source_7, lookup_setOpt, source_8, lookup_swap, air_swap, source_11]
 
 def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
@@ -13071,7 +13090,8 @@ theorem addDown_fix (args : List Value) :
     · exact absurd ‹_› h
     · rfl
 
-theorem addDown_calls : Walk.everyBody (callsIn (["pointers.addDown"] : List String)) air_addDown.body.toList = true := by
+theorem addDown_calls : Walk.everyBody (callsIn (program.fnTargets air_addDown) (["pointers.addDown"] : List String)) air_addDown.body.toList = true := by
+  generalize program.fnTargets air_addDown = targets
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_addDown, source_0, callee_0, bound_0]
 
 /-- `pointers.addDown`: the generated definition is below every oracle that the clique does not leave. -/
@@ -13296,7 +13316,8 @@ theorem sumTo_fix (args : List Value) :
     · exact absurd ‹_› h
     · rfl
 
-theorem sumTo_calls : Walk.everyBody (callsIn (["pointers.addTo"] : List String)) air_sumTo.body.toList = true := by
+theorem sumTo_calls : Walk.everyBody (callsIn (program.fnTargets air_sumTo) (["pointers.addTo"] : List String)) air_sumTo.body.toList = true := by
+  generalize program.fnTargets air_sumTo = targets
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_sumTo, source_10, callee_1, bound_1]
 
 /-- `pointers.sumTo` answers its callers as `callGen`. -/

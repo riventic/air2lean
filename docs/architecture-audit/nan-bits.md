@@ -87,6 +87,27 @@ not say which NaN they hold, and undefined bytes could also be an infinity. This
 over-approximation (native code reads a NaN), documented in `docs/floats.md` §NaN in memory.
 Target-exact NaN payloads of operations remain F04.
 
+## A lane store was left out (found 2026-12-27, fixed)
+
+`Zig.storeLane` and `Zig.storeLaneOf`, the store through a pointer to a vector's lane, still wrote the
+canonical bits of a NaN as defined bytes, while a store of the whole vector left them undefined. From Zig
+0.17.1 on every `&v[i]` has such a type; before, the lanes of `@Vector(n, f80)` have. `laneStore` of
+`nan_bits.zig` (`lane.* = a / b; return bits.*;`, with `bits: *const u32` at the lane) gives:
+
+| case | x86_64 | aarch64 | model before | model after |
+|---|---|---|---|---|
+| `laneStore` (`f32` 0/0), 0.17.1 | `0xffc00000` | `0x7fc00000` | `0x7fc00000` | `.unspecified` |
+
+The reach is narrow: the translator rejects a `@ptrCast` between a vector pointer and another pointee
+(illegal behaviour, a vector has no defined byte layout), so no accepted function forms both pointers. A
+theorem about a function that gets both as arguments could state the wrong value.
+
+Fix: both stores go through `Zig.writeLane`, which leaves the lane undefined where a bit of the value is
+undetermined (`Zig.Packed.defBits?`), as `Zig.storeBits` does. `Zig.Packed` of a float has one instance now, with
+`mask := Float.detMask`; `ZigLean/Packed.lean` had a second one without a mask. `Vec.storeLane_vec` and
+`Vec.storeLaneOf_vec` ask that the stored value's bits be determined (closed by `rfl` for an integer or a
+`bool`): without that they are false for a NaN (`Vec.storeLane_undetermined`).
+
 ## Regressions
 
 - `tests/roadmap/nan-bits/` (`check.sh`, run in CI): the committed exports of all four versions,

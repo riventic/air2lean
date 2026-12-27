@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass, field
 from functools import cached_property
+import itertools
 import json
 import os
 from pathlib import Path
@@ -39,7 +40,9 @@ FIELDS = ("Kind", "Statement", "Derived from", "Sources")
 EXTERNAL_IMPORTS = ("Lean", "Init", "Std", "Lake")
 DECL_KW = {"def", "theorem", "lemma", "abbrev", "instance", "structure", "inductive",
            "class", "opaque", "axiom", "example"}
-CMD_KW = DECL_KW | {"namespace", "section", "end", "open", "variable", "universe", "set_option",
+# `nonvacuity_witness T := proof` declares the theorem `T.nonvacuous` (ZigLean/Witness.lean).
+WITNESSES = {"nonvacuity_witness": "nonvacuous", "liveness_witness": "returns", "reachability_witness": "reachable"}
+CMD_KW = DECL_KW | WITNESSES.keys() | {"namespace", "section", "end", "open", "variable", "universe", "set_option",
                     "attribute", "mutual", "macro", "macro_rules", "syntax", "elab", "elab_rules",
                     "notation", "infix", "infixl", "infixr", "prefix", "postfix", "import",
                     "register_simp_attr", "initialize", "builtin_initialize", "deriving", "export",
@@ -54,6 +57,7 @@ LEADING_ATTRS_RE = re.compile(r"^\s*" + ATTRS)
 ATTR_ONLY_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)+$")
 IDENT = r"[A-Za-z_À-ɏͰ-Ͽἀ-῿][A-Za-z_0-9'!?À-ɏͰ-Ͽἀ-῿₀-ₜ]*"
 TOKEN_RE = re.compile(IDENT + r"(?:\." + IDENT + r")*")
+QUOTED_RE = re.compile("«(" + IDENT + ")»")  # a keyword as a name, `def «until»`: its kernel name is `until`
 
 
 def name_tokens(text: str) -> set[str]:
@@ -74,6 +78,18 @@ DOT_FIELD_RE = re.compile(r"·\.(" + IDENT + r")")
 # `{ x with f := v }`, and a field of the structure that it copies.
 UPDATE_RE = re.compile(r"\{\s*(" + IDENT + r"(?:\." + IDENT + r")*)\s+with\b")
 FIELD_RE = re.compile(r"^\s+(" + IDENT + r"(?:\s+" + IDENT + r")*)[^:\n]*:", re.M)
+# `(c x).f`: a parenthesis, the head of what it holds, and the fields after it (`applied_fields`).
+PAREN_RE = re.compile(r"[()]")
+HEAD_RE = re.compile(r"[\s@]*(" + IDENT + r"(?:\." + IDENT + r")*)?")
+APPLIED_RE = re.compile(r"\)((?:\." + IDENT + r")+)")
+# `[Enc α]`, `[h : Enc α]`: the class of an instance argument.
+CLASS_ARG_RE = re.compile(r"\[\s*(?:" + IDENT + r"\s*:\s*)?@?(" + IDENT + r"(?:\." + IDENT + r")*)")
+# `notation "State" => body`, `notation "sum[" m "; " T "]" => body`: a name that stands for its body.
+NOTATION_RE = re.compile(r'"\s*(' + IDENT + r')[^"]*"')
+# `syntax "fsym_fact" : tactic`, `elab "fsym_arith" : tactic => ...`: a tactic.
+TACTIC_RE = re.compile(r'"\s*(' + IDENT + r')\s*"[^=]*?:\s*tactic\b')
+# The clause `deriving Repr, DecidableEq` that ends a structure or an inductive.
+DERIVING_RE = re.compile(r"\sderiving\s+([^\n]+)\s*\Z")
 # `(a b : T ...)`, `{a : T}`, `[a : T]`, `⦃a : T⦄`: bound names and the head token of their type.
 BINDER_RE = re.compile(r"[(\[{⦃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*:(?!=)\s*@?("
                        + IDENT + r"(?:\." + IDENT + r")*)")
@@ -490,12 +506,15 @@ def strip_comments(text: str) -> str:
     """Blank comments and string contents, preserving line structure."""
     out = []
     i, n, depth = 0, len(text), 0
+    owed = 0  # the line breaks of a string literal, which follow at the next one after it
     while i < n:
         # A run of characters that start no token is copied (blanked in a comment) unchanged.
         found = (_DELIMITER_START if depth else _TOKEN_START).search(text, i)
         k = found.start() if found else n
         if k > i:
             out.append(_NOT_NEWLINE.sub(" ", text[i:k]) if depth else text[i:k])
+            if owed and "\n" in out[-1]:
+                out[-1], owed = out[-1].replace("\n", "\n" * (owed + 1), 1), 0
             i = k
             continue
         c = text[i]
@@ -526,6 +545,7 @@ def strip_comments(text: str) -> str:
             while j < n and text[j] != '"':
                 j += 2 if text[j] == "\\" else 1
             out.append('""')
+            owed += text.count("\n", i, j)
             i = j + 1
             continue
         if c == "'" and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] in "_'!?")):
@@ -586,8 +606,17 @@ class Decl:
     dot_ctors: set = field(default_factory=set)
     dot_fields: set = field(default_factory=set)
     targets: list | None = None
+    guesses: set = field(default_factory=set)  # the runtime modules that it may name (`resolve`)
     markers: dict = field(default_factory=dict)  # premise ID -> parameter indices
     variables: str = ""  # the binders of the `variable` commands in scope
+    derived: set = field(default_factory=set)  # the instances that its `deriving` clause makes
+    witness: str = ""  # a witness command: the theorem that it names, as written
+    applied: set = field(default_factory=set)  # (c, f, ...) of each `(c x).f...` (`applied_fields`)
+
+    @cached_property
+    def class_arguments(self) -> set[str]:
+        """The last names of the classes of its instance arguments, `{Enc}` for `def load [Enc α]`."""
+        return {name.rsplit(".", 1)[-1] for name in CLASS_ARG_RE.findall(f"{self.variables} {statement_of(self.text)}")}
 
 
 @dataclass
@@ -606,6 +635,8 @@ class LeanFile:
     # attribute's name whose tokens are the tagged names.
     simp_sets: set[str] = field(default_factory=set)
     tagged: list[Decl] = field(default_factory=list)
+    tactics: set[str] = field(default_factory=set)  # the tactics that it declares
+    notations: list[Decl] = field(default_factory=list)  # each with the names of its body as tokens
 
     @property
     def runtime(self) -> bool:
@@ -624,6 +655,48 @@ def module_name(rel: Path) -> str:
 def binders(text: str) -> list[tuple[str, str]]:
     """(name, type head) of every explicit binder group in `text`."""
     return [(name, match.group(2)) for match in BINDER_RE.finditer(text) for name in match.group(1).split()]
+
+
+def returned_types(text: str, name: str) -> list[str]:
+    """The heads of what a bound function returns: `(G : ThreadId → Gh)` gives `Gh` for `G`."""
+    heads = []
+    inside = r"[^:()\[\]{}⦃⦄]*"
+    for match in re.finditer(r"[(\[{⦃]" + inside + r"(?<![\w.'])" + re.escape(name) + r"(?![\w.'])" + inside
+                             + r":(?!=)", text):
+        kind = (leading_group(text[match.start():]) or ("", ""))[0].partition(":")[2]
+        while (arrow := top_level(kind, "→")) >= 0:
+            kind = kind[arrow + 1:]
+        heads += [head.group(0) for head in [TOKEN_RE.search(kind)] if head]
+    return heads
+
+
+def applied_fields(text: str) -> set[tuple[str, ...]]:
+    """`(c, f, ...)` for each field access on an application in parentheses: `(c x).f`, and
+    `((c x).f y).g`, which gives `(c, f, g)`."""
+    if not APPLIED_RE.search(text):
+        return set()
+    found, opened, paths = set(), [], {}  # `paths`: by the index of the `(` that starts the access
+    for match in PAREN_RE.finditer(text):
+        if match.group() == "(":
+            opened.append(match.start())
+        elif opened:
+            start = opened.pop()
+            head = HEAD_RE.match(text, start + 1)
+            path = paths.get(head.end()) if head.group(1) is None else (head.group(1),)
+            access = APPLIED_RE.match(text, match.start())
+            if path and access:
+                path += tuple(access.group(1)[1:].split("."))
+                found.add(path)
+            if path:
+                paths[start] = path
+    return found
+
+
+def derived_instance(class_name: str, type_name: str, namespaces: tuple[str, ...]) -> str:
+    """The name that Lean gives the instance of `deriving class_name` for `type_name`, in the namespace
+    of the clause: `NS.instReprPage_layout` for `Repr` and `NS.page_layout`."""
+    last = type_name.rsplit(".", 1)[-1]
+    return ".".join([*namespaces, f"inst{class_name.rsplit('.', 1)[-1]}{last[:1].upper()}{last[1:]}"])
 
 
 def type_head(decl: Decl, allow_parameters: bool = False) -> str:
@@ -655,7 +728,7 @@ def parse_file(path: Path, root: Path) -> LeanFile:
 
 def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
     raw = path.read_text()
-    text = strip_comments(raw)
+    text = QUOTED_RE.sub(r"\1", strip_comments(raw))
     rel = path.relative_to(root)
     lean = LeanFile(path, rel.as_posix(), module_name(rel),
                     [m.group(1) for m in IMPORT_RE.finditer(text)],
@@ -682,6 +755,12 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
     file_opens: list[str] = []
     file_vars: list[tuple[str, str]] = []
     ambient_vars: list[tuple[int, set[str], set[str], str]] = []
+    raw_lines = raw.split("\n")
+
+    def written(number: int, lines: list[str]) -> str:
+        """An item with its string literals, which `strip_comments` empties."""
+        return "\n".join(raw_lines[number - 1:number - 1 + len(lines)])
+
     for keyword, number, lines in items:
         body = "\n".join(lines) if references else ""
         head = lines[0]
@@ -699,23 +778,40 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
                                  " ".join(body.split()).removeprefix("variable ")))
         elif keyword == "register_simp_attr":
             lean.simp_sets.add(rest.split()[0])
+        elif keyword in {"syntax", "macro", "elab"} and (match := TACTIC_RE.search(written(number, lines))):
+            lean.tactics.add(match.group(1))
+        elif keyword == "notation" and references and (match := NOTATION_RE.search(written(number, lines))):
+            opens = tuple(file_opens + [o for s in scopes for o in s[2]])
+            lean.notations.append(Decl(match.group(1), "notation", lean, number, body, namespaces, opens,
+                                       tokens=name_tokens(body.partition("=>")[2])))
         elif keyword == "attribute" and references and (match := ATTRIBUTE_RE.search(body)):
             opens = tuple(file_opens + [o for s in scopes for o in s[2]])
             lean.tagged += [Decl(name, "attribute", lean, number, body, namespaces, opens,
                                  tokens=name_tokens(body[match.end():])) for name in sorted(name_tokens(match.group(1)))]
+        elif keyword == "deriving":
+            classes, _, types = rest.strip().removeprefix("instance ").partition(" for ")
+            if types:  # `deriving instance C for T`: a declaration of its own
+                opens = tuple(file_opens + [o for s in scopes for o in s[2]])
+                lean.decls += [Decl(derived_instance(c, t, namespaces), "instance", lean, number, body, namespaces,
+                                    opens, tokens=name_tokens(body)) for c in TOKEN_RE.findall(classes)
+                               for t in TOKEN_RE.findall(types)]
+            elif lean.decls:  # the clause of the type above, on a line of its own
+                lean.decls[-1].derived |= {derived_instance(c, lean.decls[-1].name, namespaces)
+                                           for c in TOKEN_RE.findall(classes)}
         elif keyword == "end":
             if scopes:
                 scopes.pop()
                 ambient_vars = [v for v in ambient_vars if v[0] <= len(scopes)]
         elif keyword == "open":
             names = []
-            for word in rest.replace("(", " ( ").split():
+            more = itertools.takewhile(lambda line: line[:1].isspace(), lines[1:])  # the lines that go on
+            for word in " ".join([rest, *more]).replace("(", " ( ").split():
                 if word in {"in", "(", "hiding", "renaming"}:
                     break
                 if word != "scoped":
                     names.append(word)
             (scopes[-1][2] if scopes else file_opens).extend(names)
-        elif keyword in DECL_KW:
+        elif keyword in DECL_KW or keyword in WITNESSES:
             opens = tuple(file_opens + [o for s in scopes for o in s[2]])
             name = ""
             if keyword != "example":
@@ -730,6 +826,8 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             else:
                 full = ".".join([*namespaces, name]) if name else ""
             decl = Decl(full, keyword, lean, number, body, namespaces, opens)
+            if keyword in WITNESSES:  # `name_witnesses` completes it
+                decl.name, decl.kind, decl.witness = f"{name}.{WITNESSES[keyword]}", "theorem", name
             if keyword == "def" and number in markers:
                 decl.markers = markers.pop(number)
             lean.decls.append(decl)
@@ -750,10 +848,13 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
                 decl.tokens |= extra
             decl.dot_ctors = set(DOT_CTOR_RE.findall(body))
             decl.dot_fields = set(DOT_FIELD_RE.findall(body))
+            decl.applied = applied_fields(body)
             for name, head in [*file_vars, *(b for s in scopes for b in s[3]), *binders(body)]:
                 decl.binders.setdefault(name, set()).add(head)
             if keyword in {"theorem", "lemma", "example"}:
                 decl.statement = statement_of(body)
+            elif keyword in {"structure", "class", "inductive"} and (match := DERIVING_RE.search(body)):
+                decl.derived = {derived_instance(c, full, namespaces) for c in TOKEN_RE.findall(match.group(1))}
     # A marker that does not sit directly above a `def` would silently drop its premise.
     lean.errors += [f"{lean.rel}:{number - 1}: air2lean-premises marker does not precede a def"
                     for number in markers]
@@ -774,6 +875,33 @@ class Repository:
     _gate_scope: dict[str, tuple] = field(default_factory=dict)
     _instances: list | None = None
     _runtime_rules: dict[str, tuple] = field(default_factory=dict)
+
+    @cached_property
+    def spaces(self) -> set[str]:
+        return name_spaces(self.table)
+
+    @cached_property
+    def members(self) -> dict[str, list[Decl]]:
+        """The declarations by the last component of their name."""
+        found: dict[str, list[Decl]] = {}
+        for name, decls in self.table.items():
+            found.setdefault(name.rsplit(".", 1)[-1], []).extend(d for d in decls if d.name == name)
+        return found
+
+    @cached_property
+    def simp_lemmas(self) -> dict[str, dict[str, set[frozenset]]]:
+        """For each simp set and each runtime file that tags a lemma with it: the files of the runtime
+        declarations that a lemma states something about. (A tagged definition unfolds where it is named.)"""
+        found: dict[str, dict[str, set[frozenset]]] = {}
+        sets = {name for lean in self.files.values() for name in lean.simp_sets}
+        for lean in self.files.values():
+            for tag in lean.tagged if lean.runtime else ():
+                if tag.name in sets:
+                    for lemma in {id(d): d for d in tagged_lemmas(self, tag)}.values():
+                        stated = {t.rsplit(".", 1)[-1] for t in name_tokens(lemma.statement)}
+                        about = {t.file.rel for t in resolve(self, lemma) if t.name.rsplit(".", 1)[-1] in stated}
+                        found.setdefault(tag.name, {}).setdefault(lean.rel, set()).add(frozenset(about))
+        return found
 
     def runtime_rules(self, lean: LeanFile) -> tuple[tuple[str, tuple[str, ...]], ...]:
         """Existing closure rules over one parsed runtime module, once per repository."""
@@ -912,11 +1040,41 @@ def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInvent
         pending += targets[rel]
     for rel, lean in files.items():
         lean.resolved_imports += [files[target.relative_to(root).as_posix()] for target in targets[rel]]
+    errors += name_witnesses(files)
     errors += [f"generated_imports names {module}, which no file imports as a gate-time module"
                for module in sorted(set(config["generated_imports"]) - set(gates))]
     errors += [f"generated_imports.{module}: {rel} is no committed Lean file"
                for module, registry in sorted(gates.items()) for rel in registry.like if rel not in files]
     return SourceInventory(config, files, errors)
+
+
+def name_witnesses(files: dict[str, LeanFile]) -> list[str]:
+    """Complete each witness `T.nonvacuous`: `T` is the theorem that its command's scope sees, and what
+    the witness states is computed from the statement of `T`. A `T` that Lean made for a declaration
+    `d` (a field `S.f`, `d.eq_1`) states no more than the text of `d`."""
+    table: dict[str, Decl] = {}
+    for lean in files.values():
+        table |= {d.name: d for d in lean.decls if not d.witness}
+    spaces, errors = name_spaces(table), []
+
+    def named(decl: Decl) -> tuple[Decl, str] | None:
+        root = decl.witness.startswith("_root_.")
+        parts = decl.witness.removeprefix("_root_.").split(".")
+        for n in range(len(parts), 0, -1):
+            for base in [""] if root else scope_bases(decl, spaces):
+                if found := table.get(".".join([*([base] if base else []), *parts[:n]])):
+                    return found, ".".join([found.name, *parts[n:]])
+        return None
+
+    for decl in [d for lean in files.values() for d in lean.decls if d.witness]:
+        if (found := named(decl)) is None:
+            errors.append(f"{decl.file.rel}:{decl.line}: a witness command names {decl.witness}, which no file declares")
+            continue
+        theorem, name = found
+        decl.name = f"{name}.{decl.name.rsplit('.', 1)[-1]}"
+        decl.statement, decl.variables = theorem.statement or theorem.text, theorem.variables
+        decl.binders = {**theorem.binders, **decl.binders}
+    return errors
 
 
 def load_repository(root: Path, config: dict) -> Repository:
@@ -938,7 +1096,8 @@ def load_repository(root: Path, config: dict) -> Repository:
                     decl.tokens.discard(name)
         for decl in lean.decls:
             if decl.name:
-                table.setdefault(decl.name, []).append(decl)
+                for name in (decl.name, *sorted(decl.derived)):
+                    table.setdefault(name, []).append(decl)
                 if decl.kind == "inductive":
                     first, _, rest = decl.text.partition("\n")
                     for line in [first.partition(" where")[2], *rest.split("\n")]:
@@ -959,10 +1118,24 @@ def prefixes(parts: tuple[str, ...]) -> list[str]:
     return [".".join(parts[:i]) for i in range(len(parts), -1, -1)]
 
 
-def scope_bases(d: Decl) -> list[str]:
-    """The prefixes a name in `d` resolves under: its namespaces and its opens."""
-    ns = prefixes(d.namespaces)
-    return ns + [f"{b}.{o}" if b else o for o in d.opens for b in ns]
+def name_spaces(names) -> set[str]:
+    """The namespaces of `names`."""
+    return {name[:dot.start()] for name in names for dot in re.finditer(r"\.", name)}
+
+
+def scope_bases(d: Decl, spaces: set[str]) -> list[str]:
+    """The prefixes a name in `d` resolves under: its namespaces and its opens. An `open` sees what the ones
+    before it opened: `open Zig Witness` opens `Zig.Witness`. `spaces`: the namespaces that exist."""
+    bases = prefixes(d.namespaces)
+    for name in d.opens:
+        bases += [full for b in bases if (full := f"{b}.{name}" if b else name) in spaces and full not in bases]
+    return bases
+
+
+def tagged_lemmas(repo: Repository, tag: Decl) -> list[Decl]:
+    """The theorems that an attribute command or prefix tags."""
+    return [d for name in tag.tokens for base in scope_bases(tag, repo.spaces)
+            for d in repo.table.get(f"{base}.{name}" if base else name, ()) if d.kind in {"theorem", "lemma"}]
 
 
 def resolve(repo: Repository, decl: Decl) -> list[Decl]:
@@ -971,11 +1144,12 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
     if decl.targets is not None:
         return decl.targets
     visible = repo.gate_scope(decl.file)[1]
-    bases = scope_bases(decl)
+    bases = scope_bases(decl, repo.spaces)
 
     def lookup(name: str, scope: Decl | None = None) -> list[Decl]:
         """`name` in `decl`'s scope, or in `scope`'s (its namespaces, opens and imports)."""
-        names, vis = (bases, visible) if scope is None else (scope_bases(scope), repo.gate_scope(scope.file)[1])
+        names, vis = (bases, visible) if scope is None else (
+            scope_bases(scope, repo.spaces), repo.gate_scope(scope.file)[1])
         return [t for base in names for t in repo.table.get(f"{base}.{name}" if base else name, ())
                 if t.file.rel in vis]
 
@@ -984,31 +1158,58 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
         local, _, rest = token.partition(".")
         if not rest or local not in decl.binders or depth > 2:
             return []
-        hits, owners = [], []
-        for head in decl.binders[local]:
-            owners += typed(head, depth + 1) or lookup(head)
-        parts = rest.split(".")
+        owners = [t for head in decl.binders[local] for t in typed(head, depth + 1) or lookup(head)]
+        return projected(owners, rest.split("."))
+
+    def projected(owners: list[Decl], parts: list[str]) -> list[Decl]:
+        """`f`, then `g`, of `x.f.g` on an `x` whose type is one of `owners`."""
+        hits = []
         for number, field_name in enumerate(parts):
             fields = [t for owner in owners for t in repo.table.get(f"{owner.name}.{field_name}", ())
                       if t.file.rel in visible]
             hits += fields
             if number + 1 < len(parts):
                 owners = [owner for target in fields if (head := type_head(target, allow_parameters=True))
-                          for owner in lookup(head, target)]
+                          for owner in lookup(head, target)] + \
+                    [t for owner in owners for t in field_type(owner, field_name)]
         return hits
 
+    def field_type(owner: Decl, name: str) -> list[Decl]:
+        """The type of the field `name` of the structure `owner`: `T` for `f : T ...`, and `T.g` for
+        `f : x.g ...` on a parameter `x : T`."""
+        text = structure_fields(owner).get(name, "") if owner.kind in {"structure", "class"} else ""
+        if not (head := TOKEN_RE.search(text[top_level(text, ":") + 1:])):
+            return []
+        local, _, rest = head.group().partition(".")
+        if rest and local in owner.binders:
+            return [t for kind in owner.binders[local] for of in lookup(kind, owner)
+                    for t in repo.table.get(f"{of.name}.{rest}", ()) if t.file.rel in visible]
+        return lookup(head.group(), owner)
+
     found: dict[int, Decl] = {}
+    untyped: set[str] = set()
     for name in decl.dot_ctors:
         # The expected type is unknown in source: resolve only a constructor name that exactly one
         # visible inductive declares. Ambiguous names (generated exits, phases) are left out.
         owners = {id(t): t for t in repo.ctors.get(name, ()) if t.file.rel in visible}
         if len(owners) == 1 and decl not in owners.values():
             found.update(owners)
+    for notation in decl.file.notations:
+        if any(token.split(".", 1)[0] == notation.name for token in decl.tokens):
+            found[id(notation)] = notation
+
     for name in decl.dot_fields:
         # The elaborated constant of `·.f`: the `Ptr` operation `f`; nothing if there is none
         # (the receiver type is unknown in source; `compiled` sees the elaborated constant).
         found.update((id(t), t) for t in repo.table.get(f"Zig.Ptr.{name}", ())
                      if t.file.rel in visible and t is not decl)
+    for head, *path in decl.applied:
+        # `(c x).f`: `T.f`, for the type `T` that the declaration or the bound function `c` returns.
+        owners = [owner for hit in typed(head) or lookup(head) if (name := type_head(hit, allow_parameters=True))
+                  for owner in lookup(name, hit)]
+        if head in decl.binders:
+            owners = [t for name in returned_types(f"{decl.variables} {decl.text}", head) for t in lookup(name)]
+        found.update((id(t), t) for t in projected(owners, path) if t is not decl)
     for token in decl.tokens:
         found.update((id(t), t) for t in typed(token) if t is not decl)
         # An unresolved dotted name may be a field or projection: retry its owner.
@@ -1028,6 +1229,23 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
                                          if t.file.rel in visible and t is not decl)
                 break
             parts.pop()
+        if not parts and "." in token and token.split(".", 1)[0] not in decl.binders:
+            untyped.add(token.split(".")[1])
+    for name in decl.dot_ctors:
+        # `.f` with an expected type `T` is any `T.f`, not only a constructor: `T` is one that `decl` names.
+        hits = [t for owner in list(found.values()) for t in repo.table.get(f"{owner.name}.{name}", ())
+                if t.file.rel in visible and t is not decl]
+        found.update((id(t), t) for t in hits)
+    if untyped:
+        # `x.f` on a variable whose type the source leaves out (`fun x => x.f`) may be any `T.f` of the
+        # library for a type `T` that `decl`, or a declaration that it names, mentions.
+        members = {}  # by the last name of the type
+        for t in (t for name in untyped for t in repo.members.get(name, ())
+                  if t.file.runtime and t.file.rel in visible and "." in t.name):
+            members.setdefault(t.name.split(".")[-2], []).append(t)
+        types = {t.name for d in (decl, *found.values()) for token in d.tokens
+                 if token.rsplit(".", 1)[-1] in members for t in lookup(token, d)}
+        decl.guesses = {t.file.module for ts in members.values() for t in ts if t.name.rsplit(".", 1)[0] in types}
     for name in UPDATE_RE.findall(decl.text):
         # The update copies the other fields, so its term names their projections.
         owners = [owner for head in decl.binders.get(name, ()) for owner in lookup(head)] or \
@@ -1165,8 +1383,10 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     via: dict[str, list[str]] = {p: ["universal"] for p in config["universal"]}
     seen, pending, tokens = set(), [], set()
     runtime: set[str] = set()
+    guesses: set[str] = set()  # runtime modules that it may use, for the source fallback only
     generated: set[str] = set()
     generated_tokens: set[str] = set()
+    classes: set[str] = set()  # of the instance arguments of the runtime declarations that it names
     visible = repo.visible(theorem.file)
     gates, scope = repo.gate_scope(theorem.file)
     instances = [(d, need) for d, need in repo.instances() if d.file.rel in scope]
@@ -1177,6 +1397,7 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
         apply_markers(via, target.name, target.markers)
         if target.file.runtime:
             runtime.add(target.file.module)
+            classes.update(target.class_arguments)
             seen.add(id(target))
             return
         if target.kind == "axiom":
@@ -1187,6 +1408,16 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
         if id(target) not in seen:
             seen.add(id(target))
             pending.append(target)
+
+    def for_reached_types(instance: Decl) -> bool:
+        """The types of the project in the type of `instance` are ones that the closure reaches, not
+        only namesakes (the `Flags` of another target's translation)."""
+        named: dict[str, list[Decl]] = {}
+        stated = {t.rsplit(".", 1)[-1] for t in name_tokens(statement_of(instance.text))}
+        for target in resolve(repo, instance):
+            if (last := target.name.rsplit(".", 1)[-1]) in stated and not target.file.runtime:
+                named.setdefault(last, []).append(target)
+        return all(any(id(t) in seen for t in targets) for targets in named.values())
 
     # The starting declaration has runtime/generated/profile/marker facts of its own too.
     visit(theorem)
@@ -1211,6 +1442,7 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
             current = pending.pop()
             targets = resolve(repo, current)  # (also completes `current.tokens`)
             tokens |= current.tokens
+            guesses |= current.guesses
             if current.file.generated:
                 generated_tokens |= current.tokens
             for target in targets:
@@ -1218,7 +1450,8 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
         # Instance arguments are implicit in source: assume every visible instance whose type
         # names only things the closure names is used.
         names = {t.rsplit(".", 1)[-1] for t in tokens}
-        found = [d for d, need in instances if id(d) not in seen and need <= names]
+        found = [d for d, need in instances if id(d) not in seen
+                 and (need <= names or need <= names | classes and for_reached_types(d))]
         if not found:
             break
         for instance in found:
@@ -1228,7 +1461,17 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
         runtime.update(config.get("tactic_modules", {}).get(token.rsplit(".", 1)[-1], ()))
     fallback_via: dict[str, list[str]] = {}
     import_via: dict[str, list[str]] = {}
-    for module in sorted(runtime):
+    # A simp set that the source names (`simp only [fsym_norm]`) may use a lemma that a visible runtime
+    # module tagged with it, if the lemma is about what the reached modules declare.
+    reached = {rel for module in runtime if (lean := repo.files.get(module.replace(".", "/") + ".lean"))
+               for rel in repo.visible(lean)} if tokens & repo.simp_lemmas.keys() else set()
+    for token in sorted(tokens & repo.simp_lemmas.keys()):
+        for rel in sorted(repo.simp_lemmas[token].keys() & scope):
+            if any(about <= reached for about in repo.simp_lemmas[token][rel]):
+                for premise in config["runtime_modules"].get(repo.files[rel].module, ()):
+                    import_via.setdefault(premise, []).append(
+                        f"runtime module {repo.files[rel].module} (simp set {token})")
+    for module in sorted(runtime | guesses):
         lean = repo.files.get(module.replace(".", "/") + ".lean")
         imported = {repo.files[r].module for r in repo.visible(lean) if repo.files[r].runtime} if lean else {module}
         for dependency in sorted(imported):
@@ -1241,7 +1484,7 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
                         fallback_via[premise] = [f"{reason} (source runtime fallback {dependency})"
                                                  for reason in reasons]
             for premise in config["runtime_modules"].get(dependency, ()):
-                if dependency == module:
+                if dependency == module and module in runtime:
                     via.setdefault(premise, []).append(f"runtime module {dependency}")
                 else:
                     import_via.setdefault(premise, []).append(
@@ -1476,7 +1719,7 @@ def schedule_conditions(statement: str, variables: str = "", constant=lambda nam
 def is_constant(repo: Repository, decl: Decl, name: str) -> bool:
     """`name` in the statement of `decl` is a declaration that its file sees, and no variable."""
     return name.split(".")[0] not in decl.binders and any(
-        t.file.rel in repo.visible(decl.file) for base in scope_bases(decl)
+        t.file.rel in repo.visible(decl.file) for base in scope_bases(decl, repo.spaces)
         for t in repo.table.get(f"{base}.{name}" if base else name, ()))
 
 
@@ -1540,7 +1783,7 @@ def runtime_errors(repo: Repository) -> list[str]:
     mapping = repo.config["runtime_modules"]
     runtime = {lean.module: lean for lean in repo.files.values() if lean.runtime}
     for module, lean in sorted(runtime.items()):
-        if any(d.name for d in lean.decls) and module not in mapping:
+        if lean.decls and module not in mapping:
             errors.append(f"runtime module {module} has declarations but no premise mapping")
         # A runtime module stands for its premise mapping alone (`derive` does not look inside
         # it), so what it imports must be runtime too: a translation or a proof module below it
@@ -1557,6 +1800,9 @@ def runtime_errors(repo: Repository) -> list[str]:
     for tactic, modules in sorted(repo.config.get("tactic_modules", {}).items()):
         errors += [f"tactic_modules.{tactic} names {m}, which is not a mapped runtime module"
                    for m in modules if m not in mapping]
+    errors += [f"runtime module {module} declares the tactic {tactic}, which tactic_modules does not list"
+               for module, lean in sorted(runtime.items())
+               for tactic in sorted(lean.tactics - repo.config.get("tactic_modules", {}).keys())]
     return errors
 
 
@@ -1785,10 +2031,11 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
 
 # ----------------------------------------------------------------------------- compiled graph
 
-EQUATION_RE = re.compile(r"\.(?:eq_\d+|eq_def|eq_unfold)$")
+EQUATION_RE = re.compile(r"\.(?:eq_\d+|eq_def|eq_unfold|else_eq)$")
 # The last name of a theorem that Lean makes for a declaration. Any other theorem without an index row
 # is an error, so a theorem that the source parser misses is not taken for a helper.
-HELPER_RE = re.compile(r"\.(?:_[A-Za-z]\w*|eq_\d+|eq_def|eq_unfold|else_eq|congr_simp|inj|injEq|sizeOf_spec)$")
+HELPER_RE = re.compile(r"\.(?:_[A-Za-z]\w*|eq_\d+|eq_def|eq_unfold|else_eq|congr_simp|inj|injEq|sizeOf_spec"
+                       r"|ofNat_ctorIdx|brecOn(?:\.eq)?)$")
 
 
 def equation_parent(node: dict, nodes: dict) -> dict | None:
@@ -1798,8 +2045,8 @@ def equation_parent(node: dict, nodes: dict) -> dict | None:
 
 def defining_module(node: dict, nodes: dict) -> str:
     """The module a declaration belongs to for premises. Lean realizes the equation lemmas of a
-    definition (`d.eq_1`, `d.eq_def`) in the module whose proof first unfolds it, which can be
-    another one than the definition's; they belong to the definition."""
+    definition (`d.eq_1`, `d.eq_def`, a case split's `d.else_eq`) in the module whose proof first unfolds
+    it, which can be another one than the definition's; they belong to the definition."""
     return (equation_parent(node, nodes) or node)["module"]
 
 
@@ -1807,10 +2054,12 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
                          source_files: dict[str, str] | None = None, made=()) -> dict[str, set[str]]:
     """Conservative source bounds for the theorems of `roots` that Lean made and the source does not
     state (`d.eq_1`, `d.match_1.eq_1`, `d._proof_1`, `S.mk.injEq`): what the source shows of the
-    declaration `d` that the helper is named after. That one is of the module of the longest prefix
-    in the graph, else of the helper's own. A definition of a module that a gate made (`made`) has no
-    source: what the index gives to any theorem that sees the module. One of Lean's own brings nothing
-    of the project, so its helper may rest on the universal premises only."""
+    declaration `d` that the helper is named after, or of the type for whose `deriving` clause Lean
+    made `d` (`instReprT.repr.match_1.eq_1`). A field of a proposition (`structure S : Prop`) is a theorem
+    `S.f` that Lean made for `S`, and so is an instance of one, which the source need not name. `d` is of
+    the module of the longest prefix that the graph has or the helper's own module declares. A definition of a
+    module that a gate made (`made`) has no source: what the index gives to any theorem that sees the module.
+    One of Lean's own brings nothing of the project, so its helper may rest on the universal premises only."""
     modules: dict[str, str] = {}
     for node in nodes.values():
         if node["module"]:
@@ -1820,28 +2069,55 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
 
     def declared(name: str, module: str) -> list[Decl]:
         source_file = (source_files or {}).get(module)
-        return [d for d in repo.table.get(name, ()) if d.name == name and
+        return [d for d in repo.table.get(name, ()) if (d.name == name or name in d.derived) and
                 (d.file.rel == source_file if source_file is not None else d.file.module == module)]
+
+    def unnamed(name: str, module: str) -> list[Decl]:
+        """The instance without a name in the source that Lean called `name`, made of the names in its
+        type: `instErrnoStableProto` for `instance : proto.ErrnoStable`. Of several that fit, the one whose
+        names make up the most of it (`instEncFile_Writer` is not for `File`); none on a tie."""
+        *scope, last = name.split(".")
+        rel = (source_files or {}).get(module, files.get(module))
+        fits = [(sum(map(len, need)), d) for d in repo.files[rel].decls if d.kind == "instance" and not d.name
+                and d.namespaces == tuple(scope) and (need := instance_type(d))
+                and all(n[:1].upper() + n[1:] in last for n in need)] if rel in repo.files else []
+        found = [d for size, d in fits if size == max(fits, key=lambda fit: fit[0])[0]]
+        return found if last.startswith("inst") and len(found) == 1 else []
 
     for theorem in roots:
         name, own = nodes[theorem["name"]].get("user_name", theorem["name"]), theorem["module"]
-        if is_runtime(own) or not HELPER_RE.search(name) or declared(name, own):
-            continue
         parts = name.split(".")
+        projection = any(parts[-1] in structure_fields(d) for d in declared(".".join(parts[:-1]), own)
+                         if d.kind in {"structure", "class"})
+        instance = unnamed(name, own)
+        if is_runtime(own) or not (projection or instance or HELPER_RE.search(name)) or declared(name, own):
+            continue
         prefixes = [".".join(parts[:n]) for n in range(len(parts) - 1, 0, -1)]
+        # Lean ends the name of an instance for another package's type with the module's root:
+        # `deriving instance DecidableEq for Except` in `Runtime` makes `instDecidableEqExcept_runtime`.
+        suffix = f"_{own[:1].lower()}{own.split('.')[0][1:]}"
+        stated = [".".join(q.removesuffix(suffix) if q.startswith("inst") else q for q in p.split("."))
+                  for p in prefixes]
         parent = equation_parent(nodes[theorem["name"]], nodes)
-        module = parent["module"] if parent else next((modules[p] for p in prefixes if p in modules), own)
+        module = parent["module"] if parent else next(
+            (modules.get(p, own) for p in prefixes if p in modules or declared(p, own)), own)
         client = (source_files or {}).get(own, files.get(own))
         if module.split(".")[0] in EXTERNAL_IMPORTS:
             bounds[theorem["name"]] = set(repo.config["universal"])
             continue
         if module in made and client in repo.files:
             key, owners = client, [Decl("", "theorem", repo.files[client], 0, "", (), ())]
+        elif instance:  # (a proposition, so the instance is a theorem)
+            key, owners = (own, name), instance
         else:
-            key, owners = next((((module, p), found) for p in prefixes if (found := declared(p, module))), (None, []))
+            key, owners = next((((module, p), found) for p in stated
+                                if (found := declared(p, module) or unnamed(p, module))), (None, []))
         if owners:
             if key not in known:
-                known[key] = {p for decl in owners for p in derive(repo, decl)}
+                # The helper's statement is a part of `decl`, which one the source does not show.
+                stated_by = {}
+                apply_rules(repo.config, stated_by, {t for decl in owners for t in decl.tokens}, "statement")
+                known[key] = {*close(repo.config, stated_by), *(p for decl in owners for p in derive(repo, decl))}
             bounds[theorem["name"]] = known[key]
     return bounds
 
@@ -2034,38 +2310,51 @@ def compiled(report: dict, root: Path, config: dict, source: list[dict] | None,
 
 
 def compare_gate(repo: Repository, report: dict, module: str, rel: str, sources: Path) -> dict:
-    """The compiled premises of the theorems of `rel`, which a gate audited as `module`, compared with
-    the source index. The kernel graph shows what the source does not: the body of a translation that
-    the gate made. `sources` has the modules that the gate made; every other one is the
-    repository's, and a module without a source is an error. `wider`: what the index lists beyond
-    the graph, per theorem, which its fallbacks may do."""
-    root, config, lean = repo.root, repo.config, repo.files[rel]
-    source_files, made, missing = {module: rel}, set(), []
-    for name in sorted({n["module"] for n in report["nodes"]} - {module, "", None}):
-        if is_runtime(name) or name.split(".")[0] in EXTERNAL_IMPORTS:
-            continue
+    """`compare_audit` of the theorems of `rel`, which a gate audited as `module`. The kernel graph shows
+    what the source does not: the body of a translation that the gate made. `sources` has the modules
+    that the gate made; every other one is the repository's."""
+    source_files, made = {module: rel}, set()
+    for name in project_modules(report) - {module}:
         path = generated_path(sources, name)
         if path.is_file():
             made.add(name)
         else:
-            path = resolve_import(name, lean, root, config["import_roots"])
-        if path is None:
-            missing.append(f"{rel}: no source of {name} in {sources}, so what it brings is unknown")
-        else:
-            source_files[name] = shown_path(root, path)
+            path = resolve_import(name, repo.files[rel], repo.root, repo.config["import_roots"])
+        if path is not None:
+            source_files[name] = shown_path(repo.root, path)
+    return compare_audit(repo, report, source_files, made)
+
+
+def project_modules(report: dict) -> set[str]:
+    """The modules of the graph of `report` that are neither the runtime's nor Lean's."""
+    return {name for n in report["nodes"] if (name := n["module"]) and not is_runtime(name)
+            and name.split(".")[0] not in EXTERNAL_IMPORTS}
+
+
+def compare_audit(repo: Repository, report: dict, source_files: dict[str, str], made=()) -> dict:
+    """The compiled premises of the audited theorems of `report`, compared with the source index of
+    their files. `source_files`: the source of each compiled module; a Lake module (`Proofs.*`) has its
+    own path, and a module without a source is an error. `made`: the modules that a gate made.
+    `wider`: what the index lists beyond the graph, per theorem, which its fallbacks may do."""
+    root, config = repo.root, repo.config
+    lake = {name: generated_path(Path(), name).as_posix() for name in project_modules(report) - source_files.keys()}
+    missing = [f"no source of {name}, so what it brings is unknown" for name, path in sorted(lake.items())
+               if path not in repo.files]
+    source_files = {**lake, **source_files}
     result, reasons, edges = compiled_graph(report, root, config, source_files=source_files, made=made)
-    entries, errors = build_index(repo, [lean])
+    audited = sorted({source_files[t["module"]] for t in result["theorems"]})
+    entries, errors = build_index(repo, [repo.files[rel] for rel in audited if rel in repo.files])
     result["errors"] += missing + errors
     nodes = {n["name"]: n for n in report["nodes"]}
     compare_compiled_source(result, nodes, reasons, edges, entries,
                             helper_source_bounds(repo, nodes, report["theorems"], source_files=source_files,
                                                  made=made),
                             source_files=source_files)
-    indexed = {e["theorem"]: set(e["premises"]) for e in entries}
+    indexed = {(e["file"], e["theorem"]): set(e["premises"]) for e in entries}
     result["wider"] = {}
     for theorem in result["theorems"]:
-        name = nodes[theorem["name"]].get("user_name", theorem["name"])
-        if extra := sorted(indexed.get(name, set()) - set(theorem["premises"]), key=premise_key):
+        name, rel = nodes[theorem["name"]].get("user_name", theorem["name"]), source_files[theorem["module"]]
+        if extra := sorted(indexed.get((rel, name), set()) - set(theorem["premises"]), key=premise_key):
             result["wider"][name] = extra
         if theorem.get("source_gaps"):
             result["errors"].append(f"{rel}: the premise index lacks premises of {name}: " + "; ".join(

@@ -1,5 +1,5 @@
 import Air2Lean.SemConc
-import Air2Lean.SemPayloadPtr
+import Air2Lean.SemStruct
 
 /-!
 # Atomic ops on the bits of a value, in certificates
@@ -22,6 +22,8 @@ variable {Tgt σ : Type}
 structure PackedVia {E : Type} (d : PackedDict) (i : Zig.Packed E d.bits) (enc : E → Value) : Prop where
   ok : ∀ a, d.ok (enc a) = true
   toBits : ∀ a, d.inst.toBits (enc a) = i.toBits a
+  /-- The determined bits: what a store through a pointer to bits writes (`Air2Lean/CertPlace.lean`). -/
+  mask : ∀ a, d.inst.mask (enc a) = i.mask a
   ofBits : ∀ b, @Zig.Packed.ofBits? Value d.bits d.inst b = enc <$> @Zig.Packed.ofBits? E d.bits i b
 
 theorem lift_map {α β : Type} (g : α → β) (x : Result α) :
@@ -155,8 +157,8 @@ end
 /-- An enum: its tag's bits. The hypotheses are those of `Typed.enum` and `Stored.enum` about the generated type. -/
 theorem PackedVia.enum {E : Type} {name : String} {tag : TyId} {fields : Array (String × Int)} {s : Bool} {w : Nat}
     {i : Zig.Packed E w} {bits : E → BitVec w} {dec : BitVec w → E} {ofInt : Int → Option E} {dflt : E}
-    (hto : ∀ a, i.toBits a = bits a) (hof : ∀ b, i.ofBits b = (ofInt (Zig.val s b)).getD dflt)
-    (hvalid : ∀ b, i.valid b = (ofInt (Zig.val s b)).isSome)
+    (hto : ∀ a, i.toBits a = bits a) (hm : ∀ a, i.mask a = BitVec.allOnes w)
+    (hof : ∀ b, i.ofBits b = (ofInt (Zig.val s b)).getD dflt) (hvalid : ∀ b, i.valid b = (ofInt (Zig.val s b)).isSome)
     (hok : ∀ a, valOk (.enum name tag true fields) (.int s w (bits a)) = true)
     (hnamed : ∀ b, (Value.int s w b).named fields = (ofInt (Zig.val s b)).isSome)
     (hd : ∀ b, dec b = (ofInt (Zig.val s b)).getD dflt)
@@ -170,6 +172,7 @@ theorem PackedVia.enum {E : Type} {name : String} {tag : TyId} {fields : Array (
   toBits a := by
     show (if h : w = w then (bits a).cast h else 0) = i.toBits a
     rw [hto, dite_eq_left rfl]; rfl
+  mask a := (hm a).symm
   ofBits := by
     show ∀ b : BitVec w, (if (!true || (Value.int s w b).named fields) = true then pure (Value.int s w b) else throw .illegal :
         Zig.Result Value) =

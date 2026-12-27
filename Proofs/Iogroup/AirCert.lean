@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemSched
 import Air2Lean.SemPackedAtomic
 import Air2Lean.SemNames
@@ -121963,6 +121964,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
       ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),
@@ -121971,8 +121975,17 @@ theorem policies : program.tickPolicies =
       ("debug.assert", { loop := false, entry := false, frame := false }),
       ("iogroup.add", { loop := true, entry := false, frame := false }),
       ("iogroup.groupConcurrent", { loop := true, entry := false, frame := false }),
-      ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 80
+    [⟨"Io.Mutex.lock", #["Io.futexWait__anon_3b6f741ff2d1", "Io.futexWait__anon_3b6f741ff2d1"], #[], #[], true, true, false, false⟩,
+      ⟨"Io.Mutex.lockUncancelable", #["Io.futexWaitUncancelable__anon_66142888cd0b", "Io.futexWaitUncancelable__anon_66142888cd0b"], #[], #[], true, true, false, false⟩,
+      ⟨"Io.Mutex.tryLock", #[], #[], #[], true, true, false, false⟩,
+      ⟨"Io.Mutex.unlock", #["Io.futexWake__anon_abb0e28be9a9"], #[], #[], true, true, false, false⟩,
+      ⟨"debug.assert", #[], #[], #[], false, false, false, false⟩,
+      ⟨"iogroup.add", #["Io.Mutex.lockUncancelable", "Io.Mutex.unlock"], #["Io.Mutex.lockUncancelable", "Io.Mutex.unlock"], #[], true, false, false, false⟩,
+      ⟨"iogroup.groupConcurrent", #["Io.Group.concurrent__anon_b9fb58a31be9", "Io.Group.cancel", "Io.Group.cancel"], #["iogroup.add"], #["iogroup.add"], true, true, false, false⟩,
+      ⟨"iogroup.groupCounter", #["Io.Group.async__anon_505b5abe572d", "Io.Group.await"], #["iogroup.add"], #["iogroup.add"], true, true, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `Io.Mutex.lock` in the original program. -/
 def air_Io_Mutex_lock : _root_.Air2Lean.Func := source_0
@@ -122162,9 +122175,9 @@ def genC : Oracle (Zig.ConcM Iogroup.Tgt)
 
 theorem air_Io_Mutex_lock_atomic0 : atomicFor? air_Io_Mutex_lock .cmpxchg 8 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
 theorem air_Io_Mutex_lock_atomic1 : atomicFor? air_Io_Mutex_lock (.rmw .xchg) 8 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
-theorem air_Io_Mutex_lock_packed8 : Cert.PackedVia (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) (inferInstance : Zig.Packed enum_Io'Mutex'State 32) (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) :=
+theorem air_Io_Mutex_lock_packed8 : Cert.PackedVia (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) (inferInstance : Zig.Packed (enum_Io'Mutex'State) ((enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)])).bits) (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) :=
   Cert.PackedVia.enum (name := "Io.Mutex.State") (tag := 0) (bits := enum_Io'Mutex'State.bits) (dec := enum_Io'Mutex'State.ofBits) (ofInt := Iogroup.Io_Mutex_State.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_Io'Mutex'State.named e) (fun b => named_tree Iogroup.Io_Mutex_State.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_Io'Mutex'State.inv h)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_Io'Mutex'State.named e) (fun b => named_tree Iogroup.Io_Mutex_State.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_Io'Mutex'State.inv h)
 theorem air_Io_Mutex_lock_packedOk8 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) (fun x => (enum_Io'Mutex'State.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) w = true := Cert.packed_ok air_Io_Mutex_lock_packed8 hw
 theorem air_Io_Mutex_lock_loadBits8 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
     (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) <$> Zig.atomicLoadAsC enum_Io'Mutex'State r a p := Cert.atomicLoadBits_via air_Io_Mutex_lock_packed8 .little r a p
@@ -122428,9 +122441,9 @@ theorem Io_Mutex_lock_fix (args : List Value)
 
 theorem air_Io_Mutex_lockUncancelable_atomic0 : atomicFor? air_Io_Mutex_lockUncancelable .cmpxchg 7 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
 theorem air_Io_Mutex_lockUncancelable_atomic1 : atomicFor? air_Io_Mutex_lockUncancelable (.rmw .xchg) 7 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
-theorem air_Io_Mutex_lockUncancelable_packed7 : Cert.PackedVia (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) (inferInstance : Zig.Packed enum_Io'Mutex'State 32) (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) :=
+theorem air_Io_Mutex_lockUncancelable_packed7 : Cert.PackedVia (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) (inferInstance : Zig.Packed (enum_Io'Mutex'State) ((enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)])).bits) (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) :=
   Cert.PackedVia.enum (name := "Io.Mutex.State") (tag := 0) (bits := enum_Io'Mutex'State.bits) (dec := enum_Io'Mutex'State.ofBits) (ofInt := Iogroup.Io_Mutex_State.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_Io'Mutex'State.named e) (fun b => named_tree Iogroup.Io_Mutex_State.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_Io'Mutex'State.inv h)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_Io'Mutex'State.named e) (fun b => named_tree Iogroup.Io_Mutex_State.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_Io'Mutex'State.inv h)
 theorem air_Io_Mutex_lockUncancelable_packedOk7 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) (fun x => (enum_Io'Mutex'State.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) w = true := Cert.packed_ok air_Io_Mutex_lockUncancelable_packed7 hw
 theorem air_Io_Mutex_lockUncancelable_loadBits7 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
     (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) <$> Zig.atomicLoadAsC enum_Io'Mutex'State r a p := Cert.atomicLoadBits_via air_Io_Mutex_lockUncancelable_packed7 .little r a p
@@ -122669,9 +122682,9 @@ theorem Io_Mutex_lockUncancelable_fix (args : List Value)
   simp only [genC, air_sem]
 
 theorem air_Io_Mutex_tryLock_atomic0 : atomicFor? air_Io_Mutex_tryLock .cmpxchg 7 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
-theorem air_Io_Mutex_tryLock_packed7 : Cert.PackedVia (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) (inferInstance : Zig.Packed enum_Io'Mutex'State 32) (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) :=
+theorem air_Io_Mutex_tryLock_packed7 : Cert.PackedVia (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) (inferInstance : Zig.Packed (enum_Io'Mutex'State) ((enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)])).bits) (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) :=
   Cert.PackedVia.enum (name := "Io.Mutex.State") (tag := 0) (bits := enum_Io'Mutex'State.bits) (dec := enum_Io'Mutex'State.ofBits) (ofInt := Iogroup.Io_Mutex_State.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_Io'Mutex'State.named e) (fun b => named_tree Iogroup.Io_Mutex_State.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_Io'Mutex'State.inv h)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_Io'Mutex'State.named e) (fun b => named_tree Iogroup.Io_Mutex_State.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_Io'Mutex'State.inv h)
 theorem air_Io_Mutex_tryLock_packedOk7 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) (fun x => (enum_Io'Mutex'State.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) w = true := Cert.packed_ok air_Io_Mutex_tryLock_packed7 hw
 theorem air_Io_Mutex_tryLock_loadBits7 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
     (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) <$> Zig.atomicLoadAsC enum_Io'Mutex'State r a p := Cert.atomicLoadBits_via air_Io_Mutex_tryLock_packed7 .little r a p
@@ -122733,9 +122746,9 @@ theorem Io_Mutex_tryLock_fix (args : List Value)
   simp only [genC, air_sem]
 
 theorem air_Io_Mutex_unlock_atomic0 : atomicFor? air_Io_Mutex_unlock (.rmw .xchg) 8 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
-theorem air_Io_Mutex_unlock_packed8 : Cert.PackedVia (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) (inferInstance : Zig.Packed enum_Io'Mutex'State 32) (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) :=
+theorem air_Io_Mutex_unlock_packed8 : Cert.PackedVia (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) (inferInstance : Zig.Packed (enum_Io'Mutex'State) ((enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)])).bits) (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) :=
   Cert.PackedVia.enum (name := "Io.Mutex.State") (tag := 0) (bits := enum_Io'Mutex'State.bits) (dec := enum_Io'Mutex'State.ofBits) (ofInt := Iogroup.Io_Mutex_State.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_Io'Mutex'State.named e) (fun b => named_tree Iogroup.Io_Mutex_State.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_Io'Mutex'State.inv h)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_Io'Mutex'State.named e) (fun b => named_tree Iogroup.Io_Mutex_State.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_Io'Mutex'State.inv h)
 theorem air_Io_Mutex_unlock_packedOk8 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) (fun x => (enum_Io'Mutex'State.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) w = true := Cert.packed_ok air_Io_Mutex_unlock_packed8 hw
 theorem air_Io_Mutex_unlock_loadBits8 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
     (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) <$> Zig.atomicLoadAsC enum_Io'Mutex'State r a p := Cert.atomicLoadBits_via air_Io_Mutex_unlock_packed8 .little r a p
@@ -122824,7 +122837,7 @@ theorem genC_fixpoint : FixpointC program genC concTable :=
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Iogroup.Tgt program table concTable) genC := by
-  refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_
+  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl fun name args h => ?_)
   unfold genC
   split <;> first | rfl | exact absurd (by decide) h
 

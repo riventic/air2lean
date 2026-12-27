@@ -88,7 +88,8 @@ for v in "${versions[@]}"; do
   [ "$t" = V0_17_1 ] || python3 -B scripts/fixtures.py instance "$primary" --subst "V0_17_1=$t"
   models+=("NanBits.$t.Model")
   mains+=("NanBits.$t.Model:NanBits.$t.Model.main")
-  theorems+=(--declaration "NanBits.$t.Model.storeLoad_nan" --declaration "NanBits.$t.Model.f32_nan_u32")
+  theorems+=(--declaration "NanBits.$t.Model.storeLoad_nan" --declaration "NanBits.$t.Model.f32_nan_u32" \
+    --declaration "NanBits.$t.Model.laneStore_nan")
 done
 python3 -B scripts/fixtures.py build NanBits
 # Compiled and audited (axioms, sorry, kernel replay), not only run: they are indexed (F2).

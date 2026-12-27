@@ -293,7 +293,7 @@ attribute [air_sem] liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_
   Zig.CNorm.liftMem_lift_throw Zig.CNorm.run_callC Zig.CNorm.run_callMC Zig.CNorm.run_callRC
   Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc
   -- The atomic arms, down to the picks and memory steps that the generated ops unfold to too.
-  evalAtomic orderOf? writeOrder readOrder rmwOf atomicAt? Value.asPtr Value.asOptPtr packedOperand Zig.trunc atomicLoadInt atomicStoreInt
+  evalAtomic orderOf? writeOrder readOrder rmwOf atomicAt? Value.asPtr packedOperand Zig.trunc atomicLoadInt atomicStoreInt
   cmpxchgInt atomicLoadPtr atomicStorePtr cmpxchgPtr BitVec.setWidth_eq BitVec.signExtend_eq
   Zig.atomicLoadCOf Zig.atomicStoreCOf Zig.atomicRmwCOf Zig.cmpxchgCOf Zig.cmpxchgWeakCOf
   Zig.atomicLoadUnorderedCOf Zig.atomicStoreUnorderedCOf Zig.ByteOrder.swapBits

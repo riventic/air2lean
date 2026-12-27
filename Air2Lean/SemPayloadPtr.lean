@@ -229,24 +229,10 @@ theorem tryPayloadAt_of : Sem.tryPayloadAt f u q a = Value.ofExcept Value.ptr <$
 
 end
 
-/-! ### Optional pointers -/
+/-! ### Tags and parents (`Certificate.partFacts`) -/
 
-@[air_sem] theorem asOptPtr_ofOpt (x : Option Ptr) : (Value.ofOpt Value.ptr x).asOptPtr = pure x := by cases x <;> rfl
-
-/-- A `?*T` operand of a cast or a comparison, whatever its value: a `match` on it would not compute. -/
-theorem optPtrOperand_opt {env : Env} {v : Val} {t c : TyId} {a : Nat} (h : operandTy env v = some t)
-    (hp : f.ptrTy t = false) (ho : f.types[t]? = some (.optional c)) (hc : f.ptrTy c = true)
-    (ha : ptrAlignOf f c = some a) :
-    optPtrOperand f env v = (do let x ← operand f env v; let o ← x.asOptPtr; pure (o, a)) := by
-  simp only [optPtrOperand, h, hp, ho, hc, ha, Bool.false_eq_true, ↓reduceIte]
-  refine bind_congr fun x => ?_
-  cases x with
-  | optSome y => cases y <;> rfl
-  | _ => rfl
-
-/-! ### Tags and parents (`Certificate.placeFacts`) -/
-
-attribute [air_sem] checkParentOf
+-- The parent of a first field is at the field's own address.
+attribute [air_sem] checkParentOf Int.neg_zero
 
 @[air_sem] theorem natMin_eq (a b : Nat) : Nat.min a b = min a b := rfl
 

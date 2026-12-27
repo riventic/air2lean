@@ -252,11 +252,14 @@ and the lane then reads as `.unspecified`, never as a wrong value.
 | `hostVal_intBytes`, `laneDefined_intBytes` | The host bytes of an integer read back as the integer, with every lane bit defined. |
 | `Vec.host_of_encode` | The host bytes of a vector in memory are the first `⌈n * w / 8⌉` bytes of its image. |
 | `Vec.loadLane_vec` | A load through `&v[i]` from a vector's bytes reads `v[i]` and only the host bytes. |
-| `Vec.storeLane_vec` | A store of `x` through `&v[i]` writes exactly the host bytes of `v.set i x`; no other byte changes. |
-| `Vec.load_storeLane_vec` | The whole vector loaded after the store is `v.set i x`: lane `i` is `x`, every other lane keeps its value (`Vec.set_lane_ne`). |
+| `Vec.storeLane_vec` | A store of `x` through `&v[i]` writes exactly the host bytes of `v.set i x`; no other byte changes. The bits of `x` must be determined (`Packed.mask x = BitVec.allOnes w`): every integer and `bool`, and a float that is no NaN. |
+| `Vec.storeLane_undetermined` | A store of an `x` with an undetermined bit (a NaN) is a store of `undefined` to the lane's bits (`Zig.storeUndefBits`). |
+| `Vec.load_storeLane_vec` | The whole vector loaded from the memory that `Vec.storeLane_vec` gives is `v.set i x`: lane `i` is `x`, every other lane keeps its value (`Vec.set_lane_ne`). |
 
 These are universal over lane width, lane count, lane index and values, for every lane type
-with a `Zig.Packed` instance (`BitVec w`, `Bool`). They introduce no axioms.
+with a `Zig.Packed` instance (`BitVec w`, `Bool`, `Float fmt`), under the hypothesis on the stored value
+that the table gives: a NaN's bits are not determined ([docs/floats.md](floats.md)), so its lane is
+undefined after the store. They introduce no axioms.
 
 Compiler evidence. `tests/roadmap/vector-layouts/lanes.zig` exercises `u9`, `u3`, `u24` and `bool`
 lane pointers, as locals and as parameters of non-inlined functions; its `zig test` checks every

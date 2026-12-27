@@ -42,7 +42,7 @@ VERSION_GOLDEN = 'its goldens are one directory per Zig version, and no certific
 EXCLUDED = {
     'floatops': OVERLAY,
     'layout': VERSION_GOLDEN,
-    'lists': 'its Gen.lean has a model registry, which `--air-certificate` refuses (`check_flags`)',
+    'lists': VERSION_GOLDEN,
     'sync': OVERLAY,
     'threadsync': OVERLAY,
 }
@@ -62,8 +62,8 @@ CERTIFIED = {
                'floats.lerp'],
     'iogroup': ['Io.Mutex.lock', 'Io.Mutex.lockUncancelable', 'Io.Mutex.tryLock', 'Io.Mutex.unlock', 'debug.assert'],
     'options': ['options.find', 'options.findOr', 'options.firstIndexPlusOne'],
-    'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf', 'pointers.maxPtr',
-                 'pointers.same', 'pointers.setOpt', 'pointers.sumTo', 'pointers.swap'],
+    'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.bumpOpt', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf',
+                 'pointers.maxPtr', 'pointers.same', 'pointers.setOpt', 'pointers.setOptJob', 'pointers.sumTo', 'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bump', 'slices.bumpAt', 'slices.clear', 'slices.colorName', 'slices.copy',
                'slices.copyWithin', 'slices.factorial', 'slices.failName', 'slices.fill', 'slices.indexOfScalar',
@@ -178,6 +178,8 @@ def check_example(binary, ex, work):
     trusted = claim_trusted(text, needs_le=True)
     assert sorted(trusted) == names, ex
     assert not [name for name, passes in trusted.items() if 'renumber' in passes], ex
+    # No canonicalizer step is without a theorem (census.py checks every other committed export).
+    assert not any(trusted_canon(text).values()), (ex, trusted_canon(text))
     # The Canon trace (scripts/gen-integrity.py's rewrite coverage) leaves the Lean output alone
     # and names every rewrite that fired: the trusted ones (on either line) and the natively
     # bound ones (`CanonCertificate.bound`), which only a rewrite with a theorem in
@@ -301,9 +303,9 @@ def check_flags(binary, work):
     for flags in (['--canon-certificate'], ['--model-registry-template'], ['--split-modules', 'Flags']):
         clash = run(binary, 'basic', work / 'Flags.lean', counted, str(work / 's.json'), *flags)
         assert clash.returncode == 1 and f'{counted} cannot be combined' in clash.stderr, clash
-    refused = run(binary, 'basic', out, '--model-registry', str(ROOT / 'tests/roadmap/interfaces/registry-alloc.json'),
-                  '--air-certificate', str(work / 'r.lean'), '--air-certificate-import', 'M')
-    assert refused.returncode == 1 and 'cannot be combined with model registries' in refused.stderr, refused
+    clash = run(binary, 'basic', out, '--model-registry-template',
+                '--air-certificate', str(work / 'r.lean'), '--air-certificate-import', 'M')
+    assert clash.returncode == 1 and 'cannot be combined with --model-registry-template' in clash.stderr, clash
     clash = run(binary, 'basic', out, '--canon-trace-json', str(work / 't.json'), '--canon-certificate')
     assert clash.returncode == 1 and 'cannot be combined' in clash.stderr, clash
     extra = run(binary, 'basic', out, '--canon-certificate', 'unexpected.lean')
@@ -458,12 +460,13 @@ def check_census(binary, work):
 
     base = census.counts(counted(lambda text: text))
     assert 'rejected' not in base or not base['rejected'], base['rejected']
-    outside = counted(lambda text: text.replace('"sqrt"', '"sin"'))
+    # Of a float: no later stage gives it a meaning.
+    outside = counted(lambda text: text.replace('"sqrt"', '"is_named_enum_value"'))
     rises, falls = census.compare(outside, base)
     assert not falls and [(t, g) for t, _, g, _, _ in rises] == \
         [('semantics', 'examples/floats'), ('certificates', 'examples/floats')], (rises, falls)
     (_, name, reason), = outside['semantics'][rises[0][1]]['examples/floats']
-    assert name == 'floats.hypot2.json' and reason.startswith('libm: float transcendental'), (name, reason)
+    assert name == 'floats.hypot2.json' and '`is_named_enum_value` of a value that is no enum' in reason, (name, reason)
     rejected = counted(lambda text: text.replace('"sqrt"', '"no_such_tag"'))
     assert [(code, [name for _, name, _ in groups['examples/floats']]) for code, groups in rejected['rejected'].items()] \
         == [('AIR_DECODE', ['floats.hypot2.json'])], rejected['rejected']

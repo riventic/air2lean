@@ -55,17 +55,13 @@ theorem ptrOperand_run (f : Func) (env : Env) (v : Val) :
       cases f.ptrTy t <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
-/-- The field of a value never panics. -/
-theorem field_run : ∀ (idx : Nat) (v : Value),
-    (v.field idx).run = none ∨ ∃ r, (v.field idx).run = some (.ok r)
-  | 0, .aggCons v _ => .inr ⟨v, rfl⟩
-  | idx + 1, .aggCons _ t => field_run idx t
-  | 0, .int .. | 0, .float .. | 0, .bool _ | 0, .void | 0, .ptr _ | 0, .cell .. | 0, .undef | 0, .refNew | 0, .ref ..
-  | 0, .slice _ | 0, .optNone | 0, .optSome _ | 0, .errOk _ | 0, .errErr _ | 0, .errName _ | 0, .aggNil | 0, .bytes _
-  | 0, .handle _ => .inl rfl
-  | _ + 1, .int .. | _ + 1, .float .. | _ + 1, .bool _ | _ + 1, .void | _ + 1, .ptr _ | _ + 1, .cell .. | _ + 1, .undef
-  | _ + 1, .refNew | _ + 1, .ref .. | _ + 1, .slice _ | _ + 1, .optNone | _ + 1, .optSome _ | _ + 1, .errOk _
-  | _ + 1, .errErr _ | _ + 1, .errName _ | _ + 1, .aggNil | _ + 1, .bytes _ | _ + 1, .handle _ => .inl rfl
+/-- The field of a read-only copy's value never panics. -/
+theorem copyPart_run (f : Func) (t : TyId) (idx : Nat) (v : Value) :
+    (copyPart f t idx v).run = none ∨ ∃ r, (copyPart f t idx v).run = some (.ok r) := by
+  unfold copyPart
+  split
+  · exact .inr ⟨_, rfl⟩
+  · exact .inl rfl
 
 /-- A field pointer's base operand never panics. -/
 theorem fieldBaseOperand_run (f : Func) (env : Env) (v : Val) :
@@ -78,7 +74,7 @@ theorem fieldBaseOperand_run (f : Func) (env : Env) (v : Val) :
     rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
     · left; rw [h, stuck_bind]; rfl
     · rw [h, pure_bind]
-      cases (f.ptrTy t || (bitPtr? f t).isSome) <;> cases ptrAlignOf f t <;> cases w <;>
+      cases (f.ptrTy t || f.placeTy t) <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
 /-- A slice operand never panics. -/
@@ -229,12 +225,15 @@ theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op
       · exact Silent.pure _
       · exact Silent.lift (.inl rfl)
     · split
-      · exact Silent.bind (Silent.lift (field_run _ _)) fun _ => Silent.pure _
+      · exact Silent.bind (Silent.lift (copyPart_run _ _ _ _)) fun _ => Silent.pure _
       · exact Silent.lift (.inl rfl)
     · refine Silent.bind (Silent.lift (fieldBaseOperand_run f env base)) fun qa => ?_
       split
       · exact Silent.bind (projectTo_silent _ _ _ _ _) fun _ => Silent.pure _
-      · exact Silent.lift (.inl rfl)
+      · unfold undefField
+        split
+        · exact Silent.lift (.inr ⟨_, rfl⟩)
+        · exact Silent.lift (.inl rfl)
   case ptrAdd sub p n =>
     simp only [evalMem]
     refine Silent.bind (Silent.lift (ptrOperand_run f env p)) fun qa =>
@@ -270,16 +269,6 @@ theorem itemLayout_eq (f : Func) {t : TyId} {size al : Nat} (a : Nat)
   simp only [itemLayout, h]
   rfl
 
-/-- A plain or nullable pointer is no bit-pointer. -/
-theorem bitAccess?_ptrTy {f : Func} {t : TyId} (hp : f.ptrTy t = true) : bitAccess? f t = none := by
-  rcases Bool.or_eq_true_iff.1 hp with hp | hp
-  · exact bitAccess?_plain hp
-  · have h : bitPtr? f t = none := by
-      unfold bitPtr?
-      unfold Func.nullPtr at hp
-      split at hp <;> simp_all
-    simp only [bitAccess?, h]
-
 /-- The `load` of an item pointer that the environment binds at its own type. -/
 theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.Ptr) {a : Nat}
     (hp : f.ptrTy tx = true) (hax : ptrAlignOf f tx = some a) :
@@ -287,8 +276,8 @@ theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.P
   have hop : ptrOperand f (env.set x tx (.ptr q)) (.inst x) = pure (q, a) := by
     simp only [ptrOperand, operandTy, Env.set, ↓reduceIte, Option.map_some, hp, hax, operand]
     rfl
-  have hb : (operandTy (env.set x tx (.ptr q)) (.inst x)).bind (bitAccess? f) = none := by
-    simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.bind_some, bitAccess?_ptrTy hp]
+  have hb : (operandTy (env.set x tx (.ptr q)) (.inst x)).bind (place? f) = none := by
+    simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.bind_some, place?_ptrTy hp]
   simp only [evalMem, hb, hop]
   rfl
 
@@ -315,7 +304,13 @@ theorem loadAs_undef (f : Func) (t : TyId) {q : Zig.Ptr} (a : Nat) (hu : q.isUnd
     unfold loadEnc
     split
     · exact .inr (hl' _)
-    · exact .inl rfl
+    · unfold loadCarried
+      split
+      · refine .inr ?_
+        obtain ⟨_, _⟩ := q
+        cases hb
+        rfl
+      · exact .inl rfl
   unfold loadAs
   split
   · unfold loadInt

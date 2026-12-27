@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 364 rows, 99 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 368 rows, 97 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -98,10 +98,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 | [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
 | [timed-wait-deadline-copies](#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | review of PR #1547 (2026-12-26) | `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean`, `tests/roadmap/io-threaded/IoThreaded/CondTimed.lean`, `tests/roadmap/event-reuse/EventReuse/Timed.lean`, `tests/roadmap/cond-timeout/CondTimeout/Spec.lean` | State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements. |
-| [sem-constant-parts](#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [sem-aggregate-bitcast](#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [air-certificate-switches](#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
-| [aircert-copy-slice-length](#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [aircert-payload-pointers](#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [aircert-atomic-value-kinds](#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [p09-budget-loops](#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them. |
@@ -111,11 +109,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [long-walk-cost](#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | fsym-step-budget (claude/fsym-step-budget, PR #1532) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies. |
 | [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
-| [cert-union-memory](#row-cert-union-memory) | No certificate for a tagged union in memory | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
-| [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
 | [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
-| [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
@@ -123,6 +118,9 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [refuted-target-case-search](#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | P09, claude/p09-join-facts (2026-12-27) | - | None: nothing works around it. |
 | [sem-undefined-array-items](#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | V02, claude/v02-array-item (2026-12-27) | - | None: nothing works around it; the functions are counted by the census. |
 | [certificates-not-elaborated](#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | V02, coordinator (2026-12-27) | - | None: nothing works around it. |
+| [sem-open-interface-call](#row-sem-open-interface-call) | The interpreter has no meaning for a call through a pointer of an open interface | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
+| [sem-converted-indirect-call](#row-sem-converted-indirect-call) | The interpreter refuses a call through a pointer whose type an extern call converts | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
+| [cert-fnptr-array-constant](#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -385,13 +383,19 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
 | [v01-memory-dictionaries](#row-v01-memory-dictionaries) | The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only |
+| [zl-lane-store-nan](#row-zl-lane-store-nan) | A lane store wrote a NaN's payload as defined bytes |
 | [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets |
 | [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it |
 | [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
+| [sem-constant-parts](#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part |
+| [aircert-copy-slice-length](#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice |
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 | [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
 | [cached-set-lost-lemma](#row-cached-set-lost-lemma) | a simp set cached by a run names an auxiliary lemma that a restore dropped |
+| [cert-union-memory](#row-cert-union-memory) | No certificate for a tagged union in memory |
+| [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate |
+| [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names |
 | [emit-f80-nan-constant-words](#row-emit-f80-nan-constant-words) | A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17 |
 
 ## Shared mechanisms
@@ -3713,9 +3717,20 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: Not started; the second part of #1593's plan: lane pointers, bit-pointers at big endian, vector items without a byte of their own, `vector_store_elem`.
+Progress: `Sem` reads and writes through pointers to a comptime-known lane and through bit-pointers at both byte orders (`Sem.place?`, `Air2Lean/SemPlace.lean`), stores a lane at a runtime index (`vector_store_elem`) and slices an optional many-pointer ([PR1627](https://github.com/riventic/air2lean/pull/1627)). Open: volatile pointers (a device's access: `layout.asVolatile` in 5 translations, 5 functions of `device_effects`) and the certificate rules for places (1075 functions with an access through a pointer outside the certificate fragment).
 
 Request: `bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-zl-lane-store-nan"></a>
+### #zl-lane-store-nan A lane store wrote a NaN's payload as defined bytes
+
+Status: **closed**. Requester: V01, claude/v01-lane-pointers (2026-12-27).
+
+Historical note: Fixed in [PR1626](https://github.com/riventic/air2lean/pull/1626): `Zig.writeLane` writes the bits of a NaN lane as unspecified, as a store of the whole float does; `laneStore` in `tests/roadmap/nan-bits` is the reproducer.
+
+Request: `Zig.storeLane` and `Zig.storeLaneOf`: the model returned `0x7fc00000` where native x86_64 code gives `0xffc00000`. Only a function with aliasing vector and integer pointers as parameters reaches it.
 
 Deletion plan: None: nothing works around it.
 
@@ -3735,7 +3750,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V02, claude/v02-census (2026-12-26).
 
-Progress: Not started. It is the largest reason in the census: 3550 of the 15060 accepted functions without a certificate.
+Progress: PR #1630: a program with a model registry gets certificates; a function that calls a model has one equation per model (`CertModel`). Open: the functions that the census still leaves out for a model (`certModel`, Air2Lean/Certificate.lean), and a call through a pointer that can reach a model (`Program.fnTypeReason`).
 
 Request: Certificates in which a registry function is an explicit premise or a named external, as other calls outside the program are; then the refusal in Air2Lean/Main.lean goes.
 
@@ -3768,7 +3783,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: Not started. The flagged float operations (MTH-09) need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).
+Progress: Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632). Open: assembly and the flagged fast-math operations. The latter (MTH-09) need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).
 
 Request: Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).
 
@@ -3790,7 +3805,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: Not started.
+Progress: [PR1629](https://github.com/riventic/air2lean/pull/1629): `std.Thread` at every pointer width and `std.Io` at 64-bit pointers are loaded and stored (`Zig.threadEnc`, `Zig.Byte.handle`); `std.Io` at 32-bit pointers has its own reason. Open: `Io.Group`, which has no value in the interpreter.
 
 Request: Loads and stores of them are stuck; `iogroup.groupCounter` and `groupConcurrent` have no certificate for this reason.
 
@@ -3856,7 +3871,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: E03, claude/e03-compiled-premises (2026-12-26).
 
-Progress: #1613 (`claude/e03-audit-compare`), WIP.
+Progress: [PR1613](https://github.com/riventic/air2lean/pull/1613): `theorem_universe.py audit` makes the comparison (`premises.compare_audit`, shared with `gate`): 97490 theorems of 1233 files, 0 gaps in collecting runs without kernel replay. Open: `audit` cannot pass on the committed tree yet (12 negative controls, 4 import-less fragments, 233 missing float-semantics labels), and 9 lemmas that Lean makes in tests/roadmap/asm-effects/Placement.lean carry ASM-07 without an architecture; claude/e03-audit-green has them.
 
 Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
 
@@ -3950,9 +3965,9 @@ Deletion plan: State the structures and prove their contracts in `ZigLean/Sep/St
 <a id="row-sem-constant-parts"></a>
 ### #sem-constant-parts The interpreter has no slice constants and no constants with a pointer or slice part
 
-Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-arms (2026-12-26).
 
-Progress: Not started.
+Historical note: Done in [PR1623](https://github.com/riventic/air2lean/pull/1623): slice constants, pointers inside constants, and optional and error-union constants with any payload have values, and a store of a constant with an `undefined` part writes its bytes (`Sem.constBytes`, `Sem.storeConst`), the undefined ones undefined. `undefined` operands are another matter (`Func.raw`, `Zig.undefPtr`).
 
 Request: `operand` and `constAgg` are stuck on `.sliceConst`, on pointer parts of aggregates, and on optional and error-union constants with such a payload. 303 functions are outside for slice constants (274 for nothing else), 524 for payloads. Reproducer: `constReason` in Air2Lean/Sem.lean.
 
@@ -3983,9 +3998,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-aircert-copy-slice-length"></a>
 ### #aircert-copy-slice-length `Sem` has no address for the length of a read-only copy of a slice
 
-Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+Status: **closed**. Requester: V01/V02, claude/v01-paths (2026-12-26).
 
-Progress: Not started.
+Historical note: DONE (PR #1622): `Sem.lenPart?` gives the length of a read-only copy of a slice, and no canonicalizer step is trusted any more (`trusted-canon` in tests/roadmap/air-semantics/census.json is empty and must stay so).
 
 Request: A `struct_field_ptr` into a copy is a value (`Value.ref`); a `ptr_slice_len_ptr` is stuck there, so the copy stays a memory block and `forwardReadOnlyCopies` stays trusted for the function. Reproducer: Air2Lean/Sem.lean, `evalMem`, arm `.sliceFieldPtr` (no `.ref` case).
 
@@ -4007,7 +4022,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
 
-Progress: Not started.
+Progress: Enums and optional pointers are done (PR #1639). Open: atomics on packed structs. They need `Cert.PackedVia` of a packed struct, composed from the one of each field.
 
 Request: Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` ("an atomic op on a type outside the fragment"); `threads.claimOnce` ("inst 1: an operand outside the fragment").
 
@@ -4124,9 +4139,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-cert-union-memory"></a>
 ### #cert-union-memory No certificate for a tagged union in memory
 
-Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-unions (2026-12-26).
 
-Progress: Not started. The generated store of a union always writes the tag; `Sem.unionEnc` writes only undefined bytes where the payload is undefined. So `Sem.Stored` is false for unions as it stands: the law has to be restricted to values with `dec (enc x) = x`, over `Zig.Enc.Arms`. Unions as items of slices and arrays need the same law: `sides` in tests/roadmap/array-values/array_values.zig.
+Historical note: DONE (PR #1639) for tagged unions whose payloads hold no union: the law of the store is over Air2Lean/SemStored.lean. An `extern` or `packed` union stays outside the fragment with a reason of its own.
 
 Request: `Certificate.storable` has no union arm, although the interpreter loads and stores unions (`Sem.unionEnc`). Wanted: a law `Stored.union` beside `Typed.union`. Reproducers: `load` and `lefts` in tests/roadmap/union-values/union_values.zig; `variants.scale` and `variants.totalArea` of the examples.
 
@@ -4135,9 +4150,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-cert-indirect-call"></a>
 ### #cert-indirect-call Indirect calls have no semantics in the interpreter and no certificate
 
-Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-unions (2026-12-26).
 
-Progress: Not started; design in the handoff claude__v02-unions.md, section 5b.
+Historical note: DONE. PR #1634: `Sem.callPtr` with `Program.fnAt`, the function table of the program. PR #1644: `Program.fnAt_rows`, `Program.fnAt_mem` and Air2Lean/CertIndirect.lean; 24 of the 25 functions of tests/roadmap/indirect-calls are certified. The last is `cert-fnptr-array-constant`; open interfaces and converted arguments have rows of their own.
 
 Request: Air2Lean/Sem.lean refuses them ("indirect calls"). Reproducers: `layout.applyTwice` and `layout.applyOp`.
 
@@ -4168,9 +4183,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-cert-storage-dict"></a>
 ### #cert-storage-dict The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names
 
-Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-arrays (2026-12-26).
 
-Progress: Not started; the certificate refuses these types (`registeredEnc`, Air2Lean/Certificate.lean).
+Historical note: DONE (PR #1639): the facts of a certificate name the dictionary that the emitter prints (`StructCtx.dict`, Air2Lean/Certificate.lean; Air2Lean/SemStored.lean).
 
 Request: For an integer whose padding Zig 0.17 extends and for a nullable pointer the emitter names another dictionary at each access, so arrays of them, `@memset` of them and optionals over them are refused. Wanted: the facts name the dictionary that `emitStorageEnc` prints. Reproducers: `item` in tests/roadmap/array-values/array_values.zig at 0.17.1; `optStoreLoad` in tests/roadmap/null-pointers/nullpointers.zig.
 
@@ -4238,7 +4253,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V02, claude/v02-array-item (2026-12-27).
 
-Progress: Not started.
+Progress: PR #1640: the interpreter keeps the undefined parts of a loaded aggregate until one is used (`Sem.carryProgram`, `loadCarried`). Open: `--air-certificate` still refuses such a function; it needs certificates over the program after `carryProgram`.
 
 Request: A whole-array load in `Sem` succeeds only if every item decodes, while the translation carries an array that may have undefined items as bytes. The two disagree on such a run, so 14 functions of the fixtures undef-operands and lang-long-tail have no certificate. Needed: a loaded aggregate keeps its undefined items until one is used.
 
@@ -4263,5 +4278,38 @@ Status: **closed**. Requester: claude/v01-globals (2026-12-27).
 Historical note: Fixed: `Zig.wordsEncOf` (ZigLean/Endian.lean) gives the bits of a constant in the words of `floatEncOf`, and `floatEncOf_decode_wordsEncOf` proves that a load gives the constant. The emitter uses it for a store, a global's initial value, a field and `@memset`, the interpreter's initial memory uses the same definition.
 
 Request: Zig 0.17 stores an `f80` at big endian as a 64-bit word and a 16-bit word, and the emitter wrote a NaN constant as one 80-bit integer. A program that looks at the bytes, or loads the constant, got another value than the native one. Reproducer: `nanStore`, `nanGlobal`, `nanField` and `nanMemset` of tests/roadmap/big-endian/f80.zig, with native observations for 0.14.1 to 0.17.1.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-open-interface-call"></a>
+### #sem-open-interface-call The interpreter has no meaning for a call through a pointer of an open interface
+
+Status: **open**. Requester: V01/V02, claude/v01-indirect-calls (2026-12-27).
+
+Progress: Not started.
+
+Request: At an address that is no function of the program the generated code calls the environment (`[Ext]`, EXT-05); `Sem` has no environment parameter, so it refuses the pointer types of `Func.openFnTys` (`Program.fnTypeReason`). Reproducer: tests/roadmap/interfaces.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-converted-indirect-call"></a>
+### #sem-converted-indirect-call The interpreter refuses a call through a pointer whose type an extern call converts
+
+Status: **open**. Requester: V01/V02, claude/v01-indirect-calls (2026-12-27).
+
+Progress: Not started.
+
+Request: The call converts its arguments (`AbiCall.via`), and `Sem` has no such conversion, so it refuses the type (`Program.fnTypeReason`). Reproducer: tests/roadmap/extern-abi.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-fnptr-array-constant"></a>
+### #cert-fnptr-array-constant No certificate for a constant array with pointers in it
+
+Status: **open**. Requester: V01/V02, claude/v01-indirect-calls (2026-12-27).
+
+Progress: Not started; refused by a reason of its own.
+
+Request: Such a constant has a value in `Sem` (`constAgg`), an address, but no generated term: `constTerm` (Air2Lean/Certificate.lean) has no arm for a pointer, so `arrayConstReason` refuses the function. Reproducers: `layout.applyOp` of the examples and `applyOp` in tests/roadmap/indirect-calls/indirect_calls.zig.
 
 Deletion plan: None: nothing works around it.

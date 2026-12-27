@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemStruct
 import Air2Lean.SemFloat
 import Proofs.Floats.Gen
@@ -7871,6 +7872,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("floats.celsius", { loop := false, entry := false, frame := false }),
       ("floats.clamp", { loop := false, entry := false, frame := false }),
@@ -7878,8 +7882,16 @@ theorem policies : program.tickPolicies =
       ("floats.fitness", { loop := false, entry := false, frame := false }),
       ("floats.hypot2", { loop := false, entry := false, frame := false }),
       ("floats.isNan", { loop := false, entry := false, frame := false }),
-      ("floats.lerp", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("floats.lerp", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 58
+    [⟨"floats.celsius", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floats.clamp", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floats.dot", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floats.fitness", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floats.hypot2", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floats.isNan", #[], #[], #[], false, false, false, false⟩,
+      ⟨"floats.lerp", #[], #[], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `floats.celsius` in the original program. -/
 def air_celsius : _root_.Air2Lean.Func := source_0
