@@ -3087,6 +3087,27 @@
       },
       "entry_sha256": "b67321a9c497bad5945ad2617d870f54c5a53c689a8b5bc3fea669996953f7e3"
     },
+    "tests/roadmap/air-semantics/mutations.py#handle-mem-io-any-width": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "5b8537e0dca91e2995d962399fcb7d6cc56bb537eb273c3b7f4ce3757e7de8b5"
+    },
+    "tests/roadmap/air-semantics/mutations.py#handle-mem-none": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "c15a144683272489de110fba9bd36f6bfb506463eb8189e2bb33c60630ff5345"
+    },
+    "tests/roadmap/air-semantics/mutations.py#handle-mem-thread-wide": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "8b2ceccf06e019814f7174df8a79c725ed33f68fc69ead1446962076ca3a2571"
+    },
     "tests/roadmap/air-semantics/mutations.py#int-big-endian-as-little": {
       "killed_by": {
         "kind": "check",
