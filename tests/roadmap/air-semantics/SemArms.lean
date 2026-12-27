@@ -890,13 +890,15 @@ def copyOfPlace (rest : Array Inst) : Check → Check := fun ck =>
         ⟨4, tCU8, .bitcast false (.inst 2)⟩, store 5 0 (cU8 9)] ++ rest)) [.ptr p] }
 
 /-- The types of a copied slice after those of `cfn`: `*const []u8`, `*const u64`, `*const u32`,
-`*align(16) const u64`, `*const [*]u8`, `*align(16) []u8`, `*align(16) const []u8` and `*const i64`. -/
+`*align(16) const u64`, `*const [*]u8`, `*align(16) []u8`, `*align(16) const []u8`, `*const i64`, `i64` and
+`*align(4) const u64`. -/
 def lp (k : Nat) : TyId := cp (10 + k)
 def lenTypes : Array Ty := #[
   .ptr "one" true tSlice, .ptr "one" true tU64, .ptr "one" true tU32, .ptr "one" true tU64, .ptr "one" true tMany,
-  .ptr "one" false tSlice, .ptr "one" true tSlice, .ptr "one" true (lp 8), .int true 64]
+  .ptr "one" false tSlice, .ptr "one" true tSlice, .ptr "one" true (lp 8), .int true 64,
+  .ptr "one" true tU64]
 def lenLayouts : Array Layout := #[ptrLayout 8, ptrLayout 8, ptrLayout 4, ptrLayout 16, ptrLayout 8,
-  ptrLayout 16, ptrLayout 16, ptrLayout 8, { size := some 8, align := some 8 }]
+  ptrLayout 16, ptrLayout 16, ptrLayout 8, { size := some 8, align := some 8 }, ptrLayout 4]
 
 /-- `const p = &s` for the parameter 0 of the type `t`: the copy 1 of the pointer type `pt`, its cast 3 to `ct`,
 then `rest`. -/
@@ -927,17 +929,19 @@ def copyLenChecks : List Check :=
   -- The pointer to the items, a length of another width or sign, a pointer that claims an alignment that the
   -- length's place does not have, a base that is no slice, and a length that is written or passed on.
   lenClass "items" (lenFn (lenRead (lp 4) tMany (len := false))) false,
+  lenClass "items.length" (lenFn (lenRead (lp 1) tU64 (len := false))) false,
   lenClass "narrow" (lenFn (lenRead (lp 2) tU32)) false,
-  lenClass "wide.32" (on32 (lenFn (lenRead (lp 1) tU64))) false,
+  lenClass "wide.32" (on32 (lenFn (lenRead (lp 9) tU64))) false,
   lenClass "signed" (lenFn (lenRead (lp 7) (lp 8))) false,
   lenClass "align.offset" (lenFn (lenRead (lp 3) tU64) (pt := lp 5) (ct := lp 6)) false (lp 5),
   lenClass "align.laxer" (lenFn (lenRead (lp 1) tU64) (pt := lp 5) (ct := lp 6)) true (lp 5),
-  lenClass "struct" (lenFn (lenRead (lp 1) tU64) (t := tP) (pt := tPP) (ct := tCP')) false tPP,
+  lenClass "struct" (lenFn (lenRead (lp 9) tU64) (t := tP) (pt := tPP) (ct := tCP')) false tPP,
   lenClass "itself" (lenFn (lenRead (lp 1) tU64 (base := 1))) false,
   lenClass "stored" (lenFn #[⟨4, tPU64, .sliceFieldPtr true (.inst 3)⟩, store 5 4 (cIdx 9)]) false,
   lenClass "passed" (lenFn #[⟨4, lp 1, .sliceFieldPtr true (.inst 3)⟩, ⟨5, tU64, .bitcast false (.inst 4)⟩]) false,
   -- A register local of a slice has no such part.
-  ⟨"reg.class.len", pure (.bool (regAlloc (lenFn (lenRead tPU64 tU64 (base := 1))) 1 tPSlice)), .val (.bool false)⟩,
+  ⟨"reg.class.len", pure (.bool (let f := lenFn (lenRead tPU64 tU64 (base := 1))
+    regAlloc { f with body := f.body.filter (·.id != 3) } 1 tPSlice)), .val (.bool false)⟩,
   -- Read before the copy's store, it has no value.
   stuckOn "copy.len.before" (let f := lenFn #[]; { f with body := #[⟨0, tSlice, .arg 0⟩, ⟨1, tPSlice, .alloc⟩,
     ⟨3, lp 0, .bitcast false (.inst 1)⟩, ⟨4, lp 1, .sliceFieldPtr true (.inst 3)⟩, load 5 tU64 4,
