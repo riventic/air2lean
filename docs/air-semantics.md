@@ -423,7 +423,7 @@ once, by `rfl`, and the step normalizes.
 A `?*T` as the operand of a cast or a comparison is its value whatever it is (`Cert.optPtrOperand_opt`). A cast between
 an array and a vector of its items is one rule per direction (`Air2Lean/SemLaneCast.lean`).
 
-Excluded, each with its reason: a pointer to bits or to a lane, a part of a slice at 32-bit pointers, and a payload whose
+Excluded, each with its reason: a pointer to bits or to a lane, and a payload whose
 type has no rule in memory.
 
 ### Arrays, bulk memory and slicings
