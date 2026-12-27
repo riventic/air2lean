@@ -677,6 +677,30 @@ def packedConst (f : Func) (t : TyId) (n : Int) : Result Value :=
 def packedEq (d : PackedDict) (x y : Value) : Result Bool :=
   if d.ok x && d.ok y then @Zig.Packed.eq? Value d.bits d.inst x y else stuck
 
+/-- `==` of two errors, of any sets: by name (`Zig.ErrName`, as `Zig.errorCodeEnc`'s numbering is injective).
+`==` of two optionals: both `null`, or equal payloads, an integer, an enum's tag, a `bool`, `void` or an error;
+never a float, a packed value or a pointer (`plainEqTy`). -/
+def plainEq : Value → Value → Result Bool
+  | .errName m, .errName n => pure (m == n)
+  | .optNone, .optNone => pure true
+  | .optNone, .optSome _ | .optSome _, .optNone => pure false
+  | .optSome (.int s w x), .optSome (.int s' w' y) =>
+    if s == s' && w == w' then pure (x.toNat == y.toNat) else stuck
+  | .optSome (.bool x), .optSome (.bool y) => pure (x == y)
+  | .optSome .void, .optSome .void => pure true
+  | .optSome x, .optSome y => plainEq x y
+  | _, _ => stuck
+
+/-- The types that `plainEq` compares. The fuel bounds the nesting of optionals. -/
+def plainEqTy (f : Func) : Nat → TyId → Bool
+  | 0, _ => false
+  | n + 1, t => match f.types[t]? with
+    | some (.errorSet _) => true
+    | some (.optional c) => match f.types[c]? with
+      | some (.int ..) | some (.enum ..) | some .bool | some .void => true
+      | _ => plainEqTy f n c
+    | _ => false
+
 /-- Is `@bitCast` defined on the logical bits (Zig 0.17's; `Dialect.bitCast`)? -/
 def logicalCast (f : Func) : Bool := f.dialect.bitCast == .logical
 
@@ -2678,10 +2702,12 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       let vb ← operand f env b
       let y ← vb.asFloat fmt
       pure (.bool (← softF80 f [va, vb] (pure (floatCmp op x y))))
-    -- A packed struct or packed union: its bits (`packedEq`).
+    -- A packed struct or packed union: its bits (`packedEq`). An error or an optional: `plainEq?`.
     | x => match (operandTy env a).bind (packedVal? f), op with
       | some d, .eq => do pure (.bool (← packedEq d x (← operand f env b)))
       | some d, .ne => do pure (.bool (!(← packedEq d x (← operand f env b))))
+      | none, .eq => do pure (.bool (← plainEq x (← operand f env b)))
+      | none, .ne => do pure (.bool (!(← plainEq x (← operand f env b))))
       | _, _ => stuck
   | .boolAnd a b => do
     let x ← (← operand f env a).asBool
@@ -5350,8 +5376,9 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
   -- A vector's comparison is its lanes' (`lane`, of a `vecLane` kind).
   | .cmp op a _ => operand a (fun t => sameShape t && (isTag (lane t) || isFloat (lane t) ||
       f.types[lane t]? matches some .bool || f.ptrTy (lane t) ||
-      ((op == .eq || op == .ne) && ((packedVal? f (lane t)).isSome || optPtrTy f (lane t)))))
-      "comparisons of slices, optionals and errors (stage 4)"
+      ((op == .eq || op == .ne) && ((packedVal? f (lane t)).isSome || optPtrTy f (lane t) ||
+        plainEqTy f (f.types.size + 1) t))))
+      "comparisons of slices, and of optionals with a payload that is a float, a packed value or a C pointer (stage 4)"
   | .div .divTrunc _ _ => if isFloat i.ty && exactDivChecked f i.id then
       ["float `@divExact` with safety: the generated code makes an inexact quotient illegal " ++
         "behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)"] else []
