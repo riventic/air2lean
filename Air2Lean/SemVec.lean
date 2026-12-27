@@ -291,9 +291,25 @@ namespace Cert
   unfold Value.ofVec
   cases v.lanes.toList.map enc <;> rfl
 
+/-- Every value of the list is the encoding of its decoding (`Encodes`). -/
+def EncodesAll {α : Type} (enc : α → Value) (dec : Value → α) : List Value → Prop
+  | [] => True
+  | w :: ws => Encodes enc dec w ∧ EncodesAll enc dec ws
+
+@[air_sem] theorem encodesAll_nil {α : Type} (enc : α → Value) (dec : Value → α) : EncodesAll enc dec [] = True :=
+  propext ⟨fun _ => trivial, fun _ => trivial⟩
+
+@[air_sem] theorem encodesAll_cons {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) (ws : List Value) :
+    EncodesAll enc dec (w :: ws) = (Encodes enc dec w ∧ EncodesAll enc dec ws) := propext ⟨id, id⟩
+
+theorem EncodesAll.map_eq {α : Type} {enc : α → Value} {dec : Value → α} :
+    ∀ {ws : List Value}, EncodesAll enc dec ws → ws.map (fun x => enc (dec x)) = ws
+  | [], _ => rfl
+  | w :: ws, h => by rw [List.map_cons, show enc (dec w) = w from h.1, EncodesAll.map_eq h.2]
+
 /-- The value `w` of `n` lanes is the vector that its lanes decode to (a vector in a constant aggregate, `arrOf_eq`). -/
 @[air_sem] theorem ofVec_toVec {α : Type} {n : Nat} {enc : α → Value} {dec : Value → α} {w : Value}
-    (hn : w.hasCount n = true) (h : ((w.items?.getD []).map fun x => enc (dec x)) = w.items?.getD []) :
+    (hn : w.hasCount n = true) (h : EncodesAll enc dec (w.items?.getD [])) :
     Value.ofVec enc (w.toVec n dec) = w := by
   unfold Value.hasCount at hn
   cases hi : w.items? with
@@ -305,7 +321,7 @@ namespace Cert
     rw [ofList_of_items? hi]
     simp only [Value.ofVec, Value.toVec, Value.items?_ofList, Option.getD_some]
     congr 1
-    conv => rhs; rw [← h]
+    conv => rhs; rw [← h.map_eq]
     apply List.ext_getElem
     · simp
     · intro i h₁ h₂; simp [List.getD]
