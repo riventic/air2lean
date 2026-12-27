@@ -7177,7 +7177,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
   callValue_call callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
-  place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
@@ -7199,10 +7199,10 @@ theorem match_isPtr {β : Type} (p : Zig.Ptr → β) (o : Value → β) :
   cases v <;> first | rfl | cases h
 attribute [air_sem] match_isPtr
 
-/-! A certificate has its own law for each lane-wise operation on vectors (`Certificate.vecFacts`), which goes
-first: an equation at a low priority, where the name of the definition would unfold it before its arguments are
-simplified. -/
-attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def
+/-! A certificate has its own law for each lane-wise operation on vectors (`Certificate.vecFacts`) and for the
+dictionaries of each cast of a packed struct (`Certificate.packedCastFacts`), which goes first: an equation at a low
+priority, where the name of the definition would unfold it before its arguments are simplified. -/
+attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def packedCast?.eq_def
 
 /-! `onlyUses` walks the body once for each pointer into the local. `simp` normalizes both sides of an `&&`, so by
 the definitions it would walk the body once for each instruction, at every depth. These laws have an `if` there,

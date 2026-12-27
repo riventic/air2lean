@@ -3005,8 +3005,9 @@ def packedFacts (c : StructCtx) (f : Func) (air : String) : Array String :=
 dictionaries of each (`Sem.packedCast?`), and the cast as the text that the translator writes for the two types
 (`Emit.lean`'s `.bitcast`): `Zig.Packed.bitCast`, `Zig.Packed.toBits?` or `toBits`, or `Zig.Packed.ofBits?`. To an
 enum (Zig 0.17) it is the bits and then the check of the tag, `enumCast` (`unionFacts`). -/
-def packedCastFacts (f : Func) (air : String) : Array String := Id.run do
+def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
   let mut names : List String := []
+  let mut checks : List String := []
   let mut out := #[]
   for (s, t) in packedCasts f do
     let (some D, some D') := (packedDict? f s, packedDict? f t) | continue
@@ -3022,10 +3023,15 @@ def packedCastFacts (f : Func) (air : String) : Array String := Id.run do
     let at_ (g : String) := s!"(fun x : {a.lean} => {g}) ({a.decF} w)"
     names := names ++ [s!"{air}_castDicts{s}_{t}", s!"{air}_cast{s}_{t}"]
     out := out.push s!"theorem {air}_castDicts{s}_{t} : packedCast? {air} {s} {t} = some ({D}, {D'}) := rfl"
-    if isEnumTy f t then
+    if let (some ty@(.enum n ..), some (sgn, width)) := (f.types[t]?, Sem.enumTag? f t) then
+      let some (_, lean) := c.structNames.find? (·.1 == n) | continue
+      let ofInt := s!"{c.ns}.{lean}.{helperLookup ty (c.structNames.map (·.2)) "ofInt?"}"
       let (g, proof) := if det then (s!"pure {bits}", "Cert.toBits?_det (fun _ => rfl)")
         else ("Zig.Packed.toBits? x", "fun _ => rfl")
-      out := out.push s!"theorem {air}_cast{s}_{t} {args} :\n    packedBits? {D} w = {at_ g} :=\n  Cert.packedBits?_via {law} ({proof}) hw"
+      -- With the check (as `unionFacts` states it), since the two sides write the width of the bits in two ways.
+      let check := s!"{b.encF} <$> Zig.enumOf ({ofInt} (Zig.val {bool sgn} b)) safe"
+      out := out.push s!"theorem {air}_cast{s}_{t} (safe : Bool) {args} :\n    (packedBits? {D} w >>= fun b => {check}) =\n      (({at_ g} : Zig.Result (BitVec {width})) >>= fun b => {check}) :=\n  congrArg (· >>= _) (Cert.packedBits?_via {law} ({proof}) hw)"
+      checks := checks ++ [s!"{air}_cast{s}_{t}"]
     else
       let (g, proof) := match f.types[s]?, f.types[t]? with
         | _, some (.int ..) =>
@@ -3035,9 +3041,9 @@ def packedCastFacts (f : Func) (air : String) : Array String := Id.run do
         | _, _ => (s!"Zig.Packed.bitCast ({b.lean}) x", "fun _ => rfl")
       out := out.push s!"theorem {air}_cast{s}_{t} {args} :\n    packedBitCast {D} {D'} w = {b.encF} <$> {at_ g} :=\n  Cert.packedBitCast_via {law} {law'} rfl ({proof}) hw"
   if names.isEmpty then return #[]
-  -- Before `simp` opens `packedCast?`, and again once the operand's type is known.
-  let all := " ".intercalate names
-  return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
+  -- After the arguments, as the operand's type and value are known then.
+  return out ++ #[s!"attribute [local air_sem high] {" ".intercalate names}"] ++
+    (if checks.isEmpty then #[] else #[s!"attribute [local air_sem ↓] {" ".intercalate checks}"]) ++ #[""]
 
 /-- What a step of `f` rewrites its accesses through places by (`Air2Lean/CertPlace.lean`): the place that each
 pointer type names (`Sem.place?`), which the kernel evaluates; a load from it and a store to it as the generated
@@ -3131,7 +3137,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   unless folded f do return packed
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air ++
-    bitPlaceFacts c f air ++ packedCastFacts f air
+    bitPlaceFacts c f air ++ packedCastFacts c f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
