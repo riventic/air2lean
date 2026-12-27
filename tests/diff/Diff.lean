@@ -323,12 +323,31 @@ def runSum : IO Unit :=
     let xs ← xsJson.mapM fun v => return bv 32 (← getInt v)
     pure (render (Basic.sum xs) true)
 
+/-- A function over a `[]const T` that only reads it: its translation takes the items if it reads
+them as wholes, and the slice and the memory if it reads a part of one in place (`jobs[i].duration`
+in 0.16.0 and later). A check tree holds either translation. -/
+class OnItems (F T : Type) (β : outParam Type) where
+  run : F → Array T → IO (Zig.Result β)
+
+instance {T β : Type} : OnItems (Array T → Zig.Result β) T β := ⟨fun f items => pure (f items)⟩
+
+/-- The items are the one block of the memory, 16-byte aligned as in `memOf`. -/
+instance {T β : Type} [Zig.Enc T] : OnItems (Zig.Slice → Zig.MemM β) T β where
+  run f items := do
+    let act : Zig.MemM Zig.Slice := do
+      let p ← Zig.alloc .stack (Zig.Enc.size T * items.size) 16
+      Zig.storeBytes p 1 (items.flatMap Zig.Enc.encode)
+      pure ⟨p, bv 64 items.size⟩
+    match (act.run (Zig.Mem.ofGlobals .fresh [])).run with
+    | some (.ok (xs, m)) => pure (Prod.fst <$> (f xs).run m)
+    | _ => throw (IO.userError "OnItems: cannot make the items")
+
 def runTotalWeightedTardiness : IO Unit :=
   processFile "basic" "totalWeightedTardiness" fun j => do
     let items ← getArr j
     let jobsJson ← getArr items[0]!
     let jobs ← jobsJson.mapM jobOf
-    pure (render (Basic.totalWeightedTardiness jobs) true)
+    pure (render (← OnItems.run Basic.totalWeightedTardiness jobs) true)
 
 def runClassify : IO Unit :=
   processFile "basic" "classify" fun j => do
