@@ -279,7 +279,7 @@ def offset (t : MemM (BitVec 64)) (p : Ptr) (m : BitVec 64) (b : Bool) (c : Nat 
 
 set_option maxHeartbeats 20000 in
 /-- The two paths are not joined at the outer rest: the joined state would lose the bounds of the call's result
-(`JoinGoal.forgets`), and every test would search the cases (over 200000 heartbeats, 8378 per path). -/
+(`JoinGoal.forgets`), and every test would search the cases (past this limit; 8378 heartbeats per path). -/
 theorem offset_spec (t : MemM (BitVec 64)) (p : Ptr) (v m : BitVec 64) (b : Bool) (c : Nat → Bool) (A : FAssn)
     (ht : FTotalTriple A t (fun r => ⟪10 < r.toNat ∧ r.toNat + 100 < m.toNat⟫ ⋆ A)) :
     FTotalTriple (up (pts p 8 v) ⋆ A) (offset t p m b c)
