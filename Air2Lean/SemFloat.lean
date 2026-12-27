@@ -160,7 +160,7 @@ certificate's facts would not find the function's name in the body; it rewrites 
 
 attribute [air_sem] softF80.eq_def floatRoundFn.eq_def floatQuot.anyFmt.eq_def floatMulAddBy.eq_def
   Zig.Float.divTrunc Zig.Float.divFloor Zig.Float.divCeil Zig.Float.divTruncRt
-  Zig.Float.divFloorRt Zig.Float.divCeilRt Zig.Float.divTruncRt016 Zig.Float.divFloorRt016
+  Zig.Float.divFloorRt Zig.Float.divTruncRt016 Zig.Float.divFloorRt016
   Zig.Float.divCeilRt016 Zig.Float.divTruncXf3 Zig.Float.divFloorXf3 Zig.Float.divCeilXf3
   floatMulAdd.fused.eq_def floatMulAdd_direct floatMulAdd_viaF64 floatMulAdd_viaF64MulAdd floatMulAdd_chk
   List.map_cons List.map_nil

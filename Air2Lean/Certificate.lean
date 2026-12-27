@@ -2325,6 +2325,17 @@ def airFields (f : Func) (air : String) : Except String (Array String) := do
 def fieldFacts (f : Func) (air : String) : Except String (Array String) :=
   if folded f then pure #[] else airFields f air
 
+/-- The alignment cap of a target that has one (`Dialect.intAlignCap`; `Sem.intAlignCap_none` is the rule of the
+others), of the AIR's dialect and of the dialect itself: `simp` rewrites the one to the other first or last. -/
+def capFacts (f : Func) (air : String) : Array String :=
+  match f.dialect.intAlignCap with
+  | none => #[]
+  | some c => #[
+      s!"theorem {air}_cap : {air}.dialect.intAlignCap = some {c} := by decide +kernel",
+      s!"theorem {air}_cap' : Dialect.intAlignCap {printDialect f.dialect} = some {c} := {air}_cap",
+      s!"attribute [local air_sem ↓] {air}_cap",
+      s!"attribute [local air_sem] {air}_cap'", ""]
+
 /-- What the float operations of `f` read from its dialect (`Air2Lean/SemFloat.lean`): the build's float
 semantics, the target's rules, the version's compiler_rt, and per format which operations have several
 routes. `↓`: a fact applies to the test as it stands, before `simp` rewrites the dialect in it. -/
@@ -2527,7 +2538,7 @@ of its structs, arrays, floats and vectors. Nothing for another function. -/
 def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
   unless folded f do return #[]
   return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas air)}", ""] ++
-    structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ floatFacts f air ++ vecFacts f air
+    structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
