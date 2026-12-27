@@ -271,10 +271,14 @@ def Served (v : BitVec 8) (x : BitVec 64) : Prop :=
 
 set_option maxHeartbeats 1000000 in
 /-- **The session, for every byte `v` and every capacity `cap` of the buffer.** The result has the checksums or `0xffff`
-of the two requests and the log's byte (`Served`). No block is left: both allocators end with the whole token of their
-epoch, so no grant is out (`arenaDone`, `logDone`; `Zig.noGrants_gfrag_false`: nobody holds a grant of such a ledger), and
-the log's buffer is whole again. `R` is what else the run leaves, not specified. Not stated: that the arena's child has
-its whole fee back (`ChildAlloc.cown` hides the fraction that each node took). -/
+of the two requests and the log's byte (`Served`). Both ledgers end empty: next to the
+whole token of its epoch, the ledger in `arenaDone` and the one in `logDone` have no grant (`Zig.noGrants_gfrag_false`:
+nobody holds a grant of such a ledger), and the log's buffer is whole again, with its bytes, claim and share. `R` is what
+else the run leaves, not specified.
+
+Limits. The ledgers are created in the run, so their names are bound by `∃` here; that the arena's empty ledger is the
+one that the session's grants came from is `arenaScope`'s `deinit` (`arenaDeinit_ct`, one `γ` before and after). For the
+arena's child nothing says that its whole fee is back (`ChildAlloc.cown` hides the fraction that each node took). -/
 theorem arena_session_spec (v : BitVec 8) (cap : BitVec 64) (A B C : Nat) (q q' : Frac) (x : heap_FixedBufferAllocator)
     (bl bb : Array Byte) (hl : bl.size = 16) (hb : bb.size = 1024) (hA : A + 16 < 2 ^ 64) (hB : B + 1024 < 2 ^ 64) (hC : C % 8 = 0) :
     CTriple (statics A B C q q' x bl bb ⋆ plain) (session_arena_session v cap)

@@ -7,9 +7,9 @@ import ZigLean.Sep.Fsym.AutoAll
 
 `arena_session_start`: every run of the translated `arena_session` from the program's start memory (every
 placement of its blocks, every sequence of the words that `@returnAddress()` reads, every byte `v` and capacity
-`cap`) that ends has the two replies and the log's byte `v` as its result and leaves no block, or stops with
-`.stackOverflow` (premise STK-01). No premise about an
-allocator is left: `arena_session_spec`'s precondition holds in that memory (`statics_start`).
+`cap`) that ends has the two replies and the log's byte `v` as its result, and the ledgers of the arena and of the log
+end without a grant; or it stops with `.stackOverflow` (premise STK-01). No premise about an allocator is left:
+`arena_session_spec`'s precondition holds in that memory (`statics_start`).
 -/
 
 namespace Session
@@ -191,8 +191,9 @@ nonvacuity_witness arena_session_spec := by
 
 /-- **The session, closed from the program's start.** For every placement of the blocks, every byte `v` and every
 capacity `cap` of the buffer, so at whichever allocation the memory runs out: a run that ends has the checksums or
-`0xffff` of the two requests and the log's byte `v`, and its memory has no block of the arena or the log left: both
-ledgers are without a grant (`arenaDone`, `logDone`). -/
+`0xffff` of the two requests and the log's byte `v`, and in its memory the
+ledgers of the arena and of the log have no grant, with the log's buffer whole again (`arenaDone`, `logDone`; limits:
+`arena_session_spec`). -/
 theorem arena_session_start (σ : Placement) (arbitrary : Array (BitVec 64)) (n : Nat) (v : BitVec 8) (cap : BitVec 64) :
     match ((Sched.soloRun n (session_arena_session v cap)).run (mem0 σ arbitrary)).run with
     | none => True
