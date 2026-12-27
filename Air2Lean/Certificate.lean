@@ -3731,6 +3731,10 @@ def closedCert (table : Array Func) (models : Array CertModel) (air stem : Func 
   if called.isEmpty then #[] else #[
     "theorem called_ok : ∀ c ∈ called, c ∈ table ∨ program.isModel c = true := by decide +kernel", ""]
 
+/-- The premise of the recursive rules that no function of the clique is a model (`Sem.NoModel`): evaluated in a
+program with a registry, their default else. -/
+def noModel (registry : Bool) : String := if registry then " (hb := by decide +kernel)" else ""
+
 /-- The last argument of `Sem.runOn_eq_run` and `Sem.run_le_table`, for a `table` whose functions call models. -/
 def calledOk (table : Array Func) (models : Array CertModel) : String :=
   if table.any fun f => (callsIn f).any fun n => models.any (·.func.name == n) then " (hcs := called_ok)" else ""
@@ -3917,7 +3921,8 @@ program, `theoremOf` (with whether it is an equality), as `table` is closed unde
 (`run_view_le`), then up to runs without a behaviour, as for a callee with soundness only. A view that
 calls ends with `<d>_run` (or `<d>_sound`), the form of `<d>_step` for the program. `asked`: the views
 that a function outside `views` calls. -/
-def viewsCert (views table : Array Func) (models : Array CertModel) (shapes : Array (String × CertShape)) (ns : String)
+def viewsCert (views table : Array Func) (models : Array CertModel) (registry : Bool)
+    (shapes : Array (String × CertShape)) (ns : String)
     (gen air stem : Func → String) (lemmasOf : Func → List String)
     (theoremOf : Func → String × Bool) (asked : List String) (declGroups : Array DeclGroup)
     (compiled : Array CompiledGroup) : Except String ViewsCert := do
@@ -3972,7 +3977,7 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (shapes : Ar
       let list := "[" ++ ", ".intercalate (names.map str) ++ "]"
       out := out ++ #[
         s!"theorem answers_{k} : ∀ n ∈ ({list} : List String), {answersAs "true" "n" "run program n"} := by",
-        "  refine run_view_le ?_",
+        s!"  refine run_view_le{noModel registry} ?_",
         "  intro call hle ih n hn f hf m₀ args m hwf hr hm",
         "  simp only [List.mem_cons, List.not_mem_nil, or_false] at hn",
         s!"  rcases hn with {" | ".intercalate (names.map fun _ => "rfl")}"]
@@ -4099,7 +4104,8 @@ A caller has the first direction only (`<d>_sound`) where a callee does: `Sem.ru
 `Sem.agrees_recursive`.
 
 A registry model answers by its equation (`modelsCert`). -/
-def callersCert (callers views table : Array Func) (models : Array CertModel) (shapes : Array (String × CertShape)) (ns : String)
+def callersCert (callers views table : Array Func) (models : Array CertModel) (registry : Bool)
+    (shapes : Array (String × CertShape)) (ns : String)
     (gen air stem : Func → String) (lemmasOf : Func → List String) (theoremOf : Func → String × Bool)
     (isMem : Func → Bool) (viewed : ViewsCert) (reaching : Array String) (declGroups : Array DeclGroup)
     (compiled : Array CompiledGroup) : Except String (Array String) := do
@@ -4279,7 +4285,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (s
       out := out ++ #[
         s!"theorem callees_{k} : ∀ n ∈ {list own}, ∀ args,",
         s!"    {related isPlain eq "(run program n args)" "(callGen n args)"} := by",
-        s!"  refine {rule} (names := {list outer}) ?_ ?_{least}",
+        s!"  refine {rule} (names := {list outer}){noModel registry} ?_ ?_{least}",
         "  · intro n hn f hf",
         "    simp only [List.mem_cons, List.not_mem_nil, or_false] at hn",
         s!"    rcases hn with {" | ".intercalate (own.map fun _ => "rfl")}"] ++
@@ -4755,9 +4761,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let viewSection (theoremOf : Func → String × Bool) : Except String (Array String) := do
     let asked := (callers.toList.flatMap fun f => (callsIn f).toList).filter fun n => views.any (·.name == n)
     let viewed ← if views.isEmpty then pure {} else
-      viewsCert views frag models shapes ns genName airName stem reductionLemmasOf theoremOf asked parts.declGroups compiled
+      viewsCert views frag models registry shapes ns genName airName stem reductionLemmasOf theoremOf asked parts.declGroups compiled
     if callers.isEmpty then return viewed.lines
-    return viewed.lines ++ (← callersCert callers views frag models shapes ns genName airName stem
+    return viewed.lines ++ (← callersCert callers views frag models registry shapes ns genName airName stem
       reductionLemmasOf theoremOf isMem viewed reaching parts.declGroups compiled)
   let concSection ← concCert conc frag models registry parts.spawn shapes ns genName airName (declOf ·.name) reductionLemmasOf
   if frag.isEmpty then
