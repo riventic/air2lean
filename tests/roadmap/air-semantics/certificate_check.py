@@ -17,7 +17,8 @@ Equal pairs of a module and a certificate are one unit, elaborated once. A resul
 state directory (default .lake/certificate-check) under the hash of the pair, the sources of the
 library modules that it imports, the toolchain and the lakefile (scripts/lean-deps.py `input_key`), so
 a stopped run goes on where it was and the shards of several hosts are merged by copying their files
-together. A unit that a signal or the time limit stopped has no result and counts as failing.
+together. The functions of a unit above the limits of one process (`TIMEOUT_S`, `MEMORY_MIB`) fail, and so do
+those of one without a result (its process was killed); a next run takes the latter again.
 
 The functions of a module with a recursive declaration group are a class of their own (`metadata`): the
 census takes the generator's choice only, and their proofs need Lean's metadata of the module. They are
@@ -41,6 +42,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -51,7 +53,8 @@ PIN = census.FAILURES
 STATE = ROOT / '.lake/certificate-check'
 NAMESPACE, GEN, CERT = 'Census', 'CertGen', 'Cert'
 UNCLASSIFIED = 'unclassified'
-TIMEOUT_S = 3600
+# The limits of one Lean process: a unit above them is stopped, and its functions fail.
+TIMEOUT_S, MEMORY_MIB = 1800, 12000
 MARKER = 'AIR2LEAN_CERTIFICATE_AXIOMS:'
 STANDARD_AXIOMS = frozenset(('Classical.choice', 'Quot.sound', 'propext'))
 # After the certificate, in the same file (a file with an error gives no module to import): every
@@ -71,12 +74,35 @@ run_meta do
 
 @dataclasses.dataclass
 class Unit:
-    """A generated module and its certificate, with the functions counted for it: `(translation, AIR
-    file, function name)`."""
-    gen: str
-    cert: str
+    """A generated module and its certificate (`texts`, compressed: 750 MB for all units), with the
+    functions counted for it: `(translation, AIR file, function name)`."""
+    texts: bytes
+    size: int  # of the certificate
     users: list = dataclasses.field(default_factory=list)
     key: str = ''
+    found: dict = None
+
+    @classmethod
+    def of(cls, gen, cert):
+        return cls(zlib.compress(json.dumps([gen, cert]).encode(), 1), len(cert))
+
+    def write(self, directory):
+        for path, text in zip(files_of(directory), json.loads(zlib.decompress(self.texts))):
+            path.write_text(text)
+
+    @property
+    def cert(self):
+        return json.loads(zlib.decompress(self.texts))[1]
+
+    def verdict(self, state):
+        if self.found is None:
+            self.found = verdict(self.cert, read_result(state, self.key))
+        return self.found
+
+
+def files_of(directory):
+    """The generated module and the certificate in a unit's directory."""
+    return directory / f'{GEN}.lean', directory / f'{CERT}.lean'
 
 
 class Certificates(census.Census):
@@ -90,18 +116,19 @@ class Certificates(census.Census):
         records = super().accepted(air, args, work)
         certified = [r for r in (records or {}).values() if r['certificate'] is None and r['generated'] == 'built']
         if certified:
-            gen, cert = work / f'{GEN}.lean', work / f'{CERT}.lean'
+            gen, cert = files_of(work)
             run = self.run(air, '-o', gen, '--namespace', NAMESPACE, *args,
                            '--air-certificate', cert, '--air-certificate-import', GEN)
             if run.returncode:
                 raise census.Error(f'{air}: the census counts a certificate, but: {run.stderr.strip()[:300]}')
-            unit = Unit(gen.read_text(), cert.read_text())
-            named = {name for name, _ in stems(unit.cert)}
+            texts = gen.read_text(), cert.read_text()
+            named = {name for name, _ in stems(texts[1])}
             if named != {r['name'] for r in certified}:
                 raise census.Error(f'{air}: the census and the certificate name other functions: '
                                    f"{sorted(named ^ {r['name'] for r in certified})}")
-            digest = hashlib.sha256(f'{len(unit.gen)}\n{unit.gen}{unit.cert}'.encode()).hexdigest()
-            self.units.setdefault(digest, unit)
+            digest = hashlib.sha256(json.dumps(texts).encode()).hexdigest()
+            if digest not in self.units:
+                self.units[digest] = Unit.of(*texts)
             for record in certified:
                 record['unit'] = digest
         return records
@@ -125,6 +152,8 @@ def verdict(cert, result):
     functions = dict(stems(cert))
     if result is None:
         return {name: ['(no result: stopped, or never run)'] for name in functions}
+    if result['stopped']:
+        return {name: [f"(stopped: {result['stopped']})"] for name in functions}
     if result['module']:
         return {name: ['(the generated module does not compile)'] for name in functions}
     if result['axioms'] is None:
@@ -162,45 +191,63 @@ def declaration(cert, line):
     return f'line {line}'
 
 
-def lean(directory, *args, timeout=TIMEOUT_S):
+def lean(directory, *args):
+    """`(status, errors, other output, reason to stop it, seconds)` of Lean on `args`."""
     started = time.monotonic()
     path = os.pathsep.join(filter(None, [str(directory), os.environ.get('LEAN_PATH')]))
+    stopped = None
     # `AIR2LEAN_LEAN_BIN`: the toolchain's own binary, which `lake env` names.
-    run = subprocess.run([os.environ['AIR2LEAN_LEAN_BIN'], '--json', f'--root={directory}', *map(str, args)],
-                         env=dict(os.environ, LEAN_PATH=path), capture_output=True, text=True, timeout=timeout)
+    with tempfile.TemporaryFile('w+') as out, tempfile.TemporaryFile('w+') as err:
+        run = subprocess.Popen([os.environ['AIR2LEAN_LEAN_BIN'], '--json', f'--root={directory}', *map(str, args)],
+                               env=dict(os.environ, LEAN_PATH=path), stdout=out, stderr=err)
+        while run.poll() is None:
+            rss = subprocess.run(['ps', '-o', 'rss=', '-p', str(run.pid)], capture_output=True, text=True).stdout
+            if int(rss.strip() or 0) >> 10 > MEMORY_MIB:
+                stopped = f'more than {MEMORY_MIB} MiB'
+            elif time.monotonic() - started > TIMEOUT_S:
+                stopped = f'more than {TIMEOUT_S} s'
+            if stopped:
+                run.kill()
+            try:
+                run.wait(1)
+            except subprocess.TimeoutExpired:
+                pass
+        out.seek(0)
+        err.seek(0)
+        stdout, stderr = out.read(), err.read()
     errors, rest = [], []
-    for text in run.stdout.splitlines():
+    for text in stdout.splitlines():
         try:
             message = json.loads(text)
         except ValueError:
             rest.append(text)
             continue
         if message.get('severity') == 'error':
-            errors.append([message['pos']['line'], message['data']])
+            errors.append([message['pos']['line'], message['data'][:1500]])
         else:
             rest.append(str(message.get('data', '')))
     if run.returncode and not errors:
-        errors.append([0, f'status {run.returncode}: {run.stderr[-2000:]}'])
-    return run.returncode, errors, rest, round(time.monotonic() - started, 1)
+        errors.append([0, f'status {run.returncode}: {stderr[-1500:]}'])
+    return run.returncode, errors, rest, stopped, round(time.monotonic() - started, 1)
 
 
 def elaborate(directory, output):
-    """Elaborate the unit in `directory` and write its result. A signal (memory) leaves none."""
+    """Elaborate the unit in `directory` and write its result; none when another process killed Lean."""
     def peak():
         rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
         return rss >> (20 if sys.platform == 'darwin' else 10)
 
-    status, errors, _, gen_s = lean(directory, '-o', directory / f'{GEN}.olean', directory / f'{GEN}.lean')
-    result = dict(module=errors, status=status, errors=[], axioms=None, gen_s=gen_s, gen_mib=peak(), cert_s=0)
+    gen, cert = files_of(directory)
+    status, errors, _, stopped, gen_s = lean(directory, '-o', gen.with_suffix('.olean'), gen)
+    result = dict(module=errors, errors=[], axioms=None, gen_s=gen_s, gen_mib=peak(), cert_s=0)
     if not status:
-        audited = directory / f'{CERT}.lean'
-        audited.write_text(audited.read_text() + AUDIT)
-        status, errors, rest, result['cert_s'] = lean(directory, audited)
+        audited = directory / 'Audited.lean'
+        audited.write_text(cert.read_text() + AUDIT)
+        status, errors, rest, stopped, result['cert_s'] = lean(directory, audited)
         reports = [text[len(MARKER):] for text in rest if text.startswith(MARKER)]
-        result.update(status=status, errors=[[n, text[:1500]] for n, text in errors],
-                      axioms=json.loads(reports[0]) if len(reports) == 1 else None)
-    result['mib'] = peak()
-    if status not in (0, 1):
+        result.update(errors=errors, axioms=json.loads(reports[0]) if len(reports) == 1 else None)
+    result.update(status=status, stopped=stopped, mib=peak())
+    if status not in (0, 1) and not stopped:
         print(f'certificate-check: Lean ended with status {status}: {errors[:1]}', file=sys.stderr)
         return 1
     partial = output.with_suffix(f'.{os.getpid()}')
@@ -217,18 +264,17 @@ def read_result(state, key):
 def key_of(unit, work, toolchain, memo):
     """The name of the unit's result: its texts, the library sources below them, the toolchain."""
     deps = census.load('lean-deps')
-    digest = hashlib.sha256(AUDIT.encode())
-    for name, text in ((GEN, unit.gen), (CERT, unit.cert)):
-        path = work / f'{name}.lean'
-        path.write_text(text)
+    digest = hashlib.sha256(f'{AUDIT}{TIMEOUT_S} {MEMORY_MIB}'.encode())
+    unit.write(work)
+    for path in files_of(work):
         digest.update(deps.input_key(str(path), toolchain, memo).encode())
     return digest.hexdigest()
 
 
-def collect(selected, binary, jobs):
+def collect(selected, binary):
     """The records of the census over `selected`, and the units by key."""
     certificates = Certificates(binary)
-    with ThreadPoolExecutor(census.load('par').workers(jobs)) as pool:
+    with ThreadPoolExecutor(min(8, census.load('par').cpu_count())) as pool:
         results = list(zip(selected, pool.map(certificates.functions, selected)))
     for translation, records in results:
         for file, record in sorted(records.items()):
@@ -246,7 +292,19 @@ def collect(selected, binary, jobs):
 
 def estimate_mib(unit):
     """The memory request of a unit without a result (`--mem-mib` bounds the sum of the running ones)."""
-    return min(9000, 1800 + len(unit.cert) // 1000)
+    return min(MEMORY_MIB, 1700 + unit.size // 280)
+
+
+def lean_env():
+    """The environment of `elaborate`: the built library, and the toolchain's own `lean`."""
+    def lake(*command):
+        return subprocess.run(['lake', 'env', *command], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    paths = [str((ROOT / p).resolve()) for p in lake('printenv', 'LEAN_PATH').split(os.pathsep) if p]
+    return dict(os.environ, LEAN_PATH=os.pathsep.join(paths), AIR2LEAN_LEAN_BIN=f"{lake('lean', '--print-prefix')}/bin/lean")
+
+
+def command_of(directory, output):
+    return [sys.executable, '-B', str(Path(__file__).resolve()), 'elaborate', str(directory), str(output)]
 
 
 def elaborate_all(units, state, jobs, mem_mib):
@@ -256,29 +314,22 @@ def elaborate_all(units, state, jobs, mem_mib):
     print(f'certificate-check: {len(todo)} of {len(units)} units to elaborate', flush=True)
     if not todo:
         return
-    roots = deps.lib_roots()
-    modules = sorted({m for unit in todo for text in (unit.gen, unit.cert)
-                      for m in deps.source_imports(text.encode()) if m.split('.')[0] in roots})
-    subprocess.run(['lake', 'build', *modules], cwd=ROOT, check=True, stdout=sys.stderr)
-    lean_path = subprocess.run(['lake', 'env', 'printenv', 'LEAN_PATH'], cwd=ROOT, check=True, capture_output=True,
-                               text=True).stdout.strip()
-    prefix = subprocess.run(['lake', 'env', 'lean', '--print-prefix'], cwd=ROOT, check=True, capture_output=True,
-                            text=True).stdout.strip()
-    lean_path = os.pathsep.join(str((ROOT / p).resolve()) for p in lean_path.split(os.pathsep) if p)
-    env = dict(os.environ, LEAN_PATH=lean_path, AIR2LEAN_LEAN_BIN=f'{prefix}/bin/lean')
+    env = lean_env()
     state.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='air2lean-certificate-check.') as tmp:
-        work = []
+        work, sources = [], []
         for unit in todo:
             directory = Path(tmp) / unit.key[:16]
             directory.mkdir()
-            (directory / f'{GEN}.lean').write_text(unit.gen)
-            (directory / f'{CERT}.lean').write_text(unit.cert)
-            work.append(par.Job(f'{unit.key[:16]} {unit.users[0][0].label}'[:110], [
-                sys.executable, '-B', str(Path(__file__).resolve()), 'elaborate', str(directory),
-                str(state / f'{unit.key}.json')], cwd=str(ROOT), env=env, mem_mib=estimate_mib(unit),
-                timeout_s=TIMEOUT_S))
-        order = sorted(range(len(todo)), key=lambda k: -len(todo[k].cert))
+            sources += files_of(directory)
+            unit.write(directory)
+            work.append(par.Job(f'{unit.key[:16]} {unit.users[0][0].label}'[:110],
+                                command_of(directory, state / f'{unit.key}.json'), cwd=str(ROOT), env=env,
+                                mem_mib=estimate_mib(unit)))
+        roots, imported = deps.lib_roots(), set().union(*(deps.imports(path) for path in sources))
+        subprocess.run(['lake', 'build', *sorted(m for m in imported if m.split('.')[0] in roots)], cwd=ROOT,
+                       check=True, stdout=sys.stderr)
+        order = sorted(range(len(todo)), key=lambda k: -todo[k].size)
         par.run(work, par.workers(jobs), order=order, mem_budget_mib=mem_mib, progress=sys.stderr)
 
 
@@ -286,7 +337,7 @@ def failures_of(units, state):
     """`{(translation key, AIR file): failing theorems}` over the functions of `units`."""
     out = {}
     for unit in units:
-        found = verdict(unit.cert, read_result(state, unit.key))
+        found = unit.verdict(state)
         for translation, file, name in unit.users:
             out[census.key_of(translation), file] = found[name]
     return out
@@ -318,7 +369,7 @@ def print_report(units, state, found, metadata, translations):
     """The failing functions of each unit and the counts, with the measured cost."""
     results = [read_result(state, unit.key) for unit in units]
     for unit, result in zip(units, results):
-        bad = {name: theorems for name, theorems in verdict(unit.cert, result).items() if theorems}
+        bad = {name: theorems for name, theorems in unit.verdict(state).items() if theorems}
         used = {name for _, _, name in unit.users}
         if used & set(bad):
             places = sorted({census.key_of(t) for t, _, _ in unit.users})
@@ -364,7 +415,7 @@ def main(argv=None):
         if not args.translator.is_file():
             raise census.Error(f'no translator {args.translator} (lake build air2lean)')
         selected = [t for t in census.translations(census.exports()) if args.only in t.label]
-        results, units = collect(selected, args.translator.resolve(), args.jobs)
+        results, units = collect(selected, args.translator.resolve())
         if args.shard:
             units = units[args.shard[0] - 1::args.shard[1]]
         if args.command == 'run':

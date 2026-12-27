@@ -25,11 +25,11 @@ CERT = '\n'.join([
 NAMES = [name for _, name in check.theorems(CERT)]
 
 
-def result(bad=(), missing=(), errors=(), status=None, module=(), axioms=True):
+def result(bad=(), missing=(), errors=(), status=None, module=(), axioms=True, stopped=None):
     reported = {f'Census.AirCert.{n}': ['propext', *(['sorryAx'] if n in bad else [])] for n in NAMES
                 if n not in missing}
     status = int(bool(errors or module)) if status is None else status
-    return dict(status=status, module=list(module), errors=[list(e) for e in errors],
+    return dict(status=status, stopped=stopped, module=list(module), errors=[list(e) for e in errors],
                 axioms=reported if axioms else None)
 
 
@@ -61,7 +61,7 @@ class Verdict(unittest.TestCase):
 
     def test_no_evidence_fails_every_function(self):
         for bad in (None, result(axioms=False), result(module=[(1, 'x')]), result(status=1),
-                    result(errors=[(7, 'x')])):
+                    result(errors=[(7, 'x')]), result(stopped='more than 1 s')):
             self.assertTrue(all(check.verdict(CERT, bad).values()), bad)
 
     def test_no_final_theorem(self):

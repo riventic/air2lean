@@ -51,6 +51,8 @@ their panic handler calls back into the program with an argument, which no compi
     not over a mutated generated module (`UNION_GEN_MUTATIONS`).
 (p) tests/roadmap/array-values: the same for the functions on arrays, `@memset`, `@memcpy` and slicings
     (`ARRAY_PARTS`, `ARRAY_MUTANTS`).
+(q) certificate_check.py (the runner over the census's certificates) reports a good certificate as checked and
+    a broken one with its failing theorems.
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -69,6 +71,8 @@ import traceback
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import certificate_check  # noqa: E402
 import lean_mutant  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
@@ -375,6 +379,36 @@ def check_caller(binary, tmp):
         assert f'theorem {name} ' in text, name
     check_module(gen, cert, tmp)
     print('caller fixture: scaleTwice_eq checks')
+
+
+def check_runner(binary, tmp):
+    """certificate_check.py on the caller fixture: its certificate checks; with another operator in the AIR of
+    `scale`, `scale` fails, and so does its caller, whose equality rests on it."""
+    env, old, new = certificate_check.lean_env(), *MUTATIONS['scale-mul-wrapping'][1:3]
+    for name, change in (('good', lambda text: text),
+                         ('broken', lambda text: text.replace(explicit(old), explicit(new), 1))):
+        directory = tmp / f'runner-{name}'
+        directory.mkdir()
+        gen, cert = certificate_check.files_of(directory)
+        result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures/caller'), '-o', str(gen),
+                                 '--namespace', certificate_check.NAMESPACE, '--air-certificate', str(cert),
+                                 '--air-certificate-import', certificate_check.GEN],
+                                capture_output=True, text=True, timeout=300)
+        assert result.returncode == 0, result.stderr
+        text = change(cert.read_text())
+        assert (text == cert.read_text()) == (name == 'good'), name
+        cert.write_text(text)
+        output = directory / 'result.json'
+        with LEAN_SLOTS:
+            run = subprocess.run(certificate_check.command_of(directory, output), cwd=ROOT, env=env, capture_output=True,
+                                 text=True, timeout=1800)
+        assert run.returncode == 0, run.stdout + run.stderr
+        found = certificate_check.verdict(text, json.loads(output.read_text()))
+        if name == 'good':
+            assert found == {'basic.scale': [], 'basic.scaleTwice': []}, found
+        else:
+            assert 'basic_scale_step' in found['basic.scale'] and 'basic_scaleTwice_eq' in found['basic.scaleTwice'], found
+    print('certificate_check.py: a good certificate checks, a broken one is reported')
 
 
 def translate_fixture(binary, tmp, fixture, namespace):
@@ -999,7 +1033,7 @@ def main():
                  + [(apart, reject_mutant, name, (ROOT / 'Proofs' / ex / 'AirCert.lean').read_text(), *mutation)
                     for name, (ex, *mutation) in MUTATIONS.items()]
                  + [(apart, check, args.binary) for check in (
-                     check_caller, check_slices, check_clique_order, check_view_calls, check_null_pointers,
+                     check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_struct_values, check_union_values, check_array_values, check_bit_operations,
                      check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle)])
     print('AIR semantics Lean checks passed')
