@@ -1170,8 +1170,21 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
             hits += fields
             if number + 1 < len(parts):
                 owners = [owner for target in fields if (head := type_head(target, allow_parameters=True))
-                          for owner in lookup(head, target)]
+                          for owner in lookup(head, target)] + \
+                    [t for owner in owners for t in field_type(owner, field_name)]
         return hits
+
+    def field_type(owner: Decl, name: str) -> list[Decl]:
+        """The type of the field `name` of the structure `owner`: `T` for `f : T ...`, and `T.g` for
+        `f : x.g ...` on a parameter `x : T`."""
+        text = structure_fields(owner).get(name, "") if owner.kind in {"structure", "class"} else ""
+        if not (head := TOKEN_RE.search(text[top_level(text, ":") + 1:])):
+            return []
+        local, _, rest = head.group().partition(".")
+        if rest and local in owner.binders:
+            return [t for kind in owner.binders[local] for of in lookup(kind, owner)
+                    for t in repo.table.get(f"{of.name}.{rest}", ()) if t.file.rel in visible]
+        return lookup(head.group(), owner)
 
     found: dict[int, Decl] = {}
     untyped: set[str] = set()

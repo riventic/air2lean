@@ -583,6 +583,28 @@ class FixtureTests(unittest.TestCase):
         for name, expected in (("bound", True), ("other", False)):
             self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
 
+    def test_field_of_a_structure_field(self):
+        """`h.ok.lent` is `Ghost.Ok.lent` for the field `ok : g.Ok` on the parameter `g : Ghost`."""
+        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "lent$"})
+        self.fixture.files["Proofs/Asm/Ghosts.lean"] = """\
+            structure Ghost where
+              g : Nat
+            def Ghost.Ok (g : Ghost) : Prop := True
+            theorem Ghost.Ok.lent {g : Ghost} (h : g.Ok) : True := h
+            theorem Ghost.lent (g : Ghost) : True := trivial
+            structure Taken (g : Ghost) : Prop where
+              ok : g.Ok
+              n : 0 = 0
+            structure Box where
+              ghost : Ghost
+            theorem param (g : Ghost) (h : Taken g) : True := h.ok.lent
+            theorem plain (b : Box) : True := b.ghost.lent
+            theorem other (g : Ghost) (h : Taken g) : True := h.n.lent
+            """
+        entries = self.written()
+        for name, expected in (("param", True), ("plain", True), ("other", False)):
+            self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
+
     def test_witness_command_declares_a_theorem(self):
         """`nonvacuity_witness T := proof` is the theorem `T.nonvacuous`, no part of the one above it."""
         self.fixture.files["Proofs/Asm/Wit.lean"] = """\

@@ -118,7 +118,8 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   whose type is left out (`fun x => x.f`) may be the library's `T.f` for any `T` that a named declaration
   mentions; that guess joins the import fallback only.
 - `open A B` opens `A.B`, and a `notation` stands for what its body names.
-- `(c x).f` is `T.f` for the type `T` that the declaration or the bound function `c` returns.
+- `(c x).f` is `T.f` for the type `T` that the declaration or the bound function `c` returns, and
+  `x.f.g` is `T.g` for the type `T` of the structure field `f`.
 - `nonvacuity_witness T := proof` (also `liveness_witness`, `reachability_witness`) declares the theorem
   `T.nonvacuous` (`T.returns`, `T.reachable`). It has an index row of its own, its statement is that of `T`,
   and its proof is no part of the theorem above it.
