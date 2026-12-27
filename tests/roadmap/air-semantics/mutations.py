@@ -146,7 +146,7 @@ TRY_ERROR = '    | .errOk _ => execBody c errBody.toList env\n'
 # The payload arm of an error union constant after its error arm: an operand's, and an aggregate's part.
 ERR_CONST = '  | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck\n'
 ERR_CONST_ANY = '  | .errUnionErr _ n => if true then pure (.errErr n) else stuck\n'
-OK_CONST = '  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← {} v)) else stuck\n'
+OK_CONST = '  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← {} f v)) else stuck\n'
 # The `@memmove`/`@memcpy` choice of the bulk-copy arm.
 MOVE_OR_COPY = ('if move then do Zig.checkCopyLen n (sn.getD n); Zig.memmove size da sa dp sp n\n'
                 '      else Zig.memcpy size da sa dp sp n (sn.getD n)')
@@ -488,10 +488,11 @@ SEM = {
     'err-wrap-payload-untyped': guarded('wrapErrPayload', 'isErrorUnion f i.ty', 'err.wrap.type'),
     'err-wrap-as-payload': one('then do (← operand f env a).errWrap else stuck',
                                'then do pure (.errOk (← operand f env a)) else stuck', 'err.wrap.err'),
-    'const-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg f.noBody'),
-                                 ERR_CONST_ANY + OK_CONST.format('constAgg f.noBody'), 'const.errunion.unknown'),
-    'const-agg-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg f'),
-                                     ERR_CONST_ANY + OK_CONST.format('constAgg f'), 'mem.err.agg.const.unknown'),
+    'const-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg').replace(' f v', ' f.noBody v'),
+                                 ERR_CONST_ANY + OK_CONST.format('constAgg').replace(' f v', ' f.noBody v'),
+                                 'const.errunion.unknown'),
+    'const-agg-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg'),
+                                     ERR_CONST_ANY + OK_CONST.format('constAgg'), 'mem.err.agg.const.unknown'),
     # Memory: loads and stores of blocks and register locals, fields, items.
     # Omitting the store preserves the read-only view by purity. An offset load still
     # reads in the same global block (InGlobals.add). Keep the view theorem checked so
