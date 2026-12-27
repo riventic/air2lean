@@ -41,6 +41,8 @@ on the mutated module, must complete and fail every check the mutant names (`kil
 - `reads`: a condition of `Mem.ReadsWf`, the hypothesis of the congruence of a run up to its
   thread's reads (`Air2Lean/SemReads.lean`), weakened to a triviality; as for `view`, the module's
   own proof fails. `ReadCongr.lean` is the counterexample per condition.
+- `fn`: the lookup of the function behind a pointer (`Air2Lean/SemIndirect.lean`), against
+  `SemArms.lean` as for `sem`.
 
 A mutant that passes a check, or fails it for another reason, aborts the run: a survivor is a
 finding. Every fixture passes on the unmutated sources (the control, run first).
@@ -81,6 +83,7 @@ GROUPS = {
     'bool': ('Air2Lean/CanonBoolOps.lean', LINES),
     'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
     'reads': (READS, 'tests/roadmap/air-semantics/ReadCongr.lean'),
+    'fn': ('Air2Lean/SemIndirect.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
 COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW, CONC, SCHED]))
@@ -1723,7 +1726,25 @@ READ_CONGR = {
         'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['raceAt_none_of']),
 }
 
-FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'drop': DROP, 'cast': CAST, 'bool': BOOL,
+# A call through a function pointer: which function its address is (`Program.fnAt`, `Program.fnTable`),
+# and which calls are outside (`Program.fnTypeReason`).
+FN = {
+    'fn-signature-unchecked': one('(p.fnRows.filter (·.1 == tn)).mapM', '(p.fnRows.filter (fun _ => true)).mapM',
+                                  'fn.signature'),
+    'fn-offset-unchecked': one('match (if q.off == 0 then q.block else none).bind',
+                               'match (if true then q.block else none).bind', 'fn.offset'),
+    'fn-other-address-stuck': one('then ExceptT.mk none else throw .illegal\n', 'then ExceptT.mk none else ExceptT.mk none\n',
+                                  'fn.signature fn.offset fn.data fn.null fn.address fn.dangling fn.cut'),
+    'fn-open-interface-illegal': one('if f.openFnTys.contains tn then ExceptT.mk none', 'if false then ExceptT.mk none',
+                                     'fn.open.other'),
+    'fn-converted-called': one('  if p.converts tn then none else\n', '  if false then none else\n', 'fn.converted'),
+    'fn-cut-called': one('if f.ioModel == .translated && (p.lookup name).isNone then none else',
+                         'if false then none else', 'fn.cut'),
+    'fn-reason-outside-dropped': one('if table.all fun (_, name) => (p.lookup name).isSome then none', 'if true then none',
+                                     'fn.reason.gone'),
+}
+
+FAMILIES = {'fn': FN, 'sem': SEM, 'canon': CANON, 'cert': CERT, 'drop': DROP, 'cast': CAST, 'bool': BOOL,
             'view': VIEWS, 'reads': READ_CONGR}
 MUTANTS = {name: (group, mutant) for group, mutants in FAMILIES.items() for name, mutant in mutants.items()}
 assert len(MUTANTS) == sum(map(len, FAMILIES.values())), 'a mutant name occurs in two groups'

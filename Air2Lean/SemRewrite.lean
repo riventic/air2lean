@@ -145,7 +145,7 @@ theorem iteration_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) {α : Type} (
     iteration { c with func := c.func.withBody b raw } body = iteration c body := rfl
 
 theorem callPtr_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (callee : Val)
-    (args : Array Val) (b : Array Inst) (raw : RawValues := c.func.raw) :
+    (args : Array Val) :
     (callPtr { c with func := c.func.withBody b raw } env callee args : StateT Frame M Value) =
       callPtr c env callee args := rfl
 
