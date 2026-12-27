@@ -46,7 +46,8 @@ In `Io/Threaded.zig`, `async`, `await`, `cancel` and `checkCancel` differ only b
   and spawns the task. The task is a thread. It is *pending/running* until its last step writes
   the worker's result into the record (`Future.complete`), and then it is *completed*. `await`
   and `cancel` *consume* the future. They join the task, copy the result into
-  `Future.result`, free the record and set `any_future = null`.
+  `Future.result`, free the record and set `any_future = null`. The caller's `errno` may change
+  ([spawn-failure.md](spawn-failure.md#the-callers-errno)).
 - **Await** returns the result. Error unions are values, so a task's `error.X` reaches the
   awaiter unchanged.
 - **Cancel** first passes a scheduling point (std's request is an atomic status update). It then

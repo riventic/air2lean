@@ -599,6 +599,14 @@ theorem afterAsync_spec {σ : Type} {s : σ} (io : Io) (B : Blks) (hB : B.Ok) (c
 def Final (B : Blks) (G : ThreadId → Gh) (m : Mem) : Prop :=
   m.current = 0 ∧ ∃ ph r, (ph = .solo ∨ ph = .joined) ∧ Inv v (upd G 0 (.main ph v r B)) m
 
+/-- The change of `errno` that ends the await keeps `Final`. -/
+theorem Final.changeErrno {B : Blks} {G : ThreadId → Gh} {m : Mem} (hc : m.current = 0)
+    (h : ∃ ph r, (ph = .solo ∨ ph = .joined) ∧ Inv v (upd G 0 (.main ph v r B)) m) :
+    Final (v := v) B G m.changeErrno := by
+  obtain ⟨ph, r, hph, hi⟩ := h
+  exact ⟨m.changeErrno_current.trans hc, ph, r, hph, ErrnoStable.changeErrno (P := proto v) hi
+    (hc.symm ▸ (Array.getElem?_eq_some_iff.mp hi.t0).1)⟩
+
 /-- `main` starts the await while it has no task (`solo`): it lends the group for the operations'
 accesses. -/
 theorem solo_lend {B : Blks} {G : ThreadId → Gh} {m : Mem} {w : BitVec 32} {r : Res} {A : FAssn}
@@ -659,8 +667,8 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
       (ho.keep rfl rfl rfl rfl rfl) hc₂
       (by show 0 < m₂.threads.size; rw [hr'.threads, hsz]; decide) (hcell.congr rfl rfl) hG
       (fun _ => rfl) hX (by rw [hB.2.2.2.1]; simpa using hB.2.2.2.2.2) nofun
-      fun m₃ r₃ ho₃ hF₃ hc₃ hth₃ hgr₃ => WP.pure' (WP.pure'
-        ⟨rfl, hc₃, .solo, r₃, .inl rfl, solo_keep hi hB hF₃ ho₃ ?_ ?_⟩)))
+      fun m₃ r₃ ho₃ hF₃ hc₃ hth₃ hgr₃ => WP.pure' (WP.callC (WP.errnoReturn
+        ⟨rfl, .changeErrno hc₃ ⟨.solo, r₃, .inl rfl, solo_keep hi hB hF₃ ho₃ ?_ ?_⟩⟩))))
     · exact hth₃.trans hr'.threads
     · rw [hgr₃]; simp
   · -- Assignment: take thread 1 from the group and join it.
@@ -770,9 +778,9 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
     refine WP.bind (WP.bind (WP.groupDone_block (t := 0) (g := B.g) (tids := #[1]) (rG := h)
       ho₂ hc₂ (by rw [hth₂, Array.size_setIfInBounds, hsz₁]; decide) hcell₂ hma₁ (by simp) hka1
       (by rw [hB.2.2.2.1]; simpa using hB.2.2.2.2.2) nofun
-      fun m₃ r₃ ho₃ hF₃ hc₃ hth₃ hgr₃ => WP.pure' (WP.pure' ⟨rfl, hc₃, .joined, r₃,
-        .inr rfl, ?_, fun u h₀ g x ax w₀ d hu => ?_, ⟨.joined, v, r₃, B, upd_self _ _ _, hB,
-        hF₃, ?_⟩, ?_, fun ph w r B₁ h0 hp => ?_⟩)))
+      fun m₃ r₃ ho₃ hF₃ hc₃ hth₃ hgr₃ => WP.pure' (WP.callC (WP.errnoReturn
+        ⟨rfl, .changeErrno hc₃ ⟨.joined, r₃, .inr rfl, ?_, fun u h₀ g x ax w₀ d hu => ?_,
+        ⟨.joined, v, r₃, B, upd_self _ _ _, hB, hF₃, ?_⟩, ?_, fun ph w r B₁ h0 hp => ?_⟩⟩))))
     · have e : ownOf (upd G₁ 0 (.main .joined v r₃ B)) m₃ =
           upd (upd (ownOf G₁ m₁) 1 rnil) 0 r₃ := by
         funext u
