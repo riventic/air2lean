@@ -54,8 +54,11 @@ their panic handler calls back into the program with an argument, which no compi
 (q) tests/roadmap/global-init/escape.zig: the functions on pointers into globals certify at every Zig version,
     the fresh certificate of the last one checks, and not over a generated module with another block or
     offset (`GLOBAL_MUTANTS`).
+
+`--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
@@ -64,6 +67,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
+import traceback
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -205,15 +210,32 @@ def source_block(source, fn):
     return start, source.index('\n\n', start)
 
 
+LEAN_SLOTS = threading.Semaphore(1)  # `--jobs`: how many Lean processes run at once
+
+
+def lake_env(*command):
+    with LEAN_SLOTS:
+        return subprocess.run(['lake', 'env', *command], cwd=ROOT, capture_output=True, text=True, timeout=1800)
+
+
+def together(calls):
+    """Run the independent `calls` (a function and its arguments), whose Lean processes share `LEAN_SLOTS`.
+    After all have ended, the failures are printed and the first one is raised."""
+    with ThreadPoolExecutor(len(calls)) as pool:
+        failures = [e for done in [pool.submit(*call) for call in calls] if (e := done.exception())]
+    for failure in failures[1:]:
+        traceback.print_exception(failure)
+    if failures:
+        raise failures[0]
+
+
 def lean(path):
-    return subprocess.run(['lake', 'env', 'lean', str(path)], cwd=ROOT, capture_output=True,
-                          text=True, timeout=1800)
+    return lake_env('lean', str(path))
 
 
 def run_certificate(cert, tmp, *flags):
     """`lean` on `cert`, which may import the modules compiled into `tmp`."""
-    return subprocess.run(['lake', 'env', 'sh', '-c', 'LEAN_PATH="$1:$LEAN_PATH"; shift; exec lean "$@"', 'sh',
-                           str(tmp), *flags, str(cert)], cwd=ROOT, capture_output=True, text=True, timeout=1800)
+    return lake_env('sh', '-c', 'LEAN_PATH="$1:$LEAN_PATH"; shift; exec lean "$@"', 'sh', str(tmp), *flags, str(cert))
 
 
 def check_certificate(cert, tmp):
@@ -235,8 +257,7 @@ def compile_module(module, tmp):
 
 def check_native_binding():
     fixture = ROOT / 'tests/roadmap/air-semantics/CanonBinding.lean'
-    result = subprocess.run(['lake', 'env', 'lean', '--run', str(fixture)],
-                            cwd=ROOT, capture_output=True, text=True, timeout=1800)
+    result = lake_env('lean', '--run', str(fixture))
     assert result.returncode == 0, result.stdout + result.stderr
     lines = result.stdout.splitlines()
     assert lines[0] == 'native-debug-binding: 17 complete snapshots checked', result.stdout
@@ -330,8 +351,7 @@ def check_null_pointers(binary, tmp):
         shutil.copy(air / f'nullpointers.{fn}.json', few)
     gen, cert, _ = certify(binary, few, tmp, 'NullMutants', 'nullpointers.')
     check_module(gen, cert, tmp)
-    for name, mutation in NULL_MUTATIONS.items():
-        reject_mutant(name, cert.read_text(), *mutation, tmp)
+    together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in NULL_MUTATIONS.items()])
 
 
 def check_slices(binary, tmp):
@@ -595,10 +615,9 @@ def check_struct_values(binary, tmp):
             check_module(gen, cert, here)
         print(f'struct values {export}: {len(certified)} functions {"check" if elaborate else "have a certificate"}')
     # The mutants are of the last export's certificate.
-    for name, mutation in STRUCT_MUTATIONS.items():
-        reject_mutant(name, text, *mutation, here)
-    for name, mutation in STRUCT_GEN_MUTATIONS.items():
-        reject_generated_first(name, gen, cert, *mutation, here)
+    together([(reject_mutant, name, text, *mutation, here) for name, mutation in STRUCT_MUTATIONS.items()]
+             + [(reject_generated_first, name, gen, cert, *mutation, here)
+                for name, mutation in STRUCT_GEN_MUTATIONS.items()])
 
 
 # The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
@@ -682,8 +701,8 @@ def reject_together(mutants, gen, cert, tmp):
 
 def check_union_values(binary, tmp):
     modules, here = check_values(binary, tmp, 'union_values', UNION_PARTS, UNION_EXCLUDED)
-    for name, mutation in UNION_GEN_MUTATIONS.items():
-        reject_generated_first(name, *modules[1], *mutation, here)
+    together([(reject_generated_first, name, *modules[1], *mutation, here)
+              for name, mutation in UNION_GEN_MUTATIONS.items()])
 
 
 # The functions of tests/roadmap/array-values without a certificate, and why: a word of the reason.
@@ -812,7 +831,8 @@ def reject_definitions(gen, cert, mutants, tmp):
     """The certificate `cert` fails against each mutant of the generated module `gen`: name -> (the definition
     that it changes, text, mutated text, the theorem of the certificate that must break)."""
     generated, source = gen.read_text(), cert.read_text()
-    for name, (definition, old, new, theorem) in mutants.items():
+
+    def reject(name, definition, old, new, theorem):
         start = re.search(rf'^def {definition} ', generated, re.M).start()
         end = generated.index('\n\n', start)
         assert generated[start:end].count(old) == 1, (name, old)
@@ -821,6 +841,8 @@ def reject_definitions(gen, cert, mutants, tmp):
         (work / gen.name).write_text(generated[:start] + generated[start:end].replace(old, new) + generated[end:])
         compile_module(work / gen.name, work)
         reject_first(name, source, theorem, work)
+
+    together([(reject, name, *mutant) for name, mutant in mutants.items()])
 
 
 # Mutants of the generated module of `tests/roadmap/spawn-arms` (`reject_definitions`).
@@ -963,46 +985,51 @@ def check_modeled_panic_cycle(binary, tmp):
     print('modeled panic: acyclic executable certificate checks; original recursive policy retained')
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('binary', type=Path)
-    parser.add_argument('--native-binding-only', action='store_true',
-                        help='run only complete native debug-ID binding and rejection controls')
-    args = parser.parse_args()
-    if args.native_binding_only:
-        check_native_binding()
-        return
-    # Audit regressions for the placement and same-arbitrary-oracle boundaries, and for an integer
-    # with padding bits in memory.
+def check_regressions():
+    """Audit regressions for the placement and same-arbitrary-oracle boundaries, and for an integer
+    with padding bits in memory."""
     for name in ('PlacementCounterexample', 'RenumberOracle', 'PaddedInt'):
         result = lean(ROOT / f'tests/roadmap/air-semantics/{name}.lean')
         assert result.returncode == 0, result.stdout + result.stderr
-    result = lean(ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean')
+
+
+def check_round_trip():
+    fixture = ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean'
+    result = lean(fixture)
     assert result.returncode == 0, result.stdout + result.stderr
-    tables = (ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean').read_text().count('\n#eval checkTable ')
+    tables = fixture.read_text().count('\n#eval checkTable ')
     # RoundTrip's line per table: the complete original program binds the certified names.
     assert len(re.findall(r'original AIR terms and \d+ certified names bound', result.stdout)) == tables, \
         result.stdout
     print(result.stdout, end='')
-    with tempfile.TemporaryDirectory() as tmp:
+
+
+def main():
+    global LEAN_SLOTS
+    parser = argparse.ArgumentParser()
+    parser.add_argument('binary', type=Path)
+    parser.add_argument('--native-binding-only', action='store_true',
+                        help='run only complete native debug-ID binding and rejection controls')
+    parser.add_argument('--jobs', type=int, default=1, help='Lean processes at once (3 to 5.5 GB each)')
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error('--jobs needs at least 1')
+    if args.native_binding_only:
         check_native_binding()
-        for name, (ex, *mutation) in MUTATIONS.items():
-            reject_mutant(name, (ROOT / 'Proofs' / ex / 'AirCert.lean').read_text(), *mutation, Path(tmp))
-        check_caller(args.binary, Path(tmp))
-        check_slices(args.binary, Path(tmp))
-        check_clique_order(args.binary, Path(tmp))
-        check_view_calls(args.binary, Path(tmp))
-        check_null_pointers(args.binary, Path(tmp))
-        check_struct_values(args.binary, Path(tmp))
-        check_union_values(args.binary, Path(tmp))
-        check_array_values(args.binary, Path(tmp))
-        check_bit_operations(args.binary, Path(tmp))
-        check_globals(args.binary, Path(tmp))
-        check_atomic_arms(args.binary, Path(tmp))
-        check_spawns(args.binary, Path(tmp))
-        check_sync(args.binary, Path(tmp))
-        check_dispatcher(Path(tmp))
-        check_modeled_panic_cycle(args.binary, Path(tmp))
+        return
+    LEAN_SLOTS = threading.Semaphore(args.jobs)
+    with tempfile.TemporaryDirectory() as tmp:
+        def apart(check, *inputs):
+            """`check` with a directory of its own."""
+            check(*inputs, Path(tempfile.mkdtemp(dir=tmp)))
+
+        together([(check_regressions,), (check_round_trip,), (check_native_binding,), (apart, check_dispatcher)]
+                 + [(apart, reject_mutant, name, (ROOT / 'Proofs' / ex / 'AirCert.lean').read_text(), *mutation)
+                    for name, (ex, *mutation) in MUTATIONS.items()]
+                 + [(apart, check, args.binary) for check in (
+                     check_caller, check_slices, check_clique_order, check_view_calls, check_null_pointers,
+                     check_struct_values, check_union_values, check_array_values, check_bit_operations,
+                     check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle)])
     print('AIR semantics Lean checks passed')
 
 
