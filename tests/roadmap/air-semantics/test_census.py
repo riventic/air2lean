@@ -82,6 +82,8 @@ class Reasons(unittest.TestCase):
         for one, other in (('calls `demo.f`, which is outside the fragment',
                             'calls `g`, which is outside the fragment'),
                            ('inst 3: an indirect call', 'inst 12: an indirect call'),
+                           ('can call `f` through a pointer, which is outside the fragment',
+                            'can call `demo.g` through a pointer, which is outside the fragment'),
                            ('a parameter of the struct `A`, whose field `x` has a type outside the fragment',
                             'a parameter of the struct `B`, whose field `y` has a type outside the fragment')):
             self.assertEqual(census.reason_class(one), census.reason_class(other))

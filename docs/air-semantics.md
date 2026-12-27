@@ -1790,8 +1790,8 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-27: 21466 functions in 1435 translations, 700 of them rejected and 20766 accepted. `Sem` covers
-15873 of the accepted ones. The generator certifies 7096, 344 of them in modules with a recursive
+On 2026-12-27: 21546 functions in 1435 translations, 716 of them rejected and 20830 accepted. `Sem` covers
+15937 of the accepted ones. The generator certifies 7264, 400 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
 kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
@@ -1948,8 +1948,8 @@ constants to a bit or a lane 155 (149), indirect calls that convert their argume
 or can reach a function outside the program 17 (17). A global without a block keeps 22 (22) outside.
 
 Missing certificates, by the first reason of each function: a translation with a model registry
-3562, a callee outside the fragment 1309, an instruction outside it 1129, an access through a pointer outside
-it 1075, an operand outside it 838, a store of a type outside it 823.
+3562, a callee outside the fragment 1284 (and 79 that a call through a pointer can run), an instruction outside
+it 1129, an access through a pointer outside it 1075, an operand outside it 843, a store of a type outside it 823.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 
