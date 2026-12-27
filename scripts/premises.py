@@ -752,6 +752,7 @@ class Repository:
     errors: list[str]
     ctors: dict[str, list[Decl]] = field(default_factory=dict)  # constructor short name -> inductives
     _visible: dict[str, set[str]] = field(default_factory=dict)
+    _gate_scope: dict[str, tuple] = field(default_factory=dict)
     _instances: list | None = None
     _runtime_rules: dict[str, tuple] = field(default_factory=dict)
 
@@ -786,7 +787,9 @@ class Repository:
 
     def gate_scope(self, lean: LeanFile) -> tuple[dict[str, Registry], set[str]]:
         """The gate-time modules that `lean` sees, also through the files that stand in for one, and
-        the files that it and these stand-ins see."""
+        the files that it and these stand-ins see (cached per file)."""
+        if lean.rel in self._gate_scope:
+            return self._gate_scope[lean.rel]
         gates: dict[str, Registry] = {}
         scope, pending = set(), [lean]
         while pending:
@@ -796,6 +799,7 @@ class Repository:
             scope |= seen
             pending += [self.files[rel] for registry in gates.values() for rel in registry.like
                         if rel in self.files and rel not in scope]
+        self._gate_scope[lean.rel] = gates, scope
         return gates, scope
 
 
@@ -932,15 +936,16 @@ def scope_bases(d: Decl) -> list[str]:
 
 
 def resolve(repo: Repository, decl: Decl) -> list[Decl]:
-    """Declarations named by `decl`, resolved against its own file's imports."""
+    """Declarations named by `decl`, resolved against its own file's imports and, for a gate-time
+    one, against what the files that stand in for it see."""
     if decl.targets is not None:
         return decl.targets
-    visible = repo.visible(decl.file)
+    visible = repo.gate_scope(decl.file)[1]
     bases = scope_bases(decl)
 
     def lookup(name: str, scope: Decl | None = None) -> list[Decl]:
         """`name` in `decl`'s scope, or in `scope`'s (its namespaces, opens and imports)."""
-        names, vis = (bases, visible) if scope is None else (scope_bases(scope), repo.visible(scope.file))
+        names, vis = (bases, visible) if scope is None else (scope_bases(scope), repo.gate_scope(scope.file)[1])
         return [t for base in names for t in repo.table.get(f"{base}.{name}" if base else name, ())
                 if t.file.rel in vis]
 
@@ -1764,7 +1769,8 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
     state (`d.eq_1`, `d.match_1.eq_1`, `d._proof_1`, `S.mk.injEq`): what the source shows of the
     declaration `d` that the helper is named after. That one is of the module of the longest prefix
     in the graph, else of the helper's own. A definition of a module that a gate made (`made`) has no
-    source: what the index gives to any theorem that sees the module."""
+    source: what the index gives to any theorem that sees the module. One of Lean's own brings nothing
+    of the project, so its helper may rest on the universal premises only."""
     modules: dict[str, str] = {}
     for node in nodes.values():
         modules.setdefault(node.get("user_name", node["name"]), node["module"])
@@ -1785,6 +1791,9 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
         parent = equation_parent(nodes[theorem["name"]], nodes)
         module = parent["module"] if parent else next((modules[p] for p in prefixes if p in modules), own)
         client = (source_files or {}).get(own, files.get(own))
+        if module.split(".")[0] in EXTERNAL_IMPORTS:
+            bounds[theorem["name"]] = set(repo.config["universal"])
+            continue
         if module in made and client in repo.files:
             key, owners = client, [Decl("", "theorem", repo.files[client], 0, "", (), ())]
         else:
