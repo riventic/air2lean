@@ -1085,6 +1085,11 @@ Values in memory at every pointer width and byte order ([PR1593](https://github.
 encoding of every value kind is one definition over the target's profile (`Sem.encOf`), with round-trip theorems
 (`Air2Lean/SemRoundTrip.lean`); 2064 cases of committed s390x, mips64, wasm32 and x86_64 exports give the values observed natively.
 
+The interpreter's memory at program start ([PR1591](https://github.com/riventic/air2lean/pull/1591)) has a block for every
+global, equal to the generated `mem0` on the global-initializer exports at x86_64, s390x and wasm32; `threadlocal` globals have
+one instance per thread, and `extern` globals come from the environment (EXT-06). Certificates are stated over these blocks.
+Open: certificates of a spawn in a program with `threadlocal` globals.
+
 ## V02 — Normalization and emission preservation
 
 Classification: research.

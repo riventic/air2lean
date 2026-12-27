@@ -13,7 +13,7 @@ until its full acceptance is established.
 
 ## Current state
 
-State of 2026-12-27, with #1588, #1607, #1608 and #1609.
+State of 2026-12-27, with batch 37 (#1587, #1591, #1593, #1612 and #1615).
 **This page is the shared ledger**: what is complete, what is open, on which branch it lies and
 what comes next. The counts, the table of open engine rows and the requirement register are generated;
 a PR that changes the state of an open item updates [Open work](#open-work) with it.
@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(363 rows: 99 open, 264 closed); the open rows are [below](#open-engine-rows).
+(364 rows: 99 open, 265 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -48,7 +48,7 @@ In the order in which it should be finished.
 | [E03](#e03-environment-operations) | the compiled premises of the committed fixtures, compared with the premise index | #1613, WIP; gate-time translations: done (#1600); `errno`: done (#1588, #1609) |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
 | [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | join engine: done (#1610, #1612); the step itself: #1617, WIP; next families below |
-| [V01](#v01-and-v02-certified-translation) | formal semantics for every operation the translator accepts | #1591 and #1593, WIP |
+| [V01](#v01-and-v02-certified-translation) | formal semantics for every operation the translator accepts | five lanes, see step 7 to 9 |
 | [V02](#v01-and-v02-certified-translation) | a certificate for every accepted translation; no trusted rewrite | steps 4, 5, 7 and 10 to 12 below |
 
 ### E03: environment operations
@@ -81,6 +81,7 @@ In the order in which it should be finished.
   one walk is open, #1617). About 72
   hand-written loop invariants remain, listed by family in
   [invariant synthesis](docs/invariant-synthesis.md).
+- **In work:** `claude/p09-fold-loops` (CRC and SHA-2 loops), `claude/p09-switch-heap` (heap order, labelled switches).
 - **Next families:** the CRC loops (4), SHA-2's last four
   ([invgen-store-from-end](docs/engine-ledger.md#row-invgen-store-from-end),
   [invgen-fold-by-call](docs/engine-ledger.md#row-invgen-fold-by-call)), then labelled
@@ -92,30 +93,31 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 20,626 functions of the committed exports that the translator accepts, the semantics covers 13,560 and
-6,035 have a certificate (2026-12-26; an upper bound: not every one of them has been elaborated by Lean,
-[certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)); of the 146 example functions, 115. The largest groups that one change would
-move are translations with a model registry, which get no certificate at all (3,562), globals without a block (1,005),
-casts (551), vector lane pointers (467) and indirect calls (411).
+Of the 20,666 functions of the committed exports that the translator accepts, the semantics covers 15,567 and
+7,056 have a certificate (2026-12-27; an upper bound: not every one of them has been elaborated by Lean,
+[certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)); of the 146 example functions, 115. The largest groups
+without a certificate are translations with a model registry (3,562); without semantics, for one reason only, pointers
+to vector lanes (646), casts (563), indirect calls (439), `@returnAddress` (421), functions outside the program (305)
+and slice constants (294).
 
 | Step | What is left | Branch |
 |---|---|---|
 | 1 | Census of what is missing on both sides | done |
-| 2 | Unions in memory, from a call or a payload ([cert-union-memory](docs/engine-ledger.md#row-cert-union-memory), [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call)) | handoff `claude/v02-unions` |
-| 3 | One definition of copies and field projections (SEM-06): the length of a read-only copy of a slice | handoff `claude/v01-paths` |
-| 4 | One kind of canonicalizer step is still trusted, the slice length of a copy: prove it, or stop the rewrite (the folds `s[i].f` and of a whole-array item are stopped, #1611 and #1615) | next: the slice length of a copy (740 functions; handoff `claude/v01-paths`) |
-| 5 | A certificate states its theorem about the raw function, checked in the kernel | not started |
-| 6 | Globals, function addresses, `threadlocal`, `extern` | #1591 `claude/v01-globals`, WIP, builds |
-| 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | not started; plan for b and c in the handoff `claude/v01-sync`, design for a in `claude/v02-unions` |
-| 8 | Values in memory at every pointer width and byte order: done (#1593). Pointers to vector lanes, big-endian bit-pointers, vector items without a byte of their own ([v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | not started; handoff `claude/v01-memdict` |
-| 9 | Remaining instruction arms: labelled switch, packed and union fields, float lanes, flagged floats | handoff `claude/v01-arms`, list in its section 4 |
-| 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), atomics on enums (d), `std.Io` in memory (e) | handoffs `claude/v02-arrays` for b, `claude/v01-paths` for c and d |
-| 11 | Certificates for translations with a model registry; for `layout`, `lists`, `sync`, `threadsync`, `floatops` (187 functions), then the fixtures | not started |
-| 12 | Elaborate every certificate that the census counts ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)) | not started |
+| 2 | Unions in memory, from a call or a payload ([cert-union-memory](docs/engine-ledger.md#row-cert-union-memory), [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call)) | `claude/v02-memory-rules` |
+| 3 | One definition of copies and field projections (SEM-06): the length of a read-only copy of a slice | `claude/v02-copy-length` |
+| 4 | One kind of canonicalizer step is still trusted, the slice length of a copy: prove it, or stop the rewrite (the folds `s[i].f` and of a whole-array item are stopped, #1611 and #1615) | `claude/v02-copy-length` (740 functions) |
+| 5 | A certificate states its theorem about the raw function, checked in the kernel | `claude/v02-raw-theorem` |
+| 6 | Globals, function addresses, `threadlocal`, `extern` (#1591) | done, but for certificates of a spawn in a program with `threadlocal` globals |
+| 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | `claude/v01-indirect-calls` for a, `claude/v01-externals` for b and c |
+| 8 | Values in memory at every pointer width and byte order: done (#1593). Pointers to vector lanes, big-endian bit-pointers, vector items without a byte of their own ([v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | `claude/v01-lane-pointers` |
+| 9 | Remaining instruction arms: casts, labelled switch, packed and union fields, float lanes, flagged floats; constants with payloads, slices and undefined parts | `claude/v01-casts`, `claude/v01-constants` |
+| 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), atomics on enums (d), `std.Io` in memory (e) | `claude/v02-memory-rules` for c and d; handoff `claude/v02-arrays` for b |
+| 11 | Certificates for translations with a model registry; for `layout`, `lists`, `sync`, `threadsync`, `floatops` (187 functions), then the fixtures | `claude/v02-registry-certs` |
+| 12 | Elaborate every certificate that the census counts ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)) | `claude/v02-cert-check` |
 | 13 | Refresh the trust report and close | last |
 
 V01 closes with steps 6 to 9 and 13; V02 needs all of them. `Sem.lean` and `Certificate.lean` are touched by almost
-every step: run one lane on the semantics and one on certificates at a time.
+every step: new semantics and new rules go into modules of their own.
 
 ### Work beside the open requirements
 
