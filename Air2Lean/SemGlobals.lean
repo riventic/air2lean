@@ -268,11 +268,9 @@ def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyI
   | .float t' bits => match floatTy? f t, itemEnc? f t with
     | some fmt, some e =>
       if exact && sameTy f t' t && (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN then
-        -- The bits as one integer; a float stored in words (an `f80` at big endian from Zig 0.17) has no
-        -- bytes here, because the emitter's constant does not follow its words.
-        if (f.layouts[t]?.getD {}).floatWords.isEmpty then
-          some (Zig.padTo e.size (Zig.intBytesOf (byteOrder f) (BitVec.ofNat fmt.width bits)))
-        else none
+        let l := f.layouts[t]?.getD {}
+        some ((Zig.wordsEncOf (byteOrder f) fmt.width (capBelow l.alignCap (Zig.intAlign fmt.width)) l.floatWords).encode
+          (BitVec.ofNat fmt.width bits))
       else joined (some e) ((scalarInit f blockOf (.float t' bits)).bind (ofTy f t))
     | _, _ => none
   | v => joined (itemEnc? f t) ((scalarInit f blockOf v).bind (ofTy f t))

@@ -4536,8 +4536,9 @@ def targetInitChecks : List Check :=
     constAre "init.be.nan" be64 tF32 (.float tF32 0x7fc00001) (ints [0x7f, 0xc0, 0, 1]),
     constAre "init.be.f80" be64 tgF80 (.float tgF80 0x3FFF8000000000000000)
       (ints [0x80] ++ zeros 7 ++ ints [0x3F, 0xFF] ++ undefs 6),
-    -- A NaN stored in words has no bytes: the emitter's constant is one integer.
-    constNone "init.be.f80.nan" be64 tgF80 (.float tgF80 0x7FFFC000000000000001),
+    -- A NaN's exact bits in the same words (`Zig.wordsEncOf`).
+    constAre "init.be.f80.nan" be64 tgF80 (.float tgF80 0x7FFFC000000000000001)
+      (ints [0xC0] ++ zeros 6 ++ ints [1, 0x7F, 0xFF] ++ undefs 6),
     -- Lane 0 is the highest: `1 << 21 | undefined << 14 | 3 << 7 | 4`, 28 bits in 4 bytes, the highest byte first.
     constAre "init.be.vec.bits" be64 tV4U7 w
       [two (u8 4) (u8 0), .optSome (two (u8 0xE0) (u8 0x20)), two (u8 6) (u8 1), u8 0x84],
