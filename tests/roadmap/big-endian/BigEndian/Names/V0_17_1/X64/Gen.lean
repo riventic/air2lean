@@ -230,4 +230,40 @@ def storedLenByte (p0 : Color) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
 
 attribute [zig_run] storedLenByte
 
+structure storedNullableLenByteLocals where
+  s : Zig.Ptr
+  deriving Inhabited
+
+inductive storedNullableLenByteExit where
+  | ret (v : BitVec 8)
+  | br12
+
+def storedNullableLenByte (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (BitVec 8) := do
+  let s4 ← Zig.allocStack 16 8
+  let e ← ((do
+    let i3 ← Zig.callM (Zig.ptrFromAddrNullable (p0).toNat)
+    let i4 ← pure (← get).s
+    let i5 ← pure i3
+    let i6 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
+    let i7 ← pure (⟨i5, i6⟩ : Zig.Slice)
+    let _i8 ← (letI : Zig.Enc (Zig.Slice) := Zig.nullableSliceEnc; Zig.store (α := Zig.Slice) 8 i4 i7)
+    let i9 ← pure (i4)
+    let i10 ← Zig.add false (8 : BitVec 64) p2
+    let i11 ← pure (Zig.lt false i10 (16 : BitVec 64))
+    match ← ((do
+      if i11 then (do
+        pure .br12)
+      else (do
+        throw (.site storedNullableLenByteLocals 15 .outOfBounds))) : Zig.MM storedNullableLenByteLocals storedNullableLenByteExit) with
+    | .br12 => (do
+      let i17 ← Zig.callM (Zig.checkIndex (16 : BitVec 64) i10 >>= fun _ => Zig.load (BitVec 8) 1 (i9.elem 1 i10))
+      pure (.ret i17))
+    | e => pure e) : Zig.MM storedNullableLenByteLocals storedNullableLenByteExit).run' { (default : storedNullableLenByteLocals) with s := s4 }
+  Zig.free s4
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] storedNullableLenByte
+
 end BigEndian.Names.V0_17_1.X64
