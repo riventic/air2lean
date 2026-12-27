@@ -23,15 +23,16 @@ function pointer (`AbiCall.via`), whose calls convert their arguments.
 
 namespace Air2Lean
 
-/-- One function whose address the program has: its function type, its name, and its block; `none` for a
-program without the blocks of its globals (`Sem.withGlobals`). -/
-abbrev FnRow := String × String × Option Nat
+/-- One function whose address the program has: its function type, its name (`none`: a function that the
+export cut at the `std.Io` interface, so a call of it is illegal), and its block (`none` in a program
+without the blocks of its globals, `Sem.withGlobals`). -/
+abbrev FnRow := String × Option String × Option Nat
 
-/-- The row of the global `g` of `f`, if it is a function that the program can run. -/
+/-- The row of the global `g` of `f`, if it is a function. -/
 def Program.fnRow? (p : Program) (f : Func) (g : Global) : Option FnRow :=
   match g.init, f.types[g.ty]? with
   | some (.func name ..), some (.other tn) =>
-    if f.ioModel == .translated && (p.lookup name).isNone then none else some (tn, name, g.block)
+    some (tn, if f.ioModel == .translated && (p.lookup name).isNone then none else some name, g.block)
   | _, _ => none
 
 /-- Every function whose address the program has, once. -/
@@ -44,7 +45,7 @@ def Program.converts (p : Program) (tn : String) : Bool :=
 
 /-- The functions of the type `tn` by their blocks; `none` if one has no block, or if a pointer of the
 type can be a function that is called with converted arguments. -/
-def Program.fnTable (p : Program) (tn : String) : Option (List (Nat × String)) :=
+def Program.fnTable (p : Program) (tn : String) : Option (List (Nat × Option String)) :=
   if p.converts tn then none else
     (p.fnRows.filter (·.1 == tn)).mapM fun (_, name, block) => block.map (·, name)
 
@@ -54,7 +55,8 @@ def Program.fnAt (p : Program) (f : Func) (ty : Option TyId) (q : Zig.Ptr) : Zig
   | none => ExceptT.mk none
   | some (tn, table) =>
     match (if q.off == 0 then q.block else none).bind (List.lookup · table) with
-    | some name => pure name
+    | some (some name) => pure name
+    | some none => throw .illegal
     | none => if f.openFnTys.contains tn then ExceptT.mk none else throw .illegal
 
 /-- Why a call in `f` through a pointer of the AIR type `ty` has no meaning, or `none`. -/
@@ -69,7 +71,7 @@ def Program.fnTypeReason (p : Program) (f : Func) (ty : TyId) : Option String :=
     else match p.fnTable tn with
       | none => some "an indirect call in a program without the blocks of its globals (constants on a cycle; `withGlobals`, not staged)"
       | some table =>
-        if table.all fun (_, name) => (p.lookup name).isSome then none
+        if table.all fun (_, name) => name.all fun n => (p.lookup n).isSome then none
         else some "an indirect call that can reach a function outside the program (a registry model, stage 6)"
 
 /-- The lookup reads the functions' globals, types, conversions and names only. -/

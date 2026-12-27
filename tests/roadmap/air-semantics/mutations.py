@@ -1734,13 +1734,14 @@ FN = {
     'fn-offset-unchecked': one('match (if q.off == 0 then q.block else none).bind',
                                'match (if true then q.block else none).bind', 'fn.offset'),
     'fn-other-address-stuck': one('then ExceptT.mk none else throw .illegal\n', 'then ExceptT.mk none else ExceptT.mk none\n',
-                                  'fn.signature fn.offset fn.data fn.null fn.address fn.dangling fn.cut'),
+                                  'fn.signature fn.offset fn.data fn.null fn.address fn.dangling'),
+    'fn-cut-stuck': one('| some none => throw .illegal', '| some none => ExceptT.mk none', 'fn.cut'),
     'fn-open-interface-illegal': one('if f.openFnTys.contains tn then ExceptT.mk none', 'if false then ExceptT.mk none',
                                      'fn.open.other'),
     'fn-converted-called': one('  if p.converts tn then none else\n', '  if false then none else\n', 'fn.converted'),
-    'fn-cut-called': one('if f.ioModel == .translated && (p.lookup name).isNone then none else',
-                         'if false then none else', 'fn.cut'),
-    'fn-reason-outside-dropped': one('if table.all fun (_, name) => (p.lookup name).isSome then none', 'if true then none',
+    'fn-cut-called': one('if f.ioModel == .translated && (p.lookup name).isNone then none else some name',
+                         'some name', 'fn.cut'),
+    'fn-reason-outside-dropped': one('if table.all fun (_, name) => name.all fun n => (p.lookup n).isSome then none', 'if true then none',
                                      'fn.reason.gone'),
 }
 
