@@ -144,8 +144,14 @@ variable {T : Type}
 heap's loops keep it folded. -/
 @[irreducible] def byKey (key : T → Nat) (a b : T) : Bool := decide (key a < key b)
 
-@[fsym_arith] theorem byKey_eq {key : T → Nat} {a b : T} : byKey key a b = decide (key a < key b) := by
+theorem byKey_eq {key : T → Nat} {a b : T} : byKey key a b = decide (key a < key b) := by
   unfold byKey; rfl
+
+@[fsym_arith] theorem byKey_true {key : T → Nat} {a b : T} : byKey key a b = true ↔ key a < key b := by
+  rw [byKey_eq, decide_eq_true_eq]
+
+@[fsym_arith] theorem byKey_false {key : T → Nat} {a b : T} : byKey key a b = false ↔ key b ≤ key a := by
+  rw [byKey_eq, decide_eq_false_iff_not, Nat.not_lt]
 
 instance {key : T → Nat} : WeakOrder (byKey key) := .of_key key fun _ _ => byKey_eq
 

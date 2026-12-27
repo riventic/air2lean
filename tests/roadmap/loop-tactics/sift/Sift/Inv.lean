@@ -1,4 +1,4 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","3b0b89e8b254cda99c9503d26a8b02857943f231b1103b160b0020d9c49f2c1e"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenHeap","73e37f1a49abaab1f640f141807812c39a0eee4edefbddbb4cc4992517e7a570"],["Air2Lean.InvGenIndexed","7fea97e8ddfc64a03b9ff879334c7c8f71218571a9cf90f7ef7e4f03a7c40b6e"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","92459a9ea0d0c7b5eac7a90c718f2265c2c07d18b9411a8028bba5bda7123044"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","63a66d54b463e86e1e864465851a93e1930caea0c304747f739f5862401acba0"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"f4a6b24a3616c1221558af9f2b266389d91a8adebc0d595dff72409992139ec6"},"inputs":[["tests/roadmap/loop-tactics/sift/Sift/Gen.lean","467cf3de790ea4aeb08966cb5f7a5b97dfedd2196dd1970f9a1b6525cf719da3"]],"loops":[{"fingerprint":"8bf6d1b7e36f0844698068e622b9727d70d1062d76511091c9c5822ad39fa9ea","function":"down","loop":"down.loop8","none":"the step check failed: (kernel) declaration has metavariables 'Sift.down.loop8.step'"},{"fingerprint":"71ded3495cdcc41f421ec5112e3cd13b0c4a7c0c357c1eee90b715a5f8514e00","function":"downLeast","loop":"downLeast.loop8","none":"the tests of an iteration do not make its exchange one of a sift: `SiftedDown (lt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)` (postcondition_not_proved)"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"1ab393f9a1f7c899435af4c8314ec73438d91226f305cd97d61573c81bba130f","function":"least","loop":"least.loop11","pruned":[]},{"fingerprint":"688b6b28d3a4cea0d1b91a0ef025d081a5f79c271dd04a791e1c66ec3147378c","function":"leftOnly","loop":"leftOnly.loop8","none":"the tests of an iteration do not make its exchange one of a sift: `SiftedDown (lt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)` (postcondition_not_proved)"},{"fingerprint":"efec3adf9e55da2786ca80c20700893f5abd0cd340bcedc63936bd37ae7d9d50","function":"lost","loop":"lost.loop9","none":"an iteration with 1 stores, not the two of an exchange"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"6845f6426db227ae40814b0c1467ec8aa084f2dfd90d8d2fbb7ae525600529dd","function":"upMax","loop":"upMax.loop9","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"c59e61caaf316047ac0315db67aa53b009e30bfbcaea3de9b95a9b29c9eb64b0","function":"upMin","loop":"upMin.loop9","pruned":[]},{"fingerprint":"c583aa187e039e49982e07b5a9d39000c4bfb5ab268d749ea96ccf4680ec46c4","function":"wide","loop":"wide.loop9","none":"a swap of the items `s.i` and `?m.138`, whose indices are not two locals"},{"fingerprint":"e7dc1f7e8766e57a2edb666a98b1e2a6ad1010d8d134cbbcb69bdef918657e1b","function":"wrongChild","loop":"wrongChild.loop8","none":"the tests of an iteration do not make its exchange one of a sift: `SiftedDown (gt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)` (postcondition_not_proved)"}],"module":"Sift.Gen","namespace":"Sift","output":"18da9f6eec42c0f00021a6a09abadfdc2cfde4e96a89af48199544f5ba272b32","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","3b0b89e8b254cda99c9503d26a8b02857943f231b1103b160b0020d9c49f2c1e"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenHeap","73e37f1a49abaab1f640f141807812c39a0eee4edefbddbb4cc4992517e7a570"],["Air2Lean.InvGenIndexed","7fea97e8ddfc64a03b9ff879334c7c8f71218571a9cf90f7ef7e4f03a7c40b6e"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","92459a9ea0d0c7b5eac7a90c718f2265c2c07d18b9411a8028bba5bda7123044"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","63a66d54b463e86e1e864465851a93e1930caea0c304747f739f5862401acba0"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"f4a6b24a3616c1221558af9f2b266389d91a8adebc0d595dff72409992139ec6"},"inputs":[["tests/roadmap/loop-tactics/sift/Sift/Gen.lean","467cf3de790ea4aeb08966cb5f7a5b97dfedd2196dd1970f9a1b6525cf719da3"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"8bf6d1b7e36f0844698068e622b9727d70d1062d76511091c9c5822ad39fa9ea","function":"down","loop":"down.loop8","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"71ded3495cdcc41f421ec5112e3cd13b0c4a7c0c357c1eee90b715a5f8514e00","function":"downLeast","loop":"downLeast.loop8","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"1ab393f9a1f7c899435af4c8314ec73438d91226f305cd97d61573c81bba130f","function":"least","loop":"least.loop11","pruned":[]},{"fingerprint":"688b6b28d3a4cea0d1b91a0ef025d081a5f79c271dd04a791e1c66ec3147378c","function":"leftOnly","loop":"leftOnly.loop8","none":"the tests of an iteration do not make its exchange one of a sift: `SiftedDown (lt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)` (postcondition_not_proved)"},{"fingerprint":"efec3adf9e55da2786ca80c20700893f5abd0cd340bcedc63936bd37ae7d9d50","function":"lost","loop":"lost.loop9","none":"an iteration with 1 stores, not the two of an exchange"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"6845f6426db227ae40814b0c1467ec8aa084f2dfd90d8d2fbb7ae525600529dd","function":"upMax","loop":"upMax.loop9","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"c59e61caaf316047ac0315db67aa53b009e30bfbcaea3de9b95a9b29c9eb64b0","function":"upMin","loop":"upMin.loop9","pruned":[]},{"fingerprint":"c583aa187e039e49982e07b5a9d39000c4bfb5ab268d749ea96ccf4680ec46c4","function":"wide","loop":"wide.loop9","none":"a swap of the items `s.i` and `?m.90`, whose indices are not two locals"},{"fingerprint":"e7dc1f7e8766e57a2edb666a98b1e2a6ad1010d8d134cbbcb69bdef918657e1b","function":"wrongChild","loop":"wrongChild.loop8","none":"the tests of an iteration do not make its exchange one of a sift: `SiftedDown (gt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)` (postcondition_not_proved)"}],"module":"Sift.Gen","namespace":"Sift","output":"9046311c313f20f611caf1f5c43775b8734925b1a9ceedb7b36fb34d2cc283d0","version":3}
 import Sift.Gen
 import ZigLean.Sep.Inv.Sift
 import ZigLean.Sep.Core.Ghost
@@ -14,6 +14,58 @@ set_option linter.unusedVariables false
 
 namespace Sift
 open Zig Zig Zig.FAssn
+
+/-- The invariant of `down.loop8`, a loop that exchanges item `i` of `i4.ptr` with a least child until none is before it. `s0` holds the locals at loop entry.
+Nothing is said of `m`, which an iteration changes. -/
+@[fsym_inv] def down.loop8.inv (i4 : Slice) (h0 : List (BitVec 32)) (s0 s : downLocals) : FAssn :=
+  FAssn.ex fun w0 : List (BitVec 32) =>
+  ⟪i4.len.toNat ≤ h0.length ∧
+      i4.len.toNat ≤ i4.len.toNat ∧
+      2 * h0.length < 2 ^ 64 ∧
+      s.i.toNat ≤ i4.len.toNat ∧
+      w0.length = h0.length ∧
+      SiftDown (lt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0) s.i.toNat⟫ ⋆
+    up (arr i4.ptr w0) ⋆
+    unmetered
+
+/-- The exit of `down.loop8`: the item is in its place. -/
+@[fsym_inv] def down.loop8.post (i4 : Slice) (h0 : List (BitVec 32)) (s0 : downLocals) (r : downExit × downLocals) : FAssn :=
+  FAssn.ex fun w0 : List (BitVec 32) =>
+  ⟪r.1 = downExit.br7 ∧
+      w0.length = h0.length ∧
+      SiftedDown (lt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)⟫ ⋆
+    up (arr i4.ptr w0) ⋆
+    unmetered
+
+/-- The measure of `down.loop8`. -/
+@[fsym_inv] def down.loop8.meas (i4 : Slice) (s : downLocals) : Nat :=
+  i4.len.toNat - s.i.toNat
+
+/-- The invariant of `downLeast.loop8`, a loop that exchanges item `i` of `i4.ptr` with a least child until none is before it. `s0` holds the locals at loop entry.
+Nothing is said of `c`, which an iteration changes. -/
+@[fsym_inv] def downLeast.loop8.inv (i4 : Slice) (h0 : List (BitVec 32)) (s0 s : downLeastLocals) : FAssn :=
+  FAssn.ex fun w0 : List (BitVec 32) =>
+  ⟪i4.len.toNat ≤ h0.length ∧
+      i4.len.toNat ≤ i4.len.toNat ∧
+      2 * h0.length < 2 ^ 64 ∧
+      s.i.toNat ≤ i4.len.toNat ∧
+      w0.length = h0.length ∧
+      SiftDown (lt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0) s.i.toNat⟫ ⋆
+    up (arr i4.ptr w0) ⋆
+    unmetered
+
+/-- The exit of `downLeast.loop8`: the item is in its place. -/
+@[fsym_inv] def downLeast.loop8.post (i4 : Slice) (h0 : List (BitVec 32)) (s0 : downLeastLocals) (r : downLeastExit × downLeastLocals) : FAssn :=
+  FAssn.ex fun w0 : List (BitVec 32) =>
+  ⟪r.1 = downLeastExit.br7 ∧
+      w0.length = h0.length ∧
+      SiftedDown (lt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)⟫ ⋆
+    up (arr i4.ptr w0) ⋆
+    unmetered
+
+/-- The measure of `downLeast.loop8`. -/
+@[fsym_inv] def downLeast.loop8.meas (i4 : Slice) (s : downLeastLocals) : Nat :=
+  i4.len.toNat - s.i.toNat
 
 /-- The invariant of `least.loop11`, a loop that exchanges item `i` of `i2` with its parent until it is not before it. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def least.loop11.inv (i2 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (s0 s : leastLocals) : FAssn :=

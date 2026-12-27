@@ -5,10 +5,10 @@
 # target: the checker rejects nothing) with the float semantics of the compiled program
 # (--float-semantics compiler-rt: wasm32's @mulAdd is a compiler_rt routine), compare with the
 # retained WasmCorrespondence/<V>/<T>/Gen.lean files byte for byte, check that the proofs of every
-# version (and the event queue's proof of every target) are the written ones (0.17.1, x86_64-linux)
-# renamed, build the library WasmCorrespondence (tests/roadmap/lakefile.toml: the translations, the
-# contract stated once in WasmCorrespondence.Contracts, each version's proof that every target
-# meets it, and the negative tests of WasmCorrespondence.Relabel: a native theorem does not
+# version (and the event queue's order and proof of every target) are the written ones (0.17.1,
+# x86_64-linux) renamed and that the invariants of the queue's heap are the generated ones (Inv.lean),
+# build the library WasmCorrespondence (tests/roadmap/lakefile.toml: the translations, the contract
+# stated once in WasmCorrespondence.Contracts, each version's proof that every target meets it, and the negative tests of WasmCorrespondence.Relabel: a native theorem does not
 # elaborate as the wasm32 one), audit its theorems, kill the mutants of the wasm32 translation, and
 # check the relation and its claims on the committed records (scripts/wasm-correspondence.py check:
 # no compiler).
@@ -37,6 +37,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-wasm-correspondence.X
 trap 'rm -rf "$work"' EXIT
 modules=(WasmCorrespondence.Queue WasmCorrespondence.Floats WasmCorrespondence.Contracts
   WasmCorrespondence.FmaWitnesses)
+invariants=()
 for v in "${versions[@]}"; do
   V="V${v//./_}"
   for pair in "${pairs[@]}"; do
@@ -46,13 +47,16 @@ for v in "${versions[@]}"; do
     "$translator" "$case_dir/air/$v/$t" -o "$work/$V-$ns.lean" \
       --float-semantics compiler-rt --namespace "WasmCorrespondence.$V.$ns" --prefix kernels.
     cmp "$work/$V-$ns.lean" "$case_dir/WasmCorrespondence/$V/$ns/Gen.lean"
-    # The event queue's proof: the written one (0.17.1, X64), the version and target renamed.
+    # The event order and the event queue's proof: the written ones (0.17.1, X64), the version and target renamed.
     renamed=()
     [ "$V" = V0_17_1 ] || renamed+=(--subst "V0_17_1=$V")
     [ "$ns" = X64 ] || renamed+=(--subst "X64=$ns")
-    [ "${#renamed[@]}" -eq 0 ] || python3 -B scripts/fixtures.py instance \
-      "$case_dir/WasmCorrespondence/V0_17_1/X64/Queue.lean" "${renamed[@]}"
-    modules+=("WasmCorrespondence.$V.$ns.Queue")
+    for module in Order Queue; do
+      [ "${#renamed[@]}" -eq 0 ] || python3 -B scripts/fixtures.py instance \
+        "$case_dir/WasmCorrespondence/V0_17_1/X64/$module.lean" "${renamed[@]}"
+      modules+=("WasmCorrespondence.$V.$ns.$module")
+    done
+    invariants+=("$case_dir/WasmCorrespondence/$V/$ns/Inv.lean")
   done
   # One text of each proof file for every version: the written one (0.17.1), the version renamed.
   for proofs in Proofs FloatProofs; do
@@ -61,6 +65,8 @@ for v in "${versions[@]}"; do
     modules+=("WasmCorrespondence.$V.$proofs")
   done
 done
+# The invariants of the heap's loops are the generator's, byte for byte (scripts/invgen.py).
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "${invariants[@]}"
 python3 -B scripts/fixtures.py build WasmCorrespondence
 python3 -B scripts/fixtures.py audit "${modules[@]}" \
   --declaration WasmCorrespondence.V0_17_1.Proofs.meets \
