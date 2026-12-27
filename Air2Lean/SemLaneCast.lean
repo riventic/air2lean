@@ -41,6 +41,8 @@ theorem laneCast_vec (hs : tyOf f s = .vector n c) (ht : tyOf f t = .array n c f
     (v : Vec α n) : laneCast f s t (.ofVec enc v) = pure (.ofArr enc v.lanes) := by
   simp only [laneCast, hs, ht, hc, and_self, ↓reduceIte, lanes_ofVec, pure_bind, Value.ofArr]
 
+@[air_sem] theorem vec_eta (v : Vec α n) : (⟨v.lanes⟩ : Vec α n) = v := rfl
+
 end Cert
 
 end Air2Lean.Sem

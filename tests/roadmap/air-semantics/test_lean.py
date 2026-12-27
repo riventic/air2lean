@@ -853,7 +853,8 @@ def check_functions(binary, tmp, table, what, mutants):
             assert certified == [f'{module}.{name}' for name in functions], (fixture, export, certified)
         check_module(gen, cert, here)
         print(f'{fixture}: the certificates of {len(certified)} functions with {what} check')
-        reject_together({name: m for name, m in mutants.items() if m[0] in functions}, gen, cert, here)
+        if changed := {name: m for name, m in mutants.items() if m[0] in functions}:
+            reject_together(changed, gen, cert, here)
 
 
 def check_bit_operations(binary, tmp):
@@ -869,8 +870,11 @@ PART_FUNCTIONS = [
     ('illegal-behavior', [f'align-air/{v}' for v in VERSIONS], 'aligncast',
      ['optAlign', 'optSame', 'optToOpt', 'optToPtr', 'ptrToOpt']),
     ('illegal-behavior', [f'parent-air/{v}' for v in VERSIONS], 'parents', ['externStructParent', 'structParent']),
-    ('global-init', [f'air-parts/{v}/s390x-linux' for v in VERSIONS], 'parts',
-     ['lenOf', 'localMaybe', 'maybeA', 'resultB', 'uTaggedLen']),
+    ('global-init', [*(f'air-parts/{v}/x86_64-linux' for v in VERSIONS),
+                     *(f'air-parts/{v}/s390x-linux' for v in ('0.14.1', '0.17.1'))], 'parts',
+     ['lenOf', 'maybeA', 'resultB', 'uTaggedLen']),
+    # At Zig 0.14.1 `localMaybe` stores a constant with an undefined field.
+    ('global-init', [f'air-parts/{v}/x86_64-linux' for v in VERSIONS[1:]], 'parts', ['localMaybe']),
     ('global-init', [f'air-tls/{v}/x86_64-linux' for v in VERSIONS[1:]], 'tls', ['currentCount', 'uLocalB']),
     ('big-endian', [f'air/{v}/agg_bytes/s390x-linux' for v in VERSIONS], 'agg_bytes', ['unionByte']),
     ('zig017', ['tovec/air/0.17.1'], 'tovec', ['toVecBool', 'toVecI16', 'toVecZ16']),

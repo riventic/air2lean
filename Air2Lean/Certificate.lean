@@ -830,6 +830,10 @@ def operandWord (f : Func) (t : Option TyId) (v : Val) : String :=
   | .enumTag .. => "an enum constant"
   | _ => "another constant"
 
+/-- Does the cast `op` from an array or vector type `s` to `t` go item by item (`Sem.laneCast`)? Zig 0.17.1's
+`@bitCast` goes through the logical bits. -/
+def itemCast (f : Func) (op : Op) (s t : TyId) : Bool := op matches .arrayToVector _ || (Sem.packedCast? f s t).isNone
+
 /-- Why one instruction is outside the certificate fragment (nested bodies are checked by
 `localReason`, which visits every instruction). A lane-wise operation on vectors is in it if its scalar
 arm on the lanes' types is. -/
@@ -1134,7 +1138,13 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
           (Sem.plainOptPtr f i.ty && ((f.ptrTy t && (Sem.nullCast? f t i.ty).isSome) ||
             ((Sem.usizeOf? f t).isSome && (Sem.optAlignOf f i.ty).isSome)))
       | _ => false
-    unless intCast || floatBits || boolCast || valueCast || addrCast || enumCast || optCast || ofOpt || (a matches .inst _ && typed (laneCast · i.ty) a) do
+    -- An array to a vector of its items or back; Zig 0.17.1's goes through the logical bits (`Sem.packedCast?`).
+    let lanes := match a with
+      | .inst x => (tyOfInst x).any (laneCast · i.ty)
+      | _ => false
+    if lanes && !itemCast f i.op ((match a with | .inst x => tyOfInst x | _ => none).getD 0) i.ty then
+      throw s!"inst {i.id}: a `@bitCast` between an array and a vector through their logical bits"
+    unless intCast || floatBits || boolCast || valueCast || addrCast || enumCast || optCast || ofOpt || lanes do
       let t ← ptrVal a
       unless f.ptrTy i.ty || (f.nullPtr t && (Sem.nullCast? f t i.ty).isSome) do throw s!"inst {i.id}: a bitcast outside the fragment"
   | .ptrAdd _ p n | .elemPtr p n => do
@@ -1510,7 +1520,7 @@ def laneCasts (f : Func) : List (TyId × TyId) :=
   let tys := instTys f
   (allInsts f.body).toList.filterMap (fun i => match i.op with
     | .arrayToVector a | .bitcast _ a =>
-      ((a.constTy? <|> valTy? tys a).filter (Sem.laneCastTys f · i.ty)).map (·, i.ty)
+      ((a.constTy? <|> valTy? tys a).filter fun s => Sem.laneCastTys f s i.ty && itemCast f i.op s i.ty).map (·, i.ty)
     | _ => none) |>.eraseDups
 
 /-- Has `f` an access through a pointer whose type names its place, or an instruction that makes one? -/
@@ -3008,6 +3018,15 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
       s!"      Value.ofVec {(lane c).encF} <$> {map} {lam}{if vs.length == 1 then "" else " " ++ vecs} :=",
       s!"  {law} {(lane c).decF} fun {" ".intercalate names} => by simp only [{k}, air_sem]"]
     post := post ++ [s!"{air}_v{i.id}", s!"{air}_w{i.id}", k]
+    -- The lanes of an operand that is an array's items (`laneCasts`): the same law.
+    unless (laneCasts f).isEmpty do
+      let args := " ".intercalate (names.map fun v => s!"⟨v{v}⟩")
+      out := out ++ #[
+        s!"theorem {air}_x{i.id} {" ".intercalate ((cs.zip names).map fun (c, v) => s!"(v{v} : Vector ({(lane c).lean}) {n})")} :",
+        s!"    laneStep {n} [{", ".intercalate ((cs.zip names).map fun (c, v) => s!"pure ({c}, v{v}.toList.map {(lane c).encF})")}] {k} =",
+        s!"      Value.ofVec {(lane c).encF} <$> {if vs.length == 1 then "Zig.Vec.mapM ⟨va⟩" else map} {lam}{if vs.length == 1 then "" else " " ++ args} :=",
+        s!"  {air}_w{i.id} {args}"]
+      post := post ++ [s!"{air}_x{i.id}"]
   unless pre.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate pre}"
   unless post.isEmpty do out := out.push s!"attribute [local air_sem] {" ".intercalate post}"
   return out.push ""

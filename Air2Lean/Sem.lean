@@ -7763,6 +7763,12 @@ an `Option Zig.Ptr`, and the operand of a cast or a comparison (`optPtrOperand`)
 @[air_sem] theorem asOptPtr_none : Value.optNone.asOptPtr = pure none := rfl
 @[air_sem] theorem asOptPtr_some (p : Zig.Ptr) : (Value.optSome (.ptr p)).asOptPtr = pure (some p) := rfl
 
+/-- `@ptrFromInt` to a `?*T` gives the encoding of the generated `Option Zig.Ptr`. -/
+@[air_sem] theorem optPtrOfAddr_eq (al n : Nat) :
+    optPtrOfAddr al n = (do Zig.checkAddr al false n; Value.ofOpt Value.ptr <$> Zig.optPtrFromAddr n) := by
+  simp only [optPtrOfAddr, map_eq_pure_bind]
+  exact bind_congr fun _ => bind_congr fun x => by cases x <;> rfl
+
 @[air_sem] theorem match_asOptPtr (v : Value) (a : Nat) :
     (match true, some a, v with
       | true, some a, .optSome (.ptr p) => (pure (some p, a) : Result (Option Zig.Ptr × Nat))

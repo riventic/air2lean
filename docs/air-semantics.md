@@ -450,7 +450,8 @@ once, by `rfl`, and the step normalizes.
 A `?*T` as the operand of a cast or a comparison is its value whatever it is (`Sem.match_asOptPtr`). A cast between
 an array and a vector of its items is one rule per direction (`Air2Lean/SemLaneCast.lean`).
 
-Excluded, with its reason: a payload whose type has no rule in memory.
+Excluded, with its reason: a payload whose type has no rule in memory, and Zig 0.17's `@bitCast` between an array and
+a vector, which goes through their logical bits.
 
 ### Arrays, bulk memory and slicings
 
