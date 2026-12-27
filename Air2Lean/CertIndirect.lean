@@ -1,4 +1,5 @@
 import Air2Lean.Sem
+import Air2Lean.SemTargets
 
 /-!
 # Certificates of calls through a function pointer

@@ -1,4 +1,5 @@
 import Air2Lean.SemParts
+import Air2Lean.SemTargets
 import ZigLean.Mem.Lemmas
 
 /-!
