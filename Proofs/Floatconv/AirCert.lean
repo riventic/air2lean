@@ -6032,8 +6032,9 @@ theorem air_bits32_body : air_bits32.body =
 theorem air_bits32_types : air_bits32.types = #[(.float 32), (.int false 32), .void, .noreturn] := rfl
 theorem air_bits32_layouts : air_bits32.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_bits32_params : air_bits32.params = #[0] := rfl
+theorem air_bits32_abiCalls : air_bits32.abiCalls = #[] := (rfl)
 theorem air_bits32_ioModel : air_bits32.ioModel = .std := rfl
-attribute [local air_sem] air_bits32_name air_bits32_dialect air_bits32_body air_bits32_types air_bits32_layouts air_bits32_params air_bits32_ioModel
+attribute [local air_sem] air_bits32_name air_bits32_dialect air_bits32_body air_bits32_types air_bits32_layouts air_bits32_params air_bits32_abiCalls air_bits32_ioModel
 
 
 theorem air_bits32_rt : floatRt air_bits32 = false := by decide +kernel
@@ -6056,8 +6057,9 @@ theorem air_f16ToF128_body : air_f16ToF128.body =
 theorem air_f16ToF128_types : air_f16ToF128.types = #[(.float 16), (.float 128), .void, .noreturn] := rfl
 theorem air_f16ToF128_layouts : air_f16ToF128.layouts = #[{ size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_f16ToF128_params : air_f16ToF128.params = #[0] := rfl
+theorem air_f16ToF128_abiCalls : air_f16ToF128.abiCalls = #[] := (rfl)
 theorem air_f16ToF128_ioModel : air_f16ToF128.ioModel = .std := rfl
-attribute [local air_sem] air_f16ToF128_name air_f16ToF128_dialect air_f16ToF128_body air_f16ToF128_types air_f16ToF128_layouts air_f16ToF128_params air_f16ToF128_ioModel
+attribute [local air_sem] air_f16ToF128_name air_f16ToF128_dialect air_f16ToF128_body air_f16ToF128_types air_f16ToF128_layouts air_f16ToF128_params air_f16ToF128_abiCalls air_f16ToF128_ioModel
 
 
 theorem air_f16ToF128_rt : floatRt air_f16ToF128 = false := by decide +kernel
@@ -6082,8 +6084,9 @@ theorem air_f64ToF16_body : air_f64ToF16.body =
 theorem air_f64ToF16_types : air_f64ToF16.types = #[(.float 64), (.float 16), .void, .noreturn] := rfl
 theorem air_f64ToF16_layouts : air_f64ToF16.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_f64ToF16_params : air_f64ToF16.params = #[0] := rfl
+theorem air_f64ToF16_abiCalls : air_f64ToF16.abiCalls = #[] := (rfl)
 theorem air_f64ToF16_ioModel : air_f64ToF16.ioModel = .std := rfl
-attribute [local air_sem] air_f64ToF16_name air_f64ToF16_dialect air_f64ToF16_body air_f64ToF16_types air_f64ToF16_layouts air_f64ToF16_params air_f64ToF16_ioModel
+attribute [local air_sem] air_f64ToF16_name air_f64ToF16_dialect air_f64ToF16_body air_f64ToF16_types air_f64ToF16_layouts air_f64ToF16_params air_f64ToF16_abiCalls air_f64ToF16_ioModel
 
 
 theorem air_f64ToF16_rt : floatRt air_f64ToF16 = false := by decide +kernel
@@ -6108,8 +6111,9 @@ theorem air_f80ToF64_body : air_f80ToF64.body =
 theorem air_f80ToF64_types : air_f80ToF64.types = #[(.float 80), (.float 64), .void, .noreturn] := rfl
 theorem air_f80ToF64_layouts : air_f80ToF64.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_f80ToF64_params : air_f80ToF64.params = #[0] := rfl
+theorem air_f80ToF64_abiCalls : air_f80ToF64.abiCalls = #[] := (rfl)
 theorem air_f80ToF64_ioModel : air_f80ToF64.ioModel = .std := rfl
-attribute [local air_sem] air_f80ToF64_name air_f80ToF64_dialect air_f80ToF64_body air_f80ToF64_types air_f80ToF64_layouts air_f80ToF64_params air_f80ToF64_ioModel
+attribute [local air_sem] air_f80ToF64_name air_f80ToF64_dialect air_f80ToF64_body air_f80ToF64_types air_f80ToF64_layouts air_f80ToF64_params air_f80ToF64_abiCalls air_f80ToF64_ioModel
 
 
 theorem air_f80ToF64_rt : floatRt air_f80ToF64 = false := by decide +kernel
@@ -6134,8 +6138,9 @@ theorem air_fromI64_body : air_fromI64.body =
 theorem air_fromI64_types : air_fromI64.types = #[(.int true 64), (.float 32), .void, .noreturn] := rfl
 theorem air_fromI64_layouts : air_fromI64.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_fromI64_params : air_fromI64.params = #[0] := rfl
+theorem air_fromI64_abiCalls : air_fromI64.abiCalls = #[] := (rfl)
 theorem air_fromI64_ioModel : air_fromI64.ioModel = .std := rfl
-attribute [local air_sem] air_fromI64_name air_fromI64_dialect air_fromI64_body air_fromI64_types air_fromI64_layouts air_fromI64_params air_fromI64_ioModel
+attribute [local air_sem] air_fromI64_name air_fromI64_dialect air_fromI64_body air_fromI64_types air_fromI64_layouts air_fromI64_params air_fromI64_abiCalls air_fromI64_ioModel
 
 
 theorem air_fromI64_rt : floatRt air_fromI64 = false := by decide +kernel
@@ -6158,8 +6163,9 @@ theorem air_fromU128_body : air_fromU128.body =
 theorem air_fromU128_types : air_fromU128.types = #[(.int false 128), (.float 64), .void, .noreturn] := rfl
 theorem air_fromU128_layouts : air_fromU128.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_fromU128_params : air_fromU128.params = #[0] := rfl
+theorem air_fromU128_abiCalls : air_fromU128.abiCalls = #[] := (rfl)
 theorem air_fromU128_ioModel : air_fromU128.ioModel = .std := rfl
-attribute [local air_sem] air_fromU128_name air_fromU128_dialect air_fromU128_body air_fromU128_types air_fromU128_layouts air_fromU128_params air_fromU128_ioModel
+attribute [local air_sem] air_fromU128_name air_fromU128_dialect air_fromU128_body air_fromU128_types air_fromU128_layouts air_fromU128_params air_fromU128_abiCalls air_fromU128_ioModel
 
 
 theorem air_fromU128_rt : floatRt air_fromU128 = false := by decide +kernel
@@ -6182,8 +6188,9 @@ theorem air_ofBits64_body : air_ofBits64.body =
 theorem air_ofBits64_types : air_ofBits64.types = #[(.int false 64), (.float 64), .void, .noreturn] := rfl
 theorem air_ofBits64_layouts : air_ofBits64.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_ofBits64_params : air_ofBits64.params = #[0] := rfl
+theorem air_ofBits64_abiCalls : air_ofBits64.abiCalls = #[] := (rfl)
 theorem air_ofBits64_ioModel : air_ofBits64.ioModel = .std := rfl
-attribute [local air_sem] air_ofBits64_name air_ofBits64_dialect air_ofBits64_body air_ofBits64_types air_ofBits64_layouts air_ofBits64_params air_ofBits64_ioModel
+attribute [local air_sem] air_ofBits64_name air_ofBits64_dialect air_ofBits64_body air_ofBits64_types air_ofBits64_layouts air_ofBits64_params air_ofBits64_abiCalls air_ofBits64_ioModel
 
 
 theorem air_ofBits64_rt : floatRt air_ofBits64 = false := by decide +kernel
@@ -6206,8 +6213,9 @@ theorem air_toByte_body : air_toByte.body =
 theorem air_toByte_types : air_toByte.types = #[(.float 32), (.int false 8), .void, .noreturn] := rfl
 theorem air_toByte_layouts : air_toByte.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_toByte_params : air_toByte.params = #[0] := rfl
+theorem air_toByte_abiCalls : air_toByte.abiCalls = #[] := (rfl)
 theorem air_toByte_ioModel : air_toByte.ioModel = .std := rfl
-attribute [local air_sem] air_toByte_name air_toByte_dialect air_toByte_body air_toByte_types air_toByte_layouts air_toByte_params air_toByte_ioModel
+attribute [local air_sem] air_toByte_name air_toByte_dialect air_toByte_body air_toByte_types air_toByte_layouts air_toByte_params air_toByte_abiCalls air_toByte_ioModel
 
 
 theorem air_toByte_rt : floatRt air_toByte = false := by decide +kernel
@@ -6230,8 +6238,9 @@ theorem air_toI32_body : air_toI32.body =
 theorem air_toI32_types : air_toI32.types = #[(.float 64), (.int true 32), .void, .noreturn] := rfl
 theorem air_toI32_layouts : air_toI32.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_toI32_params : air_toI32.params = #[0] := rfl
+theorem air_toI32_abiCalls : air_toI32.abiCalls = #[] := (rfl)
 theorem air_toI32_ioModel : air_toI32.ioModel = .std := rfl
-attribute [local air_sem] air_toI32_name air_toI32_dialect air_toI32_body air_toI32_types air_toI32_layouts air_toI32_params air_toI32_ioModel
+attribute [local air_sem] air_toI32_name air_toI32_dialect air_toI32_body air_toI32_types air_toI32_layouts air_toI32_params air_toI32_abiCalls air_toI32_ioModel
 
 
 theorem air_toI32_rt : floatRt air_toI32 = false := by decide +kernel
@@ -6254,8 +6263,9 @@ theorem air_toU64_body : air_toU64.body =
 theorem air_toU64_types : air_toU64.types = #[(.float 32), (.int false 64), .void, .noreturn] := rfl
 theorem air_toU64_layouts : air_toU64.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_toU64_params : air_toU64.params = #[0] := rfl
+theorem air_toU64_abiCalls : air_toU64.abiCalls = #[] := (rfl)
 theorem air_toU64_ioModel : air_toU64.ioModel = .std := rfl
-attribute [local air_sem] air_toU64_name air_toU64_dialect air_toU64_body air_toU64_types air_toU64_layouts air_toU64_params air_toU64_ioModel
+attribute [local air_sem] air_toU64_name air_toU64_dialect air_toU64_body air_toU64_types air_toU64_layouts air_toU64_params air_toU64_abiCalls air_toU64_ioModel
 
 
 theorem air_toU64_rt : floatRt air_toU64 = false := by decide +kernel
