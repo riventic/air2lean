@@ -1499,6 +1499,16 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
     | some (.float w) => (floatFmt? w).bind (floatEnc f t)
     | some .bool => some (encVia (boolEnc f) .bool fun | .bool b => some b | _ => none)
     | some .void => some (encVia (inferInstance : Zig.Enc Unit) (fun _ => .void) fun | .void => some () | _ => none)
+    -- The bytes of a model handle, which no other type reads (`Zig.Byte.handle`). `std.Io` is two pointers
+    -- of 8 bytes in ZigLean, so it has none at another pointer width.
+    | some .thread => (ptrWidth? f).map fun w => encVia (Zig.threadEnc w) (fun tid => .handle (.thread tid)) fun
+        | .handle (.thread tid) => some tid
+        | _ => none
+    | some .io => if f.dialect.ptrBytes == 8 then
+        some (encVia (inferInstance : Zig.Enc Zig.Io) (fun _ => .handle .io) fun
+          | .handle .io => some ⟨⟩
+          | _ => none)
+      else none
     | some (.ptr ..) =>
       if f.plainPtr t then ptrValEnc f
       else if f.plainSlice t then sliceValEnc f
@@ -1546,8 +1556,14 @@ def errTy (f : Func) (t : TyId) : Bool :=
   | some (.errorSet _) | some (.errorUnion ..) => true
   | _ => false
 
+/-- `std.Thread` or `std.Io`, whose value is a model handle (`Value.handle`). -/
+def handleTy (f : Func) (t : TyId) : Bool :=
+  match f.types[t]? with
+  | some .thread | some .io => true
+  | _ => false
+
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, a nullable
-pointer, an enum, a float, a union, an error set or an error union: the kinds that `loadAs` and `storeAs` read and write
+pointer, an enum, a float, a union, an error set, an error union or a model handle: the kinds that `loadAs` and `storeAs` read and write
 through `encOf`. A profile without dictionaries (`hasDicts`) has none, except for an `extern` or `packed`
 union, whose bytes are the same at every target (`rawEnc`). -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
@@ -1556,6 +1572,7 @@ def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   else if (aggCount? f t).isSome || optTy f t || f.sliceTy t || f.nullPtr t || (enumTag? f t).isSome ||
       (floatTy? f t).isSome || unionTy f t || errTy f t then
     encOf f.noBody (f.types.size + 1) t
+  else if handleTy f t then encOf f.noBody (f.types.size + 1) t
   else none
 
 /-- The memory dictionary of the items of the type `t` of a bulk memory operation, and of a field of
@@ -5383,7 +5400,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | some (.vector ..) => if (encFor f t).isSome then none
     else some "a vector in memory whose lanes or layout have no memory encoding here (stage 5)"
-  | some .thread | some .io => some "a thread's handle or `std.Io` in memory (stage 6)"
+  | some .thread | some .io => if (encFor f t).isSome then none
+    else some "a thread's handle or `std.Io` in memory at a target without its encoding (not staged)"
   | _ => some "`void` in memory (not staged)"
 
 /-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`

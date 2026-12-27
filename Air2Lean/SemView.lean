@@ -184,6 +184,12 @@ theorem noFrag_single {b : Zig.Byte} (hb : b.isPtrFrag = false) : noFrag #[b] = 
 
 theorem noFrag_nil : noFrag #[] = true := by simp [noFrag]
 
+theorem noFrag_handleBytes (m : Zig.ModelHandle) (n : Nat) : noFrag (Zig.handleBytes m n) = true := by
+  rw [noFrag_iff]
+  intro b hb
+  obtain ⟨i, _, rfl⟩ := Array.mem_map.1 hb
+  rfl
+
 theorem noFrag_replicate_int (n : Nat) (x : BitVec 8) :
     noFrag (Array.replicate n (Zig.Byte.int x)) = true := by
   rw [noFrag_iff]
@@ -594,6 +600,10 @@ theorem encIn_encOf (f : Func) :
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (hb a)
     · cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_nil)
+    · obtain ⟨w, _, rfl⟩ := Option.map_eq_some_iff.1 he
+      exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
+    · split at he <;> cases he
+      exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
     · split at he
       · obtain ⟨pw, rfl⟩ := ptrValEnc_some he
         refine encIn_via _ _ _ fun v a hv ha => ?_
@@ -702,6 +712,7 @@ theorem rawInit_noPtr (f : Func) (t : TyId) (idx : Nat) (v r : Value) (hv : v.no
 
 /-- `Value.noCell` of an aggregate is `noCell` of its parts. -/
 theorem noCell_partWise : PartWise (·.noCell = true) where
+  handle _ := rfl
   int _ _ _ := rfl
   float _ _ := rfl
   bool _ := rfl
@@ -718,6 +729,7 @@ theorem noCell_partWise : PartWise (·.noCell = true) where
 
 /-- `noPtr` of an aggregate is `noPtr` of its parts (`Sem.PartWise`). -/
 theorem noPtr_partWise : PartWise (·.noPtr = true) where
+  handle _ := rfl
   int _ _ _ := rfl
   float _ _ := rfl
   bool _ := rfl
@@ -734,6 +746,7 @@ theorem noPtr_partWise : PartWise (·.noPtr = true) where
 
 /-- `PtrsIn` of an aggregate is `PtrsIn` of its parts (`Sem.PartWise`). -/
 theorem ptrsIn_partWise (R : Zig.Ptr → Prop) : PartWise (·.PtrsIn R) where
+  handle _ := trivial
   int _ _ _ := trivial
   float _ _ := trivial
   bool _ := trivial

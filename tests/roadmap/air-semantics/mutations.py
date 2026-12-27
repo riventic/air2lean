@@ -1372,6 +1372,13 @@ SEM = {
                                      'store.part.struct store.part.opt.flag store.part.local'),
     'const-part-store-in-register': one('  | .store _ v => clearOf a v && !partUndef v\n',
                                         '  | .store _ v => clearOf a v\n', 'store.part.local store.part.local.undef'),
+    # `std.Thread` and `std.Io` in memory (`encOf`, `encFor`).
+    'handle-mem-none': one('  else if handleTy f t then encOf f.noBody (f.types.size + 1) t\n',
+                           '  else if false then encOf f.noBody (f.types.size + 1) t\n', 'handle.mem.thread handle.mem.io'),
+    'handle-mem-thread-wide': one('encVia (Zig.threadEnc w) (fun tid', 'encVia (Zig.threadEnc (let _ := w; .w64)) (fun tid',
+                                  'handle.mem.thread.w32'),
+    'handle-mem-io-any-width': one('    | some .io => if f.dialect.ptrBytes == 8 then\n', '    | some .io => if true then\n',
+                                   'handle.mem.io.w32'),
     'global-unassigned-block-zero': one(
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with\n',
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',

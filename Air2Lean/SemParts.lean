@@ -226,6 +226,7 @@ structure PartWise (P : Value → Prop) : Prop where
   float : ∀ fmt x, P (.float fmt x)
   bool : ∀ b, P (.bool b)
   void : P .void
+  handle : ∀ m, P (.handle m)
   optNone : P .optNone
   optSome : ∀ v, P v → P (.optSome v)
   errName : ∀ n, P (.errName n)
@@ -1258,6 +1259,10 @@ theorem decodes_encOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
       exact decodes_encVia_of _ _ _ h.bool
     · cases he
       exact decodes_encVia_of _ _ _ fun _ => h.void
+    · obtain ⟨w, _, rfl⟩ := Option.map_eq_some_iff.1 he
+      exact decodes_encVia_of _ _ _ fun _ => h.handle _
+    · split at he <;> cases he
+      exact decodes_encVia_of _ _ _ fun _ => h.handle _
     · split at he
       · obtain ⟨w, rfl⟩ := ptrValEnc_some he
         exact decodes_encVia (fun _ _ hbs hd => decode_ptr_in w hbs hd) _ _ hp
@@ -1382,7 +1387,9 @@ theorem loadEnc_ok {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
       · cases he
       · split at he
         · exact load_decodes (h.decodes_encOf h0 hp hs hraw _ _ _ _ he) _ _ _ hb r hr
-        · cases he
+        · split at he
+          · exact load_decodes (h.decodes_encOf h0 hp hs hraw _ _ _ _ he) _ _ _ hb r hr
+          · cases he
   · rw [StateT.run_lift] at hr
     obtain ⟨a, ha, _⟩ := Result.bind_ok hr
     cases ha

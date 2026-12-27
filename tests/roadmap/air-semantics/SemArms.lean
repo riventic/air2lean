@@ -4010,12 +4010,13 @@ def tPGroup : TyId := at' 15
 def tEUTh : TyId := at' 16
 def tCap : TyId := at' 17
 
-/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread` and the captured tuple `{ *u32, u32, Io }`. -/
+/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`
+and a pointer to the tuple. -/
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
-  .tuple #[tPU32, tU32, tIo]]
+  .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
-  { size := some 32, align := some 8 }]
+  { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
     (io : IoModel := .std) : Func :=
@@ -4228,11 +4229,31 @@ def boundChecks : List Whole := [
     want := [.stuck] }]
 
 /-- A body over memory has no bound call; a parameter of a handle type takes its own handle only. -/
-def handleChecks : List Check := [
+def handleChecks : List Check :=
+  -- The argument, of the type `t`, stored in a block (its pointer type is the `k`th of `at'`), then `rest`.
+  let handleMem (t : TyId) (k : Nat) (rest : Array Inst) := bfn "arms.f" #[t]
+    (#[⟨1, at' k, .alloc⟩, ⟨2, at' k, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest)
+  let narrow (f : Func) := { f with
+    dialect := { f.dialect with ptrBytes := 4 }, layouts := f.layouts.set! tTh { size := some 4, align := some 4 } }
+  let captured : Value := .ofList [.ptr ⟨none, 8⟩, u32 7, .handle .io]
+  [
   ⟨"bound.arg.io", exec (bfn "arms.f" #[tIo] ok3) [.handle .io], .val (u8 3)⟩,
   ⟨"bound.arg.io.wrong", exec (bfn "arms.f" #[tIo] ok3) [.handle (.thread 0)], .stuck⟩,
   ⟨"bound.arg.thread", exec (bfn "arms.f" #[tTh] ok3) [.handle (.thread 0)], .val (u8 3)⟩,
   ⟨"bound.arg.thread.wrong", exec (bfn "arms.f" #[tTh] ok3) [.handle .io], .stuck⟩,
+  -- A handle in memory, alone and as a part, is read back as itself, and no other type reads its bytes.
+  ⟨"handle.mem.thread", exec (handleMem tTh 18 #[load 4 tTh 2, ret 5 (.inst 4)]) [.handle (.thread 3)],
+    .val (.handle (.thread 3))⟩,
+  ⟨"handle.mem.io", exec (handleMem tIo 19 #[load 4 tIo 2, ret 5 (.inst 4)]) [.handle .io], .val (.handle .io)⟩,
+  ⟨"handle.mem.part", exec (handleMem tCap 20 #[load 4 tCap 2, ret 5 (.inst 4)]) [captured], .val captured⟩,
+  ⟨"handle.mem.byte", exec (handleMem tTh 18 #[⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4, ret 6 (.inst 5)])
+    [.handle (.thread 3)], .err .unspecified⟩,
+  ⟨"handle.mem.undefined", exec (handleMem tIo 19 #[store 4 2 (.undef tIo), load 5 tIo 2, ret 6 (.inst 5)])
+    [.handle .io], .err .unspecified⟩,
+  -- At 32-bit pointers a thread's handle has 4 bytes, and `std.Io` no encoding.
+  ⟨"handle.mem.thread.w32", exec (narrow (handleMem tTh 18 #[load 4 tTh 2, ret 5 (.inst 4)])) [.handle (.thread 3)],
+    .val (.handle (.thread 3))⟩,
+  ⟨"handle.mem.io.w32", exec (narrow (handleMem tIo 19 #[load 4 tIo 2, ret 5 (.inst 4)])) [.handle .io], .stuck⟩,
   onBytes "bound.sequential" tPU8 .ptr (#[bcall 1 tVoid "Thread.join" #[.inst 0], ret 2 (cU8 0)]) .stuck]
 
 /-- The value as `atomics.zig` prints it. -/
