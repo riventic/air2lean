@@ -710,6 +710,15 @@ is the scheduler's part, outside the function's meaning.
   and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
   `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
   opaque values (`Value.handle`) without bytes: a load or store of one is stuck.
+* **OS rows** (`callValue`, `evalOs`). A call that a row of the OS model binds (`osFn?`: `posix.mmap`,
+  `munmap`, `mremap`, `sched_yield`, the `errno` cell, `clock_gettime`, the futex and ulock calls,
+  `os_unfair_lock`) runs the definition of `ZigLean/Os/` that the emitted code calls, on the same operands. Its premises
+  are the row's (OSM-01, OSY-01, OSK-01, OSK-02, OSF-01, OSF-02, OSL-01). A mapping and the `errno` cell have a
+  meaning over memory; in a concurrent function a mapping stops first (`ConcM.shared`). A row of the scheduler or a
+  clock is stuck in a sequential one. The clocks read the environment that the program's run is given
+  (`SpawnTargets.osEnv`); without one they are stuck. `mmap`, `munmap` and `mremap` are stuck on a target other than
+  Linux and macOS, and `sched_getaffinity` has no arm. A certificate has no rule for these rows yet: a
+  function that calls one is refused with that reason.
 * **The law of the rows** (`Air2Lean/SemSync.lean`). `RowCall` lists the operations of the rows on the values of
   the generated code; `RowCall.run` is the call that the translator emits, in `Zig.CM Tgt σ` with any locals
   `σ`. One theorem, `RowCall.run_eq`, says for every row, argument and `σ` that the call is a lifted tree
