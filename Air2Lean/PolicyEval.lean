@@ -112,15 +112,6 @@ theorem flat_sound : ∀ (n : Nat) (is : List Inst) (todo : List (List Inst)) (a
       rw [flat_sound n _ _ _ _ h, hn]
       simp [List.foldl_append]
 
-/-- The reverse of `l` before `acc`; the accumulator is a list of constructors. -/
-def reverse {α : Type} : List α → List α → List α
-  | [], acc => acc
-  | x :: xs, acc => reverse xs (x :: acc)
-
-theorem reverse_eq {α : Type} : ∀ (l acc : List α), reverse l acc = l.reverse ++ acc
-  | [], _ => rfl
-  | x :: xs, acc => by rw [reverse, reverse_eq xs]; simp
-
 /-- Enough for every program: one step for each instruction and body. The kernel reads it as a
 number, so its size costs nothing. -/
 def fuel : Nat := 1000000000
@@ -128,13 +119,13 @@ def fuel : Nat := 1000000000
 /-- `is.foldl flattenInst #[]`, evaluated. -/
 def insts (is : List Inst) : Array Inst :=
   match flat fuel is [] [] with
-  | some out => ⟨reverse out []⟩
+  | some out => ⟨out.reverse⟩
   | none => is.foldl flattenInst #[]
 
 theorem insts_eq (is : List Inst) : is.foldl flattenInst #[] = insts is := by
   rw [insts]
   split
-  · next out h => rw [reverse_eq, List.append_nil]; exact (flat_sound _ _ _ _ _ h).symm
+  · next out h => exact (flat_sound _ _ _ _ _ h).symm
   · rfl
 
 theorem allInsts_eq (f : Func) : f.allInsts = insts f.body.toList := by
@@ -175,15 +166,14 @@ theorem lists_sound : ∀ (n : Nat) (todo : List (List Inst)) (acc out : List (A
 /-- `bodyLists`, evaluated. -/
 def bodyListsK (body : Array Inst) : Array (Array Inst) :=
   match lists fuel [body.toList] [] with
-  | some out => ⟨reverse out []⟩
+  | some out => ⟨out.reverse⟩
   | none => bodyLists body
 
 theorem bodyLists_eval (body : Array Inst) : bodyLists body = bodyListsK body := by
   rw [bodyListsK]
   split
   · next out h =>
-    have := lists_sound _ _ _ _ h
-    rw [reverse_eq, List.append_nil, this]
+    rw [lists_sound _ _ _ _ h]
     simp
   · rfl
 

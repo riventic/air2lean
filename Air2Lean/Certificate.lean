@@ -2308,16 +2308,24 @@ def nesting (text : String) : Nat :=
   (text.foldl (init := (0, 0)) fun (depth, deepest) c =>
     if c == '(' then (depth + 1, max deepest (depth + 1)) else (if c == ')' then depth - 1 else depth, deepest)).2
 
+/-- The levels, in units of 8, that a comparison of names takes: some for each character. A name of up to 100 stays
+within the default depth. -/
+def nameLevels (names : Array String) : Nat :=
+  let longest := names.foldl (fun n s => max n s.length) 0
+  if longest ≤ 100 then 0 else 2 * longest
+
 /-- The budget of the step of `f`, or of one iteration of a loop of it with the instructions `insts`. Every
 state after the entry has the frees of all stack blocks at its returns, so the cost of a normalization grows
 with their number, with the length of the body, and with its branches, as each one has a copy of what follows
 it: Lean's default for each block, for each branch, for each 16 instructions and for the rest. `simp` goes one
-binder deeper for each instruction, so a body of more than 64 also gets a recursion depth for its length. -/
+binder deeper for each instruction, so a body of more than 64 also gets a recursion depth for its length, which is
+at least the depth for the names in it. -/
 def stepBudget (f : Func) (insts : Array Inst := allInsts f.body) : Array String :=
   let branches := insts.filter (·.op matches .condBr .. | .switchBr ..)
   let units := (Sem.slotsOf f).length + branches.size + insts.size / 16
   (if units == 0 then #[] else #[s!"set_option maxHeartbeats {200000 * (units + 1)} in"]) ++
-    if insts.size ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 16 * insts.size} in"]
+    if insts.size ≤ 64 then #[] else
+      #[s!"set_option maxRecDepth {512 + 8 * max (2 * insts.size) (nameLevels ((callsIn f).push f.name))} in"]
 
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
 
@@ -4641,7 +4649,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let genRes (f : Func) (args : String) (head := genName f) : String := genResult f args head (isMem f)
   -- A type table is past the default depth at about 250 types (a function with a `std.Io`).
   let types := funcs.foldl (fun n f => max n f.types.size) 0
-  let entries := max (if types ≤ 200 then 0 else types) <| max ((errorTableOf funcs).elim 0 (·.size)) <| match funcs[0]? with
+  let entries := max (nameLevels (funcs.map (·.name))) <| max (if types ≤ 200 then 0 else types) <| max ((errorTableOf funcs).elim 0 (·.size)) <| match funcs[0]? with
     | some f => max f.nameBlocks.errors.size ((tagNameEnums funcs).foldl (fun n (_, fields, _) => max n fields.size) 0)
     | none => 0
   let mut lines : Array String := #[
@@ -4660,7 +4668,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
     "set_option linter.unusedSimpArgs false", ""] ++
-    -- The proofs recurse over the error table, the names and the types, one level per entry (`Emit.vectorLit`).
+    -- The proofs recurse over the error table, the names and the types, one level per entry (`Emit.vectorLit`),
+    -- and over the characters of a name.
     (if entries ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 8 * entries}", ""]) ++ #[
     s!"namespace {ns}.AirCert", "", "open Air2Lean Air2Lean.Sem", "",
     "/-! Certified: " ++ (if frag.isEmpty then "(none)" else ", ".intercalate (frag.toList.map (s!"`{·.name}`"))),
@@ -4700,7 +4709,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     let source ← (Reify.func f).mapError (s!"source-program quotation for {f.name}: " ++ ·)
     -- One level per list element: the constant of a vector of 300 lanes is past the default depth.
     let depth := nesting source
-    let deep := if depth ≤ 200 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
+    let deep := if depth ≤ 100 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
     lines := lines.push s!"{deep}def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
   let bindings ← Reify.models program.models
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"

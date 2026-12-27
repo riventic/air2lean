@@ -7121,6 +7121,35 @@ theorem shrChk_const {n m : Nat} (s : Bool) (a : BitVec n) (k : Nat) (h : k % 2 
     Zig.shrChk s a (BitVec.ofNat m k) = pure (Zig.shr s a (BitVec.ofNat m k)) := by
   simp [Zig.shrChk, Zig.shiftCountOk, h]
 
+/-! The kernel evaluates `x * c` with a literal `c` by a recursion of `c` steps as soon as it unfolds a
+multiplication, and a comparison of two terms that hold one unfolds it when the terms are not the same at once. So
+no step of `simp` may leave such a comparison to the kernel. A step of a state monad gives the next state itself:
+by `StateT.run_bind` the state would be the second component of a pair, whose projections `simp` reduces without a
+proof. `cast_self` is `BitVec.cast_eq` with a proof that is no `rfl`, for the same reason. -/
+
+section
+variable {σ α β : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
+
+theorem run_modify_bind (f : σ → σ) (k : PUnit → StateT σ m β) (s : σ) :
+    (modify f >>= k).run s = (k ⟨⟩).run (f s) := by simp
+
+theorem run_get_bind (k : σ → StateT σ m β) (s : σ) : (get >>= k).run s = (k s).run s := by simp
+
+theorem run_set_bind (t : σ) (k : PUnit → StateT σ m β) (s : σ) : (set t >>= k).run s = (k ⟨⟩).run t := by simp
+
+theorem run_lift_bind (x : m α) (k : α → StateT σ m β) (s : σ) :
+    (StateT.lift x >>= k).run s = x >>= fun a => (k a).run s := by simp
+
+end
+
+theorem cast_self {w : Nat} (h : w = w) (x : BitVec w) : BitVec.cast h x = x := BitVec.eq_of_toNat_eq (by simp)
+
+attribute [air_sem high] run_modify_bind run_get_bind run_set_bind run_lift_bind
+
+/-- The size of an integer under the target's alignment cap is evaluated down to literals (`wide_align` on s390x). -/
+theorem capAlign_some (c a : Nat) : Zig.capAlign (some c) a = if a ≤ c then a else c := by
+  simp only [Zig.capAlign, Nat.min_def]
+
 /-! An `if` before the rest of a body (`alloc`: `regAlloc`, `copyAlloc`) has both branches normalized before the
 condition is decided, so `reduceIte` runs first (`↓`). A pointer's value selects the arm of a `load`, a `store` and a
 field pointer in the same way: `Air2Lean/SemLocals.lean`, §Steps through a pointer. -/
@@ -7136,7 +7165,7 @@ attribute [air_sem]
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
-  sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none signedIndex
+  sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none Zig.intSizeAt Zig.intAlignAt Zig.capAlign_none capAlign_some signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
@@ -7158,7 +7187,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   List.getElem_cons_zero StateT.run'_eq StateT.run_bind StateT.run_pure StateT.run_map
   StateT.run_lift StateT.run_monadLift StateT.run_get StateT.run_modify liftM monadLift
   MonadLift.monadLift bind_assoc pure_bind map_pure map_bind bind_map_left Functor.map_map
-  BitVec.cast_eq dite_true ite_true ite_false decide_eq_true_eq List.getElem?_cons_zero
+  cast_self dite_true ite_true ite_false decide_eq_true_eq List.getElem?_cons_zero
   List.getElem?_cons_succ Nat.reduceEqDiff reduceIte reduceDIte Bool.or_false Bool.false_or
   Int.reduceLT Int.reduceNeg Int.reduceToNat BitVec.ofNat_eq_ofNat List.cons_append
   List.nil_append List.foldr_cons List.foldr_nil true_and and_true Bool.and_true
