@@ -488,7 +488,7 @@ the function's `LibmImpl` (`Sem.libmImpl?`) picks one of a family of opaque func
 oracle (premise MTH-02). The arm is therefore `evalMem`'s (`Sem.libmScalar`; `Sem.libmLanes`: one call for
 each lane, lane 0 first). It states no value of `@sin(x)`, only that both sides are the same call. A function
 without a libm key stays outside, as in the translator. A certificate covers the scalar form. The compiled
-runner of [§Conformance](#conformance) links the archive of `tests/diff/libm`, so there the calls have the
+runner of [§Conformance](#conformance-on-the-differential-corpus) links the archive of `tests/diff/libm`, so there the calls have the
 values of the model's run; the `air2lean` executable never runs one and links stubs that panic
 (`Air2Lean/LibmLink.lean`). `@sqrt`,
 `@floor`, `@ceil`, `@trunc`, `@round` and `@abs` are AIR instructions of their own and run. Float
