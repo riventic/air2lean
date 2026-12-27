@@ -1804,8 +1804,8 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-27: 21366 functions in 1431 translations, 700 of them rejected and 20666 accepted. `Sem` covers
-15567 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
+On 2026-12-27: 21390 functions in 1437 translations, 700 of them rejected and 20690 accepted. `Sem` covers
+16467 of the accepted ones. The generator certifies 7151, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
 kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
@@ -1952,15 +1952,16 @@ instruction. Each theorem unfolds only its own function.
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-27 (a function counts
 under each of its reasons; in parentheses: by this reason only): indirect calls 1323 (439),
-`@returnAddress` 900 (421), pointers to a lane of a vector 652 (646), the remaining casts 580 (563; up to Zig
-0.16 a `@bitCast` of an aggregate reinterprets memory), optional and error-union constants with other payloads
-524 (106), calls out of the program 305 (305), slice constants 305 (294), fields of packed structs and unions
-218 (93), aggregate constants with an `undefined` part 180 (163), `undefined` operands 175 (164), pointer
-constants to a bit or a lane 155 (149). A global without a block keeps 22 (22) outside.
+`@returnAddress` 900 (421), pointers to a lane of a vector 652 (646),
+optional and error-union constants with other payloads 524 (126), calls out of the program 305 (305), slice
+constants 305 (294), aggregate constants with an `undefined` part 180 (164), `undefined` operands 175 (164), pointer
+constants to a bit or a lane 155 (149). Flagged float operations keep 63 (47) outside, a float
+`@divExact` with safety 18 (18: `floatops.divExact64`, `ib.divExactSafe`), and a global without a block 2 (2). One
+function has a tagged union without a stored tag (`noreturn_variants.oneRoundTrip`, Zig 0.16.0).
 
 Missing certificates, by the first reason of each function: a translation with a model registry
 3562, a callee outside the fragment 1297, an instruction outside it 1129, an access through a pointer outside
-it 1075, an operand outside it 834, a store of a type outside it 823.
+it 1105, a store of a type outside it 823, an operand outside it 814.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 
