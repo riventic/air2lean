@@ -1265,7 +1265,10 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     · refine mok_bind fun _ => ?_
       split
       · exact mok_bind fun _ => mok_pure rfl
-      · exact mok_lift rok_stuck
+      · unfold undefField
+        split
+        · exact mok_lift (rok_pure rfl)
+        · exact mok_lift rok_stuck
   all_goals simp only [evalMem, lanePtrAt, loadAs, withBoolEnc, withPtrEnc, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _
