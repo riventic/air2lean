@@ -131,10 +131,11 @@ MUTATIONS = {
 NULL_CERTIFIED = [f'nullpointers.{name}' for name in (
     'addIsNull allowzeroAdd allowzeroAddress allowzeroManyAddress allowzeroNextPtr arrayAz arrayNonnull '
     'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr memcpyAz memsetAz memsetC mmioIsNull nextPtr nodeVal '
-    'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr').split()]
-# One without: the generated code names the dictionary of an optional nullable pointer (a flag after the
-# pointer), and the certificates' laws are about the registered one of `Option Zig.Ptr`.
-NULL_EXCLUDED = {'optStoreLoad': 'a store of a type outside the fragment'}
+    'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr '
+    # The generated code names the dictionaries of these: of a nullable pointer, and of an optional one (a flag
+    # after the pointer), also in an array or a struct.
+    'allowzeroStoreLoad arrayItem boxPtr nodeNext optStoreLoad storeLoad storedIsNull').split()]
+NULL_EXCLUDED = {'errStore': 'an error of a declared set'}
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
@@ -578,14 +579,11 @@ def failed_theorems(cert, result):
 STRUCT_EXCLUDED = {
     'low': 'packed', 'where': 'error of a declared set',
 }
-# A certificate relates dictionaries at little-endian 64-bit targets only (`Certificate.leDicts`).
-STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
-    ['put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'at this target')
 # Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
 # padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
 STRUCT_EXPORTS = {
     'air/0.14.1': (STRUCT_EXCLUDED, True), 'air/0.15.2': (STRUCT_EXCLUDED, False),
-    'air/0.16.0': (STRUCT_EXCLUDED, False), 'air-s390x': (STRUCT_BIG_EXCLUDED, True),
+    'air/0.16.0': (STRUCT_EXCLUDED, False), 'air-s390x': (STRUCT_EXCLUDED, True),
     'air/0.17.1': (STRUCT_EXCLUDED, True),
 }
 
@@ -658,13 +656,13 @@ def check_struct_values(binary, tmp):
 UNION_EXCLUDED = {
     'flagSet': 'a comparison', 'orHigh': 'a parameter', 'lowBits': 'a parameter', 'orSide': 'in an optional',
     'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'outside the fragment',
-    'load': 'a load', 'lefts': 'whose items',
+    'lefts': 'a local whose address is taken',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
     ['coarse', 'score'],
-    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'needRight', 'needTwice',
-     'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
+    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'needRight',
+     'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
     ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
@@ -677,17 +675,14 @@ UNION_GEN_MUTATIONS = {
 }
 
 
-def check_values(binary, tmp, module, parts, always_excluded, newest_excluded={}):
+def check_values(binary, tmp, module, parts, excluded):
     """tests/roadmap/<module>: at every exported Zig version the functions of `parts` certify and those of
-    `always_excluded` are refused with their reason; those of `newest_excluded` are refused at the last version and
-    certify before. The certificate of each part checks at the last version: its generated modules and
+    `excluded` are refused with their reason. The certificate of each part checks at the last version: its generated modules and
     certificates, and their directory."""
     fixture, prefix = module.replace('_', '-'), f'{module}.'
     exports = sorted((ROOT / 'tests/roadmap' / fixture / 'air').iterdir())
     for air in exports:
-        newest = air == exports[-1]
-        excluded = always_excluded | (newest_excluded if newest else {})
-        expected = sorted(sum(parts, []) + ([] if newest else list(newest_excluded)))
+        expected = sorted(sum(parts, []))
         here = tmp / f'{fixture}-{air.name}'
         here.mkdir()
         _, cert, certified = certify(binary, air, here, 'AllValues', prefix)
@@ -745,11 +740,9 @@ ARRAY_EXCLUDED = {
     'redAll': 'a constant that is no number',
     'trustingCopy': 'without a safety check',
 }
-# Zig 0.17 extends the padding of an integer in memory: the item's dictionary is not the registered one.
-ARRAY_EXCLUDED_NEWEST = {'item': 'a type outside the fragment'}
 # The certified ones in parts, each with its callees: array values, bulk operations, slicings and loops.
 ARRAY_PARTS = [
-    ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
+    ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'item', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
     ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll'],
     ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'tailZ', 'total', 'upTo', 'window'],
@@ -769,7 +762,7 @@ ARRAY_MUTANTS = {
 
 
 def check_array_values(binary, tmp):
-    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED, ARRAY_EXCLUDED_NEWEST)
+    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED)
     names = sorted({fn for fn, _, _ in ARRAY_MUTANTS.values()} | {'codeZ', 'third'})
     air = ROOT / 'tests/roadmap/array-values/air/0.17.1'
     gen, cert = certify_some(binary, air, 'array_values.', names, here, 'Mutated')
@@ -844,9 +837,8 @@ def check_bit_operations(binary, tmp):
         reject_together({name: m for name, m in BIT_MUTANTS.items() if m[0] in functions}, gen, cert, here)
 
 
-# Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
-# are outside the fragment (`Certificate.instReason`).
-ATOMIC_EXCLUDED = ['addPacked', 'swapTag', 'takeOpt']
+# Not certified: an atomic op on a packed struct (`Certificate.instReason`).
+ATOMIC_EXCLUDED = ['addPacked']
 
 
 def check_atomic_arms(binary, tmp):

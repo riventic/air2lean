@@ -291,6 +291,25 @@ namespace Cert
   unfold Value.ofVec
   cases v.lanes.toList.map enc <;> rfl
 
+/-- The value `w` of `n` lanes is the vector that its lanes decode to (a vector in a constant aggregate, `arrOf_eq`). -/
+@[air_sem] theorem ofVec_toVec {α : Type} {n : Nat} {enc : α → Value} {dec : Value → α} {w : Value}
+    (hn : w.hasCount n = true) (h : ((w.items?.getD []).map fun x => enc (dec x)) = w.items?.getD []) :
+    Value.ofVec enc (w.toVec n dec) = w := by
+  unfold Value.hasCount at hn
+  cases hi : w.items? with
+  | none => simp [hi] at hn
+  | some ws =>
+    have hw : ws.length = n := by simpa [hi] using hn
+    subst hw
+    simp only [hi, Option.getD_some] at h
+    rw [ofList_of_items? hi]
+    simp only [Value.ofVec, Value.toVec, Value.items?_ofList, Option.getD_some]
+    congr 1
+    conv => rhs; rw [← h]
+    apply List.ext_getElem
+    · simp
+    · intro i h₁ h₂; simp [List.getD]
+
 /-- A vector has no arm of its own in `storeAs`. -/
 @[air_sem] theorem storeAs_ofVec {α : Type} {n : Nat} {motive : Type} (enc : α → Value) (v : Vec α n)
     (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)
