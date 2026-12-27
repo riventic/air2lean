@@ -4264,7 +4264,7 @@ Deletion plan: None: nothing works around it; the functions are counted by the c
 
 Status: **open**. Requester: V02, coordinator (2026-12-27).
 
-Progress: Not started. Two cases are known, both on main: `wide_align` of tests/roadmap/big-endian (Zig 0.17.1, x86_64-linux; the generated file does not check: names of the struct `SF` are used and not emitted, and the steps of `i128FromBytes`, `enumTag` and `structField` do not close), and `observe` of tests/roadmap/undef-operands (`inMemory_step`, `itemOfItem_step`).
+Progress: PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. Open: the measurement on the tree with batch 39's rules (10159 certificates, running), a scheduled job for it, and the functions of modules with a recursive declaration group (489), which it does not elaborate.
 
 Request: `air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.
 
