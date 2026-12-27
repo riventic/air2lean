@@ -1,5 +1,5 @@
 {
-  "manifest_sha256": "3cbc3d6fa6c9c0a4b3dcdba06ade39238c715b0aefd62c1371e083eeebc058d1",
+  "manifest_sha256": "1a6ad5dd80c5550b4253219209c6dc74da716a621408345322c40b84dceef26b",
   "native_binary_sha256": "d3ccd02c0b7546b8657ead2bd668350ee14cb4de6fc870fced42256d2ee82cd6",
   "native_sha256": "67d5d1752a9b8cb202e621ec2596c4aa7cd5c88bd6dbe0d8d74338d5c809c47e",
   "note": "Reviewer pins for assurance/provenance/manifest.json (scripts/provenance-evidence.py). Update only with a regenerated, reviewed manifest.",
