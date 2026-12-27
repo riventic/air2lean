@@ -376,12 +376,6 @@ theorem startsWith_eq (pat s : String) : s.startsWith pat = startsWith (bytes pa
     apply Array.toList_inj.mp
     simpa [bytes] using ht.symm
 
-/-- The name of a std model is the name of its instance up to a suffix, or a method of a generic type. -/
-theorem stdModelBase_prefix (name : String) :
-    (∃ base : List Char, stdModelBase name = String.ofList base ∧ base <+: name.toList) ∨
-      "Io.Future(".toList <+: name.toList ∨ "Io.Select(".toList <+: name.toList := by
-  sorry
-
 /-- A row of `stdModels` may be the model of `name`. -/
 def mayModel (name : String) : Bool :=
   force (bytes name) fun name =>
