@@ -1922,12 +1922,6 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   The hand-written std models that start a thread change the cell in the same way, whether the
   start fails or succeeds (`ConcM.syncErrno`): `Thread.spawn` (STD-02), `Io.Group.async` and
   `concurrent` (STD-08), `Io.async` (STD-09). A failed start changes nothing else.
-- Model gap: two hand-written std models keep the cell although std's own code may change it
-  with libc: `await` and `cancel` of `Io.Group` (STD-08) and of `Io.Future` (STD-09), which call
-  `pthread_kill` for a cancelation and `free` the task's memory. A theorem about a program that calls
-  one of these and also reads
-  `errno` through a pointer from `__error()` or `__errno_location()` is outside this premise
-  ([engine-ledger.md](engine-ledger.md#row-errno-std-hand-rows)).
 - Derived from: `ZigLean.Os.Clock`, `ZigLean.Os.Errno`, `ZigLean.Os.Thread`; tokens
   `Os.Linux.clock_nanosleep`, `Os.Darwin.nanosleep`, `Os.Darwin.__error`,
   `Os.Linux.__errno_location`, `Os.Darwin.pthread_create`, `Os.Darwin.pthread_kill`; implies THR-01.
