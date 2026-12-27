@@ -1786,6 +1786,9 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
 # ----------------------------------------------------------------------------- compiled graph
 
 EQUATION_RE = re.compile(r"\.(?:eq_\d+|eq_def|eq_unfold)$")
+# The last name of a theorem that Lean makes for a declaration. Any other theorem without an index row
+# is an error, so a theorem that the source parser misses is not taken for a helper.
+HELPER_RE = re.compile(r"\.(?:_[A-Za-z]\w*|eq_\d+|eq_def|eq_unfold|else_eq|congr_simp|inj|injEq|sizeOf_spec)$")
 
 
 def equation_parent(node: dict, nodes: dict) -> dict | None:
@@ -1822,7 +1825,7 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
 
     for theorem in roots:
         name, own = nodes[theorem["name"]].get("user_name", theorem["name"]), theorem["module"]
-        if is_runtime(own) or declared(name, own):
+        if is_runtime(own) or not HELPER_RE.search(name) or declared(name, own):
             continue
         parts = name.split(".")
         prefixes = [".".join(parts[:n]) for n in range(len(parts) - 1, 0, -1)]

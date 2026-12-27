@@ -1876,6 +1876,10 @@ class CompiledTests(unittest.TestCase):
                 bounds = premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
                 result = premises.compiled(report, self.fixture.root, self.config, source, bounds)
                 self.assertEqual((result['errors'], result['source_gap_count']), ([], gaps), name)
+        # A theorem that the source parser misses is no helper of the declaration that it is named after.
+        report['nodes'].append(self.node('Asm.wrap.missed', 'Proofs.Asm.Proofs', 'theorem', ['Zig.Result']))
+        self.assertEqual(premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, [
+            {'name': 'Asm.wrap.missed', 'module': 'Proofs.Asm.Proofs'}]), {})
 
     def test_equation_parent_bounds_include_own_runtime_generated_profile_and_markers(self):
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(
