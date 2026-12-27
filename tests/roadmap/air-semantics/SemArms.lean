@@ -4415,6 +4415,7 @@ def libmInst (dl : Dialect) (op : LibmOp) (t : TyId) (v : Value) : Zig.MemM Valu
 /-- A build whose compiler computes no call itself (`Dialect.libmFolds`). -/
 def selfHosted : Dialect := { Dialect.ofVersion .v0_17_1 with backend := "stage2_x86_64" }
 
+set_option maxRecDepth 8000 in
 def libmChecks : List (String × Bool) := [
   ("libm.scalar", by first
     | exact sameRun (x := libmInst (.ofVersion .v0_17_1) .sin tF64 d1)
