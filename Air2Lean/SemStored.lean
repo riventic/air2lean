@@ -249,6 +249,7 @@ theorem fields_empty (s o p : Nat) (b : Array Zig.Byte) :
   rw [Zig.writeBytes_eq _ p]
   apply Array.ext'
   simp
+  exact List.take_of_length_le (by rw [Array.length_toList]; exact Nat.le_max_right ..)
 
 def partsLast {α : Type} (p : α → List (Nat × Array Zig.Byte)) (a : α) : List (Nat × Array Zig.Byte) := p a
 
@@ -274,16 +275,22 @@ structure StoredArm {α : Type} (f : Func) (n po : Nat) (c : TyId) (enc : α →
     Zig.Enc.fields s [(o, b), (po, d.encode (enc a))] = Zig.Enc.fields s ((o, b) :: p a)
   decode : ∀ bs, @Zig.Enc.decodeAt _ d bs po = enc <$> dec bs
 
-theorem StoredArm.some {α : Type} {po : Nat} {c : TyId} {enc : α → Value} {e : Zig.Enc α} (h : Stored f n c enc e) :
+theorem StoredArm.payload {α : Type} {po : Nat} {c : TyId} {enc : α → Value} {e : Zig.Enc α} (h : Stored f n c enc e) :
     ∃ d, StoredArm f n po c enc (fun a => [(po, e.encode a)]) (fun bs => @Zig.Enc.decodeAt _ e bs po) d := by
   obtain ⟨d, hd, hv⟩ := h
   refine ⟨d, hd, fun a ha _ _ _ => by rw [hv.encode a ha], fun bs => ?_⟩
   show d.decode (bs.extract po (po + d.size)) = enc <$> e.decode (bs.extract po (po + e.size))
   rw [hv.size, hv.decode]
 
-theorem StoredArm.void {po : Nat} {c : TyId} (h : f.types[c]? = some .void) :
+theorem StoredArm.unit {po : Nat} {c : TyId} (h : f.types[c]? = some .void) :
     ∃ d, StoredArm f (n + 1) po c (fun _ : Unit => Value.void) (fun _ => []) (fun _ => pure ()) d :=
   ⟨_, by simp only [encOf, h], fun _ _ s o b => fields_empty s o po b, fun _ => rfl⟩
+
+/-- The rest of a union's decoding (`unionEnc`) once its tag is `g`. -/
+def unionDec (po : Nat) (ds : List (Value × Zig.Enc Value)) (bs : Array Zig.Byte) (g : Value) : Zig.Result Value :=
+  match ds.find? (·.1 == g) with
+  | some (_, d) => do pure (.ofList [g, ← @Zig.Enc.decodeAt Value d bs po])
+  | none => throw .illegal
 
 /-- The fields `alts` of a union in memory. -/
 structure StoredAlts {τ : Type} (f : Func) (n po : Nat) (alts : List (Value × TyId)) (encs : τ → Value)
@@ -296,9 +303,7 @@ structure StoredAlts {τ : Type} (f : Func) (n po : Nat) (alts : List (Value × 
     ds.find? (·.1 == g) = some a ∧
     ∀ s o b, Zig.Enc.fields s [(o, b), (po, a.2.encode v)] = Zig.Enc.fields s ((o, b) :: parts x)
   decode : ∀ {σ : Type} (k : τ → σ) (enc : σ → Value), (∀ x, enc (k x) = encs x) → ∀ g bs,
-    (match ds.find? (·.1 == g) with
-      | some (_, d) => do pure (.ofList [g, ← @Zig.Enc.decodeAt Value d bs po])
-      | none => throw .illegal) = enc <$> decs k g bs
+    unionDec po ds bs g = enc <$> decs k g bs
 
 theorem StoredArm.pure_decode {α σ : Type} {po : Nat} {c : TyId} {enc : α → Value}
     {p : α → List (Nat × Array Zig.Byte)} {dec : Array Zig.Byte → Zig.Result α} {d : Zig.Enc Value}
@@ -322,9 +327,9 @@ theorem StoredAlts.last {α : Type} {po : Nat} {c : TyId} {g : Value} {enc : α 
     · cases hx
   · by_cases hg : g = v
     · subst hg
-      simp only [List.find?_cons, beq_self_eq_true, armLast, ite_eq_left rfl]
+      simp only [unionDec, List.find?_cons, beq_self_eq_true, armLast]
       exact h.pure_decode hk bs
-    · simp [armLast, hg]
+    · simp [unionDec, armLast, hg]
 
 theorem StoredAlts.cons {α β : Type} {po : Nat} {c : TyId} {g : Value} {enc : α → Value}
     {p : α → List (Nat × Array Zig.Byte)} {dec : Array Zig.Byte → Zig.Result α} {alts : List (Value × TyId)}
@@ -359,9 +364,9 @@ theorem StoredAlts.cons {α β : Type} {po : Nat} {c : TyId} {g : Value} {enc : 
       simp only [List.find?_cons, beq_eq_false_iff_ne.2 hg', hfind]
   · by_cases hv : g = v
     · subst hv
-      simp only [List.find?_cons, beq_self_eq_true, armCons, ite_eq_left rfl]
+      simp only [unionDec, List.find?_cons, beq_self_eq_true, armCons]
       exact h.pure_decode (k := fun a => k (.inl a)) (fun a => hk (.inl a)) bs
-    · simp only [List.find?_cons, beq_eq_false_iff_ne.2 hv, armCons, ite_eq_right hv]
+    · simp only [unionDec, List.find?_cons, beq_eq_false_iff_ne.2 hv, armCons, ite_eq_right hv]
       exact hs.decode (fun b => k (.inr b)) encσ (fun b => hk (.inr b)) v bs
 
 /-- The dictionaries of the fields of a union, by `unionAlts?`. -/
@@ -414,8 +419,9 @@ theorem Stored.union {σ τ T : Type} {name layout : String} {tag : TyId} {field
   obtain ⟨ds, hs⟩ := hs
   refine ⟨unionEnc size align to po dt ds, ?_, rfl, rfl, fun v hv => ?_, fun bs => ?_⟩
   · show encOf f (n + 1 + 1) t = _
-    simp only [encOf, h, hu, ↓reduceIte, hdt, ho, hl]
-    rw [unionAlts?_dicts h ha, hs.dicts]
+    rw [encOf]
+    simp only [h]
+    rw [ite_eq_left hu, hdt, ho, hl, unionAlts?_dicts h ha, hs.dicts]
     rfl
   · have hc : (enc v).hasCount 2 = true := by
       have hw := hv
@@ -434,22 +440,15 @@ theorem Stored.union {σ τ T : Type} {name layout : String} {tag : TyId} {field
     have hg : tagInj (tagOf (ofSum x)) = g := by rw [htag, he]; rfl
     have ht := hte.encode (tagOf (ofSum x)) (by rw [htag]; exact hok)
     rw [Zig.Enc.tagged_encode, hparts, henc, he, ← ht, hg, ← hp]
-    show (match (Value.ofList [g, w]).items? with
-      | some [tag, _] => match ds.find? (·.1 == tag) with
-        | some (_, e) => (structEnc size align [(to, dt), (po, e)]).encode (.ofList [g, w])
-        | none => _
-      | _ => _) = _
-    simp only [Value.items?_ofList, hf]
-    show (match (Value.ofList [g, w]).items? with
-      | some vs => Zig.Enc.fields size (([(to, dt), (po, a.2)].zip vs).map fun (part, w) => (part.1, part.2.encode w))
-      | none => _) = _
-    simp only [Value.items?_ofList]
-    rfl
+    have he : (unionEnc size align to po dt ds).encode (.ofList [g, w]) = match ds.find? (·.1 == g) with
+      | some a => Zig.Enc.fields size [(to, dt.encode g), (po, a.2.encode w)]
+      | none => Array.replicate size .undef := rfl
+    rw [he, hf]
   · rw [Zig.Enc.tagged_decode, map_bind]
-    show (dt.decode (bs.extract to (to + dt.size)) >>= fun g => match ds.find? (·.1 == g) with
-      | some (_, e) => do pure (.ofList [g, ← @Zig.Enc.decodeAt Value e bs po])
-      | none => throw .illegal) = te.decode (bs.extract to (to + te.size)) >>= _
-    rw [hte.decode, hte.size, bind_map_left]
+    have hd : (unionEnc size align to po dt ds).decode bs =
+      dt.decode (bs.extract to (to + dt.size)) >>= unionDec po ds bs := rfl
+    have ht : @Zig.Enc.decodeAt _ te bs to = te.decode (bs.extract to (to + te.size)) := rfl
+    rw [hd, ht, hte.decode, hte.size, bind_map_left]
     refine congrArg _ (funext fun g => ?_)
     rw [hdec]
     exact hs.decode ofSum enc henc (tagInj g) bs

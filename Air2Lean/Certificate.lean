@@ -592,7 +592,9 @@ partial def unstorable? (f : Func) (t : TyId) : Option String :=
     else fields.findSome? fun (_, c) => unstorable? f c
   | some (.vector n c) => if (Sem.vecEncOf f t n c).isSome then none else some "a vector of another layout"
   | some (.tuple _) => some "a tuple"
-  | some (.union _ _ (some _) _) => some "a tagged union"
+  | some (.union _ _ (some tag) fields) =>
+    if (Sem.unionAlts? f t).isNone || (Sem.unionOffsets? f t).isNone then some "a tagged union of another layout"
+    else (#[tag] ++ fields.map (·.2)).findSome? (unstorable? f)
   | some (.union ..) => some "an `extern` or `packed` union"
   | some (.errorSet _) => if (Sem.errSetEncOf f t).isSome then none else some "an error of no declared set"
   | some (.errorUnion s p) => match unstorable? f p with
@@ -768,8 +770,9 @@ arm on the lanes' types is. -/
 partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array InstId) (i : Inst) :
     Except String Unit := do
   let vals (vs : List Val) : Except String Unit :=
-    if let some v := vs.find? (!simpleVal f ·) then
-      throw s!"inst {i.id}: an operand outside the fragment: {operandWord f none v}"
+    match vs.find? (!simpleVal f ·) with
+    | some v => throw s!"inst {i.id}: an operand outside the fragment: {operandWord f none v}"
+    | none => pure ()
   -- The type of a spawn's captured tuple; any other aggregate of the fragment is a struct.
   let captured (t : TyId) : Except String Unit := do
     unless (match f.types[t]? with | some (.tuple ts) => ts.all fun t => (scalar? f t).isSome | _ => false) do
@@ -1496,6 +1499,20 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
     let any := if f.types[e]? matches some (.errorSet none) then "Any" else ""
     let names := if any.isEmpty then " (by decide)" else ""
     s!"(Stored.errUnion{any}{w16} {at_} rfl rfl (by decide){names} (by decide) (by decide) {sub p})"
+  | some (.union n _ (some tag) fields) =>
+    let arm (p : TyId) := if f.types[p]? matches some .void then "(StoredArm.unit rfl)" else s!"(StoredArm.payload {sub p})"
+    let rec alts : List TyId → String
+      | [] => "?"
+      | [p] => s!"(StoredAlts.last {arm p})"
+      | p :: ps => s!"(StoredAlts.cons {arm p} {alts ps} (by decide))"
+    let size := fields.size
+    -- One equation per place in the sum of the payloads.
+    let each := "(fun" ++ String.join ((List.range size).map fun k =>
+      let v := if k + 1 == size then "_" else "(.inl _)"
+      s!" | {(List.range k).foldl (fun v _ => s!"(.inr {v})") v} => rfl") ++ ")"
+    let x := unionName n
+    s!"(Stored.union (f := {air}.noBody) (n := n + {k - 2}) (t := {t}) (ofSum := {x}.ofSum) rfl rfl rfl rfl rfl {sub tag} " ++
+      s!"{alts (fields.toList.map (·.2))} {x}.enc_ofSum {x}.of_count {each} {each} (fun g _ => by cases g <;> rfl))"
   | _ => "?"
 
 /-- The encoding and decoding of the struct type `t` of `f`, a structure of the generated code. A
@@ -1567,7 +1584,10 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
     s!"  {x}.ofSum ({sum "decLast" "decCons" (fun sc => s!"(fun x => {sc.decT "x"})") false} v)",
     s!"theorem {x}.enc_ofSum : ∀ v, {x}.enc ({x}.ofSum v) =",
     s!"    {sum "encLast" "encCons" (fun sc => s!"(fun {sc.binder} => {sc.enc "v"})") true} v"] ++
-    alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => rfl")
+    alts.toArray.mapIdx (fun k _ => s!"  | {inj k "_"} => rfl") ++ #[
+    s!"theorem {x}.of_count : ∀ u, ({x}.enc u).hasCount 2 = true → ∃ v, {x}.ofSum v = u"] ++
+    alts.toArray.mapIdx (fun k (m, _, unit, _) => s!"  | {ctor m unit "v"}, _ => ⟨{inj k (if unit then "()" else "v")}, rfl⟩") ++
+    (alts.filter (·.2.2.2.1)).toArray.map (fun (m, _) => s!"  | (.{hn s!"undef_{m}"} _ _), h => by cases h")
   let mut names := []
   for ((m, tv, unit, _, sc), k) in alts.zipIdx do
     names := names ++ [s!"{x}.enc_{k}", s!"{x}.dec_{k}"]
