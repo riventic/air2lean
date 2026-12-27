@@ -889,6 +889,28 @@ def operandWord (f : Func) (t : Option TyId) (v : Val) : String :=
   | .enumTag .. => "an enum constant"
   | _ => "another constant"
 
+/-- The value that an instruction reads a part of, for the instructions with a rule of `Air2Lean/SemCarried.lean`. -/
+def partOperand? : Op → Option Val
+  | .structFieldVal a _ | .arrayElemVal a _ | .isNull a | .isNonNull a | .optPayload a | .isErr a | .isNonErr a
+  | .errPayload a | .errCode a => some a
+  | _ => none
+
+/-- Does the instruction give a part of the value, not only its flag, error or tag? -/
+def givesPart (op : Op) : Bool := op matches .structFieldVal .. | .arrayElemVal .. | .optPayload _ | .errPayload _
+
+/-- Why the read `i` of a part of a value of the type `ct`, which is carried as bytes, has no rule (`partFacts`). -/
+def partReason? (f : Func) (i : Inst) (ct : TyId) : Option String := do
+  let some u := Sem.carriedTy? f ct | some "a part of a value that is not carried as bytes"
+  if !Sem.hasDicts f then some "a value carried as bytes at a target without dictionaries"
+  else if (Sem.partTys? f u).isNone && !(f.types[u]? matches some (.array ..) | some (.optional _) | some (.errorUnion ..)) then
+    some "a part of a tagged or `extern` union carried as bytes"
+  else if Sem.ptrOpt f u then some "an optional pointer carried as bytes"
+  else if i.op matches .arrayElemVal .. && ptrBytesOf f.layouts != 8 then
+    some "an item of an array carried as bytes at a 32-bit target"
+  else if givesPart i.op && !isCarried f i.ty && !(storable f i.ty && (scalar? f i.ty).isSome && !hasUnion f i.ty) then
+    some s!"a part of a value carried as bytes of a type outside the fragment{memNote f i.ty}"
+  else none
+
 /-- Why one instruction is outside the certificate fragment (nested bodies are checked by
 `localReason`, which visits every instruction). A lane-wise operation on vectors is in it if its scalar
 arm on the lanes' types is. -/
@@ -920,9 +942,15 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       | .arrayElemVal a _ => typed (isArray f) a
       | _ => false
     unless known do throw s!"inst {i.id}: a tagged union from a call, or from the payload of another value"
-  -- A value carried as bytes is loaded, stored, passed and returned.
+  -- A value carried as bytes is loaded, stored, passed and returned, and its parts are read.
   if isCarried f i.ty || (i.op.effects.values ++ i.op.effects.places).any (typed (isCarried f)) then
-    unless i.op matches .arg _ | .block _ | .br .. | .ret _ | .call .. | .load _ | .store .. do
+    match partOperand? i.op with
+    | some a =>
+      if let some r := partReason? f i ((match a with | .inst x => tyOfInst x | _ => none).getD 0) then
+        throw s!"inst {i.id}: {r}"
+      if let .arrayElemVal _ n := i.op then vals [n]
+      return
+    | none => unless i.op matches .arg _ | .block _ | .br .. | .ret _ | .call .. | .load _ | .store .. do
       throw s!"inst {i.id}: `{opWord i.op}` of a value carried as bytes"
   let isFloat (t : TyId) : Bool := (Sem.floatTy? f t).isSome
   -- A vector operand: an instruction of a vector type of `n` lanes (any number for `none`).
@@ -1459,9 +1487,22 @@ partial def hasKind (f : Func) (p : Ty → Bool) (t : TyId) : Bool :=
     | .optional c | .errorUnion _ c | .array _ c _ | .vector _ c => hasKind f p c
     | _ => false
 
+/-- The reads of a part of a value that is carried as bytes (`partOperand?`), each with the value's type. -/
+def partReads (f : Func) : Array (Inst × TyId) :=
+  let tys := instTys f
+  (allInsts f.body).filterMap fun i => match partOperand? i.op with
+    | some (.inst a) => (tys[a]?.filter (isCarried f)).map (i, ·)
+    | _ => none
+
+/-- The types whose dictionaries `f` uses (`dictTys`): in memory, and for the parts that it decodes from a value
+carried as bytes. -/
+def storedTys (f : Func) : Array TyId :=
+  (readTys f ++ writtenTys f ++ memsetTys f).flatMap (dictTys f) ++
+    (partReads f).filterMap fun (i, _) => if givesPart i.op && !isCarried f i.ty then some i.ty else none
+
 /-- Has `f` a type in memory with a rule of `SemStored`? -/
 def hasStored (f : Func) : Bool :=
-  ((readTys f ++ writtenTys f ++ memsetTys f).flatMap (dictTys f)).any (hasKind f (· matches .errorSet _ | .errorUnion .. | .vector .. | .union ..))
+  (storedTys f).any (hasKind f (· matches .errorSet _ | .errorUnion .. | .vector .. | .union ..))
 
 /-- Has `f` a value that is carried as bytes: a parameter, its result or an instruction? -/
 def hasCarried (f : Func) : Bool := (f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty)).any (isCarried f)
@@ -1479,7 +1520,7 @@ structs, unions, arrays and vectors, the places that its pointers name, the conv
 floats' operations and a capped target's integers read from its dialect, the functions behind its pointers
 (`indirectFacts`), and the classes of its `alloc`s (`localFacts`), which `simp` would not find once the
 function is open. -/
-def folded (f : Func) : Bool := !(factTys f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f ||
+def folded (f : Func) : Bool := !(factTys f).isEmpty || !(partReads f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f ||
   !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome || callsIndirect f ||
   (allInsts f.body).any (·.op matches .alloc)
 
@@ -1502,8 +1543,7 @@ there. -/
 def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
-    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++
-      (readTys f ++ writtenTys f).flatMap (dictTys f) ++ bitsTys f ++ memsetTys f
+    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ storedTys f ++ bitsTys f
     for t in ts.map (payloadTy f) ++ (structTys f ++ arrayTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
         if isEnumTy f t && !out.any (·.1 == n) then out := out.push (n, f, t)
@@ -1966,12 +2006,54 @@ def carriedFacts (c : StructCtx) (f : Func) (air : String) : Array String × Arr
       names := names.push s!"{air}_store{t}"
   return (out, names)
 
+/-- The facts of the reads of a part of a value that is carried as bytes (`Sem.carriedPart`): per type of a value the
+place of the part, and per type of a part its bytes or the value decoded from them, through the generated
+dictionary. -/
+def partFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
+  let mut facts : Array (String × String) := #[]
+  for (i, ct) in partReads f do
+    let some u := Sem.carriedTy? f ct | continue
+    let lhs (rt part : String) := s!"carriedPart {air} {rt} (some {ct}) (pure (.bytes bs)) {part}"
+    let decoded := givesPart i.op && !isCarried f i.ty
+    let x : String := match scalar? f i.ty with | some sc => s!"({sc.lean})" | none => "?"
+    -- `Zig.Enc.decodeAt` at the registered instance, or at the named one.
+    let decodeAt := if (namedDict? c.structNames f i.ty).isSome then s!"@Zig.Enc.decodeAt {x} {c.dict f i.ty x}"
+      else s!"Zig.Enc.decodeAt (α := {x})"
+    let rule : Array (String × String) := match i.op, f.types[u]? with
+      | .structFieldVal _ k, _ =>
+        let cs := (Sem.partTys? f u).getD []
+        let off := (((f.layouts[u]?).getD {}).offsets[k]?).getD 0
+        let bytes := s!"(bs.extract {off} {off + Sem.dictSize f (cs[k]?.getD 0)})"
+        #[(s!"{air}_field{ct}_{k}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" s!"(.field {k})"} = partVal {air} rt (.bytes {bytes}) :=\n  carriedPart_field (t := {u}) (cs := {cs}) rfl rfl rfl rfl rfl rfl rt bs")] ++
+          if decoded then #[(s!"{air}_get{ct}_{k}_{i.ty}", s!"(bs : Array Zig.Byte) : {decodeAt} {bytes} 0 = {decodeAt} bs {off} :=\n  decodeAt_part rfl")] else #[]
+      | .arrayElemVal .., some (.array n p s) =>
+        #[(s!"{air}_item{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) (i : BitVec 64) :\n    {lhs "rt" "(.item (pure i))"} =\n      itemAt bs {n + if s then 1 else 0} {Sem.dictSize f p} i >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_item (t := {u}) rfl rfl rfl rfl rfl rt bs i")]
+      | _, some (.optional p) =>
+        let o := s!"optionAt {Sem.dictSize f p} bs"
+        #[(s!"{air}_option{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" "(.isSome false)"} = Value.bool <$> (·.isSome) <$> {o} ∧\n    {lhs "rt" "(.isSome true)"} = Value.bool <$> (·.isNone) <$> {o} ∧\n    {lhs "rt" ".optPayload"} =\n      {o} >>= fun o => Zig.optPayload o >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_option (t := {u}) rfl rfl rfl rfl rfl rfl rt bs")]
+      | _, some (.errorUnion s p) =>
+        let dom := match f.types[s]? with | some (.errorSet (some names)) => s!"(some {emitErrorDomain names})" | _ => "none"
+        let (n, al) := (Sem.layoutOf f p).getD (0, 0)
+        let e := s!"errUnionAt {f.errorSetBits} {dom} {n} {al} bs"
+        #[(s!"{air}_errUnion{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" "(.isErr false)"} = Value.bool <$> Zig.isErr <$> {e} ∧\n    {lhs "rt" "(.isErr true)"} = Value.bool <$> Zig.isNonErr <$> {e} ∧\n    {lhs "rt" ".errPayload"} =\n      ({e} >>= fun u => Zig.unwrapPayload u >>= fun b => partVal {air} rt (.bytes b)) ∧\n    {lhs "rt" ".errCode"} = Value.errName <$> ({e} >>= Zig.unwrapErr) :=\n  carriedPart_errUnion (t := {u}) rfl rfl rfl rfl rfl rt bs")]
+      | _, _ => #[]
+    let part := if !givesPart i.op then #[]
+      else if !decoded then #[(s!"{air}_part{i.ty}", s!"(v : Value) : partVal {air} {i.ty} v = pure v := partVal_carried rfl v")]
+      else match scalar? f i.ty with
+        | some sc => #[(s!"{air}_part{i.ty}", s!"(bs : Array Zig.Byte) :\n    partVal {air} {i.ty} (.bytes bs) = {sc.encF} <$> {decodeAt} bs 0 :=\n  partVal_value rfl rfl ((fun n : Nat => {storedTerm c f air (typeDepth f i.ty) i.ty}) {argFuel f i.ty}) bs")]
+        | none => #[]
+    for (n, text) in rule ++ part do
+      unless facts.any (·.1 == n) do facts := facts.push (n, text)
+  if facts.isEmpty then return #[]
+  return facts.map (fun (n, text) => s!"theorem {n} {text}") ++
+    #[s!"attribute [local air_sem] {" ".intercalate (facts.map (·.1)).toList}"]
+
 /-- The generic proofs about encodings and memory for the types `factTys` of `f`: the law of a parameter's type,
 what a load, a store, a store of `undefined` and a `@memset` through a type's dictionary are in the generated
 code, and that decoding an array undoes its encoding. -/
 def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
   let (carried, carriedNames) := carriedFacts c f air
-  let mut out := carried
+  let mut out := carried ++ partFacts c f air
   let mut names := carriedNames.toList
   let (laws, read, written, memsets) := (lawTys f, readTys f, writtenTys f, memsetTys f)
   for t in factTys f do
@@ -2101,7 +2183,7 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   for i in insts do
     instReason f tyOfInst cells i
     -- What the interpreter itself does not cover has no certificate either.
-    if let r :: _ := Sem.shapeReasons f cells.contains tyOfInst i then throw s!"inst {i.id}: {r}"
+    if let r :: _ := (Sem.carriedReasons f tyOfInst i).getD (Sem.shapeReasons f cells.contains tyOfInst i) then throw s!"inst {i.id}: {r}"
   boundsReason f
   -- After a call that does not return no `unreach` runs. One that runs is a panic in the semantics and illegal
   -- behaviour in the generated code.
@@ -5378,7 +5460,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let mut instances : Array String := #[]
   for f in frag do
     -- The dictionaries of the values in memory (a viewed slice's items) that the generated module has not.
-    for n in (readTys f ++ writtenTys f ++ memsetTys f).flatMap (namedIn f) do
+    for n in (storedTys f).flatMap (namedIn f) do
       if let some text := parts.dictionary n then
         unless instances.contains n do
           instances := instances.push n
