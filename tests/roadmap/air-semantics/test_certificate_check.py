@@ -123,8 +123,6 @@ class Shards(unittest.TestCase):
             with self.assertRaises(Exception):
                 check.shard_of(bad)
 
-
-class Shards(unittest.TestCase):
     def test_each_unit_is_in_one_shard(self):
         for key in (hashlib.sha256(bytes([n])).hexdigest() for n in range(40)):
             self.assertEqual(sum(check.in_shard(key, index, 3) for index in (1, 2, 3)), 1)
