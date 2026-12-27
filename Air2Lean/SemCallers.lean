@@ -36,6 +36,10 @@ theorem withBoolEnc {α : Type} (f : Func) {k : Enc Bool → MemM α} (h : ∀ e
   unfold Sem.withBoolEnc
   split <;> exact h _
 
+theorem withPtrEnc {α : Type} (f : Func) {k : Enc Ptr → MemM α} (h : ∀ e, ReadCongr (k e)) :
+    ReadCongr (Sem.withPtrEnc f (StateT.lift Sem.stuck) k) :=
+  withPtrEnc_ind (motive := ReadCongr) .stuck fun _ => h _
+
 theorem loadInt (f : Func) (s : Bool) (w : Nat) (p : Ptr) (al : Nat) : ReadCongr (Sem.loadInt f s w p al) := by
   unfold Sem.loadInt
   split
@@ -82,7 +86,7 @@ theorem loadAs (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.loadA
   split
   · exact loadInt ..
   · exact withBoolEnc f fun e => (load ..).bind fun _ => .pure _
-  · exact .ite ((load ..).bind fun _ => .pure _) (loadEnc ..)
+  · exact .ite (withPtrEnc f fun e => (load ..).bind fun _ => .pure _) (loadEnc ..)
   · exact loadEnc ..
 
 theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) : ReadCongr (Sem.storeAs f env p al v) := by
@@ -91,13 +95,13 @@ theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) : ReadCong
   · split
     · exact storeUndefInt ..
     · exact withBoolEnc f fun e => storeUndef ..
-    · exact .ite (storeUndef ..) (storeUndefEnc ..)
+    · exact .ite (withPtrEnc f fun e => storeUndef ..) (storeUndefEnc ..)
     · exact storeUndefEnc ..
   · refine (lift _).bind fun w => ?_
     split
     · exact storeInt ..
     · exact withBoolEnc f fun e => store ..
-    · exact .ite (storeEnc ..) (store ..)
+    · exact .ite (storeEnc ..) (withPtrEnc f fun e => store ..)
     · exact storeEnc ..
 
 theorem storeBitsAs (f : Func) (env : Env) (d : PackedDict) (host al off : Nat) (q : Ptr) (v : Val) :

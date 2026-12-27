@@ -541,9 +541,9 @@ def failed_theorems(cert, result):
 STRUCT_EXCLUDED = {
     'low': 'packed', 'where': 'error of a declared set',
 }
-# A big-endian target has no dictionary for a struct in memory.
+# A certificate relates dictionaries at little-endian 64-bit targets only (`Certificate.leDicts`).
 STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
-    ['put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'Sem.hasDicts')
+    ['put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'at this target')
 # Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
 # padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
 STRUCT_EXPORTS = {
