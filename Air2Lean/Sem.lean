@@ -11,6 +11,9 @@ import ZigLean.Conc.Endian
 import ZigLean.Conc.PtrAtomic
 import ZigLean.Conc.Spawn
 import ZigLean.Conc.Future
+import ZigLean.Os.Clock
+import ZigLean.Os.Mmap
+import ZigLean.Os.UnfairLock
 import Air2Lean.Air.Op
 import Air2Lean.Air.FloatRoutes
 import Air2Lean.SemAttr
@@ -246,14 +249,19 @@ class SpawnTargets (Tgt : Type) where
   task : Tgt → Option (String × List Value)
   group : Tgt → Option Zig.Ptr
   task_target : ∀ {g name args t}, target? g name args = some t → task t = some (name, args) ∧ group t = g
+  /-- What the program's run is given of the OS (`Zig.Os.HasEnv` of the generated code: the clocks, the CPU
+  mask). `none`: a row that reads it (`OsFn.env`) is stuck. -/
+  osEnv : Option Zig.Os.Env := none
 
 /-- The targets that decode from a function and its arguments (`dec`, and `groupDec` for a task of a group)
 and stand for exactly them. -/
 @[instance_reducible] def SpawnTargets.ofTask {Tgt : Type} (policy : Zig.SpawnPolicy)
     (task : Tgt → Option (String × List Value)) (dec : String → List Value → Option Tgt)
     (group : Tgt → Option Zig.Ptr := fun _ => none)
-    (groupDec : Zig.Ptr → String → List Value → Option Tgt := fun _ _ _ => none) : SpawnTargets Tgt where
+    (groupDec : Zig.Ptr → String → List Value → Option Tgt := fun _ _ _ => none)
+    (osEnv : Option Zig.Os.Env := none) : SpawnTargets Tgt where
   policy := policy
+  osEnv := osEnv
   target? g name args := (g.elim (dec name args) (groupDec · name args)).filter fun t =>
     task t == some (name, args) && group t == g
   task := task
@@ -265,22 +273,26 @@ and stand for exactly them. -/
 /-- A program without a spawn has no target. -/
 instance : SpawnTargets Empty := .ofTask .available nofun fun _ _ => none
 
-/-- `M` runs function bodies: a step over the memory, and a step of `Zig.ConcM Tgt`, which can stop at
-sync ops, with the program's spawn targets. -/
+/-- `M` runs function bodies: a step over the memory, a step over the part of it that other threads change
+without a race (the address space), and a step of `Zig.ConcM Tgt`, which can stop at sync ops, with the
+program's spawn targets. -/
 class BodyMonad (M : Type → Type) (Tgt : outParam Type) where
   mem {α : Type} : MemM α → M α
+  shared {α : Type} : MemM α → M α
   conc {α : Type} : ConcM Tgt α → M α
   targets : SpawnTargets Tgt
 
 /-- A sequential body: no sync op (stuck). -/
 instance : BodyMonad MemM Empty where
   mem x := x
+  shared x := x
   conc _ := StateT.lift stuck
   targets := inferInstance
 
-/-- A concurrent body: a step over the memory does not stop. -/
+/-- A concurrent body: a step over the memory does not stop, one over its shared part stops first. -/
 instance {Tgt : Type} [SpawnTargets Tgt] : BodyMonad (ConcM Tgt) Tgt where
   mem := ConcM.liftMem
+  shared := ConcM.shared
   conc x := x
   targets := inferInstance
 
@@ -4602,8 +4614,8 @@ SCH and the row's own). In a sequential body it is stuck, as an atomic op is.
 * `Thread.spawn`'s configuration (stack size, allocator) is not read, as in the emitted code.
 * `Io.async` and `Io.Future` are stuck (`unsupported`): a future's task writes a result record. -/
 
-/-- The row of the thread model that the callee `name` is bound to. -/
-def boundFn? (f : Func) (name : String) : Option ThreadFn := threadFn? name f.ioModel
+/-- The row of the thread model or of the OS model that the callee `name` is bound to. -/
+def boundFn? (f : Func) (name : String) : Option BoundFn := boundStdFn? name f.ioModel
 
 section Bound
 
@@ -4685,8 +4697,111 @@ def evalBound (T : SpawnTargets Tgt) (f : Func) (env : Env) (fn : ThreadFn) (wor
 
 end Bound
 
+/-! ## Calls of the OS model
+
+A call of an OS primitive (`OsFn`, the rows of `Air2Lean/StdModels.lean` with a premise OSM, OSY, OSK, OSF or
+OSL) runs the ZigLean definition that the emitted code calls (`FCtx.osCall`), on the same operands. A row
+of the scheduler (`OsFn.sync`) has no meaning in a sequential body; a page mapping stops first in a concurrent
+one (`OsFn.shared`). The clocks read what the program's run is given of the OS (`SpawnTargets.osEnv`). -/
+
+section Os
+
+variable {M : Type → Type} {Tgt : Type}
+
+/-- The OS of `f`'s target, among those with a model. -/
+def osTarget? (f : Func) : Option Zig.Os.Target :=
+  match f.targetOs with
+  | "linux" => some .linux
+  | "macos" => some .macos
+  | _ => none
+
+/-- The Linux ABI that the futex rows read (`Dialect.linuxAbiArg?`). -/
+def linuxAbi (f : Func) : Zig.Os.Linux.Abi where
+  order := byteOrder f
+  errnos := match f.dialect.target?.map (·.linuxErrnos) with
+    | some .mips => .mips
+    | _ => .generic
+  kernelHigh := (f.dialect.target?.map (·.linuxKernelHigh)).getD true
+
+/-- The 32 bits of a flags operand: of a packed struct, an enum or an integer. -/
+def bits32 (f : Func) (env : Env) (v : Val) : Result (BitVec 32) :=
+  match (operandTy env v).bind (packable? f) with
+  | some d =>
+    if h : d.bits = 32 then do pure ((d.inst.toBits (← packedOperand f env d v)).cast h) else stuck
+  | none => stuck
+
+def Value.asSlice : Value → Result Zig.Slice
+  | .slice s => pure s
+  | _ => stuck
+
+/-- A step `step` of the model on what `r` reads from the operands; `enc` is the `Value` of its result. -/
+def osRun [Monad M] [BodyMonad M Tgt] {X α : Type} (enc : α → Value) (r : Result X) (step : X → M α) :
+    StateT Frame M Value := do
+  let x ← liftR r
+  StateT.lift (enc <$> step x)
+
+/-- The value of a call of the row `fn` on `args`. -/
+def evalOs [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
+    StateT Frame M Value :=
+  let ptr (v : Val) : Result Zig.Ptr := do (← operand f env v).asPtr
+  let optPtr (v : Val) : Result (Option Zig.Ptr) := do (← operand f env v).asOptPtr
+  let int (w : Nat) (v : Val) : Result (BitVec w) := do (← operand f env v).asInt w
+  let bits (v : Val) : Result (BitVec 32) := bits32 f env v
+  let osEnv : Option Zig.Os.Env := (BodyMonad.targets M : SpawnTargets Tgt).osEnv
+  let usize : BitVec 64 → Value := .int false 64
+  let cInt : BitVec 32 → Value := .int true 32
+  match fn, args with
+  -- The protection is a packed struct from Zig 0.16 on and a `u32` before.
+  | .mmap, [hint, len, prot, flags, fd, offset] => match osTarget? f with
+    | some os => osRun (.ofExcept .slice)
+        (do pure (← optPtr hint, ← int 64 len, ← bits prot, ← bits flags, ← int 32 fd, ← int 64 offset))
+        fun (hint, len, prot, flags, fd, offset) => BodyMonad.shared (Zig.Os.mmap os hint len prot flags fd offset)
+    | none => liftR stuck
+  | .munmap, [s] => match osTarget? f with
+    | some os => osRun (fun _ => .void) (do (← operand f env s).asSlice) fun s => BodyMonad.shared (Zig.Os.munmap os s)
+    | none => liftR stuck
+  | .mremap, [old, oldLen, newLen, flags, new] => match osTarget? f with
+    | some os => osRun (.ofExcept .slice)
+        (do pure (← optPtr old, ← int 64 oldLen, ← int 64 newLen, ← bits flags, ← optPtr new))
+        fun (old, oldLen, newLen, flags, new) => BodyMonad.shared (Zig.Os.mremap os old oldLen newLen flags new)
+    | none => liftR stuck
+  | .schedYield, [] => osRun usize (pure ()) fun _ => BodyMonad.conc Zig.Os.Linux.sched_yield
+  | .cSchedYield, [] => osRun cInt (pure ()) fun _ => BodyMonad.conc Zig.Os.Darwin.sched_yield
+  | .cErrno, [] => osRun .ptr (pure ()) fun _ => BodyMonad.mem Zig.Os.Darwin.__error
+  | .cErrnoLinux, [] => osRun .ptr (pure ()) fun _ => BodyMonad.mem Zig.Os.Linux.__errno_location
+  | .clockGettime, [clock, tp] => match osEnv with
+    | some os => osRun usize (do pure (← bits clock, ← ptr tp))
+        fun (clock, tp) => BodyMonad.conc (Zig.Os.Linux.clock_gettime os clock tp)
+    | none => liftR stuck
+  | .cClockGettime, [clock, tp] => match osEnv with
+    | some os => osRun cInt (do pure (← bits clock, ← ptr tp))
+        fun (clock, tp) => BodyMonad.conc (Zig.Os.Darwin.clock_gettime os clock tp)
+    | none => liftR stuck
+  | .futex4, [p, op, v, timeout] | .futexWaitRaw, [p, op, v, timeout] =>
+    osRun usize (do pure (← ptr p, ← bits op, ← int 32 v, ← optPtr timeout))
+      fun (p, op, v, timeout) => BodyMonad.conc (Zig.Os.Linux.futex_4arg p op v timeout (linuxAbi f))
+  | .futex3, [p, op, v] | .futexWakeRaw, [p, op, v] =>
+    osRun usize (do pure (← ptr p, ← bits op, ← int 32 v))
+      fun (p, op, v) => BodyMonad.conc (Zig.Os.Linux.futex_3arg p op v (linuxAbi f))
+  | .ulockWait2, [op, p, v, timeout, v2] =>
+    osRun cInt (do pure (← bits op, ← optPtr p, ← int 64 v, ← int 64 timeout, ← int 64 v2))
+      fun (op, p, v, timeout, v2) => BodyMonad.conc (Zig.Os.Darwin.__ulock_wait2 op p v timeout v2)
+  | .ulockWait, [op, p, v, timeout] =>
+    osRun cInt (do pure (← bits op, ← optPtr p, ← int 64 v, ← int 32 timeout))
+      fun (op, p, v, timeout) => BodyMonad.conc (Zig.Os.Darwin.__ulock_wait op p v timeout)
+  | .ulockWake, [op, p, v] =>
+    osRun cInt (do pure (← bits op, ← optPtr p, ← int 64 v))
+      fun (op, p, v) => BodyMonad.conc (Zig.Os.Darwin.__ulock_wake op p v)
+  | .unfairLock, [p] => osRun (fun _ => .void) (ptr p) fun p => BodyMonad.conc (Zig.Os.Darwin.os_unfair_lock_lock p)
+  | .unfairUnlock, [p] =>
+    osRun (fun _ => .void) (ptr p) fun p => BodyMonad.conc (Zig.Os.Darwin.os_unfair_lock_unlock p)
+  | .unfairTryLock, [p] => osRun .bool (ptr p) fun p => BodyMonad.conc (Zig.Os.Darwin.os_unfair_lock_trylock p)
+  | _, _ => liftR stuck
+
+end Os
+
 /-- The value of a direct call that is no panic handler: a bound concurrent call by its row
-(`evalBound`), or the callee's by the oracle. -/
+(`evalBound`), an OS primitive by its (`evalOs`), or the callee's by the oracle. -/
 def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
     (worker : Option String) (args : Array Val) : StateT Frame M Value :=
   let T : SpawnTargets Tgt := BodyMonad.targets M
@@ -4694,7 +4809,7 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
   | none, vals => do
     let vs ← liftR (vals.mapM (operand c.func env))
     StateT.lift (c.call name vs)
-  | some .groupAsync, [g, io, capture] => do
+  | some (.thread .groupAsync), [g, io, capture] => do
     let eager ← liftC (do
       let p ← Zig.callRC (do (← operand c.func env g).asPtr)
       let t ← Zig.callRC (do spawnTarget T (some p) worker (← operand c.func env capture))
@@ -4706,7 +4821,8 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
         pure .void
       | none => liftR stuck
     | none => pure .void
-  | some fn, vals => liftC (evalBound T c.func env fn worker vals)
+  | some (.thread fn), vals => liftC (evalBound T c.func env fn worker vals)
+  | some (.os fn), vals => evalOs c.func env fn vals
 
 /-! The rewrites of a certificate, one per kind of callee: `callValue` has no equations of its own there. -/
 
@@ -4725,21 +4841,23 @@ Reducible: `simp` compares the discharged side condition of `callValue_bound` wi
 /-- Every other row (`callValue_groupAsync` in `Air2Lean/SemConc.lean` is about that one). `h` names the row for
 `simp`, which finds `fn` by it. -/
 theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} {fn : ThreadFn}
-    (h : (boundFn? c.func name).getD .groupAsync = fn) (hf : callsBack fn = false) (env : Env)
+    (h : (boundFn? c.func name).getD (.thread .groupAsync) = .thread fn) (hf : callsBack fn = false) (env : Env)
     (worker : Option String) (args : Array Val) : (callValue c env name worker args : StateT Frame M Value) =
       liftC (evalBound (BodyMonad.targets M) c.func env fn worker args.toList) := by
   unfold callValue
   cases h' : boundFn? c.func name with
-  | none => rw [h'] at h; subst h; cases hf
+  | none => rw [h'] at h; cases h; cases hf
   | some fn' =>
-    rw [h'] at h; subst h
-    cases fn' <;> first | rfl | cases hf
+    rw [h'] at h; cases h
+    cases fn <;> first | rfl | cases hf
 
 /-- Over memory only a bound concurrent call is stuck, before its operands. -/
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : SM Value) =
-      if (boundFn? c.func name).isSome then liftR stuck else
-        liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
+      match boundFn? c.func name with
+      | none => liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs)
+      | some (.thread _) => liftR stuck
+      | some (.os fn) => evalOs c.func env fn args.toList := by
   unfold callValue
   split <;> simp_all <;> rfl
 
@@ -5379,6 +5497,11 @@ def boundReason (callOk : String → Bool) (fn : ThreadFn) (worker : Option Stri
     if worker.any callOk then none else some "a spawn of a function outside the program (stage 6)"
   | _ => none
 
+/-- Why a call of the OS row `fn` has no meaning here (`evalOs`), or `none`. -/
+def osReason : OsFn → Option String
+  | .cGetaffinity => some "the CPU mask (`sched_getaffinity`): a sequential function gets no OS environment (not staged)"
+  | _ => none
+
 /-- The reasons that keep one instruction of `f` outside the fragment; none: the arm of `i` runs
 for the kinds of its operands. `isCell`, `tyOf`: as in `shapeReasons`. `callOk`: a direct call
 to this name has a meaning (a function of the program). -/
@@ -5394,17 +5517,18 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
       | .call (.func callee _ worker) _ =>
         if panicCall then [] else
         match boundFn? f callee with
-        | some fn => (boundReason callOk fn worker).toList
+        | some (.thread fn) => (boundReason callOk fn worker).toList
+        | some (.os fn) => (osReason fn).toList
         | none =>
           if callOk callee then []
-          else ["a function outside the program (an external or std model, stage 6)"]
+          else ["a function outside the program (an external model, stage 6)"]
       | .call .. => ["indirect calls (stage 6)"]
       | _ => []
     -- A call to a panic handler evaluates no argument, `Thread.spawn` not its configuration.
     let vals := match i.op with
       | .call (.func callee ..) args =>
         if panicCall then []
-        else if boundFn? f callee == some ThreadFn.spawn then args.toList.drop 1 else args.toList
+        else if boundFn? f callee == some (.thread .spawn) then args.toList.drop 1 else args.toList
       | op => opVals op
     -- `undefined` is the value of a `store` and of a `@memset` only (`cellVal`).
     let storeVal := match i.op with | .store _ v | .memset _ v => some v | _ => none
@@ -5565,6 +5689,7 @@ theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : Li
       · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)
       · exact monotone_const _
     · exact monotone_const _
+  · exact monotone_const _
   · exact monotone_const _
 
 /-- `Zig.monotone_loop` for a body over any monad. -/

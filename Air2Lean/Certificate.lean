@@ -1025,7 +1025,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .br _ v | .ret v => vals [v]
   | .call (.func n _ worker) args =>
     match Sem.boundFn? f n with
-    | some fn => do
+    | some (.os _) => throw s!"inst {i.id}: a call of the OS primitive `{n}`, which has no certificate rule"
+    | some (.thread fn) => do
       -- The configuration of `Thread.spawn` is not read (`Sem.evalBound`).
       for (v, k) in (args.toList.zipIdx).drop (if fn == .spawn then 1 else 0) do
         match v with
@@ -1071,13 +1072,13 @@ def valTy? (tys : Std.HashMap InstId TyId) : Val → Option TyId
 def callsIn (f : Func) : Array String :=
   (allInsts f.body).flatMap fun i => match i.op with
     | .call (.func n _ worker) _ =>
-      #[n] ++ if Sem.boundFn? f n == some ThreadFn.groupAsync then worker.toArray else #[]
+      #[n] ++ if Sem.boundFn? f n == some (.thread .groupAsync) then worker.toArray else #[]
     | _ => #[]
 
 /-- The functions that `f` starts as threads or as tasks of an `Io.Group`, each with the row of its call. -/
 def tasksIn (f : Func) : Array (String × ThreadFn) :=
   (allInsts f.body).filterMap fun i => match i.op with
-    | .call (.func n _ (some worker)) _ => (Sem.boundFn? f n).map (worker, ·)
+    | .call (.func n _ (some worker)) _ => (threadFn? n f.ioModel).map (worker, ·)
     | _ => none
 
 def spawnsIn (f : Func) : Array String := (tasksIn f).map (·.1)
@@ -1845,7 +1846,7 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
   let tys := instTys f
   for i in allInsts f.body do
     let .call (.func n _ worker) args := i.op | continue
-    let some fn := Sem.boundFn? f n | continue
+    let some fn := threadFn? n f.ioModel | continue
     -- Every row but the futures' has the one rule `Sem.RowCall.run_eq`. No wildcard: a new row needs a decision.
     match fn with
     | .spawn | .groupAsync | .groupConcurrent =>
@@ -2622,7 +2623,7 @@ def concFacts (f : Func) (air : String) : List String × Array String := Id.run 
   -- The word of each futex wait: its dictionary, and an enum's bits in the generated instance.
   let words := (allInsts f.body).filterMap fun i => match i.op with
     | .call (.func n ..) args =>
-      if (Sem.boundFn? f n).any fun fn => fn matches .futexWait | .futexWaitU then futexTy? tys args else none
+      if (threadFn? n f.ioModel).any fun fn => fn matches .futexWait | .futexWaitU then futexTy? tys args else none
     | _ => none
   for t in words.toList.eraseDups do
     let some d := futexDict? f t | continue
@@ -4583,9 +4584,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     -- `none = none`, which does not discharge the premise of `Sem.callValue_call`.
     if (panicCallee? n).isNone then if let some f := funcs[0]? then
       let row := match Sem.boundFn? f n with
-        | some fn => s!"some .{((repr fn).pretty.splitOn ".").getLastD ""}"
+        | some (.thread fn) => s!"some (.thread .{((repr fn).pretty.splitOn ".").getLastD ""})"
+        | some (.os fn) => s!"some (.os .{((repr fn).pretty.splitOn ".").getLastD ""})"
         | none => "none"
-      lines := lines.push s!"theorem bound_{k} : threadFn? {str n} {ioModelT f} = {row} := (rfl)"
+      lines := lines.push s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = {row} := (rfl)"
       panicLemmas := panicLemmas.push (n, s!"bound_{k}")
   lines := lines.push ""
   let reductionLemmasOf (f : Func) :=

@@ -215,6 +215,15 @@ theorem evalBound_congr (T : SpawnTargets Tgt) {f : Func} {E₁ E₂ : Env} (fn 
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true] at h <;>
     cases fn <;> simp only [List.map_cons, List.map_nil, evalBound, packedOperand, h]
 
+/-- A call of an OS row runs it on the values of its operands. -/
+theorem evalOs_congr [Monad M] [BodyMonad M Tgt] {f : Func} {E₁ E₂ : Env} (fn : OsFn) (g : Val → Val) (l : List Val)
+    (h : ∀ v ∈ l, SameVal f E₁ E₂ (g v) v) :
+    (evalOs f E₁ fn (l.map g) : StateT Frame M Value) = evalOs f E₂ fn l := by
+  unfold SameVal at h
+  rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, _ | ⟨x, _ | ⟨y, _ | ⟨z, l⟩⟩⟩⟩⟩⟩⟩ <;>
+    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true] at h <;>
+    cases fn <;> simp only [List.map_cons, List.map_nil, evalOs, bits32, packedOperand, h]
+
 /-- A direct call reads the environment only through its operands. -/
 theorem callValue_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env} (name : String)
     (worker : Option String) (g : Val → Val) (args : Array Val)
@@ -225,7 +234,8 @@ theorem callValue_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env
   unfold callValue
   cases hb : boundFn? c.func name with
   | none => simp only [mapM_same g l h]
-  | some fn =>
+  | some (.os fn) => exact evalOs_congr fn g l h
+  | some (.thread fn) =>
     by_cases hg : fn = .groupAsync
     · subst hg
       rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩ <;>

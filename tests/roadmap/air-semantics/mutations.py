@@ -1480,7 +1480,7 @@ SEM = {
         'bound.groupAsync.await bound.groupAsync.eager'),
     'bound-group-async-unregistered': one('      Zig.callMC (Zig.Thread.groupAdd g tid)\n', '      let _ := (g, tid)\n',
                                           'bound.groupAsync.await'),
-    'bound-io-model-ignored': one('threadFn? name f.ioModel', 'threadFn? name .std', 'bound.translated'),
+    'bound-io-model-ignored': one('boundStdFn? name f.ioModel', 'boundStdFn? name .std', 'bound.translated'),
     'valok-thread-any-handle': one('  | .thread, .handle (.thread _) => true\n', '  | .thread, .handle _ => true\n',
                                    'bound.arg.thread.wrong', proof=['valOk_thread']),
     'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),

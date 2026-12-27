@@ -1994,6 +1994,22 @@ theorem ok_liftC {α : Type} {P : α → Prop} {x : Zig.CM Tgt Frame α}
     (h : letI : SpawnTargets Tgt := BodyMonad.targets M; Ok P x) : Ok P (liftC x : StateT Frame M α) :=
   fun fr => LoopMonad.returns_conc (h fr)
 
+/-- A step of the OS model has no cell name in its value. -/
+theorem ok_osRun {X α : Type} {enc : α → Value} (r : Result X) (step : X → M α) (h : ∀ a, (enc a).noCell = true) :
+    Ok (Value.noCell · = true) (osRun enc r step : StateT Frame M Value) :=
+  ok_bind fun x => ok_call <| by
+    rw [map_eq_pure_bind]
+    exact LoopMonad.returns_bind (LoopMonad.returns_true (step x)) fun a _ => LoopMonad.returns_pure (h a)
+
+theorem ok_evalOs (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
+    Ok (Value.noCell · = true) (evalOs f env fn args : StateT Frame M Value) := by
+  unfold evalOs
+  dsimp only
+  repeat' (first
+    | exact ok_stuck
+    | exact ok_osRun _ _ fun a => by first | rfl | (cases a <;> rfl)
+    | split)
+
 /-- A direct call on operands without cell names has a value without them, if the oracle does. -/
 theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (name : String) (worker : Option String)
     {args : Array Val} (ho : ∀ v ∈ args.toList, OkR (Value.noCell · = true) (operand c.func env v)) :
@@ -2016,6 +2032,7 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
         · exact ok_stuck
       · exact ok_pure rfl
   · exact ok_liftC (evalBound_cf _ _ _ _ _ _)
+  · exact ok_evalOs _ _ _ _
 
 /-- What `evalStep` gives an instruction's slot. -/
 theorem evalStep_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
@@ -2637,6 +2654,12 @@ theorem sim_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option S
         · exact sim_stuck
       · exact sim_pure rfl
   · exact sim_liftC (evalBound_frameFree _ _ _ _ _ _)
+  · unfold evalOs osRun
+    dsimp only
+    repeat' (first
+      | exact sim_stuck
+      | exact sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_lift _
+      | split)
 
 theorem sim_iteration {α β : Type} {g : β → α} (c : Ctx M) {x : StateT Frame M α} {y : StateT Frame M β}
     (h : Sim ρ g x y) :
