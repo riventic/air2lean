@@ -1172,6 +1172,8 @@ structure Global where
   `runtime_nav_ptr` looks up (`Zig.tlsPtr`). `block` is `none` then, because an address of such a global
   is one thread's. Set with `block`. -/
   tlsKey : Option Nat := none
+  /-- The alignment of a `threadlocal` global's instances. Set with `tlsKey`. -/
+  tlsAlign : Nat := 1
   deriving Repr, Inhabited, BEq
 
 /-- An extern function that a body calls: one entry of the function file's `externs` table

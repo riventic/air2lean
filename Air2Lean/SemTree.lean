@@ -87,13 +87,12 @@ theorem runTask_mono {G H : Oracle (ConcM Tgt)} (h : G ⊑ H) (t : Tgt) : runTas
   · exact PartialOrder.rel_refl
 
 omit [SpawnTargets Tgt] in
-theorem threadStorage_mono (tls : Option (List (Zig.BlockId × Array Zig.Byte × Nat))) {x y : ConcM Tgt Unit}
+theorem threadStorage_mono (tls : List (Zig.BlockId × Array Zig.Byte × Nat)) {x y : ConcM Tgt Unit}
     (h : x ⊑ y) : threadStorage tls x ⊑ threadStorage tls y := by
   unfold threadStorage
   split
   · exact h
   · exact MonoBind.bind_mono_right fun _ => MonoBind.bind_mono_left h
-  · exact PartialOrder.rel_refl
 
 omit [SpawnTargets Tgt] in
 theorem liftMem_stuck_le {α : Type} (y : ConcM Tgt α) :

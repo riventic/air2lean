@@ -52,8 +52,8 @@ def compareStart (dir : System.FilePath) (stem : String) (rows : List Row) (m₀
   for ((a, b), k) in (own.zip gen).zipIdx do
     if reached.contains k && !(decide (a = b)) then
       IO.eprintln s!"block {k}: {repr a}\n  generated {repr b}"; bad := bad + 1
-  unless decide (s.tls = tls) do
-    IO.eprintln s!"thread-locals {repr s.tls}\n  generated {repr tls}"; bad := bad + 1
+  unless decide ((Sem.tlsOf s.prog) = tls) do
+    IO.eprintln s!"thread-locals {repr (Sem.tlsOf s.prog)}\n  generated {repr tls}"; bad := bad + 1
   -- The roots, each from the generated side's memory.
   let mut m := m₀
   let mut stuck := #[]

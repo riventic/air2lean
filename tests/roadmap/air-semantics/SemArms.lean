@@ -3969,14 +3969,14 @@ def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io :
     (cb mb : Array Inst) (gs : Array Global) (o : Nat → Nat) : Outcome × Array Nat :=
   let main := { bfn "c.main" #[tPU32, tPGroup, tIo] mb d io with globals := gs }
   let child := { bfn "c.child" #[tPU32, tU32, tIo] cb d with globals := gs }
-  let s := (withGlobals { funcs := #[main, child] }).toOption.getD ⟨{ funcs := #[] }, [], []⟩
+  let s := (withGlobals { funcs := #[main, child] }).toOption.getD ⟨{ funcs := #[] }, []⟩
   letI : SpawnTargets ST := childTargets policy
   let none' : Oracle (Zig.ConcM ST) := fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
   let G : Oracle (Zig.ConcM ST) := fun name args =>
     if name == "c.child" then
       execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (s.prog.funcs.getD 1 child) args
     else pure (u8 9)
-  let dispatch : ST → Zig.ConcM ST Unit := fun t => threadStorage (some s.tls) (runTask G t)
+  let dispatch : ST → Zig.ConcM ST Unit := fun t => threadStorage (tlsOf s.prog) (runTask G t)
   let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
     let p ← Zig.allocStack 4 4
     Zig.store 4 p (0 : BitVec 32)

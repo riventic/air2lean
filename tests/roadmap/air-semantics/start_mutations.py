@@ -74,9 +74,9 @@ GLOBALS = {
     'global-tls-const-accepted': one('block := if g.threadlocal then none else id', 'block := id', 'global.tls.const'),
     'global-tls-const-in-init': one(
         '    if f.globals[g]?.any (·.threadlocal) then none else (ids[g]?)', '    (ids[g]?)', 'global.tls.init'),
-    'global-tls-main-missing': one('    if s.tls.isEmpty then m else', '    if true then m else',
+    'global-tls-main-missing': one('    if tls.isEmpty then m else', '    if true then m else',
                                    'global.tls global.tls.store'),
-    'global-tls-thread-missing': one('  | some inits => Zig.ConcM.tlsThread inits x\n', '  | some _ => x\n',
+    'global-tls-thread-missing': one('  | inits => Zig.ConcM.tlsThread inits x\n', '  | _ => x\n',
                                      'bound.tls.initial bound.tls.own'),
 }
 

@@ -4273,7 +4273,7 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
   out := out ++ #[s!"theorem dispatch_le (t : {T}) : Lean.Order.PartialOrder.rel (runTask genC t) ({ns}.dispatch t) := by"] ++
     (if arms.isEmpty then #["  cases t"] else #["  match t with"] ++ arms) ++ #["",
     "/-- No global is `threadlocal`: a child starts with its function. -/",
-    "theorem tls_none : tlsOf program = some [] := rfl", "",
+    "theorem tls_none : tlsOf program = [] := rfl", "",
     "/-- Whole runs, children included: each run of the AIR semantics of the certified functions that has a",
     "result, with every child run by the semantics too, has that result in the generated program. -/",
     "theorem whole_sound (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Zig.Mem) (name : String)",

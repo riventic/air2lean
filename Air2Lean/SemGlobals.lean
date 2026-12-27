@@ -303,16 +303,6 @@ structure Start where
   prog : Program
   /-- The blocks in order: block `k` is `blocks[k]`. -/
   blocks : List StartBlock
-  /-- The `threadlocal` globals: key, initial bytes and alignment (the generated `tlsInit`). -/
-  tls : List (Zig.BlockId × Array Zig.Byte × Nat)
-
-/-- The memory at program start under the placement `σ` for the environment `ext` (the generated `mem0`):
-the blocks, then the external storage. `none` for an environment that does not give each `extern` global a
-value of its type. -/
-def Start.mem (s : Start) (σ : Zig.Placement) (ext : ExtInit := {}) : Option Zig.Mem :=
-  (s.blocks.mapM fun (b : StartBlock) => (b.bytes ext).map fun bs => (bs, b.align, b.kind)).map fun blocks =>
-    let m := Zig.Mem.ofGlobals σ (blocks ++ ext.storage.map Zig.ExternBlock.global)
-    if s.tls.isEmpty then m else m.mainTls (s.tls.map (·.1)).toArray
 
 /-- The bytes of the global `g` of `f` at program start, the globals of `f` having the blocks
 `blockOf`: its initial value's (`constBytes`), one undefined byte for a function. `none`: no bytes here, also
@@ -322,6 +312,30 @@ def initBytes (f : Func) (blockOf : Nat → Option Nat) (g : Global) : Option (A
   | some (.func ..) => some #[.undef]
   | some v => constBytes f.noBody blockOf true g.ty v
   | none => none
+
+/-- `x` in a list ordered by key, unless its key is there. -/
+def insertTls (x : Zig.BlockId × Array Zig.Byte × Nat) :
+    List (Zig.BlockId × Array Zig.Byte × Nat) → List (Zig.BlockId × Array Zig.Byte × Nat)
+  | [] => [x]
+  | y :: ys => if x.1 < y.1 then x :: y :: ys else if x.1 == y.1 then y :: ys else y :: insertTls x ys
+
+/-- The `threadlocal` globals of a program with blocks (`Start.prog`), by key: key, initial bytes and alignment
+(the generated `tlsInit`). It reads the blocks that `withGlobals` set and does not compute them, so that a
+statement about the program's threads (`Sem.dispatch`) does not depend on the block table's functions. One
+without a key is left out, and every use of it is stuck (`navKey?`). -/
+def tlsOf (p : Program) : List (Zig.BlockId × Array Zig.Byte × Nat) :=
+  (p.funcs.toList.flatMap fun f => f.globals.toList.filterMap fun g => g.tlsKey.bind fun key =>
+    (initBytes f (fun j => (f.globals[j]?).bind Global.block) g).map fun bs => (key, bs, g.tlsAlign)).foldl
+    (fun out x => insertTls x out) []
+
+/-- The memory at program start under the placement `σ` for the environment `ext` (the generated `mem0`):
+the blocks, then the external storage. `none` for an environment that does not give each `extern` global a
+value of its type. -/
+def Start.mem (s : Start) (σ : Zig.Placement) (ext : ExtInit := {}) : Option Zig.Mem :=
+  (s.blocks.mapM fun (b : StartBlock) => (b.bytes ext).map fun bs => (bs, b.align, b.kind)).map fun blocks =>
+    let m := Zig.Mem.ofGlobals σ (blocks ++ ext.storage.map Zig.ExternBlock.global)
+    let tls := tlsOf s.prog
+    if tls.isEmpty then m else m.mainTls (tls.map (·.1)).toArray
 
 /-- The block of `g`, of `f`, at program start, with the alignment `align` and the initial bytes `bytes`
 (`initBytes`), and whether its address has a value. Without bytes it is undefined bytes, of its type's size
@@ -369,33 +383,24 @@ def withGlobals (p : Program) : Except String Start := do
       ((g.init.map Val.ptrGlobals).getD #[]).filterMap (blockOf f ids))
   let noAddr := closeRefs (defs.map (·.2.2.2)) defs.size (defs.map fun d => !d.2.1.2)
   let blocks := defs.mapIdx fun id (_, b, b₀, _) => if noAddr.getD id true then b₀.1 else b.1
-  let tls := defs.zipIdx.toList.filterMap fun ((g, _), id) => match g.threadlocal, blocks[id]? with
-    | true, some ⟨align, _, .inl bs⟩ => some (id, bs, align)
-    | _, _ => none
   let (nameBlocks, names) := assignNameBlocks p.funcs gb.defs.size
   let funcs := p.funcs.zipIdx.map fun (f, k) =>
     { f with nameBlocks, globals := f.globals.mapIdx fun j g =>
       let id := (gb.ids[k]!.2[j]?).filter fun id => !noAddr.getD id true
-      { g with block := if g.threadlocal then none else id, tlsKey := if g.threadlocal then id else none } }
-  pure { prog := { p with funcs }, tls
+      { g with block := if g.threadlocal then none else id, tlsKey := if g.threadlocal then id else none,
+               tlsAlign := (id.bind (gb.aligns[·]?)).getD 1 } }
+  pure { prog := { p with funcs }
          blocks := blocks.toList ++ names.toList.map fun n =>
            ⟨1, .constGlobal, .inl (n.toUTF8.data.map (Zig.Byte.int ·.toBitVec) |>.push (.int 0))⟩ }
 
 /-! ## Thread-local storage of a spawned thread -/
 
-/-- The `threadlocal` globals of the program `p` (`Start.tls`): none, without a look at its memory, for a
-program that has no such global, and `none` for one whose memory at program start does not exist. -/
-def tlsOf (p : Program) : Option (List (Zig.BlockId × Array Zig.Byte × Nat)) :=
-  if p.funcs.toList.all fun f => f.globals.toList.all fun g => !g.threadlocal then some []
-  else (withGlobals p).toOption.map (·.tls)
-
 /-- A thread that runs `x` in a program with the `threadlocal` globals `tls`: it makes its own instances
 first and frees them at its end (`Zig.ConcM.tlsThread`), as the generated dispatcher does. -/
-def threadStorage {Tgt : Type} (tls : Option (List (Zig.BlockId × Array Zig.Byte × Nat)))
+def threadStorage {Tgt : Type} (tls : List (Zig.BlockId × Array Zig.Byte × Nat))
     (x : Zig.ConcM Tgt Unit) : Zig.ConcM Tgt Unit :=
   match tls with
-  | some [] => x
-  | some inits => Zig.ConcM.tlsThread inits x
-  | none => Zig.ConcM.liftMem (StateT.lift stuck)
+  | [] => x
+  | inits => Zig.ConcM.tlsThread inits x
 
 end Air2Lean.Sem
