@@ -5008,8 +5008,8 @@ def carriedChecks : List Check := [
   bad "carried.store.undef" (crMem tP tPP #[⟨4, tPU32, .fieldPtr (.inst 2) 1⟩, load 5 tU32 4, ret 6 (.inst 5)])
     [mix pBytes] .unspecified,
   -- A slice's item pointer is no part of the invariant of a view (`sliceFree`).
-  coverage "carried.load.slice" (crFn #[tPSlice] #[load 1 (cr tSlice) 0, ret 2 (cU8 0)]) 0 true,
-  coverage "carried.load.array" (crFn #[tPArr] #[load 1 (cr tArr) 0, ret 2 (cU8 0)]) 0 false,
+  coverage "carried.load.slice" (crFn #[tPSlice] #[load 1 (cr tSlice) 0, ret 2 (cU8 0)]) 1 true tPSlice,
+  coverage "carried.load.array" (crFn #[tPArr] #[load 1 (cr tArr) 0, ret 2 (cU8 0)]) 1 false tPArr,
   good "carried.store.bytes" (crMem tU32 tPU32 #[load 4 tU32 2, ret 5 (.inst 4)]) [ib [1, 2, 3, 4]]
     (u32 0x04030201)]
 
@@ -5295,7 +5295,7 @@ def fnParam (name : String) (q : Zig.Ptr) (want : Outcome) (c : FnProg := {}) : 
 
 /-- `fnParam` after `carryProgram`, where `fp.add3` and `fp.main` return bytes and `fp.dbl` a value. -/
 def fnCarried (name : String) (q : Zig.Ptr) (want : Outcome) : Check :=
-  let raw : RawFlow := { callees := #["fp.add3"] }
+  let raw : RawValues := { callees := #["fp.add3"] }
   let start (p : Program) : Zig.MemM Value :=
     let p := { p with funcs := p.funcs.map fun f =>
       if f.name == "fp.main" then { f with raw := { raw with insts := #[2], ret := true } }

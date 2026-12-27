@@ -2029,15 +2029,15 @@ def partFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run
           (s!"{air}_noUnion{ct}", s!": unionTy {air} {ct} = false ∧ untaggedUnion {air} {ct} = false := ⟨rfl, rfl⟩")] ++
           if decoded then #[(s!"{air}_get{ct}_{k}_{i.ty}", s!"(bs : Array Zig.Byte) : {decodeAt} {bytes} 0 = {decodeAt} bs {off} :=\n  decodeAt_part rfl")] else #[]
       | .arrayElemVal .., some (.array n p s) =>
-        #[(s!"{air}_item{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) (i : BitVec 64) :\n    {lhs "rt" "(.item (pure i))"} =\n      itemAt bs {n + if s then 1 else 0} {Sem.dictSize f p} i >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_item (t := {u}) rfl rfl rfl rfl rfl rt bs i")]
+        #[(s!"{air}_item{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) (i : BitVec 64) :\n    {lhs "rt" "(.item (pure i))"} =\n      itemAt bs {n + if s then 1 else 0} {Sem.dictSize f p} i >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_item (t := {u}) rfl rfl rfl rfl (by rfl) rt bs i")]
       | _, some (.optional p) =>
         let o := s!"optionAt {Sem.dictSize f p} bs"
-        #[(s!"{air}_option{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" "(.isSome false)"} = Value.bool <$> (·.isSome) <$> {o} ∧\n    {lhs "rt" "(.isSome true)"} = Value.bool <$> (·.isNone) <$> {o} ∧\n    {lhs "rt" ".optPayload"} =\n      {o} >>= fun o => Zig.optPayload o >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_option (t := {u}) rfl rfl rfl rfl rfl rfl rt bs")]
+        #[(s!"{air}_option{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" "(.isSome false)"} = Value.bool <$> (·.isSome) <$> {o} ∧\n    {lhs "rt" "(.isSome true)"} = Value.bool <$> (·.isNone) <$> {o} ∧\n    {lhs "rt" ".optPayload"} =\n      {o} >>= fun o => Zig.optPayload o >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_option (t := {u}) rfl rfl rfl rfl rfl (by rfl) rt bs")]
       | _, some (.errorUnion s p) =>
         let dom := match f.types[s]? with | some (.errorSet (some names)) => s!"(some {emitErrorDomain names})" | _ => "none"
         let (n, al) := (Sem.layoutOf f p).getD (0, 0)
         let e := s!"errUnionAt {f.errorSetBits} {dom} {n} {al} bs"
-        #[(s!"{air}_errUnion{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" "(.isErr false)"} = Value.bool <$> Zig.isErr <$> {e} ∧\n    {lhs "rt" "(.isErr true)"} = Value.bool <$> Zig.isNonErr <$> {e} ∧\n    {lhs "rt" ".errPayload"} =\n      ({e} >>= fun u => Zig.unwrapPayload u >>= fun b => partVal {air} rt (.bytes b)) ∧\n    {lhs "rt" ".errCode"} = Value.errName <$> ({e} >>= Zig.unwrapErr) :=\n  carriedPart_errUnion (t := {u}) rfl rfl rfl rfl rfl rt bs")]
+        #[(s!"{air}_errUnion{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" "(.isErr false)"} = Value.bool <$> Zig.isErr <$> {e} ∧\n    {lhs "rt" "(.isErr true)"} = Value.bool <$> Zig.isNonErr <$> {e} ∧\n    {lhs "rt" ".errPayload"} =\n      ({e} >>= fun u => Zig.unwrapPayload u >>= fun b => partVal {air} rt (.bytes b)) ∧\n    {lhs "rt" ".errCode"} = Value.errName <$> ({e} >>= Zig.unwrapErr) :=\n  carriedPart_errUnion (t := {u}) rfl rfl rfl rfl (by rfl) rt bs")]
       | _, _ => #[]
     let part := if !givesPart i.op then #[]
       else if !decoded then #[(s!"{air}_part{i.ty}", s!"(v : Value) : partVal {air} {i.ty} v = pure v := partVal_carried rfl v")]
