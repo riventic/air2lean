@@ -4300,7 +4300,10 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
   let O := s!"Oracle (Zig.ConcM {T})"
   let encMap (s : Sig) := s!"(fun {s.ret.binder} => {s.ret.enc "v"})"
   let (covered, others) := certTargets spawn (conc ++ frag)
-  let mut out := targetsCert spawn T covered others declOf
+  -- A program with open interfaces: the generated concurrent definitions take the environment (`Emit.emitExt`),
+  -- and every theorem of this section is for each one.
+  let open_ := conc.any (!·.openFnTys.isEmpty)
+  let mut out := (if open_ then #[s!"variable [{ns}.Ext]", ""] else #[]) ++ targetsCert spawn T covered others declOf
   if frag.isEmpty then
     out := out ++ #["/-- No certified function without a sync op. -/", "def table : Table := []",
       "def gen : Oracle := fun _ _ => StateT.lift stuck",
