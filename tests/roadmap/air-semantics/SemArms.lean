@@ -5266,7 +5266,7 @@ def fnCmp (name : String) (ty : Ty) (op : CmpOp) (x : Value) (want : Bool) : Che
 
 /-- An environment of `fnProg`: the function of the open type `fn (u8) u8` at the address `a` adds `a`; the one
 at 1 gives a value of another type, the one at 2 panics, and the one at the data block 3 is `x * 3`. -/
-def openEnv (p : Program) : Environment Empty p where
+@[instance_reducible] def openEnv (p : Program) : Environment Empty p where
   ext tn args := Zig.ConcM.liftMem (match tn, args with
     | "fn (u8) u8", [.ptr ⟨none, 1⟩, .int ..] => pure (.bool true)
     | "fn (u8) u8", [.ptr ⟨none, 2⟩, .int ..] => StateT.lift (throw .panic)
@@ -5281,8 +5281,8 @@ def fnOpen (name : String) (q : Zig.Ptr) (want : Outcome) (rename : String := "f
     #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]
   let p := { p with funcs := p.funcs.map fun f => if f.name == "fp.wide" then { f with name := rename } else f }
   ⟨name, match withGlobals p with
-    | .ok s => fun m => match (s.mem .fresh).run with
-      | some (.ok (_, m₀)) =>
+    | .ok s => fun _ => match s.mem .fresh with
+      | some m₀ =>
         if h : s.prog.models.size = 0 then
           letI : Models s.prog := .empty (Array.size_eq_zero_iff.1 h)
           letI := openEnv s.prog
