@@ -578,19 +578,29 @@ def comptimeTuple (p0 : BitVec 8) (p1 : BitVec 16) : Zig.MemM (BitVec 32) := do
 attribute [zig_run] comptimeTuple
 
 structure sum__anon_2f826290bfb9Locals where
-  local1 : BitVec 32
+  local1 : Zig.Ptr
+  local4 : Zig.Ptr
   deriving Inhabited
 
 inductive sum__anon_2f826290bfb9Exit where
   | ret (v : BitVec 32)
 
-def sum__anon_2f826290bfb9 (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
+def sum__anon_2f826290bfb9 (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
+  let s1 ← Zig.allocStack 4 4
   let e ← ((do
-    let _i2 ← modify (fun s => { s with local1 := p0 })
-    let i5 ← pure ((← get).local1)
-    let i6 ← Zig.add false (5 : BitVec 32) i5
-    let i7 ← Zig.add false i6 (6 : BitVec 32)
-    pure (.ret i7)) : Zig.M sum__anon_2f826290bfb9Locals sum__anon_2f826290bfb9Exit).run' (default : sum__anon_2f826290bfb9Locals)
+    let i1 ← pure (← get).local1
+    let _i2 ← (letI : Zig.Enc (BitVec 32) := Zig.Enc.tupleLast 4 4 0 (inferInstance : Zig.Enc (BitVec 32)); Zig.store (α := BitVec 32) 4 i1 p0)
+    let i3 ← pure (i1)
+    let _i5 ← modify (fun s => { s with local4 := i3 })
+    let _i7 ← pure ((← get).local4)
+    let i8 ← pure ((← get).local4)
+    let i9 ← pure i8
+    let i10 ← Zig.load (BitVec 32) 4 i9
+    let i11 ← Zig.add false (5 : BitVec 32) i10
+    let _i12 ← pure ((← get).local4)
+    let i13 ← Zig.add false i11 (6 : BitVec 32)
+    pure (.ret i13)) : Zig.MM sum__anon_2f826290bfb9Locals sum__anon_2f826290bfb9Exit).run' { (default : sum__anon_2f826290bfb9Locals) with local1 := s1 }
+  Zig.free s1
   match e with
   | .ret v => pure v
 
@@ -602,11 +612,11 @@ structure literalLocals where
 inductive literalExit where
   | ret (v : BitVec 32)
 
-def literal (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
+def literal (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i1 ← pure (p0)
-    let i2 ← Zig.call (sum__anon_2f826290bfb9 i1)
-    pure (.ret i2)) : Zig.M literalLocals literalExit).run' (default : literalLocals)
+    let i2 ← Zig.callM (sum__anon_2f826290bfb9 i1)
+    pure (.ret i2)) : Zig.MM literalLocals literalExit).run' (default : literalLocals)
   match e with
   | .ret v => pure v
 
