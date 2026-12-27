@@ -480,7 +480,8 @@ theorem Stored.union {σ τ T : Type} {name layout : String} {tag : TyId} {field
       | none => rfl
       | some a =>
         show (match (Value.ofList [g, w]).items? with
-          | some vs => Zig.Enc.fields size (([(to, dt), (po, a.2)].zip vs).map fun (part, w) => (part.1, part.2.encode w))
+          | some vs => Zig.Enc.fields size (([(to, dt), (po, a.2)].zip vs).map
+              fun x : (Nat × Zig.Enc Value) × Value => (x.1.1, x.1.2.encode x.2))
           | none => Array.replicate size .undef) = _
         rw [Value.items?_ofList]; rfl
     rw [he, hf]

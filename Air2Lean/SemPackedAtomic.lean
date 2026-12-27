@@ -170,10 +170,11 @@ theorem PackedVia.enum {E : Type} {name : String} {tag : TyId} {fields : Array (
   toBits a := by
     show (if h : w = w then (bits a).cast h else 0) = i.toBits a
     rw [hto, dite_eq_left rfl]; rfl
-  ofBits b := by
-    show (if (!true || (Value.int s w b).named fields) = true then pure (Value.int s w b) else throw .illegal :
+  ofBits := by
+    show ∀ b : BitVec w, (if (!true || (Value.int s w b).named fields) = true then pure (Value.int s w b) else throw .illegal :
         Zig.Result Value) =
       (fun a => Value.int s w (bits a)) <$> (if i.valid b = true then pure (i.ofBits b) else throw .illegal : Zig.Result E)
+    intro b
     have hi := inv (.int s w b)
     simp only [hnamed, hd, Value.toBV, dite_true, valOk, BitVec.cast_eq] at hi
     rw [hvalid, hnamed, hof]
