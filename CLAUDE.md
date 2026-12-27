@@ -97,6 +97,10 @@ Use `python3 scripts/register.py remaining` for the shortlist and
 - **Few branches, short-lived.** A branch merges or is closed; no stacked chains of PRs on unmerged
   branches. Right after a merge (Workflow, step 5), without asking, remove its clean worktree (a
   dirty one goes to its owner first) and archive its handoff.
+- **Nothing stays on a build host.** What a task puts on p0, arc or neo (job checkouts, build
+  outputs, containers, images, temporary files) is removed when its branch is merged or the task is
+  done. A periodic check removes what was left behind. It keeps what is in use, has uncommitted
+  changes or has a commit that is not on GitHub, and reports it.
 - **Before merging, check the diff for new judgments, tactics or legacy-layer additions.**
 - **Fresh agents over long ones.** Retire an agent at a phase end or once its context passes 400k
   tokens; a fresh agent continues from its handoff file. Resume an agent only for a small
