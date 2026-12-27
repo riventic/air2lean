@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests of certificate_check.py: no translator, no Lean (test_lean.py `check_runner` runs both on a
 good and a broken certificate)."""
+import hashlib
 from pathlib import Path
 import sys
 import tempfile
@@ -121,6 +122,12 @@ class Shards(unittest.TestCase):
         for bad in ('0/3', '4/3', '3', 'a/b'):
             with self.assertRaises(Exception):
                 check.shard_of(bad)
+
+
+class Shards(unittest.TestCase):
+    def test_each_unit_is_in_one_shard(self):
+        for key in (hashlib.sha256(bytes([n])).hexdigest() for n in range(40)):
+            self.assertEqual(sum(check.in_shard(key, index, 3) for index in (1, 2, 3)), 1)
 
 
 if __name__ == '__main__':
