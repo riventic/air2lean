@@ -463,7 +463,7 @@ def check_census(binary, work):
     assert not falls and [(t, g) for t, _, g, _, _ in rises] == \
         [('semantics', 'examples/floats'), ('certificates', 'examples/floats')], (rises, falls)
     (_, name, reason), = outside['semantics'][rises[0][1]]['examples/floats']
-    assert name == 'floats.hypot2.json' and reason.startswith('libm: float transcendental'), (name, reason)
+    assert name == 'floats.hypot2.json' and reason.startswith('fastBin: flagged float operations'), (name, reason)
     rejected = counted(lambda text: text.replace('"sqrt"', '"no_such_tag"'))
     assert [(code, [name for _, name, _ in groups['examples/floats']]) for code, groups in rejected['rejected'].items()] \
         == [('AIR_DECODE', ['floats.hypot2.json'])], rejected['rejected']
