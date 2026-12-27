@@ -3792,7 +3792,7 @@ def afn (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
   { fn params body with types := types ++ atTypes, layouts := layouts ++ atLayouts, dialect := d }
 
 /-- A big-endian target. -/
-def big : Dialect := { llvm .v0_17_1 with endian := .big }
+def beD : Dialect := { llvm .v0_17_1 with endian := .big }
 
 def x86D : Dialect := { Dialect.ofVersion .v0_17_1 with arch := "x86_64", backend := "stage2_x86_64" }
 
@@ -3879,20 +3879,20 @@ def flagMiss (o : AtomicOrder) : Op := .cmpxchg false (.inst 1) (cU32 5) (cU32 6
 def atomicChecks : List Check := [
   -- Load and store: the value, in the byte order of the target.
   onCell "atomic.load" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad)) (.val (u32 0x04030201)),
-  onCell "atomic.load.big" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad)) (.val (u32 0x01020304)) 0 big,
+  onCell "atomic.load.big" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad)) (.val (u32 0x01020304)) 0 beD,
   onCell "atomic.load.unordered" tPU32 [1, 2, 3, 4] (valueOf tU32 (aLoad .unordered)) (.val (u32 0x04030201)),
   onCell "atomic.load.signed" tPI7 [0x7f] (valueOf tI7 (aLoad)) (.val (.int true 7 (BitVec.ofInt 7 (-1)))),
   onCell "atomic.store" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201)) 0) (.val (u8 1)),
-  onCell "atomic.store.big" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201)) 0) (.val (u8 4)) 0 big,
+  onCell "atomic.store.big" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201)) 0) (.val (u8 4)) 0 beD,
   onCell "atomic.store.unordered" tPU32 [0, 0, 0, 0] (byteAfter tVoid (aStore (cU32 0x04030201) .unordered) 1)
     (.val (u8 2)),
   onCell "atomic.store.width" tPU32 [0, 0, 0, 0] (valueOf tVoid (aStore (cU8 1))) .stuck,
   -- An integer with padding bits at a big-endian target: the low bits of its ABI integer.
-  onCell "atomic.load.padded.big" tPU12 [0x01, 0x23] (valueOf tU12 (aLoad)) (.val (.int false 12 0x123)) 0 big,
-  onCell "atomic.store.padded.big" tPU12 [0, 0] (byteAfter tVoid (aStore (.int tU12 0x123)) 0) (.val (u8 1)) 0 big,
+  onCell "atomic.load.padded.big" tPU12 [0x01, 0x23] (valueOf tU12 (aLoad)) (.val (.int false 12 0x123)) 0 beD,
+  onCell "atomic.store.padded.big" tPU12 [0, 0] (byteAfter tVoid (aStore (.int tU12 0x123)) 0) (.val (u8 1)) 0 beD,
   onCell "atomic.store.padded.big.signed" tPI12 [0, 0] (byteAfter tVoid (aStore (.int tI12 (-1))) 0)
-    (.val (u8 255)) 0 big,
-  onCell "atomic.rmw.padded.big" tPU12 [0x01, 0x23] (valueOf tU12 (aRmw .add (.int tU12 1))) .stuck 0 big,
+    (.val (u8 255)) 0 beD,
+  onCell "atomic.rmw.padded.big" tPU12 [0x01, 0x23] (valueOf tU12 (aRmw .add (.int tU12 1))) .stuck 0 beD,
   -- A `cmpxchg`, `.Max` and `.Min` compare the whole cell; a backend that does not mask returns it.
   onCell "atomic.padded.rmw" tPU7 [5] (valueOf tU7 (aRmw .add (.int tU7 1))) (.val (.int false 7 5)),
   onCell "atomic.padded.max" tPU7 [5] (valueOf tU7 (aRmw .max (.int tU7 1))) .stuck,
@@ -3920,17 +3920,17 @@ def atomicChecks : List Check := [
   onCell "atomic.store.packed" tPH [0, 0] (byteAfter tVoid (aStore hh) 0) (.val (u8 3)),
   onCell "atomic.store.packed.unordered" tPH [0, 0] (byteAfter tVoid (aStore hh .unordered) 0) (.val (u8 3)),
   -- The first field is the low byte: the second one in memory at a big-endian target.
-  onCell "atomic.load.packed.big" tPH [1, 2] (valueOf tH (aLoad)) (.val (.ofList [u8 2, u8 1])) 0 big,
+  onCell "atomic.load.packed.big" tPH [1, 2] (valueOf tH (aLoad)) (.val (.ofList [u8 2, u8 1])) 0 beD,
   onCell "atomic.load.packed.unordered.big" tPH [1, 2] (valueOf tH (aLoad .unordered))
-    (.val (.ofList [u8 2, u8 1])) 0 big,
-  onCell "atomic.store.packed.big" tPH [0, 0] (byteAfter tVoid (aStore hh) 0) (.val (u8 4)) 0 big,
+    (.val (.ofList [u8 2, u8 1])) 0 beD,
+  onCell "atomic.store.packed.big" tPH [0, 0] (byteAfter tVoid (aStore hh) 0) (.val (u8 4)) 0 beD,
   onCell "atomic.store.packed.unordered.big" tPH [0, 0] (byteAfter tVoid (aStore hh .unordered) 0)
-    (.val (u8 4)) 0 big,
-  onCell "atomic.add.packed.big" tPH [1, 2] (byteAfter tH (aRmw .add hh) 0) (.val (u8 5)) 0 big,
+    (.val (u8 4)) 0 beD,
+  onCell "atomic.add.packed.big" tPH [1, 2] (byteAfter tH (aRmw .add hh) 0) (.val (u8 5)) 0 beD,
   onCell "atomic.cas.packed.big" tPH [4, 3] (byteAfter tOptH (aCas false hh (.agg tH #[cU8 9, cU8 8])) 0)
-    (.val (u8 8)) 0 big,
+    (.val (u8 8)) 0 beD,
   onCell "atomic.cas.weak.packed.big" tPH [4, 3] (valueOf tOptH (aCas true hh hh))
-    (.val (.optSome (.ofList [u8 3, u8 4]))) 1 big,
+    (.val (.optSome (.ofList [u8 3, u8 4]))) 1 beD,
   onCell "atomic.add.packed" tPK [7] (byteAfter tK (aRmw .add (.agg tK #[cU8 3])) 0) (.val (u8 10)),
   -- `.Max` on a packed struct is that of its bits without a sign; not on the self-hosted backend.
   onCell "atomic.max.packed" tPK [200] (byteAfter tK (aRmw .max (.agg tK #[cU8 3])) 0) (.val (u8 200)),
@@ -4213,9 +4213,9 @@ def boundChecks : List Whole := [
     want := [.val (.bool false)] },
   { name := "bound.futexWait.hit", main := #[waitI 10 tEUV "Io.futexWait__anon_2" (cU32 0)] ++ retIsErr 10,
     want := [.val (.bool false), .err .deadlock] },
-  { name := "bound.futexWaitU.big", d := big, want := [.val (u8 3), .err .deadlock],
+  { name := "bound.futexWaitU.big", d := beD, want := [.val (u8 3), .err .deadlock],
     main := #[store 9 0 (cU32 1), waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 1)] ++ ok3 },
-  { name := "bound.futexWait.big", d := big, want := [.val (.bool false), .err .deadlock],
+  { name := "bound.futexWait.big", d := beD, want := [.val (.bool false), .err .deadlock],
     main := #[store 9 0 (cU32 1), waitI 10 tEUV "Io.futexWait__anon_2" (cU32 1)] ++ retIsErr 10 },
   { name := "bound.futexWaitU.width", main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU8 0)] ++ ok3,
     want := [.stuck] },

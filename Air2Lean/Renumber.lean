@@ -1066,7 +1066,8 @@ theorem mok_loadInt (f : Func) (s : Bool) (w : Nat) (q : Zig.Ptr) (a : Nat) :
 theorem mok_loadPlace {f : Func} {t : TyId} {pl : Place} (hpl : place? f t = some pl) (a : Nat) (q : Zig.Ptr) :
     ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((loadPlace f pl a q).run m) := by
   cases pl with
-  | bits r host off d => exact fun m => noCell_partWise.loadBits_ok (noCell_partWise.place_ofBits hpl) ..
+  | bits r host off d =>
+    exact fun m => noCell_partWise.loadBits_ok (noCell_partWise.place_ofBits hpl) r (byteOrder f) host a off q m
   | cell t off =>
     have henc : ∀ p al m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((loadEnc f t p al).run m) := fun p al m =>
       noCell_partWise.loadEnc_ok (R := fun _ => True) trivial (fun _ _ => rfl)

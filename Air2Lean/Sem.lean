@@ -66,7 +66,8 @@ The fragment:
   `@splat`, `@select`, `@reduce`, `@shuffle` and the casts between an array and a vector of its
   items have arms of their own; a vector of integers or `bool`s in memory goes through its lanes'
   encoding (`vecEncOf`: packed lanes, or the self-hosted x86_64 backend's strided lanes); an item
-  pointer into a vector exists only for lanes with a byte of their own (`byteLanes`);
+  pointer into a vector exists only for lanes with a byte of their own (`byteLanes`), and a pointer
+  whose type names a lane is the vector's address (§Bit-pointers and lane pointers);
 * direct calls through an oracle (`Ctx.call`); `run` ties the oracle to the program;
 * debug instructions have no effect.
 

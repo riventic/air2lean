@@ -112,11 +112,14 @@ theorem loadPlace (f : Func) (pl : Place) (al : Nat) (q : Ptr) : ReadCongr (Sem.
 theorem storePlace (f : Func) (env : Env) (pl : Place) (al : Nat) (q : Ptr) (v : Val) :
     ReadCongr (Sem.storePlace f env pl al q v) := by
   unfold Sem.storePlace
-  split
-  · split
+  cases pl with
+  | bits r host off d =>
+    letI := d.inst
+    dsimp only
+    split
     · exact bitStoreUndef ..
-    · exact (lift _).bind fun _ => .ite (@bitStore _ _ _ ..) .stuck
-  · exact storeAs ..
+    · exact (lift _).bind fun _ => .ite (bitStore ..) .stuck
+  | cell t off => exact storeAs ..
 
 theorem optIsSomeAt (f : Func) (o : TyId) (q : Ptr) (a : Nat) : ReadCongr (Sem.optIsSomeAt f o q a) := by
   unfold Sem.optIsSomeAt
