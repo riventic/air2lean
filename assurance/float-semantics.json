@@ -4918,6 +4918,15 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.EndianLemmas::Zig.floatEncOf_decode_wordsEncOf": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "ZigLean.EndianLemmas::Zig.floatEncOf_encode_nan": {
       "semantics": "abstract-spec",
       "targets": [
