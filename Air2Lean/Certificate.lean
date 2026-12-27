@@ -1365,7 +1365,11 @@ def hasStored (f : Func) : Bool :=
 
 /-- Has `f` an access through a pointer whose type names its place, or an instruction that makes one? -/
 def hasPlaces (f : Func) : Bool :=
-  !(placeTys f).isEmpty || (allInsts f.body).any fun i => i.op matches .fieldPtr .. | .elemPtr .. | .bitcast .. && f.placeTy i.ty
+  let tys := instTys f
+  !(placeTys f).isEmpty || (allInsts f.body).any fun i => match i.op with
+    | .fieldPtr b _ => f.placeTy i.ty || (valTy? tys b).any f.placeTy
+    | .elemPtr .. | .bitcast .. => f.placeTy i.ty
+    | _ => false
 
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
 structs, unions, arrays and vectors, the places that its pointers name, the conversions to its enums, what its floats' operations and a capped
@@ -2683,10 +2687,12 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
     let d := typeDepth f t
     let law := typedTerm { ns := "", structNames := #[] } f air (d - 1) c
     let (enc, dec) := (s!"(Value.ofVec {(lane c).encF})", s!"(Value.toVec {n} {(lane c).decF})")
-    out := out ++ #[
+    -- `structFacts` has the law of a vector that `f` also stores.
+    unless (writtenTys f ++ memsetTys f).contains t do out := out ++ #[
       s!"theorem {air}_typed{t} (n : Nat) :",
       s!"    Typed {air} (n + {d}) {t} ({enc} : Zig.Vec ({(lane c).lean}) {n} → Value) {dec} :=",
-      s!"  (Typed.vec (f := {air}) (m := n + {d - 1}) (t := {t}) rfl rfl {law} : _)",
+      s!"  (Typed.vec (f := {air}) (m := n + {d - 1}) (t := {t}) rfl rfl {law} : _)"]
+    out := out ++ #[
       s!"theorem {air}_ok{t} (w : Value) (h : Encodes {enc} {dec} w) : {argTest air t "w"} :=",
       s!"  ({air}_typed{t} {argFuel f t}).ok_of h"]
     pre := pre ++ [s!"{air}_ok{t}"]
@@ -2870,14 +2876,24 @@ def placeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.ru
         | .padded _ => s!"Zig.{name}Bits" ++ s!"Ext {order} {host}"
         | .field => s!"Zig.{name}Bits" ++ if f.dialect.bigEndian then "Of .big" else ""
         | .lane => s!"Zig.{name}Lane" ++ if f.dialect.bigEndian then "Of .big" else ""
+      -- That it is the rule's: at a little-endian target the operation without a byte order is a definition of its
+      -- own, which `rfl` alone would open down to the bits.
+      let same (name : String) := if f.dialect.bigEndian then "rfl" else
+        s!"by exact Zig.{name}{if rule matches .lane then "Lane" else "Bits"}Of_little .."
       let at_ := s!"{size} {a} {off}"
       out := out ++ #[
         s!"def {air}_place{t} : Place := .bits {R} {host} {off} {D}",
         s!"theorem {air}_placeOf{t} : place? {air} {t} = some {air}_place{t} := rfl",
-        s!"theorem {air}_loadPlace{t} (q : Zig.Ptr) : loadPlace {air} {air}_place{t} {a} q = {sc.encF} <$> {op "load"} {x} {at_} q :=\n  Cert.loadPlace_via {air}_packed{ct} (fun _ => rfl) q",
-        s!"theorem {air}_storePlace{t} (env : Env) (q : Zig.Ptr) (v : Val) (hv : v.isUndef = false) :\n    storePlace {air} env {air}_place{t} {a} q v = (do Cert.putPlace {air} {air}_place{t} {a} q (← StateT.lift (operand {air} env v))) :=\n  Cert.storePlace_put {air} env rfl {a} q hv",
-        s!"theorem {air}_putPlace{t} (q : Zig.Ptr) (w : Value) (hw : Encodes {sc.encF} {sc.decF} w) :\n    Cert.putPlace {air} {air}_place{t} {a} q w = {op "store"} (α := {x}) {at_} q ({sc.decF} w) :=\n  Cert.putPlace_via {air}_packed{ct} (fun _ _ => rfl) q hw"]
-      names := names ++ ["placeOf", "loadPlace", "storePlace", "putPlace"].map (s!"{air}_{·}{t}")
+        s!"theorem {air}_loadPlace{t} (q : Zig.Ptr) : loadPlace {air} {air}_place{t} {a} q = {sc.encF} <$> {op "load"} {x} {at_} q :=\n  Cert.loadPlace_via {air}_packed{ct} (fun _ => {same "load"}) q",
+        s!"theorem {air}_putPlace{t} (q : Zig.Ptr) (w : Value) (hw : Encodes {sc.encF} {sc.decF} w) :\n    Cert.putPlace {air} {air}_place{t} {a} q w = {op "store"} (α := {x}) {at_} q ({sc.decF} w) :=\n  Cert.putPlace_via {air}_packed{ct} (fun _ _ => {same "store"}) q hw"]
+      names := names ++ ["placeOf", "loadPlace", "putPlace"].map (s!"{air}_{·}{t}")
+      -- Each operand that `f` stores there.
+      let stored := (allInsts f.body).filterMap fun i => match i.op with
+        | .store p v => if valTy? tys p == some t && !v.isUndef then some (printVal v) else none
+        | _ => none
+      for (v, k) in stored.toList.eraseDups.zipIdx do
+        out := out.push s!"theorem {air}_storePlace{t}_{k} (env : Env) (q : Zig.Ptr) :\n    storePlace {air} env {air}_place{t} {a} q {v} = (do Cert.putPlace {air} {air}_place{t} {a} q (← StateT.lift (operand {air} env {v}))) :=\n  Cert.storePlace_put {air} env rfl {a} q rfl"
+        names := names ++ [s!"{air}_storePlace{t}_{k}"]
       -- The generated code has no store of `undefined` to a lane (`Check.lean`).
       unless rule matches .lane do
         let undef := match rule with
@@ -2897,21 +2913,22 @@ def placeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.ru
         s!"theorem {air}_loadPlace{t} (q : Zig.Ptr) : loadPlace {air} {air}_place{t} {a} q = loadAs {air} {ct} {q} {al} := {load}",
         s!"theorem {air}_storePlace{t} (env : Env) (q : Zig.Ptr) (v : Val) :\n    storePlace {air} env {air}_place{t} {a} q v = storeAs {air} env {q} {al} v := {store}"]
       names := names ++ ["placeOf", "loadPlace", "storePlace"].map (s!"{air}_{·}{t}")
-  let mut made : List (String × TyId × TyId) := []
-  for i in allInsts f.body do
-    let some (kind, idx, p) := (match i.op with
-      | .elemPtr p _ | .bitcast _ p => if f.laneTy i.ty then some ("lane", 0, p) else none
-      | .fieldPtr p idx => some ("bitField", idx, p)
-      | _ => none : Option (String × Nat × Val)) | continue
-    let some t := valTy? tys p | continue
-    unless f.placeTy t || f.placeTy i.ty do continue
-    let n := if kind == "lane" then s!"{air}_lane{t}_{i.ty}" else s!"{air}_bitField{t}_{idx}_{i.ty}"
-    if made.contains (n, t, i.ty) then continue
-    let some fact := (if kind == "lane" then (Sem.lanePtr? f t i.ty).join.map fun k => s!"lanePtr? {air} {t} {i.ty} = some (some {k})"
-      else (Sem.fieldPtrOffset? f t idx i.ty).map fun off => s!"fieldPtrOffset? {air} {t} {idx} {i.ty} = some {off}") | continue
-    made := made ++ [(n, t, i.ty)]
-    names := names ++ [n]
-    out := out.push s!"theorem {n} : {fact} := rfl"
+  let made := (allInsts f.body).flatMap fun i => match i.op with
+    | .elemPtr p _ | .bitcast _ p => match (valTy? tys p).bind fun t => (Sem.lanePtr? f t i.ty).join.map (t, ·) with
+      | some (t, k) => #[(s!"lane{t}_{i.ty}", s!"lanePtr? {air} {t} {i.ty} = some (some {k})")]
+      | none => #[]
+    | .fieldPtr p idx => match (valTy? tys p).bind fun t => (Sem.fieldPtrOffset? f t idx i.ty).map (t, ·) with
+      | some (t, off) => if !(f.placeTy t || f.placeTy i.ty) then #[] else
+        -- Also as `fieldPtrOffset?` opens for a packed struct, whose fields have no offsets of their own
+        -- (`Func.fieldOffset?`): `simp` can open it before it knows the base's type.
+        #[(s!"bitField{t}_{idx}_{i.ty}", s!"fieldPtrOffset? {air} {t} {idx} {i.ty} = some {off}"),
+          (s!"bitFieldAt{t}_{idx}_{i.ty}",
+            s!"(unionFieldOffset? {air} {t} {idx} {i.ty}).or (packedFieldOffset? {air} {t} {idx} {i.ty}) = some {off}")]
+      | none => #[]
+    | _ => #[]
+  for (n, fact) in made.toList.eraseDups do
+    names := names ++ [s!"{air}_{n}"]
+    out := out.push s!"theorem {air}_{n} : {fact} := rfl"
   if names.isEmpty then return out
   -- `↓`: before the simp set unfolds `place?`, `lanePtr?` and `fieldPtrOffset?`.
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
@@ -4046,10 +4063,10 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
   else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
 
 /-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
-for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
-unfolds the encoding). -/
+for a vector, of which the test reads the lanes, nor for an argument that is an encoding by a hypothesis of
+`hyps` (`typedCert`; `↓`: before the simp set unfolds the encoding). -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) : String :=
-  if (lawTys f).isEmpty then "rfl"
+  if (lawTys f).isEmpty && !f.params.any (Sem.vecTy? f · |>.isSome) then "rfl"
   else s!"by\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
 /-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` is any value `w<i>`
