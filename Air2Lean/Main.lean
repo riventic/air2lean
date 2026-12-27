@@ -735,8 +735,8 @@ private def run (args : List String) : IO UInt32 := do
                   let fs := fs.map ({ · with openFnTys := (funcs[0]?.map (·.openFnTys)).getD #[] })
                   let fs ← FastMath.lower (← carryUndefined fs (device := device))
                   -- In the order of the program.
-                  program.funcs.mapM fun f => match fs.findIdx? (·.name == f.name) with
-                    | some i => pure { before[i]! with func := fs[i]! }
+                  program.funcs.mapM fun f => match (before.zip fs).find? (·.2.name == f.name) with
+                    | some (e, func) => pure { e with func }
                     | none => throw s!"no exported function of {f.name}"
                 match Certificate.emit program a.ns parts genModule metadata canonFired >>=
                     (RawCertificate.extend · program before a.ns parts) with

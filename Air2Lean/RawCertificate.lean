@@ -29,7 +29,6 @@ open Sem (Rel Step)
 structure Exported where
   func : Func
   steps : Except String (List Step × List Step)
-  deriving Inhabited
 
 /-- A function's relation to its canonical form with the steps that prove it. -/
 private structure Chain where
@@ -182,7 +181,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
       unless rawPolicies[i]? == policies[i]? do throw "another step policy before the rewrites"
       check g f steps back)
   let chains := status
-  let mut rels : Array (Except String Rel) := chains.map (·.map (·.rel))
+  let mut rels : Array (Except String Rel) := chains.map fun c : Except String Chain => c.map (·.rel)
   for _ in frag do
     for f in frag do
       let i := index f.name
