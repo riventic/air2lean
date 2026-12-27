@@ -2570,7 +2570,7 @@ def reprCast (f : Func) (s t : TyId) (v : Value) : Result Value :=
   | _, _ => stuck
 
 /-- A `usize` operand (an index, a length), as a `u64` on every target: a 32-bit one's is widened. -/
-def indexOperand(f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
+def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
   let x ← operand f env v
   if f.dialect.ptrBytes == 4 then do pure ((← x.asInt 32).setWidth 64) else x.asInt 64
 
