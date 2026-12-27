@@ -108,7 +108,7 @@ writer, which Lake runs for every module, converts each identifier's position by
 line from the start: `Proofs/Iogroup/AirCert.lean` took 31 s to elaborate and 420 s with
 `-i` (2026-11-24, x86_64-linux), 34 s with the same term one argument per line. -/
 private partial def term (e : Expr) (inApp : Bool := false) : Except String String :=
-  if let some e := splitList e then return ← term e
+  if let some split := splitList e then term split inApp else
   match e with
   | .const n _ => pure ("@_root_." ++ n.toString)
   | .app f a => do
