@@ -92,7 +92,7 @@ theorem wait_not_safe (Q : Unit → (ThreadId → Unit) → Mem → Nat → Prop
   exact not_safe _ wait_unspecified
 
 /-- `wordP` keeps the scheduler's steps and the recorded read of the word. -/
-theorem wordP_keeps : (∀ G m₁ m₂, wordP.inv G m₁ → m₁.SchedOnly m₂ → wordP.inv G m₂) ∧
+theorem wordP_keeps : (∀ G (m₁ m₂ : Mem), wordP.inv G m₁ → m₁.SchedOnly m₂ → wordP.inv G m₂) ∧
     ∀ G m₁ m₂ bid o, wordP.inv G m₁ →
       ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → wordP.inv G m₂ :=
   ⟨fun _ m₁ m₂ hi hs => by
