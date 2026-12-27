@@ -33,9 +33,11 @@ def assignmentChoiceC (total : Nat) : CM Tgt σ Nat := do
   pure (assignmentOutcome admits c)
 
 /-- Outcome zero assigns a child; every other valid outcome returns a declared error.
-The failure branch leaves memory and locals untouched, including captured pointers. -/
+The failure branch leaves the locals and every byte that a resource can own untouched, including the
+captured pointers and their targets; only the caller's `errno` may change (`Os.errnoReturn`). -/
 def spawnOutcomeC (choice : Nat) (target : Tgt) : CM Tgt σ (Except ErrName ThreadId) :=
-  if choice = 0 then spawnC target else pure (.error (spawnErrorAt (choice - 1)))
+  if choice = 0 then spawnC target
+  else callMC (Os.errnoReturn fun _ => .error (spawnErrorAt (choice - 1)))
 
 /-- The available policy retains the historical proof contract; fallible exposes all
 six outcomes (only the five errors at an exhausted budget), without granting a child protocol
@@ -69,7 +71,9 @@ def groupAsyncOutcomeC (choice : Nat) (group : Ptr) (io : Io) (target : Tgt)
 /-- `Io.Group.async`: the run's environment picks the execution (`SyncOp.asyncChoice`,
 `asyncOptions`: under `AsyncEnv.any` all three, under `Io.Threaded` the caller only once
 `async_limit` tasks may be busy, never deferred). The translation's policy does not change it:
-assignment failure is the environment's (`Env.spawn`).
+assignment failure is the environment's (`Env.spawn`). What std does before it runs the task in
+the caller (an allocation, a spawn that failed) may change the caller's `errno`, so the task may
+read another value (`ConcM.syncErrno`).
 
 The environment's choice stands for the decision that `Io.Threaded.groupAsync` makes from its
 own state (`busy_count`, `async_limit`, allocation and `Thread.spawn` results). A translation of
@@ -77,13 +81,15 @@ own state (`busy_count`, `async_limit`, allocation and `Thread.spawn` results). 
 `groupAsync` then makes that decision itself, and each outcome here is one of its paths. -/
 def groupAsyncWithPolicyC (_policy : SpawnPolicy) (group : Ptr) (io : Io) (target : Tgt)
     (fallback : ConcM Tgt Unit) : CM Tgt σ Unit := do
-  let choice ← StateT.lift (ConcM.sync (Tgt := Tgt) .asyncChoice)
+  let choice ← StateT.lift (ConcM.syncErrno (Tgt := Tgt) .asyncChoice)
   groupAsyncOutcomeC choice group io target fallback
 
-/-- Unlike async, concurrent never runs the task synchronously on failure. -/
+/-- Unlike async, concurrent never runs the task synchronously on failure. A failure may change the
+caller's `errno`, as in `spawnOutcomeC`. -/
 def groupConcurrentOutcomeC (choice : Nat) (group : Ptr) (io : Io) (target : Tgt) :
     CM Tgt σ (Except ErrName Unit) :=
-  if choice = 0 then groupConcurrentC group io target else pure (.error "ConcurrencyUnavailable")
+  if choice = 0 then groupConcurrentC group io target
+  else callMC (Os.errnoReturn fun _ => .error "ConcurrencyUnavailable")
 
 def groupConcurrentWithPolicyC (policy : SpawnPolicy) (group : Ptr) (io : Io) (target : Tgt) :
     CM Tgt σ (Except ErrName Unit) := do

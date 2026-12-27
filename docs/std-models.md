@@ -573,8 +573,9 @@ export that does not record `link_libc`.
   detached thread still runs when `main` ends. The child protocol obligation (`spawnInit`) is
   explicit."
 - *THR-10, "Detached threads and process exit".* "`Thread.detach` consumes the handle (THR-02)
-  without a happens-before edge; the thread runs on. After `main`'s end detached threads may take any
-  number of turns before the process exits; an error in such a turn is an error of the run. The
+  without a happens-before edge; the thread runs on. If a detached thread still runs at `main`'s
+  end, every thread that is left, detached or not, may take any number of turns before the process
+  exits; an error in such a turn is an error of the run. The
   run's result is `main`'s value and the memory at `main`'s end. A strict-safety proof orders joins
   by a protocol rank (`Proto.rank`)."
 - *STD-03.* "`Thread.detach` (0.17.1, 0.16.0; 0.15.2 and 0.14.1 only where std uses `pthread`: macOS,

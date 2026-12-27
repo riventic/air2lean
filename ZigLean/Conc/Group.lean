@@ -632,7 +632,7 @@ theorem WP.groupAdd_forked {g : Ptr} {ts : List ThreadId} {v : Option ThreadId} 
 task in the caller (`fallback`). The caller uses the group (`GroupCell`), which no thread awaits
 (`Mem.groupAwaited`), and whose token `v` fits its tasks; the new task is one of the group's tasks
 then. -/
-theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
+theorem WP.groupAsyncCFail [P.ErrnoStable] {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
       (P.spawnFails = true →
@@ -648,7 +648,7 @@ theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupAsyncC
   simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
+  refine WP.bind (WP.bind (WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨gh, hi, hc⟩ := h k hk
   refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
   obtain ⟨hfail, g₀, ts, v, hg₀, hsz, hna, hv, hb, hcl, hk'⟩ := hc G₁ m₁ hg hi₁
@@ -657,7 +657,7 @@ theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt
   exact WP.groupAdd_forked hf hsz hna hv hb hcl fun m₂ => hk' child m' m₂ hf
 
 /-- `WP.groupAsyncCFail` in a proof for `available` environments only. -/
-theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
+theorem WP.groupAsyncC [P.ErrnoStable] {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
       ∃ g₀ ts v, P.init tgt g₀ ∧ m₁.clocks.size = m₁.threads.size ∧ m₁.groupAwaited g = false ∧
@@ -679,7 +679,7 @@ theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Uni
 `g` records; the caller uses the group (`GroupCell`), which no thread awaits
 (`Mem.groupAwaited`), and whose token `v` fits its tasks. In strict mode the task's ghost value
 satisfies `joins` (it waits at its `gate`). -/
-theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
+theorem WP.groupDeferC [P.ErrnoStable] {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
       ∃ g₀ ts v, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧
@@ -694,7 +694,7 @@ theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
     P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupDeferC
   simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
+  refine WP.bind (WP.bind (WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨gh, hi, hc⟩ := h k hk
   refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
   obtain ⟨g₀, ts, v, hg₀, hj₀, hsz, hna, hv, hb, hcl, hk'⟩ := hc G₁ m₁ hg hi₁

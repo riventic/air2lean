@@ -410,8 +410,9 @@ their numbers are not used again.
 
 - Kind: environment.
 - Statement: `Thread.detach` (STD-03) consumes the handle (THR-02) without a
-  happens-before edge; the thread runs on. After `main`'s end detached threads may take any number
-  of turns before the process exits; an error in such a turn is an error of the run. The run's
+  happens-before edge; the thread runs on. If a detached thread still runs at `main`'s end, every
+  thread that is left, detached or not, may take any number of turns before the process exits; an
+  error in such a turn is an error of the run. The run's
   result is `main`'s value and the memory at `main`'s end. A later join or detach of the handle is
   `.illegal`. A strict-safety proof may order joins by a protocol rank (`Proto.rank`), which may
   read the ghost state and the memory, instead of by thread ids.
@@ -1897,9 +1898,13 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
     arguments that the model accepts, their system calls succeed (OSM-01, OSK-01, OST-03).
 
   The `std.os.linux` functions make their system calls without libc.
-- Model gap: three hand-written std models keep the cell although std's own code may change it
-  with libc: `Thread.spawn` (STD-02: `malloc`, `pthread_create`), `Io.Group` (STD-08) and
-  `Io.async`/`Io.Future` (STD-09: worker threads, their memory and `pthread_kill`). A theorem about a program that calls one of these and also reads
+  The hand-written std models that start a thread change the cell in the same way, whether the
+  start fails or succeeds (`ConcM.syncErrno`): `Thread.spawn` (STD-02), `Io.Group.async` and
+  `concurrent` (STD-08), `Io.async` (STD-09). A failed start changes nothing else.
+- Model gap: two hand-written std models keep the cell although std's own code may change it
+  with libc: `await` and `cancel` of `Io.Group` (STD-08) and of `Io.Future` (STD-09), which call
+  `pthread_kill` for a cancelation and `free` the task's memory. A theorem about a program that calls
+  one of these and also reads
   `errno` through a pointer from `__error()` or `__errno_location()` is outside this premise
   ([engine-ledger.md](engine-ledger.md#row-errno-std-hand-rows)).
 - Derived from: `ZigLean.Os.Clock`, `ZigLean.Os.Errno`, `ZigLean.Os.Thread`; tokens

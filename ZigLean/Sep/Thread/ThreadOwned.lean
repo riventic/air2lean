@@ -670,6 +670,35 @@ theorem current (ho : FOwned own rO m) (t : ThreadId) : FOwned own rO { m with c
   ⟨by obtain ⟨rT, h1, h2⟩ := ho.holds; exact ⟨rT, h1, h2.stop (ho.holds_noCur h1) t⟩,
     ho.owns, ho.outside, ho.csize, ho.conc, ho.noCur⟩
 
+/-- **A change of any thread's `errno`** (`Mem.changeErrnoOf`) keeps the parts: no part owns the
+cell (`Holds.changeErrnoOf`), and the record of accesses, the clocks and the threads stay. -/
+theorem changeErrnoOf (ho : FOwned own rO m) (t : ThreadId) : FOwned own rO (m.changeErrnoOf t) := by
+  have hblk : (m.changeErrnoOf t).blocks.size = m.blocks.size := Mem.changeErrno_size { m with current := t }
+  have hin : ∀ l : ALoc, l.InBlock m → l.InBlock (m.changeErrnoOf t) := fun l hl =>
+    Mem.changeErrnoOf_ind (P := l.InBlock) hl (fun _ => hl) fun _ b blk _ hb _ hs hv => by
+      obtain ⟨blk', h1, h2⟩ := hl
+      unfold ALoc.InBlock
+      rw [Array.set!_eq_setIfInBounds]
+      by_cases e : b = l.block
+      · subst e; cases hb.symm.trans h1
+        have hlt := (Array.getElem?_eq_some_iff.mp hb).1
+        exact ⟨_, Array.getElem?_setIfInBounds_self_of_lt hlt, by dsimp only; omega⟩
+      · exact ⟨blk', by rw [Array.getElem?_setIfInBounds_ne e]; exact h1, h2⟩
+  have hl := ho.conc.2.1.changeErrnoOf t
+  obtain ⟨rT, h1, h2⟩ := ho.holds
+  have hh := h2.changeErrnoOf t
+  obtain ⟨_, _, e⟩ := m.changeErrnoOf_eq t
+  rw [e] at hblk hin hl hh ⊢
+  refine ⟨⟨rT, h1, hh⟩, fun u hu => ?_, ho.outside, ho.csize, ⟨ho.conc.1, hl, ?_⟩, ho.noCur⟩
+  · obtain ⟨hx, hr⟩ := ho.owns u hu
+    exact ⟨fun e he h => hx e he (h.imp_right (hblk ▸ ·)),
+      fun e he hw h => hr e he hw (h.imp_right (hblk ▸ ·))⟩
+  · exact ho.conc.2.2.keep (fun _ hl _ => hl) (fun l _ _ => hin l) fun _ he => he
+
+/-- A failed spawn, or a libc call of the running thread, keeps the parts. -/
+theorem changeErrno (ho : FOwned own rO m) : FOwned own rO m.changeErrno :=
+  m.changeErrnoOf_self ▸ ho.changeErrnoOf m.current
+
 /-- A change of a thread's record (a detach), which keeps the thread's `threadlocal` instances. -/
 theorem setThread (ho : FOwned own rO m) (tid : ThreadId) (rec : ThreadRec)
     (htls : tid < m.threads.size → rec.tls = m.tlsOf tid := by
@@ -961,6 +990,20 @@ open Zig
 
 variable {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem}
   {n : Nat} {own : ThreadId → Res} {rO : Res}
+
+/-- **A protocol over the threads' parts does not depend on a thread's `errno`**
+(`FOwned.changeErrno`): its invariant holds after a change of the blocks that keeps every family of
+parts, since what it says beside them names no block. -/
+theorem ErrnoStable.of_fowned
+    (h : ∀ t G m bs n, P.inv G m →
+      (∀ own rO, FOwned own rO m →
+        FOwned own rO { m with current := t, blocks := bs, arbitraryNext := n }) →
+      P.inv G { m with current := t, blocks := bs, arbitraryNext := n }) : P.ErrnoStable where
+  keeps t G m _ hi := by
+    have ho := fun own rO (ho : FOwned own rO m) => (ho.current t).changeErrno
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at ho ⊢
+    exact h t G m _ _ hi ho
 
 /-- **A `MemM` step of thread `t`** with a thread triple on its part `own t`: after it, `t`'s part
 is the triple's post, the other parts and `rO` are unchanged, and the step is one of `t`'s

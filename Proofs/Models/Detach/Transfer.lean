@@ -97,6 +97,12 @@ def proto : Proto Tgt Gh where
   strict := true
   rank _ _ u := rank u
 
+instance : proto.ErrnoStable where
+  keeps t G m _ hi := by
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e]
+    exact hi
+
 /-- `main`'s post: the result, every handle consumed, and `A`'s by `B`. -/
 def QM (v : BitVec 8) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   v = 1 ∧ allConsumed m ∧ m.threads[1]? = some BP.done.recA
