@@ -4489,7 +4489,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "-- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.",
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
-      "\nimport Air2Lean.SemLocals" ++
+      "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyEval" ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
@@ -4546,17 +4546,28 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"
   lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := ⟨{arr id sources}, {models}⟩\n"
   -- The step policy table (`Program.tickPolicies`: the call groups and classifications computed
-  -- once) in ONE kernel evaluation; each certified function's lemmas read its entry
+  -- once) in ONE kernel evaluation (`Eval.tickPolicies_of`, `PolicyEval.lean`), after one for the
+  -- targets of each type of an indirect call; each certified function's lemmas read its entry
   -- (`Program.tickPolicy_of_tickPolicies`). The table is `funcs.map`: a function's index in it is
   -- its index in `funcs`.
   let table := program.tickPolicies
   let entry (p : String × TickPolicy) : String :=
     s!"({str p.1}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry}, frame := {bool p.2.frame} })"
   -- The cost of the elaboration grows with the number of functions.
+  let refs := fnRefs funcs
+  let calleeTys := (funcs.flatMap fun f => f.allInsts.filterMap fun i => match i.op with
+    | .call callee _ => f.calleeValFnTy? callee | _ => none).toList.eraseDups
+  for (tn, index) in calleeTys.zipIdx do
+    let names := (refs.filter (·.1 == tn)).map (str ·.2)
+    lines := lines.push (s!"theorem targets_{index} : _root_.Air2Lean.Eval.targetsIn " ++
+      s!"(_root_.Air2Lean.Eval.refs program.funcs).1.toList {str tn} =\n    [{", ".intercalate names.toList}] :=\n" ++
+      "  _root_.Air2Lean.Eval.targets_of (by decide +kernel)\n")
+  let targets := (List.range calleeTys.length).foldr (fun index rest => s!"(.cons targets_{index} {rest})") ".nil"
   if table.size ≥ 16 then
     lines := lines.push s!"set_option maxHeartbeats {200000 * (1 + table.size / 16)} in"
   lines := lines.push (s!"theorem policies : program.tickPolicies =\n    #[" ++
-    ",\n      ".intercalate (table.toList.map entry) ++ "] := by\n  decide +kernel\n")
+    ",\n      ".intercalate (table.toList.map entry) ++
+    s!"] :=\n  _root_.Air2Lean.Eval.tickPolicies_of {targets} (by decide +kernel)\n")
   let mut sourceLemmas : Array (String × String) := #[]
   for f in frag do
     let some index := funcs.findIdx? (·.name == f.name)

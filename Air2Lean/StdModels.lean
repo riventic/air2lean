@@ -362,6 +362,44 @@ private def splitOnSequence {α : Type} [BEq α] (separator input : List α) : L
         else scan rest 0 (c :: current) parts
     scan input 0 [] []
 
+/-- The first piece of a scan that has none yet starts `current.reverse ++ input`. -/
+private theorem splitOnSequence.scan_head {α : Type} [BEq α] (separator : List α) (skipCount : Nat) (whole : List α) :
+    ∀ (input : List α) (skip : Nat) (current : List α) (parts : List (List α)),
+      (parts = [] → skip = 0 ∧ current.reverse ++ input = whole) →
+      (∀ p, parts.getLast? = some p → p <+: whole) →
+      (splitOnSequence.scan separator skipCount input skip current parts).headD [] <+: whole
+  | [], _, current, parts, h₀, h₁ => by
+    rw [scan, List.headD_eq_head?_getD, List.head?_reverse]
+    cases parts with
+    | nil => exact ⟨[], by simpa using (h₀ rfl).2⟩
+    | cons p ps =>
+      rw [List.getLast?_cons_cons]
+      cases h : (p :: ps).getLast? with
+      | none => simp at h
+      | some q => exact h₁ q h
+  | _ :: rest, skip + 1, current, parts, h₀, h₁ => by
+    rw [scan]
+    exact scan_head separator skipCount whole rest skip current parts (fun h => absurd (h₀ h).1 (by simp)) h₁
+  | c :: rest, 0, current, parts, h₀, h₁ => by
+    rw [scan]
+    split
+    · refine scan_head separator skipCount whole rest skipCount [] _ (fun h => absurd h (by simp)) fun p hp => ?_
+      cases parts with
+      | nil =>
+        simp only [List.getLast?_singleton, Option.some.injEq] at hp
+        exact hp ▸ ⟨c :: rest, (h₀ rfl).2⟩
+      | cons q qs => exact h₁ p (by rwa [List.getLast?_cons_cons] at hp)
+    · exact scan_head separator skipCount whole rest 0 (c :: current) parts
+        (fun h => ⟨rfl, by simpa using (h₀ h).2⟩) h₁
+
+/-- The first piece starts the input. -/
+private theorem splitOnSequence_head {α : Type} [BEq α] (separator input : List α) :
+    (splitOnSequence separator input).headD [] <+: input := by
+  rw [splitOnSequence]
+  split
+  · exact List.prefix_rfl
+  · exact splitOnSequence.scan_head _ _ _ input 0 [] [] (fun _ => ⟨rfl, rfl⟩) (fun p hp => by simp at hp)
+
 /-- The qualified std name of `name`: an instance `<fn>__anon_<n>` names its generic `<fn>`, and
 a method of an instantiated generic type `Io.Future(T).<fn>` or `Io.Select(U).<fn>` names
 `Io.Future.<fn>` or `Io.Select.<fn>` (the type argument is everything up to the last `).`). -/
@@ -373,6 +411,22 @@ def stdModelBase (name : String) : String :=
     unless parts.length ≥ 2 do none
     some (ty ++ "." ++ String.ofList (parts.getLast!))
   ((generic "Io.Future").orElse fun _ => generic "Io.Select").getD (String.ofList base)
+
+/-- The base name is the start of the name, except for a method of an instantiated generic type. -/
+theorem stdModelBase_prefix (name : String) :
+    (∃ base : List Char, stdModelBase name = String.ofList base ∧ base <+: name.toList) ∨
+      "Io.Future(".toList <+: name.toList ∨ "Io.Select(".toList <+: name.toList := by
+  have hb := splitOnSequence_head "__anon_".toList name.toList
+  rw [stdModelBase]
+  generalize (splitOnSequence "__anon_".toList name.toList).headD [] = base at hb
+  by_cases h1 : ("Io.Future" ++ "(").toList.isPrefixOf base = true
+  · exact .inr (.inl ((List.isPrefixOf_iff_prefix.mp h1).trans hb))
+  by_cases h2 : ("Io.Select" ++ "(").toList.isPrefixOf base = true
+  · exact .inr (.inr ((List.isPrefixOf_iff_prefix.mp h2).trans hb))
+  refine .inl ⟨base, ?_, hb⟩
+  simp only [Bool.not_eq_true] at h1 h2
+  simp only [h1, h2]
+  rfl
 
 /-- The built-in std model row of `name` under any `--io-model`: the names that a project
 binding (`ModelRegistry`) can never claim, the OS boundary included. Searching the single table
