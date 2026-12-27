@@ -689,13 +689,16 @@ def lanedTy (f : Func) (t : TyId) : Bool :=
 
 /-- The dictionaries of a `@bitCast` through the bits: between two packable types of the same bit size,
 one a packed struct or packed union, or under Zig 0.17's logical `@bitCast` (`logicalCast`) an
-array or a vector. An enum is on a side only in the latter semantics. -/
+array or a vector. An enum is on a side only in the latter semantics. An older cast to or from an array
+or a vector reinterprets the bytes (`Zig.reprCast`), which are the bits in order only at little endian:
+at big endian it has no arm. -/
 def packedCast? (f : Func) (src dst : TyId) : Option (PackedDict × PackedDict) :=
   if (packedVal? f src).isSome || (packedVal? f dst).isSome ||
       (logicalCast f && src != dst && (lanedTy f src || lanedTy f dst)) then
     match packable? f src, packable? f dst with
     | some d₁, some d₂ =>
-      if (logicalCast f || ((enumTag? f src).isNone && (enumTag? f dst).isNone)) && d₁.bits == d₂.bits then
+      if (logicalCast f || ((enumTag? f src).isNone && (enumTag? f dst).isNone &&
+          (!f.dialect.bigEndian || !(lanedTy f src || lanedTy f dst)))) && d₁.bits == d₂.bits then
         some (d₁, d₂)
       else none
     | _, _ => none
@@ -2399,6 +2402,11 @@ def laneCastTys (f : Func) (src dst : TyId) : Bool :=
   | .vector n c, .array m c' false => m == n && c == c' && vecLane f c
   | _, _ => false
 
+/-- A `usize` operand (an index, a length), as a `u64` on every target: a 32-bit one's is widened. -/
+def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
+  let x ← operand f env v
+  if f.dialect.ptrBytes == 4 then do pure ((← x.asInt 32).setWidth 64) else x.asInt 64
+
 /-- The value of one straight-line instruction (no control flow, memory or calls). -/
 def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   match i.op with
@@ -2600,7 +2608,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       pure (.ofList ((← elems.toList.mapM (operand f env)) ++ (sentinelValue? f i.ty).toList))
     else stuck
   | .arrayElemVal a k => if arrayTy f ((operandTy env a).getD 0) then do
-      (← operand f env a).item (← (← operand f env k).asInt 64) else stuck
+      (← operand f env a).item (← indexOperand f env k) else stuck
   -- Tagged unions (`unionTy`): `get_union_tag` is the tag, `union_init` the tag of field `idx` and
   -- the payload.
   | .unionTag a => if unionTy f ((operandTy env a).getD 0) then do (← operand f env a).field 0 else stuck
@@ -3054,11 +3062,6 @@ def itemBase (f : Func) (env : Env) (v : Val) (k : BitVec 64) : MemM Zig.Ptr :=
 def itemLayout (f : Func) (t : TyId) (a : Nat) : Option (Nat × Nat) := do
   let (size, align) ← layoutOf f t
   pure (size, Nat.min a align)
-
-/-- A `usize` operand (an index, a length), as a `u64` on every target: a 32-bit one's is widened. -/
-def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
-  let x ← operand f env v
-  if f.dialect.ptrBytes == 4 then do pure ((← x.asInt 32).setWidth 64) else x.asInt 64
 
 /-- The lane that a pointer of the type `rt` points to in the vector that a pointer of the type `t`
 points to: `some none` where only the instruction that makes the pointer knows it

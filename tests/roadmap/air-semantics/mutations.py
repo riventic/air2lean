@@ -818,6 +818,12 @@ SEM = {
         '      if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
     'agg-endian-guard-dropped': one('  | some .w32 => !f.dialect.bigEndian\n', '  | some .w32 => true\n',
                                     'bytes.be32.struct'),
+    'cast-memory-bits-big-endian': one('          (!f.dialect.bigEndian || !(lanedTy f src || lanedTy f dst)))) &&',
+                                       '          (true || !(lanedTy f src || lanedTy f dst)))) &&',
+                                       'cast.be.array.memory'),
+    'agg-item-index-any-width': one('(← operand f env a).item (← indexOperand f env k) else stuck',
+                                    '(← operand f env a).item (← (← operand f env k).asInt 64) else stuck',
+                                    'index.32.array'),
     # The dictionaries at the target's pointer width and byte order, one property and one kind each: the
     # literal bytes of `targetChecks` see a width or an order that another kind has right.
     'mem-ptr-width-ignored': one('  | some .w32 => k (Zig.ptrEnc .w32)\n', '  | some .w32 => k inferInstance\n',

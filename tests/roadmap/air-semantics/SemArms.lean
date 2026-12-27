@@ -4112,7 +4112,7 @@ def imageByte : Zig.Byte → Value
 def ints (ns : List Nat) : List Value := ns.map u8
 def zeros (n : Nat) : List Value := List.replicate n (u8 0)
 def undefs (n : Nat) : List Value := List.replicate n .void
-def ptrBytes (n : Nat) : List Value := (List.range n).map fun i => i8 i
+def ptrBytes (n : Nat) : List Value := (List.range n).map fun (i : Nat) => i8 i
 
 /-- The bytes of the value `v p` of the type `t` at the target `d`, for a pointer `p` to a block, and
 whether they read back as that value. -/
@@ -4188,6 +4188,16 @@ def targetChecks : List Check := [
   ⟨"index.32.c.signed", withBytes fun p => exec { fn #[tCP] #[
     ⟨1, tU8, .ptrElemVal (.inst 0) (.int tU32 0xFFFFFFFF)⟩, ret 2 (.inst 1)] with dialect := le32 } [third p],
     .val (u8 20)⟩,
+  good "index.32.array" { un tArr2 tU8 (.arrayElemVal · (.int tU32 1)) with dialect := le32 } [two (u8 3) (u8 4)]
+    (u8 4),
+  -- `@bitCast` of `0x3421` to `[2]u8`: the logical bits from Zig 0.17, the bytes before, which at big endian
+  -- are not the bits in order (no arm).
+  good "cast.be.array.logical" { pun pkO tArr2 (.bitcast false) with dialect := be64 }
+    [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))] (two (u8 0x21) (u8 0x34)),
+  good "cast.le.array.memory" { pun pkO tArr2 (.bitcast false) with dialect := llvm .v0_16_0 }
+    [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))] (two (u8 0x21) (u8 0x34)),
+  stuckOn "cast.be.array.memory" { pun pkO tArr2 (.bitcast false) with
+      dialect := { llvm .v0_16_0 with endian := .big } } [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))],
   -- No dictionary: 32-bit pointers at big endian, and a pointer width without a model.
   noBytes "bytes.be32" { le32 with endian := .big } tSlice,
   noBytes "bytes.be32.struct" { le32 with endian := .big } tP,
