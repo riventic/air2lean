@@ -95,6 +95,35 @@ fn valueBytes(x: u80) [10]u8 {
     return r;
 }
 
+/// A NaN constant with a payload: quiet, every word distinct.
+const nan: u80 = 0x7fff_c000_0000_0001_0203;
+var nan_global: f80 = @bitCast(nan);
+var nan_struct: SA = .{ .a = 1, .f = @bitCast(nan) };
+
+/// The value bytes of a NaN constant that a store writes.
+pub fn nanStore() [10]u8 {
+    var v: f80 = 0;
+    const p = &v;
+    p.* = @bitCast(nan);
+    return @as(*const [10]u8, @ptrCast(p)).*;
+}
+
+/// The value bytes of a NaN constant in a global's initial value: the value itself and a field.
+pub fn nanGlobal() [10]u8 {
+    return @as(*const [10]u8, @ptrCast(&nan_global)).*;
+}
+pub fn nanField() [10]u8 {
+    return @as(*const [10]u8, @ptrCast(&nan_struct.f)).*;
+}
+
+/// The value bytes of item 1 of an array that `@memset` fills with a NaN constant.
+pub fn nanMemset() [10]u8 {
+    var a = [3]f80{ 1.0, 2.0, 3.0 };
+    const s: []f80 = &a;
+    @memset(s, @as(f80, @bitCast(nan)));
+    return @as(*const [10]u8, @ptrCast(&a[1])).*;
+}
+
 test "f80 in memory" {
     try std.testing.expectEqual(valueBytes(one), f80Bytes(@bitCast(one)));
     try std.testing.expectEqual(valueBytes(other), f80Bytes(@bitCast(other)));
@@ -106,6 +135,8 @@ test "f80 in memory" {
     try std.testing.expectEqual(other +% 7, structField(7, other));
     try std.testing.expectEqual(other, optional(other, true));
     try std.testing.expectEqual(four, optional(other, false));
+    for ([_][10]u8{ nanStore(), nanGlobal(), nanField(), nanMemset() }) |b|
+        try std.testing.expectEqual(valueBytes(nan), b);
 }
 
 comptime {
@@ -120,4 +151,8 @@ comptime {
     _ = &structField;
     _ = &optionalAt;
     _ = &optional;
+    _ = &nanStore;
+    _ = &nanGlobal;
+    _ = &nanField;
+    _ = &nanMemset;
 }
