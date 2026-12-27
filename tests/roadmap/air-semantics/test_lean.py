@@ -56,6 +56,7 @@ their panic handler calls back into the program with an argument, which no compi
     offset (`GLOBAL_MUTANTS`).
 (r) certificate_check.py (the runner over the census's certificates) reports a good certificate as checked and
     a broken one with its failing theorems.
+(s) The same as (l) for the functions on parts of a value behind a pointer (`PLACE_FUNCTIONS`, `PLACE_MUTANTS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -830,8 +831,10 @@ BIT_MUTANTS = {
 }
 
 
-def check_bit_operations(binary, tmp):
-    for fixture, exports, module, functions in BIT_FUNCTIONS:
+def check_functions(binary, tmp, table, what, mutants):
+    """Each row (fixture, exports, name prefix, functions) of `table`: its functions certify in every export; the
+    certificate of the last one checks, and not over the generated modules of `mutants`."""
+    for fixture, exports, module, functions in table:
         for export in exports:
             here = tmp / f'{fixture}-{export.replace("/", "-")}'
             (here / 'air').mkdir(parents=True)
@@ -840,8 +843,47 @@ def check_bit_operations(binary, tmp):
             gen, cert, certified = certify(binary, here / 'air', here, module.title().replace('_', ''), f'{module}.')
             assert certified == [f'{module}.{name}' for name in functions], (fixture, export, certified)
         check_module(gen, cert, here)
-        print(f'{fixture}: the certificates of {len(certified)} functions with bit operations check')
-        reject_together({name: m for name, m in BIT_MUTANTS.items() if m[0] in functions}, gen, cert, here)
+        print(f'{fixture}: the certificates of {len(certified)} functions with {what} check')
+        reject_together({name: m for name, m in mutants.items() if m[0] in functions}, gen, cert, here)
+
+
+def check_bit_operations(binary, tmp):
+    check_functions(binary, tmp, BIT_FUNCTIONS, 'bit operations', BIT_MUTANTS)
+
+
+# As `BIT_FUNCTIONS`: the functions on parts of a value behind a pointer (the payload and the error code of an
+# optional or error union, the parts of a slice, a union's tag and field), casts of a `?*T`, parent pointers, `threadlocal`
+# globals and vectors of an array's items.
+VERSIONS = ['0.14.1', '0.15.2', '0.16.0', '0.17.1']
+PLACE_FUNCTIONS = [
+    ('runtime-tags', [f'air/{v}' for v in VERSIONS], 'runtime_tags', ['nonErrPtr', 'setLen', 'setPayload', 'setPtr']),
+    ('illegal-behavior', [f'align-air/{v}' for v in VERSIONS], 'aligncast',
+     ['optAlign', 'optSame', 'optToOpt', 'optToPtr', 'ptrToOpt']),
+    ('illegal-behavior', [f'parent-air/{v}' for v in VERSIONS], 'parents', ['externStructParent', 'structParent']),
+    ('global-init', [f'air-parts/{v}/s390x-linux' for v in VERSIONS], 'parts',
+     ['lenOf', 'localMaybe', 'maybeA', 'resultB', 'uTaggedLen']),
+    ('global-init', [f'air-tls/{v}/x86_64-linux' for v in VERSIONS[1:]], 'tls', ['currentCount', 'uLocalB']),
+    ('big-endian', [f'air/{v}/agg_bytes/s390x-linux' for v in VERSIONS], 'agg_bytes', ['unionByte']),
+    ('zig017', ['tovec/air/0.17.1'], 'tovec', ['toVecBool', 'toVecI16', 'toVecZ16']),
+]
+PLACE_MUTANTS = {
+    'err-code-of-smaller-set': (
+        'nonErrPtr', '(⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0',
+        '(⟨#["Bad"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0'),
+    'slice-length-other-offset': ('setLen', '(Zig.ptrProject p0 (·.add 8))', '(Zig.ptrProject p0 (·.add 0))'),
+    'err-set-ok-other-alignment': ('setPayload', 'Zig.errSetOk (Pair) 4 p0', 'Zig.errSetOk (Pair) 1 p0'),
+    'optional-cast-unchecked': (
+        'optToPtr', '(do Zig.callM ((p0).forM (fun p => Zig.checkAlign 8 p)); Zig.optPtrUnwrap p0)', '(Zig.optPtrUnwrap p0)'),
+    'parent-other-size': ('structParent', 'Zig.checkParent 16 8 q', 'Zig.checkParent 8 8 q'),
+    'optional-flag-not-set': ('localMaybe', 'Zig.optSetSome (Pair) i0', 'pure i0'),
+    'threadlocal-other-global': ('uLocalB', 'Zig.tlsPtr 2', 'Zig.tlsPtr 1'),
+    'union-other-tag-written': ('unionByte', '(i3.add 4) UTag.b', '(i3.add 4) UTag.a'),
+    'array-to-vector-reversed': ('toVecI16', '(⟨p0⟩ : Zig.Vec (BitVec 16) 3)', '(⟨p0.reverse⟩ : Zig.Vec (BitVec 16) 3)'),
+}
+
+
+def check_places(binary, tmp):
+    check_functions(binary, tmp, PLACE_FUNCTIONS, 'parts behind pointers', PLACE_MUTANTS)
 
 
 # Not certified: an atomic op on a packed struct (`Certificate.instReason`).
@@ -1071,7 +1113,7 @@ def main():
                     for name, (ex, *mutation) in MUTATIONS.items()]
                  + [(apart, check, args.binary) for check in (
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
-                     check_struct_values, check_union_values, check_array_values, check_bit_operations,
+                     check_struct_values, check_union_values, check_array_values, check_bit_operations, check_places,
                      check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle)])
     print('AIR semantics Lean checks passed')
 
