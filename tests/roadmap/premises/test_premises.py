@@ -2272,7 +2272,7 @@ class CompiledTests(unittest.TestCase):
             end
             section
             variable (other : Nat)
-            instance : (proto2 wOf).ErrnoStable := trivial
+            instance : (chan wOf).ErrnoStable := trivial
             end
             instance : Enc File := ⟨rfl⟩
             instance : Enc File_Writer := ⟨rfl⟩
@@ -2298,8 +2298,8 @@ class CompiledTests(unittest.TestCase):
         self.assertEqual(set(bounds(*derived)), set(derived))
         # An instance that no clause makes, and a theorem of a derived one that Lean does not make.
         self.assertEqual(bounds('Asm.instHashablePhase._proof_1', 'Asm.instReprPage_layout.missed',
-                                'Asm.instDecidableEqExcept_other._proof_1', 'Asm.Fed.le', 'Asm.instSameOne', 'Asm.instErrnoStableGhProto2',
-                                'instStableFed'), {})
+                                'Asm.instDecidableEqExcept_other._proof_1', 'Asm.Fed.le', 'Asm.instSameOne',
+                                'Asm.instErrnoStableGhChan', 'instStableFed'), {})
 
     def test_helper_bound_of_a_definition_that_the_graph_lacks(self):
         """`T.inv._proof_1` is of `T.inv` in its own module, also if the graph has only `T`, of another one; and
