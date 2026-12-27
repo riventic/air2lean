@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 359 rows, 100 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 360 rows, 100 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -97,7 +97,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [threaded-futex-turns](#row-threaded-futex-turns) | `Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns` | C13, claude/c13-event-budget (2026-12-26) | - | None: nothing works around it. |
 | [asm-stage2-block-registers](#row-asm-stage2-block-registers) | The self-hosted backend's register choice is judged per instruction, not per block | A02, claude/a02-x64-crypto (2026-12-26) | - | None: nothing works around it. |
 | [premise-index-committed-fixtures](#row-premise-index-committed-fixtures) | The compiled premises of the committed fixtures are not compared with the index | E03, claude/e03-compiled-premises (2026-12-26) | - | None: nothing works around it. |
-| [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it | V02, claude/v02-canon-rest (2026-12-26) | - | None: nothing works around it. |
 | [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted | V02, claude/v02-canon-rest (2026-12-26) | - | None: nothing works around it. |
 | [atomic-word-from-fresh-bytes](#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/session.zig` | make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`. |
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
@@ -124,6 +123,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
+| [invgen-memory-branch-loop](#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | V02, claude/v02-item-folds (2026-12-27) | `Proofs/Basic/TwtCases.lean` | When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean. |
 
 ## Closed rows
 
@@ -384,6 +384,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
+| [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 | [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
@@ -3862,9 +3863,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-canon-item-field-chain"></a>
 ### #canon-item-field-chain The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it
 
-Status: **open**. Requester: V02, claude/v02-canon-rest (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-canon-rest (2026-12-26).
 
-Progress: Not started. Recommended: stop the fold and emit the AIR as it is (a maintainer question).
+Historical note: DONE (#1611): `forwardReadOnlyCopies` leaves the pointers and the load of a slice item as the AIR has them (`forwardReadOnlyCopies.slice.item.field` in tests/roadmap/air-semantics/CanonRewrites.lean, mutant `copy-folds-slice-item`). fsym reads and writes a field of an item in place (`FTotalTriple.arr_loadFieldOf` and the rules after it, ZigLean/Sep/Mem/Arr.lean).
 
 Request: The fold turns `slice_elem_ptr`, a field pointer and a load into a read of the whole item and a field of its value. It reads undefined bytes of other fields and enters a larger read in the race record, so it is in none of `=`, `⊑`, `≼`. The alternative is a relation up to read entries. Reproducer: `itemField`, tests/roadmap/air-semantics/CanonRewrites.lean.
 
@@ -4205,3 +4206,16 @@ Progress: Not started.
 Request: `ChildAlloc.cown` and the node resource hide the fraction of the child's fee that each node took. So after `deinit` a client knows the child's own state but not that its whole fee is back, and cannot reset or reuse the child through its own reset ledger. Wanted: the family counts the parts, and `arenaClosed` gives the whole fee back. Reproducer: `cown` in ZigLean/Sep/Inv/NodeBump.lean and `arenaDone` in tests/roadmap/alloc-arena/Session/Arena.lean.
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-invgen-memory-branch-loop"></a>
+### #invgen-memory-branch-loop air2lean-invgen has no family for a loop that reads its items from memory, calls and branches
+
+Status: **open**. Requester: V02, claude/v02-item-folds (2026-12-27).
+
+Progress: Not started.
+
+Request: `totalWeightedTardiness.loop8` at 0.16.0 and 0.17.1 reads `jobs[i].duration` in place, so its loop is a `Zig.MM` loop with a tick, loads of items and fields, and a call. The branch family (Air2Lean/InvGenBranch.lean) handles pure loops only. Wanted: `Branch.steps` reads `callM`, ticks and loads from an owned `arr`.
+
+Workaround sites: `Proofs/Basic/TwtCases.lean`
+
+Deletion plan: When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean.

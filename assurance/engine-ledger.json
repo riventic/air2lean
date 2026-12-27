@@ -3471,9 +3471,9 @@
   {
    "id": "canon-item-field-chain",
    "title": "The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it",
-   "status": "open",
+   "status": "closed",
    "requester": "V02, claude/v02-canon-rest (2026-12-26)",
-   "progress": "Not started. Recommended: stop the fold and emit the AIR as it is (a maintainer question).",
+   "progress": "DONE (#1611): `forwardReadOnlyCopies` leaves the pointers and the load of a slice item as the AIR has them (`forwardReadOnlyCopies.slice.item.field` in tests/roadmap/air-semantics/CanonRewrites.lean, mutant `copy-folds-slice-item`). fsym reads and writes a field of an item in place (`FTotalTriple.arr_loadFieldOf` and the rules after it, ZigLean/Sep/Mem/Arr.lean).",
    "request": "The fold turns `slice_elem_ptr`, a field pointer and a load into a read of the whole item and a field of its value. It reads undefined bytes of other fields and enters a larger read in the race record, so it is in none of `=`, `⊑`, `≼`. The alternative is a relation up to read entries. Reproducer: `itemField`, tests/roadmap/air-semantics/CanonRewrites.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3817,7 +3817,19 @@
    "request": "`ChildAlloc.cown` and the node resource hide the fraction of the child's fee that each node took. So after `deinit` a client knows the child's own state but not that its whole fee is back, and cannot reset or reuse the child through its own reset ledger. Wanted: the family counts the parts, and `arenaClosed` gives the whole fee back. Reproducer: `cown` in ZigLean/Sep/Inv/NodeBump.lean and `arenaDone` in tests/roadmap/alloc-arena/Session/Arena.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
-  }
+  },
+    {
+      "id": "invgen-memory-branch-loop",
+      "title": "air2lean-invgen has no family for a loop that reads its items from memory, calls and branches",
+      "status": "open",
+      "requester": "V02, claude/v02-item-folds (2026-12-27)",
+      "progress": "Not started.",
+      "request": "`totalWeightedTardiness.loop8` at 0.16.0 and 0.17.1 reads `jobs[i].duration` in place, so its loop is a `Zig.MM` loop with a tick, loads of items and fields, and a call. The branch family (Air2Lean/InvGenBranch.lean) handles pure loops only. Wanted: `Branch.steps` reads `callM`, ticks and loads from an owned `arr`.",
+      "workaround_sites": [
+        "Proofs/Basic/TwtCases.lean"
+      ],
+      "deletion_plan": "When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean."
+    }
  ],
  "mechanisms": [
   {

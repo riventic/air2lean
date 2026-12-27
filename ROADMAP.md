@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(359 rows: 100 open, 259 closed); the open rows are [below](#open-engine-rows).
+(360 rows: 100 open, 260 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -99,7 +99,7 @@ casts (551), vector lane pointers (467) and indirect calls (411).
 | 1 | Census of what is missing on both sides | done |
 | 2 | Unions in memory, from a call or a payload ([cert-union-memory](docs/engine-ledger.md#row-cert-union-memory), [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call)) | handoff `claude/v02-unions` |
 | 3 | One definition of copies and field projections (SEM-06): the length of a read-only copy of a slice | handoff `claude/v01-paths` |
-| 4 | Four kinds of canonicalizer steps that are still trusted: prove each, or stop the rewrite | handoff `claude/v02-canon-rest`; stopping two folds needs the maintainer |
+| 4 | Three kinds of canonicalizer steps are still trusted: prove each, or stop the rewrite (the fold `s[i].f` is stopped, #1611) | next: the whole-array item (67 functions, 0.14.1 and 0.15.2), then the slice length of a copy |
 | 5 | A certificate states its theorem about the raw function, checked in the kernel | not started |
 | 6 | Globals, function addresses, `threadlocal`, `extern` | #1591 `claude/v01-globals`, WIP, builds |
 | 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | not started; plan for b and c in the handoff `claude/v01-sync`, design for a in `claude/v02-unions` |
@@ -128,7 +128,6 @@ None blocks a merge; each names the recommended answer.
 | Question | Recommended |
 |---|---|
 | SEM-06: name the calls the interpreter binds, and the two arms for a pointer to a vector lane and for the placeholder of a comptime-resolved local | yes |
-| Step 4: stop the folds `s[i].f` and the whole-array item, whose relation does not hold | yes |
 | Step 9: flagged floats run the lowered program (`FastMath.lower` becomes part of the trusted semantics) | yes |
 | STD-10: boundary cases of `Io.Event.waitTimeout` through `IoTimeout.Expired`, not through a clock in the OS futex row | yes |
 | `claude/c13-event-budget`: optional turn budget in the futex and event contracts; the futures' budget in the contract instead of the hand model | yes |
@@ -216,7 +215,6 @@ request, a reproducer and the deletion plan of its workarounds.
 | [threaded-futex-turns](docs/engine-ledger.md#row-threaded-futex-turns) | `Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns` | - |
 | [asm-stage2-block-registers](docs/engine-ledger.md#row-asm-stage2-block-registers) | The self-hosted backend's register choice is judged per instruction, not per block | - |
 | [premise-index-committed-fixtures](docs/engine-ledger.md#row-premise-index-committed-fixtures) | The compiled premises of the committed fixtures are not compared with the index | - |
-| [canon-item-field-chain](docs/engine-ledger.md#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it | - |
 | [canon-whole-array-item](docs/engine-ledger.md#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted | - |
 | [atomic-word-from-fresh-bytes](docs/engine-ledger.md#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | 1 |
 | [struct-slot-as-fields](docs/engine-ledger.md#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | 1 |
@@ -243,6 +241,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
 | [sem-unchecked-unreachable](docs/engine-ledger.md#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | - |
 | [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |
+| [invgen-memory-branch-loop](docs/engine-ledger.md#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | 1 |
 <!-- engine-ledger:open:end -->
 
 ## Decisions
@@ -294,6 +293,7 @@ recorded in the file named.
 | 2026-12-25 | Premises: MTH-09 (fast-math regions), ENV-04 (WASM host imports), THR-02/10/11 and OST-02 wording for joins, SEM-06 for error traces, ASM-05 to ASM-08, OSK-02, OST-03, OSM-01, MTH-03. STD-06 is deleted. CPython stays outside E03: a call of its C API is rejected. | docs/premises.md; [#1597](https://github.com/riventic/air2lean/pull/1597) |
 | 2026-12-26 | ASM-07 on x86_64 gains seven vector and SHA-256 instructions on `xmm` registers (low 128 bits only); EXT-04 gains the footprint `recorded`, which returns once its evidence is repaired. | #1542; #1573, #1578 |
 | 2026-12-27 | A refused thread start may change the caller's `errno`: `WP.spawnFailureFrame`, `WP.spawnFailureRetains_fowned` and `WP.failedSpawnCleanup` say so, ten thread-start rules ask for `Conc.Proto.ErrnoStable`, OSK-02 gains the text. THR-10: if a detached thread still runs at `main`'s end, every thread that is left may take turns. New work resumes. | #1588 |
+| 2026-12-27 | V02 step 4: the canonicalizer stops the folds whose relation does not hold (`s[i].f`, then the whole-array item), and the translation follows the AIR. Taken by the coordinator under the standing approval of recommended options (2026-12-25); the maintainer may still object. | #1611, engine ledger |
 
 ### Open for the maintainer
 
