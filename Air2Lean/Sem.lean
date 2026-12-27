@@ -960,6 +960,27 @@ is naturally aligned to at most 8 has none at any target (`intCap_eq`). -/
 def intCap (f : Func) (w : Nat) : Option Nat :=
   if Zig.intAlign w ≤ 8 then none else f.dialect.intAlignCap
 
+/-- Only s390x, and mips64 under Zig 0.14.1, cap an integer's alignment (`Target.intAlign8`): a certificate
+rewrites the cap of any other target with this, from its architecture and version. -/
+theorem intAlignCap_none {d : Dialect} (hs : d.arch ≠ "s390x") (hm : ¬ (d.arch = "mips64" ∧ d.version = .v0_14_1)) :
+    d.intAlignCap = none := by
+  unfold Dialect.intAlignCap Dialect.alignCap8 Dialect.target?
+  cases h : Target.find? d.arch d.os with
+  | none => rfl
+  | some t =>
+    unfold Target.find? at h
+    have ha : t.arch = d.arch := by
+      have := List.find?_some h
+      simp only [Bool.and_eq_true, beq_iff_eq] at this
+      exact this.1
+    have hq : ∀ t ∈ Target.qualified, ∀ v ∈ t.intAlign8, t.arch = "s390x" ∨ t.arch = "mips64" ∧ v = .v0_14_1 := by
+      decide
+    refine if_neg fun hc => ?_
+    simp only [Option.any_some, List.contains_iff_mem] at hc
+    rcases hq t (List.mem_of_find?_eq_some h) _ hc with e | e
+    · exact hs (ha ▸ e)
+    · exact hm (ha ▸ e)
+
 /-- A dictionary of `Value`s from a ZigLean dictionary of the Lean type that the generated code
 gives the AIR type: `inj` wraps a decoded value, `proj` unwraps a value of the type (a value of
 another kind has no bytes: a store checks the type first, `storeAs`). -/
@@ -6682,7 +6703,7 @@ field pointer in the same way: `Air2Lean/SemLocals.lean`, §Steps through a poin
 attribute [air_sem ↓] reduceIte
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
-  sliceFits ptrWidth? withPtrEnc withIntCap intCap Zig.intSizeAt_none signedIndex
+  sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf

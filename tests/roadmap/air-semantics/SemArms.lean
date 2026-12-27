@@ -2329,6 +2329,7 @@ def unNib : TyId := un0 25
 def unU16 : TyId := un0 26
 def unH : TyId := un0 27
 def unPNib : TyId := un0 28
+def unHO : TyId := un0 29
 
 def unTypes : Array Ty := #[
   .enum "UTag" tU8 true #[("a", 0), ("b", 1), ("c", 2)],
@@ -2346,7 +2347,8 @@ def unTypes : Array Ty := #[
   .union "PU" "extern" none #[("p", tPU8), ("w", unWE)], .ptr "one" false unPUn, .ptr "one" false unWE,
   .union "SU" "extern" none #[("s", tSlice)],
   .union "Nib" "packed" none #[("u", pkU4), ("t", pkI3)], .int false 16,
-  .union "H" "packed" none #[("h", unU16), ("b", tU8)], .ptr "one" false unNib]
+  .union "H" "packed" none #[("h", unU16), ("b", tU8)], .ptr "one" false unNib,
+  .union "HO" "packed" none #[("h", unU16), ("o", pkO)]]
 
 def unLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 8, align := some 4 }, ptrLayout 4, ptrLayout 4,
@@ -2357,7 +2359,8 @@ def unLayouts : Array Layout := #[
   { size := some 2, align := some 1 }, ptrLayout 1,
   { size := some 8, align := some 4, offsets := #[0, 4] }, { size := some 8, align := some 8 },
   ptrLayout 8, ptrLayout 4, { size := some 16, align := some 8 }, { size := some 1, align := some 1 },
-  { size := some 2, align := some 2 }, { size := some 2, align := some 2 }, ptrLayout 1]
+  { size := some 2, align := some 2 }, { size := some 2, align := some 2 }, ptrLayout 1,
+  { size := some 2, align := some 2 }]
 
 def ufn (params : Array TyId) (body : Array Inst) : Func :=
   { fn params body with types := types ++ pkTypes ++ unTypes, layouts := layouts ++ pkLayouts ++ unLayouts }
@@ -2461,7 +2464,7 @@ def onPtrIs (name : String) (f : Func) (want : Zig.Ptr → Value) : Check :=
 undefined. The pointer 4 is `*const E`, or `*E` (the copy is a block). -/
 def copyOfUnion (block : Bool) (rest : Array Inst) : Func :=
   let f := ufn #[tU8] (#[⟨1, unE, .unionInit 1 (.inst 0)⟩, ⟨2, unPE, .alloc⟩, store 3 2 (.inst 1),
-    ⟨4, if block then unPE else un0 29, .bitcast false (.inst 2)⟩] ++ rest)
+    ⟨4, if block then unPE else un0 30, .bitcast false (.inst 2)⟩] ++ rest)
   { f with types := f.types.push (.ptr "one" true unE), layouts := f.layouts.push (ptrLayout 4) }
 
 def rawUnionChecks : List Check := [
@@ -2540,13 +2543,16 @@ def rawUnionChecks : List Check := [
   -- A store writes the union's bits, not the padding of the bytes it was loaded from.
   good "union.packed.mem.copy.padding" (onU unNib unPNib #[load 4 unNib 2, ret 5 (.inst 4)])
     [ib [0xA5]] (.bytes #[.part 4 5]),
-  -- The low bits are the backing integer's: its first byte little-endian, its last big-endian.
+  -- A field's bits are the backing integer's lowest, its first byte little-endian. At big endian every field
+  -- has the integer's width; a narrower one has no place there (`checkBigEndian` rejects it).
   good "union.packed.field.little" (ufn #[unH] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)])
     [ib [0x12, 0x34]] (u8 0x12),
-  good "union.packed.field.big" { ufn #[unH] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)]
-    with dialect := bigEndian } [ib [0x12, 0x34]] (u8 0x34),
-  good "union.packed.init.big" { ufn #[tU8] #[⟨1, unH, .unionInit 1 (.inst 0)⟩, ret 2 (.inst 1)]
-    with dialect := bigEndian } [u8 7] (.bytes #[.undef, .int 7])]
+  good "union.packed.field.big" { ufn #[unHO] #[⟨1, unU16, .structFieldVal (.inst 0) 0⟩, ret 2 (.inst 1)]
+    with dialect := bigEndian } [ib [0x12, 0x34]] (pkInt 16 0x1234),
+  good "union.packed.init.big" { ufn #[unU16] #[⟨1, unHO, .unionInit 0 (.inst 0)⟩, ret 2 (.inst 1)]
+    with dialect := bigEndian } [pkInt 16 0x1234] (ib [0x12, 0x34]),
+  stuckOn "union.packed.field.big.narrow" { ufn #[unH] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)]
+    with dialect := bigEndian } [ib [0x12, 0x34]]]
 
 /-! ## Pointer optionals and optionals in memory -/
 
