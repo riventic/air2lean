@@ -78,7 +78,7 @@ rows() { # rows DIR: evaluate the rows into DIR/rows.txt
 }
 interpreted() { # interpreted DIR LABEL: the AIR interpreter's start memory and roots (Interp.lean)
   local line
-  line=$(LEAN_PATH="$1:$LEAN_PATH" "${lean_cmd[@]}" --run "$1/Interp.lean") || return 1
+  line=$(LEAN_PATH="$1:$LEAN_PATH" "${lean_cmd[@]}" --run "$1/Interp.lean") || { echo "$2: $line" >&2; return 1; }
   echo "$2: $line" >> "$work/interp.txt"
 }
 expected() { # expected STEM VERSION
