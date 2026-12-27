@@ -3409,7 +3409,8 @@ termination_by structural vs => vs
 
 end
 
-/-- Is the constant `v` not `undefined` but has an `undefined` part? -/
+/-- Is the constant `v` not `undefined` but has an `undefined` part? The translator asks the same with
+`Val.hasNestedUndef`; this one recurses on the structure, so a certificate evaluates it. -/
 def partUndef (v : Val) : Bool := !v.isUndef && undefIn v
 
 /-- Store the constant `v` of the type `t`, which has an `undefined` part, by its bytes (`constBytes`). -/
