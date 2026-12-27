@@ -6,7 +6,7 @@ import ZigLean.Sep.Fsym.AutoAll
 # Values folded over the items passed: the clients of `Digest/Inv.lean` (P09)
 
 Each theorem is one `fsym` walk, which applies the loop's generated invariant, measure and exit post. What the fold of the
-generated step is, a lemma says of the function's own specification (`foldUp_take`, `foldUp_congr`, `foldUp_pair`:
+generated step is, a lemma says of the function's own specification (`Folded.foldl`, `foldUp_pair`, `foldUp_succ`:
 ZigLean/Sep/Inv/Fold.lean). The items have any number. No step is counted (`unmetered`).
 -/
 
