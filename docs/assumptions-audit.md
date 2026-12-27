@@ -114,7 +114,9 @@ Only premise indexing needs references inside declaration bodies. Lean exits 0 o
 `declaration uses 'sorry'`, so `audit` compiles each indexed module outside the Lake targets
 to an olean under `--output-dir`, fails on any `sorry` warning (examples never reach an olean),
 and runs this audit (axiom policy, `sorryAx`, kernel replay) over all of them, packing modules
-that do not share declaration names into one extractor run. `--shipped REPORT` also requires a
+that do not share declaration names into one extractor run. After the last run it compares the
+compiled premises of every audited theorem with the premise index
+([premises.md](premises.md#how-premises-are-derived)). `--shipped REPORT` also requires a
 passing, replayed all-shipped-modules report. A file that imports a module generated at gate
 time is listed in `GATES`; its gate script runs `theorem_universe.py gate` on its copy. `lake env` searches
 `.lake/build/lib/lean` before the universe libraries, so the audit refuses to run while a
