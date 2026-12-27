@@ -2323,7 +2323,7 @@ def globalBlocks (f : Func) : List (Nat × Nat) :=
 and in a concurrent function's step. `{air}_name`: the step policy (`program.ticked {air}.name`) reads the
 name, which the `policy_`/`entry_` lemmas state for the name's literal. -/
 def fieldLemmas (f : Func) (air : String) : List String :=
-  (["name", "dialect", "body", "types", "layouts", "params", "ioModel"] ++
+  (["name", "dialect", "body", "types", "layouts", "params", "abiCalls", "ioModel"] ++
     (globalBlocks f).map (s!"global{·.1}")).map (s!"{air}_{·}")
 
 /-- The theorems `fieldLemmas` of `f`'s AIR `air`: its fields but for the globals, of which a step reads the
@@ -2336,6 +2336,7 @@ def airFields (f : Func) (air : String) : Except String (Array String) := do
     s!"theorem {air}_types : {air}.types = {arr printTy f.types} := rfl",
     s!"theorem {air}_layouts : {air}.layouts = {arr printLayout f.layouts} := rfl",
     s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl",
+    s!"theorem {air}_abiCalls : {air}.abiCalls = {arr (fun c => (repr c).pretty (width := 1000000)) f.abiCalls} := rfl",
     s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"] ++
     (globalBlocks f).toArray.map fun ((g, b) : Nat × Nat) =>
       s!"theorem {air}_global{g} : ({air}.globals[{g}]?).bind Global.block = some {b} := rfl"

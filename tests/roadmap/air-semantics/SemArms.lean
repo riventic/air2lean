@@ -4400,6 +4400,8 @@ structure FnProg where
   opens : Array String := #[]
   abi : Array AbiCall := #[]
   io : IoModel := .std
+  /-- The parameter's type of `fp.wide` (its function type stays `fn (u32) u8`). -/
+  wide : TyId := tU32
   /-- Without `withGlobals`: no global has a block. -/
   bare : Bool := false
 
@@ -4419,7 +4421,7 @@ def fnProg (c : FnProg) (body : Array Inst) : Program :=
   { funcs := #[f "fp.main" c.params body,
       f "fp.add3" #[tU8] #[⟨1, tU8, .arith .add .wrap (.inst 0) (cU8 3)⟩, ret 2 (.inst 1)],
       f "fp.dbl" #[tU8] #[⟨1, tU8, .arith .add .wrap (.inst 0) (.inst 0)⟩, ret 2 (.inst 1)],
-      f "fp.wide" #[tU32] #[ret 1 (cU8 77)]] }
+      f "fp.wide" #[c.wide] #[ret 1 (cU8 77)]] }
 
 def fnRun (c : FnProg) (body : Array Inst) (args : List Value) : Zig.MemM Value :=
   let p := fnProg c body
@@ -4464,9 +4466,12 @@ def fnChecks : List Check :=
   fnParam "fn.open.own" ⟨some 1, 0⟩ (.val (u8 10)) { opens := #["fn (u8) u8"] },
   fnParam "fn.open.other" ⟨some 2, 0⟩ .stuck { opens := #["fn (u8) u8"] },
   fnParam "fn.open.elsewhere" ⟨some 2, 0⟩ (.err .illegal) { opens := #["fn (u32) u8"] },
-  -- A type to which an extern call converts a pointer.
-  fnParam "fn.converted" ⟨some 1, 0⟩ .stuck { abi := #[via] },
-  fnParam "fn.converted.elsewhere" ⟨some 1, 0⟩ (.val (u8 10)) { abi := #[viaOther] },
+  -- A function of another type, whose pointer an extern call converted to this type or to another one.
+  fnParam "fn.converted" ⟨some 2, 0⟩ (.val (u8 77)) { abi := #[via], wide := tU8 },
+  fnParam "fn.converted.own" ⟨some 1, 0⟩ (.val (u8 10)) { abi := #[via] },
+  fnParam "fn.converted.elsewhere" ⟨some 2, 0⟩ (.err .illegal) { abi := #[viaOther] },
+  -- (of a function whose address no global has)
+  fnParam "fn.converted.untaken" ⟨some 1, 0⟩ .stuck { abi := #[{ via with callee := "fp.none" }] },
   -- A function without a body: cut at the `std.Io` interface it is illegal, else unknown.
   fnParam "fn.cut" ⟨some 5, 0⟩ (.err .illegal) { io := .translated },
   fnParam "fn.outside" ⟨some 5, 0⟩ .stuck,
@@ -4474,13 +4479,121 @@ def fnChecks : List Check :=
   fnParam "fn.no.blocks" ⟨some 0, 0⟩ .stuck { bare := true },
   fnOutside "fn.reason.none" {} false, fnOutside "fn.reason.gone" {} true (gone := true),
   fnOutside "fn.reason.cut" { io := .translated } false (gone := true),
-  fnOutside "fn.reason.open" { opens := #["fn (u8) u8"] } true, fnOutside "fn.reason.converted" { abi := #[via] } true,
+  fnOutside "fn.reason.open" { opens := #["fn (u8) u8"] } true, fnOutside "fn.reason.converted" { abi := #[via] } false,
   fnOutside "fn.reason.blocks" { bare := true } true] ++
   [("0.14.1", llvm .v0_14_1), ("0.15.2", llvm .v0_15_2), ("0.16.0", llvm .v0_16_0), ("0.17.1", llvm .v0_17_1),
     ("be", be64), ("32", le32)].map fun (n, d) => fnField s!"fn.field.{n}" d
 
+/-! ## The C-ABI conversions of a call (`abiConv`, `callFn`)
+
+The conversion of one pointer value in a memory with one stack block, the bytes 1 2 0 3 at an address that
+4 divides; then whole programs. Their blocks: 0 `ab.item(x: *u8) = x.*` and 1 `ab.seven(x: *u8) = 7`, of the
+type `fn (*u8) u8`; 2 `ab.none(x: ?*u8) = x == null`, of `fn (?*u8) u8`; 3 `ab.same(x: ?*u8) = x`, of
+`fn (?*u8) ?*u8`; 4 `ab.second(k: u8, x: *u8) = x.*`, of `fn (u8, *u8) u8`; 5 the bytes 41 42 43 44. -/
+
+def abiArm (name : String) (c : AbiPtrConv) (v : Value) (want : Outcome) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack 4 4
+    for (k, b) in [(0, 1), (1, 2), (2, 0), (3, 3)] do Zig.store 1 (p.add k) (BitVec.ofNat 8 b)
+    abiConv c v, want⟩
+
+/-- `*u8` where the call has `?*u8`. -/
+def optToPlain : AbiPtrConv := { src := .optional, dst := .plain, align := 1, sentinel := none }
+
+def abiArmChecks : List Check :=
+  let at' (off : Int) : Value := .ptr ⟨some 0, off⟩
+  let null : Value := .ptr Zig.Ptr.null
+  let plain : AbiPtrConv := { optToPlain with src := .plain }
+  let cToC : AbiPtrConv := { plain with src := .nullable, dst := .nullable }
+  [abiArm "abi.same" plain (at' 1) (.val (at' 1)),
+  abiArm "abi.opt.plain" optToPlain (.optSome (at' 1)) (.val (at' 1)),
+  abiArm "abi.opt.plain.null" optToPlain .optNone (.err .illegal),
+  abiArm "abi.opt.nullable.null" { optToPlain with dst := .nullable } .optNone (.val null),
+  abiArm "abi.nullable.plain" { cToC with dst := .plain } (at' 2) (.val (at' 2)),
+  abiArm "abi.nullable.plain.null" { cToC with dst := .plain } null (.err .illegal),
+  abiArm "abi.nullable.opt" { cToC with dst := .optional } (at' 3) (.val (.optSome (at' 3))),
+  abiArm "abi.nullable.opt.null" { cToC with dst := .optional } null (.val .optNone),
+  -- The alignment and the sentinel are asserted of a pointer that is not null.
+  abiArm "abi.align" { plain with align := 4 } (at' 0) (.val (at' 0)),
+  abiArm "abi.align.off" { plain with align := 4 } (at' 2) (.err .illegal),
+  abiArm "abi.align.null" { cToC with align := 4 } null (.val null),
+  abiArm "abi.sentinel" { plain with sentinel := some 0 } (at' 1) (.val (at' 1)),
+  abiArm "abi.sentinel.none" { plain with sentinel := some 0 } (at' 3) (.err .illegal),
+  abiArm "abi.sentinel.value" { plain with sentinel := some 3 } (at' 3) (.val (at' 3)),
+  abiArm "abi.sentinel.opt" { optToPlain with dst := .optional, sentinel := some 3 } .optNone (.val .optNone),
+  -- A value of another form than the source's.
+  abiArm "abi.form" optToPlain (at' 1) .stuck,
+  abiArm "abi.form.opt" { plain with dst := .optional } (.optSome (at' 1)) .stuck]
+
+/-- `ab.main` of the parameters `params` with the conversions `abi`, run on `args`. -/
+def abiProg (name : String) (abi : Array AbiCall) (params : Array TyId) (body : Array Inst) (args : List Value)
+    (want : Outcome) (d : Dialect := llvm .v0_17_1) : Check :=
+  let word := d.ptrBytes
+  let func (n : String) (t : TyId) := gNamed n true t (some (.func n false))
+  let f (name : String) (params : Array TyId) (ret : TyId) (body : Array Inst) : Func :=
+    { fn params body with
+      name, ret, dialect := d, abiCalls := if name == "ab.main" then abi else #[],
+      types := types ++ #[.other "fn (*u8) u8", .other "fn (?*u8) u8", .other "fn (?*u8) ?*u8",
+        .other "fn (u8, *u8) u8", .other "fn (?*u8) *u8", .ptr "one" true (at' 1), .ptr "one" true (at' 4)],
+      layouts := layouts ++ Array.replicate 5 {} ++
+        Array.replicate 2 { size := some word, align := some word, ptrAlign := some 1 }
+      globals := #[func "ab.item" (at' 0), func "ab.seven" (at' 0), func "ab.none" (at' 1), func "ab.same" (at' 2),
+        func "ab.second" (at' 3), gNamed "bytes" true tArr (some (gArr 41 42 43 44))] }
+  let p : Program := { funcs := #[f "ab.main" params tU8 body,
+    f "ab.item" #[tPU8] tU8 #[load 1 tU8 0, ret 2 (.inst 1)], f "ab.seven" #[tPU8] tU8 #[ret 1 (cU8 7)],
+    f "ab.none" #[tOptP] tU8 #[⟨1, tBool, .isNull (.inst 0)⟩,
+      ⟨2, tNoret, .condBr (.inst 1) #[ret 3 (cU8 1)] #[ret 4 (cU8 0)]⟩],
+    f "ab.same" #[tOptP] tOptP #[ret 1 (.inst 0)],
+    f "ab.second" #[tU8, tPU8] tU8 #[load 2 tU8 1, ret 3 (.inst 2)]] }
+  ⟨name, match withGlobals p with
+    | .ok s => match s.mem .fresh with
+      | some m => do set m; run s.prog "ab.main" args
+      | none => StateT.lift Sem.stuck
+    | .error _ => StateT.lift Sem.stuck, want⟩
+
+def abiChecks : List Check :=
+  let item : AbiCall := { callee := "ab.item", params := #[some optToPlain], ret := none }
+  let seven : AbiCall := { item with callee := "ab.seven" }
+  let second : AbiCall := { item with callee := "ab.second", params := #[none, some optToPlain] }
+  let same : AbiCall := { callee := "ab.same", params := #[none], ret := some optToPlain }
+  let via (c : AbiCall) (tn : String) : AbiCall := { c with via := some tn }
+  let tnOpt := "fn (?*u8) u8"
+  let byte (k : Int) : Value := .optSome (.ptr ⟨some 5, k⟩)
+  -- `callee(x)` for a `?*u8`.
+  let direct (name callee : String) (abi : Array AbiCall) (x : Value) (want : Outcome) : Check :=
+    abiProg name abi #[tOptP] #[⟨1, tU8, .call (.func callee false) #[.inst 0]⟩, ret 2 (.inst 1)] [x] want
+  -- `f(x)` for a `*const fn (?*u8) u8` and a `?*u8`.
+  let ptr (name : String) (abi : Array AbiCall) (b : Nat) (x : Value) (want : Outcome) (d : Dialect := llvm .v0_17_1) : Check :=
+    abiProg name abi #[at' 5, tOptP] #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)] [.ptr ⟨some b, 0⟩, x] want d
+  -- `f(x).*` for a `*const fn (?*u8) *u8`, or `ab.same(x).*`.
+  let res (name : String) (callee : Val) (c : AbiCall) (x : Value) (want : Outcome) : Check :=
+    abiProg name #[c] #[at' 6, tOptP] #[⟨2, tPU8, .call callee #[.inst 1]⟩, load 3 tU8 2, ret 4 (.inst 3)]
+      [.ptr ⟨some 3, 0⟩, x] want
+  let all := #[via item tnOpt, via seven tnOpt]
+  [direct "ab.direct" "ab.item" #[item] (byte 2) (.val (u8 43)),
+  -- The conversion itself rejects the value, also where the callee ignores it.
+  direct "ab.direct.null" "ab.seven" #[seven] .optNone (.err .illegal),
+  -- Only the caller's calls of that callee, and direct ones only.
+  direct "ab.direct.other" "ab.item" #[seven] (byte 2) .stuck,
+  direct "ab.direct.via" "ab.item" #[via item tnOpt] (byte 2) .stuck,
+  abiProg "ab.direct.second" #[second] #[tOptP] #[⟨1, tU8, .call (.func "ab.second" false) #[cU8 1, .inst 0]⟩,
+    ret 2 (.inst 1)] [byte 3] (.val (u8 44)),
+  ptr "ab.via" all 0 (byte 1) (.val (u8 42)), ptr "ab.via.second" all 1 (byte 1) (.val (u8 7)),
+  ptr "ab.via.null" all 1 .optNone (.err .illegal),
+  -- A function of the call's own type gets the values as they are.
+  ptr "ab.via.own" all 2 .optNone (.val (u8 1)),
+  -- A function whose pointer nothing converted to the call's type.
+  ptr "ab.via.unconverted" #[via item tnOpt] 1 (byte 1) (.err .illegal),
+  ptr "ab.via.direct" #[item] 0 (byte 1) (.err .illegal),
+  res "ab.result" (.func "ab.same" false) same (byte 0) (.val (u8 41)),
+  res "ab.result.null" (.func "ab.same" false) same .optNone (.err .illegal),
+  res "ab.result.via" (.inst 0) (via same "fn (?*u8) *u8") (byte 3) (.val (u8 44)),
+  res "ab.result.via.null" (.inst 0) (via same "fn (?*u8) *u8") .optNone (.err .illegal)] ++
+  [("0.14.1", llvm .v0_14_1), ("0.15.2", llvm .v0_15_2), ("0.16.0", llvm .v0_16_0), ("be", be64), ("32", le32)].map
+    fun (n, d) => ptr s!"ab.via.{n}" all 0 (byte 1) (.val (u8 42)) d
+
 def checks : List Check :=
-  fnChecks ++ targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  fnChecks ++ abiArmChecks ++ abiChecks ++ targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks

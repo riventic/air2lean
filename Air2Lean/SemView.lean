@@ -1286,7 +1286,8 @@ def argAt (f : Func) (k : InstId) : Option (Nat × TyId) :=
 
 /-- A call that a read-only body may make: the callee's name and its *slots*, for each slice
 parameter of the callee (by index) the viewed parameter of the caller (by index) whose slice it
-gets. A slice from elsewhere has no items that the caller read, so no call passes one. -/
+gets. A slice from elsewhere has no items that the caller read, so no call passes one, and neither does a
+call that converts its arguments (`Func.abiCalls`). -/
 structure ViewCall where
   name : String
   slots : List (Nat × Nat)
@@ -1295,7 +1296,7 @@ structure ViewCall where
 viewed parameter it names. -/
 def ViewCall.fits (f : Func) (V : InstId → Option (Array Value)) (n : String) (as : Array Val)
     (c : ViewCall) : Bool :=
-  c.name == n && c.slots.all fun p => match as.toList[p.1]? with
+  (c.name == n && (AbiCall.of? f.abiCalls n).isNone) && c.slots.all fun p => match as.toList[p.1]? with
     | some (.inst k) => (V k).isSome && (argAt f k).any (·.1 == p.2)
     | _ => false
 
@@ -2970,8 +2971,10 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     simp only [roInst, he, Option.isSome_none, Bool.false_or, Bool.and_eq_true, List.any_eq_true] at hri
     obtain ⟨-, c, hc, hfit⟩ := hri
     obtain rfl : c.name = name := by
-      simp only [ViewCall.fits, Bool.and_eq_true, beq_iff_eq] at hfit; exact hfit.1
-    simp only [execInst, he, callValue_memM]
+      simp only [ViewCall.fits, Bool.and_eq_true, beq_iff_eq] at hfit; exact hfit.1.1
+    have ha : AbiCall.of? f.abiCalls c.name = none := by
+      simp only [ViewCall.fits, Bool.and_eq_true, Option.isNone_iff_eq_none] at hfit; exact hfit.1.2
+    simp only [execInst, he, callValue_memM, callFn, ha]
     by_cases hb : (boundFn? f c.name).isSome = true
     · simp only [hb, ite_true]
       exact sim_bind (P := fun _ => False) (sim_liftR _ fun _ h => by cases h) fun _ h => h.elim
@@ -3209,7 +3212,7 @@ theorem callPtr_calls (prog : Prog) (f : Func) (args : List Value) (view : InstI
       callPtr ⟨prog, f, args, o₂, view, slots⟩ env callee vals := by
   simp only [callPtr]
   refine bind_congr fun q => bind_congr fun vs => liftR_bind_congr _ fun n hn => ?_
-  rw [h n (Program.fnAt_mem hn)]
+  simp only [callFn, h n (Program.fnAt_mem hn)]
 
 /-- A body reads its oracle only at the functions that it calls. -/
 theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
@@ -3260,7 +3263,7 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hi := Walk.everyInst_self hc
     simp only [callsIn, he, Option.isSome_none, Bool.false_or, List.contains_iff_mem] at hi
-    simp only [execInst, he, callValue_memM, h name hi]
+    simp only [execInst, he, callValue_memM, callFn, h name hi]
     exact bind_congr fun v => ih v hrest
   case case30 =>
     intro i rest env callee vals hnf hop ih hc hrest

@@ -185,6 +185,13 @@ TARGET_LINES = [
     *((WIDTH, f'air/{{v}}/{s}/{{t}}', f'{s}-{{w}}.txt', s, f'{s}_native.zig')
       for s in ('cptrs', 'vectors', 'vectors_runtime', 'c_char')),
 ]
+# The bound extern calls and the calls through a converted function pointer: (exports, checks of the
+# translations). Their outcomes are what the `#guard` lines say of the generated code, illegal ones too
+# (extern-abi/check.sh evaluates them, and has the defined ones natively).
+ABI = ROOT / 'tests/roadmap/extern-abi'
+GUARD_FILES = [('air/*', ['ExternAbi/Eval.lean']), ('air-order/*', ['ExternAbi/OrderEval.lean']),
+               ('air-fnptr/0.1[45].*/*', ['Fnptr/Eval.lean']),
+               ('air-fnptr/0.1[67].*/*', ['Fnptr/Eval.lean', 'Fnptr/Text.lean'])]
 TARGETS = {'s390x-linux': 64, 'mips64-linux': 64, 'x86_64-linux': 64, 'aarch64-linux': 64,
            'wasm32-wasi': 32, 'wasm32-freestanding': 32}
 
@@ -210,6 +217,51 @@ def named_cases(source, bits):
                 args.append((names[base] if base in names else int(base, 0)) - int(less or 0))
         cases[m[1]] = (m[2], args)
     return cases
+
+
+def guard_cases(source):
+    """`[(function, arguments, row)]` of the `#guard` lines about the functions `*_case` of a translation."""
+    num = r'\(?(-?\d+)(?:#\d+| : BitVec \d+\))?'
+    ints = lambda text: [int(re.fullmatch(num, w)[1]) for w in re.findall(r'\([^()]*\)|\S+', text)]
+    called = re.search(r'def run \(k : BitVec 32\) := \(\(\w+\.(\w+) k\)', source)
+    cases = []
+    for line in source.splitlines():
+        if not line.startswith('#guard '):
+            continue
+        guard = line[len('#guard '):]
+        if m := re.fullmatch(r'ok \((?:\w+\.)*(\w+_case)((?: \S+)*)\) (.+)', guard):
+            cases.append((m[1], ints(m[2]), str(ints(m[3])[0])))
+        elif m := re.fullmatch(r'illegal \(?(?:\w+\.)*(\w+_case)((?: [^\s()]+)*)\)?', guard):
+            cases.append((m[1], ints(m[2]), 'illegal'))
+        elif m := re.fullmatch(r'(\[.*\])\.all fun off => illegal \((?:\w+\.)*(\w+_case) off\)', guard):
+            cases += [(m[2], [k], 'illegal') for k in json.loads(m[1])]
+        elif m := re.fullmatch(r'run (\S+) matches some \(\.(?:ok (\d+)|error \.illegal)\)', guard):
+            cases.append((called[1], ints(m[1]), m[2] or 'illegal'))
+        elif m := re.fullmatch(r'row \(?(\w+_case)((?: [^\s()\[\]]+)*)\)? (\[.*\])', guard):
+            # `row f rows`: the outcomes at 0, 1, … in the place of `·`, or last.
+            words = m[2].split()
+            words = words if '·' in words else [*words, '·']
+            cases += [(m[1], [k if w == '·' else ints(w)[0] for w in words], str(row))
+                      for k, row in enumerate(json.loads(m[3]))]
+        else:
+            sys.exit(f'conformance: a guard that is not understood: {line}')
+    return cases
+
+
+def guard_programs():
+    """The exports of extern-abi with the cases of their translations' checks, as `target_programs`."""
+    programs = []
+    for pattern, checks in GUARD_FILES:
+        cases = [case for path in checks for case in guard_cases((ABI / path).read_text())]
+        for air in sorted(ABI.glob(pattern)):
+            files = sorted(air.glob('*.json'))
+            module = {'air': 'abi', 'air-order': 'order', 'air-fnptr': 'fnptr'}[pattern.partition('/')[0]]
+            table = air / 'export-table.air2lean'
+            programs.append({'name': str(air.relative_to(ROOT / 'tests/roadmap')), 'air': [str(p) for p in files],
+                             'bind': True, **({'exports': str(table)} if table.is_file() else {}),
+                             'cases': [{'fn': f'{module}.{fn}', 'args': args} for fn, args, _ in cases],
+                             'native': [row for *_, row in cases]})
+    return programs
 
 
 def target_programs():
@@ -270,10 +322,10 @@ def compare_targets(programs, rows, log):
 
 def targets(update, log):
     """Run the interpreter on the cases that were observed natively on other targets."""
-    programs = target_programs()
+    programs = target_programs() + guard_programs()
     with tempfile.TemporaryDirectory(prefix='air2lean-targets.') as tmp:
         rows = run_runner({'targets': True, 'examples': [
-            {k: p[k] for k in ('name', 'air', 'cases')} for p in programs]}, tmp, log)
+            {k: v for k, v in p.items() if k != 'native'} for p in programs]}, tmp, log)
     agree, differ = compare_targets(programs, rows, log)
     return check_pin('targets', agree, update, log) and not differ
 

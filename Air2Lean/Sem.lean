@@ -1,5 +1,6 @@
 import ZigLean.Bit
 import ZigLean.Mem
+import ZigLean.Mem.Abi
 import ZigLean.Endian
 import ZigLean.PackedRepr
 import ZigLean.PackedExt
@@ -4646,15 +4647,64 @@ def evalBound (T : SpawnTargets Tgt) (f : Func) (env : Env) (fn : ThreadFn) (wor
 
 end Bound
 
+/-! ### The C-ABI conversions of a call
+
+A bound extern call, and a call through a function pointer that one converted, pass pointers between two
+types that the C ABI agrees on (`Func.abiCalls`; `ZigLean/Mem/Abi.lean`): each differing argument is
+converted once before the call, and the result after it, as `Emit.abiConvExpr` does. -/
+
+/-- The conversion `c` of the pointer value `v`: illegal behaviour if the target type does not admit it. -/
+def abiConv (c : AbiPtrConv) (v : Value) : MemM Value :=
+  if c.src == c.dst && c.align == 1 && c.sentinel.isNone then pure v else do
+    let p ← StateT.lift (if c.src == .optional then Zig.ptrOfOptional <$> v.asOptPtr else v.asPtr)
+    let req : Zig.AbiPtrReq :=
+      { nonNull := c.nonNull, align := c.align, sentinel := c.sentinel.map (BitVec.ofNat 8) }
+    if c.dst == .optional then .ofOpt .ptr <$> Zig.abiPtrOpt req p else .ptr <$> Zig.abiPtr req p
+
+/-- A conversion, if there is one. -/
+def abiConv? (c : Option AbiPtrConv) (v : Value) : MemM Value :=
+  match c with
+  | some c => abiConv c v
+  | none => pure v
+
+/-- The conversions of the arguments from the `k`-th on, in their order. -/
+def abiArgs (a : AbiCall) : Nat → List Value → MemM (List Value)
+  | _, [] => pure []
+  | k, v :: vs => do
+    let v ← abiConv? (a.param? k) v
+    let vs ← abiArgs a (k + 1) vs
+    pure (v :: vs)
+
+/-- The call of the program's function `name` in `c` on the argument values `vs`: by the oracle, with the
+C-ABI conversions of the caller's calls of it, direct ones or (`via`) through a pointer of that function
+type. -/
+def callFn [Monad M] [BodyMonad M Tgt] (c : Ctx M) (via : Option String) (name : String)
+    (vs : List Value) : StateT Frame M Value :=
+  match AbiCall.of? c.func.abiCalls name via with
+  | none => StateT.lift (c.call name vs)
+  | some a => do
+    let vs ← liftMem (abiArgs a 0 vs)
+    let r ← StateT.lift (c.call name vs)
+    liftMem (abiConv? a.ret r)
+
+/-- A call without conversions is the callee's result. -/
+theorem callFn_plain [Monad M] [BodyMonad M Tgt] {c : Ctx M} {via : Option String} {name : String}
+    (h : AbiCall.of? c.func.abiCalls name via = none) (vs : List Value) :
+    (callFn c via name vs : StateT Frame M Value) = StateT.lift (c.call name vs) := by
+  unfold callFn; rw [h]
+
+/-- No call of a function without `abiCalls` has conversions. -/
+theorem abiCall_empty (name : String) (via : Option String) : AbiCall.of? #[] name via = none := rfl
+
 /-- The value of a direct call that is no panic handler: a bound concurrent call by its row
-(`evalBound`), or the callee's by the oracle. -/
+(`evalBound`), or the callee's by the oracle (`callFn`). -/
 def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
     (worker : Option String) (args : Array Val) : StateT Frame M Value :=
   let T : SpawnTargets Tgt := BodyMonad.targets M
   match boundFn? c.func name, args.toList with
   | none, vals => do
     let vs ← liftR (vals.mapM (operand c.func env))
-    StateT.lift (c.call name vs)
+    callFn c none name vs
   | some .groupAsync, [g, io, capture] => do
     let eager ← liftC (do
       let p ← Zig.callRC (do (← operand c.func env g).asPtr)
@@ -4674,7 +4724,7 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
 theorem callValue_call [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} (h : boundFn? c.func name = none)
     (env : Env) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : StateT Frame M Value) =
-      liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
+      liftR (args.toList.mapM (operand c.func env)) >>= fun vs => callFn c none name vs := by
   unfold callValue; rw [h]
 
 /-- Can a call of the row call back into the program? The caller can run the task of an `Io.Group.async`.
@@ -4700,18 +4750,19 @@ theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} 
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : SM Value) =
       if (boundFn? c.func name).isSome then liftR stuck else
-        liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
+        liftR (args.toList.mapM (operand c.func env)) >>= fun vs => callFn c none name vs := by
   unfold callValue
   split <;> simp_all <;> rfl
 
 /-- The value of a call through the function pointer `callee`: the function that its address is
-(`Program.fnAt`, by the pointer's function type) on the values of the arguments, as a direct call of it. -/
+(`Program.fnAt`, by the pointer's function type) on the values of the arguments, as a direct call of it
+but for the conversions of a converted pointer (`callFn`). -/
 def callPtr [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
     StateT Frame M Value := do
   let q ← liftR (do (← operand c.func env callee).asPtr)
   let vs ← liftR (args.toList.mapM (operand c.func env))
   let name ← liftR (c.prog.fnAt c.func (operandTy env callee) q)
-  StateT.lift (c.call name vs)
+  callFn c ((operandTy env callee).bind (fnPtrTyName? c.func.types)) name vs
 
 section Exec
 
@@ -5521,6 +5572,19 @@ theorem monotone_liftCall {γ α : Type} [PartialOrder γ] (g : γ → M α) (hg
   show monotone (fun x => (g x) >>= fun a => pure (a, fr))
   exact monotone_bind _ _ _ hg (monotone_const _)
 
+/-- A call of a function is monotone in the call oracle, with its conversions. -/
+theorem monotone_callFn [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List Value)
+    (view : InstId → Option (Array Value)) (via : Option String) (name : String) (vs : List Value) :
+    monotone (fun o : Oracle M => callFn ⟨prog, f, args, o, view, slots⟩ via name vs) := by
+  have hcall (vs : List Value) : monotone (fun o : Oracle M => (StateT.lift (o name vs) : StateT Frame M Value)) :=
+    monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
+  unfold callFn
+  dsimp only
+  split
+  · exact hcall _
+  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ =>
+      monotone_bind _ _ _ (hcall _) (monotone_const _))
+
 /-- A direct call is monotone in the call oracle, with a bound one's calls back into the program. -/
 theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List Value)
     (view : InstId → Option (Array Value)) (env : Env) (name : String) (worker : Option String)
@@ -5532,7 +5596,8 @@ theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : Li
   unfold callValue
   dsimp only
   split
-  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => hcall _ _)
+  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ =>
+      monotone_callFn _ _ _ _ _ _ _)
   · refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun eager => ?_)
     split
     · split
@@ -5548,7 +5613,7 @@ theorem monotone_callPtr [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List
   unfold callPtr
   dsimp only
   repeat refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => ?_)
-  exact monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
+  exact monotone_callFn _ _ _ _ _ _ _
 
 /-- `Zig.monotone_loop` for a body over any monad. -/
 theorem monotone_loopOf {ε γ : Type} [PartialOrder γ] (f : γ → M ε) (again : ε → Bool)
@@ -6667,7 +6732,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
-  callValue_call callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
+  callValue_call callFn_plain abiCall_empty callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some

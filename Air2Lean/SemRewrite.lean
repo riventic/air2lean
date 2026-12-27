@@ -276,6 +276,7 @@ theorem callPtr_prog (c : Ctx M) (q : Prog) (h : q.fnTable = c.prog.fnTable) (en
     (args : Array Val) : (callPtr { c with prog := q } env callee args : StateT Frame M Value) =
       callPtr c env callee args := by
   simp only [callPtr, Program.fnAt, h]
+  rfl
 
 /-- A body runs the same in every program with the same loop-tick policy for its function and the same
 functions behind the function pointers. -/

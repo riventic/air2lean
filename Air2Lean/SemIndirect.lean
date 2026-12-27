@@ -16,9 +16,12 @@ vtable's field, a constant. This module is the lookup, from the program alone:
   (`FCtx.lowerCall`), and so is a function that the export cut at the `std.Io` interface
   (`ioCutFunctions`).
 
+A pointer that a bound extern call converted keeps the function's address, so a function is also behind the
+pointers of each type to which one converts it (`AbiCall.via`, as in `fnRefs`); the call then converts its
+arguments (`Sem.callFn`).
+
 Without an answer (stuck, `fnTypeReason` says why): a type that a model registry opens (`Func.openFnTys`),
-whose other functions are the environment's (EXT-05), and a type to which a bound extern call converts a
-function pointer (`AbiCall.via`), whose calls convert their arguments.
+whose other functions are the environment's (EXT-05).
 -/
 
 namespace Air2Lean
@@ -35,19 +38,20 @@ def Program.fnRow? (p : Program) (f : Func) (g : Global) : Option FnRow :=
     some (tn, if f.ioModel == .translated && (p.lookup name).isNone then none else some name, g.block)
   | _, _ => none
 
-/-- Every function whose address the program has, once. -/
+/-- The row of the calls `c` through a converted pointer: `c.callee` under the type `via`, at its block
+among the rows `taken`. -/
+def AbiCall.fnRow? (taken : List FnRow) (c : AbiCall) : Option FnRow :=
+  c.via.map fun tn => (tn, some c.callee, (taken.find? (·.2.1 == some c.callee)).bind (·.2.2))
+
+/-- Every function whose address the program has, once: under its own type, and then under each type to
+which a bound extern call converts a pointer to it. -/
 def Program.fnRows (p : Program) : List FnRow :=
-  (p.funcs.toList.flatMap fun f => f.globals.toList.filterMap (p.fnRow? f)).eraseDups
+  let taken := p.funcs.toList.flatMap fun f => f.globals.toList.filterMap (p.fnRow? f)
+  (taken ++ p.funcs.toList.flatMap fun f => f.abiCalls.toList.filterMap (·.fnRow? taken)).eraseDups
 
-/-- Does a bound extern call convert a function pointer to the function type `tn` (`AbiCall.via`)? -/
-def Program.converts (p : Program) (tn : String) : Bool :=
-  p.funcs.toList.any fun f => f.abiCalls.toList.any (·.via == some tn)
-
-/-- The functions of the type `tn` by their blocks; `none` if one has no block, or if a pointer of the
-type can be a function that is called with converted arguments. -/
+/-- The functions of the type `tn` by their blocks; `none` if one has no block. -/
 def Program.fnTable (p : Program) (tn : String) : Option (List (Nat × Option String)) :=
-  if p.converts tn then none else
-    (p.fnRows.filter (·.1 == tn)).mapM fun (_, name, block) => block.map (·, name)
+  (p.fnRows.filter (·.1 == tn)).mapM fun (_, name, block) => block.map (·, name)
 
 /-- The function that a call in `f` through the pointer `q`, of the AIR type `ty`, runs. -/
 def Program.fnAt (p : Program) (f : Func) (ty : Option TyId) (q : Zig.Ptr) : Zig.Result String :=
@@ -64,9 +68,7 @@ def Program.fnTypeReason (p : Program) (f : Func) (ty : TyId) : Option String :=
   match fnPtrTyName? f.types ty with
   | none => some "an indirect call of a value that is no function pointer (no such Zig)"
   | some tn =>
-    if p.converts tn then
-      some "an indirect call of a function type to which an extern call converts a pointer: its arguments are converted (`Func.abiCalls`, not staged)"
-    else if f.openFnTys.contains tn then
+    if f.openFnTys.contains tn then
       some "an indirect call of an open interface: another function than the program's is the environment's (EXT-05, not staged)"
     else match p.fnTable tn with
       | none => some "an indirect call in a program without the blocks of its globals (constants on a cycle; `withGlobals`, not staged)"
@@ -84,10 +86,8 @@ theorem Program.fnTable_map (p q : Program) (g : Func → Func) (hq : q.funcs = 
   have hr (f : Func) : q.fnRow? (g f) = p.fnRow? f := by
     funext x; simp only [Program.fnRow?, htypes, hio, hl]
   have hrows : q.fnRows = p.fnRows := by
-    simp only [Program.fnRows, hq, Array.toList_map, List.flatMap_map, hglobals, hr]
-  have hconv (tn : String) : q.converts tn = p.converts tn := by
-    simp only [Program.converts, hq, Array.toList_map, List.any_map, Function.comp_def, habi]
+    simp only [Program.fnRows, hq, Array.toList_map, List.flatMap_map, hglobals, hr, habi]
   funext tn
-  simp only [Program.fnTable, hrows, hconv]
+  simp only [Program.fnTable, hrows]
 
 end Air2Lean
