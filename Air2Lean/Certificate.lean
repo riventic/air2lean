@@ -734,6 +734,14 @@ def enumConst (f : Func) (t : TyId) (n : Int) : Bool :=
 def packedTy (f : Func) (t : TyId) : Bool :=
   isIntTy f t || f.types[t]? matches some .bool || (Sem.floatTy? f t).isSome || isEnumTy f t || isPackedStruct f t
 
+/-- Is `t` a packed struct, in the fragment or not? -/
+def packedStructTy (f : Func) (t : TyId) : Bool := f.types[t]? matches some (.struct _ "packed" _)
+
+/-- Is a `@bitCast` from the type `s` to the type `t`, one of them a packed struct, a cast between bits that have a
+rule (`packedCastFacts`)? -/
+def packedCast (f : Func) (s t : TyId) : Bool :=
+  s != t && packedTy f s && packedTy f t && (Sem.packedCast? f s t).isSome
+
 /-- Why an access of type `c` through a pointer of the type `t` that names a place (`Sem.place?`) is outside the
 fragment, or `none`. -/
 def placeReason? (f : Func) (t c : TyId) : Option String :=
@@ -1034,6 +1042,12 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .bitcast _ a => do
     -- Zig 0.17.1's `&v[k]`.
     if f.laneTy i.ty then return ← laneVal a .void
+    -- `@bitCast` of a packed struct, from one or to one: through the bits (`Sem.packedBitCast`).
+    if let some s := a.constTy? <|> (match a with | .inst x => tyOfInst x | _ => none) then
+      if packedStructTy f s || packedStructTy f i.ty then
+        unless packedCast f s i.ty do
+          throw s!"inst {i.id}: a `@bitCast` between a packed struct and a type whose bits have no rule"
+        return ← vals [a]
     -- A pointer `bitcast`, or `@bitCast` between integers of one width (`Sem.evalPure`).
     let width (t : TyId) : Option Nat := match f.types[t]? with | some (.int _ w) => some w | _ => none
     let enumWidth (t : TyId) : Option Nat := if isEnumTy f t then (Sem.enumTag? f t).map (·.2) else none
@@ -2948,9 +2962,18 @@ def atomicTys (f : Func) : Array TyId :=
       ((valTy? tys p).bind (Sem.pointee? f)).filter (atomicBits f)
     | _ => none).toList.eraseDups.toArray
 
-/-- The types whose bits `f` reads or writes, and its packed structs (`packedIn`). -/
+/-- The two types of each `@bitCast` of `f` from or to a packed struct. -/
+def packedCasts (f : Func) : Array (TyId × TyId) :=
+  let tys := instTys f
+  ((allInsts f.body).filterMap fun i => match i.op with
+    | .bitcast _ a => ((valTy? tys a).filter fun s => (isPackedStruct f s || isPackedStruct f i.ty) &&
+        packedCast f s i.ty).map (·, i.ty)
+    | _ => none).toList.eraseDups.toArray
+
+/-- The types whose bits `f` reads, writes or casts, and its packed structs (`packedIn`). -/
 def packedTys (f : Func) : Array TyId :=
-  packedIn f (bitsTys f ++ atomicTys f ++ (structTys f ++ readTys f ++ writtenTys f).filter (isPackedStruct f))
+  packedIn f (bitsTys f ++ atomicTys f ++ (packedCasts f).flatMap (fun (s, t) => #[s, t]) ++
+    (structTys f ++ readTys f ++ writtenTys f).filter (isPackedStruct f))
 
 /-- The packed structs in the constant `v` that are written as their backing integers. -/
 partial def packedConsts (f : Func) (v : Val) : Array (TyId × Int) := match v with
@@ -2978,6 +3001,44 @@ def packedFacts (c : StructCtx) (f : Func) (air : String) : Array String :=
   let facts := dicts ++ made
   laws ++ facts.map (·.2) ++ if facts.isEmpty then #[] else
     #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map (·.1))}", ""]
+
+/-- What a step of `f` rewrites its `@bitCast`s of packed structs by (`Air2Lean/CertPackedCast.lean`): the two
+dictionaries of each (`Sem.packedCast?`), and the cast as the text that the translator writes for the two types
+(`Emit.lean`'s `.bitcast`): `Zig.Packed.bitCast`, `Zig.Packed.toBits?` or `toBits`, or `Zig.Packed.ofBits?`. To an
+enum (Zig 0.17) it is the bits and then the check of the tag, `enumCast` (`unionFacts`). -/
+def packedCastFacts (f : Func) (air : String) : Array String := Id.run do
+  let mut names : List String := []
+  let mut out := #[]
+  for (s, t) in packedCasts f do
+    let (some D, some D') := (packedDict? f s, packedDict? f t) | continue
+    let (some a, some b) := (scalar? f s, scalar? f t) | continue
+    let det := !packedHasMask f.types s
+    let (law, law') := (s!"{air}_packed{s}.via", s!"{air}_packed{t}.via")
+    -- The bits as the generated code reads them: an enum's by its own function (`enumDecls`).
+    let bits := match f.types[s]? with
+      | some (.int ..) => "x"
+      | some (.enum n ..) => s!"({enumName n}.bits x)"
+      | _ => "(Zig.Packed.toBits x)"
+    let args := s!"(w : Value) (hw : Encodes {a.encF} {a.decF} w)"
+    let at_ (g : String) := s!"(fun x : {a.lean} => {g}) ({a.decF} w)"
+    names := names ++ [s!"{air}_castDicts{s}_{t}", s!"{air}_cast{s}_{t}"]
+    out := out.push s!"theorem {air}_castDicts{s}_{t} : packedCast? {air} {s} {t} = some ({D}, {D'}) := rfl"
+    if isEnumTy f t then
+      let (g, proof) := if det then (s!"pure {bits}", "Cert.toBits?_det (fun _ => rfl)")
+        else ("Zig.Packed.toBits? x", "fun _ => rfl")
+      out := out.push s!"theorem {air}_cast{s}_{t} {args} :\n    packedBits? {D} w = {at_ g} :=\n  Cert.packedBits?_via {law} ({proof}) hw"
+    else
+      let (g, proof) := match f.types[s]?, f.types[t]? with
+        | _, some (.int ..) =>
+          if det then (s!"pure {bits}", "Cert.cast_toInt_det (fun _ => rfl) rfl") else ("Zig.Packed.toBits? x", "Cert.cast_toInt rfl")
+        | some (.int ..), _ | some (.enum ..), _ =>
+          (s!"Zig.Packed.ofBits? (α := {b.lean}) {bits}", "Cert.cast_ofDet (fun _ => rfl) rfl")
+        | _, _ => (s!"Zig.Packed.bitCast ({b.lean}) x", "fun _ => rfl")
+      out := out.push s!"theorem {air}_cast{s}_{t} {args} :\n    packedBitCast {D} {D'} w = {b.encF} <$> {at_ g} :=\n  Cert.packedBitCast_via {law} {law'} rfl ({proof}) hw"
+  if names.isEmpty then return #[]
+  -- Before `simp` opens `packedCast?`, and again once the operand's type is known.
+  let all := " ".intercalate names
+  return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
 
 /-- What a step of `f` rewrites its accesses through places by (`Air2Lean/CertPlace.lean`): the place that each
 pointer type names (`Sem.place?`), which the kernel evaluates; a load from it and a store to it as the generated
@@ -3071,7 +3132,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   unless folded f do return packed
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air ++
-    bitPlaceFacts c f air
+    bitPlaceFacts c f air ++ packedCastFacts f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
@@ -5021,6 +5082,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (fun f => concFuncs.contains f.name && hasPackedAtomic f) then "\nimport Air2Lean.SemPackedAtomic" else "") ++
       (if frag.any hasPlaces then "\nimport Air2Lean.CertPlace" else "") ++
       (if frag.any fun f => !(packedTys f).isEmpty then "\nimport Air2Lean.CertPacked" else "") ++
+      (if frag.any fun f => !(packedCasts f).isEmpty then "\nimport Air2Lean.CertPackedCast" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
