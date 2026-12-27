@@ -3038,12 +3038,19 @@
       },
       "entry_sha256": "14531c36a68f748c0566eb658c8839ca2bc2b934f886aa6ae68d4ab0fb2aab0a"
     },
+    "tests/roadmap/air-semantics/mutations.py#global-nav-plain-accepted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "1b02350e394d6311bbe57b75a69bca72788ed2e495453306b7d6d371b7ccf357"
+    },
     "tests/roadmap/air-semantics/mutations.py#global-ptr-offset-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "1cbb3c20b4c8c6692f222af0d0309c36041ff4b86d19867236e4e7efb0e558b2"
+      "entry_sha256": "8cfad599478aaf1557c42c8c98c5395bab5be91bbfb5ba8049a68fb664d78bec"
     },
     "tests/roadmap/air-semantics/mutations.py#global-ptr-type-unchecked": {
       "killed_by": {
@@ -4823,6 +4830,13 @@
       },
       "entry_sha256": "a07af906d59b2da5245739c9ce18a45e2f165bffcb96a0cc3b9405c433e8eafe"
     },
+    "tests/roadmap/air-semantics/start_mutations.py#global-func-needs-size": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/start_mutations.py"
+      },
+      "entry_sha256": "cedcbcdc2f84fbc81194e0f2d4fe186e90eb86e104e8dcdf1ac60db80e511ca9"
+    },
     "tests/roadmap/air-semantics/start_mutations.py#global-init-type-unchecked": {
       "killed_by": {
         "kind": "check",
@@ -4857,6 +4871,13 @@
         "target": "tests/roadmap/air-semantics/start_mutations.py"
       },
       "entry_sha256": "99f199225108bdcf7d3adf7290f3cafb7f9044dae4450170051f0bf6379bf267"
+    },
+    "tests/roadmap/air-semantics/start_mutations.py#global-noaddr-reach-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/start_mutations.py"
+      },
+      "entry_sha256": "bc95abf57172ed4544371bd09561913baff961dcdcc8d057fca2f9f1ff730df5"
     },
     "tests/roadmap/air-semantics/start_mutations.py#global-noinit-accepted": {
       "killed_by": {
