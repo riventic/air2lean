@@ -36,6 +36,9 @@ theorem before_eq (a b : Event) : before a b = pure (byKey key a b) := by
   unfold before
   by_cases h1 : a.time.toNat < b.time.toNat
   · simp [zig_unfold, h1]
-  · cases h2 : a.time == b.time <;> simp [zig_unfold, h1, h2]
+  · by_cases h2 : a.time = b.time
+    · simp [zig_unfold, h1, h2]
+    · have h3 : (a.time == b.time) = false := by simp [h2]
+      simp [zig_unfold, h1, h2, h3]
 
 end WasmCorrespondence.V0_17_1.X64
