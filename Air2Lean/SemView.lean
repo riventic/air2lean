@@ -1946,7 +1946,7 @@ theorem rawFieldVal_ptrsIn {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) (f : Fun
 /-- A representation cast decodes the bytes of its operand: its pointers are the operand's. -/
 theorem reprCast_ptrsIn {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) (f : Func) (s t : TyId) {v : Value}
     (hv : v.PtrsIn R) : OkR (·.PtrsIn R) (reprCast f s t v) :=
-  (ptrsIn_partWise R).reprCast_ok (R := R) h0 (fun _ hp => hp) (fun _ hp => hp)
+  (ptrsIn_partWise R).reprCast_ok (R := R) h0 (fun _ hp => hp) (fun _ _ => trivial)
     (fun _ _ h => h.ofArray _) f s t fun e he n => by
       unfold reprEnc? at he
       split at he
