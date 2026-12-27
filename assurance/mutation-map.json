@@ -7932,11 +7932,6 @@
           "category": "forwarding"
         },
         {
-          "name": "copy-slice-stricter-align",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "forwarding"
-        },
-        {
           "name": "item-read-slice-stricter-align",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
@@ -8062,9 +8057,9 @@
           "category": "other"
         },
         {
-          "name": "copy-folds-whole-item",
+          "name": "copy-folds-slice-item",
           "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
+          "category": "forwarding"
         },
         {
           "name": "copy-bound-unchecked",

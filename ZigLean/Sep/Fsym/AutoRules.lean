@@ -1073,6 +1073,10 @@ theorem eupd_ex_pre {β : Type} {F : β → FAssn} {R Q : FAssn} (h : ∀ x, EUp
 
 theorem eupd_pre_eq {P P' Q : FAssn} (e : P = P') (h : EUpd P' Q) : EUpd P Q := e ▸ h
 
+/-- A value `n` that the plan of an update determined, written as the term `v` that it is (`refold?`). -/
+theorem eupd_at {α : Type} {P : FAssn} {v n : α} {F : α → FAssn} (h : EUpd P (⟪v = n⟫ ⋆ F n)) : EUpd P (F v) :=
+  h.trans (EUpd.lift fun e => EUpd.of_imp fun _ hr => e ▸ hr)
+
 theorem ptr_ext' {p q : Ptr} (h1 : p.block = q.block) (h2 : p.off = q.off) : p = q := by
   cases p; cases q; simp_all
 

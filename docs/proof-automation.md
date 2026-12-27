@@ -752,8 +752,10 @@ decide, an `if` of the state), the rest `f` is walked **once** where the paths a
 (`Auto.joinWalk`; ledger #join-state-from-paths). It works in every backend that walks a memory
 program: the statement it makes is a goal of the same judgment.
 
-* **The paths end at a mark.** The walk of `x` runs with `f` as `atJoin n f` (the identity); `f` is the
-  innermost continuation that the branches share, also below `StateT.run` (`joinCont?`). A path
+* **The paths end at a mark.** The walk of `x` runs with `f` as `atJoin n f` (the identity); `f` is a
+  continuation that the branches share, also below `StateT.run` (`joinConts`). Each one is marked, from the
+  outermost that splits to the innermost: paths that leave a block in a block at different places end the inner
+  one apart and still join at the outer end. A path
   whose program is `atJoin n f v` normalizes `f v` and waits. A path whose rest only returns, or panics,
   or ends a path of the join around it, goes on at once.
   A join point that the program names itself (`have k := f`, which `do` makes where both branches go on
@@ -765,6 +767,13 @@ program: the statement it makes is a goal of the same judgment.
   that two paths share, because they split after a common part, becomes a variable too. The value of a
   variable that the paths split is that variable again. Paths that end at
   different exits of a labelled block have different programs, so they are never joined.
+* **A path in another form** (`refold?`). A path that opened an atom, or that a call left with a region in
+  pieces, has atoms without a partner. The planner then proves the update from its state to the state where the
+  paths begin, at other values: the data of the atoms that changed are unknowns, the addresses are not. The
+  path keeps its own form if there is no plan, or if no more paths join. The first path without a plan ends the
+  attempt for that join, so a join that gains nothing costs at most two failed plans.
+* **Values that depend on each other** (`joinDerived`). If a value is the same term of the others in every path
+  (the size of an array that differs), the joined state has that term and no variable for it.
 * **What the joined walk knows.** A fact of one path that the others have too, or prove by arithmetic
   (at most `maxJoinProbes` tries), is a hypothesis; so is a fact of the context about a value that
   became a variable, if every path proves it of its own value. All that each path knows is one case of
@@ -775,9 +784,16 @@ program: the statement it makes is a goal of the same judgment.
   takes is tried in each case (`perPath`); those paths join again after that command.
   A step that is stuck in every case is stuck: no case is walked twice, and the views of the joined
   state are tried without the cases, as each case tried its own.
+* **What a join forgets.** Paths that leave a block at different places and meet at an outer rest have often
+  computed a value in different ways (an offset that is `0`, or aligned with an overflow check). If a path has an
+  arithmetic fact about such a value and the joined state has not (`JoinGoal.forgets`), an outer rest is walked per
+  path: every later bound on the value would need the cases again. At the innermost rest the paths join all the
+  same. A `Paths` of an older join that every path opened is cleared, because the new one says it again.
+  Regressions, each at its limit: `tests/roadmap/alloc-budget/AllocBudget/Fba.lean` (`fba_alloc`),
+  `tests/roadmap/alloc-translated/PageAlloc.lean` (`alloc_total`).
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
-  (`splitsWalk`: no conditional, `match`, loop or call of the program before the end of the join around
-  it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
+  (`splitsWalk`: no conditional, `match`, loop, call of the program or of a program that is a variable before
+  the end of the join around it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
   paths do not agree (an atom without a partner, another address). Each path is then walked on from the
   goal at which it stopped, which is the walk without joins; only the marks and the comparison were spent.
 * A term of the state may hold a proof from a fact of the context (an index in range). The statement of the
