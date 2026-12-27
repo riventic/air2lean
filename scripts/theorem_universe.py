@@ -12,7 +12,8 @@ indexed module is compiled to an olean and audited by scripts/assumptions.py (ax
   theorem_universe.py scan                     sources: no sorry/admit/native_decide, no kernel
                                                escape hatch outside assurance/kernel-escapes.json
   theorem_universe.py audit --output-dir DIR   compile every indexed module outside the Lake
-       [--shipped REPORT] [--no-build]         targets, audit it, and check the shipped report
+       [--shipped REPORT] [--no-build]         targets, audit it, compare its compiled premises with
+                                               the premise index, and check the shipped report
   theorem_universe.py gate FILE --root DIR --lean-path DIR --output-dir DIR
        [--sources DIR]                         the same for a file that imports a gate-time
                                                generated module (run by that gate's script); the
@@ -887,7 +888,32 @@ def compile_witness_fixtures(files: list[str], output: Path, build: bool) -> tup
     return {u.module: u.file for u in local}, context
 
 
+def premise_errors(compared: dict, output: Path, what: str) -> list[str]:
+    """The errors of a premise comparison (`premises.compare_audit`), written to `output`."""
+    write_report(output, compared)
+    wider = compared["wider"]
+    print(f"premises of {what}: {compared['theorem_count']} compiled theorems, "
+          f"{compared['source_gap_count']} with gaps in the index; it lists "
+          f"{sum(map(len, wider.values()))} premises beyond the graph, for {len(wider)} of them", file=sys.stderr)
+    return compared["errors"]
+
+
+def compare_premises(reports: list[Path]) -> list[str]:
+    """What the premise index lacks of the compiled theorems of passing audits. It loads the sources
+    once, after the compilers have ended, and holds one report at a time."""
+    premises = premises_module()
+    repo = premises.load_repository(ROOT, premises.load_config(ROOT / premises.CONFIG))
+    errors = list(repo.errors)
+    for path in reports:
+        report = assurance_report.load(path)
+        compared = premises.compare_audit(repo, report, premises.compiled_source_files(report, ROOT))
+        errors += premise_errors(compared, path.with_name(path.name.replace("audit-", "premises-")), path.name)
+    return errors
+
+
 def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: Path | None) -> dict:
+    """Compile and audit every module that no gate audits. After that the premise index must list every
+    premise of their compiled theorems (`compare_premises`)."""
     shipped, units = universe()
     by_file = {u.file: u for u in units}
     local = [u for u in units if u.gate is None]
@@ -932,6 +958,9 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
                           f"({result['collision']})")
         elif result["status"] != "pass" or result["exit_code"]:
             errors += result["violations"] or [f"audit {result['report']} exited {result['exit_code']}"]
+    started = time.monotonic()
+    errors += compare_premises([Path(r["report"]) for r in runs if r["status"] == "pass" and not r["exit_code"]])
+    premise_seconds = time.monotonic() - started
     if shipped_report is not None:
         report = assurance_report.load(shipped_report)
         if (report.get("status") != "pass" or report.get("scope") != "all-shipped-modules"
@@ -945,7 +974,7 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
     return {"schema_version": 1, "status": "fail" if errors else "pass", "errors": errors,
             "shipped_modules": shipped, "shipped_report": str(shipped_report) if shipped_report else None,
             "units": [{"file": u.file, "root": u.root, "module": u.module, "gate": u.gate} for u in units],
-            "compile_seconds": round(compile_seconds, 1),
+            "compile_seconds": round(compile_seconds, 1), "premise_seconds": round(premise_seconds, 1),
             "audits": runs}
 
 
@@ -986,12 +1015,8 @@ def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: 
         return {"schema_version": 1, "status": "fail", "audits": [result],
                 "errors": result["violations"] or ["no audited theorem"]}
     compared = premises.compare_gate(repo, assurance_report.load(output / "assurance.json"), module, copied[0], sources)
-    write_report(output / "premises.json", compared)
-    wider = compared["wider"]
-    print(f"premises of {copied[0]}: {compared['theorem_count']} compiled theorems, "
-          f"{compared['source_gap_count']} with gaps in the index; it lists "
-          f"{sum(map(len, wider.values()))} premises beyond the graph, for {len(wider)} of them", file=sys.stderr)
-    return {"schema_version": 1, "status": compared["status"], "audits": [result], "errors": compared["errors"]}
+    errors = premise_errors(compared, output / "premises.json", copied[0])
+    return {"schema_version": 1, "status": compared["status"], "audits": [result], "errors": errors}
 
 
 def main(argv=None) -> int:

@@ -78,7 +78,7 @@ theorem fieldBaseOperand_run (f : Func) (env : Env) (v : Val) :
     rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
     · left; rw [h, stuck_bind]; rfl
     · rw [h, pure_bind]
-      cases (f.ptrTy t || (bitPtr? f t).isSome) <;> cases ptrAlignOf f t <;> cases w <;>
+      cases (f.ptrTy t || f.placeTy t) <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
 /-- A slice operand never panics. -/
@@ -270,16 +270,6 @@ theorem itemLayout_eq (f : Func) {t : TyId} {size al : Nat} (a : Nat)
   simp only [itemLayout, h]
   rfl
 
-/-- A plain or nullable pointer is no bit-pointer. -/
-theorem bitAccess?_ptrTy {f : Func} {t : TyId} (hp : f.ptrTy t = true) : bitAccess? f t = none := by
-  rcases Bool.or_eq_true_iff.1 hp with hp | hp
-  · exact bitAccess?_plain hp
-  · have h : bitPtr? f t = none := by
-      unfold bitPtr?
-      unfold Func.nullPtr at hp
-      split at hp <;> simp_all
-    simp only [bitAccess?, h]
-
 /-- The `load` of an item pointer that the environment binds at its own type. -/
 theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.Ptr) {a : Nat}
     (hp : f.ptrTy tx = true) (hax : ptrAlignOf f tx = some a) :
@@ -287,8 +277,8 @@ theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.P
   have hop : ptrOperand f (env.set x tx (.ptr q)) (.inst x) = pure (q, a) := by
     simp only [ptrOperand, operandTy, Env.set, ↓reduceIte, Option.map_some, hp, hax, operand]
     rfl
-  have hb : (operandTy (env.set x tx (.ptr q)) (.inst x)).bind (bitAccess? f) = none := by
-    simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.bind_some, bitAccess?_ptrTy hp]
+  have hb : (operandTy (env.set x tx (.ptr q)) (.inst x)).bind (place? f) = none := by
+    simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.bind_some, place?_ptrTy hp]
   simp only [evalMem, hb, hop]
   rfl
 
