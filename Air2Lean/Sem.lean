@@ -5206,7 +5206,7 @@ def memReason (f : Func) (t : TyId) : Option String :=
   | some (.enum ..) => if (encFor f t).isSome then none
     else some "an enum in memory whose tag has no memory encoding at this target (not staged)"
   | some (.float _) => if (encFor f t).isSome then none
-    else some "a float in memory whose layout is not its bits' at the profile (not staged)"
+    else some "a float in memory under an alignment cap or at a target without its encoding (not staged)"
   | some (.union ..) => if (encFor f t).isSome then none
     else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | some (.vector ..) => if (encFor f t).isSome then none

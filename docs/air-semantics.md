@@ -1746,7 +1746,9 @@ target is a `u32`, and a C pointer's is signed at that width (`signedIndex`).
 (`RoundTrips`), with the values that have no such fact named in the statement: a NaN (its bits are
 undefined), and undetermined bits of a packed value. No dictionary, so stuck with a reason: 32-bit pointers
 at big endian and other pointer widths (`hasDicts`), an integer with padding bits where the backend's rule
-is unknown, an error width other than 16 bits at big endian, and a layout that is not the export's.
+is unknown, an error width other than 16 bits at big endian, and a layout that is not the export's. A
+`@bitCast` up to Zig 0.16 between a packed struct and an array or a vector reinterprets the bytes; at big
+endian they are not the bits in order, and it has no arm (`packedCast?`).
 `SemArms`' `targetChecks` compare the bytes of each kind with literals.
 
 ### Census
