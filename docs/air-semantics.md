@@ -1918,7 +1918,7 @@ memory without an encoding 295 (99), fields of packed structs and unions 218 (69
 
 Missing certificates, by the first reason of each function: a translation with a model registry
 3562, an access through a pointer outside the fragment 1504, a callee outside it 1281, an instruction
-outside it 1127, an operand outside it 852, a store of a type outside it 819.
+outside it 1127, an operand outside it 852, a store of a type outside it 823.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 
