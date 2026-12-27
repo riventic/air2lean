@@ -6,6 +6,7 @@ import Air2Lean.SemGlobals
 import Air2Lean.SemUnion
 import Air2Lean.SemArray
 import Air2Lean.CertBounds
+import Air2Lean.CertIndirect
 import Air2Lean.Reify
 
 /-!
@@ -1023,7 +1024,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
           unless (constTuple? f v).isSome do throw s!"inst {i.id}: a captured constant outside the fragment"
         | v => vals [v]
     | none => if worker.isSome then throw s!"inst {i.id}: a call with a function argument" else vals args.toList
-  | .call .. => throw s!"inst {i.id}: an indirect call"
+  -- `indirectReason` checks the pointer's type.
+  | .call callee args => vals (callee :: args.toList)
   | .condBr c _ _ => vals [c]
   | .switchBr v cs _ => do
     match v with
@@ -1055,7 +1057,8 @@ def valTy? (tys : Std.HashMap InstId TyId) : Val → Option TyId
   | .inst k => tys[k]?
   | v => v.constTy?
 
-/-- The functions that `f` calls. The task of an `Io.Group.async` is one: the caller can run it itself. -/
+/-- The functions that `f` calls by name (`calleesIn`: through pointers too). The task of an `Io.Group.async` is
+one: the caller can run it itself. -/
 def callsIn (f : Func) : Array String :=
   (allInsts f.body).flatMap fun i => match i.op with
     | .call (.func n _ worker) _ =>
@@ -1070,8 +1073,11 @@ def tasksIn (f : Func) : Array (String × ThreadFn) :=
 
 def spawnsIn (f : Func) : Array String := (tasksIn f).map (·.1)
 
+/-- The functions that `f` can call: by name, and through its function pointers (`indirectTargets`). -/
+def calleesIn (program : Program) (f : Func) : Array String := callsIn f ++ indirectTargets program f
+
 /-- The functions of the program that `f` runs or spawns: a certificate of `f` needs theirs. -/
-def usesIn (f : Func) : Array String := callsIn f ++ spawnsIn f
+def usesIn (program : Program) (f : Func) : Array String := calleesIn program f ++ spawnsIn f
 
 /-- The item types of `f`'s `@memset`s. -/
 def memsetTys (f : Func) : Array TyId :=
@@ -1184,10 +1190,10 @@ def enumCasts (f : Func) : Array TyId :=
     | _ => none).toList.eraseDups.toArray
 
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
-structs, unions, arrays and vectors, the conversions to its enums, and what its floats' operations read from its
-dialect. -/
+structs, unions, arrays and vectors, the conversions to its enums, what its floats' operations read from its
+dialect, and the functions behind its pointers (`indirectFacts`). -/
 def folded (f : Func) : Bool := !(factTys f).isEmpty || !(enumCasts f).isEmpty ||
-  !(floatFmts f).isEmpty || !(vecTys f).isEmpty
+  !(floatFmts f).isEmpty || !(vecTys f).isEmpty || callsIndirect f
 
 /-- The type `t` below its optionals and error unions. -/
 partial def payloadTy (f : Func) (t : TyId) : TyId := match f.types[t]? with
@@ -1771,7 +1777,7 @@ def isView (f : Func) (memFuncs : Array String) : Bool :=
 def returnsPtr (g : Func) : Bool := !noPtrTy g g.ret
 
 /-- The functions of `funcs` in `Zig.MemM` that call a view function, directly or through others. -/
-def viewCallers (funcs : Array Func) (memFuncs : Array String) : Array String := Id.run do
+def viewCallers (callsIn : Func → Array String) (funcs : Array Func) (memFuncs : Array String) : Array String := Id.run do
   let mut out : Array String := #[]
   let mut changed := true
   while changed do
@@ -1866,7 +1872,7 @@ def withBlocks (program : Program) (ids : Array (String × Array Nat)) : Program
     if same then s.prog else program
   | .error _ => program
 
-/-- Split the functions into the certificate fragment (closed under direct calls) and the
+/-- Split the functions into the certificate fragment (closed under calls, `calleesIn`) and the
 others, each with a reason. -/
 def fragment (program : Program) (spawn : CertSpawn)
     (shapes : Array (String × CertShape)) : Array Func × Array (String × String) := Id.run do
@@ -1890,7 +1896,8 @@ def fragment (program : Program) (spawn : CertSpawn)
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) >>= fun cs => do
             localsReason f sh (concFuncs.contains f.name)
-            pure cs
+            indirectReason program f
+            pure (cs ++ indirectTargets program f)
     match reason with
     | .ok cs => cands := cands.push (f, cs)
     | .error e => out := out.push (f.name, e)
@@ -1901,14 +1908,15 @@ def fragment (program : Program) (spawn : CertSpawn)
   while changed do
     changed := false
     let funcs := cands.map (·.1)
-    let callers := viewCallers funcs memFuncs
+    let callers := viewCallers (calleesIn program) funcs memFuncs
     let restrictedIn (names : Array String) : Option (String × String) :=
       funcs.findSome? fun g => if names.contains g.name then (restricted? g).map (g.name, ·) else none
     let mut keep := #[]
     for (f, cs) in cands do
       let reason : Except String Unit := do
         if let some missing := cs.find? fun c => !funcs.any (·.name == c) then
-          throw s!"calls `{missing}`, which is outside the fragment"
+          throw <| if (callsIn f).contains missing then s!"calls `{missing}`, which is outside the fragment"
+            else s!"can call `{missing}` through a pointer, which is outside the fragment"
         for w in spawnsIn f do
           let some g := funcs.find? (·.name == w) | throw s!"spawns `{w}`, which is outside the fragment"
           if isView g memFuncs || callers.contains w then
@@ -3642,7 +3650,7 @@ def closedCert (table : Array Func) (air stem : Func → String) (lemmasOf : Fun
     (table.toList.flatMap fun f => [s!"lookup_{stem f}"] ++ openAir f (air f) ++ lemmasOf f).eraseDups
   #["/-- The certified functions of `table` call only each other. -/",
     "theorem closed : (table.all fun n => (program.lookup n).all fun f =>",
-    "    Walk.everyBody (callsIn table) f.body.toList) = true := by",
+    "    Walk.everyBody (callsIn program f table) f.body.toList) = true := by",
     s!"  simp only [{", ".intercalate set}]", ""]
 
 /-- The declarations of a recursive clique of functions: its compiler group with the members in the
@@ -3969,7 +3977,8 @@ A caller has the first direction only (`<d>_sound`) where a callee does: `Sem.ru
 `Sem.agrees_recursive`. -/
 def callersCert (callers views table : Array Func) (shapes : Array (String × CertShape)) (ns : String)
     (gen air stem : Func → String) (lemmasOf : Func → List String) (theoremOf : Func → String × Bool)
-    (isMem : Func → Bool) (viewed : ViewsCert) (reaching : Array String) (declGroups : Array DeclGroup)
+    (isMem : Func → Bool) (callsIn : Func → Array String)
+    (viewed : ViewsCert) (reaching : Array String) (declGroups : Array DeclGroup)
     (compiled : Array CompiledGroup) : Except String (Array String) := do
   let funcs := table ++ views ++ callers
   let callsOf (f : Func) : Array Func := (callsIn f).filterMap fun n => funcs.find? (·.name == n)
@@ -4096,7 +4105,7 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
         "    simp only [air_sem]",
         "  · simp only [callGen, h, Bool.false_eq_true, ite_false]",
         "    rw [execFunc]", "    split", "    · exact absurd ‹_› h", "    · rfl", "",
-        s!"theorem {d}_calls : Walk.everyBody (callsIn {list (own ++ outer)}) {air f}.body.toList = true := by",
+        s!"theorem {d}_calls : Walk.everyBody (callsIn program {air f} {list (own ++ outer)}) {air f}.body.toList = true := by",
         s!"  simp only [{", ".intercalate (["Walk.everyBody", "Walk.everyInst", "Walk.everyCases", "callsIn", "air_sem",
           air f] ++ lemmasOf f)}]", ""]
     let hcall : Array String := if outer.isEmpty then #["intro c hc", "cases hc"] else
@@ -4292,9 +4301,10 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
 start memory and answer of the scheduler, the tree of sync ops of the AIR run is the generated
 definition's, its results encoded. `frag`: the certified functions of `table`, which a concurrent
 function calls with no stop. -/
-def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (String × CertShape)) (ns : String)
+def concCert (program : Program) (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (String × CertShape)) (ns : String)
     (genName airName declOf : Func → String) (lemmasOf : Func → List String) : Except String (Array String) := do
   if conc.isEmpty then return #[]
+  let callsIn := calleesIn program
   let names := conc.map (·.name)
   let T := s!"{ns}.Tgt"
   let O := s!"Oracle (Zig.ConcM {T})"
@@ -4318,7 +4328,7 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
       s!"  | {str f.name}, args =>\n    {encMap s} <$> {genName f} {" ".intercalate args.toList}"
   -- The callees by name: `simp` then needs no proof that a name is none of `concTable`.
   for f in frag do
-    if conc.any (usesIn · |>.contains f.name) || covered.any (·.f.name == f.name) then
+    if conc.any (usesIn program · |>.contains f.name) || covered.any (·.f.name == f.name) then
       out := out.push s!"  | {str f.name}, args => Zig.ConcM.liftMem (gen {str f.name} args)"
   out := out.push "  | name, args => Zig.ConcM.liftMem (gen name args)\n"
   let mut fixes : Array String := #[]
@@ -4416,7 +4426,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let airName (f : Func) := s!"air_{declOf f.name}"
   let genName (f : Func) := s!"{ns}.{leanDecl f.name}"
   let names := frag.map (·.name)
-  let reaching := viewCallers frag memFuncs
+  let callsIn := calleesIn program
+  let usesIn := usesIn program
+  let reaching := viewCallers callsIn frag memFuncs
   let calling (f : Func) := (callsIn f).any names.contains
   let isMem (f : Func) := memFuncs.contains f.name
   -- The functions of `callersCert`: `callGen` answers a call with arguments of the parameters' types
@@ -4445,6 +4457,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       "\nimport Air2Lean.SemLocals" ++
+      (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
@@ -4542,6 +4555,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         lines := lines ++ (← decls structs f t)
     lines := lines ++ (← openFacts structs f (airName f))
     lines := lines ++ (← localFacts f (airName f))
+    lines := lines ++ indirectFacts program f (airName f)
   -- The semantics has the error numbering itself, the generated code its definition.
   if (errorTableOf funcs).isSome then
     lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]
@@ -4578,8 +4592,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       viewsCert views frag shapes ns genName airName (declOf ·.name) reductionLemmasOf theoremOf asked parts.declGroups compiled
     if callers.isEmpty then return viewed.lines
     return viewed.lines ++ (← callersCert callers views frag shapes ns genName airName (declOf ·.name)
-      reductionLemmasOf theoremOf isMem viewed reaching parts.declGroups compiled)
-  let concSection ← concCert conc frag parts.spawn shapes ns genName airName (declOf ·.name) reductionLemmasOf
+      reductionLemmasOf theoremOf isMem callsIn viewed reaching parts.declGroups compiled)
+  let concSection ← concCert program conc frag parts.spawn shapes ns genName airName (declOf ·.name) reductionLemmasOf
   if frag.isEmpty then
     lines := lines ++ (← viewSection fun _ => ("", false)) ++ concSection
     lines := lines.push s!"end {ns}.AirCert"

@@ -743,7 +743,7 @@ theorem agrees_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (
 
 /-- A function whose body calls only `names` depends on the oracle only there. -/
 theorem execFunc_calls {p : Prog} {f : Func} {names : List String} {o₁ o₂ : Oracle}
-    (hc : Walk.everyBody (callsIn names) f.body.toList = true) (h : ∀ n ∈ names, o₁ n = o₂ n)
+    (hc : Walk.everyBody (callsIn p f names) f.body.toList = true) (h : ∀ n ∈ names, o₁ n = o₂ n)
     (args : List Value) : execFunc p o₁ f args = execFunc p o₂ f args := by
   unfold execFunc
   simp only [execBody_calls p f args (fun _ => none) _ h _ _ hc]
@@ -757,7 +757,7 @@ theorem Oracle.only_eq {names : List String} {o : Oracle} : ∀ c ∈ names, o c
 
 /-- Oracles that agree on the callees of `f` give runs of `f` that agree. -/
 theorem execFunc_agrees_calls {p : Prog} {f : Func} {names : List String} {o A : Oracle}
-    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hc : Walk.everyBody (callsIn p f names) f.body.toList = true)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (o c args) (A c args)) (args : List Value) :
     Agrees E l r (execFunc p o f args) (execFunc p A f args) := by
   rw [execFunc_calls hc Oracle.only_eq, execFunc_calls (o₁ := A) hc Oracle.only_eq]
@@ -769,14 +769,14 @@ theorem execFunc_agrees_calls {p : Prog} {f : Func} {names : List String} {o A :
 /-- **One caller.** A function whose callees answer as `G` does, and whose run under `G` is `G`'s own
 answer, answers as `G`. -/
 theorem agrees_execFunc {p : Prog} {n : String} {f : Func} {names : List String} {o G : Oracle}
-    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hc : Walk.everyBody (callsIn p f names) f.body.toList = true)
     (hfix : ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (o c args) (G c args)) (args : List Value) :
     Agrees E l r (execFunc p o f args) (G n args) :=
   hfix args ▸ execFunc_agrees_calls hc hcall args
 
 theorem agrees_run {p : Prog} {n : String} {f : Func} {names : List String} {G : Oracle}
-    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn p f names) f.body.toList = true)
     (hfix : ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (run p c args) (G c args)) (args : List Value) :
     Agrees E l r (run p n args) (G n args) := by
@@ -788,7 +788,7 @@ open Lean.Order in
 where they have a behaviour, so do the functions `ns`. -/
 theorem agrees_recursive {p : Prog} {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+      Walk.everyBody (callsIn p f (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E true r (run p c args) (G c args)) :
     ∀ n ∈ ns, ∀ args, Agrees E true r (run p n args) (G n args) := by
   refine (run.fixpoint_induct p (motive := fun o => o ⊑ run p ∧
@@ -833,7 +833,7 @@ variable {E : Error → Prop} {l r : Bool}
 
 /-- An oracle below another one on the callees of `f` gives a run of `f` below. -/
 theorem execFunc_le_calls {p : Prog} {f : Func} {names : List String} {o A : Oracle}
-    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hc : Walk.everyBody (callsIn p f names) f.body.toList = true)
     (hcall : ∀ c ∈ names, ∀ args, A c args ⊑ o c args) (args : List Value) :
     execFunc p A f args ⊑ execFunc p o f args := by
   rw [execFunc_calls hc Oracle.only_eq, execFunc_calls (o₁ := o) hc Oracle.only_eq]
@@ -844,7 +844,7 @@ theorem execFunc_le_calls {p : Prog} {f : Func} {names : List String} {o A : Ora
 
 /-- **One caller, exactly.** -/
 theorem run_eq {p : Prog} {n : String} {f : Func} {names : List String} {G : Oracle}
-    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn p f names) f.body.toList = true)
     (hfix : ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, run p c args = G c args) (args : List Value) :
     run p n args = G n args := by
@@ -853,7 +853,7 @@ theorem run_eq {p : Prog} {n : String} {f : Func} {names : List String} {G : Ora
 /-- **Recursive callers: soundness.** -/
 theorem run_le_recursive {p : Prog} {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+      Walk.everyBody (callsIn p f (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, run p c args ⊑ G c args) :
     ∀ n ∈ ns, ∀ args, run p n args ⊑ G n args := by
   refine (run.fixpoint_induct p (motive := fun o => o ⊑ run p ∧ ∀ n ∈ ns, ∀ args, o n args ⊑ G n args) ?_ ?_).2
@@ -883,7 +883,7 @@ theorem run_le_recursive {p : Prog} {ns names : List String} {G : Oracle}
 
 /-- A certified function of the closed table `t` that has soundness only. -/
 theorem run_le_table {p : Prog} {t : Table} {G : Oracle} (hG : runOn p t ⊑ G)
-    (hc : (t.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn t) f.body.toList) = true)
+    (hc : (t.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn p f t) f.body.toList) = true)
     {n : String} (hn : n ∈ t) (args : List Value) : run p n args ⊑ G n args := by
   rw [← runOn_eq_run hc hn]; exact hG n args
 
@@ -900,7 +900,7 @@ theorem map_le_run {α : Type} {enc : α → Value} {x : MemM α} {y : MemM Valu
 leave (`hleast`), so it is their run. -/
 theorem run_eq_recursive {p : Prog} {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+      Walk.everyBody (callsIn p f (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, run p c args = G c args)
     (hleast : ∀ o : Oracle,
       (∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args) →
@@ -920,7 +920,7 @@ noncomputable def agreeing (E : Error → Prop) (p : Prog) (ns : List String) (G
 leave (`hleast`), and `agreeing` is one. -/
 theorem agrees_eq_recursive {p : Prog} {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+      Walk.everyBody (callsIn p f (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E false false (run p c args) (G c args))
     (hns : ∀ c ∈ names, c ∉ ns)
     (hleast : ∀ o : Oracle,

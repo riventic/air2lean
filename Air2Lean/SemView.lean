@@ -3182,32 +3182,51 @@ A certificate states a function without memory for the program restricted to its
 The composition needs the answers of the program itself (`run`), which are the same when the
 names are closed under calls. -/
 
-/-- The instruction calls no function outside `names` (a panic handler is no call: it throws). A
-call through a pointer is none here: it can reach every function of the pointer's type. -/
-def callsIn (names : List String) (i : Inst) : Bool :=
+/-- The instruction, of the function `f`, calls no function outside `names` (a panic handler is no call: it
+throws). A call through a pointer can run every function of `Program.fnTargets`. -/
+def callsIn (prog : Prog) (f : Func) (names : List String) (i : Inst) : Bool :=
   match i.op with
   | .call (.func n ..) _ => (panicOf? n).isSome || names.contains n
-  | .call .. => false
+  | .call .. => (prog.fnTargets f).all names.contains
   | _ => true
+
+/-- A step after a scalar computation needs to be known at that computation's result only. -/
+theorem liftR_bind_congr {α β : Type} (x : Result α) {k₁ k₂ : α → SM β}
+    (h : ∀ a, x.run = some (.ok a) → k₁ a = k₂ a) : (liftR x : SM α) >>= k₁ = liftR x >>= k₂ := by
+  cases hx : x.run with
+  | none => obtain rfl : x = ExceptT.mk none := hx; rfl
+  | some r => cases r with
+    | error e => obtain rfl : x = throw e := hx; rfl
+    | ok a => obtain rfl : x = pure a := hx; funext s m; exact congrFun (congrFun (h a rfl) s) m
+
+/-- A call through a pointer in `f` reads its oracle only at `Program.fnTargets`. -/
+theorem callPtr_calls (prog : Prog) (f : Func) (args : List Value) (view : InstId → Option (Array Value))
+    (slots : List (InstId × Zig.Ptr)) {o₁ o₂ : Oracle} (h : ∀ n ∈ prog.fnTargets f, o₁ n = o₂ n) (env : Env)
+    (callee : Val) (vals : Array Val) :
+    (callPtr ⟨prog, f, args, o₁, view, slots⟩ env callee vals : SM Value) =
+      callPtr ⟨prog, f, args, o₂, view, slots⟩ env callee vals := by
+  simp only [callPtr]
+  refine bind_congr fun q => bind_congr fun vs => liftR_bind_congr _ fun n hn => ?_
+  rw [h n (Program.fnAt_mem hn)]
 
 /-- A body reads its oracle only at the functions that it calls. -/
 theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     (view : InstId → Option (Array Value)) (slots : List (InstId × Zig.Ptr)) {names : List String}
     {o₁ o₂ : Oracle}
     (h : ∀ n ∈ names, o₁ n = o₂ n) :
-    ∀ l env, Walk.everyBody (callsIn names) l = true →
+    ∀ l env, Walk.everyBody (callsIn prog f names) l = true →
       execBody ⟨prog, f, args, o₁, view, slots⟩ l env = execBody ⟨prog, f, args, o₂, view, slots⟩ l env := by
   apply execBody.induct ⟨prog, f, args, o₁, view, slots⟩
-    (motive2 := fun i rest env => Walk.everyInst (callsIn names) i = true →
-      Walk.everyBody (callsIn names) rest = true →
+    (motive2 := fun i rest env => Walk.everyInst (callsIn prog f names) i = true →
+      Walk.everyBody (callsIn prog f names) rest = true →
       execInst ⟨prog, f, args, o₁, view, slots⟩ i rest env = execInst ⟨prog, f, args, o₂, view, slots⟩ i rest env)
-    (motive4 := fun x cs el env => Walk.everyCases (callsIn names) cs = true →
-      Walk.everyBody (callsIn names) el.toList = true →
+    (motive4 := fun x cs el env => Walk.everyCases (callsIn prog f names) cs = true →
+      Walk.everyBody (callsIn prog f names) el.toList = true →
       execSwitch ⟨prog, f, args, o₁, view, slots⟩ x cs el env = execSwitch ⟨prog, f, args, o₂, view, slots⟩ x cs el env)
-    (motive5 := fun id body env => Walk.everyBody (callsIn names) body.toList = true →
+    (motive5 := fun id body env => Walk.everyBody (callsIn prog f names) body.toList = true →
       execLoop ⟨prog, f, args, o₁, view, slots⟩ id body env = execLoop ⟨prog, f, args, o₂, view, slots⟩ id body env)
-    (motive3 := fun id cs el env => Walk.everyCases (callsIn names) cs.toList = true →
-      Walk.everyBody (callsIn names) el.toList = true →
+    (motive3 := fun id cs el env => Walk.everyCases (callsIn prog f names) cs.toList = true →
+      Walk.everyBody (callsIn prog f names) el.toList = true →
       execDispatch ⟨prog, f, args, o₁, view, slots⟩ id cs el env =
         execDispatch ⟨prog, f, args, o₂, view, slots⟩ id cs el env)
   case case1 => intros; simp only [execBody]
@@ -3245,7 +3264,11 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     intro i rest env callee args hnf hop ih hc hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hi := Walk.everyInst_self hc
-    cases callee <;> first | exact (hnf _ _ _ rfl).elim | simp [callsIn] at hi
+    have ht : (prog.fnTargets f).all names.contains = true := by
+      cases callee <;> first | exact (hnf _ _ _ rfl).elim | exact hi
+    rw [execInst_call hnf, execInst_call hnf, callPtr_calls prog f args view slots fun n hn =>
+      h n (List.contains_iff_mem.1 (List.all_eq_true.1 ht n hn))]
+    exact bind_congr fun v => ih v hrest
   all_goals
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *
@@ -3264,10 +3287,10 @@ open Lean.Order in
 /-- The program restricted to names that are closed under calls answers them as the program. -/
 theorem runOn_eq_run {p : Prog} {names : List String}
     (hc : (names.all fun n => (p.lookup n).all fun f =>
-      Walk.everyBody (callsIn names) f.body.toList) = true)
+      Walk.everyBody (callsIn p f names) f.body.toList) = true)
     {n : String} (hn : n ∈ names) (args : List Value) : runOn p names n args = run p n args := by
   replace hc : ∀ n ∈ names, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn names) f.body.toList = true := fun n hn f hf => by
+      Walk.everyBody (callsIn p f names) f.body.toList = true := fun n hn f hf => by
     simpa only [hf, Option.all_some] using List.all_eq_true.1 hc n hn
   have hle : runOn p names ⊑ run p := by
     apply runOn.fixpoint_induct p names (motive := fun r => r ⊑ run p)
