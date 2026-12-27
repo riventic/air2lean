@@ -978,8 +978,11 @@ theorem intAlignCap_none {d : Dialect}
       exact this.1
     have hq : ∀ t ∈ Target.qualified, ∀ v ∈ t.intAlign8, t.arch = "s390x" ∨ t.arch = "mips64" ∧ v = .v0_14_1 := by
       decide
-    refine if_neg fun hc => ?_
+    split
+    case isFalse => rfl
+    rename_i hc
     simp only [Option.any_some, List.contains_iff_mem] at hc
+    exfalso
     rcases hq t (List.mem_of_find?_eq_some h) _ hc with e | e
     · exact hs (ha ▸ e)
     · simp [e.2, ← ha, e.1] at hm
