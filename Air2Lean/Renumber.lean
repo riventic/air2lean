@@ -1238,7 +1238,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)
     | exact fun m => noCell_partWise.loadEnc_ok (R := fun _ => True) trivial (fun _ _ => rfl)
         (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
-    | exact noCell_partWise.loadBits_ok (noCell_partWise.bitAccess_ofBits (by assumption)) _ _ _ _
+    | exact noCell_partWise.loadHost_ok (noCell_partWise.bitAccess_ofBits (by assumption)) _ _ _ _
     | (apply mok_bind; intro _)
     | split)
 

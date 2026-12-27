@@ -933,12 +933,15 @@ theorem bitAccess_ofBits {f : Func} {o : Option TyId} {host off : Nat} {d : Pack
     · cases hb
   · cases hb
 
-/-- A load through a bit-pointer gives a value of its dictionary's bits. -/
-theorem loadBits_ok {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b))
-    (host align off : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
-    ∀ r, ((@Zig.loadBits Value d.bits d.inst host align off p).run m).run = some (.ok r) → P r.1 := by
+/-- A load of bytes that reads the dictionary's bits from them (`g`) gives a value of its bits. -/
+theorem loadBitsBy_ok {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b))
+    (g : Array Zig.Byte → Option (BitVec d.bits)) (size align : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
+    ∀ r, ((do
+      let bs ← Zig.loadBytes p size align
+      match g bs with
+      | some b => @Zig.Packed.ofBits? Value d.bits d.inst b
+      | none => throw .unspecified : Zig.MemM Value).run m).run = some (.ok r) → P r.1 := by
   intro r hr
-  unfold Zig.loadBits at hr
   rw [StateT.run_bind] at hr
   obtain ⟨⟨bs, m'⟩, _, hr⟩ := Result.bind_ok hr
   try dsimp only at hr
@@ -957,6 +960,17 @@ theorem loadBits_ok {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.
     rw [StateT.run_lift] at hr
     obtain ⟨a, ha, _⟩ := Result.bind_ok hr
     cases ha
+
+/-- A load through a bit-pointer gives a value of its dictionary's bits. -/
+theorem loadHost_ok {f : Func} {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b))
+    (host align off : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
+    ∀ r, ((loadHost f d host align off p).run m).run = some (.ok r) → P r.1 := by
+  unfold loadHost
+  split
+  · split
+    · exact loadBitsBy_ok hd (fun bs => Zig.readHostExt .big host bs off d.bits) _ _ _ _
+    · exact loadBitsBy_ok hd (fun bs => Zig.readBits (Zig.ByteOrder.big.arrange bs) off d.bits) _ _ _ _
+  · exact loadBitsBy_ok hd (fun bs => Zig.readBits bs off d.bits) _ _ _ _
 
 /-- A packed struct's dictionary decodes a value of its bits. -/
 theorem decodes_packedEnc {R : Zig.Ptr → Prop} (s : PackedStore) (d : PackedDict)

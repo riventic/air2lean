@@ -711,6 +711,32 @@ theorem storeBits {n : Nat} [Packed α n] (host al off : Nat) (p : Ptr) (v : α)
 theorem storeUndefBits (n host al off : Nat) (p : Ptr) : ReadCongr (Zig.storeUndefBits n host al off p) :=
   (loadBytes ..).bind fun _ => storeBytes ..
 
+theorem loadBitsOf {n : Nat} [Packed α n] (o : ByteOrder) (host al off : Nat) (p : Ptr) :
+    ReadCongr (Zig.loadBitsOf o α host al off p) := by
+  refine (loadBytes ..).bind fun bs => ?_
+  split
+  · exact .lift _
+  · exact .throw _
+
+theorem loadBitsExt {n : Nat} [Packed α n] (o : ByteOrder) (k size al off : Nat) (p : Ptr) :
+    ReadCongr (Zig.loadBitsExt o k α size al off p) := by
+  refine (loadBytes ..).bind fun bs => ?_
+  split
+  · exact .lift _
+  · exact .throw _
+
+theorem storeBitsOf {n : Nat} [Packed α n] (o : ByteOrder) (host al off : Nat) (p : Ptr) (v : α) :
+    ReadCongr (Zig.storeBitsOf o host al off p v) := (loadBytes ..).bind fun _ => storeBytes ..
+
+theorem storeBitsExt {n : Nat} [Packed α n] (o : ByteOrder) (k size al off : Nat) (p : Ptr) (v : α) :
+    ReadCongr (Zig.storeBitsExt o k size al off p v) := (loadBytes ..).bind fun _ => storeBytes ..
+
+theorem storeUndefBitsOf (o : ByteOrder) (n host al off : Nat) (p : Ptr) :
+    ReadCongr (Zig.storeUndefBitsOf o n host al off p) := (loadBytes ..).bind fun _ => storeBytes ..
+
+theorem storeUndefBitsExt (o : ByteOrder) (k n size al off : Nat) (p : Ptr) :
+    ReadCongr (Zig.storeUndefBitsExt o k n size al off p) := (loadBytes ..).bind fun _ => storeBytes ..
+
 theorem optionalErrorIsSomeW (b : Nat) (d : ErrorDomain) (al : Nat) (p : Ptr) :
     ReadCongr (Zig.optionalErrorIsSomeW b d al p) :=
   (loadBytes ..).bind fun _ => (lift _).bind fun _ => .pure _

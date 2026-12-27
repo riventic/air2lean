@@ -750,9 +750,10 @@ the pair, `struct_field_val` the active field's payload (another field: illegal 
 generated accessor's; with safety Sema checks the tag first). In memory a union is its tag and its
 payload at the compiler's offsets (`unionOffsets?`), the rest undefined (`unionEnc`, the generated
 `Zig.Enc`); `set_union_tag` writes the tag and keeps the payload's bytes, as the generated code does,
-and a field pointer points to the payload. A tagged union whose layout is not the compiler's rule (0.16.0
-stores no tag for a union with one inhabited field) or with a field without a layout (`noreturn`)
-has no memory dictionary (stuck). An `extern` or `packed` union is its bytes (§Extern and packed
+and a field pointer points to the payload. A `noreturn` field is never active (`uninhabitedTy`): it takes no
+part in the layout, and bytes with its tag are no value. A tagged union whose layout is not the
+compiler's rule (0.16.0 stores no tag for a union with one inhabited field) has no memory dictionary
+(stuck). An `extern` or `packed` union is its bytes (§Extern and packed
 unions); every field pointer of one is its address (`unionFieldOffset?`). -/
 
 /-- The tag of field `idx` of the tagged union `t`: the tag type's signedness and width and the value
@@ -846,11 +847,12 @@ def layoutOf (f : Func) (t : TyId) : Option (Nat × Nat) := do
 /-- The tag's and the payload's byte offsets in the tagged union `t`, by the compiler's rule
 (`Type.unionLayout`): the payload has the largest field size and the largest field alignment; the
 more aligned of the two comes first, the tag when they are equal. `none` unless that rule gives the
-exporter's size and alignment, and for a tag or a field without a layout (`noreturn`). -/
+exporter's size and alignment, and for a tag or a field without a layout. A `noreturn` field adds no
+payload bytes (`inhabitedFields`). -/
 def unionOffsets? (f : Func) (t : TyId) : Option (Nat × Nat) :=
   match tyOf f t with
   | .union _ _ (some tag) fields =>
-    match layoutOf f tag, fields.toList.mapM fun ft => layoutOf f ft.2 with
+    match layoutOf f tag, (inhabitedFields f.types fields).toList.mapM fun ft => layoutOf f ft.2 with
     | some (ts, ta), some ls =>
       let ps := ls.foldl (fun m l => Nat.max m l.1) 0
       let pa := ls.foldl (fun m l => Nat.max m l.2) 1
@@ -1221,6 +1223,15 @@ a tag without a name so). The generated `instance : Zig.Enc U` (`Emit.lean`'s `e
     | some (_, e) => do pure (.ofList [tag, ← @Zig.Enc.decodeAt Value e bs po])
     | none => throw .illegal
 
+/-- The fields of a tagged union that can be active (no `noreturn` one, `uninhabitedTy`), each with its
+index: the parts of its dictionary. -/
+def unionParts (f : Func) (fields : Array (String × TyId)) : List ((String × TyId) × Nat) :=
+  fields.zipIdx.toList.filter fun x => !uninhabitedTy f.types x.1.2
+
+theorem mem_of_unionParts {f : Func} {fields : Array (String × TyId)} {x : String × TyId} {k : Nat}
+    (h : (x, k) ∈ unionParts f fields) : x ∈ fields :=
+  Array.fst_mem_of_mem_zipIdx (Array.mem_toList_iff.1 (List.mem_of_mem_filter h))
+
 /-- `unionEnc` from the tag's dictionary, the offsets (`unionOffsets?`), the exporter's layout and
 the fields' tags and dictionaries; `none` when a part is missing. -/
 def unionEncOf (te : Option (Zig.Enc Value)) (offs l : Option (Nat × Nat))
@@ -1543,7 +1554,7 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
     | some (.union _ _ (some tag) fields) =>
       if unionTy f t then
         unionEncOf (encOf f n tag) (unionOffsets? f t) (layoutOf f t)
-          (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
+          ((unionParts f fields).mapM fun ((_, ft), k) =>
             (unionTagVal? f t k).bind fun tv => (encOf f n ft).map fun e => (tv, e))
       else none
     -- An `extern` or `packed` union: its bytes (`untaggedEnc?`).
@@ -2564,7 +2575,7 @@ def reprEncOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
     | some (.union _ _ (some tag) fields) =>
       if unionTy f t then
         unionEncOf (reprEncOf f n tag) (unionOffsets? f t) (layoutOf f t)
-          (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
+          ((unionParts f fields).mapM fun ((_, ft), k) =>
             (unionTagVal? f t k).bind fun tv => (reprEncOf f n ft).map fun e => (tv, e))
       else none
     | _ => if sliceFree f (n + 1) t then encOf f (n + 1) t else none
@@ -2702,7 +2713,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       let vb ← operand f env b
       let y ← vb.asFloat fmt
       pure (.bool (← softF80 f [va, vb] (pure (floatCmp op x y))))
-    -- A packed struct or packed union: its bits (`packedEq`). An error or an optional: `plainEq?`.
+    -- A packed struct or packed union: its bits (`packedEq`). An error or an optional: `plainEq`.
     | x => match (operandTy env a).bind (packedVal? f), op with
       | some d, .eq => do pure (.bool (← packedEq d x (← operand f env b)))
       | some d, .ne => do pure (.bool (!(← packedEq d x (← operand f env b))))
@@ -3049,18 +3060,18 @@ def sliceOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Slice × Nat) :=
 
 A pointer to a field of a packed struct that does not start and end at byte boundaries is a
 *bit-pointer* `*align(a:o:h) T`: the address of its host integer (`h` bytes) and the field's first
-bit `o` in it. A load and a store read and write the field's bits of the host (`Zig.loadBits`,
-`Zig.storeBits`, `Zig.storeUndefBits`, little-endian) through the pointee's `Zig.Packed`
+bit `o` in it. A load and a store read and write the field's bits of the host (`loadHost`, `storeHost`,
+`storeUndefHost`) through the pointee's `Zig.Packed`
 dictionary, as the generated code does (`Emit.lean`'s `loadMem` and `store`). -/
 
 /-- The host size and bit offset of a bit-pointer type `t` into a packed struct field: a single
 pointer, not `volatile` or `allowzero`, no vector lane pointer (an export that does not say so has
-no bit-pointer here), at a little-endian target. `none` for every other type. -/
+no bit-pointer here). `none` for every other type. -/
 def bitPtr? (f : Func) (t : TyId) : Option (Nat × Nat) :=
   match f.types[t]?, f.layouts[t]? with
   | some (.ptr size _ _), some l =>
     if size == "one" && l.hostSize != 0 && !l.isVolatile && !l.allowzero && !l.isLanePtr &&
-        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)
+        l.vectorIndexExported then some (l.hostSize, l.bitOffset)
     else none
   | _, _ => none
 
@@ -3073,6 +3084,38 @@ def bitAccess? (f : Func) (t : TyId) : Option (Nat × Nat × PackedDict) :=
     | some d => if off + d.bits ≤ 8 * host then some (host, off, d) else none
     | none => none
   | none => none
+
+/-- The size of the ABI integer through which a big-endian target that stores integers extended accesses a
+bit-pointer's host of `host` bytes, if it is larger than the host (a 3-byte host is a `u24`, loaded as
+its `u32`; the translator's `extHostSize?`). -/
+def hostCell? (f : Func) (host : Nat) : Option Nat :=
+  let size := Zig.intSizeAt f.dialect.intAlignCap (8 * host)
+  if f.dialect.packedExt && size != host then some size else none
+
+/-- Load the field of the dictionary `d` at bit `off` of the host at `q` (`host` bytes, alignment
+`align`), by the byte order: the bit offset counts from the host's least significant bit at both. -/
+def loadHost (f : Func) (d : PackedDict) (host align off : Nat) (q : Zig.Ptr) : MemM Value :=
+  if f.dialect.bigEndian then
+    match hostCell? f host with
+    | some size => @Zig.loadBitsExt .big host Value d.bits d.inst size align off q
+    | none => @Zig.loadBitsOf .big Value d.bits d.inst host align off q
+  else @Zig.loadBits Value d.bits d.inst host align off q
+
+/-- Store `x` in that field (`loadHost`). -/
+def storeHost (f : Func) (d : PackedDict) (host align off : Nat) (q : Zig.Ptr) (x : Value) : MemM Unit :=
+  if f.dialect.bigEndian then
+    match hostCell? f host with
+    | some size => @Zig.storeBitsExt .big host Value d.bits d.inst size align off q x
+    | none => @Zig.storeBitsOf .big Value d.bits d.inst host align off q x
+  else @Zig.storeBits Value d.bits d.inst host align off q x
+
+/-- Make that field's `n` bits undefined (`loadHost`). -/
+def storeUndefHost (f : Func) (n host align off : Nat) (q : Zig.Ptr) : MemM Unit :=
+  if f.dialect.bigEndian then
+    match hostCell? f host with
+    | some size => Zig.storeUndefBitsExt .big host n size align off q
+    | none => Zig.storeUndefBitsOf .big n host align off q
+  else Zig.storeUndefBits n host align off q
 
 /-- A plain pointer is no bit-pointer. -/
 theorem bitAccess?_plain {f : Func} {t : TyId} (hp : f.plainPtr t = true) : bitAccess? f t = none := by
@@ -3122,20 +3165,28 @@ def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Na
     then some (bit / 8) else none
 
 /-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` of the union that a pointer
-of type `t` points to, both `Func.ptrTy`: a tagged union's payload (`unionOffsets?`); byte 0 of an
-`extern` union, and of a `packed` one at a little-endian target (every field starts at bit 0). -/
+of type `t` points to. Both are `Func.ptrTy`: a tagged union's payload (`unionOffsets?`); byte 0 of an
+`extern` union, and of a `packed` one (every field starts at bit 0), at a big-endian target only for a
+field of the union's width (a narrower one is not in the union's first bytes). Or both are
+bit-pointers with the same host and bit offset, to a `packed` union inside a packed struct and its
+field: the same address (the compiler's `Type.packedStructFieldPtrInfo` for the union, bit 0 for its
+field). -/
 def unionFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
   if f.ptrTy t && f.ptrTy rt then
     match (pointee? f t).map fun u => (u, tyOf f u) with
     | some (u, .union _ layout tag fields) =>
-      if idx < fields.size then
-        match tag with
+      match fields[idx]? with
+      | some (_, ft) => match tag with
         | some _ => if unionTy f u then (unionOffsets? f u).map (·.2) else none
         | none =>
-          if layout == "extern" || (layout == "packed" && !f.dialect.bigEndian) then some 0 else none
-      else none
+          if layout == "extern" || (layout == "packed" && (!f.dialect.bigEndian ||
+              (packable? f u).any fun d => (packable? f ft).any (·.bits == d.bits))) then some 0 else none
+      | none => none
     | _ => none
-  else none
+  else match bitPtr? f t, bitPtr? f rt, (pointee? f t).map (tyOf f) with
+    | some b, some b', some (.union _ "packed" none fields) =>
+      if b == b' && idx < fields.size then some 0 else none
+    | _, _, _ => none
 
 /-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` from a base of type `t`:
 a field of a struct between pointers (`Func.fieldOffset?`), of a union
@@ -3373,15 +3424,15 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
     | w => storeEnc f (operandTy env v) p align w
 
 /-- Store the operand `v` through a bit-pointer to a field of the dictionary `d` (its host `host`
-bytes at alignment `align`, the field at bit `off`): its bits (`Zig.storeBits`); `undefined` makes
-them undefined (`Zig.storeUndefBits`). A value that is not of the field's type is stuck. -/
+bytes at alignment `align`, the field at bit `off`): its bits (`storeHost`); `undefined` makes
+them undefined (`storeUndefHost`). A value that is not of the field's type is stuck. -/
 def storeBitsAs (f : Func) (env : Env) (d : PackedDict) (host align off : Nat) (q : Zig.Ptr)
     (v : Val) : MemM Unit :=
   match v with
-  | .undef _ => Zig.storeUndefBits d.bits host align off q
+  | .undef _ => storeUndefHost f d.bits host align off q
   | v => do
     let x ← StateT.lift (operand f env v)
-    if d.ok x then @Zig.storeBits Value d.bits d.inst host align off q x else StateT.lift stuck
+    if d.ok x then storeHost f d host align off q x else StateT.lift stuck
 
 /-! ## Optionals in memory
 
@@ -3710,13 +3761,13 @@ def memsetAs (f : Func) (env : Env) (t : TyId) (p : Zig.Ptr) (n : BitVec 64) (a 
   | none => StateT.lift stuck
 
 /-- The parent check of `@fieldParentPtr` to the type `c` (`docs/illegal-behavior.md` row 40):
-`some none` for an `extern` struct, which needs none; `some (some (size, align))` for a parent
+`some none` for an `extern` struct and an `extern` or `packed` union, which need none; `some (some (size, align))` for a parent
 with no defined layout (`parentUnchecked`: an `auto` struct or union, a tuple), which must be a
-live, aligned object of its size (`Zig.checkParent`); `none` for every other parent (a packed
-struct, an `extern` or packed union), which stays outside. -/
+live, aligned object of its size (`Zig.checkParent`); `none` for a packed struct, whose parent address
+the compiler gets wrong (the checker rejects it). -/
 def parentCheck? (f : Func) (c : TyId) : Option (Option (Nat × Nat)) :=
   match f.types[c]? with
-  | some (.struct _ "extern" _) => some none
+  | some (.struct _ "extern" _) | some (.union _ "extern" _ _) | some (.union _ "packed" _ _) => some none
   | some t => if parentUnchecked t then (layoutOf f c).map some else none
   | none => none
 
@@ -3749,15 +3800,15 @@ pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`), pointer compar
 memory, slicing, parent pointers, names and the address of a `threadlocal` global. -/
 def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   match i.op with
-  -- Through a bit-pointer: the field's bits of the host (`Zig.loadBits`).
+  -- Through a bit-pointer: the field's bits of the host (`loadHost`).
   | .load p => match (operandTy env p).bind (bitAccess? f) with
     | some (host, off, d) => do
       let (q, a) ← StateT.lift (fieldBaseOperand f env p)
-      @Zig.loadBits Value d.bits d.inst host a off q
+      loadHost f d host a off q
     | none => do
       let (q, a) ← StateT.lift (ptrOperand f env p)
       loadAs f i.ty q a
-  -- Through a bit-pointer: the field's bits of the host (`Zig.storeBits`, `Zig.storeUndefBits`);
+  -- Through a bit-pointer: the field's bits of the host (`storeBitsAs`);
   -- a value that is not of the pointee type is stuck.
   | .store p v => match (operandTy env p).bind (bitAccess? f) with
     | some (host, off, d) => do
@@ -3949,7 +4000,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | _, _ => StateT.lift stuck
   | .fieldParentPtr fp idx => do
     let (q, _) ← StateT.lift (ptrOperand f env fp)
-    match f.fieldOffset? i.ty idx, pointee? f i.ty, f.ptrTy i.ty with
+    match (operandTy env fp).bind (fieldPtrOffset? f i.ty idx), pointee? f i.ty, f.ptrTy i.ty with
     | some off, some c, true => do
       let r ← projectTo f ((operandTy env fp).getD 0) i.ty q (·.add (-(off : Int)))
       checkParentOf f c r
@@ -5488,11 +5539,11 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       | _, _ => false
     if ok then [] else ["`@memcpy` or `@memmove` of operands that are no slices, array or many-item " ++
       "pointers, or of items without a size (not staged)"]
-  | .fieldParentPtr _ idx =>
-    let ok := (f.fieldOffset? i.ty idx).isSome && f.ptrTy i.ty &&
+  | .fieldParentPtr p idx =>
+    let ok := ((valTy tyOf p).bind (fieldPtrOffset? f i.ty idx)).isSome && f.ptrTy i.ty &&
       ((pointee? f i.ty).bind (parentCheck? f)).isSome
     if !valued i.ty || ok then [] else
-      ["`@fieldParentPtr` to a packed struct, a union, a tuple or a struct without a layout (stage 4)"]
+      ["`@fieldParentPtr` to a packed struct or a type without a layout (stage 4)"]
   | .sliceFieldPtr _ p => operand p (fun t => (pointee? f t).any f.sliceTy && f.ptrTy i.ty)
       "pointers into the fields of a slice that is volatile or bit-packed (not staged)"
   | .slice p _ => operand p f.ptrTy "a slicing of a volatile or bit-packed pointer (not staged)"
@@ -6816,7 +6867,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
   callValue_call callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
-  bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  bitAccess? bitPtr? loadHost storeHost storeUndefHost fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound

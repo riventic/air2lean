@@ -243,7 +243,7 @@ def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyI
       | none, _ => none
       | some ft, some tag => match unionTagVal? f t k with
         | some tv => joined (unionEncOf (itemEnc? f tag) (unionOffsets? f t) (layoutOf f t)
-            (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
+            ((unionParts f fields).mapM fun ((_, ft), k) =>
               (unionTagVal? f t k).bind fun tv => (itemEnc? f ft).map fun e => (tv, carry e)))
           ((constBytes f blockOf false ft.2 p).map fun bs => .ofList [tv, .bytes bs])
         | none => none

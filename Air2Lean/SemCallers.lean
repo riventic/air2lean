@@ -104,12 +104,39 @@ theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) : ReadCong
     · exact .ite (storeEnc ..) (withPtrEnc f fun e => store ..)
     · exact storeEnc ..
 
+theorem loadHost (f : Func) (d : PackedDict) (host al off : Nat) (q : Ptr) :
+    ReadCongr (Sem.loadHost f d host al off q) := by
+  unfold Sem.loadHost
+  split
+  · split
+    · exact @loadBitsExt _ _ d.inst ..
+    · exact @loadBitsOf _ _ d.inst ..
+  · exact @loadBits _ _ d.inst ..
+
+theorem storeHost (f : Func) (d : PackedDict) (host al off : Nat) (q : Ptr) (x : Value) :
+    ReadCongr (Sem.storeHost f d host al off q x) := by
+  unfold Sem.storeHost
+  split
+  · split
+    · exact @storeBitsExt _ _ d.inst ..
+    · exact @storeBitsOf _ _ d.inst ..
+  · exact @storeBits _ _ d.inst ..
+
+theorem storeUndefHost (f : Func) (n host al off : Nat) (q : Ptr) :
+    ReadCongr (Sem.storeUndefHost f n host al off q) := by
+  unfold Sem.storeUndefHost
+  split
+  · split
+    · exact storeUndefBitsExt ..
+    · exact storeUndefBitsOf ..
+  · exact storeUndefBits ..
+
 theorem storeBitsAs (f : Func) (env : Env) (d : PackedDict) (host al off : Nat) (q : Ptr) (v : Val) :
     ReadCongr (Sem.storeBitsAs f env d host al off q v) := by
   unfold Sem.storeBitsAs
   split
-  · exact storeUndefBits ..
-  · exact (lift _).bind fun _ => .ite (@storeBits _ _ d.inst ..) .stuck
+  · exact storeUndefHost ..
+  · exact (lift _).bind fun _ => .ite (storeHost ..) .stuck
 
 theorem optIsSomeAt (f : Func) (o : TyId) (q : Ptr) (a : Nat) : ReadCongr (Sem.optIsSomeAt f o q a) := by
   unfold Sem.optIsSomeAt
@@ -289,7 +316,7 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact .pure _
       | with_reducible exact .lift _
       | with_reducible exact .throw _
-      | with_reducible exact @loadBits _ _ (PackedDict.inst _) ..
+      | with_reducible exact loadHost ..
       | with_reducible exact loadAs ..
       | with_reducible exact storeBitsAs ..
       | with_reducible exact storeAs ..

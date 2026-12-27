@@ -649,7 +649,7 @@ theorem encIn_encOf (f : Func) :
           dsimp only at hft
           obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
           obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
-          exact ih _ _ he'' (hsf.2 (nm, ft) (Array.fst_mem_of_mem_zipIdx (Array.mem_toList_iff.1 hm)))
+          exact ih _ _ he'' (hsf.2 (nm, ft) (mem_of_unionParts hm))
       · cases he
     · split at he
       · obtain ⟨⟨size, align⟩, _, he⟩ := Option.bind_eq_some_iff.1 he
@@ -1756,10 +1756,14 @@ theorem memFree_load {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr → Prop
   refine ⟨Zig.decodeLoad m₀.blocks bs, decodeLoad_in hd _ hbs, fun m hm => ?_⟩
   simp [StateT.run_bind, hm.blocks]
 
-theorem memFree_loadBits {α : Type} {n : Nat} [Zig.Packed α n] {m₀ : Mem} {R : Zig.Ptr → Prop}
-    {P : α → Prop} {p : Zig.Ptr} (hp : RoPtr m₀ R p) (host al off : Nat)
-    (hP : ∀ b, P (Zig.Packed.ofBits b)) : MemFree m₀ P (Zig.loadBits α host al off p) := by
-  unfold Zig.loadBits
+/-- A load of bytes that reads a packed value's bits from them (`g`). -/
+theorem memFree_loadBitsBy {α : Type} {n : Nat} [Zig.Packed α n] {m₀ : Mem} {R : Zig.Ptr → Prop}
+    {P : α → Prop} {p : Zig.Ptr} (hp : RoPtr m₀ R p) (g : Array Zig.Byte → Option (BitVec n))
+    (size al : Nat) (hP : ∀ b, P (Zig.Packed.ofBits b)) : MemFree m₀ P (do
+      let bs ← Zig.loadBytes p size al
+      match g bs with
+      | some b => Zig.Packed.ofBits? (α := α) b
+      | none => throw .unspecified : MemM α) := by
   refine memFree_bind (memFree_loadBytes hp _ _) fun bs _ => ?_
   split
   · refine memFree_lift fun a ha => ?_
@@ -1768,6 +1772,18 @@ theorem memFree_loadBits {α : Type} {n : Nat} [Zig.Packed α n] {m₀ : Mem} {R
     · cases ha; exact hP _
     · cases ha
   · exact memFree_throw _
+
+theorem memFree_loadHost {m₀ : Mem} {R : Zig.Ptr → Prop} {P : Value → Prop} {p : Zig.Ptr} (f : Func)
+    (hp : RoPtr m₀ R p) (d : PackedDict) (host al off : Nat)
+    (hP : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b)) : MemFree m₀ P (loadHost f d host al off p) := by
+  unfold loadHost
+  split
+  · split
+    · exact @memFree_loadBitsBy Value d.bits d.inst _ _ _ _ hp
+        (fun bs => Zig.readHostExt .big host bs off d.bits) _ _ hP
+    · exact @memFree_loadBitsBy Value d.bits d.inst _ _ _ _ hp
+        (fun bs => Zig.readBits (Zig.ByteOrder.big.arrange bs) off d.bits) _ _ hP
+  · exact @memFree_loadBitsBy Value d.bits d.inst _ _ _ _ hp (fun bs => Zig.readBits bs off d.bits) _ _ hP
 
 theorem memFree_optIsSome {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr → Prop} {p : Zig.Ptr}
     (hp : RoPtr m₀ R p) : MemFree m₀ (fun _ => True) (Zig.optIsSome α p) := by
@@ -2086,12 +2102,14 @@ theorem memFree_storeBitsAs (env : Env) (d : PackedDict) (host al off : Nat) (v 
     memFree_storeBytes (P := fun _ => True) (hg.roPtr hq) al bs .write
   unfold storeBitsAs
   split
-  · unfold Zig.storeUndefBits
-    exact memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ => hs _ _
+  · unfold storeUndefHost
+    repeat' split
+    all_goals exact memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ => hs _ _
   · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun x _ => ?_
     split
-    · unfold Zig.storeBits
-      exact memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ => hs _ _
+    · unfold storeHost
+      repeat' split
+      all_goals exact memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ => hs _ _
     · exact memFree_lift okR_stuck
 
 theorem memFree_optIsSomeAt (o : TyId) (a : Nat) :
@@ -2414,7 +2432,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     split
     · rename_i host off d hb
       exact memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq =>
-        @memFree_loadBits Value d.bits d.inst _ _ _ _ (hg.roPtr hq) _ _ _
+        memFree_loadHost f (hg.roPtr hq) d _ _ _
           ((ptrsIn_partWise _).bitAccess_ofBits hb)
     · exact memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => memFree_loadAs hg hq _ _
   case store p v =>
