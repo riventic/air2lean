@@ -527,6 +527,26 @@ class FixtureTests(unittest.TestCase):
         for name in ("unused", "Asm.own"):
             self.assertNotIn("THR-01", entries[name]["premises"])
 
+    def test_structure_update_names_the_fields_that_it_copies(self):
+        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "Host\\.clock$"})
+        self.fixture.files["Proofs/Asm/Host.lean"] = """\
+            structure Host where
+              clock : Nat
+              /-- Two of them. -/
+              call send : Nat
+            def closed : Host where
+              clock := 0
+              call := 0
+              send := 0
+            def sending : Host := { closed with send := 1 }
+            theorem constant : sending = sending := rfl
+            theorem bound (h : Host) : { h with send := 1 } = { h with send := 1 } := rfl
+            theorem other : closed = closed := rfl
+            """
+        entries = self.written()
+        for name, expected in (("constant", True), ("bound", True), ("other", False)):
+            self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
+
     def test_gate_declaration_needs_an_indexed_theorem(self):
         self.gate_import()
         for name in ("Proofs", "Client"):

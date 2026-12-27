@@ -71,6 +71,9 @@ DOT_CTOR_RE = re.compile(r"(?<![\w.'!?)\]}⟩·])\.(" + IDENT + r")")
 # the projection argument `Ptr → Ptr` of pointer formation (`ptrProject p (·.add 8)`,
 # `ptrProjectDevice`, `BlkAt.proj (f := ·.elem …)`), so `f` elaborates to `Zig.Ptr.f`.
 DOT_FIELD_RE = re.compile(r"·\.(" + IDENT + r")")
+# `{ x with f := v }`, and a field of the structure that it copies.
+UPDATE_RE = re.compile(r"\{\s*(" + IDENT + r"(?:\." + IDENT + r")*)\s+with\b")
+FIELD_RE = re.compile(r"^\s+(" + IDENT + r"(?:\s+" + IDENT + r")*)[^:\n]*:", re.M)
 # `(a b : T ...)`, `{a : T}`, `[a : T]`, `⦃a : T⦄`: bound names and the head token of their type.
 BINDER_RE = re.compile(r"[(\[{⦃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*:(?!=)\s*@?("
                        + IDENT + r"(?:\." + IDENT + r")*)")
@@ -1025,6 +1028,12 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
                                          if t.file.rel in visible and t is not decl)
                 break
             parts.pop()
+    for name in UPDATE_RE.findall(decl.text):
+        # The update copies the other fields, so its term names their projections.
+        owners = [owner for head in decl.binders.get(name, ()) for owner in lookup(head)] or \
+            [owner for hit in lookup(name) if (head := type_head(hit)) for owner in lookup(head, hit)]
+        decl.tokens |= {f"{owner.name}.{field_name}" for owner in owners if owner.kind in {"structure", "class"}
+                        for group in FIELD_RE.findall(owner.text) for field_name in group.split()}
     decl.targets = sorted(found.values(), key=lambda d: (d.file.rel, d.line))
     return decl.targets
 
@@ -1200,10 +1209,11 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     while True:
         while pending:
             current = pending.pop()
+            targets = resolve(repo, current)  # (also completes `current.tokens`)
             tokens |= current.tokens
             if current.file.generated:
                 generated_tokens |= current.tokens
-            for target in resolve(repo, current):
+            for target in targets:
                 visit(target)
         # Instance arguments are implicit in source: assume every visible instance whose type
         # names only things the closure names is used.
