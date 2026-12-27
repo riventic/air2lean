@@ -973,7 +973,7 @@ def coverage_errors(units: list[Unit], reports: list[dict]) -> list[str]:
 def combine(paths: list[Path]) -> list[str]:
     """Why the parts of `audit --part` are no passing audit of this tree."""
     reports = [json.loads(path.read_text()) for path in paths]
-    revision = assumptions.git_revision(ROOT)
+    revision = assumptions.git_revision()
     errors = ["the checkout has tracked changes, so no report is of it"] if revision["tracked_dirty"] else []
     errors += [f"{path}: {report['status']}, of {report['revision']}, not of {revision['head']}"
                for path, report in zip(paths, reports) if (report["status"], report["revision"]) != ("pass", revision)]
@@ -1040,7 +1040,7 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
     `part` (I, N): only every Nth run from the Ith (`combine`)."""
     shipped, units = universe()
     by_file = {u.file: u for u in units}
-    revision, local = assumptions.git_revision(ROOT), [u for u in units if u.gate is None and not u.rejected]
+    revision, local = assumptions.git_revision(), [u for u in units if u.gate is None and not u.rejected]
     if build:
         result = run(["lake", "build", *sorted({m for u in local for m in u.lake})])
         if result.returncode:

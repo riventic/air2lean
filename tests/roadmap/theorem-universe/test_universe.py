@@ -364,7 +364,7 @@ end Fix.Client
             for path, part in zip(paths, parts):
                 path.write_text(json.dumps(part))
             with mock.patch.object(universe, 'universe', lambda: ([], units)), \
-                    mock.patch.object(universe.assumptions, 'git_revision', lambda root: revision):
+                    mock.patch.object(universe.assumptions, 'git_revision', lambda: revision):
                 return universe.combine(paths[:len(parts)])
         part = lambda fixture, **change: {'status': 'pass', 'revision': head, 'rejected': [], 'audits': [
             {'status': 'pass', 'exit_code': 0, 'kernel_replay': 'pass', 'modules': ['Runtime'],
