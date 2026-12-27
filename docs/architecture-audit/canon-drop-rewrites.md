@@ -66,8 +66,9 @@ lane pointer type is outside the fragment, without the condition):
 Changed (V02, 2026-12-26): `Sem` gives a pointer to a lane the vector's address, with the index checked
 (`Sem.lanePtrAt`), and `Func.plainPtr` excludes every `Layout.isLanePtr`. So `%2` has a value for an
 index inside the count, whatever its `host_size` is (`CanonDrop.lanePtr_in_range`,
-`CanonDrop.lanePtr_noPlain`); the points above describe `Sem` before that. An access through such a
-pointer has no arm.
+`CanonDrop.lanePtr_noPlain`); the points above describe `Sem` before that. An access through a pointer to
+a comptime-known lane is one to that lane's place (V01, 2026-12-27; `Sem.place?`); one through a pointer to
+a runtime lane is stuck, since its type does not name the lane.
 
 A theorem about this rewrite must therefore not rest on the dropped instruction being stuck
 after its check. The one below does not.

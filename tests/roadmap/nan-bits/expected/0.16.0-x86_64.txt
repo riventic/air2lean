@@ -10,3 +10,4 @@ finiteBits: 0x3eaaaaab
 constStore: 0x7fa00002
 constGlobal: 0x7fa00001
 reloadIsNaN: 0x1
+laneStore: 0xffc00000
