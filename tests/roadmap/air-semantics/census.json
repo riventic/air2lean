@@ -50,7 +50,7 @@
   "an item, through its pointer, of a vector whose lanes have no byte of their own (stage 5)":
    {"lang-long-tail": 8},
   "casts other than integer to integer, between an integer and a float, between pointers, between a pointer and its address, between slices, between error sets and between an array and a vector of its items (stage 4)":
-   {"aggregate-casts": 40, "asm-crc32": 8, "big-endian": 76, "lang-long-tail": 42, "loop-tactics": 1, "nan-bits": 6, "packed-casts": 375, "std-sha2": 12, "tuple-memory": 9},
+   {"aggregate-casts": 40, "asm-crc32": 8, "big-endian": 76, "lang-long-tail": 42, "nan-bits": 6, "packed-casts": 375, "std-sha2": 12, "tuple-memory": 9},
   "comparisons of slices, optionals and errors (stage 4)":
    {"alloc-arena": 5, "allocation-policy": 1, "build-modes": 4, "enc-exactness": 7, "error-tracing": 4, "global-init": 22, "illegal-behavior": 4, "lang-long-tail": 16, "packed-casts": 8, "tuple-memory": 4, "union-field-write": 4, "union-values": 4},
   "error unions in memory of a payload without a memory encoding (stage 4)":
@@ -175,7 +175,7 @@
   "an `unreachable` without a safety check":
    {"array-values": 4, "illegal-behavior": 65},
   "an access through a pointer outside the fragment":
-   {"address-reuse": 3, "aggregate-casts": 60, "alloc-arena": 16, "alloc-fba": 1, "alloc-translated": 54, "allocation-policy": 17, "architecture-audit": 1, "asm-crc32": 4, "big-endian": 312, "bitcast-017": 7, "build-modes": 8, "cond-timed": 1, "const-bases": 109, "detached-threads": 48, "enc-exactness": 52, "event-timed": 1, "examples/layout": 20, "examples/slices": 8, "extern-abi": 14, "fast-math": 4, "global-init": 572, "host-imports": 4, "illegal-behavior": 28, "io-threaded": 16, "lang-long-tail": 94, "loop-tactics": 2, "nan-bits": 32, "null-pointers": 8, "opaque-pointers": 28, "packed-casts": 331, "packed-fields": 24, "perf-budgets": 7, "pointer-width": 244, "runtime-tags": 4, "std-sha2": 8, "tuple-memory": 80, "undef-operands": 10, "union-bases": 8, "vector-layouts": 17},
+   {"address-reuse": 3, "aggregate-casts": 60, "alloc-arena": 16, "alloc-fba": 1, "alloc-translated": 54, "allocation-policy": 17, "architecture-audit": 1, "asm-crc32": 4, "big-endian": 312, "bitcast-017": 7, "build-modes": 8, "cond-timed": 1, "const-bases": 109, "detached-threads": 48, "enc-exactness": 52, "event-timed": 1, "examples/layout": 20, "examples/slices": 8, "extern-abi": 14, "fast-math": 4, "global-init": 572, "host-imports": 4, "illegal-behavior": 28, "io-threaded": 16, "lang-long-tail": 94, "nan-bits": 32, "null-pointers": 8, "opaque-pointers": 28, "packed-casts": 331, "packed-fields": 24, "perf-budgets": 7, "pointer-width": 244, "runtime-tags": 4, "std-sha2": 8, "tuple-memory": 80, "undef-operands": 10, "union-bases": 8, "vector-layouts": 17},
   "an aggregate outside the fragment":
    {"big-endian": 33, "fast-math": 2, "lang-long-tail": 3, "nan-bits": 4, "pointer-width": 15, "vector-layouts": 33},
   "an atomic op on a type outside the fragment":
