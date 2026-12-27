@@ -1050,7 +1050,7 @@ theorem carriedMade_in {R : Zig.Ptr → Prop} {f : Func} {rt : TyId} {m : Carrie
     · cases hr
   dsimp only at hr
   split at hr
-  · next c ht =>
+  · next _ c ht _ =>
     have h1 := hl _ (List.mem_singleton.2 rfl)
     split at hr
     · cases hr
@@ -1059,7 +1059,7 @@ theorem carriedMade_in {R : Zig.Ptr → Prop} {f : Func} {rt : TyId} {m : Carrie
       split at hr
       · split at hr
         · cases hr; exact h1
-        · next v e hnb he =>
+        · next e hnb he =>
           cases hr
           have hs : sliceFree f.noBody (f.types.size + 1) c = true := by
             have h := hok.2
@@ -1068,7 +1068,7 @@ theorem carriedMade_in {R : Zig.Ptr → Prop} {f : Func} {rt : TyId} {m : Carrie
             · exact absurd rfl (hnb _)
             · exact (Bool.and_eq_true_iff.1 h).1
           exact encIn_itemEnc (m := f.types.size + 2) he (by rw [sliceFree]; simpa [Func.noBody, ht] using hs)
-            (.optSome v) h1
+            (.optSome _) h1
         · cases hr
       · exact hmade (.optSome _) h1 hr
   · have h1 := hl _ (List.mem_singleton.2 rfl)

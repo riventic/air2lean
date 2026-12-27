@@ -39,6 +39,8 @@ structure Facts where
   params : Std.HashSet (String × Nat)
   rets : Std.HashSet String
   targets : Func → Val → Array String
+  /-- Is an argument without a value that no function reads (`Zig.undefArg`) carried too? -/
+  unread : Bool
 
 /-- The type table of `f` with, for each type `t`, the tuple of one `t` (`tupleOf`) and the array of `t`'s bytes
 (`bytesOf`), then `u8`, `bool` and `noreturn`. -/
@@ -242,7 +244,8 @@ partial def inst (i : Inst) : M (Array Inst) := do
     let mut as := #[]
     for (a, k) in args.zipIdx do
       let nan := targets.any fun n => c.f.raw.args.contains (n, k)
-      let (is', a') ← if targets.any fun n => c.facts.params.contains (n, k) then carryTo is a nan else carry is a nan
+      let (is', a') ← if targets.any fun n => c.facts.params.contains (n, k) then carryTo is a nan
+        else if c.facts.unread then carry is a nan else pure (is, a)
       is := is'
       as := as.push a'
     let rawRet := targets.any c.facts.rets.contains
@@ -258,10 +261,10 @@ partial def body (b : Array Inst) : M (Array Inst) := do
 
 end
 
-/-- The parameters that are carried: those of the type `Zig.Bytes T` (`Func.raw`), and those that an argument
-without a value reaches, which no function reads (`Zig.undefArg`). -/
-partial def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String) :
-    Std.HashSet (String × Nat) := Id.run do
+/-- The parameters that are carried: those of the type `Zig.Bytes T` (`Func.raw`), and with `unread` those that an
+argument without a value reaches, which no function reads (`Zig.undefArg`). -/
+partial def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String)
+    (unread : Bool) : Std.HashSet (String × Nat) := Id.run do
   let mut ps : Std.HashSet (String × Nat) := .ofArray (funcs.flatMap fun f => f.raw.params.map (f.name, ·))
   repeat
     let mut next := ps
@@ -274,7 +277,8 @@ partial def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : 
           for (a, k) in args.zipIdx do
             let ns := targets f callee
             -- All the functions of one call take the same: bytes if one of them does.
-            if a.hasUndefExcept f.admitsUndefPtr || a.insts.any carried.contains || ns.any (next.contains (·, k)) then
+            if unread && (a.hasUndefExcept f.admitsUndefPtr || a.insts.any carried.contains) ||
+                ns.any (fun n => next.contains (n, k)) then
               for n in ns do next := next.insert (n, k)
     if next.size == ps.size then break
     ps := next
@@ -291,7 +295,7 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
   let rawCall := insts.any fun i => match i.op with
     | .call callee as =>
       let ns := facts.targets f callee
-      as.any (·.hasUndefExcept f.admitsUndefPtr) || ns.any facts.rets.contains ||
+      facts.unread && as.any (·.hasUndefExcept f.admitsUndefPtr) || ns.any facts.rets.contains ||
         (Array.range as.size).any fun k => ns.any fun n => facts.params.contains (n, k)
     | _ => false
   -- A debug name is no use: `placeOperands` has none.
@@ -326,8 +330,9 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
 
 end Carry
 
-/-- The program with its values carried as bytes written out (`Func.raw`, `Zig.undefArg`). -/
-def carryProgram (p : Program) : Program :=
+/-- The program with its values carried as bytes written out (`Func.raw`, `Zig.undefArg`). `unread := false` leaves
+an argument that no function reads as it is, for a certificate: the generated parameter has the type itself. -/
+def carryProgram (p : Program) (unread : Bool := true) : Program :=
   let known : Std.HashSet String := .ofArray (p.funcs.map (·.name))
   let refs := fnRefs p.funcs
   let insts := p.funcs.map (·.allInsts)
@@ -335,7 +340,7 @@ def carryProgram (p : Program) : Program :=
     | .func name .. => if known.contains name then #[name] else #[]
     | _ => (f.callTargets? refs known.contains callee).getD #[]
   let facts : Carry.Facts :=
-    { params := Carry.params p.funcs insts targets, targets
+    { params := Carry.params p.funcs insts targets unread, targets, unread
       rets := .ofArray (p.funcs.filterMap fun f => if f.raw.ret then some f.name else none) }
   { p with funcs := (p.funcs.zip insts).map fun (f, is) => Carry.func facts f is }
 
