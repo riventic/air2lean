@@ -1320,6 +1320,8 @@ SEM = {
                                     '    if w != 0 then', 'vec.mem.nolayout'),
     'vec-byte-lanes-all': one('  if byteLanes f t then checkBound f t k else do checkBound f t k; StateT.lift stuck',
                               '  checkBound f t k', 'vec.item.ptr.bits vec.item.ptr.bool'),
+    'vec-byte-lanes-no-float': one('      | some (.int _ w) | some (.float w) =>\n        (f.layouts[v]?.any',
+                                   '      | some (.int _ w) =>\n        (f.layouts[v]?.any', 'vec.item.ptr.float'),
     'vec-lane-any-kind': one('  f.types[c]? matches some (.int ..) || f.types[c]? matches some .bool || (floatTy? f c).isSome\n',
                              '  true\n', 'vec.lane.enum vec.lane.ptr'),
     'vec-float-reduce-other-order': one('(xs.foldlM (reduceStep f op) x)', '(xs.reverse.foldlM (reduceStep f op) x)',
