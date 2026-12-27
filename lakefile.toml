@@ -54,6 +54,7 @@ globs = [
   "ZigLean.Mem.Enc",
   "ZigLean.Mem.Lemmas",
   "ZigLean.Mem.Null",
+  "ZigLean.Mem.NullLemmas",
   "ZigLean.Mem.Repr",
   "ZigLean.Mem.Reuse",
   "ZigLean.Mem.Thread",

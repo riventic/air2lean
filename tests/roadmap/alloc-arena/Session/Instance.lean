@@ -6,8 +6,8 @@ import ArenaSpecFixed
 # The session's two scopes meet the contract of a resettable allocator
 
 * `arenaScope`: the translated patched `ArenaAllocator` over **every** child that meets the allocator contract,
-  with the program's `arenaReset` (`arena.reset(.free_all)`) and `arenaDeinit`. After `deinit` the child has
-  every block of the arena back (`arenaClosed`: the child's own state, the arena's struct and no grant).
+  with the program's `arenaReset` (`arena.reset(.free_all)`) and `arenaDeinit`. After `deinit` the
+  arena has no grant (`arenaClosed`: its struct, the empty ledger and the child's own state).
 * `fixedScope`: the module's `FixedBufferAllocator` with `fixedReset` and `fixedDeinit` (nothing to give back).
 
 So `serve_spec` and `twoRequests_spec` (`Session/Spec.lean`, `Session/Two.lean`), which name neither, hold of both.
@@ -23,8 +23,8 @@ section Arena
 
 variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv) (γ : Nat) (ctx : Ptr)
 
-/-- What the arena leaves after `e` resets and `deinit`: its struct, the ledger with no grant, and its child
-with every block back. -/
+/-- What the arena leaves after `e` resets and `deinit`: its struct, the ledger with no grant, and its
+child's own state with some part of the child's fee (`ChildAlloc.cown`). -/
 def arenaClosed (e : Nat) : FAssn :=
   FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr => mem CI ctx u f ⋆
     ((noGrants CI.tag γ (e + 1) ⋆ epTok γ (e + 1) Frac.one) ⋆ (CI.cown ⋆ (vtR CI.vtp CI.fns.toList ⋆ plain)))
