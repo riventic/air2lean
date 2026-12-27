@@ -210,6 +210,7 @@
         {"name": "f80-load-words-swapped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-optional-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "nullable-slice-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "futex-wait-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "futex-mips-generic-errno", "path": "tests/roadmap/big-endian/mutations.py", "category": "other"},
         {"name": "padded-struct-value-first", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},

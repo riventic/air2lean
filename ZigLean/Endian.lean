@@ -1,3 +1,4 @@
+import ZigLean.Mem.Null
 import ZigLean.Packed
 import ZigLean.Vec
 
@@ -211,6 +212,18 @@ theorem sliceEncOf_little : sliceEncOf .little = (inferInstance : Enc Slice) := 
     else some <$> (sliceEncOf o).decode bs
 
 theorem optSliceEncOf_little : optSliceEncOf .little = (inferInstance : Enc (Option Slice)) := rfl
+
+/-- A nullable slice (`[]allowzero T`, `nullableSliceEnc`) at order `o`: its pointer half a stored
+nullable pointer, its length half the `usize` at `o`. (`nullableSliceEncOf` is the one of a pointer
+width.) -/
+@[instance_reducible] def nullableSliceEncAt (o : ByteOrder) : Enc Slice where
+  size := 16
+  align := 8
+  encode s := nullablePtrEnc.encode s.ptr ++ (intEncOf o 64).encode s.len
+  decode bs := do
+    pure ⟨← nullablePtrEnc.decode (bs.extract 0 8), ← (intEncOf o 64).decode (bs.extract 8 16)⟩
+
+theorem nullableSliceEncAt_little : nullableSliceEncAt .little = nullableSliceEnc := rfl
 
 /-! ## Vectors
 
