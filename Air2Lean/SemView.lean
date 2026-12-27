@@ -1450,12 +1450,13 @@ theorem ptrInit_inGlobals {f : Func} {v : Val} {p : Zig.Ptr} (h : ptrInit f (glo
   unfold ptrInit at h
   split at h <;> try split at h
   all_goals first
+    | (cases h; done)
     | (obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.1 h; rintro _ ⟨⟩; exact ⟨_, hb⟩)
     | (cases h; exact fun _ hb => nomatch hb)
 
 theorem constAgg_ptrsIn (f : Func) (v : Val) : OkR (·.PtrsIn (InGlobals f)) (constAgg f.noBody v) := fun w hw =>
   (ptrsIn_partWise (InGlobals f)).constAgg_ok (f := f.noBody)
-    (fun _ _ h => ⟨ptrInit_inGlobals (f := f.noBody) h, fun _ => ptrInit_inGlobals (f := f.noBody) h⟩) v w hw
+    (fun _ _ h => ⟨ptrInit_inGlobals (f := f.noBody) h, fun _ => trivial⟩) v w hw
 
 /-- An operand's pointers point into blocks of `f`'s globals: a pointer constant is one
 (`Global.block`), an instruction's value has them by `EnvOk`. -/

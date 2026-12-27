@@ -146,7 +146,7 @@ TRY_ERROR = '    | .errOk _ => execBody c errBody.toList env\n'
 # The payload arm of an error union constant after its error arm: an operand's, and an aggregate's part.
 ERR_CONST = '  | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck\n'
 ERR_CONST_ANY = '  | .errUnionErr _ n => if true then pure (.errErr n) else stuck\n'
-OK_CONST = '  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← {} f v)) else stuck\n'
+OK_CONST = '  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← {} v)) else stuck\n'
 # The `@memmove`/`@memcpy` choice of the bulk-copy arm.
 MOVE_OR_COPY = ('if move then do Zig.checkCopyLen n (sn.getD n); Zig.memmove size da sa dp sp n\n'
                 '      else Zig.memcpy size da sa dp sp n (sn.getD n)')
@@ -488,10 +488,10 @@ SEM = {
     'err-wrap-payload-untyped': guarded('wrapErrPayload', 'isErrorUnion f i.ty', 'err.wrap.type'),
     'err-wrap-as-payload': one('then do (← operand f env a).errWrap else stuck',
                                'then do pure (.errOk (← operand f env a)) else stuck', 'err.wrap.err'),
-    'const-error-unchecked': one(ERR_CONST + OK_CONST.format('constVal'), ERR_CONST_ANY + OK_CONST.format('constVal'),
-                                 'const.errunion.unknown'),
-    'const-agg-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg'),
-                                     ERR_CONST_ANY + OK_CONST.format('constAgg'), 'mem.err.agg.const.unknown'),
+    'const-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg f.noBody'),
+                                 ERR_CONST_ANY + OK_CONST.format('constAgg f.noBody'), 'const.errunion.unknown'),
+    'const-agg-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg f'),
+                                     ERR_CONST_ANY + OK_CONST.format('constAgg f'), 'mem.err.agg.const.unknown'),
     # Memory: loads and stores of blocks and register locals, fields, items.
     # Omitting the store preserves the read-only view by purity. An offset load still
     # reads in the same global block (InGlobals.add). Keep the view theorem checked so
@@ -1349,6 +1349,22 @@ SEM = {
     'global-ptr-type-unchecked': one(
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with\n',
         '  | .ptrConst t g off => match true, (f.globals[g]?).bind Global.block with\n', 'global.ptr.type'),
+    # A pointer or slice in another constant (`ptrInit`, `sliceInit`), and the types around it.
+    'const-ptr-offset-dropped': one('(blockOf g).map fun b => ⟨some b, Int.ofNat off⟩ else none',
+                                    '(blockOf g).map fun b => ⟨some b, 0⟩ else none',
+                                    'const.slice const.slice.item const.opt.ptr'),
+    'const-ptr-type-unchecked': one('  | .ptrConst t g off => if f.ptrTy t then (blockOf g)',
+                                    '  | .ptrConst t g off => if true then (blockOf g)', 'const.ptr.part.type'),
+    'const-ptr-unassigned-block-zero': one('def globalBlock (f : Func) (g : Nat) : Option Nat := (f.globals[g]?).bind Global.block',
+                                           'def globalBlock (f : Func) (g : Nat) : Option Nat := (f.globals[g]?).map (·.block.getD 0)',
+                                           'const.ptr.part.unassigned'),
+    'const-slice-type-unchecked': one('  | .int _ n => if f.sliceTy t then (ptrInit f blockOf p)',
+                                      '  | .int _ n => if true then (ptrInit f blockOf p)', 'const.slice.type'),
+    'const-slice-length-zero': one('fun q => ⟨q, BitVec.ofInt 64 n⟩ else none', 'fun q => ⟨q, 0⟩ else none',
+                                   'const.slice const.opt.slice'),
+    'const-opt-type-unchecked': one('  | .optSome t v => if optTy f t then do pure (.optSome (← constAgg f.noBody v)) else stuck',
+                                    '  | .optSome t v => if true then do pure (.optSome (← constAgg f.noBody v)) else stuck',
+                                    'const.opt.type'),
     'global-unassigned-block-zero': one(
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with\n',
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',

@@ -3354,6 +3354,29 @@ def globalChecks : List Check := initChecks ++ [
   globalCheck "global.optptr.init"
     #[gNamed "p" true tOptP (some (.optSome tOptP (gptr tPU8 1))), gNamed "x" true tU8 (some (cU8 5))]
     #[⟨0, tPU8, .load (gptr tPPU8 0)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 5)),
+  -- Constants with a pointer in them as operands: a slice, and a pointer or a slice under an optional or in a
+  -- union. Each part has a value of its own type only, and a pointer into a global needs the global's block.
+  globalCheck "const.slice" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.sliceConst tSlice (gptr tMany 0 1) (cIdx 2))] (.val (.slice ⟨⟨some 0, 1⟩, 2⟩)),
+  globalCheck "const.slice.item" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[⟨0, tU8, .sliceElemVal (.sliceConst tSlice (gptr tMany 0 1) (cIdx 2)) (cIdx 1)⟩, ret 1 (.inst 0)] (.val (u8 3)),
+  globalCheck "const.slice.empty" #[] #[ret 0 (.sliceConst tSlice (.ptrInt tMany 1) (cIdx 0))]
+    (.val (.slice ⟨⟨none, 1⟩, 0⟩)),
+  globalCheck "const.slice.type" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.sliceConst tMany (gptr tMany 0) (cIdx 2))] .stuck,
+  globalCheck "const.slice.len.undef" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.sliceConst tSlice (gptr tMany 0) (.undef tU64))] .stuck,
+  globalCheck "const.opt.ptr" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.optSome tOptP (gptr tPU8 0 1))] (.val (.optSome (.ptr ⟨some 0, 1⟩))),
+  globalCheck "const.opt.slice" #[gNamed "t" true tArr (some (gArr 1 2 3 4))]
+    #[ret 0 (.optSome tOptSl (.sliceConst tSlice (gptr tMany 0) (cIdx 4)))] (.val (.optSome (.slice ⟨⟨some 0, 0⟩, 4⟩))),
+  globalCheck "const.opt.type" #[] #[ret 0 (.optSome tU8 (cU8 1))] .stuck,
+  globalCheck "const.ptr.part.type" #[gNamed "g" false tU8 (some (cU8 2))]
+    #[ret 0 (.optSome tOptP (gptr tSlice 0))] .stuck,
+  ⟨"const.ptr.part.unassigned", exec (fnG #[gNamed "g" false tU8 (some (cU8 2))]
+    #[ret 0 (.optSome tOptP (gptr tPU8 0))]) [], .stuck⟩,
+  ⟨"const.union.ptr", execG { ufn #[] #[⟨0, tPU8, .structFieldVal (.unionVal unPUn 0 (gptr tPU8 0)) 0⟩, load 1 tU8 0,
+    ret 2 (.inst 1)] with globals := #[gNamed "g" true tU8 (some (cU8 7))] }, .val (u8 7)⟩,
   globalCheck "global.func.distinct" #[gNamed "f" true tNoret (some (.func "f" false)), gNamed "h" true tNoret (some (.func "h" false))]
     #[⟨0, tBool, .cmp .eq (gptr tPU8 0) (gptr tPU8 1)⟩, ret 1 (.inst 0)] (.val (.bool false)),
   globalCheck "global.func.load" #[gNamed "f" true tNoret (some (.func "f" false))]
