@@ -226,18 +226,21 @@ def cArrayDeref (p0 : BitVec 64) : Zig.MemM (BitVec 16) := do
     let i7 ← Zig.callM (Zig.ptrProject i3 (·.elem 8 (1 : BitVec 64)))
     let _i8 ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 i7 Zig.Ptr.null)
     let i9 ← Zig.callM (Zig.ptrProject i3 (·.elem 8 (1 : BitVec 64)))
-    let i10 ← Zig.callM ((letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.load (Zig.Ptr) 8 (i3.elem 8 (0 : BitVec 64))))
-    let i11 ← Zig.callM (Zig.ptrProject i10 (·.elemSigned 2 p0))
-    let _i12 ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 i9 i11)
-    let i13 ← Zig.callM ((letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.load (Zig.Ptr) 8 (i3.elem 8 (0 : BitVec 64))))
-    let i14 ← Zig.callM (do pure (!(← Zig.ptrIsNull i13)))
-    let i15 ← pure (if i14 then 1 else 0 : BitVec 1)
-    let i16 ← Zig.intCast false false 16 i15 (safe := false)
-    let i17 ← Zig.mul false i16 (100 : BitVec 16)
-    let i18 ← Zig.callM ((letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.load (Zig.Ptr) 8 (i3.elem 8 (1 : BitVec 64))))
-    let i19 ← Zig.callM (Zig.load (BitVec 16) 2 (i18.elem 2 (0 : BitVec 64)))
-    let i20 ← Zig.add false i17 i19
-    pure (.ret i20)) : Zig.MM cArrayDerefLocals cArrayDerefExit).run' { (default : cArrayDerefLocals) with ps := s3, a := s1 }
+    let i10 ← (letI : Zig.Enc (Vector (Zig.Ptr) 2) := Zig.Enc.vectorWith 2 (Zig.nullablePtrEnc); Zig.load (Vector (Zig.Ptr) 2) 8 i3)
+    let i11 ← Zig.callR (Zig.vindex i10 (0 : BitVec 64))
+    let i12 ← Zig.callM (Zig.ptrProject i11 (·.elemSigned 2 p0))
+    let _i13 ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 i9 i12)
+    let i14 ← (letI : Zig.Enc (Vector (Zig.Ptr) 2) := Zig.Enc.vectorWith 2 (Zig.nullablePtrEnc); Zig.load (Vector (Zig.Ptr) 2) 8 i3)
+    let i15 ← Zig.callR (Zig.vindex i14 (0 : BitVec 64))
+    let i16 ← Zig.callM (do pure (!(← Zig.ptrIsNull i15)))
+    let i17 ← pure (if i16 then 1 else 0 : BitVec 1)
+    let i18 ← Zig.intCast false false 16 i17 (safe := false)
+    let i19 ← Zig.mul false i18 (100 : BitVec 16)
+    let i20 ← (letI : Zig.Enc (Vector (Zig.Ptr) 2) := Zig.Enc.vectorWith 2 (Zig.nullablePtrEnc); Zig.load (Vector (Zig.Ptr) 2) 8 i3)
+    let i21 ← Zig.callR (Zig.vindex i20 (1 : BitVec 64))
+    let i22 ← Zig.callM (Zig.load (BitVec 16) 2 (i21.elem 2 (0 : BitVec 64)))
+    let i23 ← Zig.add false i19 i22
+    pure (.ret i23)) : Zig.MM cArrayDerefLocals cArrayDerefExit).run' { (default : cArrayDerefLocals) with ps := s3, a := s1 }
   Zig.free s1
   Zig.free s3
   match e with
