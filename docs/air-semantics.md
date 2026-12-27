@@ -1788,8 +1788,8 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-27: 21338 functions in 1429 translations, 700 of them rejected and 20638 accepted. `Sem` covers
-14130 of the accepted ones. The generator certifies 6763, 304 of them in modules with a recursive
+On 2026-12-27: 21366 functions in 1431 translations, 700 of them rejected and 20666 accepted. `Sem` covers
+15567 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
 kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
@@ -1935,17 +1935,16 @@ instruction. Each theorem unfolds only its own function.
 ## Next fragments
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-27 (a function counts
-under each of its reasons; in parentheses: by this reason only): indirect calls 1323 (431),
-`@returnAddress` 900 (411), aggregates in memory with a part without an encoding 673 (426; most at 32-bit
-and big-endian targets), pointers to a lane of a vector 652 (467), pointers to a global without a block 622
-(428; nearly all at 32-bit and big-endian targets, for the same missing encodings), the remaining casts 568
-(551; up to Zig 0.16 a `@bitCast` of an aggregate reinterprets memory), optional and error-union constants
-with other payloads 524 (74), calls out of the program 305 (293), slice constants 305 (282), vectors in
-memory without an encoding 295 (99), fields of packed structs and unions 218 (69).
+under each of its reasons; in parentheses: by this reason only): indirect calls 1323 (439),
+`@returnAddress` 900 (421), pointers to a lane of a vector 652 (646), the remaining casts 580 (563; up to Zig
+0.16 a `@bitCast` of an aggregate reinterprets memory), optional and error-union constants with other payloads
+524 (106), calls out of the program 305 (305), slice constants 305 (294), fields of packed structs and unions
+218 (93), aggregate constants with an `undefined` part 180 (163), `undefined` operands 175 (164), pointer
+constants to a bit or a lane 155 (149). A global without a block keeps 22 (22) outside.
 
 Missing certificates, by the first reason of each function: a translation with a model registry
-3562, an access through a pointer outside the fragment 1504, a callee outside it 1281, an instruction
-outside it 1127, an operand outside it 852, a store of a type outside it 823.
+3562, a callee outside the fragment 1297, an instruction outside it 1129, an access through a pointer outside
+it 1075, an operand outside it 834, a store of a type outside it 823.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 

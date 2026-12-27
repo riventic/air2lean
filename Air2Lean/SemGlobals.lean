@@ -120,31 +120,31 @@ undefined (`rawInit`). -/
 def packedUnionVal (f : Func) (t : TyId) (x : PackedDict) : Option Value :=
   match packedUnion? f t, layoutOf f t with
   | some d, some (size, _) =>
-    some (.bytes (@Zig.PackedU.initOf (byteOrder f) d.bits Value x.bits x.inst size .void).toArray)
+    some (.bytes (@Zig.PackedU.initOf (byteOrder f) (packedWidth f d.bits size) Value x.bits x.inst size .void).toArray)
   | _, _ => none
 
 mutual
 
 /-- The logical bits of the constant `v` of the packable type `t` (`packedOf`), an `undefined` part's not
 determined: a packed struct's fields and a vector's lanes from the lowest bit up, a packed union's field in
-the low bits and the bits above it undefined. -/
-def packedInit (f : Func) (t : TyId) : Val → Option PackedDict
-  | .undef _ => (packable? f t).map (undefPacked ·.bits)
+the low bits and the bits above it undefined. `undefOk`: an `undefined` part is admitted. -/
+def packedInit (f : Func) (undefOk : Bool) (t : TyId) : Val → Option PackedDict
+  | .undef _ => if undefOk then (packable? f t).map (undefPacked ·.bits) else none
   | .agg t' ⟨elems⟩ =>
     if !sameTy f t' t then none else
     match f.types[t]? with
     | some (.struct _ layout fields) =>
       if layout == "packed" && fields.size == elems.length then
-        (packedInits f (fields.toList.map (·.2)) elems).map packedAgg
+        (packedInits f undefOk (fields.toList.map (·.2)) elems).map packedAgg
       else none
     | some (.vector n c) =>
-      if n == elems.length then (packedInits f (List.replicate n c) elems).map packedAgg else none
+      if n == elems.length then (packedInits f undefOk (List.replicate n c) elems).map packedAgg else none
     | _ => none
   | .unionVal t' k v =>
     if !sameTy f t' t then none else
     match f.types[t]?, packedUnion? f t with
     | some (.union _ _ none fields), some d => match fields[k]? with
-      | some ft => ((packedInit f ft.2 v).bind (packedUnionVal f t)).map (constPacked d)
+      | some ft => ((packedInit f undefOk ft.2 v).bind (packedUnionVal f t)).map (constPacked d)
       | none => none
     | _, _ => none
   | v => match packable? f t, scalarInit f (fun _ => none) v with
@@ -153,19 +153,29 @@ def packedInit (f : Func) (t : TyId) : Val → Option PackedDict
 termination_by structural v => v
 
 /-- `packedInit` of the constants `vs` of the types `ts`. -/
-def packedInits (f : Func) : List TyId → List Val → Option (List PackedDict)
-  | t :: ts, v :: vs => do pure ((← packedInit f t v) :: (← packedInits f ts vs))
+def packedInits (f : Func) (undefOk : Bool) : List TyId → List Val → Option (List PackedDict)
+  | t :: ts, v :: vs => do pure ((← packedInit f undefOk t v) :: (← packedInits f undefOk ts vs))
   | _, _ => some []
 termination_by structural _ vs => vs
 
 end
 
-/-- The bytes of the vector type `t` of `n` lanes of the type `c`, of which one is `undefined`, from the
-lanes' own bytes (`parts`) and bits (`bits`), `size` in all: a lane at its ABI stride
-(`Layout.stridedLanes`) is its bytes, any other its bits in the vector's integer (`vecLaneEnc`). -/
+/-- May a packed struct or union constant have an `undefined` part? Not where the type is stored extended
+(`Dialect.packedExt`): the padding then depends on the value, and the emitter has no such constant
+(`Check.lean`'s `undefParts`). -/
+def packedUndefOk (f : Func) : Bool := !f.dialect.packedExt
+
+/-- The bytes of the vector type `t` with lanes of the type `c`, of which one is `undefined`, from the
+lanes' own bytes (`parts`) and bits (`bits`), `size` in all: a lane at its stride (`vecStride?`; not a `bool`
+lane of the self-hosted x86_64 backend) is its bytes, any other its bits in the vector's integer, lane 0
+the highest at big endian (`Zig.Vec.packedEncOf`). -/
 def undefLanes (f : Func) (t c : TyId) (size : Nat) (parts : Option (List Value))
     (bits : Option (List PackedDict)) : Option (Array Zig.Byte) :=
-  if (f.layouts[t]?.any (·.stridedLanes)) && !isBool f c then
+  let strided := match vecStride? (f.layouts[t]?.getD {}) with
+    | some (.x86 _) => !isBool f c
+    | some .array => true
+    | none => false
+  if strided then
     parts.map fun ps => Zig.padTo size (ps.toArray.flatMap fun | .bytes bs => bs | _ => #[])
   else bits.map fun ds =>
     let d := packedAgg (if f.dialect.bigEndian then ds.reverse else ds)
@@ -190,8 +200,8 @@ def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyI
     | some (.struct _ layout fields), some _ =>
       if fields.size != elems.length then none
       else if layout == "packed" then
-        joined (packedEncOf (f.dialect.intPadding != .unknown) f.layouts[t]?
-          ((packedInits f (fields.toList.map (·.2)) elems).map packedAgg)) (some .void)
+        joined (packedEncOf f t ((packedInits f (packedUndefOk f) (fields.toList.map (·.2)) elems).map packedAgg))
+          (some .void)
       else joined (structEncOf f.layouts[t]? fields.size
           (fields.toList.mapM fun ft => (itemEnc? f ft.2).map carry))
         ((constParts f blockOf exact (fields.toList.map (·.2)) elems).map .ofList)
@@ -207,7 +217,7 @@ def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyI
       if n != elems.length then none
       else if elems.any Val.isUndef then
         undefLanes f t c e.size (constParts f blockOf false (List.replicate n c) elems)
-          (packedInits f (List.replicate n c) elems)
+          (packedInits f true (List.replicate n c) elems)
       else joined (some e) ((elems.mapM fun v => (scalarInit f blockOf v).bind (ofTy f c)).map .ofList)
     | _, _ => none
   | .optSome t' v =>
@@ -238,7 +248,7 @@ def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyI
           ((constBytes f blockOf false ft.2 p).map fun bs => .ofList [tv, .bytes bs])
         | none => none
       | some ft, none =>
-        if layout == "packed" then joined (some e) ((packedInit f ft.2 p).bind (packedUnionVal f t))
+        if layout == "packed" then joined (some e) ((packedInit f (packedUndefOk f) ft.2 p).bind (packedUnionVal f t))
         else joined (some e) ((constBytes f blockOf false ft.2 p).map .bytes)
     | _, _ => none
   | .sliceConst t' p n =>
@@ -249,15 +259,20 @@ def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyI
       let p' := if p.isUndef then some Zig.Ptr.null else ptrInit f blockOf p
       match p', (match n with | .int _ k => some k | .undef _ => some 0 | _ => none), itemEnc? f t with
       | some q, some k, some e =>
-        if f.sliceTy t' && f.sliceTy t then
-          some (part n.isUndef f.dialect.ptrBytes (part p.isUndef 0 (e.encode (.slice ⟨q, BitVec.ofInt 64 k⟩))))
+        let v : Value := .slice ⟨q, BitVec.ofInt 64 k⟩
+        if f.sliceTy t' && f.sliceTy t && sliceFits f v then
+          some (part n.isUndef f.dialect.ptrBytes (part p.isUndef 0 (e.encode v)))
         else none
       | _, _, _ => none
     else joined (itemEnc? f t) ((scalarInit f blockOf (.sliceConst t' p n)).bind (ofTy f t))
   | .float t' bits => match floatTy? f t, itemEnc? f t with
     | some fmt, some e =>
       if exact && sameTy f t' t && (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN then
-        some ((intEncAt f fmt.width).encode (BitVec.ofNat fmt.width bits))
+        -- The bits as one integer; a float stored in words (an `f80` at big endian from Zig 0.17) has no
+        -- bytes here, because the emitter's constant does not follow its words.
+        if (f.layouts[t]?.getD {}).floatWords.isEmpty then
+          some (Zig.padTo e.size (Zig.intBytesOf (byteOrder f) (BitVec.ofNat fmt.width bits)))
+        else none
       else joined (some e) ((scalarInit f blockOf (.float t' bits)).bind (ofTy f t))
     | _, _ => none
   | v => joined (itemEnc? f t) ((scalarInit f blockOf v).bind (ofTy f t))

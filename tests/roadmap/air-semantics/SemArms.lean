@@ -4233,12 +4233,13 @@ def le64 : Dialect := { llvm .v0_17_1 with arch := "x86_64", os := "linux" }
 def le32 : Dialect := { llvm .v0_17_1 with arch := "wasm32", os := "freestanding", ptrBytes := 4 }
 
 /-- A byte as a value: a `u8`, `void` for an undefined one, an `i8` for byte `i` of a pointer, and a pair for
-one with only its low `m` bits defined. -/
+one with only its low `m` bits defined; `some` pair for one with the bits of a mask defined. -/
 def imageByte : Zig.Byte → Value
   | .int b => .int false 8 b
   | .undef => .void
   | .ptrFrag _ i => i8 i.val
   | .part m b => two (u8 m) (.int false 8 b)
+  | .mask d b => .optSome (two (.int false 8 d) (.int false 8 b))
   | _ => .optNone
 
 /-- Integer bytes, undefined ones, and the first `n` bytes of a pointer. -/
@@ -4336,8 +4337,49 @@ def targetChecks : List Check := [
   noBytes "bytes.be32.struct" { le32 with endian := .big } tP,
   noBytes "bytes.16.pointer" { le32 with ptrBytes := 2 } tPU8]
 
+/-- The bytes of the constant `v` in a global of the type `t` at the target `d` (`constBytes`). -/
+def constAre (name : String) (d : Dialect) (t : TyId) (v : Val) (bs : List Value) : Check :=
+  ⟨name, constImage d t v, .val (.ofList bs)⟩
+where
+  constImage (d : Dialect) (t : TyId) (v : Val) : Zig.MemM Value :=
+    let base := ufn #[] #[]
+    let f := { base with dialect := d, types := base.types ++ tgTypes, layouts := base.layouts ++ tgLayouts }
+    match constBytes f some true t v with
+    | some bs => pure (.ofList (bs.toList.map imageByte))
+    | none => StateT.lift Sem.stuck
+
+def constNone (name : String) (d : Dialect) (t : TyId) (v : Val) : Check :=
+  ⟨name, constAre.constImage d t v, .stuck⟩
+
+/-- Constants with parts that no value of `encOf` has (`undefined`, a NaN's exact bits) at the other targets. -/
+def targetInitChecks : List Check :=
+  let s := .agg tS #[cU8 1, .undef tU8, .int tU32 0x01020304]
+  let o := .agg pkO #[.undef pkU4, .agg pkI #[.int pkU4 5, cU8 7]]
+  let w := .agg tV4U7 #[.int tU7 1, .undef tU7, .int tU7 3, .int tU7 4]
+  [constAre "init.be.struct" be64 tS s (ints [1] ++ undefs 3 ++ ints [1, 2, 3, 4]),
+    constAre "init.be.nan" be64 tF32 (.float tF32 0x7fc00001) (ints [0x7f, 0xc0, 0, 1]),
+    constAre "init.be.f80" be64 tgF80 (.float tgF80 0x3FFF8000000000000000)
+      (ints [0x80] ++ zeros 7 ++ ints [0x3F, 0xFF] ++ undefs 6),
+    -- A NaN stored in words has no bytes: the emitter's constant is one integer.
+    constNone "init.be.f80.nan" be64 tgF80 (.float tgF80 0x7FFFC000000000000001),
+    -- Lane 0 is the highest: `1 << 21 | undefined << 14 | 3 << 7 | 4`, 28 bits in 4 bytes, the highest byte first.
+    constAre "init.be.vec.bits" be64 tV4U7 w
+      [two (u8 4) (u8 0), .optSome (two (u8 0xE0) (u8 0x20)), two (u8 6) (u8 1), u8 0x84],
+    -- `undefined` in a packed constant: its bits up to Zig 0.16; none where the type is stored extended.
+    constAre "init.be.packed.undef" { llvm .v0_16_0 with arch := "s390x", endian := .big } pkO o
+      [u8 7, .optSome (two (u8 0xF0) (u8 0x50))],
+    constNone "init.be.packed.undef.extended" be64 pkO o,
+    constAre "init.be.slice.undef" be64 tSlice (.sliceConst tSlice (.undef tMany) (cIdx 3))
+      (undefs 8 ++ zeros 7 ++ ints [3]),
+    constAre "init.32.slice.undef" le32 tSlice (.sliceConst tSlice (.undef tMany) (cIdx 3))
+      (undefs 4 ++ ints [3, 0, 0, 0]),
+    constAre "init.32.slice.undef.length" le32 tSlice (.sliceConst tSlice (gptr tMany 0) (.undef tU64))
+      (ptrBytes 4 ++ undefs 4),
+    constNone "init.32.slice.length" le32 tSlice (.sliceConst tSlice (.undef tMany) (cIdx 0x100000000)),
+    constAre "init.32.ptr" le32 tPU8 (gptr tPU8 0 1) (ptrBytes 4)]
+
 def checks : List Check :=
-  targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks

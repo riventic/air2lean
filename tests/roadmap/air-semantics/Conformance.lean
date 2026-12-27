@@ -492,6 +492,13 @@ def runFunction (p : Program) (start : Option Zig.Mem) (ex fn : String) (inputs 
   return Json.mkObj [("example", str ex), ("fn", str fn), ("status", str "run"),
     ("outcomes", Json.arr out)]
 
+/-- The program with its globals' blocks and its memory at program start. Without them (`withGlobals` fails)
+the memory starts empty and every pointer constant is outside the coverage (`globalReason`). -/
+def programStart (funcs : Array Func) : Program × Option Zig.Mem :=
+  match withGlobals ⟨funcs, #[]⟩ with
+  | .ok s => (s.prog, s.mem .fresh)
+  | .error _ => (⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
+
 def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")
   let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
@@ -505,11 +512,7 @@ def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle)
   let (_, texts) := Anon.renumberAllWithNames texts
   let records ← match texts.mapM (decode floatSemantics noLibc) with
     | .ok funcs =>
-      -- The globals' blocks; without them (`withGlobals` fails) the memory starts empty and
-      -- every pointer constant is outside the coverage (`globalReason`).
-      let (p, start) : Program × Option Zig.Mem := match withGlobals ⟨funcs, #[]⟩ with
-        | .ok s => (s.prog, s.mem .fresh)
-        | .error _ => (⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
+      let (p, start) := programStart funcs
       fns.mapM fun fn =>
         runFunction p start name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") model
     | .error e => pure (fns.map fun fn =>
@@ -577,12 +580,12 @@ def targetExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
   let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
   let (_, texts) := Anon.renumberAllWithNames texts
   let funcs ← IO.ofExcept ((texts.mapM (decode .ieee false)).mapError (s!"{name}: {·}"))
-  let (p, blocks) : Program × List (Array Zig.Byte × Nat × Zig.BlockKind) :=
-    match withGlobals ⟨funcs, #[]⟩ with
-    | .ok r => r
-    | .error _ => (⟨funcs, #[]⟩, [])
+  let (p, start) := programStart funcs
   for case in cases do
-    let (key, text) := match runCase p (Zig.Mem.ofGlobals .fresh blocks) case with
+    let result : Except String String := do
+      let some m := start | throw "no memory at program start"
+      runCase p m case
+    let (key, text) := match result with
       | .ok row => ("row", row)
       | .error e => ("error", e)
     out.putStrLn (Json.mkObj [("example", str name), (key, str text)]).compress
