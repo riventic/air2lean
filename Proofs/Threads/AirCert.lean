@@ -42753,7 +42753,7 @@ theorem dispatch_le (t : Threads.Tgt) : Lean.Order.PartialOrder.rel (runTask gen
   | .claim .. => exact liftMem_stuck_le _
 
 /-- No global is `threadlocal`: a child starts with its function. -/
-theorem tls_none : tlsOf program = some [] := rfl
+theorem tls_none : tlsOf program = [] := rfl
 
 /-- Whole runs, children included: each run of the AIR semantics of the certified functions that has a
 result, with every child run by the semantics too, has that result in the generated program. -/

@@ -46546,7 +46546,7 @@ theorem dispatch_le (t : Atomics.Tgt) : Lean.Order.PartialOrder.rel (runTask gen
   | (.ww c0) => exact rel_of_eq (dispatch_ww c0)
 
 /-- No global is `threadlocal`: a child starts with its function. -/
-theorem tls_none : tlsOf program = some [] := rfl
+theorem tls_none : tlsOf program = [] := rfl
 
 /-- Whole runs, children included: each run of the AIR semantics of the certified functions that has a
 result, with every child run by the semantics too, has that result in the generated program. -/

@@ -2081,7 +2081,12 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 0))))
 (@_root_.Option.none
-@_root_.Nat))
+@_root_.Nat)
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
 (@_root_.List.nil
 @_root_.Air2Lean.Global)))
 (@_root_.List.toArray
@@ -15794,7 +15799,12 @@ def source_10 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 1))))
 (@_root_.Option.none
-@_root_.Nat))
+@_root_.Nat)
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
 (@_root_.List.nil
 @_root_.Air2Lean.Global)))
 (@_root_.List.toArray
