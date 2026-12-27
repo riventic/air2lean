@@ -54,6 +54,8 @@ their panic handler calls back into the program with an argument, which no compi
 (q) tests/roadmap/global-init/escape.zig: the functions on pointers into globals certify at every Zig version,
     the fresh certificate of the last one checks, and not over a generated module with another block or
     offset (`GLOBAL_MUTANTS`).
+(r) certificate_check.py (the runner over the census's certificates) reports a good certificate as checked and
+    a broken one with its failing theorems.
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -72,6 +74,8 @@ import traceback
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import certificate_check  # noqa: E402
 import lean_mutant  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
@@ -127,16 +131,22 @@ MUTATIONS = {
 NULL_CERTIFIED = [f'nullpointers.{name}' for name in (
     'addIsNull allowzeroAdd allowzeroAddress allowzeroManyAddress allowzeroNextPtr arrayAz arrayNonnull '
     'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr memcpyAz memsetAz memsetC mmioIsNull nextPtr nodeVal '
-    'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr').split()]
-# One without: the generated code names the dictionary of an optional nullable pointer (a flag after the
-# pointer), and the certificates' laws are about the registered one of `Option Zig.Ptr`.
-NULL_EXCLUDED = {'optStoreLoad': 'a store of a type outside the fragment'}
+    'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr '
+    # The generated code names the dictionaries of these: of a nullable pointer, and of an optional one (a flag
+    # after the pointer), also in an array or a struct.
+    'allowzeroStoreLoad arrayItem boxPtr nodeNext optStoreLoad storeLoad storedIsNull').split()]
+NULL_EXCLUDED = {'errStore': 'an error of a declared set'}
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
 NULL_MUTATIONS = {
     'cadd-offset-unsigned': ('"c"', '"many"', 'cAdd_step', 'def'),
     'cnull-isnull-as-nonnull': ('(.isNull (.inst 1))', '(.isNonNull (.inst 1))', 'cNull_step', 'def'),
+}
+# As in `STRUCT_GEN_MUTATIONS`: an optional nullable pointer loaded with the dictionary of one that is never null.
+NULL_GEN_MUTATIONS = {
+    'null-pointer-dictionary': ('Zig.Enc.optionWith (Zig.nullablePtrEnc); Zig.load',
+                                'Zig.Enc.optionWith (inferInstance); Zig.load', 'optStoreLoad_step'),
 }
 
 # CanonBinding.lean's wrong canonical functions, which the native binding must reject (V02's
@@ -346,12 +356,13 @@ def check_null_pointers(binary, tmp):
     # The mutants run on a certificate of their own functions only, which is much smaller.
     few = tmp / 'null-pointers-mutated'
     few.mkdir()
-    for *_, theorem, _ in NULL_MUTATIONS.values():
-        fn = theorem.removesuffix('_step')
+    for fn in {m[2].removesuffix('_step') for m in [*NULL_MUTATIONS.values(), *NULL_GEN_MUTATIONS.values()]}:
         shutil.copy(air / f'nullpointers.{fn}.json', few)
     gen, cert, _ = certify(binary, few, tmp, 'NullMutants', 'nullpointers.')
     check_module(gen, cert, tmp)
-    together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in NULL_MUTATIONS.items()])
+    together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in NULL_MUTATIONS.items()]
+             + [(reject_generated_first, name, gen, cert, *mutation, tmp)
+                for name, mutation in NULL_GEN_MUTATIONS.items()])
 
 
 def check_slices(binary, tmp):
@@ -378,6 +389,36 @@ def check_caller(binary, tmp):
         assert f'theorem {name} ' in text, name
     check_module(gen, cert, tmp)
     print('caller fixture: scaleTwice_eq checks')
+
+
+def check_runner(binary, tmp):
+    """certificate_check.py on the caller fixture: its certificate checks; with another operator in the AIR of
+    `scale`, `scale` fails, and so does its caller, whose equality rests on it."""
+    env, old, new = certificate_check.lean_env(), *MUTATIONS['scale-mul-wrapping'][1:3]
+    for name, change in (('good', lambda text: text),
+                         ('broken', lambda text: text.replace(explicit(old), explicit(new), 1))):
+        directory = tmp / f'runner-{name}'
+        directory.mkdir()
+        gen, cert = certificate_check.files_of(directory)
+        result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures/caller'), '-o', str(gen),
+                                 '--namespace', certificate_check.NAMESPACE, '--air-certificate', str(cert),
+                                 '--air-certificate-import', certificate_check.GEN],
+                                capture_output=True, text=True, timeout=300)
+        assert result.returncode == 0, result.stderr
+        text = change(cert.read_text())
+        assert (text == cert.read_text()) == (name == 'good'), name
+        cert.write_text(text)
+        output = directory / 'result.json'
+        with LEAN_SLOTS:
+            run = subprocess.run(certificate_check.command_of(directory, output), cwd=ROOT, env=env, capture_output=True,
+                                 text=True, timeout=1800)
+        assert run.returncode == 0, run.stdout + run.stderr
+        found = certificate_check.verdict(text, json.loads(output.read_text()))
+        if name == 'good':
+            assert found == {'basic.scale': [], 'basic.scaleTwice': []}, found
+        else:
+            assert 'basic_scale_step' in found['basic.scale'] and 'basic_scaleTwice_eq' in found['basic.scaleTwice'], found
+    print('certificate_check.py: a good certificate checks, a broken one is reported')
 
 
 def translate_fixture(binary, tmp, fixture, namespace):
@@ -544,14 +585,11 @@ def failed_theorems(cert, result):
 STRUCT_EXCLUDED = {
     'low': 'packed', 'where': 'error of a declared set',
 }
-# A certificate relates dictionaries at little-endian 64-bit targets only (`Certificate.leDicts`).
-STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
-    ['put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'at this target')
 # Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
 # padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
 STRUCT_EXPORTS = {
     'air/0.14.1': (STRUCT_EXCLUDED, True), 'air/0.15.2': (STRUCT_EXCLUDED, False),
-    'air/0.16.0': (STRUCT_EXCLUDED, False), 'air-s390x': (STRUCT_BIG_EXCLUDED, True),
+    'air/0.16.0': (STRUCT_EXCLUDED, False), 'air-s390x': (STRUCT_EXCLUDED, True),
     'air/0.17.1': (STRUCT_EXCLUDED, True),
 }
 
@@ -624,36 +662,34 @@ def check_struct_values(binary, tmp):
 UNION_EXCLUDED = {
     'flagSet': 'a comparison', 'orHigh': 'a parameter', 'lowBits': 'a parameter', 'orSide': 'in an optional',
     'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'outside the fragment',
-    'load': 'a load', 'lefts': 'whose items',
+    'lefts': 'a local whose address is taken',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
     ['coarse', 'score'],
-    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'needRight', 'needTwice',
-     'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
+    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'load', 'needRight',
+     'needTwice', 'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
     ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
-# field, another constant of a union, and the test of another tag.
+# field, another constant of a union, the test of another tag, and a load of a union that claims less alignment.
 UNION_GEN_MUTATIONS = {
     'union-made-of-other-field': ('pure (Side.left i1)', 'pure (Side.right i1)', 'leftSum_step'),
     'union-other-constant': ('(yes Unit_air2lean1.no)', '(yes Unit_air2lean1.yes)', 'swapArgs_step'),
     'union-other-tag': ('pure (i1 == Level.high)', 'pure (i1 == Level.low)', 'isHigh_step'),
+    'union-load-other-alignment': ('Zig.load (Side) 4 p0', 'Zig.load (Side) 2 p0', 'load_step'),
 }
 
 
-def check_values(binary, tmp, module, parts, always_excluded, newest_excluded={}):
+def check_values(binary, tmp, module, parts, excluded):
     """tests/roadmap/<module>: at every exported Zig version the functions of `parts` certify and those of
-    `always_excluded` are refused with their reason; those of `newest_excluded` are refused at the last version and
-    certify before. The certificate of each part checks at the last version: its generated modules and
+    `excluded` are refused with their reason. The certificate of each part checks at the last version: its generated modules and
     certificates, and their directory."""
     fixture, prefix = module.replace('_', '-'), f'{module}.'
     exports = sorted((ROOT / 'tests/roadmap' / fixture / 'air').iterdir())
     for air in exports:
-        newest = air == exports[-1]
-        excluded = always_excluded | (newest_excluded if newest else {})
-        expected = sorted(sum(parts, []) + ([] if newest else list(newest_excluded)))
+        expected = sorted(sum(parts, []))
         here = tmp / f'{fixture}-{air.name}'
         here.mkdir()
         _, cert, certified = certify(binary, air, here, 'AllValues', prefix)
@@ -711,11 +747,9 @@ ARRAY_EXCLUDED = {
     'redAll': 'a constant that is no number',
     'trustingCopy': 'without a safety check',
 }
-# Zig 0.17 extends the padding of an integer in memory: the item's dictionary is not the registered one.
-ARRAY_EXCLUDED_NEWEST = {'item': 'a type outside the fragment'}
 # The certified ones in parts, each with its callees: array values, bulk operations, slicings and loops.
 ARRAY_PARTS = [
-    ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
+    ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'item', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
     ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll'],
     ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'tailZ', 'total', 'upTo', 'window'],
@@ -735,7 +769,7 @@ ARRAY_MUTANTS = {
 
 
 def check_array_values(binary, tmp):
-    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED, ARRAY_EXCLUDED_NEWEST)
+    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED)
     names = sorted({fn for fn, _, _ in ARRAY_MUTANTS.values()} | {'codeZ', 'third'})
     air = ROOT / 'tests/roadmap/array-values/air/0.17.1'
     gen, cert = certify_some(binary, air, 'array_values.', names, here, 'Mutated')
@@ -810,9 +844,15 @@ def check_bit_operations(binary, tmp):
         reject_together({name: m for name, m in BIT_MUTANTS.items() if m[0] in functions}, gen, cert, here)
 
 
-# Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
-# are outside the fragment (`Certificate.instReason`).
-ATOMIC_EXCLUDED = ['addPacked', 'swapTag', 'takeOpt']
+# Not certified: an atomic op on a packed struct (`Certificate.instReason`).
+ATOMIC_EXCLUDED = ['addPacked']
+# Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, and another
+# value that is stored in an optional pointer.
+ATOMIC_MUTANTS = {
+    'atomic-enum-other-order': ('swapTag', 'Zig.AtomicOrder.seqCst 1 p0 p1', 'Zig.AtomicOrder.acquire 1 p0 p1'),
+    'atomic-optional-other-value': ('takeOpt', 'Zig.AtomicOrder.release 8 p0 none',
+                                    'Zig.AtomicOrder.release 8 p0 (some p0)'),
+}
 
 
 def check_atomic_arms(binary, tmp):
@@ -825,6 +865,9 @@ def check_atomic_arms(binary, tmp):
         if air.name in ('0.17.1', 'air-s390x'):
             check_module(gen, cert, tmp)
             print(f'atomic arms {air.name}: {len(certified)} certified functions check')
+    names = sorted(fn for fn, _, _ in ATOMIC_MUTANTS.values())
+    gen, cert = certify_some(binary, fixture / 'air/0.17.1', 'atomic_arms.', names, tmp, 'AtomicMutated')
+    reject_together(ATOMIC_MUTANTS, gen, cert, tmp)
 
 
 def reject_definitions(gen, cert, mutants, tmp):
@@ -1037,7 +1080,7 @@ def main():
                  + [(apart, reject_mutant, name, (ROOT / 'Proofs' / ex / 'AirCert.lean').read_text(), *mutation)
                     for name, (ex, *mutation) in MUTATIONS.items()]
                  + [(apart, check, args.binary) for check in (
-                     check_caller, check_slices, check_clique_order, check_view_calls, check_null_pointers,
+                     check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_struct_values, check_union_values, check_array_values, check_bit_operations,
                      check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle)])
     print('AIR semantics Lean checks passed')

@@ -123,13 +123,13 @@ theorem liftMem_lift_ite {c : Prop} [Decidable c] (x y : Result α) :
       if c then ConcM.liftMem (StateT.lift x) else ConcM.liftMem (StateT.lift y) := by
   split <;> rfl
 
-private theorem map_callMC (f : α → β) (x : MemM α) :
+theorem map_callMC (f : α → β) (x : MemM α) :
     (f <$> Zig.callMC x : Zig.CM Tgt σ β) = Zig.callMC (f <$> x) := by
   apply StateT.ext; intro st
   rw [StateT.run_map, Zig.CNorm.run_callMC, Zig.CNorm.run_callMC, liftMem_map]
   simp only [map_eq_pure_bind, bind_assoc, pure_bind]
 
-private theorem map_callRC (f : α → β) (x : Result α) :
+theorem map_callRC (f : α → β) (x : Result α) :
     (f <$> Zig.callRC x : Zig.CM Tgt σ β) = Zig.callRC (f <$> x) := by
   apply StateT.ext; intro st
   rw [StateT.run_map, Zig.CNorm.run_callRC, Zig.CNorm.run_callRC, liftMem_lift_map]
@@ -253,7 +253,7 @@ theorem atomicRmwBits_bool (op : RmwOp) :
   · exact callRC_bool _
 
 /-- Two encodings of a step's result agree if they agree after every message. -/
-private theorem callMC_map_congr {β γ δ ε : Type} {φ : γ → ε} {ψ : δ → ε} {f : β → MemM γ} {g : β → MemM δ}
+theorem callMC_map_congr {β γ δ ε : Type} {φ : γ → ε} {ψ : δ → ε} {f : β → MemM γ} {g : β → MemM δ}
     (m : MemM β) (h : ∀ b, φ <$> f b = ψ <$> g b) :
     (φ <$> Zig.callMC (m >>= f) : Zig.CM Tgt σ ε) = ψ <$> Zig.callMC (m >>= g) := by
   rw [map_callMC, map_callMC, map_bind, map_bind]
