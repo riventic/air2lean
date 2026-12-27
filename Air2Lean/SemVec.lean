@@ -291,34 +291,32 @@ namespace Cert
   unfold Value.ofVec
   cases v.lanes.toList.map enc <;> rfl
 
-/-- Every value of the list is the encoding of its decoding (`Encodes`). -/
-def EncodesAll {α : Type} (enc : α → Value) (dec : Value → α) : List Value → Prop
-  | [] => True
-  | w :: ws => Encodes enc dec w ∧ EncodesAll enc dec ws
+/-- Every item of the aggregate is the encoding of its decoding (`Encodes`, and its reason for a definition). -/
+def EncodesItems {α : Type} (enc : α → Value) (dec : Value → α) : Value → Prop
+  | .aggCons w t => Encodes enc dec w ∧ EncodesItems enc dec t
+  | _ => True
 
-@[air_sem] theorem encodesAll_nil {α : Type} (enc : α → Value) (dec : Value → α) : EncodesAll enc dec [] = True :=
-  propext ⟨fun _ => trivial, fun _ => trivial⟩
+@[air_sem] theorem encodesItems_nil {α : Type} (enc : α → Value) (dec : Value → α) :
+    EncodesItems enc dec .aggNil = True := propext ⟨fun _ => trivial, fun _ => trivial⟩
 
-@[air_sem] theorem encodesAll_cons {α : Type} (enc : α → Value) (dec : Value → α) (w : Value) (ws : List Value) :
-    EncodesAll enc dec (w :: ws) = (Encodes enc dec w ∧ EncodesAll enc dec ws) := propext ⟨id, id⟩
+@[air_sem] theorem encodesItems_cons {α : Type} (enc : α → Value) (dec : Value → α) (w t : Value) :
+    EncodesItems enc dec (.aggCons w t) = (Encodes enc dec w ∧ EncodesItems enc dec t) := propext ⟨id, id⟩
 
-theorem EncodesAll.map_eq {α : Type} {enc : α → Value} {dec : Value → α} :
-    ∀ {ws : List Value}, EncodesAll enc dec ws → ws.map (fun x => enc (dec x)) = ws
+theorem EncodesItems.map_eq {α : Type} {enc : α → Value} {dec : Value → α} :
+    ∀ {ws : List Value}, EncodesItems enc dec (.ofList ws) → ws.map (fun x => enc (dec x)) = ws
   | [], _ => rfl
-  | w :: ws, h => by rw [List.map_cons, show enc (dec w) = w from h.1, EncodesAll.map_eq h.2]
+  | w :: ws, h => by rw [List.map_cons, show enc (dec w) = w from h.1, EncodesItems.map_eq h.2]
 
 /-- The value `w` of `n` lanes is the vector that its lanes decode to (a vector in a constant aggregate, `arrOf_eq`). -/
 @[air_sem] theorem ofVec_toVec {α : Type} {n : Nat} {enc : α → Value} {dec : Value → α} {w : Value}
-    (hn : w.hasCount n = true) (h : EncodesAll enc dec (w.items?.getD [])) :
-    Value.ofVec enc (w.toVec n dec) = w := by
+    (hn : w.hasCount n = true) (h : EncodesItems enc dec w) : Value.ofVec enc (w.toVec n dec) = w := by
   unfold Value.hasCount at hn
   cases hi : w.items? with
   | none => simp [hi] at hn
   | some ws =>
     have hw : ws.length = n := by simpa [hi] using hn
     subst hw
-    simp only [hi, Option.getD_some] at h
-    rw [ofList_of_items? hi]
+    obtain rfl := ofList_of_items? hi
     simp only [Value.ofVec, Value.toVec, Value.items?_ofList, Option.getD_some]
     congr 1
     conv => rhs; rw [← h.map_eq]
