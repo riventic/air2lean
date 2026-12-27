@@ -235,6 +235,12 @@ theorem lanePtrAt_off {p v : Val} (hp : freeVal x p = true) (hv : freeVal x v = 
     lanePtrAt f env p rt v = lanePtrAt f env' p rt v := by
   simp only [lanePtrAt, ptrOperand, operand_off h f hp, operandTy_off h hp, indexOperand_off h f hv]
 
+theorem carriedOperand_off {v : Val} (hv : freeVal x v = true) (exact : Bool) :
+    carriedOperand f env exact v = carriedOperand f env' exact v := by
+  cases v <;> first
+    | rfl
+    | exact operand_off h f hv
+
 /-- `evalMem` reads the environment only through its operands. -/
 theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = evalMem f env' i := by
   obtain ⟨id, ty, op⟩ := i
@@ -250,7 +256,13 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
   case aggregateInit elems =>
     simp only [opVals] at hf
     simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
-      operand_off h f (List.all_eq_true.mp hf v hv)]
+      operand_off h f (List.all_eq_true.mp hf v hv),
+      mapM_agree (carriedOperand f env true) (carriedOperand f env' true) _ fun v hv =>
+        carriedOperand_off h f (List.all_eq_true.mp hf v hv) true]
+  case wrapOptional a | wrapErrPayload a | unionInit idx a =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
+    simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, List.mapM_cons, List.mapM_nil, operand_off h f hf,
+      carriedOperand_off h f hf]
   case bitcast s a =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
     simp only [evalMem, lanePtrAt_off h f hf (v := .void) rfl, evalPure, optPtrOperand, castPtr, ptrOperand,

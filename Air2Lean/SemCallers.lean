@@ -64,7 +64,12 @@ theorem loadEnc (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.load
   unfold Sem.loadEnc
   split
   · exact load ..
-  · exact .stuck
+  · unfold Sem.loadCarried
+    split
+    · rename_i u _ _
+      exact (loadBytes ..).bind fun bs =>
+        get_read (fun m => loaded f.noBody m.blocks (f.types.size + 1) u bs) fun _ _ _ => rfl
+    · exact .stuck
 
 theorem storeUndefEnc (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.storeUndefEnc f t p al) := by
   unfold Sem.storeUndefEnc
@@ -78,7 +83,10 @@ theorem storeEnc (f : Func) (t : Option TyId) (p : Ptr) (al : Nat) (w : Value) :
   split
   · split
     · exact .ite (store ..) .stuck
-    · exact .stuck
+    · unfold storeCarried
+      split
+      · exact (lift _).bind fun _ => storeBytes ..
+      · exact .stuck
   · exact .stuck
 
 theorem loadAs (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.loadAs f t p al) := by

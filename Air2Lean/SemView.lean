@@ -761,6 +761,27 @@ theorem ptrsIn_partWise (R : Zig.Ptr → Prop) : PartWise (·.PtrsIn R) where
   bytes _ h := BytesIn.of_noFrag h
   init := rawInit_ptrsIn
 
+/-- `noCell` asks nothing of a pointer or of bytes. -/
+theorem noCell_inBytes : InBytes (·.noCell = true) fun _ => True where
+  toPartWise := noCell_partWise
+  null := trivial
+  ptr _ _ := rfl
+  slice _ _ := rfl
+  raw _ _ _ := rfl
+  held _ _ := BytesIn.true _
+  some_inv _ h := h
+  ok_inv _ h := h
+
+theorem ptrsIn_inBytes {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) : InBytes (·.PtrsIn R) R where
+  toPartWise := ptrsIn_partWise R
+  null := h0
+  ptr _ h := h
+  slice _ _ := trivial
+  raw _ _ h := h.ofArray _
+  held _ h := h
+  some_inv _ h := h
+  ok_inv _ h := h
+
 /-- A frame of a run with a view: every pointer in its registers has `R`. -/
 def FrOk (R : Zig.Ptr → Prop) (fr : Frame) : Prop :=
   ∀ k v, fr.cells k = some v → v.PtrsIn R
@@ -1686,24 +1707,7 @@ theorem memFree_storeBytes {m₀ : Mem} {R : Zig.Ptr → Prop} {p : Zig.Ptr} (hp
 theorem decodeLoad_in {α : Type} [Zig.Enc α] {R : Zig.Ptr → Prop} {P : α → Prop}
     (hd : ∀ bs a, BytesIn R bs → (Zig.Enc.decode bs : Result α).run = some (.ok a) → P a)
     (blocks : Array Zig.Block) {bs : Array Zig.Byte} (hbs : BytesIn R bs) :
-    OkR P (Zig.decodeLoad blocks bs) := by
-  intro a ha
-  unfold Zig.decodeLoad at ha
-  cases h : (Zig.Enc.decode bs : Result α).run with
-  | none => rw [h] at ha; cases ha
-  | some x =>
-    rw [h] at ha
-    cases x with
-    | ok v => cases ha; exact hd _ _ hbs h
-    | error err =>
-      by_cases hu : err = .unspecified
-      · subst hu
-        by_cases hb : bs.any Zig.Byte.isPtrFrag = true
-        · have hx : (Zig.Enc.decode (Zig.exposeBytes blocks bs) : Result α).run = some (.ok a) := by
-            simpa [hb] using ha
-          exact hd _ _ (hbs.expose _) hx
-        · simp [hb] at ha
-      · cases err <;> first | exact absurd rfl hu | cases ha
+    OkR P (Zig.decodeLoad blocks bs) := decodeLoad_decodes hd blocks hbs
 
 theorem memFree_load {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr → Prop} {P : α → Prop}
     {p : Zig.Ptr} (hp : RoPtr m₀ R p) (al : Nat)
@@ -1907,6 +1911,17 @@ theorem rawInit_okR {R : Zig.Ptr → Prop} (f : Func) (t : TyId) (idx : Nat)
     {v : Value} (hv : v.PtrsIn R) : OkR (·.PtrsIn R) (rawInit f t idx v) :=
   fun r hr => rawInit_ptrsIn f t idx v r hv hr
 
+theorem carriedPart_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
+    (h : EnvOk f V args env) (rt : TyId) (ot : Option TyId) (a : Val) (p : CarriedPart) :
+    OkR (·.PtrsIn (InGlobals f)) (carriedPart f rt ot (operand f env a) p) :=
+  (ptrsIn_inBytes (.null _)).carriedPart (operand_ptrsIn h a)
+
+theorem carriedMade_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
+    (h : EnvOk f V args env) (rt : TyId) (m : CarriedMade) (exact : Bool) (l : List Val) :
+    OkR (·.PtrsIn (InGlobals f)) (carriedMade f rt m (l.mapM (carriedOperand f env exact))) :=
+  (ptrsIn_partWise _).carriedMade fun _ hl => Result.mapM_ok _ _ _ hl fun v _ =>
+    (ptrsIn_partWise _).carriedOperand (operand_ptrsIn h v)
+
 set_option maxHeartbeats 400000 in
 theorem evalPure_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (i : Inst) : OkR (·.PtrsIn (InGlobals f)) (evalPure f env i) := by
@@ -1921,6 +1936,8 @@ theorem evalPure_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args :
     | exact errCast_ptrsIn _ _ _ _ (by assumption)
     | (with_reducible exact rawFieldVal_ptrsIn (.null _) _ _ _ ‹_›)
     | (with_reducible exact rawInit_okR _ _ _ ‹_›)
+    | (with_reducible exact carriedPart_ptrsIn h _ _ _ _)
+    | (with_reducible exact carriedMade_ptrsIn h _ _ _ _)
     | ((with_reducible apply okR_pure); first | trivial | (simp only [Value.PtrsIn]; assumption))
     | (refine okR_bind' (operand_ptrsIn h _) fun _ _ => ?_)
     | exact ofList_mapM_ptrsIn h _ _
@@ -1966,7 +1983,14 @@ theorem memFree_loadEnc (t : TyId) (al : Nat) :
           ((ptrsIn_partWise _).decodes_encOf (InGlobals.null _) (fun _ hp => hp) (fun _ _ => trivial)
             (fun _ _ h => h.ofArray _) _ _ _ _ he)
       | cases he
-  · exact memFree_lift okR_stuck
+  · unfold loadCarried
+    split
+    · rename_i u _ _
+      refine memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun bs hbs => ?_
+      refine ⟨loaded f.noBody m₀.blocks (f.types.size + 1) u bs,
+        (ptrsIn_inBytes (.null _)).loaded _ _ _ _ _ hbs, fun m hm => ?_⟩
+      simp [StateT.run_bind, hm.blocks]
+    · exact memFree_lift okR_stuck
 
 theorem memFree_loadAs (t : TyId) (al : Nat) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (loadAs f t q al) := by
@@ -2000,7 +2024,9 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
       · split
         · exact hs _ _
         · exact memFree_lift okR_stuck
-      · exact memFree_lift okR_stuck
+      · unfold storeCarried; split
+        · exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => hs _ _
+        · exact memFree_lift okR_stuck
     · exact memFree_lift okR_stuck
   unfold storeAs
   split
