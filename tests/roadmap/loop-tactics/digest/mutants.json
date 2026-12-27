@@ -23,14 +23,6 @@
   "in": ["pearson_total"]
  },
  {
-  "name": "digest-step-first-value-at-entry",
-  "def": "sums.loop13.inv",
-  "variants": {"0.14.1": {"def": "sums.loop12.inv"}},
-  "old": "s0.local6.toNat u s0.a",
-  "new": "s0.local6.toNat 0 s0.a",
-  "in": ["sums_total"]
- },
- {
   "name": "digest-other-start",
   "def": "front.loop10.inv",
   "variants": {"0.14.1": {"def": "front.loop9.inv"}},
@@ -62,11 +54,11 @@
   "in": ["front_total"]
  },
  {
-  "name": "digest-items-not-owned",
+  "name": "digest-one-item-more-owned",
   "def": "fnv.loop10.inv",
-  "variants": {"0.14.1": {"def": "fnv.loop9.inv", "old": "i7.toNat ≤ v0.length"}},
+  "variants": {"0.14.1": {"def": "fnv.loop9.inv", "old": "i7.toNat ≤ v0.length", "new": "i7.toNat + 1 ≤ v0.length"}},
   "old": "i8.toNat ≤ v0.length",
-  "new": "True",
+  "new": "i8.toNat + 1 ≤ v0.length",
   "in": ["fnv_total"]
  },
  {
@@ -157,10 +149,10 @@
   "in": ["digits_total"]
  },
  {
-  "name": "digest-place-not-owned",
+  "name": "digest-place-past-the-end",
   "def": "reversed.loop6.inv",
   "old": "(s0.i.toNat < p2.toNat → 4 * (p2.toNat - 1 - s0.i.toNat) + 4 ≤ h0.size)",
-  "new": "True",
+  "new": "(s0.i.toNat < p2.toNat → 4 * (p2.toNat - 1 - s0.i.toNat) + 8 ≤ h0.size)",
   "in": ["reversed_total"]
  },
  {

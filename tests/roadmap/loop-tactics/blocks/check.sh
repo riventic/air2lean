@@ -2,8 +2,8 @@
 # The P09 loops that fold a value by a call with a given contract, block by block: retranslate the retained AIR of
 # blocks.zig (Zig 0.17.1), regenerate the loops' invariants, measures and exit posts (air2lean-invgen) from the contracts
 # of BlocksSpec.lean, kernel-check Proof.lean, whose `fsym` walks apply each loop's generated invariant, and run the
-# seeded mutants (mutants.json): of the invariants (another block, another start, one block more, an array that is too
-# short, the stride, the measure), and of the translation (a program that passes another block, skips one, or takes the old
+# seeded mutants (mutants.json): of the invariants (another block, another start, one block more, an array that is longer
+# than it is, the stride, the measure), and of the translation (a program that passes another block, skips one, or takes an old
 # value). Each must fail the function's theorem.
 # The four loops outside the family have no invariant: Blocks/Inv.lean's record, which is regenerated, states why.
 # Needs the built translator (lake build air2lean); no Zig compiler.

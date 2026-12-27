@@ -28,10 +28,10 @@
   "in": ["blocks_total"]
  },
  {
-  "name": "blocks-array-too-short",
+  "name": "blocks-one-item-more-owned",
   "def": "blocks.loop6.inv",
   "old": "p2.toNat ≤ xs.length",
-  "new": "p2.toNat ≤ xs.length + 4",
+  "new": "p2.toNat + 1 ≤ xs.length",
   "in": ["blocks_total"]
  },
  {
@@ -94,11 +94,11 @@
   "in": ["items_total"]
  },
  {
-  "name": "blocks-program-one-state",
+  "name": "blocks-program-second-state-same-block",
   "inv": "Blocks/Gen.lean",
   "def": "lanes.loop7",
-  "old": "absorb p1 i19",
-  "new": "absorb p0 i19",
+  "old": "p2 (·.elem 1 i18)",
+  "new": "p2 (·.elem 1 (0 : BitVec 64))",
   "in": ["lanes_total"]
  }
 ]
