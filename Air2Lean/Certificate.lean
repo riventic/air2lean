@@ -168,6 +168,7 @@ partial def printOp : Op → Option String
   | .errCodePtr p => some s!"(.errCodePtr {printVal p})"
   | .errPayloadPtr set p => some s!"(.errPayloadPtr {bool set} {printVal p})"
   | .sliceFieldPtr len p => some s!"(.sliceFieldPtr {bool len} {printVal p})"
+  | .arrayToVector a => some s!"(.arrayToVector {printVal a})"
   | .setUnionTag p tag => some s!"(.setUnionTag {printVal p} {printVal tag})"
   | .fieldParentPtr p idx => some s!"(.fieldParentPtr {printVal p} {idx})"
   | .runtimeNavPtr g => some s!"(.runtimeNavPtr {g})"
@@ -892,6 +893,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       unless storable f u && ((scalar? f c).isSome || f.types[c]? matches some .void) do
         throw s!"inst {i.id}: a payload behind a pointer to a type outside the fragment{memNote f u}"
     | _ => throw s!"inst {i.id}: a payload behind a pointer to a value without one"
+  -- A cast between an array and a vector of its items (`Air2Lean/SemLaneCast.lean`).
+  let laneCast (s t : TyId) : Bool := Sem.laneCastTys f s t && (scalar? f s).isSome && (scalar? f t).isSome
   -- A `?*T`, as an operand of a comparison.
   let optPtr (v : Val) : Bool := (v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).any (Sem.plainOptPtr f)
   let cellTy (p : Val) (t : TyId) : Bool := memTy f t || (isReg p && (scalar? f t).isSome)
@@ -1010,6 +1013,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     let t ← ptrVal p
     unless (Sem.pointee? f t).any f.sliceTy do throw s!"inst {i.id}: a part of a slice through another pointer"
     plainRes
+  -- The items of an array as the lanes of a vector.
+  | .arrayToVector a => do
+    vals [a]
+    unless typed (laneCast · i.ty) a do throw s!"inst {i.id}: a vector of an array outside the fragment"
   -- The tag of a tagged union in memory, at its offset.
   | .setUnionTag p tag => do
     let u := (Sem.pointee? f (← ptrVal p)).getD 0
@@ -1071,7 +1078,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
           (Sem.plainOptPtr f i.ty && ((f.ptrTy t && (Sem.nullCast? f t i.ty).isSome) ||
             ((Sem.usizeOf? f t).isSome && (Sem.optAlignOf f i.ty).isSome)))
       | _ => false
-    unless intCast || floatBits || boolCast || valueCast || addrCast || enumCast || optCast || ofOpt do
+    unless intCast || floatBits || boolCast || valueCast || addrCast || enumCast || optCast || ofOpt || (a matches .inst _ && typed (laneCast · i.ty) a) do
       let t ← ptrVal a
       unless f.ptrTy i.ty || (f.nullPtr t && (Sem.nullCast? f t i.ty).isSome) do throw s!"inst {i.id}: a bitcast outside the fragment"
   | .ptrAdd _ p n | .elemPtr p n => do
@@ -1410,11 +1417,19 @@ def optPtrOperands (f : Func) : Array TyId :=
     | .cmp _ a b => (ty a).toArray ++ (ty b).toArray
     | _ => #[]).filter (Sem.plainOptPtr f)
 
+/-- The types of the array or vector and of the result of `f`'s casts between them (`Sem.laneCast`). -/
+def laneCasts (f : Func) : List (TyId × TyId) :=
+  let tys := instTys f
+  (allInsts f.body).toList.filterMap (fun i => match i.op with
+    | .arrayToVector a | .bitcast _ a =>
+      ((a.constTy? <|> valTy? tys a).filter (Sem.laneCastTys f · i.ty)).map (·, i.ty)
+    | _ => none) |>.eraseDups
+
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
 structs, unions, arrays and vectors, the conversions to its enums, what its floats' operations and a capped
 target's integers read from its dialect, and the classes of its `alloc`s (`localFacts`), which `simp` would not
 find once the function is open. -/
-def folded (f : Func) : Bool := !(factTys f).isEmpty || !(payloadPtrs f).isEmpty || !(placeFacts f).isEmpty || !(optPtrOperands f).isEmpty ||
+def folded (f : Func) : Bool := !(factTys f).isEmpty || !(payloadPtrs f).isEmpty || !(placeFacts f).isEmpty || !(optPtrOperands f).isEmpty || !(laneCasts f).isEmpty ||
   !(enumCasts f).isEmpty ||
   !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome ||
   (allInsts f.body).any (·.op matches .alloc)
@@ -2901,6 +2916,17 @@ def payloadFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.
   for (name, lhs, rhs) in (placeFacts f).toList.eraseDups do
     out := out.push s!"theorem {air}_{name} : {lhs.replace "·" air} = {rhs} := rfl"
     names := names ++ [s!"{air}_{name}"]
+  for (s, t) in laneCasts f do
+    let (rule, items, value, result) := match f.types[s]? with
+      | some (.array n _ true) => ("sentinel", s!"Vector α {n + 1}", "ofArr enc v", "ofVec enc ⟨v.pop⟩")
+      | some (.array n _ false) => ("arr", s!"Vector α {n}", "ofArr enc v", "ofVec enc ⟨v⟩")
+      | some (.vector n _) => ("vec", s!"Zig.Vec α {n}", "ofVec enc v", "ofArr enc v.lanes")
+      | _ => ("", "", "", "")
+    out := out.push s!"theorem {air}_laneCast{s}_{t} \{α : Type} (enc : α → Value) (v : {items}) :
+    Sem.laneCast {air} {s} {t} (.{value}) = pure (.{result}) :=
+  Cert.laneCast_{rule} enc rfl rfl rfl v"
+    out := out.push s!"theorem {air}_laneCastTys{s}_{t} : Sem.laneCastTys {air} {s} {t} = true := rfl"
+    names := names ++ [s!"{air}_laneCast{s}_{t}", s!"{air}_laneCastTys{s}_{t}"]
   for t in (optPtrOperands f).toList.eraseDups do
     let some a := Sem.optAlignOf f t | continue
     out := out.push s!"theorem {air}_optPtr{t} \{env : Env} \{v : Val} (h : operandTy env v = some {t}) : optPtrOperand {air} env v =
@@ -4914,6 +4940,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
+      (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(placeFacts f).isEmpty || !(optPtrOperands f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
       (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
       (if frag.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else ""),
