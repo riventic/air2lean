@@ -1,5 +1,7 @@
--- Appended to the fresh `PtrBytes` translation (air/<version>, x86_64-linux) by check.sh: the
--- audit note's two counterexamples (docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md)
+import PtrBytes.Gen
+
+-- Over the `PtrBytes` translation (x86_64-linux; PtrBytes/Gen.lean is 0.17.1's, and check.sh runs this
+-- file over the fresh one of each version): the audit note's two counterexamples (docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md)
 -- decided by the kernel on the real translation. Block 0 holds one `usize` of integer bytes, and
 -- `probe`/`probeAlign` read it as a `*u8`/`*u32`.
 namespace PtrBytes.Kernel

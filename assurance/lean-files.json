@@ -1,10 +1,123 @@
 {
-  "description": "Standalone Lean files that scripts/lean-deps.py --elaborate (the third phase of scripts/full-build.sh, docs/ci.md#full-build) must find REJECTED by `lake env lean`: negative controls and one stale historical file. Every other standalone file (tracked, outside ZigLean/ Air2Lean/ Proofs/, importing only Lean and this package's modules) must check. A file listed here that checks, or that is no longer a standalone file, fails the gate.",
+  "description": "Lean files that Lean must REJECT (negative controls, one stale historical file), so they state no theorem and no index has them. A standalone file (tracked, outside ZigLean/ Air2Lean/ Proofs/, importing only Lean and this package's modules) has its reason: scripts/lean-deps.py --elaborate (the third phase of scripts/full-build.sh, docs/ci.md#full-build) fails when `lake env lean` accepts it. Every other standalone file must check. A file that imports its fixture's modules has a reason and `fails`, the error of each of its theorems: `⊢ goal` is the goal that is left, any other text a part of the message. scripts/theorem_universe.py audit, and the fixture's own check, fail when Lean accepts a theorem, gives another error, or gives one elsewhere. An entry that names no such file fails scripts/premises.py check, the audit or the full build.",
   "schema_version": 1,
   "reject": {
     "tests/roadmap/architecture-audit/libm-targets/LibmTargets.lean": "Fixed audit counterexample (2026-12-17 one opaque libm for every target): with one `Zig.LibmImpl` per profile key, `f64_sin_same` (x86_64-linux and aarch64-macos compute the same `@sin`) no longer proves, so Lean must reject it (libm-targets/check.sh --require-fixed reports it `fixed`).",
     "tests/roadmap/architecture-audit/soundness-1014/futex-wait/StackStep.lean": "Fixed audit counterexample (soundness-2026-10-14 finding 4, step D3): since `FLock.Fits.pstep` (`FLock.PartStep`, decision 2026-12-21) a rest that pins the block count no longer meets `Fits`, so Lean must reject `U₀_step` (soundness-1014/check.sh reports it `fixed`; StackStepCovered.lean is the positive regression).",
     "tests/roadmap/architecture-audit/soundness-1014/nonstrict-unspecified/NonStrict.lean": "Fixed audit counterexample (soundness-2026-10-14 S4): a non-strict protocol no longer discharges `.unspecified`, so Lean must reject it (soundness-1014/check.sh reports it `fixed`).",
+    "tests/roadmap/cond-cancel/CondCancel/ReceiveNeg.lean": {
+      "reason": "A claim beyond the contract of a cancelable wait: it is never canceled.",
+      "fails": {
+        "CondCancel.ReceiveClient.receive_never_canceled": [
+          "⊢ False"
+        ]
+      }
+    },
+    "tests/roadmap/cond-late/CondLate/Neg.lean": {
+      "reason": "A claim beyond the contract of the condition's wait: one round is enough.",
+      "fails": {
+        "CondLate.Client.wait_once": [
+          "⊢ (G 3).snd.ph.hasR = true"
+        ]
+      }
+    },
+    "tests/roadmap/cond-timeout/CondTimeout/Neg.lean": {
+      "reason": "Claims beyond the contract of a wait with a timeout.",
+      "fails": {
+        "CondTimeout.Client.timeout_unsignaled": [
+          "⊢ (G' 1).snd.ph = Ph.lk"
+        ],
+        "CondTimeout.Client.never_times_out": [
+          "⊢ Except.error \"Timeout\" = Except.error \"Canceled\""
+        ]
+      }
+    },
+    "tests/roadmap/deadline-budget/DeadlineBudget/Neg.lean": {
+      "reason": "A claim beyond the contract of the clock: the budget is never used up.",
+      "fails": {
+        "DeadlineBudget.Client.never_expired": [
+          "⊢ Verdict.expired ≠ Verdict.expired"
+        ]
+      }
+    },
+    "tests/roadmap/event-reuse/EventReuse/Neg.lean": {
+      "reason": "A claim beyond the contract of an event: the next round may start early.",
+      "fails": {
+        "EventReuse.Client.next_early": [
+          "⊢ False"
+        ]
+      }
+    },
+    "tests/roadmap/event-reuse/EventReuse/PausedNeg.lean": {
+      "reason": "Claims beyond the contract of a wait with a deadline that pauses.",
+      "fails": {
+        "EventReuse.PausedClient.never_capped": [
+          "⊢ Verdict.capped ≠ Verdict.capped"
+        ],
+        "EventReuse.PausedClient.event_set": [
+          "⊢ (G' 0).snd.ph = Ph.s1"
+        ]
+      }
+    },
+    "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean": {
+      "reason": "Claims beyond the contract of an event's wait with a timeout.",
+      "fails": {
+        "EventReuse.Client.timeout_not_set": [
+          "⊢ ¬(G' 1).snd.Pst"
+        ],
+        "EventReuse.Client.never_times_out": [
+          "⊢ Except.error \"Timeout\" = Except.error \"Canceled\""
+        ],
+        "EventReuse.Client.every_wait_ends": [
+          "⊢ FEvent.SleepLive L E P t g"
+        ]
+      }
+    },
+    "tests/roadmap/io-clock/IoClock/V0_17_1/Neg.lean": {
+      "reason": "Claims beyond the contract of the clocks.",
+      "fails": {
+        "IoClock.V0_17_1.Clock.any_nonneg": [
+          "⊢ 0 ≤ (i8.nanoseconds - i8.nanoseconds).toInt"
+        ],
+        "IoClock.V0_17_1.Clock.wall_ordered": [
+          "⊢ nanos v = ↑(HasEnv.env.clock k n)"
+        ],
+        "IoClock.V0_17_1.Clock.own_newest": [
+          "⊢ HasEnv.env.clock k i = HasEnv.env.clock k n"
+        ],
+        "IoClock.V0_17_1.Threads.laps_in_order": [
+          "⊢ v.nanoseconds.toInt ≤ v.nanoseconds.toInt"
+        ]
+      }
+    },
+    "tests/roadmap/io-open/IoOpen/IoFileNeg.lean": {
+      "reason": "Clients outside the contract of the interface's file slots.",
+      "fails": {
+        "IoOpen.IoFileNeg.offer_all": [
+          "⊢ l'.wrote = l.wrote ++ bytes"
+        ],
+        "IoOpen.IoFileNeg.stream_all": [
+          "X"
+        ],
+        "IoOpen.IoFileNeg.close_twice": [
+          "fsym: no rule for the command extCall (Ext.call1"
+        ]
+      }
+    },
+    "tests/roadmap/io-open/IoOpen/IoSlotNeg.lean": {
+      "reason": "Clients outside the contract of the interface's slot.",
+      "fails": {
+        "IoOpen.IoSlotNeg.roll_other_slot": [
+          "fsym: no rule for the command ConcM.liftMem (load Ptr 8 (io.vtable.add 728))"
+        ],
+        "IoOpen.IoSlotNeg.roll_beyond_contract": [
+          "⊢ X.toNat = 1"
+        ],
+        "IoOpen.IoSlotNeg.clock_value": [
+          "⊢ X.nanoseconds.toNat = 7"
+        ]
+      }
+    },
     "tutorials/allocation-failure/Negative.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",
     "tutorials/concurrent-clients/Negative.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",
     "tutorials/cross-target/Negative.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",

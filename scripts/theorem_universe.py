@@ -13,7 +13,14 @@ indexed module is compiled to an olean and audited by scripts/assumptions.py (ax
                                                escape hatch outside assurance/kernel-escapes.json
   theorem_universe.py audit --output-dir DIR   compile every indexed module outside the Lake
        [--shipped REPORT] [--no-build]         targets, audit it, compare its compiled premises with
-                                               the premise index, and check the shipped report
+       [--part I/N]                            the premise index, check that Lean rejects every negative
+                                               control, and check the shipped report. It stays below
+                                               AUDIT_MIB. --part: only every Nth run, from the Ith
+  theorem_universe.py combine REPORT...        the parts (`universe.json`) of one clean commit: they pass
+                                               and together audit all of it
+  theorem_universe.py rejected FILE --status N --log LOG
+                                               a fixture's own run of its negative control FILE: Lean
+                                               exited N with LOG, as assurance/lean-files.json states
   theorem_universe.py gate FILE --root DIR --lean-path DIR --output-dir DIR
        [--sources DIR]                         the same for a file that imports a gate-time
                                                generated module (run by that gate's script); the
@@ -92,6 +99,8 @@ GATES = {
     "tests/roadmap/io-threaded/IoThreaded/TimedRuns.lean": "tests/roadmap/io-threaded/check-timed.sh",
     "tests/roadmap/io-threaded/IoThreaded/Twice.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/TwiceTimed.lean": "tests/roadmap/io-threaded/check-timed.sh",
+    "tests/roadmap/interfaces/Interfaces/GrowNeg.lean": "tests/roadmap/interfaces/check.sh",
+    "tests/roadmap/interfaces/Interfaces/KindsPadLooseSpec.lean": "tests/roadmap/interfaces/check.sh",
     "tests/roadmap/host-imports/HostProofs.lean": "tests/roadmap/host-imports/check.sh",
     "tests/roadmap/host-imports/Neg.lean": "tests/roadmap/host-imports/check.sh",
     "tests/roadmap/registry-width/WidthProofs.lean": "tests/roadmap/registry-width/check.sh",
@@ -128,6 +137,7 @@ class Unit:
     gate: str | None     # gate script for a file that needs a gate-time generated module
     names: tuple         # declaration names (source parse): units sharing one cannot share an environment
     made: tuple = ()     # gate-time modules it imports
+    rejected: bool = False  # a negative control (`premises.rejected_files`): Lean must reject it
 
 
 MODULE = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*")
@@ -153,7 +163,11 @@ def universe(root: Path = ROOT, repo=None) -> tuple[list[str], list[Unit]]:
     shipped = shipped_modules(root)
     edges: dict[str, list] = {}   # file -> [(module, target file | None, kind)]
     named: dict[str, str] = {}    # imported file -> module name it is imported as
+    if stale := premises.rejected_errors(repo):
+        raise ValueError("; ".join(stale))
+    controls = {rel for rel, entry in premises.rejected_files(root).items() if isinstance(entry, dict)}
     pending = [f.rel for f in premises.theorem_files(repo) if module_of(f.rel, ".") not in shipped]
+    pending += sorted(controls)
     indexed = list(pending)
     while pending:
         rel = pending.pop()
@@ -232,7 +246,13 @@ def universe(root: Path = ROOT, repo=None) -> tuple[list[str], list[Unit]]:
         units.append(Unit(rel, base, module, tuple(dep for _, dep, kind in edges[rel] if kind == "local"),
                           tuple(m for m, _, kind in edges[rel] if kind == "lake"), gate_of(rel),
                           tuple(sorted({d.name for d in repo.files[rel].decls if d.name})),
-                          tuple(m for m, _, kind in edges[rel] if kind == "gate")))
+                          tuple(m for m, _, kind in edges[rel] if kind == "gate"), rel in controls))
+    for unit in units:
+        if imported := sorted(controls & set(unit.deps)):
+            raise ValueError(f"{unit.file} imports {imported}, which Lean must reject")
+        if unit.rejected and (unit.gate or not unit.deps):
+            raise ValueError(f"{unit.file}: a negative control of the universe imports the fixture's audited modules, "
+                             "and no gate-time one")
     stale = set(GATES) - {u.file for u in units if u.gate and u.file in GATES}
     if stale:
         raise ValueError(f"GATES lists files that import no gate-time module: {sorted(stale)}")
@@ -786,9 +806,15 @@ def compiled_imports(raw: dict, context: dict, paths: list[Path], toolchain: Pat
     return seen
 
 
+# What `audit` may take. Its runs hold the environment and the graph of their modules, so a run has at
+# most BUNDLE_MODULES with what they import, and its compilers and replays are as many as fit (`par.workers`).
+AUDIT_MIB = 12288
+BUNDLE_MODULES = 40
+
+
 def bundles(local: list[Unit], by_file, output) -> list[list[Unit]]:
-    """Pack units into extractor runs that share no declaration name and whose libraries expose
-    no module name twice; a collision the source parse misses splits the run (`audit`)."""
+    """Pack units into extractor runs of at most BUNDLE_MODULES that share no declaration name and whose
+    libraries expose no module name twice; a collision the source parse misses splits the run (`audit`)."""
     exposed: dict[Path, set] = {}
     for u in local:
         exposed.setdefault(lib_of(output, u.root), set()).add(u.module.split('.')[0])
@@ -799,7 +825,9 @@ def bundles(local: list[Unit], by_file, output) -> list[list[Unit]]:
         names = {n: c.file for c in units for n in c.names}
         for bundle, bundle_libs, bundle_names in packed:
             merged = bundle_libs | libs
-            if (all(bundle_names.get(n, f) == f for n, f in names.items())
+            files = {c.file for c in closure([*bundle, u], by_file)}
+            if (len(files) <= BUNDLE_MODULES
+                    and all(bundle_names.get(n, f) == f for n, f in names.items())
                     and sum(len(exposed.get(lib, ())) for lib in merged)
                     == len(set().union(*(exposed.get(lib, set()) for lib in merged)))):
                 bundle.append(u)
@@ -809,6 +837,19 @@ def bundles(local: list[Unit], by_file, output) -> list[list[Unit]]:
         else:
             packed.append(([u], libs, names))
     return [bundle for bundle, _, _ in packed]
+
+
+def attach(controls: list[Unit], packed: list[list[Unit]], by_file) -> list[tuple[list[Unit], list[Unit]]]:
+    """Each run with the negative controls whose imports it compiles; one more run for the imports of a
+    control that no run has together."""
+    runs = [(bundle, []) for bundle in packed]
+    for control in controls:
+        home = next((mine for bundle, mine in runs
+                     if set(control.deps) <= {u.file for u in closure(bundle, by_file)}), None)
+        if home is None:
+            runs.append(([by_file[d] for d in control.deps], home := []))
+        home.append(control)
+    return runs
 
 
 # The memory one compiler of `compile_all` may take. Measured on x86_64-linux (2026-12-25): four at
@@ -856,6 +897,74 @@ def compile_all(local: list[Unit], by_file, output: Path, *, compiled_units: dic
             done |= {u.file for u in ready}
             remaining = [u for u in remaining if u.file not in done]
     return errors
+
+
+MESSAGE = re.compile(r"^(?P<file>[^\s:][^:\n]*):(?P<line>\d+):\d+: (?P<severity>error|warning|info)\b[^:\n]*:", re.M)
+
+
+def rejection_errors(rel: str, status: int, output: str) -> list[str]:
+    """Why Lean's run on the negative control `rel` is not the rejection that assurance/lean-files.json
+    states: it exits 1, every theorem has exactly its stated errors, and nothing else has one. A text
+    `⊢ goal` is the whole goal that is left; any other is a part of the message. White space and
+    the marks of inaccessible names do not count."""
+    premises = premises_module()
+
+    def plain(text: str) -> str:
+        return " ".join(re.sub("✝[⁰¹²³⁴⁵⁶⁷⁸⁹]*", "", text).split())
+
+    entry = premises.rejected_files(ROOT).get(rel)
+    if not isinstance(entry, dict):
+        raise ValueError(f"{rel} is no negative control of a fixture in {premises.REJECTED}")
+    if status != 1:
+        return [f"{rel}: Lean accepts this negative control" if status == 0 else
+                f"{rel}: Lean exited {status}, which is no rejection"]
+    decls = premises.parse_file(ROOT / rel, ROOT).decls
+    headers = list(MESSAGE.finditer(output))
+    errors, found = [], {name: [] for name in entry["fails"]}
+    for at, header in enumerate(headers):
+        if header["severity"] != "error":
+            continue
+        text = plain(output[header.end():headers[at + 1].start() if at + 1 < len(headers) else len(output)])
+        owner = max((d for d in decls if d.line <= int(header["line"])), key=lambda d: d.line, default=None)
+        if Path(header["file"]).name != Path(rel).name or owner is None or owner.name not in found:
+            errors.append(f"{rel}: an error outside its theorems: {header[0]} {text}")
+        else:
+            found[owner.name].append(text)
+    for name, texts in entry["fails"].items():
+        stated = [plain(t) for t in texts]
+        if len(stated) != len(found[name]) or not all(
+                f.endswith(" " + s) if s.startswith("⊢") else s in f for s, f in zip(stated, found[name])):
+            errors.append(f"{rel}: {name} is not rejected for the stated reason {stated}: {found[name] or 'no error'}")
+    return errors
+
+
+def check_control(u: Unit, by_file, private: Path, context: dict, log: Path) -> list[str]:
+    """Run Lean on a negative control over the modules of a sealed run (`rejection_errors`)."""
+    source, root = staged(private, u)
+    result = run(assumptions.lean_command([*native_code(closure_lake(u, by_file)), "-R", root, source],
+                                          context["lean_path"]))
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(result.stdout)
+    return [f"{error} (log {log})" for error in rejection_errors(u.file, result.returncode, result.stdout)]
+
+
+def coverage_errors(units: list[Unit], reports: list[dict]) -> list[str]:
+    """The modules and negative controls that no passing, kernel-replayed run of `reports` covers."""
+    audited = {m for r in reports for a in r["audits"]
+               if a["status"] == "pass" and not a["exit_code"] and a["kernel_replay"] == "pass" for m in a["modules"]}
+    checked = {file for r in reports for file in r["rejected"]}
+    return [f"{u.file}: {'Lean was not seen to reject it' if u.rejected else 'no passing, kernel-replayed audit'}"
+            for u in units if u.gate is None and (u.file not in checked if u.rejected else u.module not in audited)]
+
+
+def combine(paths: list[Path]) -> list[str]:
+    """Why the parts of `audit --part` are no passing audit of this tree."""
+    reports = [json.loads(path.read_text()) for path in paths]
+    revision = assumptions.git_revision(ROOT)
+    errors = ["the checkout has tracked changes, so no report is of it"] if revision["tracked_dirty"] else []
+    errors += [f"{path}: {report['status']}, of {report['revision']}, not of {revision['head']}"
+               for path, report in zip(paths, reports) if (report["status"], report["revision"]) != ("pass", revision)]
+    return errors + coverage_errors(universe()[1], reports)
 
 
 def compile_witness_fixtures(files: list[str], output: Path, build: bool) -> tuple[dict, dict]:
@@ -911,21 +1020,25 @@ def compare_premises(reports: list[Path]) -> list[str]:
     return errors
 
 
-def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: Path | None) -> dict:
-    """Compile and audit every module that no gate audits. After that the premise index must list every
-    premise of their compiled theorems (`compare_premises`)."""
+def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: Path | None,
+          part: tuple[int, int] = (1, 1)) -> dict:
+    """Compile and audit every module that no gate audits, and see Lean reject every negative control. After
+    that the premise index must list every premise of their compiled theorems (`compare_premises`).
+    `part` (I, N): only every Nth run from the Ith (`combine`)."""
     shipped, units = universe()
     by_file = {u.file: u for u in units}
-    local = [u for u in units if u.gate is None]
+    revision, local = assumptions.git_revision(ROOT), [u for u in units if u.gate is None and not u.rejected]
     if build:
         result = run(["lake", "build", *sorted({m for u in local for m in u.lake})])
         if result.returncode:
             raise RuntimeError(f"lake build failed:\n{result.stdout[-4000:]}")
     errors, compile_seconds = [], 0.0
-    runs, pending = [], bundles(local, by_file, output)
+    controls = [u for u in units if u.rejected]
+    runs, rejected = [], []
+    pending = attach(controls, bundles(local, by_file, output), by_file)[part[0] - 1::part[1]]
     output.mkdir(parents=True, exist_ok=True)
     while pending:
-        bundle = pending.pop(0)
+        bundle, controls = pending.pop(0)
         private = Path(tempfile.mkdtemp(prefix=f'bundle-{len(runs)}-', dir=output))
         compiled = closure(bundle, by_file)
         started = time.monotonic()
@@ -951,13 +1064,20 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
             print(f"theorem universe: run {len(runs) - 1} ({len(bundle)} modules) declares a name twice; "
                   "auditing its halves separately", file=sys.stderr)
             result["status"] = "split"
-            pending += [bundle[:len(bundle) // 2], bundle[len(bundle) // 2:]]
+            pending += attach(controls, [bundle[:len(bundle) // 2], bundle[len(bundle) // 2:]], by_file)
+            continue
         elif result["collision"]:
             # Fail closed: a module whose own imports declare one name twice is never audited.
             errors.append(f"{bundle[0].file}: cannot be audited, its import closure declares a name twice "
                           f"({result['collision']})")
         elif result["status"] != "pass" or result["exit_code"]:
             errors += result["violations"] or [f"audit {result['report']} exited {result['exit_code']}"]
+        for control in controls:
+            log = output / "logs" / (control.file.replace("/", "__") + ".log")
+            problems = check_control(control, by_file, private, context, log)
+            errors += problems
+            if not problems:
+                rejected.append(control.file)
     started = time.monotonic()
     errors += compare_premises([Path(r["report"]) for r in runs if r["status"] == "pass" and not r["exit_code"]])
     premise_seconds = time.monotonic() - started
@@ -971,8 +1091,10 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
                 assumptions.verify_fresh(report, allow_dirty=True)
             except ValueError as error:
                 errors.append(f"{shipped_report}: {error}")
+    if part == (1, 1) and not errors:
+        errors += coverage_errors(units, [{"audits": runs, "rejected": rejected}])
     return {"schema_version": 1, "status": "fail" if errors else "pass", "errors": errors,
-            "shipped_modules": shipped, "shipped_report": str(shipped_report) if shipped_report else None,
+            "part": list(part), "revision": revision, "rejected": rejected, "shipped_modules": shipped, "shipped_report": str(shipped_report) if shipped_report else None,
             "units": [{"file": u.file, "root": u.root, "module": u.module, "gate": u.gate} for u in units],
             "compile_seconds": round(compile_seconds, 1), "premise_seconds": round(premise_seconds, 1),
             "audits": runs}
@@ -1019,6 +1141,13 @@ def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: 
     return {"schema_version": 1, "status": compared["status"], "audits": [result], "errors": errors}
 
 
+def part_of(text: str) -> tuple[int, int]:
+    match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", text)
+    if not match or int(match[1]) > int(match[2]):
+        raise argparse.ArgumentTypeError(f"{text!r} is not I/N with 1 <= I <= N")
+    return int(match[1]), int(match[2])
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1030,6 +1159,14 @@ def main(argv=None) -> int:
     audit_cmd.add_argument("--no-build", action="store_true", help="do not build the imported Lake modules")
     audit_cmd.add_argument("--replay-cache", type=Path,
                            help="kernel-replay cache shared with the shipped audit of the same build")
+    audit_cmd.add_argument("--part", type=part_of, default=(1, 1), metavar="I/N",
+                           help="only every Nth run, from the Ith (`combine` joins the parts)")
+    combine_cmd = sub.add_parser("combine")
+    combine_cmd.add_argument("report", nargs="+", type=Path, help="the universe.json of each part")
+    rejected_cmd = sub.add_parser("rejected")
+    rejected_cmd.add_argument("file", help="repository path of a negative control in assurance/lean-files.json")
+    rejected_cmd.add_argument("--status", type=int, required=True, help="Lean's exit status")
+    rejected_cmd.add_argument("--log", type=Path, required=True, help="Lean's output")
     gate_cmd = sub.add_parser("gate")
     gate_cmd.add_argument("file", help="the gate's copy of a GATES file")
     gate_cmd.add_argument("--root", required=True, help="`lean -R` root of the copied file")
@@ -1052,15 +1189,25 @@ def main(argv=None) -> int:
                 print(f"error: {error}", file=sys.stderr)
             print(f"theorem universe scan {'fail' if errors else 'pass'}", file=sys.stderr)
             return 1 if errors else 0
+        if args.command in {"combine", "rejected"}:
+            errors = combine(args.report) if args.command == "combine" else \
+                rejection_errors(args.file, args.status, args.log.read_text())
+            for error in errors:
+                print(f"error: {error}", file=sys.stderr)
+            what = f"theorem universe of {len(args.report)} parts" if args.command == "combine" else \
+                f"{args.file}: Lean rejects every theorem for the stated reason"
+            print(f"{what}: {'fail' if errors else 'pass'}", file=sys.stderr)
+            return 1 if errors else 0
         output = args.output_dir.resolve()
         output.mkdir(parents=True, exist_ok=True)
         # One toolchain-runtime digest for this command's audits (assumptions.runtime_run).
         with assumptions.runtime_run():
             if args.command == "audit":
+                os.environ["AIR2LEAN_MEM_MIB"] = str(min(AUDIT_MIB, par.memory_budget_mib()))
                 cache = args.replay_cache or output / "replay-cache.json"
                 if args.replay_cache is None:
                     cache.unlink(missing_ok=True)  # The default cache serves this run only.
-                report = audit(output, not args.no_build, args.shipped, cache)
+                report = audit(output, not args.no_build, args.shipped, cache, args.part)
             else:
                 report = gate(Path(args.file).resolve(), Path(args.root).resolve(), args.lean_path.resolve(),
                               output, args.replay_cache and args.replay_cache.resolve(),

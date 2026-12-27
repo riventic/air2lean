@@ -60,14 +60,6 @@ cmp "$root/DeadlineBudget/Gen.lean" "$here/DeadlineBudget/Gen.lean"
 # The claim beyond the contracts fails with its own open goal (the file's doc).
 status=0
 "${lean_cmd[@]}" -R "$root" "$here/DeadlineBudget/Neg.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$work/neg.txt" "$status" <<'PY'
-import re, sys
-text, status = open(sys.argv[1]).read(), sys.argv[2]
-errors = re.findall(r"^\S*Neg\.lean:\d+:\d+: error.*", text, re.M)
-goals = re.findall(r"^⊢ (.*)$", text, re.M)
-assert status != "0" and len(errors) == 1 and "unsolved goals" in errors[0], text
-assert goals == ["Verdict.expired ≠ Verdict.expired"], text
-print("deadline-budget: Neg: 'the budget is never used up' is not provable")
-PY
+python3 -B scripts/theorem_universe.py rejected "$here/DeadlineBudget/Neg.lean" --status "$status" --log "$work/neg.txt"
 python3 -B "$here/mutations.py" run "$root"
 echo 'deadline-budget: ok'

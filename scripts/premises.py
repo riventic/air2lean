@@ -33,6 +33,7 @@ from premise_markers import (Binding, GeneratedMarkers, compiled_source_files, g
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path("assurance/premises.json")
+REJECTED = Path("assurance/lean-files.json")
 ID_RE = re.compile(r"\b[A-Z]{3}-\d{2}\b")
 HEADING_RE = re.compile(r"^### ([A-Z]{3}-\d{2}) — (\S.*)$")
 KINDS = {"environment", "trusted", "meaning"}
@@ -187,6 +188,9 @@ def load_config(path: Path) -> dict:
                 or not isinstance(record.get("targets"), dict) or not isinstance(record.get("unqualified"), dict)
                 or not isinstance(record.get("unrecorded", ""), str)):
             raise ValueError(f"target-qualified record {key} needs a premise, targets and unqualified targets")
+        syntax = record.get("syntax", [])
+        if not isinstance(syntax, list) or any(config["runtime_modules"].get(m) != [] for m in syntax):
+            raise ValueError(f"{key}.syntax must list runtime modules that map to no premise")
         for target, entry in record["targets"].items():
             if not isinstance(entry, dict) or "condition" not in entry:
                 continue
@@ -977,6 +981,7 @@ def resolve_import(module: str, lean: LeanFile, root: Path, extra: list[str] = (
 @dataclass
 class SourceInventory:
     """Names and imports for compilation planning. Only Repository supports premise resolution."""
+    root: Path
     config: dict
     files: dict[str, LeanFile]
     errors: list[str]
@@ -1045,7 +1050,7 @@ def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInvent
                for module in sorted(set(config["generated_imports"]) - set(gates))]
     errors += [f"generated_imports.{module}: {rel} is no committed Lean file"
                for module, registry in sorted(gates.items()) for rel in registry.like if rel not in files]
-    return SourceInventory(config, files, errors)
+    return SourceInventory(root, config, files, errors)
 
 
 def name_witnesses(files: dict[str, LeanFile]) -> list[str]:
@@ -1308,9 +1313,11 @@ def profile_premises(config: dict, lean: LeanFile) -> tuple[list[str], str]:
     return premises, why
 
 
-def close(config: dict, via: dict[str, list[str]], targets=()) -> dict[str, list[str]]:
+def close(config: dict, via: dict[str, list[str]], targets=(), modules=(), source=()) -> dict[str, list[str]]:
     """`via` closed under `implies`, each premise stated per architecture by the half that is relied
-    on. `targets`: the recorded targets of the generated modules that the closure reaches."""
+    on. `targets`: the recorded targets of the generated modules that the closure reaches; `modules`:
+    the runtime modules that it reaches; `source`: for a declaration that Lean made, the premises of the
+    source declaration that it was made for (`helper_source_bounds`)."""
     pending = list(via)
     while pending:
         premise = pending.pop()
@@ -1322,7 +1329,10 @@ def close(config: dict, via: dict[str, list[str]], targets=()) -> dict[str, list
     # A premise stated per architecture. A closure that reaches a model names its half, and what the
     # architectures share (`ZigLean.Isa.Core`, a generated name) adds nothing to it. One that
     # reaches no model (a block without an instruction) relies on the half of its translations'
-    # targets; a module without a target is of the half whose record admits it (`unrecorded`).
+    # targets; a module without a target is of the half whose record admits it (`unrecorded`). What
+    # the architectures share, over the syntax of one (its registers: `Core.State X86.Reg`), is about
+    # that one (`syntax`). What Lean makes for a declaration can reach less than the declaration does
+    # (the matcher of a `match` on a shared type): it is of the declaration's architecture.
     halves = {config[key]["premise"]: config[key] for key in config["target_qualified"]
               if config[key]["premise"] != base_id(config[key]["premise"])}
     for base in {base_id(p) for p in halves} & set(via):
@@ -1332,6 +1342,12 @@ def close(config: dict, via: dict[str, list[str]], targets=()) -> dict[str, list
                         record.get("unrecorded") if t is None else f"{base}/{t.name.split('-')[0]}" == half
                         for t in targets):
                     via[half] = list(via[base])
+                elif base_id(half) == base and (about := set(record.get("syntax", ())) & set(modules)):
+                    via[half] = [f"{reason}, over {min(about)}" for reason in via[base]]
+        if not any(p != base and base_id(p) == base for p in via):
+            for half in halves.keys() & set(source):
+                if base_id(half) == base:
+                    via[half] = [f"{reason}, in a helper of a declaration with {half}" for reason in via[base]]
         if any(p != base and base_id(p) == base for p in via):
             del via[base]
     return via
@@ -1516,11 +1532,11 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     targets = {recorded_target(repo.files[rel].header) for rel in generated} | ({None} if gates else set())
     if binding is not None:
         binding["targets"] = targets
-        binding["premises"] = set(close(config, {p: [] for p in via}, targets))
+        binding["premises"] = set(close(config, {p: [] for p in via}, targets, runtime))
     for extra in (import_via, fallback_via):
         for premise, reasons in extra.items():
             via.setdefault(premise, []).extend(reasons)
-    return close(config, via, targets)
+    return close(config, via, targets, runtime)
 
 
 def premise_key(pid: str) -> tuple:
@@ -1536,11 +1552,41 @@ def is_excluded(config: dict, rel: str) -> bool:
 THEOREM_KINDS = {"theorem", "lemma", "example"}
 
 
+def rejected_files(root: Path) -> dict[str, str | dict]:
+    """The negative controls (`REJECTED`): Lean files that Lean must reject, so they state no theorem. A
+    standalone file has its reason, which scripts/lean-deps.py `--elaborate` checks; a file of a fixture
+    has `reason` and `fails`, the error of each of its theorems, which `theorem_universe.py audit` checks."""
+    path = root / REJECTED
+    return json.loads(path.read_text())["reject"] if path.is_file() else {}
+
+
+def rejected_errors(repo: Repository | SourceInventory) -> list[str]:
+    """A negative control of a fixture is a source of the universe, and every theorem of it has its error."""
+    errors = []
+    for rel, entry in sorted(rejected_files(repo.root).items()):
+        if isinstance(entry, str):
+            continue
+        where = f"{REJECTED}: {rel}"
+        fails = entry.get("fails") if isinstance(entry, dict) and set(entry) == {"reason", "fails"} else None
+        if (not isinstance(fails, dict) or not isinstance(entry["reason"], str) or not entry["reason"].strip()
+                or not all(isinstance(texts, list) and texts and all(isinstance(t, str) and t.strip() for t in texts)
+                           for texts in fails.values())):
+            errors.append(f"{where} needs a reason and, in fails, the error texts of each theorem")
+        elif rel not in repo.files or is_excluded(repo.config, rel) \
+                or not rel.startswith(tuple(f"{r}/" for r in repo.config["theorem_roots"])):
+            errors.append(f"{where} is no source of the theorem universe")
+        elif (stated := {d.name or "example" for d in repo.files[rel].decls if d.kind in THEOREM_KINDS}) != set(fails):
+            errors.append(f"{where} gives the errors of {', '.join(sorted(fails))}, but the file states "
+                          f"{', '.join(sorted(stated)) or 'no theorem'}")
+    return errors
+
+
 def theorem_files(repo: Repository | SourceInventory) -> list[LeanFile]:
-    """The indexed theorem files. scripts/theorem_universe.py compiles and audits exactly these."""
-    roots = tuple(f"{r}/" for r in repo.config["theorem_roots"])
+    """The indexed theorem files. scripts/theorem_universe.py compiles and audits exactly these. A negative
+    control is not one of them: Lean rejects its theorems."""
+    roots, rejected = tuple(f"{r}/" for r in repo.config["theorem_roots"]), rejected_files(repo.root)
     return [repo.files[rel] for rel in sorted(repo.files)
-            if rel.startswith(roots) and not is_excluded(repo.config, rel)
+            if rel.startswith(roots) and not is_excluded(repo.config, rel) and rel not in rejected
             and any(d.kind in THEOREM_KINDS for d in repo.files[rel].decls)]
 
 
@@ -2004,7 +2050,7 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
         errors.append(f"{CONFIG}: profiles must map absent, legacy-abi64-le, abi64-le-v1 and gate-time "
                       "(and optionally abi64-be-v1)")
     repo = repo if repo is not None else load_repository(root, config)
-    errors += repo.errors + runtime_errors(repo) + gate_reach_errors(repo)
+    errors += repo.errors + runtime_errors(repo) + gate_reach_errors(repo) + rejected_errors(repo)
     entries, index_errors = build_index(repo)
     errors += index_errors
     errors += memory_model_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
@@ -2039,8 +2085,15 @@ HELPER_RE = re.compile(r"\.(?:_[A-Za-z]\w*|eq_\d+|eq_def|eq_unfold|else_eq|congr
 
 
 def equation_parent(node: dict, nodes: dict) -> dict | None:
-    name = node["name"]
-    return nodes.get(EQUATION_RE.sub("", name)) if EQUATION_RE.search(name) else None
+    """The declaration whose equation lemma `node` is. Lean makes the lemmas of another module's matcher
+    private to the module that needs them (`_private.Client.0.f.match_1.eq_1` for `f.match_1`), so a
+    lemma without a parent of its own prefix has the one of its user name, if it is about that one."""
+    name, user = node["name"], node.get("user_name", node["name"])
+    if not EQUATION_RE.search(name):
+        return None
+    public = EQUATION_RE.sub("", user)
+    return nodes.get(EQUATION_RE.sub("", name)) or (
+        nodes.get(public) if public in node["dependencies"] else None)
 
 
 def defining_module(node: dict, nodes: dict) -> str:
@@ -2123,9 +2176,11 @@ def helper_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
 
 
 def compiled_graph(report: dict, root: Path, config: dict, *, source_files: dict[str, str] | None = None,
-                   made=()) -> tuple[dict, dict, dict]:
+                   made=(), origins: dict | None = None) -> tuple[dict, dict, dict]:
     """Derive every selected compiled root independently of the limited source index. `made`: the modules
-    that a gate made, whose profile the client source does not fix (PRF-03)."""
+    that a gate made, whose profile the client source does not fix (PRF-03). `origins`: the premises of the
+    source declarations that Lean's helpers were made for (`helper_source_bounds`), which say of what
+    architecture a helper is, and nothing else."""
     if report.get("schema_version") != 1 or report.get("status") not in {"pass", "fail"}:
         raise ValueError("assumption report is not a completed schema-1 audit")
     nodes = {n["name"]: n for n in report["nodes"]}
@@ -2145,7 +2200,9 @@ def compiled_graph(report: dict, root: Path, config: dict, *, source_files: dict
         return module.split(".")[0] in EXTERNAL_IMPORTS
 
     for theorem in report["theorems"]:
-        if is_runtime(theorem["module"]):
+        # (An equation lemma belongs to the definition, wherever Lean realized it.)
+        if is_runtime(defining_module(nodes[theorem["name"]], nodes) if theorem["name"] in nodes
+                      else theorem["module"]):
             skipped += 1
             continue
         via: dict[str, list[str]] = {p: ["universal"] for p in config["universal"]}
@@ -2216,7 +2273,8 @@ def compiled_graph(report: dict, root: Path, config: dict, *, source_files: dict
                 via.setdefault(premise, []).append(f"generated {module} ({reason})")
         if generated:
             errors += model_without_block_errors(config, theorem["name"], via)
-        via = close(config, via, {targets[module] for module in generated})
+        via = close(config, via, {targets[module] for module in generated}, modules,
+                    (origins or {}).get(theorem["name"], ()))
         entry = {"name": theorem["name"], "module": theorem["module"],
                  "premises": sorted(via, key=premise_key)}
         reasons[theorem["name"]] = via
@@ -2301,7 +2359,8 @@ def compiled(report: dict, root: Path, config: dict, source: list[dict] | None,
             source_files = compiled_source_files(report, root)
         except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError, re.error) as error:
             errors.append(f'source comparison unavailable: {error}')
-    result, reasons, edges = compiled_graph(report, root, config, source_files=source_files)
+    result, reasons, edges = compiled_graph(report, root, config, source_files=source_files,
+                                            origins=source_origins)
     result["errors"] += errors
     if source is not None:
         compare_compiled_source(result, {n["name"]: n for n in report["nodes"]}, reasons, edges,
@@ -2341,15 +2400,14 @@ def compare_audit(repo: Repository, report: dict, source_files: dict[str, str], 
     missing = [f"no source of {name}, so what it brings is unknown" for name, path in sorted(lake.items())
                if path not in repo.files]
     source_files = {**lake, **source_files}
-    result, reasons, edges = compiled_graph(report, root, config, source_files=source_files, made=made)
+    nodes = {n["name"]: n for n in report["nodes"]}
+    origins = helper_source_bounds(repo, nodes, report["theorems"], source_files=source_files, made=made)
+    result, reasons, edges = compiled_graph(report, root, config, source_files=source_files, made=made,
+                                            origins=origins)
     audited = sorted({source_files[t["module"]] for t in result["theorems"]})
     entries, errors = build_index(repo, [repo.files[rel] for rel in audited if rel in repo.files])
     result["errors"] += missing + errors
-    nodes = {n["name"]: n for n in report["nodes"]}
-    compare_compiled_source(result, nodes, reasons, edges, entries,
-                            helper_source_bounds(repo, nodes, report["theorems"], source_files=source_files,
-                                                 made=made),
-                            source_files=source_files)
+    compare_compiled_source(result, nodes, reasons, edges, entries, origins, source_files=source_files)
     indexed = {(e["file"], e["theorem"]): set(e["premises"]) for e in entries}
     result["wider"] = {}
     for theorem in result["theorems"]:
@@ -2392,7 +2450,6 @@ def main(argv: list[str] | None = None) -> int:
                 source_files = compiled_source_files(audit, root)
             except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError, re.error) as error:
                 source_errors.append(f'source comparison unavailable: {error}')
-            report, reasons, edges = compiled_graph(audit, root, config, source_files=source_files)
             nodes = {n["name"]: n for n in audit["nodes"]}
             entries, origins = [], {}
             try:
@@ -2402,6 +2459,7 @@ def main(argv: list[str] | None = None) -> int:
                 origins = helper_source_bounds(repo, nodes, audit['theorems'], source_files=source_files)
             except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError, re.error) as error:
                 source_errors.append(f'source comparison unavailable: {error}')
+            report, reasons, edges = compiled_graph(audit, root, config, source_files=source_files, origins=origins)
             report["errors"] += source_errors
             compare_compiled_source(report, nodes, reasons, edges, entries, origins,
                                     source_files=source_files)

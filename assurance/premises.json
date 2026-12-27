@@ -115,6 +115,22 @@
       "like": ["tests/roadmap/vector-layouts/Retained/StridedLanes.lean"]},
     "StridedRuntime.Gen": {"source": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_runtime.zig (Zig 0.15.2) into StridedRuntime/Gen.lean.",
       "like": ["tests/roadmap/vector-layouts/Retained/StridedRuntime.lean"]},
+    "Interfaces.GrowOld": {
+      "source": "tests/roadmap/interfaces/check.sh translates the committed Zig 0.15.2 and 0.14.1 AIR of grow.zig into Interfaces/Grow.lean of a workspace per version, and makes Interfaces/GrowOld.lean, which imports it.",
+      "registry": "tests/roadmap/interfaces/registry-alloc.json",
+      "like": [
+        "tests/roadmap/interfaces/Interfaces/Grow.lean"
+      ],
+      "no_record": "It only imports the workspace's Interfaces.Grow, which has a record."
+    },
+    "Interfaces.KindsOld": {
+      "source": "tests/roadmap/interfaces/check.sh translates the committed Zig 0.16.0, 0.15.2 and 0.14.1 AIR of kinds.zig into Interfaces/Kinds.lean of a workspace per version, and makes Interfaces/KindsOld.lean, which imports it.",
+      "registry": "tests/roadmap/interfaces/registry-alloc.json",
+      "like": [
+        "tests/roadmap/interfaces/Interfaces/Kinds.lean"
+      ],
+      "no_record": "It only imports the workspace's Interfaces.Kinds, which has a record."
+    },
     "PageLinuxOld": {"source": "tests/roadmap/alloc-translated/check.sh translates the committed Zig 0.15.2 and 0.14.1 x86_64-linux page allocator AIR into PageLinuxOld.lean, one after the other.",
       "like": ["tests/roadmap/alloc-translated/AllocTranslated/PageLinux.lean"]},
     "StridedAvx.Gen": {"source": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_avx.zig at each AVX CPU and version into StridedAvx/Gen.lean.",
@@ -697,6 +713,9 @@
     "premise": "ASM-07/x86_64",
     "note": "ASM-07 is stated per architecture (docs/premises.md; maintainer decision 2026-12-22): one record for each, whose premise is the ID with the architecture. An inline-asm block that an instruction model covers is a defined function over it (ZigLean/Isa), and every theorem or claim whose closure reaches the model of an architecture lists that half of ASM-07 (runtime_modules; scripts/premises.py, scripts/claims.py). What the architectures share (ZigLean.Isa.Core, the generated names airIsa_<n>) maps to the plain ID, which is dropped beside a half and is an error alone. The instructions' syntax (ZigLean.Isa.Syntax, X86Syntax, A64Syntax: registers, instruction types, encodable forms) and the BitVec facts of ZigLean.Isa.X86Arith and ZigLean.Isa.Lanes map to no premise: they say nothing about what an instruction does. Its steps, faults and footprint (InstrSet) and the footprint check are in the mapped modules, and every block is defined over them. targets: the targets whose compiled blocks the model has been compared with; a theorem that carries a half over a translation for any other target fails, so neither half can stand for the other.",
     "unrecorded": "A generated module without a recorded target (no profile header or the legacy profile: PRF-01) leaves the target unverified. The translator reads such a module's asm as x86_64 (the reference target), so a theorem over it carries ASM-07 for x86_64 code only: it claims nothing about the compiled block of any other architecture.",
+    "syntax": [
+      "ZigLean.Isa.X86Syntax"
+    ],
     "targets": {
       "x86_64-linux": {
         "evidence": [
@@ -716,6 +735,9 @@
   "instruction_model_aarch64": {
     "premise": "ASM-07/aarch64",
     "note": "As instruction_model_x86_64, for the instructions that ZigLean/Isa/A64.lean defines and Air2Lean/AsmIsaA64.lean decodes. There is no `unrecorded`: only a translation whose profile records an aarch64 target has a block over this model, so a theorem that carries this half over a module without a recorded target fails.",
+    "syntax": [
+      "ZigLean.Isa.A64Syntax"
+    ],
     "targets": {
       "aarch64-linux": {
         "evidence": [
