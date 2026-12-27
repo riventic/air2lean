@@ -2079,6 +2079,13 @@
       },
       "entry_sha256": "7ba954328c64dfd7d26b6f4634560bd7183310219f9d97213c9a990a1149a063"
     },
+    "tests/roadmap/air-semantics/mutations.py#copy-folds-slice-item": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "c8b8601d77dfe0feeb528480f1072d959b6e11cb1d41014b2198d518452dc127"
+    },
     "tests/roadmap/air-semantics/mutations.py#copy-load-itself": {
       "killed_by": {
         "kind": "check",

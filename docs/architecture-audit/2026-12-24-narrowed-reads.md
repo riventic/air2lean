@@ -97,7 +97,7 @@ the item pointer the item read would check more than the AIR. The condition is o
 * `itemReads`, `slice_elem_ptr` then `load`;
 * `forwardReadOnlyCopies`, a `slice_elem_ptr` chain. This rewrite runs first and folds most slice
   reads, so a condition in `itemReads` alone would miss them. A field pointer in the chain has an
-  alignment that follows from its item pointer's.
+  alignment that follows from its item pointer's. Since 2026-12-27 this rewrite folds no slice item.
 
 Such a pair stays an item pointer and a `load`, with the item pointer's alignment.
 
@@ -111,7 +111,7 @@ decoding are the four things a narrower read can lose.
 | `itemReads`, whole array | `load` of an array, then `array_elem_val`, is one item read, at the place of the `array_elem_val` | race record, bounds, alignment and decoding of the other items | only for a whole object in a local that no other thread can reach, and only past instructions that change no memory: finding 1 |
 | `itemReads`, item pointer | `ptr_elem_ptr` or `slice_elem_ptr`, then `load`, is one item read | nothing of the read: same bytes, same alignment (finding 2). The item pointer's own check that the base is inside its block | known ([canon-drop-rewrites.md](canon-drop-rewrites.md), 4). The index check stays, in place |
 | `forwardReadOnlyCopies`, the copy | drops the `alloc`, its one store and the loads of a read-only copy | a write and reads of a block that only this function has | every use of the address is a load, a constant projection or debug information, so no other thread has it. The value is an SSA value. A stricter cast is refused ([canon-copy-cast](2026-12-24-canon-copy-cast.md)) |
-| `forwardReadOnlyCopies`, `slice_elem_ptr` chain | `&s[i]`, field pointers, `load` is `slice_elem_val`, then `struct_field_val` | nothing: it reads the whole item where the AIR reads a field | widening. The model can stop at a race or an undefined byte in another field where the AIR does not: an over-approximation. The chain is adjacent, so no write or call is passed. The item pointer's alignment is the item read's (finding 2) |
+| `forwardReadOnlyCopies`, `slice_elem_ptr` chain (until 2026-12-27; now kept as the AIR has it) | `&s[i]`, field pointers, `load` is `slice_elem_val`, then `struct_field_val` | nothing: it reads the whole item where the AIR reads a field | widening. The model can stop at a race or an undefined byte in another field where the AIR does not: an over-approximation. The chain is adjacent, so no write or call is passed. The item pointer's alignment is the item read's (finding 2) |
 | `dropTrueChecks` | drops a comparison and its check | no memory access: a pointer comparison reads block addresses, which are not in the race record | both comparisons read one memory ([canon-true-checks.md](canon-true-checks.md)) |
 | `sinkPastChecks` | moves a pointer formation past safety checks | no access moves: a formation reads and writes nothing, and a `load` is no formation | a formation that is `.illegal` comes after a check that panics ([canon-sink-rewrite.md](canon-sink-rewrite.md)) |
 | `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs` | drop pointer formations that nothing reads | no access. The lane pointer's index check | known ([canon-drop-rewrites.md](canon-drop-rewrites.md), 1 and 2) |
