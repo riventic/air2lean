@@ -764,7 +764,7 @@ theorem constBytes_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option N
     have hs : ∀ c, (renParts ρ elems).mapM (fun v => (scalarInit f b v).bind (ofTy f c)) =
         elems.mapM (fun v => (scalarInit f b v).bind (ofTy f c)) := fun c => by
       rw [renParts_eq, List.mapM_map]
-      exact congrArg (elems.mapM ·) (funext fun v => by rw [scalarInit_ren])
+      exact congrArg (elems.mapM ·) (funext fun v => by simp only [Function.comp_apply, scalarInit_ren])
     simp only [renVal, constBytes, renParts_length, packedInits_ren, constParts_ren ρ f b elems, hu, hs]
   | .optSome _ v, e, t | .errUnionOk _ v, e, t => by simp only [renVal, constBytes, constBytes_ren ρ f b v]
   | .unionVal _ _ v, e, t => by simp only [renVal, constBytes, constBytes_ren ρ f b v, packedInit_ren]
