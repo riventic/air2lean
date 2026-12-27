@@ -7731,6 +7731,7 @@
         {"name": "registry-models-dropped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "model-oracle-stuck", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "model-other-decoder", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "policy-target-other-function", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "model-other-argument", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "open-atomic-other-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "open-store-other-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},

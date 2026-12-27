@@ -1066,8 +1066,12 @@ def check_registry(binary, tmp):
     # The program of the certificate without its models: a call of one is no step on memory any more.
     dropped, count = re.subn(r'(?s)(\ndef program : _root_\.Air2Lean\.Program := ⟨#\[[^\]]*\], ).*?⟩\n\n', r'\1#[]⟩\n\n', source)
     assert count == 1, source[:2000]
+    target, count = re.subn(r'(\ntheorem policies_targets_0 :\n.*\n      \[)(\] :=\n)', r'\1"pair.swap"\2', open_cert.read_text())
+    assert count == 1, open_cert
     together([(reject_first, 'registry-models-dropped', dropped, 'air2lean_model_0_isModel', tmp),
-              (reject_definitions, gen, open_cert, REGISTRY_MUTANTS, tmp)])
+              (reject_definitions, gen, open_cert, REGISTRY_MUTANTS, tmp),
+              # A target of an indirect call that the program does not have (`Eval.targets_of`).
+              (reject_first, 'policy-target-other-function', target, 'policies_targets_0', tmp)])
     check_model_calls(binary, tmp)
 
 
