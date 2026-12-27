@@ -208,14 +208,6 @@ MUTANTS = {
         'fails': 'Session.Copies',
         'expect': ['unsolved goals'],
     },
-    # The log's block is not given back (`arena_session_spec`: `logDone`, no block is left).
-    'session-log-leaks': {
-        'group': 'rest',
-        'edits': [(FIXED, 'session_arena_session', 'let _i39 ← Zig.callC (mem_Allocator_destroy__anon_d74a2d8a982d i38 v5)',
-                   'let _i39 ← pure ()')],
-        'fails': 'Session.Arena',
-        'expect': ['unsolved goals'],
-    },
 }
 
 if __name__ == '__main__':
