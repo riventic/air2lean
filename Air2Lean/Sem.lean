@@ -3018,6 +3018,43 @@ def Value.lenAs (f : Func) (c : TyId) : Value → Result Value
     else stuck
   | _ => stuck
 
+/-- The type of the field `idx` of the struct (`packed` or not), the tuple or the union `t`. -/
+def partTy? (f : Func) (t : TyId) (idx : Nat) : Option TyId :=
+  match f.types[t]? with
+  | some (.struct _ _ fields) | some (.union _ _ _ fields) => (fields[idx]?).map (·.2)
+  | some (.tuple fields) => fields[idx]?
+  | _ => none
+
+/-- `packedFieldOffset?` of a bit-pointer type `rt`, in both byte orders: the pointer is the address of the host
+and its bit offset counts from the host's lowest bit, whatever the byte order. `bitPtr?` has the bit-pointers of
+a little-endian target only, since an access through one reads the host's bytes; a field of a copied value reads
+none. -/
+def bitFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
+  let l := { f with dialect := { f.dialect with endian := .little } }
+  if (bitPtr? l rt).isSome then packedFieldOffset? l t idx rt else none
+
+/-- The type of the field `idx` of the struct, `packed` struct, tuple or union that a pointer of the type `t`
+points to, if `rt` is the type of a pointer to it that the field's offset aligns (`alignedAt`): a
+`struct_field_ptr` that a read-only copy may have (`copyAlloc`). A register local has only `cellField?`: its
+parts are places that a `store` writes one by one, which the fields of a union or a `packed` struct are not. -/
+def copyField? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option TyId :=
+  if (cellField? f t idx rt).isSome ||
+      ((fieldPtrOffset? f t idx rt).or (bitFieldOffset? f t idx rt)).any (alignedAt f t rt) then
+    ((pointee? f t).bind (partTy? f · idx)).filter fun c => pointee? f rt == some c
+  else none
+
+/-- `struct_field_val` of field `idx` of the value `v` of the struct, tuple or union `t` (`evalPure`). -/
+def fieldVal (f : Func) (t : TyId) (idx : Nat) (v : Value) : Result Value :=
+  if structTy f t then v.field idx else if unionTy f t then unionField f t idx v else rawFieldVal f t idx v
+
+/-- The value of the field `idx` of the value `v` of the type `t` of a read-only copy: `fieldVal`, where that has
+a value. A field without one, an inactive one or one whose bytes are undefined, has no address here
+(stuck): Zig makes the pointer, and only a read through it is illegal. -/
+def copyPart (f : Func) (t : TyId) (idx : Nat) (v : Value) : Result Value :=
+  match (fieldVal f t idx v).run with
+  | some (.ok w) => pure w
+  | _ => stuck
+
 /-- The item count of a pointer to an array or vector (`*[n]T`, `*@Vector(n, T)`), and whether a
 sentinel follows the items (`*[n:s]T`). A many-item pointer has no length. -/
 def countOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
@@ -3671,8 +3708,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       if (operandTy env base).any fun t => (cellField? f t idx i.ty).isSome then pure (.cell a pt (path ++ [idx]))
       else StateT.lift stuck
     -- A field of a read-only copy is the address of that field's value.
-    | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then cellField? f u idx i.ty else none with
-      | some c => do pure (.ref c (← StateT.lift (v.field idx)))
+    | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then copyField? f u idx i.ty else none with
+      | some c => do pure (.ref c (← StateT.lift (copyPart f t idx v)))
       | none => StateT.lift stuck
     | _ => do
       let (q, _) ← StateT.lift (fieldBaseOperand f env base)
@@ -4012,18 +4049,24 @@ def sliceLenOf (a : InstId) : Op → Bool
 def lenStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
   sliceLenOf a i.op && (lenPart? f t i.ty).isSome
 
+/-- `i` is the pointer to a field of the read-only copy at `a`, whose pointers have the type `t`. -/
+def copyStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
+  (fieldOf a i.op).any fun idx => (copyField? f t idx i.ty).isSome
+
 /-- The uses that keep an address out of the memory: the operations `use` of the address itself, the
-pointers to the fields of its place (`cellStep`) and, with `len`, the pointer to its length (`lenStep`). -/
+pointers to the fields of its place (`cellStep`) and, with `copy`, those of a read-only copy: to a field of a
+union or a `packed` struct too (`copyStep`), and to the length of a slice (`lenStep`). -/
 structure Uses where
   use : InstId → Op → Bool
-  len : Bool
+  copy : Bool
 
-/-- The uses of an address of a register local. The length of a slice is no part of a cell (`Value.part`). -/
+/-- The uses of an address of a register local. The length of a slice is no part of a cell (`Value.part`), nor
+is a field of a union or a `packed` struct. -/
 def regUses : Uses := ⟨regUse, false⟩
 
 /-- `i` is the pointer to a part of the place `a`, whose pointers have the type `t`. -/
 def partStep (u : Uses) (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  cellStep f a t i || (u.len && lenStep f a t i)
+  cellStep f a t i || (u.copy && (copyStep f a t i || lenStep f a t i))
 
 mutual
 
@@ -6687,7 +6730,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  onlyUses regUses readUses partStep cellStep fieldOf cellField? lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse clearOf clearOfs
+  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? bitFieldOffset? fieldVal copyPart lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse clearOf clearOfs
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero

@@ -455,49 +455,42 @@ theorem step_dbg {n : Option String} {v : Option Val} (h : step S f R ⟨id, ty,
 
 end Steps
 
-theorem field_cases (idx : Nat) (v : Value) : (∃ w, v.field idx = pure w) ∨ v.field idx = stuck := by
-  induction idx generalizing v with
-  | zero => cases v <;> first | exact .inr rfl | exact .inl ⟨_, rfl⟩
-  | succ _ ih => cases v <;> first | exact .inr rfl | exact ih _
-
-/-- The struct or tuple that a pointer to a field points into is one whose fields `Sem` reads. -/
-theorem structTy_of_cellField {f : Func} {u t rt c : TyId} {idx : Nat} (hu : pointee? f u = some t)
-    (h : cellField? f u idx rt = some c) : structTy f t = true ∧ pointee? f rt = some c := by
-  unfold cellField? at h
+/-- The type of the field that a pointer to a field of a read-only copy points to. -/
+theorem pointee_of_copyField {f : Func} {u rt c : TyId} {idx : Nat} (h : copyField? f u idx rt = some c) :
+    pointee? f rt = some c := by
+  unfold copyField? at h
   split at h
-  · obtain ⟨h, hc⟩ := Option.filter_eq_some_iff.mp h
-    simp only [hu, Option.bind_some, cellFields?] at h
-    refine ⟨?_, by simpa using hc⟩
-    unfold structTy
-    split at h <;> simp_all
-    exact .inl fun hl => by simp [hl] at h
+  · simpa using (Option.filter_eq_some_iff.mp h).2
   · cases h
 
+/-- `struct_field_val` reads the field `idx` of its operand (`fieldVal`). -/
+theorem evalPure_structFieldVal {f : Func} {env : Env} {id y : InstId} {t c : TyId} {v : Value} {idx : Nat}
+    (hy : env y = some (t, v)) : evalPure f env ⟨id, c, .structFieldVal (.inst y) idx⟩ = fieldVal f t idx v := by
+  have ho : operand f env (.inst y) = pure v := by simp only [operand, hy]
+  have hty : operandTy env (.inst y) = some t := by simp only [operandTy, hy, Option.map_some]
+  simp only [evalPure, hty, Option.getD_some, ho, pure_bind, fieldVal]
+
 /-- A field of the value that a dropped copy holds is the same before the rewrite, as the address of the
-field, and after it. -/
+field, and after it: of a struct, a tuple or a union, `packed` ones too (`fieldVal`). -/
 theorem evalMem_field {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : TyId} {v : Value} {idx : Nat}
     (ha : env a = some (u, .ref t v)) (hy : env' y = some (t, v)) (hc : pointee? f ty = some c) :
-    evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift stuck ∨ ∃ w, v.field idx = pure w ∧
+    evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift stuck ∨ ∃ w, fieldVal f t idx v = pure w ∧
       evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift (pure (.ref c w)) ∧
       evalMem f env' ⟨id, c, .structFieldVal (.inst y) idx⟩ = StateT.lift (pure w) := by
   have ho : operand f env (.inst a) = pure (.ref t v) := by simp only [operand, ha]
   have hty : operandTy env (.inst a) = some u := by simp only [operandTy, ha, Option.map_some]
-  have ho' : operand f env' (.inst y) = pure v := by simp only [operand, hy]
-  have hty' : operandTy env' (.inst y) = some t := by simp only [operandTy, hy, Option.map_some]
   have e : ∀ g : Value → MemM Value, (StateT.lift (pure (.ref t v) : Result Value) >>= g) = g (.ref t v) :=
     fun _ => rfl
   simp only [evalMem, ho, hty, e, Option.bind_some]
   split
   · rename_i c' hs
     split at hs
-    · rename_i hu
-      obtain ⟨hst, hc'⟩ := structTy_of_cellField (by simpa using hu) hs
-      obtain rfl : c' = c := Option.some.inj (hc'.symm.trans hc)
-      rcases field_cases idx v with ⟨w, hw⟩ | hw
-      · refine .inr ⟨w, hw, by rw [hw]; rfl, ?_⟩
-        show StateT.lift (evalPure f env' ⟨id, c', .structFieldVal (.inst y) idx⟩) = _
-        simp only [evalPure, hty', Option.getD_some, hst, ↓reduceIte, ho', pure_bind, hw]
+    · obtain rfl : c' = c := Option.some.inj ((pointee_of_copyField hs).symm.trans hc)
+      rcases copyPart_cases f t idx v with hw | ⟨w, hw, hp⟩
       · exact .inl (by rw [hw]; rfl)
+      · refine .inr ⟨w, hw, by rw [hp]; rfl, ?_⟩
+        show StateT.lift (evalPure f env' ⟨id, c', .structFieldVal (.inst y) idx⟩) = _
+        rw [evalPure_structFieldVal hy, hw]
     · cases hs
   · exact .inl rfl
 
@@ -564,7 +557,7 @@ theorem evalMem_proj {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : T
       evalMem f env' ⟨id, c, op'⟩ = StateT.lift (pure w) := by
   rcases hop with ⟨idx, rfl, rfl⟩ | ⟨rfl, rfl⟩
   · exact (evalMem_field ha hy hc).imp_right fun ⟨w, hw, h⟩ =>
-      ⟨w, noCell_partWise.field idx v hv w (by rw [hw]; rfl), h⟩
+      ⟨w, rok_fieldVal f t idx hv w (by rw [hw]; rfl), h⟩
   · exact (evalMem_len ha hy hc).imp_right fun ⟨w, hw, h⟩ =>
       ⟨w, rok_lenAs f c v w (by rw [hw]; rfl), h⟩
 

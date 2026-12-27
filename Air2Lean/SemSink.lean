@@ -567,7 +567,7 @@ end Count
 theorem useTest_notUse {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)
     (f : Func) (n : Nat) (a : InstId) (t : TyId) : UseTest (notUse u f n a t) :=
   fun i j hid hty hu => by
-    simp only [notUse, partStep, cellStep, lenStep, hv hu a, (hu a).2.2.2.2.2.1, (hu a).2.2.2.2.2.2, hid, hty]
+    simp only [notUse, partStep, cellStep, copyStep, lenStep, hv hu a, (hu a).2.2.2.2.2.1, (hu a).2.2.2.2.2.2, hid, hty]
 
 /-- A rewrite that keeps the count of every test of the uses of locals keeps the uses of an address. -/
 theorem onlyUses_func {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)

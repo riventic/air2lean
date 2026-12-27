@@ -217,8 +217,8 @@ def fieldPtrAt (f : Func) (env : Env) (base : Val) (idx : Nat) (rt : TyId) (w : 
   | .cell a pt path =>
     if (operandTy env base).any fun t => (cellField? f t idx rt).isSome then pure (.cell a pt (path ++ [idx]))
     else StateT.lift stuck
-  | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then cellField? f u idx rt else none with
-    | some c => do pure (.ref c (← StateT.lift (v.field idx)))
+  | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then copyField? f u idx rt else none with
+    | some c => do pure (.ref c (← StateT.lift (copyPart f t idx v)))
     | none => StateT.lift stuck
   | _ => do
     let (q, _) ← StateT.lift (fieldBaseOperand f env base)
@@ -239,8 +239,8 @@ theorem fieldPtrAt_cell (a : InstId) (pt : TyId) (path : List Nat) :
       else StateT.lift stuck := rfl
 
 theorem fieldPtrAt_ref (t : TyId) (v : Value) : fieldPtrAt f env base idx ty (.ref t v) =
-    match (operandTy env base).bind fun u => if pointee? f u == some t then cellField? f u idx ty else none with
-    | some c => do pure (.ref c (← StateT.lift (v.field idx)))
+    match (operandTy env base).bind fun u => if pointee? f u == some t then copyField? f u idx ty else none with
+    | some c => do pure (.ref c (← StateT.lift (copyPart f t idx v)))
     | none => StateT.lift stuck := rfl
 
 theorem fieldPtrAt_ptr (p : Zig.Ptr) : fieldPtrAt f env base idx ty (.ptr p) = (do

@@ -575,7 +575,7 @@ theorem onlyUses_ren {u : Uses} {ρ : InstId → InstId} (hρ : Inj ρ)
   | n + 1, a, t => by
     simp only [onlyUses, show (renFunc ρ f).body.toList = renBody ρ f.body.toList from rfl]
     rw [cntBody_ren _ (fun i => notUse u f n a t i) fun i => ?_]
-    simp only [notUse, partStep, cellStep, lenStep, hu, fieldOf_ren hρ, sliceLenOf_ren hρ, show (renInst ρ i).id = ρ i.id by simp only [renInst],
+    simp only [notUse, partStep, cellStep, copyStep, lenStep, hu, fieldOf_ren hρ, sliceLenOf_ren hρ, show (renInst ρ i).id = ρ i.id by simp only [renInst],
       show (renInst ρ i).ty = i.ty by simp only [renInst], onlyUses_ren hρ hu f n]
     rfl
 
@@ -996,6 +996,16 @@ theorem rok_rawFieldVal (f : Func) (t : TyId) (idx : Nat) (w : Value) :
       (fun _ _ => rfl) (fun _ _ _ => rfl) f t idx bs (BytesIn.true _)
   all_goals (unfold rawFieldVal; split <;> first | exact rok_stuck | contradiction)
 
+/-- A field of a value without cell names has none. -/
+theorem rok_fieldVal (f : Func) (t : TyId) (idx : Nat) {w : Value} (hw : w.noCell = true) :
+    OkR (Value.noCell · = true) (fieldVal f t idx w) := by
+  unfold fieldVal
+  split
+  · exact fun r hr => noCell_partWise.field _ _ hw r hr
+  · split
+    · exact noCell_partWise.unionField _ _ _ _ hw
+    · exact rok_rawFieldVal _ _ _ _
+
 /-- `union_init` of an `extern` or `packed` union gives bytes: no cell name. -/
 theorem rok_rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) :
     OkR (Value.noCell · = true) (rawInit f t idx v) := fun _ hr => by
@@ -1200,7 +1210,7 @@ theorem evalMem_field_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) (idx 
   · exact mok_lift rok_stuck
   · dsimp only
     split
-    · exact mok_bind_lift (fun r hr => noCell_partWise.field _ _ hv r hr) fun w hw => mok_pure hw
+    · exact mok_bind_lift (okR_copyPart (rok_fieldVal _ _ _ hv)) fun w hw => mok_pure hw
     · exact mok_lift rok_stuck
 
 theorem rok_lenAs (f : Func) (c : TyId) (v : Value) : OkR (Value.noCell · = true) (v.lenAs f c) := by
@@ -1644,20 +1654,23 @@ end BodyOk
 
 /-- `op` is the pointer to a part of the place `a`, to the length of a slice only for the uses `u` that admit it. -/
 def IsPart (u : Uses) (a : InstId) (op : Op) : Prop :=
-  (∃ idx, op = .fieldPtr (.inst a) idx) ∨ (u.len = true ∧ op = .sliceFieldPtr true (.inst a))
+  (∃ idx, op = .fieldPtr (.inst a) idx) ∨ (u.copy = true ∧ op = .sliceFieldPtr true (.inst a))
 
 theorem partStep_isPart {u : Uses} {f : Func} {a : InstId} {t : TyId} {i : Inst} (h : partStep u f a t i = true) :
     IsPart u a i.op := by
   obtain ⟨id, ty, op⟩ := i
-  simp only [partStep, cellStep, lenStep, Bool.or_eq_true, Bool.and_eq_true] at h
-  rcases h with h | ⟨hl, h, _⟩
-  · cases op <;> try (simp [fieldOf] at h; done)
+  have hf : ∀ {P : Nat → Bool}, (fieldOf a op).any P = true → IsPart u a op := fun h => by
+    cases op <;> try (simp [fieldOf] at h; done)
     case fieldPtr p idx =>
       cases p <;> try (simp [fieldOf] at h; done)
       rename_i b
       by_cases hb : b = a
       · subst hb; exact .inl ⟨idx, rfl⟩
       · simp [fieldOf, hb] at h
+  simp only [partStep, cellStep, copyStep, lenStep, Bool.or_eq_true, Bool.and_eq_true] at h
+  rcases h with h | ⟨hl, h | ⟨h, _⟩⟩
+  · exact hf h
+  · exact hf h
   · cases op <;> try (simp [sliceLenOf] at h; done)
     case sliceFieldPtr len p =>
       cases len <;> cases p <;> try (simp [sliceLenOf] at h; done)
@@ -2545,6 +2558,40 @@ theorem field_renV (ρ : InstId → InstId) (idx : Nat) (v : Value) : (renV ρ v
   | zero => cases v <;> rfl
   | succ n ih => cases v <;> first | rfl | exact ih _
 
+theorem fieldVal_renV (ρ : InstId → InstId) (f : Func) (t : TyId) (idx : Nat) (v : Value) :
+    fieldVal f t idx (renV ρ v) = renV ρ <$> fieldVal f t idx v := by
+  unfold fieldVal
+  split
+  · exact field_renV ρ idx v
+  split
+  · unfold unionField
+    rw [field_renV, field_renV]
+    rcases result_split (v.field 0) with h | ⟨_, h⟩ | ⟨tag, h⟩ <;> rw [h] <;> try rfl
+    simp only [map_pure, pure_bind]
+    unfold unionTagVal?
+    cases unionTagOf? f t idx with
+    | none => rfl
+    | some k =>
+      obtain ⟨s, w, n⟩ := k
+      simp only [Option.map_some]
+      have hk : (Value.int s w (litBV w n) == renV ρ tag) = (Value.int s w (litBV w n) == tag) := by
+        cases tag <;> rfl
+      rw [hk]
+      split <;> rfl
+  · have h : rawFieldVal f t idx (renV ρ v) = rawFieldVal f t idx v := by
+      cases v <;> first | rfl | (simp only [renV, rawFieldVal])
+    rw [h]
+    rcases result_split (rawFieldVal f t idx v) with h | ⟨_, h⟩ | ⟨w, h⟩
+    · rw [h]; rfl
+    · rw [h]; rfl
+    · rw [h, map_pure, renV_of_noCell ρ (rok_rawFieldVal f t idx v w (by rw [h]; rfl))]
+
+theorem copyPart_renV (ρ : InstId → InstId) (f : Func) (t : TyId) (idx : Nat) (v : Value) :
+    copyPart f t idx (renV ρ v) = renV ρ <$> copyPart f t idx v := by
+  unfold copyPart
+  rw [fieldVal_renV]
+  rcases result_split (fieldVal f t idx v) with h | ⟨_, h⟩ | ⟨_, h⟩ <;> rw [h] <;> rfl
+
 /-- A field pointer into a renamed local is the renamed address of the field. -/
 theorem evalMem_field_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (id : InstId) (ty : TyId)
     (x : Val) (idx : Nat) :
@@ -2578,8 +2625,8 @@ theorem evalMem_field_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (en
       simp only [renV]
       split
       · simp only [map_bind, map_pure, renV]
-        rw [field_renV]
-        rcases result_split (v.field idx) with h | ⟨_, h⟩ | ⟨_, h⟩ <;> rw [h] <;> rfl
+        rw [copyPart_renV]
+        rcases copyPart_cases f t idx v with h | ⟨_, _, h⟩ <;> rw [h] <;> rfl
       · rfl
     all_goals exact hplain _ rfl
 
