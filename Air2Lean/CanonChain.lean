@@ -18,13 +18,13 @@ states its theorem about the exported function, before every rewrite:
 * a `Step` is one rewrite as data. `Step.ok` is the obligation of its theorem, and `Step.bound` is the
   theorem;
 * `Bound r f g`: the functions `f` and `g` run in the relation `r` (`Sem.Rel`), in every program, under every
-  oracle that keeps `Oracle.CellFree`. `Chain.bound` gives it for a list of steps;
-* `runOn_bound` and `runConc_bound` lift it to programs: where every selected function of a program is
+  oracle that keeps `Oracle.CellFree`. `Step.bound_of_chain` gives it for a list of steps;
+* `run_linked` and `runConc_linked` lift it to programs: where every selected function of a program is
   bound to the function of that name in another one, with the same step policy, the two programs run in the
   relation, recursion and concurrent callees included.
 
-The steps are a hint of the native rewrites (`CanonCertificate`). A certificate evaluates `Step.ok` and the
-result of the steps in its proof, so a wrong step fails there.
+The steps are a hint of the native rewrites (`CanonCertificate`). A certificate evaluates `Step.chain` in its
+proof, so a wrong step fails there.
 
 These are compiler-correctness statements about `Sem`, not program judgments or premises.
 -/

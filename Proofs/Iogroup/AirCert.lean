@@ -122434,19 +122434,17 @@ def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3
 /-- The steps from `raw_4` to `source_4`. -/
 def rawSteps_4 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 8 (.node .nil 2 1 (.node .nil 3 2 .nil))) 4 9 (.node (.node .nil 5 4 (.node .nil 6 5 .nil)) 7 6 (.node .nil 8 3 (.node .nil 9 7 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 (.node .nil 3 8 .nil))) 4 5 (.node (.node .nil 5 6 (.node .nil 6 7 .nil)) 7 9 (.node .nil 8 1 (.node .nil 9 4 .nil)))) 10)]
 
-/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
-
-set_option maxHeartbeats 480000
-set_option cbv.maxSteps 300000
-
-theorem source_calls_4 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) source_4.body.toList = true := by cbv
-
-theorem raw_chain_4 : Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 := by cbv
-
-theorem raw_calls_4 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) raw_4.body.toList = true := by cbv
+set_option maxHeartbeats 480000 in
+set_option cbv.maxSteps 300000 in
+/-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+theorem raw_steps :
+    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) source_4.body.toList = true ∧
+    Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 ∧
+    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) raw_4.body.toList = true := by
+  refine ⟨?_, ?_, ?_⟩ <;> cbv
 
 theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
-  Step.bound_of_chain _ _ raw_chain_4 rfl
+  Step.bound_of_chain _ _ raw_steps.2.1 rfl
 
 /-- The exported program's step policy. -/
 theorem rawPolicies : rawProgram.tickPolicies =
@@ -122466,11 +122464,11 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, trivial⟩
   run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_4, _, rfl, raw_calls_4, by decide +kernel⟩, trivial⟩)
-    (closed_of_calls ⟨⟨source_4, _, rfl, source_calls_4, by decide +kernel⟩, trivial⟩) hn args
+    (closed_of_calls ⟨⟨raw_4, _, rfl, raw_steps.2.2, by decide +kernel⟩, trivial⟩)
+    (closed_of_calls ⟨⟨source_4, _, rfl, raw_steps.1, by decide +kernel⟩, trivial⟩) hn args
 
 theorem rawClosedTable : Closed program table = true :=
-  closed_of_calls ⟨⟨source_4, _, rfl, source_calls_4, by decide +kernel⟩, trivial⟩
+  closed_of_calls ⟨⟨source_4, _, rfl, raw_steps.1, by decide +kernel⟩, trivial⟩
 
 /-- `debug.assert`, as exported. -/
 theorem debug_assert_raw (p0 : Bool) (m : Zig.Mem) :

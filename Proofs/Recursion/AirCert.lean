@@ -4338,46 +4338,35 @@ def rawSteps_2 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .ni
 /-- The steps from `raw_3` to `source_3`. -/
 def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 9 .nil)) 2 1 (.node (.node .nil 3 2 .nil) 4 10 (.node .nil 5 4 .nil))) 6 5 (.node (.node (.node .nil 7 3 .nil) 8 11 (.node .nil 9 6 .nil)) 10 12 (.node (.node .nil 11 7 .nil) 12 13 (.node .nil 13 8 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node (.node .nil 3 7 .nil) 4 5 (.node .nil 5 6 .nil))) 6 9 (.node (.node (.node .nil 7 11 .nil) 8 13 (.node .nil 9 1 .nil)) 10 4 (.node (.node .nil 11 8 .nil) 12 10 (.node .nil 13 12 .nil)))) 14)]
 
-/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
-
-set_option maxHeartbeats 920000
-set_option cbv.maxSteps 1400000
-
-theorem source_calls_0 : Walk.everyBody (callsTo ["recursion.fact"]) source_0.body.toList = true := by cbv
-
-theorem raw_chain_0 : Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 := by cbv
-
-theorem raw_calls_0 : Walk.everyBody (callsTo ["recursion.fact"]) raw_0.body.toList = true := by cbv
-
-theorem source_calls_1 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero", "recursion.gcd"]) source_1.body.toList = true := by cbv
-
-theorem raw_chain_1 : Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by cbv
-
-theorem raw_calls_1 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero", "recursion.gcd"]) raw_1.body.toList = true := by cbv
-
-theorem source_calls_2 : Walk.everyBody (callsTo ["recursion.isOdd"]) source_2.body.toList = true := by cbv
-
-theorem raw_chain_2 : Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 := by cbv
-
-theorem raw_calls_2 : Walk.everyBody (callsTo ["recursion.isOdd"]) raw_2.body.toList = true := by cbv
-
-theorem source_calls_3 : Walk.everyBody (callsTo ["recursion.isEven"]) source_3.body.toList = true := by cbv
-
-theorem raw_chain_3 : Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 := by cbv
-
-theorem raw_calls_3 : Walk.everyBody (callsTo ["recursion.isEven"]) raw_3.body.toList = true := by cbv
+set_option maxHeartbeats 920000 in
+set_option cbv.maxSteps 1400000 in
+/-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+theorem raw_steps :
+    Walk.everyBody (callsTo ["recursion.fact"]) source_0.body.toList = true ∧
+    Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
+    Walk.everyBody (callsTo ["recursion.fact"]) raw_0.body.toList = true ∧
+    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero", "recursion.gcd"]) source_1.body.toList = true ∧
+    Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 ∧
+    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).divideByZero", "recursion.gcd"]) raw_1.body.toList = true ∧
+    Walk.everyBody (callsTo ["recursion.isOdd"]) source_2.body.toList = true ∧
+    Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 ∧
+    Walk.everyBody (callsTo ["recursion.isOdd"]) raw_2.body.toList = true ∧
+    Walk.everyBody (callsTo ["recursion.isEven"]) source_3.body.toList = true ∧
+    Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 ∧
+    Walk.everyBody (callsTo ["recursion.isEven"]) raw_3.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
-  Step.bound_of_chain _ _ raw_chain_0 rfl
+  Step.bound_of_chain _ _ raw_steps.2.1 rfl
 
 theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
-  Step.bound_of_chain _ _ raw_chain_1 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.1 rfl
 
 theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
-  Step.bound_of_chain _ _ raw_chain_2 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.1 rfl
 
 theorem raw_bound_3 : Bound .eq raw_3 source_3 :=
-  Step.bound_of_chain _ _ raw_chain_3 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.2.2.2.1 rfl
 
 /-- The exported program's step policy. -/
 theorem rawPolicies : rawProgram.tickPolicies =
@@ -4393,11 +4382,11 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, trivial⟩⟩⟩⟩
   run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_calls_0, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_calls_1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_calls_2, by decide +kernel⟩, ⟨⟨raw_3, _, rfl, raw_calls_3, by decide +kernel⟩, trivial⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, ⟨⟨source_3, _, rfl, source_calls_3, by decide +kernel⟩, trivial⟩⟩⟩⟩) hn args
+    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_steps.2.2.1, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_steps.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_steps.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_3, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2, by decide +kernel⟩, trivial⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, _, rfl, raw_steps.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps.2.2.2.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_3, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩⟩) hn args
 
 theorem rawClosedTable : Closed program table = true :=
-  closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, ⟨⟨source_3, _, rfl, source_calls_3, by decide +kernel⟩, trivial⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, _, rfl, raw_steps.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps.2.2.2.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_3, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩⟩
 
 /-- `recursion.fact`, as exported. -/
 theorem fact_raw (p0 : BitVec 32) (m : Zig.Mem) :

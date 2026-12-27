@@ -124,24 +124,24 @@ MUTATIONS = {
     # data (another ID, two IDs made one, a rewrite left out), the relation of the steps (an item read is no
     # equality), the step policies, and the names, which must be closed under calls.
     'raw-body-other-mode': ('Basic', '⟨4, 0, (.arith .mul .checked (.inst 0) (.inst 3))⟩',
-                            '⟨4, 0, (.arith .mul .wrap (.inst 0) (.inst 3))⟩', 'raw_chain_3', 'once'),
+                            '⟨4, 0, (.arith .mul .wrap (.inst 0) (.inst 3))⟩', 'raw_steps', 'once'),
     'raw-step-other-id': ('Basic', 'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
                           '.nil 2 5 .nil)) 3 2',
                           'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
-                          '.nil 2 5 .nil)) 3 3', 'raw_chain_3', 'once'),
+                          '.nil 2 5 .nil)) 3 3', 'raw_steps', 'once'),
     'raw-step-ids-collapsed': ('Basic', 'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
                                '.nil 2 5 .nil)) 3 2',
                                'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
-                               '.nil 2 2 .nil)) 3 2', 'raw_chain_3', 'once'),
+                               '.nil 2 2 .nil)) 3 2', 'raw_steps', 'once'),
     'raw-step-missing': ('Slices', 'def rawSteps_0 : List Step := [(.copies [2, 3, 4, 6]), ', 'def rawSteps_0 : List Step := [',
-                         'raw_chain_0', 'once'),
-    'raw-relation-too-strong': ('Slices', 'theorem raw_chain_0 : Step.chain .ub ', 'theorem raw_chain_0 : Step.chain .eq ',
-                                'raw_chain_0', 'once'),
+                         'raw_steps', 'once'),
+    'raw-relation-too-strong': ('Slices', 'Step.chain .ub rawSteps_0 raw_0 ', 'Step.chain .eq rawSteps_0 raw_0 ',
+                                'raw_steps', 'once'),
     'raw-policy-other': ('Basic', 'rawProgram.tickPolicies =\n    #[("basic.absDiff", { loop := false',
                          'rawProgram.tickPolicies =\n    #[("basic.absDiff", { loop := true', 'rawPolicies', 'once'),
     'raw-names-not-closed': ('Basic', "(callsTo [\"debug.FullPanic((function 'defaultPanic')).outOfBounds\", "
                              '"basic.weightedTardiness"]) raw_6.', "(callsTo [\"debug.FullPanic((function 'defaultPanic'))"
-                             '.outOfBounds"]) raw_6.', 'raw_calls_6', 'once'),
+                             '.outOfBounds"]) raw_6.', 'raw_steps', 'once'),
     'lenor-null-as-nonnull': ('Slices', '(.isNonNull (.inst 0))', '(.isNull (.inst 0))', 'lenOr_step', 'def'),
 }
 

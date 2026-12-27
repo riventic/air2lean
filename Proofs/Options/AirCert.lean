@@ -4622,37 +4622,29 @@ def rawSteps_1 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .ni
 /-- The steps from `raw_2` to `source_2`. -/
 def rawSteps_2 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 12 .nil)) 3 2 (.node (.node .nil 4 13 .nil) 5 3 (.node .nil 6 7 .nil))) 7 8 (.node (.node (.node .nil 8 4 .nil) 9 5 (.node .nil 10 6 .nil)) 11 9 (.node (.node .nil 12 14 .nil) 13 10 (.node .nil 14 15 (.node .nil 15 11 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 5 (.node (.node .nil 4 8 .nil) 5 9 (.node .nil 6 10 .nil))) 7 6 (.node (.node (.node .nil 8 7 .nil) 9 11 (.node .nil 10 13 .nil)) 11 15 (.node (.node .nil 12 2 .nil) 13 4 (.node .nil 14 12 (.node .nil 15 14 .nil))))) 16)]
 
-/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
-
-set_option maxHeartbeats 920000
-set_option cbv.maxSteps 1400000
-
-theorem source_calls_0 : Walk.everyBody (callsTo []) source_0.body.toList = true := by cbv
-
-theorem raw_chain_0 : Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 := by cbv
-
-theorem raw_calls_0 : Walk.everyBody (callsTo []) raw_0.body.toList = true := by cbv
-
-theorem source_calls_1 : Walk.everyBody (callsTo ["options.find"]) source_1.body.toList = true := by cbv
-
-theorem raw_chain_1 : Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by cbv
-
-theorem raw_calls_1 : Walk.everyBody (callsTo ["options.find"]) raw_1.body.toList = true := by cbv
-
-theorem source_calls_2 : Walk.everyBody (callsTo ["options.find", "debug.FullPanic((function 'defaultPanic')).unwrapNull"]) source_2.body.toList = true := by cbv
-
-theorem raw_chain_2 : Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 := by cbv
-
-theorem raw_calls_2 : Walk.everyBody (callsTo ["options.find", "debug.FullPanic((function 'defaultPanic')).unwrapNull"]) raw_2.body.toList = true := by cbv
+set_option maxHeartbeats 920000 in
+set_option cbv.maxSteps 1400000 in
+/-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+theorem raw_steps :
+    Walk.everyBody (callsTo []) source_0.body.toList = true ∧
+    Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
+    Walk.everyBody (callsTo []) raw_0.body.toList = true ∧
+    Walk.everyBody (callsTo ["options.find"]) source_1.body.toList = true ∧
+    Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 ∧
+    Walk.everyBody (callsTo ["options.find"]) raw_1.body.toList = true ∧
+    Walk.everyBody (callsTo ["options.find", "debug.FullPanic((function 'defaultPanic')).unwrapNull"]) source_2.body.toList = true ∧
+    Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 ∧
+    Walk.everyBody (callsTo ["options.find", "debug.FullPanic((function 'defaultPanic')).unwrapNull"]) raw_2.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
-  Step.bound_of_chain _ _ raw_chain_0 rfl
+  Step.bound_of_chain _ _ raw_steps.2.1 rfl
 
 theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
-  Step.bound_of_chain _ _ raw_chain_1 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.1 rfl
 
 theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
-  Step.bound_of_chain _ _ raw_chain_2 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.1 rfl
 
 /-- The exported program's step policy. -/
 theorem rawPolicies : rawProgram.tickPolicies =
@@ -4667,8 +4659,8 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
   run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_calls_0, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_calls_1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_calls_2, by decide +kernel⟩, trivial⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, trivial⟩⟩⟩) hn args
+    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_steps.2.2.1, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_steps.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_steps.2.2.2.2.2.2.2.2, by decide +kernel⟩, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, _, rfl, raw_steps.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps.2.2.2.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps.2.2.2.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩) hn args
 
 /-- `options.find`, as exported. -/
 theorem find_raw (p0 : Zig.Slice) (p1 : BitVec 32) (m : Zig.Mem) (hwf : m.ClockWf)

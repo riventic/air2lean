@@ -9,8 +9,8 @@ certified function whose rewrites all have a generic theorem, the theorem about 
 rewrite (`<f>_raw`):
 
 * `raw_<i>`: the decoded exported function, quoted;
-* `raw_bound_<i>`: the kernel evaluates the steps (`Sem.Step.chain`) from it to the canonical `source_<i>`,
-  each with its theorem's obligation, and composes the theorems (`Sem.Step.bound_of_chain`);
+* `raw_steps`: the steps from it to the canonical `source_<i>`, evaluated (`Sem.Step.chain`), each with its
+  theorem's obligation; `raw_bound_<i>`: these theorems composed (`Sem.Step.bound_of_chain`);
 * `rawPolicies`: the exported program's step policy, compared with the canonical one's;
 * `raw_run_<r>`, `raw_conc_<r>`: the two programs run in the relation `r` on the functions bound in it
   (`Sem.run_linked`, `Sem.runConc_linked`).
@@ -160,9 +160,10 @@ private def linked (indices : Array Nat) : String :=
   indices.foldr (init := "trivial") fun i t =>
     s!"⟨⟨raw_{i}, source_{i}, rfl, rfl, raw_bound_{i}.mono (by decide)⟩, {t}⟩"
 
-/-- A list of functions as a proof of `Calls`. `side`: `raw` or `source`. -/
-private def called (side : String) (indices : Array Nat) : String :=
-  indices.foldr (init := "trivial") fun i t => s!"⟨⟨{side}_{i}, _, rfl, {side}_calls_{i}, by decide +kernel⟩, {t}⟩"
+/-- A list of functions as a proof of `Calls`. `side`: `raw` or `source`. `fact`: the proof of a fact by name. -/
+private def called (fact : String → String) (side : String) (indices : Array Nat) : String :=
+  indices.foldr (init := "trivial") fun i t =>
+    s!"⟨⟨{side}_{i}, _, rfl, {fact s!"{side}_calls_{i}"}, by decide +kernel⟩, {t}⟩"
 
 /-- `text`, the certificate of `program` (`Certificate.emit`), with its theorems about the exported functions
 `exported` (`exported[i]` is `program.funcs[i]` before its rewrites), or the text with the reason that
@@ -226,7 +227,6 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
   let within (r : Rel) (fs : Array Func) := fs.filter fun f => bound? (·.within r) (relOf f)
   let names (fs : Array Func) := list (str ·.name) fs
   let links (fs : Array Func) := linked (fs.map (index ·.name))
-  let calls (side : String) (fs : Array Func) := called side (fs.map (index ·.name))
   let used (r : Rel) (fs : Array Func) := fs.any fun f => bound? (· == r) (relOf f)
   -- A concurrent function of a program with other relations runs over smaller tables: only `⊑` then.
   let whole := (within .ub (plain ++ conc)).size == (plain ++ conc).size
@@ -248,7 +248,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
     s!"def rawProgram : Program := \{ program with funcs := {Certificate.arr id sources} }", ""]
   let mut facts : Array (String × String) := #[]
   let mut size := 0
-  let mut bounds := #[]
+  let mut bounds : Array (Nat × Rel × Bool) := #[]
   let callsFact (side : String) (f g : Func) : String × String :=
     (s!"{side}_calls_{index f.name}",
       s!"Walk.everyBody (callsTo {list str (Certificate.callsIn g).toList.eraseDups.toArray}) {side}_{index f.name}.body.toList = true")
@@ -269,19 +269,24 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
         s!"def rawBack_{i} : List Step := {list printStep c.back.toArray}", ""]
     let back := if c.back.isEmpty then "[]" else s!"rawBack_{i}"
     facts := facts.push (chained, s!"Step.chain .{relName c.rel} rawSteps_{i} raw_{i} = Step.chain .eq {back} source_{i}")
-    let isSome ← if c.back.isEmpty then pure "rfl" else do
+    unless c.back.isEmpty do
       facts := facts.push (s!"raw_end_{i}", s!"(Step.chain .eq {back} source_{i}).isSome = true")
-      pure s!"raw_end_{i}"
-    bounds := bounds ++ #[
-      s!"theorem raw_bound_{i} : Bound .{relName c.rel} raw_{i} source_{i} :=",
-      s!"  Step.bound_of_chain _ _ {chained} {isSome}", ""]
+    bounds := bounds.push (i, c.rel, c.back.isEmpty)
     if mems.any (·.name == f.name) then
       facts := facts.push (callsFact "raw" f g)
-  lines := lines ++ #["/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/", "",
-    s!"set_option maxHeartbeats {400000 + 4000 * size}", s!"set_option cbv.maxSteps {100000 + 10000 * size}", ""]
-  for (name, stmt) in facts do
-    lines := lines ++ #[s!"theorem {name} : {stmt} := by cbv", ""]
-  lines := lines ++ bounds
+  -- One proof for all functions: `cbv` prepares its equations again for each proof (about 4 s).
+  lines := lines ++ #[s!"set_option maxHeartbeats {400000 + 4000 * size} in", s!"set_option cbv.maxSteps {100000 + 10000 * size} in",
+    "/-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/",
+    s!"theorem raw_steps :\n    {" ∧\n    ".intercalate (facts.toList.map (·.2))} := by",
+    if facts.size == 1 then "  cbv" else s!"  refine ⟨{", ".intercalate (facts.toList.map fun _ => "?_")}⟩ <;> cbv", ""]
+  let factNames := facts.map (·.1)
+  let fact (name : String) : String := match factNames.findIdx? (· == name) with
+    | some k => "raw_steps" ++ String.join (List.replicate k ".2") ++ if k + 1 == factNames.size then "" else ".1"
+    | none => s!"no fact {name}"
+  let calls (side : String) (fs : Array Func) := called fact side (fs.map (index ·.name))
+  for (i, rel, whole) in bounds do
+    lines := lines ++ #[s!"theorem raw_bound_{i} : Bound .{relName rel} raw_{i} source_{i} :=",
+      s!"  Step.bound_of_chain _ _ {fact s!"raw_chain_{i}"} {if whole then "rfl" else fact s!"raw_end_{i}"}", ""]
   let entry (p : String × TickPolicy) : String :=
     s!"({str p.1}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry}, frame := {bool p.2.frame} })"
   lines := lines ++ #["/-- The exported program's step policy. -/", s!"theorem rawPolicies : rawProgram.tickPolicies =\n    #[" ++

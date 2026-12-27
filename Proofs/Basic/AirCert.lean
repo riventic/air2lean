@@ -10740,82 +10740,59 @@ def rawSteps_6 : List Step := [(.rename (.node (.node (.node (.node (.node (.nod
 /-- The steps from `raw_7` to `source_7`. -/
 def rawSteps_7 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 10 .nil)) 3 2 (.node (.node .nil 4 11 .nil) 5 3 (.node .nil 6 12 (.node .nil 7 13 .nil)))) 8 4 (.node (.node (.node .nil 9 14 .nil) 10 5 (.node .nil 11 15 (.node .nil 12 6 .nil))) 13 16 (.node (.node .nil 14 7 .nil) 15 8 (.node .nil 16 17 (.node .nil 17 9 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 5 (.node (.node .nil 4 8 .nil) 5 10 (.node .nil 6 12 (.node .nil 7 14 .nil)))) 8 15 (.node (.node (.node .nil 9 17 .nil) 10 2 (.node .nil 11 4 (.node .nil 12 6 .nil))) 13 7 (.node (.node .nil 14 9 .nil) 15 11 (.node .nil 16 13 (.node .nil 17 16 .nil))))) 18)]
 
-/-! The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
-
-set_option maxHeartbeats 1856000
-set_option cbv.maxSteps 3740000
-
-theorem source_calls_0 : Walk.everyBody (callsTo []) source_0.body.toList = true := by cbv
-
-theorem raw_chain_0 : Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 := by cbv
-
-theorem raw_calls_0 : Walk.everyBody (callsTo []) raw_0.body.toList = true := by cbv
-
-theorem source_calls_1 : Walk.everyBody (callsTo []) source_1.body.toList = true := by cbv
-
-theorem raw_chain_1 : Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by cbv
-
-theorem raw_calls_1 : Walk.everyBody (callsTo []) raw_1.body.toList = true := by cbv
-
-theorem source_calls_2 : Walk.everyBody (callsTo []) source_2.body.toList = true := by cbv
-
-theorem raw_chain_2 : Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 := by cbv
-
-theorem raw_calls_2 : Walk.everyBody (callsTo []) raw_2.body.toList = true := by cbv
-
-theorem source_calls_3 : Walk.everyBody (callsTo []) source_3.body.toList = true := by cbv
-
-theorem raw_chain_3 : Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 := by cbv
-
-theorem raw_calls_3 : Walk.everyBody (callsTo []) raw_3.body.toList = true := by cbv
-
-theorem source_calls_4 : Walk.everyBody (callsTo []) source_4.body.toList = true := by cbv
-
-theorem raw_chain_4 : Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 := by cbv
-
-theorem raw_calls_4 : Walk.everyBody (callsTo []) raw_4.body.toList = true := by cbv
-
-theorem source_calls_5 : Walk.everyBody (callsTo []) source_5.body.toList = true := by cbv
-
-theorem raw_chain_5 : Step.chain .eq rawSteps_5 raw_5 = Step.chain .eq [] source_5 := by cbv
-
-theorem raw_calls_5 : Walk.everyBody (callsTo []) raw_5.body.toList = true := by cbv
-
-theorem source_calls_6 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) source_6.body.toList = true := by cbv
-
-theorem raw_chain_6 : Step.chain .eq rawSteps_6 raw_6 = Step.chain .eq [] source_6 := by cbv
-
-theorem raw_calls_6 : Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) raw_6.body.toList = true := by cbv
-
-theorem source_calls_7 : Walk.everyBody (callsTo ["basic.tardiness"]) source_7.body.toList = true := by cbv
-
-theorem raw_chain_7 : Step.chain .eq rawSteps_7 raw_7 = Step.chain .eq [] source_7 := by cbv
-
-theorem raw_calls_7 : Walk.everyBody (callsTo ["basic.tardiness"]) raw_7.body.toList = true := by cbv
+set_option maxHeartbeats 1856000 in
+set_option cbv.maxSteps 3740000 in
+/-- The steps from each exported function to the canonical one, evaluated, and the names that each calls. -/
+theorem raw_steps :
+    Walk.everyBody (callsTo []) source_0.body.toList = true ∧
+    Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
+    Walk.everyBody (callsTo []) raw_0.body.toList = true ∧
+    Walk.everyBody (callsTo []) source_1.body.toList = true ∧
+    Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 ∧
+    Walk.everyBody (callsTo []) raw_1.body.toList = true ∧
+    Walk.everyBody (callsTo []) source_2.body.toList = true ∧
+    Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 ∧
+    Walk.everyBody (callsTo []) raw_2.body.toList = true ∧
+    Walk.everyBody (callsTo []) source_3.body.toList = true ∧
+    Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 ∧
+    Walk.everyBody (callsTo []) raw_3.body.toList = true ∧
+    Walk.everyBody (callsTo []) source_4.body.toList = true ∧
+    Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 ∧
+    Walk.everyBody (callsTo []) raw_4.body.toList = true ∧
+    Walk.everyBody (callsTo []) source_5.body.toList = true ∧
+    Step.chain .eq rawSteps_5 raw_5 = Step.chain .eq [] source_5 ∧
+    Walk.everyBody (callsTo []) raw_5.body.toList = true ∧
+    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) source_6.body.toList = true ∧
+    Step.chain .eq rawSteps_6 raw_6 = Step.chain .eq [] source_6 ∧
+    Walk.everyBody (callsTo ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "basic.weightedTardiness"]) raw_6.body.toList = true ∧
+    Walk.everyBody (callsTo ["basic.tardiness"]) source_7.body.toList = true ∧
+    Step.chain .eq rawSteps_7 raw_7 = Step.chain .eq [] source_7 ∧
+    Walk.everyBody (callsTo ["basic.tardiness"]) raw_7.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
 
 theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
-  Step.bound_of_chain _ _ raw_chain_0 rfl
+  Step.bound_of_chain _ _ raw_steps.2.1 rfl
 
 theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
-  Step.bound_of_chain _ _ raw_chain_1 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.1 rfl
 
 theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
-  Step.bound_of_chain _ _ raw_chain_2 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.1 rfl
 
 theorem raw_bound_3 : Bound .eq raw_3 source_3 :=
-  Step.bound_of_chain _ _ raw_chain_3 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.2.2.2.1 rfl
 
 theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
-  Step.bound_of_chain _ _ raw_chain_4 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
 theorem raw_bound_5 : Bound .eq raw_5 source_5 :=
-  Step.bound_of_chain _ _ raw_chain_5 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
 theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
-  Step.bound_of_chain _ _ raw_chain_6 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
 theorem raw_bound_7 : Bound .eq raw_7 source_7 :=
-  Step.bound_of_chain _ _ raw_chain_7 rfl
+  Step.bound_of_chain _ _ raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
 /-- The exported program's step policy. -/
 theorem rawPolicies : rawProgram.tickPolicies =
@@ -10835,11 +10812,11 @@ theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
   have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩
   run_linked (r := .eq) h (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_calls_0, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_calls_1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_calls_2, by decide +kernel⟩, ⟨⟨raw_3, _, rfl, raw_calls_3, by decide +kernel⟩, ⟨⟨raw_4, _, rfl, raw_calls_4, by decide +kernel⟩, ⟨⟨raw_5, _, rfl, raw_calls_5, by decide +kernel⟩, ⟨⟨raw_6, _, rfl, raw_calls_6, by decide +kernel⟩, ⟨⟨raw_7, _, rfl, raw_calls_7, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, ⟨⟨source_3, _, rfl, source_calls_3, by decide +kernel⟩, ⟨⟨source_4, _, rfl, source_calls_4, by decide +kernel⟩, ⟨⟨source_5, _, rfl, source_calls_5, by decide +kernel⟩, ⟨⟨source_6, _, rfl, source_calls_6, by decide +kernel⟩, ⟨⟨source_7, _, rfl, source_calls_7, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩) hn args
+    (closed_of_calls ⟨⟨raw_0, _, rfl, raw_steps.2.2.1, by decide +kernel⟩, ⟨⟨raw_1, _, rfl, raw_steps.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_2, _, rfl, raw_steps.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_3, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_4, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_5, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_6, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨raw_7, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, _, rfl, raw_steps.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps.2.2.2.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_3, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_4, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_5, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_6, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_7, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩) hn args
 
 theorem rawClosedTable : Closed program table = true :=
-  closed_of_calls ⟨⟨source_0, _, rfl, source_calls_0, by decide +kernel⟩, ⟨⟨source_1, _, rfl, source_calls_1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, source_calls_2, by decide +kernel⟩, ⟨⟨source_3, _, rfl, source_calls_3, by decide +kernel⟩, ⟨⟨source_5, _, rfl, source_calls_5, by decide +kernel⟩, ⟨⟨source_7, _, rfl, source_calls_7, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, _, rfl, raw_steps.1, by decide +kernel⟩, ⟨⟨source_1, _, rfl, raw_steps.2.2.2.1, by decide +kernel⟩, ⟨⟨source_2, _, rfl, raw_steps.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_3, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_5, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, ⟨⟨source_7, _, rfl, raw_steps.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩
 
 /-- `basic.absDiff`, as exported. -/
 theorem absDiff_raw (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
