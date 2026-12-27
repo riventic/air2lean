@@ -6769,6 +6769,20 @@
       },
       "entry_sha256": "b501d2e10d8fd9a982edb15c433afa997de1053c93da7a9db9127a12f99cab94"
     },
+    "tests/roadmap/big-endian/mutations.py#f80-nan-global-one-integer": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "entry_sha256": "28f72b5fcdc841f49faea191d91399581b44dfe118e41907341dbee00fa4fc38"
+    },
+    "tests/roadmap/big-endian/mutations.py#f80-nan-memset-one-integer": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "entry_sha256": "904c005d908224171e13d29f7f2b574c0442b53bac5d9a3f37da44bfb1b757af"
+    },
     "tests/roadmap/big-endian/mutations.py#f80-optional-cap-dropped": {
       "killed_by": {
         "kind": "check",
