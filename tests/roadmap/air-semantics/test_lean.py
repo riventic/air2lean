@@ -865,9 +865,10 @@ def check_atomic_arms(binary, tmp):
             print(f'atomic arms {air.name}: {len(certified)} certified functions check')
 
 
-def reject_definitions(gen, cert, mutants, tmp):
+def reject_definitions(gen, cert, mutants, tmp, imports=()):
     """The certificate `cert` fails against each mutant of the generated module `gen`: name -> (the definition
-    that it changes, text, mutated text, the theorem of the certificate that must break)."""
+    that it changes, text, mutated text, the theorem of the certificate that must break). `imports`: the compiled
+    modules of `tmp` that `gen` imports."""
     generated, source = gen.read_text(), cert.read_text()
 
     def reject(name, definition, old, new, theorem):
@@ -876,6 +877,8 @@ def reject_definitions(gen, cert, mutants, tmp):
         assert generated[start:end].count(old) == 1, (name, old)
         work = tmp / name
         work.mkdir()
+        for module in imports:
+            shutil.copy(tmp / module, work)
         (work / gen.name).write_text(generated[:start] + generated[start:end].replace(old, new) + generated[end:])
         compile_module(work / gen.name, work)
         reject_first(name, source, theorem, work)
@@ -1023,7 +1026,7 @@ MODEL_MUTANTS = {
                             'models_air2lean_model_0'),
 }
 MODEL_DEFINITIONS = {
-    'model-other-argument': ('trusted_absSum', 'air2lean_model_0 p1', 'air2lean_model_0 p0', 'trusted_absSum_step'),
+    'model-other-argument': ('absSum', 'air2lean_model_0 p1', 'air2lean_model_0 p0', 'absSum_step'),
 }
 # The functions of interfaces/air/<version>/pair that certify, and two of atomic-arms: in one program with
 # the open interface, they are concurrent and their generated definitions take the environment.
@@ -1078,17 +1081,20 @@ def check_model_calls(binary, tmp):
     fixture = ROOT / 'tests/roadmap/extern-calls'
     (tmp / 'ExternModel.lean').write_text((fixture / 'Model.lean').read_text())
     compile_module(tmp / 'ExternModel.lean', tmp)
-    gen, cert, certified = certify(binary, fixture / 'air/0.16.0-trusted/trusted.absSum.json', tmp, 'ModelCalls',
-                                   'trusted.', '--model-registry', str(fixture / 'registry.json'))
+    air = tmp / 'model-calls-air'
+    air.mkdir()
+    shutil.copy(fixture / 'air/0.16.0-trusted/trusted.absSum.json', air)
+    gen, cert, certified = certify(binary, air, tmp, 'ModelCalls', 'trusted.', '--model-registry',
+                                   str(fixture / 'registry.json'))
     source = cert.read_text()
     assert certified == ['trusted.absSum'] and equations(cert) == ['extern:abs'], (certified, equations(cert))
-    assert 'theorem trusted_absSum_run ' in source, 'an equality with the generated definition'
+    assert 'theorem absSum_run ' in source, 'an equality with the generated definition'
     check_module(gen, cert, tmp)
     for old, _, _ in MODEL_MUTANTS.values():
         assert source.count(old) == 1, old
     together([(reject_first, name, source.replace(old, new), theorem, tmp)
               for name, (old, new, theorem) in MODEL_MUTANTS.items()] +
-             [(reject_definitions, gen, cert, MODEL_DEFINITIONS, tmp)])
+             [(reject_definitions, gen, cert, MODEL_DEFINITIONS, tmp, ['ExternModel.olean'])])
 
 
 def check_modeled_panic_cycle(binary, tmp):

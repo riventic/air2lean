@@ -3718,7 +3718,8 @@ def closedCert (table : Array Func) (models : Array CertModel) (air stem : Func 
     (lemmasOf : Func → List String) : Array String :=
   let called := (models.map (·.func.name)).filter fun n => table.any (callsIn · |>.contains n)
   let cs := if called.isEmpty then "table" else "called"
-  let set := [cs, "table", "List.cons_append", "List.nil_append", "List.all_cons", "List.all_nil", "Option.all_some", "Walk.everyBody", "Walk.everyInst",
+  let set := (if called.isEmpty then [] else ["called", "List.cons_append", "List.nil_append"]) ++ [
+    "table", "List.all_cons", "List.all_nil", "Option.all_some", "Walk.everyBody", "Walk.everyInst",
     "Walk.everyCases", "callsIn", "air_sem"] ++
     (table.toList.flatMap fun f => [s!"lookup_{stem f}"] ++ openAir f (air f) ++ lemmasOf f).eraseDups
   (if called.isEmpty then #[] else #["/-- `table` and the registry models that it calls. -/",
