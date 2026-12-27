@@ -115,7 +115,7 @@ with that text as `source` and what the module brings:
 | Field | Meaning | What a theorem that sees the module gets |
 |---|---|---|
 | `registry` | the model registry that the script translates with | the premise of each row (`extern.premise`, or an interface's `premise`), EXT-02 for a row with `"trust": "assumed"`, and what the row's implementation, contract and evidence bring |
-| `like` | a committed translation of the same source (another version or target) | what every declaration of that translation brings: caller obligations, runtime modules, token rules, admissions. Its profile stays out: the profile is PRF-03 |
+| `like` | the committed files that show what its body brings: a translation of the same source (another version or target), or the files that the script copies or assembles the module from | what every declaration of these files brings: caller obligations, runtime modules, token rules, admissions, and the gate-time modules that they see. The profile of a translation stays out: it is PRF-03 |
 | `no_record` | why the module, or one that the script makes for it, has no `-- air2lean-profile:` record | nothing |
 
 The registry may leave out what the template gives a row for one target (signature, profile):
@@ -130,7 +130,12 @@ with the translation:
 - After the audit: the premises of the file's theorems in the kernel graph, which includes the bodies
   of the made modules, must all be in the source index. A missing one fails the gate and names what
   brings it. What the index lists beyond the graph (its fallbacks, `like`, a whole registry) is
-  counted in the log and listed in the gate's `premises.json`; it is no failure.
+  counted in the log and listed in the gate's `premises.json`; it is no failure. A lemma that Lean
+  makes and no source states (`d.match_1.eq_1`, `d._proof_1`) is compared with what the source shows
+  of `d`, or, for a `d` of the made module, with what every theorem that sees the module gets.
+
+Where no committed file shows the body, commit one translation as `Retained/NAME.lean` beside the
+fixture and list it in `scripts/gen-integrity.py`, which translates it again on every run.
 
 `premises.py check` fails on an object that no indexed theorem sees, because no gate compares it.
 
