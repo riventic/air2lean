@@ -1,7 +1,7 @@
 {
  "schema": 12,
- "zig_version": "0.14.1",
- "target_endian": "big",
+ "zig_version": "0.16.0",
+ "target_endian": "little",
  "unchecked_ib": [
   "for_len",
   "copy_len",
@@ -10,15 +10,30 @@
   "slice_nonnull"
  ],
  "profile": {
-  "name": "abi64-be-v1",
-  "target_triple": "s390x-linux.4.19...6.13.4-musl",
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.19-musl",
   "pointer_bits": 64,
-  "endian": "big",
+  "endian": "little",
   "abi": "musl",
-  "zig_version": "0.14.1",
+  "zig_version": "0.16.0",
   "backend": "stage2_llvm",
-  "cpu": "arch8",
-  "features": [],
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
   "error_set_bits": 16,
@@ -28,18 +43,19 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "places.partsCount",
+ "name": "places.copyParts",
  "module": "root",
  "src": {
   "file": "places.zig",
   "module": "places",
-  "decl_line": 117
+  "decl_line": 118
  },
  "params": [
-  0
+  0,
+  1
  ],
  "noalias": [],
- "ret": 1,
+ "ret": 2,
  "body": [
   {
    "id": 0,
@@ -49,13 +65,19 @@
   },
   {
    "id": 1,
-   "tag": "dbg_stmt",
-   "ty": 2,
-   "line": 2,
-   "column": 20
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
   },
   {
    "id": 2,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 25
+  },
+  {
+   "id": 3,
    "tag": "call",
    "ty": 3,
    "callee": {
@@ -66,47 +88,63 @@
    },
    "args": [
     {
-     "inst": 0
+     "inst": 1
     }
    ]
   },
   {
-   "id": 3,
+   "id": 4,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
-   "column": 23
-  },
-  {
-   "id": 4,
-   "tag": "struct_field_val",
-   "ty": 1,
-   "args": [
-    {
-     "inst": 2
-    }
-   ],
-   "index": 3
+   "column": 13
   },
   {
    "id": 5,
-   "tag": "dbg_stmt",
+   "tag": "call",
    "ty": 2,
-   "line": 2,
-   "column": 5
+   "callee": {
+    "ty": 5,
+    "func": "places.setParts",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "inst": 3
+    }
+   ]
   },
   {
    "id": 6,
    "tag": "ret_safe",
-   "ty": 5,
+   "ty": 6,
    "args": [
     {
-     "inst": 4
+     "ty": 2,
+     "val": "{}"
     }
    ]
   }
  ],
  "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 3,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
   {
    "k": "ptr",
    "size": "one",
@@ -122,13 +160,6 @@
    "abi_align": 8
   },
   {
-   "k": "int",
-   "signed": false,
-   "bits": 5,
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
    "k": "void",
    "abi_size": 0,
    "abi_align": 1
@@ -141,27 +172,27 @@
    "fields": [
     {
      "name": "flag",
-     "ty": 6
-    },
-    {
-     "name": "kind",
      "ty": 7
     },
     {
-     "name": "mode",
+     "name": "kind",
      "ty": 8
     },
     {
-     "name": "count",
-     "ty": 1
-    },
-    {
-     "name": "delta",
+     "name": "mode",
      "ty": 9
     },
     {
-     "name": "rest",
+     "name": "count",
      "ty": 10
+    },
+    {
+     "name": "delta",
+     "ty": 11
+    },
+    {
+     "name": "rest",
+     "ty": 12
     }
    ],
    "abi_size": 4,
@@ -170,6 +201,10 @@
   {
    "k": "other",
    "name": "fn (*const places.P) places.P"
+  },
+  {
+   "k": "other",
+   "name": "fn (*places.P, places.P) void"
   },
   {
    "k": "noreturn"
@@ -183,7 +218,7 @@
    "k": "enum",
    "name": "places.Kind",
    "module": "root",
-   "tag": 11,
+   "tag": 13,
    "exhaustive": true,
    "fields": [
     {
@@ -206,7 +241,7 @@
    "k": "enum",
    "name": "places.Mode",
    "module": "root",
-   "tag": 12,
+   "tag": 14,
    "exhaustive": false,
    "fields": [
     {
@@ -218,6 +253,13 @@
      "value": "1"
     }
    ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 5,
    "abi_size": 1,
    "abi_align": 1
   },
@@ -253,6 +295,12 @@
  "fn_types": [
   {
    "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 5,
    "cc": "auto",
    "c": false,
    "varargs": false

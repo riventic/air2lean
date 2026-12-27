@@ -114,8 +114,9 @@ pub fn firstParts(p: *P) P {
     p.* = first;
     return second;
 }
-pub fn partsCount(p: *const P) u5 {
-    return getParts(p).count;
+/// A packed struct as an argument and as the result of a call.
+pub fn copyParts(p: *P, q: *const P) void {
+    setParts(p, getParts(q));
 }
 
 /// Not certified: a packed struct with a packed union.
@@ -150,6 +151,6 @@ comptime {
     _ = &setParts;
     _ = &setRatios;
     _ = &firstParts;
-    _ = &partsCount;
+    _ = &copyParts;
     _ = &getChoice;
 }

@@ -41,7 +41,7 @@
  "src": {
   "file": "places.zig",
   "module": "places",
-  "decl_line": 122
+  "decl_line": 123
  },
  "params": [
   0
@@ -140,7 +140,7 @@
   },
   {
    "k": "union",
-   "name": "places.Choice__union_365",
+   "name": "places.Choice__union_367",
    "module": "root",
    "layout": "packed",
    "fields": [
