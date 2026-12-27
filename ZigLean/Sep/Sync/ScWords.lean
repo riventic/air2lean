@@ -254,6 +254,22 @@ theorem Inv.setRec {x' : X} (hi : S.Inv (upd G t (r, x)) m) {u : ThreadId} {rec 
     (fun i => (hi.on i).of_eq rfl rfl rfl) hV ?_
   rw [upd_snd] at hRV ⊢; exact hR V hRV
 
+/-- The invariant reads no `errno` cell. -/
+theorem Inv.changeErrnoOf (hi : S.Inv G m) (t : ThreadId) : S.Inv G (m.changeErrnoOf t) := by
+  obtain ⟨rY, hY, hr⟩ := hi.rest
+  obtain ⟨V, hV, hR⟩ := hi.rel
+  obtain ⟨hr', hh⟩ := hr.changeErrnoOf t
+  have hV' := fun i => (hi.ok i).holds_hist (hr'.ok i) (hh i) (hV i)
+  obtain ⟨_, _, e⟩ := m.changeErrnoOf_eq t
+  rw [e] at hr' hV' ⊢
+  exact .of_rest hY hr' rfl (fun i => (hi.on i).of_eq rfl rfl rfl) hV' hR
+
+/-- A spawn in the protocol may change the spawner's `errno`. -/
+theorem Of.errnoStable {Tgt : Type} {P : Proto Tgt (Res × X)} (hP : S.Of P) : P.ErrnoStable where
+  keeps t G m _ hi := by
+    rw [← Mem.changeErrnoOf_self]
+    exact (hP.inv _ _).mpr ((((hP.inv _ _).mp hi).stop t).changeErrnoOf t)
+
 /-- Thread `t`, which runs, is at an op of word `i`. -/
 theorem Inv.scAt (hi : S.Inv G m) (hc : m.current = t) (ht : t < m.threads.size) (i : ι) :
     (S.W i).ScAt m t :=

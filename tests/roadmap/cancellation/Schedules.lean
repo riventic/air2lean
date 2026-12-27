@@ -273,7 +273,7 @@ theorem add_model (g : Ptr) (tid : ThreadId) : add {} g tid = Thread.groupAdd g 
 
 /-- `Io.Group.concurrent`. -/
 def concurrentWith (s : Points) (g : Ptr) (_ : Io) (t : Tgt) : CM Tgt σ (Except ErrName Unit) := do
-  match ← StateT.lift (ConcM.sync (.spawn t)) with
+  match ← StateT.lift (ConcM.syncErrno (.spawn t)) with
   | .ok tid =>
     callMC (add s g tid)
     pure (.ok ())
@@ -281,7 +281,7 @@ def concurrentWith (s : Points) (g : Ptr) (_ : Io) (t : Tgt) : CM Tgt σ (Except
 
 /-- `Io.Group.async`, deferred. -/
 def deferWith (s : Points) (g : Ptr) (_ : Io) (t : Tgt) : CM Tgt σ Unit := do
-  let tid ← StateT.lift (ConcM.sync (.spawnGated t))
+  let tid ← StateT.lift (ConcM.syncErrno (.spawnGated t))
   callMC (add s g tid)
 
 theorem concurrent_model (g : Ptr) (io : Io) (t : Tgt) :

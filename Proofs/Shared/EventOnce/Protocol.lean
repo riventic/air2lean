@@ -536,6 +536,8 @@ theorem fitsL : L.Fits (FPrim.empty Gh) (proto taskOf) U fun _ => False :=
     (fun _ _ => Iff.rfl) (fun _ _ _ _ _ _ _ h => h.elim) (fun _ _ _ t _ hu => hu.atStop t) partStable
     (.of_R fun _ => .emp)
 
+instance : (proto taskOf).ErrnoStable := fitsL.errnoStable
+
 /-- **The protocol has the event.** -/
 theorem fitsE : L.Fits (E.prim L) (proto taskOf) U fun _ => False := { fitsL with
   kfin g h := by show g.2.e = _; rw [h.2.2.1]
