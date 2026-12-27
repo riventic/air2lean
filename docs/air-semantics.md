@@ -704,7 +704,8 @@ is the scheduler's part, outside the function's meaning.
   STD-05, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
   and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
   `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
-  opaque values (`Value.handle`) without bytes: a load or store of one is stuck.
+  opaque values (`Value.handle`); in memory their bytes are the model handle's (row *Values in memory*), which only a
+  load of the same type reads. `Io.Group` has no value.
 * **The law of the rows** (`Air2Lean/SemSync.lean`). `RowCall` lists the operations of the rows on the values of
   the generated code; `RowCall.run` is the call that the translator emits, in `Zig.CM Tgt σ` with any locals
   `σ`. One theorem, `RowCall.run_eq`, says for every row, argument and `σ` that the call is a lifted tree
@@ -1789,7 +1790,7 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 ```
 
 On 2026-12-27: 21366 functions in 1431 translations, 700 of them rejected and 20666 accepted. `Sem` covers
-16025 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
+16194 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
 kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model

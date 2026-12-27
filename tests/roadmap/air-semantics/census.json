@@ -27,10 +27,8 @@
    {"lang-long-tail": 10, "pointer-width": 12, "vector-layouts": 4},
   "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)":
    {"examples/variants": 6, "noreturn-variants": 25},
-  "a thread's handle or `std.Io` in memory (stage 6)":
-   {"cond-cancel": 8, "detached-threads": 8, "examples/iogroup": 9, "examples/sync": 69, "examples/threads": 6, "perf-budgets": 19, "pointer-width": 32, "two-locks": 20},
   "aggregates in memory with a part that has no memory encoding (stage 4)":
-   {"examples/layout": 4, "examples/threads": 6, "noreturn-variants": 1, "perf-budgets": 2},
+   {"examples/layout": 4, "noreturn-variants": 1, "perf-budgets": 1},
   "an enum in memory whose tag has no memory encoding at this target (not staged)":
    {"examples/variants": 3},
   "an error union in memory whose payload has no memory encoding, or whose layout is not the error integer's rule (stage 4)":
@@ -56,7 +54,7 @@
   "operands with an `undefined` part: `Zig.undefArg` or bytes, `Func.raw` (not staged)":
    {"std-sha2": 8, "undef-operands": 104, "undef-values": 8},
   "optionals in memory (stage 4)":
-   {"examples/layout": 4, "perf-budgets": 1, "pointer-width": 8},
+   {"examples/layout": 4, "perf-budgets": 1},
   "pointer constants of a type that is no pointer of the interpreter (not staged)":
    {"global-init": 94, "lang-long-tail": 8, "packed-casts": 34, "packed-fields": 15, "vector-layouts": 4},
   "pointers to a global without a block in the interpreter's initial memory: its initial value has a part, or points to a global with one, without a memory encoding (`withGlobals`, not staged)":
