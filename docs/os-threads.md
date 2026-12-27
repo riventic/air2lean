@@ -260,9 +260,8 @@ access by another thread is `.illegal` already.
 `EAGAIN` (35) with `ENOMEM` (12) in `errno` (observed on macOS 27.2.1, aarch64). Every other modelled libc
 call leaves the cell as it was; [OSK-02](premises.md#osk-02) gives the reason for each, and
 `tests/roadmap/os-threads/Check.lean` runs each call from `errno = 0`. The hand-written std models that
-start a thread change the cell too ([spawn-failure.md](spawn-failure.md#the-callers-errno)). Those of
-`mem.Allocator` and of cancelation and `await` are not covered yet (ledger row
-[errno-std-hand-rows](engine-ledger.md#row-errno-std-hand-rows)).
+start a thread, and `await` and `cancel` of `Io.Group` and `Io.Future`, change the cell too
+([spawn-failure.md](spawn-failure.md#the-callers-errno)).
 
 ## Malloc
 

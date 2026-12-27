@@ -182,7 +182,8 @@ Findings, memory and encoding:
 [shift-count guard](architecture-audit/2026-11-26-shift-count-guard.md),
 [std model handles](architecture-audit/2026-11-26-std-model-handles.md),
 [error-storage cycles](architecture-audit/error-storage-cycles.md),
-[a constant slice's `len` on wasm32](architecture-audit/2026-12-25-constant-slice-offsets.md).
+[a constant slice's `len` on wasm32](architecture-audit/2026-12-25-constant-slice-offsets.md),
+[byte order of a stored `[]allowzero` length](architecture-audit/nullable-slice-byte-order.md).
 
 Findings, concurrency and atomics:
 [detached-thread race check](architecture-audit/2026-12-08-detached-solo-race.md),
