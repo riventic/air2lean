@@ -547,6 +547,252 @@ class FixtureTests(unittest.TestCase):
         for name, expected in (("constant", True), ("bound", True), ("other", False)):
             self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
 
+    def test_field_of_an_application_in_parentheses(self):
+        """`(Host.make n).send` is `Wire.send` for the type `Wire` that `Host.make` returns."""
+        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "Wire\\.send$"})
+        self.fixture.files["Proofs/Asm/Host.lean"] = """\
+            structure Host where
+              h : Nat
+            structure Wire where
+              w : Nat
+            def Wire.send (w : Wire) (n : Nat) : Host := sorry
+            def Wire.first (w : Wire) (n : Nat) : Host := sorry
+            def Host.make (n : Nat) : Wire := sorry
+            def Host.wire (h : Host) : Wire := sorry
+            def Host.send (h : Host) : Nat := 0
+            theorem direct : (Host.make 1).send 2 = x := rfl
+            theorem chained : ((Host.make 1).first 2).wire.send 3 = x := rfl
+            theorem other : (Host.make 1).first 2 = x := rfl
+            theorem host : ((Host.make 1).first 2).send = x := rfl
+            """
+        entries = self.written()
+        for name, expected in (("direct", True), ("chained", True), ("other", False), ("host", False)):
+            self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
+
+    def test_field_of_a_bound_function(self):
+        """`(G 0).lent` for `G : ThreadId → Ghost` is `Ghost.lent`."""
+        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "Ghost\\.lent$"})
+        self.fixture.files["Proofs/Asm/Ghosts.lean"] = """\
+            structure Ghost where
+              g : Nat
+            def Ghost.lent (g : Ghost) : Nat := 0
+            theorem bound (G H : Nat → Ghost) : (G 0).lent = 0 := rfl
+            theorem other (G : Ghost → Nat) (n : Nat) : (G n).lent = 0 := rfl
+            """
+        entries = self.written()
+        for name, expected in (("bound", True), ("other", False)):
+            self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
+
+    def test_field_of_a_structure_field(self):
+        """`h.ok.lent` is `Ghost.Ok.lent` for the field `ok : g.Ok` on the parameter `g : Ghost`."""
+        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "Ghost\\.(?:Ok\\.)?lent$"})
+        self.fixture.files["Proofs/Asm/Ghosts.lean"] = """\
+            structure Ghost where
+              g : Nat
+            def Ghost.Ok (g : Ghost) : Prop := True
+            theorem Ghost.Ok.lent {g : Ghost} (h : g.Ok) : True := h
+            theorem Ghost.lent (g : Ghost) : True := trivial
+            structure Taken (g : Ghost) : Prop where
+              ok : g.Ok
+              n : 0 = 0
+            structure Box where
+              ghost : Ghost
+            theorem param (g : Ghost) (h : Taken g) : True := h.ok.lent
+            theorem plain (b : Box) : True := b.ghost.lent
+            theorem other (g : Ghost) (h : Taken g) : True := h.n.lent
+            """
+        entries = self.written()
+        for name, expected in (("param", True), ("plain", True), ("other", False)):
+            self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
+
+    def test_witness_command_declares_a_theorem(self):
+        """`nonvacuity_witness T := proof` is the theorem `T.nonvacuous`, no part of the one above it."""
+        self.fixture.files["Proofs/Asm/Wit.lean"] = """\
+            import ZigLean.Sched
+            namespace Asm
+            theorem claim : True := trivial
+            theorem «until» : True := trivial
+            end Asm
+            namespace Other
+            open Asm
+            theorem above : True := trivial
+            nonvacuity_witness claim := Zig.Sched.run
+            liveness_witness _root_.Asm.until := trivial
+            end Other
+            """
+        entries = self.written()
+        self.assertIn("THR-01", entries["Asm.claim.nonvacuous"]["premises"])
+        for name in ("Other.above", "Asm.until", "Asm.until.returns"):
+            self.assertNotIn("THR-01", entries[name]["premises"], name)
+        self.fixture.files["Proofs/Asm/Wit.lean"] = "reachability_witness gone := trivial\n"
+        self.assertIn("Proofs/Asm/Wit.lean:1: a witness command names gone, which no file declares",
+                      self.fixture.check()[0])
+
+    def test_an_open_sees_what_the_ones_before_it_opened(self):
+        """`open Zig Sched` opens `Zig.Sched`, also over two lines."""
+        self.fixture.files["Proofs/Asm/Opens.lean"] = """\
+            import ZigLean.Sched
+            namespace One
+            open Zig
+              Sched
+            theorem both : run 0 = 0 := rfl
+            end One
+            namespace Two
+            open Sched
+            theorem alone : run 0 = 0 := rfl
+            end Two
+            """
+        entries = self.written()
+        self.assertIn("THR-01", entries["One.both"]["premises"])
+        self.assertNotIn("THR-01", entries["Two.alone"]["premises"])
+
+    def test_notation_stands_for_its_body(self):
+        self.fixture.files["Proofs/Asm/Notation.lean"] = """\
+            import ZigLean.Sched
+            local notation "Run" => Zig.Sched.run
+            local notation "sum[" m "; " n "]" => Zig.Sched.run m + n
+            theorem name : Run 0 = 0 := rfl
+            theorem bracket : sum[0; 0] = 0 := rfl
+            theorem neither : 0 = 0 := rfl
+            """
+        entries = self.written()
+        for name, expected in (("name", True), ("bracket", True), ("neither", False)):
+            self.assertEqual("THR-01" in entries[name]["premises"], expected, name)
+
+    def test_dot_name_of_a_type_that_the_source_names(self):
+        """`.lent` with the expected type `Ghost` is `Ghost.lent`, a constructor or not."""
+        self.fixture.config["rules"].append({"premise": "THR-01", "scope": "closure", "pattern": "Ghost\\.lent$"})
+        self.fixture.files["Proofs/Asm/Ghosts.lean"] = """\
+            structure Ghost where
+              g : Nat
+            def Ghost.lent : Ghost := ⟨0⟩
+            theorem typed : ∃ g : Ghost, g = .lent := ⟨_, rfl⟩
+            theorem other : ∃ n : Nat, n = .lent := sorry
+            """
+        entries = self.written()
+        self.assertIn("THR-01", entries["typed"]["premises"])
+        self.assertNotIn("THR-01", entries["other"]["premises"])
+
+    def test_field_of_a_variable_without_a_type(self):
+        """`fun l => l.over` may be `T.over` of a type `T` that a named declaration mentions. That is a
+        guess, so only an upper bound: the target binding does not see it."""
+        self.fixture.files["ZigLean/Sched.lean"] = """\
+            import ZigLean.Basic
+            namespace Zig
+            def Loc.over (l : Loc) : Bool := true
+            end Zig
+            """
+        self.fixture.files["ZigLean/Basic.lean"] = """\
+            namespace Zig
+            structure Loc where
+              n : Nat
+            structure Mem where
+              locs : List Loc
+            def size : Nat := 0
+            end Zig
+            """
+        self.fixture.files["Proofs/Asm/Lambda.lean"] = """\
+            import ZigLean.Sched
+            open Zig
+            theorem mem (m : Mem) : m.locs.all fun l => l.over := sorry
+            theorem other (n : Nat) : [size].all fun l => l.over := sorry
+            """
+        for name in ("Asm/Gen", "Asm/Proofs", "Conc/Proofs"):
+            del self.fixture.files[f"Proofs/{name}.lean"]
+        self.fixture.write()
+        repo = premises.load_repository(self.fixture.root, premises.load_config(self.fixture.root / premises.CONFIG))
+        for name, expected in (("mem", True), ("other", False)):
+            binding = {}
+            via = premises.derive(repo, repo.table[name][0], binding)
+            self.assertEqual("THR-01" in via, expected, name)
+            self.assertNotIn("THR-01", binding["premises"], name)
+
+    def test_instance_argument_of_a_runtime_declaration(self):
+        """`Zig.load T` needs `[Enc T]`, so the instance for `T`, but not the one for its namesake."""
+        self.fixture.files["ZigLean/Basic.lean"] = """\
+            namespace Zig
+            class Enc (α : Type) where
+              n : Nat
+            def load (α : Type) [Enc α] : Nat := 0
+            structure Id where
+              n : Nat
+            end Zig
+            """
+        self.fixture.files["ZigLean/Sched.lean"] = """\
+            import ZigLean.Basic
+            namespace Zig
+            instance : Enc Id := ⟨0⟩
+            end Zig
+            """
+        self.fixture.files["Proofs/Asm/Load.lean"] = """\
+            import ZigLean.Sched
+            axiom away : Nat
+            structure A.F where
+              n : Nat
+            structure B.F where
+              n : Nat
+            instance : Zig.Enc B.F := ⟨away⟩
+            theorem id : Zig.load Zig.Id = 0 := rfl
+            theorem nat : Zig.load Nat = 0 := rfl
+            theorem a : Zig.load A.F = 0 := rfl
+            theorem b : Zig.load B.F = 0 := rfl
+            """
+        for name in ("Asm/Gen", "Asm/Proofs", "Conc/Proofs"):
+            del self.fixture.files[f"Proofs/{name}.lean"]
+        self.fixture.write()
+        repo = premises.load_repository(self.fixture.root, premises.load_config(self.fixture.root / premises.CONFIG))
+        found = {name: set(premises.derive(repo, repo.table[name][0])) for name in ("id", "nat", "a", "b")}
+        self.assertEqual({n for n in found if "THR-01" in found[n]}, {"id"})
+        self.assertEqual({n for n in found if "EXT-02" in found[n]}, {"b"})
+
+    def test_simp_set_of_the_library(self):
+        """`simp only [norm]` may use a lemma that the library tagged with `norm`, if the lemma is about
+        what the theorem reaches."""
+        self.fixture.files["ZigLean/Basic.lean"] = """\
+            register_simp_attr norm
+            namespace Zig
+            def add (a b : Nat) : Nat := a + b
+            def far : Nat := 0
+            end Zig
+            """
+        self.fixture.files["ZigLean/Sched.lean"] = """\
+            import ZigLean.Basic
+            namespace Zig
+            @[norm] theorem add_eq (a b : Nat) : add a b = a + b := rfl
+            end Zig
+            """
+        self.fixture.files["Proofs/Asm/Simp.lean"] = """\
+            import ZigLean.Sched
+            theorem by_set : Zig.add 0 0 = 0 := by simp only [norm]
+            theorem by_hand : Zig.add 0 0 = 0 := rfl
+            theorem unrelated : 0 = 0 := by simp only [norm]
+            """
+        for name in ("Asm/Gen", "Asm/Proofs", "Conc/Proofs"):
+            del self.fixture.files[f"Proofs/{name}.lean"]
+        self.fixture.write()
+        repo = premises.load_repository(self.fixture.root, premises.load_config(self.fixture.root / premises.CONFIG))
+        found = {n for n in ("by_set", "by_hand", "unrelated")
+                 if "THR-01" in premises.derive(repo, repo.table[n][0])}
+        self.assertEqual(found, {"by_set"})
+
+    def test_every_tactic_of_the_library_is_mapped(self):
+        self.fixture.files["ZigLean/Sched.lean"] = """\
+            namespace Zig.Sched
+            def run (n : Nat) : String := "two
+              lines"
+            syntax (name := stepTac) "step" (" [" term,* "]")? : tactic
+            elab "term" x:term : term => sorry
+            end Zig.Sched
+            """
+        self.assertIn("runtime module ZigLean.Sched declares the tactic step, which tactic_modules does not list",
+                      self.fixture.check()[0])
+        self.fixture.config["tactic_modules"] = {"step": ["ZigLean.Sched"]}
+        self.assertFalse([e for e in self.fixture.check()[0] if "tactic" in e])
+
+    def test_a_runtime_module_of_instances_needs_a_mapping(self):
+        self.fixture.files["ZigLean/Inst.lean"] = "instance : Inhabited Nat := ⟨0⟩\n"
+        self.assertIn("runtime module ZigLean.Inst has declarations but no premise mapping", self.fixture.check()[0])
+
     def test_gate_declaration_needs_an_indexed_theorem(self):
         self.gate_import()
         for name in ("Proofs", "Client"):
@@ -1447,8 +1693,31 @@ class CompiledTests(unittest.TestCase):
                                            "Fresh.wrap.match_1.eq_1: IOM-01 (marker on Fresh.wrap (parameters 0))"])
         run, gate = self.gate_report(marked, like=["Proofs/Asm/Gen.lean"])
         (gate / "Fresh/Gen.lean").unlink()
-        self.assertIn(f"Proofs/Fresh/Proofs.lean: no source of Fresh.Gen in {gate}, so what it brings is unknown",
-                      run()["errors"])
+        self.assertIn("no source of Fresh.Gen, so what it brings is unknown", run()["errors"])
+
+    def test_audit_index_lacks_no_compiled_premise(self):
+        """`compare_audit` of committed files: a premise that only elaboration brings fails it."""
+        report, units = self.owned_generated_report()
+        self.fixture.write()
+        self.config["runtime_modules"]["ZigLean.Timer"] = ["TMR-01"]
+        repo = premises.load_repository(self.fixture.root, self.config)
+        files = {unit.module: unit.file for unit in units}
+        result = premises.compare_audit(repo, report, files)
+        self.assertEqual((result["status"], result["errors"]), ("pass", []))
+        report["nodes"][0]["dependencies"].append("Zig.now")  # what a tactic brings: no source names it
+        result = premises.compare_audit(repo, report, files)
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["errors"], ["Proofs/Asm/Proofs.lean: the premise index lacks premises of wrap_spec: "
+                                            "TMR-01 (runtime module ZigLean.Timer)"])
+        # A theorem that the source does not state and Lean does not make for a declaration has no bound.
+        report["nodes"][0]["dependencies"].remove("Zig.now")
+        report["nodes"].append(self.node("stray", "Asm.Proofs", "theorem", ["Asm.wrap"]))
+        report["theorems"].append({"name": "stray", "module": "Asm.Proofs", "axioms": []})
+        [error] = premises.compare_audit(repo, report, files)["errors"]
+        self.assertTrue(error.startswith("stray: source comparison unavailable"), error)
+        del report["theorems"][-1], files["Asm.Gen"]
+        self.assertIn("no source of Asm.Gen, so what it brings is unknown",
+                      premises.compare_audit(repo, report, files)["errors"])
 
     def owned_generated_report(self):
         import theorem_universe
@@ -1881,6 +2150,63 @@ class CompiledTests(unittest.TestCase):
         self.assertEqual(premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, [
             {'name': 'Asm.wrap.missed', 'module': 'Proofs.Asm.Proofs'}]), {})
 
+    def test_helper_bound_of_what_lean_makes_for_a_type(self):
+        self.fixture.files["Proofs/Asm/Types.lean"] = """\
+            import Proofs.Asm.Gen
+            namespace Asm
+            structure page_layout where
+              x : Asm.Word
+              deriving Repr, DecidableEq
+            inductive Phase where
+              | a | b
+            deriving DecidableEq
+            deriving instance BEq for Phase
+            deriving instance DecidableEq for Except
+            structure Fed (n : Nat) : Prop where
+              sum : n = n
+            instance {n : Nat} : (Fed n).Stable := trivial
+            instance : Enc File := ⟨rfl⟩
+            instance : Enc File_Writer := ⟨rfl⟩
+            instance : One.Same := trivial
+            instance : Two.Same := trivial
+            theorem uses : True := trivial
+            end Asm
+            """
+        self.fixture.write()
+        repo = premises.load_repository(self.fixture.root, self.config)
+        module = 'Proofs.Asm.Types'
+
+        def bounds(*names):
+            nodes = {n: self.node(n, module, 'theorem') for n in names}
+            nodes['Asm.Phase'] = self.node('Asm.Phase', module)
+            return premises.helper_source_bounds(repo, nodes, [{'name': n, 'module': module} for n in names])
+
+        derived = ('Asm.instReprPage_layout.repr.match_1.eq_1', 'Asm.instDecidableEqPage_layout.decEq._proof_1',
+                   'Asm.instDecidableEqPhase._proof_1', 'Asm.instBEqPhase.beq.match_1.eq_1', 'Asm.Phase.ofNat_ctorIdx',
+                   'Asm.instDecidableEqExcept_proofs.decEq._proof_1', 'Asm.Fed.sum',
+                   'Asm.instStableFed', 'Asm.instStableFed._proof_1', 'Asm.instEncFile_Writer._proof_1',
+                   'Asm.Phase.brecOn', 'Asm.Phase.brecOn.eq')
+        self.assertEqual(set(bounds(*derived)), set(derived))
+        # An instance that no clause makes, and a theorem of a derived one that Lean does not make.
+        self.assertEqual(bounds('Asm.instHashablePhase._proof_1', 'Asm.instReprPage_layout.missed',
+                                'Asm.instDecidableEqExcept_other._proof_1', 'Asm.Fed.le', 'Asm.instSameOne',
+                                'instStableFed'), {})
+
+    def test_helper_bound_of_a_definition_that_the_graph_lacks(self):
+        """`T.inv._proof_1` is of `T.inv` in its own module, also if the graph has only `T`, of another one; and
+        what it states is a part of `T.inv`, so the statement rules read the whole of it."""
+        self.fixture.files['Proofs/Asm/Inv.lean'] = """\
+            import Proofs.Asm.Gen
+            import ZigLean.Sched
+            abbrev Asm.plain.inv : Nat := Zig.Sched.run (Asm.airAsm_17 0)
+            """
+        self.fixture.write()
+        repo = premises.load_repository(self.fixture.root, self.config)
+        helper, module = 'Asm.plain.inv._proof_1', 'Proofs.Asm.Inv'
+        nodes = {helper: self.node(helper, module, 'theorem'), 'Asm.plain': self.node('Asm.plain', 'Proofs.Asm.Gen')}
+        bounds = premises.helper_source_bounds(repo, nodes, [{'name': helper, 'module': module}])
+        self.assertLessEqual({'THR-01', 'ASM-01', 'ASM-02'}, bounds[helper])
+
     def test_equation_parent_bounds_include_own_runtime_generated_profile_and_markers(self):
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(
             self.fixture.files['Proofs/Asm/Gen.lean']).replace(
@@ -1920,7 +2246,8 @@ class CompiledTests(unittest.TestCase):
         with mock.patch.object(premises, 'derive', return_value={'TRU-01': []}) as derive:
             bounds = premises.helper_source_bounds(repo, {n['name']: n for n in report['nodes']}, report['theorems'])
         self.assertEqual([id(call.args[1]) for call in derive.call_args_list], [id(parent), id(other)])
-        self.assertEqual(bounds, {'Asm.wrap.eq_1': {'TRU-01'}})
+        # (and what a statement rule finds in `wrap`, a part of which the equation states)
+        self.assertEqual(bounds, {'Asm.wrap.eq_1': {'TRU-01', 'ASM-01', 'ASM-02'}})
         repo.table['Asm.wrap'] = [alias, foreign]
         with mock.patch.object(premises, 'derive') as derive:
             self.assertEqual(premises.helper_source_bounds(
@@ -2283,7 +2610,7 @@ class RepositoryTests(unittest.TestCase):
 
 def strip_comments_reference(text: str) -> str:
     """`premises.strip_comments` one character at a time (its definition before the run skipping)."""
-    out = []
+    out, owed = [], 0
     i, n, depth = 0, len(text), 0
     while i < n:
         c = text[i]
@@ -2295,7 +2622,8 @@ def strip_comments_reference(text: str) -> str:
                 depth -= 1
                 i += 2
             else:
-                out.append("\n" if c == "\n" else " ")
+                out.append("\n" * (owed + 1) if c == "\n" else " ")
+                owed = 0 if c == "\n" else owed
                 i += 1
             continue
         if text.startswith("/-", i):
@@ -2314,6 +2642,7 @@ def strip_comments_reference(text: str) -> str:
             while j < n and text[j] != '"':
                 j += 2 if text[j] == "\\" else 1
             out.append('""')
+            owed += text.count("\n", i, j)
             i = j + 1
             continue
         if c == "'" and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] in "_'!?")):
@@ -2322,7 +2651,8 @@ def strip_comments_reference(text: str) -> str:
                 out.append(" " * len(match.group(0)))
                 i += len(match.group(0))
                 continue
-        out.append(c)
+        out.append("\n" * (owed + 1) if c == "\n" else c)
+        owed = 0 if c == "\n" else owed
         i += 1
     return "".join(out)
 

@@ -81,7 +81,16 @@ pub fn reloadIsNaN(a: f32, b: f32) bool {
     return g32 != g32;
 }
 
+/// A NaN stored through a pointer to a vector's lane (typed as a lane pointer from Zig 0.17.1 on),
+/// read through `bits`, which the caller points at the lane.
+pub fn laneStore(v: *@Vector(4, f32), bits: *const u32, a: f32, b: f32) u32 {
+    const lane = &v[0];
+    lane.* = a / b;
+    return bits.*;
+}
+
 comptime {
+    _ = &laneStore;
     _ = &storeLoad;
     _ = &storeLoad64;
     _ = &sumBits;

@@ -936,6 +936,16 @@ DISPATCH_MUTANTS = {
          ('  · exact MonoBind.bind_mono_right fun _ => MonoBind.bind_mono_left (MonoBind.bind_mono_left (h _ _))\n',
           '  · exact MonoBind.bind_mono_left (h _ _)\n')],
         {'bound.groupConcurrent.leave', 'bound.groupAsync.leave'}),
+    # A registry model runs in the turn of the step before it.
+    'model-without-stop': (
+        [('  if p.isModel name then ConcM.shared (modelCall p name args)\n',
+          '  if p.isModel name then ConcM.liftMem (modelCall p name args)\n'),
+         ('G name args = ConcM.shared (H name args)', 'G name args = ConcM.liftMem (H name args)'),
+         ('show (if p.isModel name then ConcM.shared (', 'show (if p.isModel name then ConcM.liftMem ('),
+         ('exact shared_mono (hH name args)',
+          'exact ConcM.monotone_liftMem (fun x : MemM Value => x) monotone_id _ _ (hH name args)'),
+         ('name args = ConcM.shared (modelCall p name args) := by', 'name args = ConcM.liftMem (modelCall p name args) := by')],
+        {'model.stop'}),
 }
 
 

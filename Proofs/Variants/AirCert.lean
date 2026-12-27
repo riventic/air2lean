@@ -15367,6 +15367,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("variants.advance", { loop := false, entry := false, frame := false }),
       ("variants.area", { loop := false, entry := false, frame := false }),
