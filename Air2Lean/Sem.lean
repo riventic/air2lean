@@ -2901,6 +2901,14 @@ inductive Place where
   /-- A value of the type `t` in its own bytes, `off` bytes after the pointer. -/
   | cell (t : TyId) (off : Nat)
 
+/-- The rule of the bits behind a pointer of the type `t` with the layout `l`: a lane's, or a packed field's
+in its host or in the host's ABI integer (`extHostSize?`). -/
+def bitRule (f : Func) (t : TyId) (l : Layout) : BitRule :=
+  if l.isLanePtr then .lane
+  else match extHostSize? f.dialect f.layouts t with
+    | some size => .padded size
+    | none => .field
+
 /-- The place of the pointer type `t` (`Func.placeTy`): the cell of a lane at its stride, or the
 pointee's bits when they lie inside the host (Sema checks only that a field's offset does:
 `*align(1:6:1) u3` is a type, through which no access is modelled here). -/
@@ -2913,11 +2921,9 @@ def place? (f : Func) (t : TyId) : Option Place :=
       | _, _ => none
     else match packable? f c with
       | some d =>
-        let r : BitRule := if l.isLanePtr then .lane else
-          match extHostSize? f.dialect f.layouts t with
-          | some size => .padded size
-          | none => .field
-        if l.bitOffset + d.bits ≤ 8 * l.hostSize then some (.bits r l.hostSize l.bitOffset d) else none
+        if l.bitOffset + d.bits ≤ 8 * l.hostSize then
+          some (.bits (bitRule f t l) l.hostSize l.bitOffset d)
+        else none
       | none => none
   | _, _, _ => none
 
@@ -2926,7 +2932,7 @@ theorem placeTy_ptrTy {f : Func} {t : TyId} (hp : f.ptrTy t = true) : f.placeTy 
   unfold Func.ptrTy Func.plainPtr plainPtrOf Func.nullPtr at hp
   unfold Func.placeTy
   cases hl : f.layouts[t]? with
-  | none => cases f.types[t]? <;> rfl
+  | none => split <;> first | rfl | (rename_i h; cases h)
   | some l =>
     cases ht : f.types[t]? with
     | none => rfl
@@ -2949,7 +2955,8 @@ theorem place?_packable {f : Func} {t : TyId} {r : BitRule} {host off : Nat} {d 
     · split at h
       · rename_i hc
         split at h
-        · cases h; exact ⟨_, hc⟩
+        · simp only [Option.some.injEq, Place.bits.injEq] at h
+          exact ⟨_, h.2.2.2 ▸ hc⟩
         · cases h
       · cases h
   · cases h
@@ -6693,7 +6700,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
   callValue_call callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
-  place? Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  place? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
