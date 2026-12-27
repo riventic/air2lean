@@ -4,14 +4,6 @@ import ZigLean
 
 namespace Sift
 
-structure Job where
-  due : BitVec 32
-  id_air2lean1 : BitVec 32
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc Job :=
-  Zig.Enc.record 8 4 (fun (v : Job) => (v.due, v.id_air2lean1)) (fun t => ({ due := t.1, id_air2lean1 := t.2 } : Job)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
-
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
 
@@ -410,6 +402,137 @@ def downLeast (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
 
 attribute [zig_run] downLeast.loop7 downLeast
 
+structure leastLocals where
+  heap : Zig.Ptr
+  i : BitVec 64
+  deriving Inhabited
+
+inductive leastExit where
+  | ret (v : BitVec 16)
+  | br25
+  | br33
+  | br10
+  | br21
+  | br46
+  | br54
+  | br62
+  | br17
+  | br12
+  | rep11
+
+def least.again11 : leastExit → Bool
+  | .rep11 => true
+  | _ => false
+
+def least.loop11 (i2 : Zig.Ptr) : Zig.MM leastLocals leastExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i13 ← pure ((← get).i)
+    let i14 ← pure (i13)
+    let i15 ← pure (Zig.gt false i14 (0 : BitVec 64))
+    if i15 then (do
+      match ← ((do
+        let i18 ← pure ((← get).i)
+        let i19 ← Zig.sub false i18 (1 : BitVec 64)
+        let i20 ← Zig.divTrunc false i19 (2 : BitVec 64)
+        match ← ((do
+          let i22 ← Zig.callM (Zig.loadCopy (Vector (BitVec 16) 16) 32 2 i2 (Zig.Bytes.Copy.items 16 2 (Zig.Bytes.Copy.leaf (BitVec 16))))
+          let i23 ← pure ((← get).i)
+          let i24 ← pure (Zig.lt false i23 (16 : BitVec 64))
+          match ← ((do
+            if i24 then (do
+              pure .br25)
+            else (do
+              throw (.site leastLocals 28 .outOfBounds))) : Zig.MM leastLocals leastExit) with
+          | .br25 => (do
+            let i30 ← Zig.callR (Zig.Bytes.item (BitVec 16) i22 16 2 i23 >>= fun bs => Zig.Bytes.get (BitVec 16) bs 0)
+            let i31 ← Zig.callM (Zig.loadCopy (Vector (BitVec 16) 16) 32 2 i2 (Zig.Bytes.Copy.items 16 2 (Zig.Bytes.Copy.leaf (BitVec 16))))
+            let i32 ← pure (Zig.lt false i20 (16 : BitVec 64))
+            match ← ((do
+              if i32 then (do
+                pure .br33)
+              else (do
+                throw (.site leastLocals 36 .outOfBounds))) : Zig.MM leastLocals leastExit) with
+            | .br33 => (do
+              let i38 ← Zig.callR (Zig.Bytes.item (BitVec 16) i31 16 2 i20 >>= fun bs => Zig.Bytes.get (BitVec 16) bs 0)
+              let i39 ← pure (Zig.ge false i30 i38)
+              if i39 then (do
+                pure .br10)
+              else (do
+                pure .br21))
+            | e => pure e)
+          | e => pure e) : Zig.MM leastLocals leastExit) with
+        | .br21 => (do
+          let i43 ← Zig.callM (Zig.loadCopy (Vector (BitVec 16) 16) 32 2 i2 (Zig.Bytes.Copy.items 16 2 (Zig.Bytes.Copy.leaf (BitVec 16))))
+          let i44 ← pure ((← get).i)
+          let i45 ← pure (Zig.lt false i44 (16 : BitVec 64))
+          match ← ((do
+            if i45 then (do
+              pure .br46)
+            else (do
+              throw (.site leastLocals 49 .outOfBounds))) : Zig.MM leastLocals leastExit) with
+          | .br46 => (do
+            let i51 ← Zig.callR (Zig.Bytes.item (BitVec 16) i43 16 2 i44 >>= fun bs => Zig.Bytes.get (BitVec 16) bs 0)
+            let i52 ← pure ((← get).i)
+            let i53 ← pure (Zig.lt false i52 (16 : BitVec 64))
+            match ← ((do
+              if i53 then (do
+                pure .br54)
+              else (do
+                throw (.site leastLocals 57 .outOfBounds))) : Zig.MM leastLocals leastExit) with
+            | .br54 => (do
+              let i59 ← Zig.callM (Zig.checkIndex (16 : BitVec 64) i52) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elem 2 i52))
+              let i60 ← Zig.callM (Zig.loadCopy (Vector (BitVec 16) 16) 32 2 i2 (Zig.Bytes.Copy.items 16 2 (Zig.Bytes.Copy.leaf (BitVec 16))))
+              let i61 ← pure (Zig.lt false i20 (16 : BitVec 64))
+              match ← ((do
+                if i61 then (do
+                  pure .br62)
+                else (do
+                  throw (.site leastLocals 65 .outOfBounds))) : Zig.MM leastLocals leastExit) with
+              | .br62 => (do
+                let i67 ← Zig.callR (Zig.Bytes.item (BitVec 16) i60 16 2 i20 >>= fun bs => Zig.Bytes.get (BitVec 16) bs 0)
+                let _i68 ← Zig.store (α := BitVec 16) 2 i59 i67
+                let i69 ← Zig.callM (Zig.checkIndex (16 : BitVec 64) i20) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elem 2 i20))
+                let _i70 ← Zig.store (α := BitVec 16) 2 i69 i51
+                let _i71 ← modify (fun s => { s with i := i20 })
+                pure .br17)
+              | e => pure e)
+            | e => pure e)
+          | e => pure e)
+        | e => pure e) : Zig.MM leastLocals leastExit) with
+      | .br17 => (do
+        pure .br12)
+      | e => pure e)
+    else (do
+      pure .br10)) : Zig.MM leastLocals leastExit) with
+  | .br12 => (do
+    pure .rep11)
+  | e => pure e
+
+def least (p0 : BitVec 16) (p1 : BitVec 16) : Zig.MemM (BitVec 16) := do
+  let s2 ← Zig.allocStack 32 2
+  let e ← ((do
+    let i2 ← pure (← get).heap
+    let _i3 ← Zig.storeUndef (Vector (BitVec 16) 16) 2 i2
+    let i4 ← pure i2
+    let _i5 ← Zig.store (α := BitVec 16) 2 i4 p0
+    let i6 ← Zig.callM (Zig.ptrProject i2 (·.elem 2 (1 : BitVec 64)))
+    let _i7 ← Zig.store (α := BitVec 16) 2 i6 p1
+    let _i9 ← modify (fun s => { s with i := (1 : BitVec 64) })
+    match ← ((do
+      Zig.loop (least.loop11 i2) least.again11) : Zig.MM leastLocals leastExit) with
+    | .br10 => (do
+      let i76 ← Zig.callM (Zig.loadCopy (Vector (BitVec 16) 16) 32 2 i2 (Zig.Bytes.Copy.items 16 2 (Zig.Bytes.Copy.leaf (BitVec 16))))
+      let i77 ← Zig.callR (Zig.Bytes.item (BitVec 16) i76 16 2 (0 : BitVec 64) >>= fun bs => Zig.Bytes.get (BitVec 16) bs 0)
+      pure (.ret i77))
+    | e => pure e) : Zig.MM leastLocals leastExit).run' { (default : leastLocals) with heap := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] least.loop11 least
+
 structure leftOnlyLocals where
   i : BitVec 64
   deriving Inhabited
@@ -652,181 +775,6 @@ def lost (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Unit) := d
   | _ => throw .panic
 
 attribute [zig_run] lost.loop8 lost
-
-structure soonestLocals where
-  heap : Zig.Ptr
-  n : BitVec 64
-  i : BitVec 64
-  deriving Inhabited
-
-inductive soonestExit where
-  | ret (v : BitVec 32)
-  | br42
-  | br51
-  | br27
-  | br38
-  | br65
-  | br73
-  | br81
-  | br34
-  | br29
-  | br23
-  | br18
-  | br16
-  | rep28
-  | rep17
-
-def soonest.again28 : soonestExit → Bool
-  | .rep28 => true
-  | _ => false
-
-def soonest.again17 : soonestExit → Bool
-  | .rep17 => true
-  | _ => false
-
-def soonest.loop28 (i3 : Zig.Ptr) : Zig.MM soonestLocals soonestExit := do
-  Zig.callM Zig.tick
-  match ← ((do
-    let i30 ← pure ((← get).i)
-    let i31 ← pure (i30)
-    let i32 ← pure (Zig.gt false i31 (0 : BitVec 64))
-    if i32 then (do
-      match ← ((do
-        let i35 ← pure ((← get).i)
-        let i36 ← Zig.sub false i35 (1 : BitVec 64)
-        let i37 ← Zig.divTrunc false i36 (2 : BitVec 64)
-        match ← ((do
-          let i39 ← Zig.callM (Zig.loadCopy (Vector (Job) 16) 128 4 i3 (Zig.Bytes.Copy.items 16 8 (Zig.Bytes.Copy.fields 8 [(0, 4, (Zig.Bytes.Copy.leaf (BitVec 32))), (4, 4, (Zig.Bytes.Copy.leaf (BitVec 32)))])))
-          let i40 ← pure ((← get).i)
-          let i41 ← pure (Zig.lt false i40 (16 : BitVec 64))
-          match ← ((do
-            if i41 then (do
-              pure .br42)
-            else (do
-              throw (.site soonestLocals 45 .outOfBounds))) : Zig.MM soonestLocals soonestExit) with
-          | .br42 => (do
-            let i47 ← Zig.callR (Zig.Bytes.item (Job) i39 16 8 i40 >>= fun bs => Zig.Bytes.get (Job) bs 0)
-            let i48 ← pure ((i47).due)
-            let i49 ← Zig.callM (Zig.loadCopy (Vector (Job) 16) 128 4 i3 (Zig.Bytes.Copy.items 16 8 (Zig.Bytes.Copy.fields 8 [(0, 4, (Zig.Bytes.Copy.leaf (BitVec 32))), (4, 4, (Zig.Bytes.Copy.leaf (BitVec 32)))])))
-            let i50 ← pure (Zig.lt false i37 (16 : BitVec 64))
-            match ← ((do
-              if i50 then (do
-                pure .br51)
-              else (do
-                throw (.site soonestLocals 54 .outOfBounds))) : Zig.MM soonestLocals soonestExit) with
-            | .br51 => (do
-              let i56 ← Zig.callR (Zig.Bytes.item (Job) i49 16 8 i37 >>= fun bs => Zig.Bytes.get (Job) bs 0)
-              let i57 ← pure ((i56).due)
-              let i58 ← pure (Zig.ge false i48 i57)
-              if i58 then (do
-                pure .br27)
-              else (do
-                pure .br38))
-            | e => pure e)
-          | e => pure e) : Zig.MM soonestLocals soonestExit) with
-        | .br38 => (do
-          let i62 ← Zig.callM (Zig.loadCopy (Vector (Job) 16) 128 4 i3 (Zig.Bytes.Copy.items 16 8 (Zig.Bytes.Copy.fields 8 [(0, 4, (Zig.Bytes.Copy.leaf (BitVec 32))), (4, 4, (Zig.Bytes.Copy.leaf (BitVec 32)))])))
-          let i63 ← pure ((← get).i)
-          let i64 ← pure (Zig.lt false i63 (16 : BitVec 64))
-          match ← ((do
-            if i64 then (do
-              pure .br65)
-            else (do
-              throw (.site soonestLocals 68 .outOfBounds))) : Zig.MM soonestLocals soonestExit) with
-          | .br65 => (do
-            let i70 ← Zig.callR (Zig.Bytes.item (Job) i62 16 8 i63 >>= fun bs => Zig.Bytes.get (Job) bs 0)
-            let i71 ← pure ((← get).i)
-            let i72 ← pure (Zig.lt false i71 (16 : BitVec 64))
-            match ← ((do
-              if i72 then (do
-                pure .br73)
-              else (do
-                throw (.site soonestLocals 76 .outOfBounds))) : Zig.MM soonestLocals soonestExit) with
-            | .br73 => (do
-              let i78 ← Zig.callM (Zig.checkIndex (16 : BitVec 64) i71) >>= fun _ => Zig.callM (Zig.ptrProject i3 (·.elem 8 i71))
-              let i79 ← Zig.callM (Zig.loadCopy (Vector (Job) 16) 128 4 i3 (Zig.Bytes.Copy.items 16 8 (Zig.Bytes.Copy.fields 8 [(0, 4, (Zig.Bytes.Copy.leaf (BitVec 32))), (4, 4, (Zig.Bytes.Copy.leaf (BitVec 32)))])))
-              let i80 ← pure (Zig.lt false i37 (16 : BitVec 64))
-              match ← ((do
-                if i80 then (do
-                  pure .br81)
-                else (do
-                  throw (.site soonestLocals 84 .outOfBounds))) : Zig.MM soonestLocals soonestExit) with
-              | .br81 => (do
-                let i86 ← Zig.callR (Zig.Bytes.item (Job) i79 16 8 i37 >>= fun bs => Zig.Bytes.get (Job) bs 0)
-                let _i87 ← Zig.store (α := Job) 4 i78 i86
-                let i88 ← Zig.callM (Zig.checkIndex (16 : BitVec 64) i37) >>= fun _ => Zig.callM (Zig.ptrProject i3 (·.elem 8 i37))
-                let _i89 ← Zig.store (α := Job) 4 i88 i70
-                let _i90 ← modify (fun s => { s with i := i37 })
-                pure .br34)
-              | e => pure e)
-            | e => pure e)
-          | e => pure e)
-        | e => pure e) : Zig.MM soonestLocals soonestExit) with
-      | .br34 => (do
-        pure .br29)
-      | e => pure e)
-    else (do
-      pure .br27)) : Zig.MM soonestLocals soonestExit) with
-  | .br29 => (do
-    pure .rep28)
-  | e => pure e
-
-def soonest.loop17 (i3 : Zig.Ptr) : Zig.MM soonestLocals soonestExit := do
-  Zig.callM Zig.tick
-  match ← ((do
-    let i19 ← pure ((← get).n)
-    let i20 ← pure (i19)
-    let i21 ← pure (Zig.lt false i20 (3 : BitVec 64))
-    if i21 then (do
-      match ← ((do
-        let i25 ← pure ((← get).n)
-        let _i26 ← modify (fun s => { s with i := i25 })
-        match ← ((do
-          Zig.loop (soonest.loop28 i3) soonest.again28) : Zig.MM soonestLocals soonestExit) with
-        | .br27 => (do
-          pure .br23)
-        | e => pure e) : Zig.MM soonestLocals soonestExit) with
-      | .br23 => (do
-        let i96 ← pure ((← get).n)
-        let i97 ← Zig.add false i96 (1 : BitVec 64)
-        let _i98 ← modify (fun s => { s with n := i97 })
-        pure .br18)
-      | e => pure e)
-    else (do
-      pure .br16)) : Zig.MM soonestLocals soonestExit) with
-  | .br18 => (do
-    pure .rep17)
-  | e => pure e
-
-def soonest (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
-  let s3 ← Zig.allocStack 128 4
-  let e ← ((do
-    let i3 ← pure (← get).heap
-    let _i4 ← Zig.storeUndef (Vector (Job) 16) 4 i3
-    let i5 ← pure i3
-    let i6 ← Zig.load (Job) 4 p0
-    let _i7 ← Zig.store (α := Job) 4 i5 i6
-    let i8 ← Zig.callM (Zig.ptrProject i3 (·.elem 8 (1 : BitVec 64)))
-    let i9 ← Zig.load (Job) 4 p1
-    let _i10 ← Zig.store (α := Job) 4 i8 i9
-    let i11 ← Zig.callM (Zig.ptrProject i3 (·.elem 8 (2 : BitVec 64)))
-    let i12 ← Zig.load (Job) 4 p2
-    let _i13 ← Zig.store (α := Job) 4 i11 i12
-    let _i15 ← modify (fun s => { s with n := (1 : BitVec 64) })
-    match ← ((do
-      Zig.loop (soonest.loop17 i3) soonest.again17) : Zig.MM soonestLocals soonestExit) with
-    | .br16 => (do
-      let i102 ← Zig.callM (Zig.loadCopy (Vector (Job) 16) 128 4 i3 (Zig.Bytes.Copy.items 16 8 (Zig.Bytes.Copy.fields 8 [(0, 4, (Zig.Bytes.Copy.leaf (BitVec 32))), (4, 4, (Zig.Bytes.Copy.leaf (BitVec 32)))])))
-      let i103 ← Zig.callR (Zig.Bytes.item (Job) i102 16 8 (0 : BitVec 64) >>= fun bs => Zig.Bytes.get (Job) bs 0)
-      let i104 ← pure ((i103).due)
-      pure (.ret i104))
-    | e => pure e) : Zig.MM soonestLocals soonestExit).run' { (default : soonestLocals) with heap := s3 }
-  Zig.free s3
-  match e with
-  | .ret v => pure v
-  | _ => throw .panic
-
-attribute [zig_run] soonest.loop28 soonest.loop17 soonest
 
 structure upLocals where
   i : BitVec 64

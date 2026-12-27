@@ -41,6 +41,18 @@ theorem WeakOrder.of_key {lt : T → T → Bool} (key : T → Nat) (h : ∀ a b,
   asymm h' := by simp only [h, decide_eq_true_eq, decide_eq_false_iff_not] at *; omega
   trans h1 h2 := by simp only [h, decide_eq_false_iff_not] at *; omega
 
+/-- The order of the words, signed or not. -/
+instance {w : Nat} {s : Bool} : WeakOrder (Zig.lt (n := w) s) where
+  asymm {a b} h := by
+    cases s <;> simp [Zig.lt, BitVec.slt, BitVec.ult] at * <;> omega
+  trans {a b c} h1 h2 := by
+    cases s <;> simp [Zig.lt, BitVec.slt, BitVec.ult] at * <;> omega
+
+/-- The reverse order of the words, of a heap whose first item is a greatest one. -/
+instance {w : Nat} {s : Bool} : WeakOrder (Zig.gt (n := w) s) where
+  asymm h := WeakOrder.asymm (lt := Zig.lt s) h
+  trans h1 h2 := WeakOrder.trans (lt := Zig.lt s) h2 h1
+
 variable {lt : T → T → Bool} {f g f₀ : Nat → T} {n m i j k i₀ : Nat}
 
 /-! ## Heaps -/
@@ -322,6 +334,21 @@ structure KeepsItems (T : Type) [Enc T] (bs₀ bs : Array Byte) : Prop where
   item : ∀ i, HasItem T bs₀ i → HasItem T bs i
 
 omit [Inhabited T] in
+@[fsym] theorem HasItems.zero (h : n = 0) : HasItems T bs n := ⟨fun _ hi => absurd (h ▸ hi) (Nat.not_lt_zero _)⟩
+
+omit [Inhabited T] in
+/-- An item stored after the last one. -/
+@[fsym] theorem HasItems.store [LawfulEnc T] {v : T} (h : HasItems T bs n) (hm : m = n + 1) (ho : o = Enc.size T * n)
+    (hfit : o + Enc.size T ≤ bs.size) : HasItems T (writeBytes bs o (Enc.encode v)) m := by
+  subst hm
+  refine ⟨fun i hi => ?_⟩
+  rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hi | rfl
+  · have hm : Enc.size T * i + Enc.size T ≤ Enc.size T * n := Nat.mul_succ _ _ ▸ Nat.mul_le_mul_left _ hi
+    have hs := LawfulEnc.size_encode v
+    unfold HasItem; rw [itemBytes_write_other (by omega) (by omega) (by omega)]; exact h.item i hi
+  · exact .of_decode (decode_itemBytes_write ho hfit)
+
+omit [Inhabited T] in
 @[fsym] theorem KeepsItems.refl : KeepsItems T bs bs := ⟨fun _ h => h⟩
 
 omit [Inhabited T] in
@@ -473,6 +500,16 @@ theorem listAt_swap (hi : i < xs.length) (hj : j < xs.length) (hx : x = listAt x
 theorem map_listAt (h : xs.length = n) : (List.range n).map (listAt xs) = xs := by
   subst h
   exact List.ext_getElem (by simp) fun k h1 h2 => by simp [listAt_eq h2]
+
+/-- The items of a list after a sift up. -/
+@[fsym] theorem SiftedUp.list_perm {ys : List T} (h : SiftedUp lt (listAt xs) i₀ (listAt ys)) (hi : i₀ < xs.length)
+    (hy : ys.length = xs.length) : ys.Perm xs := by
+  simpa only [map_listAt hy, map_listAt rfl] using h.perm hi
+
+/-- The items of a list after a sift down over all of it. -/
+@[fsym] theorem SiftedDown.list_perm {ys : List T} (h : SiftedDown lt n (listAt xs) i₀ (listAt ys)) (hn : n = xs.length)
+    (hy : ys.length = xs.length) : ys.Perm xs := by
+  subst hn; simpa only [map_listAt hy, map_listAt rfl] using h.perm
 
 /-- One iteration of a sift up over a list. -/
 @[fsym] theorem SiftUp.list (h : SiftUp lt f₀ i₀ (listAt xs) i) (hj : j = (i - 1) / 2) (h0 : 0 < i) (hi : i < xs.length)

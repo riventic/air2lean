@@ -48,7 +48,7 @@
  "src": {
   "file": "sift.zig",
   "module": "sift",
-  "decl_line": 23
+  "decl_line": 21
  },
  "params": [
   0,

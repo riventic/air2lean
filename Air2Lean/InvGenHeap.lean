@@ -122,7 +122,11 @@ def order? (r : Run) (idx : Expr) (sw : Swap) : MetaM (Option Expr) := do
     unless named.size == 2 do return none
     withLocalDeclD `a sw.item fun a => withLocalDeclD `b sw.item fun b => do
       let e := c.replace fun e => if e == x then some a else if e == y then some b else none
-      let e ← if o then pure e else mkAppM ``not #[e]
+      -- (a comparison that fails, as the one that holds)
+      let e ← if o then pure e
+        else if e.isAppOfArity `Zig.ge 4 then mkAppM `Zig.lt (e.getAppArgs.extract 1)
+        else if e.isAppOfArity `Zig.le 4 then mkAppM `Zig.gt (e.getAppArgs.extract 1)
+        else mkAppM ``not #[e]
       if e.hasExprMVar then return none
       return some (← mkLambdaFVars #[a, b] e).eta
 
@@ -188,7 +192,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   -- the bound of the children
   let bound? ← if up then pure none else do
     let some b ← r.conds.findSomeM? fun (c, o) => do
-        unless o && c.isAppOfArity `Zig.lt 4 && (c.getArg! 1).isConstOf ``Bool.false do return none
+        -- (the test `l < n` or `l >= n`)
+        unless c.isAppOfArity (if o then `Zig.lt else `Zig.ge) 4 && (c.getArg! 1).isConstOf ``Bool.false do return none
         let p ← place? r idx (c.getArg! 2)
         return if p == some (.at 2 1) || p == some (.at 2 2) then some (c.getArg! 3) else none
       | throwError "a child without a test of its index against a bound"
