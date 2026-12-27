@@ -963,11 +963,11 @@ def check_control(u: Unit, by_file, private: Path, context: dict, log: Path) -> 
 
 def coverage_errors(units: list[Unit], reports: list[dict]) -> list[str]:
     """The modules and negative controls that no passing, kernel-replayed run of `reports` covers."""
-    audited = {m for r in reports for a in r["audits"]
-               if a["status"] == "pass" and not a["exit_code"] and a["kernel_replay"] == "pass" for m in a["modules"]}
+    audited = {file for r in reports for a in r["audits"]
+               if a["status"] == "pass" and not a["exit_code"] and a["kernel_replay"] == "pass" for file in a["files"]}
     checked = {file for r in reports for file in r["rejected"]}
     return [f"{u.file}: {'Lean was not seen to reject it' if u.rejected else 'no passing, kernel-replayed audit'}"
-            for u in units if u.gate is None and (u.file not in checked if u.rejected else u.module not in audited)]
+            for u in units if u.gate is None and u.file not in (checked if u.rejected else audited)]
 
 
 def combine(paths: list[Path]) -> list[str]:
@@ -1071,6 +1071,7 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
                                **{u.module: u.file for u in compiled}})
         result = audit_modules(sorted(u.module for u in bundle), [], output / f"audit-{len(runs)}.json",
                                replay_cache, sources, compiled_units=context)
+        result["files"] = sorted(u.file for u in bundle)  # (two fixtures may each have a `Runtime`)
         runs.append(result)
         if result["collision"] and len(bundle) > 1:
             # Expected, not a failure: the halves are audited in separate runs.

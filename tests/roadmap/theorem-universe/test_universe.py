@@ -346,16 +346,17 @@ end Fix.Client
     def test_a_control_that_was_not_run_fails_the_audit(self):
         unit = universe.Unit('fix/Neg.lean', 'fix', 'Neg', ('fix/Client.lean',), (), None, (), (), True)
         client = universe.Unit('fix/Client.lean', 'fix', 'Client', (), (), None, ())
-        run = {'status': 'pass', 'exit_code': 0, 'kernel_replay': 'pass', 'modules': ['Client']}
+        run = {'status': 'pass', 'exit_code': 0, 'kernel_replay': 'pass', 'files': ['fix/Client.lean']}
         self.assertEqual(universe.coverage_errors([client, unit], [{'audits': [run], 'rejected': [unit.file]}]), [])
         self.assertEqual(universe.coverage_errors([client, unit], [{'audits': [run], 'rejected': []}]),
                          ['fix/Neg.lean: Lean was not seen to reject it'])
-        for change in ({'status': 'split'}, {'exit_code': 1}, {'kernel_replay': 'skipped'}, {'modules': []}):
+        for change in ({'status': 'split'}, {'exit_code': 1}, {'kernel_replay': 'skipped'}, {'files': []}):
             self.assertEqual(universe.coverage_errors([client], [{'audits': [{**run, **change}], 'rejected': []}]),
                              ['fix/Client.lean: no passing, kernel-replayed audit'])
 
     def test_parts_join_to_the_whole_audit_of_one_commit(self):
-        units = [universe.Unit(f'fix/{m}.lean', 'fix', m, (), (), None, ()) for m in ('A', 'B')]
+        # (Two fixtures may each have a `Runtime`: the audit of one is not that of the other.)
+        units = [universe.Unit(f'{f}/Runtime.lean', f, 'Runtime', (), (), None, ()) for f in ('A', 'B')]
         head = {'head': '1' * 40, 'tracked_dirty': False}
         paths = [self.root / name for name in ('one.json', 'two.json')]
 
@@ -365,10 +366,11 @@ end Fix.Client
             with mock.patch.object(universe, 'universe', lambda: ([], units)), \
                     mock.patch.object(universe.assumptions, 'git_revision', lambda root: revision):
                 return universe.combine(paths[:len(parts)])
-        part = lambda module, **change: {'status': 'pass', 'revision': head, 'rejected': [], 'audits': [
-            {'status': 'pass', 'exit_code': 0, 'kernel_replay': 'pass', 'modules': [module]}], **change}
+        part = lambda fixture, **change: {'status': 'pass', 'revision': head, 'rejected': [], 'audits': [
+            {'status': 'pass', 'exit_code': 0, 'kernel_replay': 'pass', 'modules': ['Runtime'],
+             'files': [f'{fixture}/Runtime.lean']}], **change}
         self.assertEqual(joined(part('A'), part('B')), [])
-        self.assertEqual(joined(part('A')), ['fix/B.lean: no passing, kernel-replayed audit'])
+        self.assertEqual(joined(part('A')), ['B/Runtime.lean: no passing, kernel-replayed audit'])
         self.assertEqual(len(joined(part('A'), part('B', status='fail'))), 1)
         self.assertEqual(len(joined(part('A'), part('B', revision={**head, 'head': '2' * 40}))), 1)
         self.assertEqual(len(joined(part('A'), part('B', revision={**head, 'tracked_dirty': True}))), 1)
