@@ -144,10 +144,23 @@ theorem argsOk_withBody (ts : List TyId) (args : List Value) :
 theorem iteration_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) {α : Type} (body : StateT Frame M α) :
     iteration { c with func := c.func.withBody b raw } body = iteration c body := rfl
 
+theorem evalOs_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (fn : OsFn) (args : List Val) :
+    (evalOs (f.withBody b raw) env fn args : StateT Frame M Value) = evalOs f env fn args := by
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, _ | ⟨x, _ | ⟨y, _ | ⟨z, l⟩⟩⟩⟩⟩⟩⟩ <;> cases fn <;> rfl
+
 theorem callValue_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
     (worker : Option String) (args : Array Val) :
     (callValue { c with func := c.func.withBody b raw } env name worker args : StateT Frame M Value) =
-      callValue c env name worker args := rfl
+      callValue c env name worker args := by
+  unfold callValue
+  dsimp only
+  rw [show boundFn? (c.func.withBody b raw) name = boundFn? c.func name from rfl]
+  cases boundFn? c.func name with
+  | none => rfl
+  | some row =>
+    cases row with
+    | thread fn => cases fn <;> rfl
+    | os fn => exact evalOs_withBody c.func b env fn args.toList
 
 end WithBody
 
@@ -234,20 +247,22 @@ theorem callValue_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env
   unfold callValue
   cases hb : boundFn? c.func name with
   | none => simp only [mapM_same g l h]
-  | some (.os fn) => exact evalOs_congr fn g l h
-  | some (.thread fn) =>
-    by_cases hg : fn = .groupAsync
-    · subst hg
-      rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩ <;>
-        first
-        | (simp only [SameVal, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
-            and_true] at h
-           simp only [List.map_cons, List.map_nil, h]
-           done)
-        | exact congrArg liftC (evalBound_congr _ _ _ g _ h)
-    · cases fn <;> first
-        | exact absurd rfl hg
-        | exact congrArg liftC (evalBound_congr _ _ _ g l h)
+  | some row =>
+    cases row with
+    | os fn => exact evalOs_congr fn g l h
+    | thread fn =>
+      by_cases hg : fn = .groupAsync
+      · subst hg
+        rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩ <;>
+          first
+          | (simp only [SameVal, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+              and_true] at h
+             simp only [List.map_cons, List.map_nil, h]
+             done)
+          | exact congrArg liftC (evalBound_congr _ _ _ g _ h)
+      · cases fn <;> first
+          | exact absurd rfl hg
+          | exact congrArg liftC (evalBound_congr _ _ _ g l h)
 
 end Calls
 
