@@ -2618,16 +2618,16 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
   -- A comparison of pointers compares their addresses, which read only the blocks.
   case cmp op a b =>
     split
-    · refine memFree_liftBind (optPtrOperand_in h _) fun _ _ => ?_
-      refine memFree_liftBind (optPtrOperand_in h _) fun _ _ => ?_
+    · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => ?_
+      refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => ?_
       split
       · exact memFree_bind (memFree_optPtrEqAddr _ _) fun _ _ => memFree_pure trivial
       · exact memFree_bind (memFree_optPtrEqAddr _ _) fun _ _ => memFree_pure trivial
       · exact memFree_lift okR_stuck
     refine memFree_liftBind (operand_ptrsIn h a) fun w _ => ?_
     split
-    · refine memFree_liftBind (ptrOperand_in h _) fun ⟨p, _⟩ _ => ?_
-      refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, _⟩ _ => ?_
+    · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun p _ => ?_
+      refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun q _ => ?_
       have hle : ∀ x y, MemFree m₀ (fun _ => True) (Zig.ptrLe x y) := fun x y =>
         memFree_bind (memFree_ptrAddr x) fun _ _ => memFree_bind (memFree_ptrAddr y) fun _ _ =>
           memFree_pure trivial

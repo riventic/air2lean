@@ -5228,25 +5228,40 @@ def fnProg (c : FnProg) (body : Array Inst) : Program :=
       f "fp.dbl" #[tU8] #[⟨1, tU8, .arith .add .wrap (.inst 0) (.inst 0)⟩, ret 2 (.inst 1)],
       f "fp.wide" #[c.wide] #[ret 1 (cU8 77)]] }
 
-def fnRun (c : FnProg) (body : Array Inst) (args : List Value) : Zig.MemM Value :=
-  let p := fnProg c body
-  -- No program here has a registry model.
-  let start (q : Program) : Zig.MemM Value :=
-    if h : q.models.size = 0 then
-      letI : Models q := .empty (Array.size_eq_zero_iff.1 h)
-      run q "fp.main" args
-    else StateT.lift Sem.stuck
-  if c.bare then start p else
+/-- The function `name` of a program without a registry model. -/
+def runPlain (q : Program) (name : String) (args : List Value) : Zig.MemM Value :=
+  if h : q.models.size = 0 then
+    letI : Models q := .empty (Array.size_eq_zero_iff.1 h)
+    run q name args
+  else StateT.lift Sem.stuck
+
+/-- `runPlain` from the program's memory at its start. -/
+def runStart (p : Program) (name : String) (args : List Value) : Zig.MemM Value :=
   match withGlobals p with
   | .ok s => match s.mem .fresh with
-    | some m => do set m; start s.prog
+    | some m => do set m; runPlain s.prog name args
     | none => StateT.lift Sem.stuck
   | .error _ => StateT.lift Sem.stuck
+
+def fnRun (c : FnProg) (body : Array Inst) (args : List Value) : Zig.MemM Value :=
+  let p := fnProg c body
+  if c.bare then runPlain p "fp.main" args else runStart p "fp.main" args
 
 /-- `fp.main(f, 5) = f(5)` for the pointer `f`, at the parameter type `*const fn (u8) u8`. -/
 def fnParam (name : String) (q : Zig.Ptr) (want : Outcome) (c : FnProg := {}) : Check :=
   ⟨name, fnRun { c with params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]
     [.ptr q, u8 5], want⟩
+
+/-- `op(x, &fp.dbl)` at the type `ty` (`*const fn (u8) u8` or its optional) without an alignment. -/
+def fnCmp (name : String) (ty : Ty) (op : CmpOp) (x : Value) (want : Bool) : Check :=
+  let t := at' 6
+  let word : Layout := { size := some 8, align := some 8 }
+  let y : Value := match ty with | .optional _ => .optSome (.ptr ⟨some 1, 0⟩) | _ => .ptr ⟨some 1, 0⟩
+  let p := fnProg { params := #[t, t] } #[⟨2, tBool, .cmp op (.inst 0) (.inst 1)⟩,
+    ⟨3, tNoret, .condBr (.inst 2) #[ret 4 (cU8 1)] #[ret 5 (cU8 0)]⟩]
+  let p := { p with funcs := p.funcs.map fun f =>
+    { f with types := f.types.push ty, layouts := (f.layouts.set! tPF1 word).push word } }
+  ⟨name, runStart p "fp.main" [x, y], .val (u8 (if want then 1 else 0))⟩
 
 /-- `vt.b(5)`: the pointer is loaded from a field of a constant table. -/
 def fnField (name : String) (d : Dialect) : Check :=
@@ -5286,6 +5301,13 @@ def fnChecks : List Check :=
   -- A function without a body: cut at the `std.Io` interface it is illegal, else unknown.
   fnParam "fn.cut" ⟨some 5, 0⟩ (.err .illegal) { io := .translated },
   fnParam "fn.outside" ⟨some 5, 0⟩ .stuck,
+  -- Function pointers compare by address: the export has no alignment for their type.
+  fnCmp "fn.equal" (.ptr "one" true tF1) .eq (.ptr ⟨some 1, 0⟩) true,
+  fnCmp "fn.equal.other" (.ptr "one" true tF1) .eq (.ptr ⟨some 0, 0⟩) false,
+  fnCmp "fn.unequal" (.ptr "one" true tF1) .ne (.ptr ⟨some 0, 0⟩) true,
+  fnCmp "fn.equal.opt" (.optional tPF1) .eq (.optSome (.ptr ⟨some 1, 0⟩)) true,
+  fnCmp "fn.equal.opt.null" (.optional tPF1) .eq .optNone false,
+  fnCmp "fn.unequal.opt" (.optional tPF1) .ne (.optSome (.ptr ⟨some 0, 0⟩)) true,
   -- Without the blocks of the globals no address tells which function it is.
   fnParam "fn.no.blocks" ⟨some 0, 0⟩ .stuck { bare := true },
   fnOutside "fn.reason.none" {} false, fnOutside "fn.reason.gone" {} true (gone := true),
@@ -5356,11 +5378,7 @@ def abiProg (name : String) (abi : Array AbiCall) (params : Array TyId) (body : 
       ⟨2, tNoret, .condBr (.inst 1) #[ret 3 (cU8 1)] #[ret 4 (cU8 0)]⟩],
     f "ab.same" #[tOptP] tOptP #[ret 1 (.inst 0)],
     f "ab.second" #[tU8, tPU8] tU8 #[load 2 tU8 1, ret 3 (.inst 2)]] }
-  ⟨name, match withGlobals p with
-    | .ok s => match s.mem .fresh with
-      | some m => do set m; run s.prog "ab.main" args
-      | none => StateT.lift Sem.stuck
-    | .error _ => StateT.lift Sem.stuck, want⟩
+  ⟨name, runStart p "ab.main" args, want⟩
 
 def abiChecks : List Check :=
   let item : AbiCall := { callee := "ab.item", params := #[some optToPlain], ret := none }

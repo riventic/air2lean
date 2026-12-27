@@ -1034,7 +1034,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand,
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand, ptrVal, optPtrVal,
       fieldBaseOperand, sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, overflowOf, laneOf?,
       laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, h]
 

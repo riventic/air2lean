@@ -3246,6 +3246,16 @@ def ptrOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
     | _, _, _ => stuck
   | none => stuck
 
+/-- The pointer operand `v` of a comparison, which reads the address only: a pointer to a function has no
+alignment in the export. -/
+def ptrVal (f : Func) (env : Env) (v : Val) : Result Zig.Ptr := do
+  match operandTy env v with
+  | some t =>
+    match f.ptrTy t, ← operand f env v with
+    | true, .ptr p => pure p
+    | _, _ => stuck
+  | none => stuck
+
 /-- The slice operand `v`, with the alignment of its type (`Func.sliceTy`). -/
 def sliceOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Slice × Nat) := do
   match operandTy env v with
@@ -4179,6 +4189,15 @@ def optPtrOperand (f : Func) (env : Env) (v : Val) : Result (Option Zig.Ptr × N
       | _ => stuck
   | none => stuck
 
+/-- The optional pointer operand `v` of a comparison (`ptrVal`). -/
+def optPtrVal (f : Func) (env : Env) (v : Val) : Result (Option Zig.Ptr) := do
+  match (operandTy env v).bind (f.types[·]?) with
+  | some (.optional c) => match f.ptrTy c, ← operand f env v with
+    | true, .optSome (.ptr p) => pure (some p)
+    | true, .optNone => pure none
+    | _, _ => stuck
+  | _ => stuck
+
 /-- Is `t` an optional plain pointer: `?*T`, a value `Option Zig.Ptr` whose `none` is address zero? -/
 def plainOptPtr (f : Func) (t : TyId) : Bool := ptrOpt f t && optPtrTy f t
 
@@ -4695,8 +4714,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   | .cmp op a b =>
     -- Optional pointers: `null` is equal only to `null` (`Zig.optPtrEqAddr`).
     if (operandTy env a).any (optPtrTy f) then do
-      let (p, _) ← StateT.lift (optPtrOperand f env a)
-      let (q, _) ← StateT.lift (optPtrOperand f env b)
+      let p ← StateT.lift (optPtrVal f env a)
+      let q ← StateT.lift (optPtrVal f env b)
       match op with
       | .eq => do pure (.bool (← Zig.optPtrEqAddr p q))
       | .ne => do pure (.bool (!(← Zig.optPtrEqAddr p q)))
@@ -4704,8 +4723,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     else do
     match ← StateT.lift (operand f env a) with
     | .ptr _ => do
-      let (p, _) ← StateT.lift (ptrOperand f env a)
-      let (q, _) ← StateT.lift (ptrOperand f env b)
+      let p ← StateT.lift (ptrVal f env a)
+      let q ← StateT.lift (ptrVal f env b)
       match op with
       | .eq => do pure (.bool (← Zig.ptrEqAddr p q))
       | .ne => do pure (.bool (!(← Zig.ptrEqAddr p q)))
@@ -7755,7 +7774,7 @@ attribute [air_sem]
   valOk.eq_17 valOk.eq_18 valOk.eq_19 valOk.eq_20 valOk_undef
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
-  evalMem ptrOperand operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
+  evalMem ptrOperand ptrVal operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
@@ -7803,7 +7822,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr Zig.optPtrIsNull
-  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
+  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPtrVal optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
   errCast? errCast errSubset widensErrUnion errInt? Zig.errorIn List.all_toArray'
   tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some

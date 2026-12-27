@@ -197,7 +197,7 @@ instance for the trivial invariant): here `Drop.EnvT T`, each ID bound at its ty
 `T`, which every binding keeps where every instruction of the function has its type in `T` (the
 theorem's obligation, checked by `dupBound` on `CanonCertificate.typeTable`). `Sem.ptrOperand`
 reads the type that the environment records, so an operand whose static type is no plain
-pointer is no pointer operand (`DupCheck.ptrOperand_noPtr`), the comparison reads no memory, and
+pointer is no pointer operand (`DupCheck.ptrVal_noPtr`), the comparison reads no memory, and
 the walk passes any instruction that binds neither the comparison nor an operand. No `Sem` value
 typing is needed: `Sem` binds every instruction at its own type (`env.set i.id i.ty v`).
 

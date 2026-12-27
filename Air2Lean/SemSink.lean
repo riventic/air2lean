@@ -252,7 +252,7 @@ theorem evalMem_cmp_still (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : 
       | exact StillM.lift _
   refine StillM.bind (StillM.lift _) fun w => ?_
   split
-  · refine StillM.bind (StillM.lift _) fun ⟨p, _⟩ => StillM.bind (StillM.lift _) fun ⟨q, _⟩ => ?_
+  · refine StillM.bind (StillM.lift _) fun p => StillM.bind (StillM.lift _) fun q => ?_
     cases o <;> simp only <;> first
       | exact StillM.bind (ptrEqAddr_still _ _) fun _ => StillM.pure _
       | exact StillM.bind (ptrLt_still _ _) fun _ => StillM.pure _
