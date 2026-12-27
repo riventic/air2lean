@@ -37,7 +37,7 @@ private theorem pushes (i2 : Ptr) (i10 : BitVec 32) (A S : Nat) (s0 : des_queue_
     FTotalTriple (des_queue_drain.loop14.inv i2 i10 A S s0 s0)
       ((Zig.loop (des_queue_drain.loop14 i2 i10) des_queue_drain.again14).run s0)
       (des_queue_drain.loop14.post i2 i10 A S s0) := by
-  fsym
+  fsym [before_eq]
 
 /-! ## The events are popped: the last one moved to the root goes down -/
 

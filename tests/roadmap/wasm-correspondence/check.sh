@@ -8,8 +8,9 @@
 # version (and the event queue's order and proof of every target) are the written ones (0.17.1,
 # x86_64-linux) renamed and that the invariants of the queue's heap are the generated ones (Inv.lean),
 # build the library WasmCorrespondence (tests/roadmap/lakefile.toml: the translations, the contract
-# stated once in WasmCorrespondence.Contracts, each version's proof that every target meets it, and the negative tests of WasmCorrespondence.Relabel: a native theorem does not
-# elaborate as the wasm32 one), audit its theorems, kill the mutants of the wasm32 translation, and
+# stated once in WasmCorrespondence.Contracts, each version's proof that every target meets it, and
+# the negative tests of WasmCorrespondence.Relabel: a native theorem does not elaborate as the
+# wasm32 one), audit its theorems, kill the mutants of the wasm32 translation, and
 # check the relation and its claims on the committed records (scripts/wasm-correspondence.py check:
 # no compiler).
 #
