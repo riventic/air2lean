@@ -1230,7 +1230,7 @@ def unionParts (f : Func) (fields : Array (String × TyId)) : List ((String × T
 
 theorem mem_of_unionParts {f : Func} {fields : Array (String × TyId)} {x : String × TyId} {k : Nat}
     (h : (x, k) ∈ unionParts f fields) : x ∈ fields :=
-  Array.fst_mem_of_mem_zipIdx (Array.mem_toList_iff.1 (List.mem_of_mem_filter h))
+  Array.fst_mem_of_mem_zipIdx (Array.mem_toList_iff.1 (List.mem_filter.1 h).1)
 
 /-- `unionEnc` from the tag's dictionary, the offsets (`unionOffsets?`), the exporter's layout and
 the fields' tags and dictionaries; `none` when a part is missing. -/
