@@ -44,11 +44,13 @@ instance : Packed Bool 1 where
   toBits b := if b then 1#1 else 0#1
   ofBits v := v == 1#1
 
-/-- A float lane is its bits (`Float.bits`): the lane of a lane pointer into a bit-packed float
-vector (`@Vector(n, f80)`'s 80-bit lanes, L09; `Zig.loadLane`/`Zig.storeLane`). -/
+/-- A float is its bits (`Float.bits`), in a packed struct, a lane of a vector (`Zig.loadLane`,
+`Zig.storeLane`, L09) and a logical cast. A NaN has no determined bits: the model's canonical NaN
+stands for every NaN (`docs/floats.md` §NaN). -/
 instance {fmt : FloatFmt} : Packed (Float fmt) fmt.width where
   toBits f := f.bits
   ofBits b := ⟨b⟩
+  mask := Float.detMask
 
 /-- The `n` bits of `α` at bit `o` of `host`. -/
 def Packed.get {α : Type} {n w : Nat} [Packed α n] (host : BitVec w) (o : Nat) : α :=
@@ -232,12 +234,26 @@ def loadLane (α : Type) {n : Nat} [Packed α n] (hostSize align bitOffset : Nat
   if laneDefined bs bitOffset n then Packed.ofBits? (BitVec.ofNat n (hostVal bs >>> bitOffset))
   else throw .unspecified
 
-/-- A store through a lane pointer: read the `hostSize` bytes at `p`, replace the lane's bits,
-write them back. -/
+/-- The host bytes `bs` with the lane of `n` bits at bit `o` replaced by `v`. A value with an
+undetermined bit (`Packed.mask`: a NaN) leaves the whole lane undefined, as `storeBits` does and
+as a store of the whole vector does (`Vec`'s float encodings). -/
+def writeLane {α : Type} {n : Nat} [Packed α n] (bs : Array Byte) (o : Nat) (v : α) : Array Byte :=
+  match Packed.defBits? v with
+  | some x => bs.mapIdx fun k b => b.setLane k o n x.toNat
+  | none => writeField bs o (none : Option (BitVec n))
+
+/-- A value whose bits are all determined replaces the lane's bits. -/
+theorem writeLane_of_mask {α : Type} {n : Nat} [Packed α n] (bs : Array Byte) (o : Nat) {v : α}
+    (h : Packed.mask v = BitVec.allOnes n) :
+    writeLane bs o v = bs.mapIdx fun k b => b.setLane k o n (Packed.toBits v).toNat := by
+  simp only [writeLane, Packed.defBits?, h, ↓reduceIte]
+
+/-- A store through a lane pointer: read the `hostSize` bytes at `p`, replace the lane's bits
+(`writeLane`), write them back. -/
 def storeLane {α : Type} {n : Nat} [Packed α n] (hostSize align bitOffset : Nat) (p : Ptr)
     (v : α) : MemM Unit := do
   let bs ← loadBytes p hostSize align
-  storeBytes p align (bs.mapIdx fun k b => b.setLane k bitOffset n (Packed.toBits v).toNat)
+  storeBytes p align (writeLane bs bitOffset v)
 
 /-- `vector_store_elem`: `v[i] = x` through a pointer `p` to a bit-packed vector of `lanes`
 lanes of `w` bits with a runtime index (Zig 0.14.1/0.15.2; 0.16.0 rejects a runtime vector

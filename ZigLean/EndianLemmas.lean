@@ -685,12 +685,13 @@ theorem Vec.storeLaneOf_vec (o : ByteOrder) {α : Type} {n w : Nat} [Packed α w
       intBytesOf o (Vec.packBitsOf o w Packed.toBits v))
     (hK : blk.kind ≠ .constGlobal)
     (hr : NoRace m b off (laneHost n w) .read)
-    (hw : NoRace (m.recordAt b off (laneHost n w) .read) b off (laneHost n w) .write) :
+    (hw : NoRace (m.recordAt b off (laneHost n w) .read) b off (laneHost n w) .write)
+    (hx : Packed.mask x = BitVec.allOnes w := by rfl) :
     (storeLaneOf o (laneHost n w) a (laneBitOf o n w i) p x).run m =
       pure ((), ((m.recordAt b off (laneHost n w) .read).recordAt b off (laneHost n w) .write).write
         b blk off (intBytesOf o (Vec.packBitsOf o w Packed.toBits (v.set i x)))) := by
   cases o with
-  | little => exact Vec.storeLane_vec v i x h hv hK hr hw
+  | little => exact Vec.storeLane_vec v i x h hv hK hr hw hx
   | big =>
     let r : Vec α n := ⟨v.lanes.reverse⟩
     let j : Fin n := ⟨n - 1 - i, by omega⟩
@@ -717,7 +718,7 @@ theorem Vec.storeLaneOf_vec (o : ByteOrder) {α : Type} {n w : Nat} [Packed α w
     rw [storeLaneOf, StateT.run_bind, loadBytes_run h hK hr, pure_bind]
     dsimp only
     simp only [laneBitOf]
-    rw [hbs]
+    rw [writeLane_of_mask _ _ hx, hbs]
     exact hst
 
 end Zig

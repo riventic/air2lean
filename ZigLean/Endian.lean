@@ -306,8 +306,7 @@ def loadLaneOf (o : ByteOrder) (α : Type) {n : Nat} [Packed α n] (hostSize ali
 def storeLaneOf (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (hostSize align bitOffset : Nat)
     (p : Ptr) (v : α) : MemM Unit := do
   let bs ← loadBytes p hostSize align
-  storeBytes p align
-    (o.arrange ((o.arrange bs).mapIdx fun k b => b.setLane k bitOffset n (Packed.toBits v).toNat))
+  storeBytes p align (o.arrange (writeLane (o.arrange bs) bitOffset v))
 
 /-- `storeLaneAt` at order `o`: the store through the lane pointer of lane `i`. -/
 def storeLaneAtOf (o : ByteOrder) {α : Type} {w : Nat} [Packed α w] (lanes hostSize align : Nat)
