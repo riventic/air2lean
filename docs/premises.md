@@ -64,7 +64,9 @@ uses no runtime model.
 source: simp sets such as `zig_unfold`, unification and tactic-generated terms, and field
 notation on a value whose type is not written in a binder. The `compiled` mode applies the
 same tables to the kernel dependency graph of `scripts/assumptions.sh`. That is the
-authoritative closure for `Proofs/` and `ZigLean/`. It derives every selected compiled
+authoritative closure for `Proofs/` and `ZigLean/`; `theorem_universe.py audit` makes the same
+comparison for every other indexed file that needs no gate-time translation, and `gate` (below) for
+the files that do. The mode derives every selected compiled
 theorem before attempting source comparison, retaining that graph and a failing diagnostic
 when the source index is unavailable. It lists each theorem's `source_gaps` (compiled
 premises absent from its source bound) with the reason for each (`gap_via`).
@@ -143,7 +145,14 @@ fixture and list it in `scripts/gen-integrity.py`, which translates it again on 
 
 `premises.py check` fails on an object that no indexed theorem sees, because no gate compares it.
 
-Other roadmap clients outside `Proofs/` have only the source derivation. Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
+**Committed fixtures.** `theorem_universe.py audit` compiles every other indexed file outside
+`Proofs/` and audits it. It then compares the premises of all their compiled theorems with the source
+index, with the function that `gate` uses (`premises.compare_audit`). A missing premise, a theorem
+without a source bound and a module without a source fail the audit; `premises-N.json` beside
+`audit-N.json` has the comparison. An `example` has an index row but never reaches the olean, so it
+has only the source derivation.
+
+Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
 `scripts/check.sh` replaces them per Zig version. The index describes the committed files.
 
 ### Lists in documents
