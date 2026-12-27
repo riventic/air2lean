@@ -110,10 +110,6 @@ casts (551), vector lane pointers (467) and indirect calls (411).
 | 11 | Certificates for translations with a model registry; for `layout`, `lists`, `sync`, `threadsync`, `floatops` (187 functions), then the fixtures | not started |
 | 12 | Refresh the trust report and close | last |
 
-**Open soundness finding** (not on the list of a requirement): at big-endian targets the generated code stores the
-length of a `[]allowzero T` in little-endian order; a native s390x run shows the right order. The fix is
-#1607; its model side is not checked yet.
-
 V01 closes with steps 6 to 9 and 12; V02 needs all of them. `Sem.lean` and `Certificate.lean` are touched by almost
 every step: run one lane on the semantics and one on certificates at a time.
 
