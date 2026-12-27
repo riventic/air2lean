@@ -163,7 +163,7 @@ CARRIED_CERTIFIED = [f'values.{name}' for name in sorted((
     'badStruct badStructOf badThrough branch bufOf complete lenOf nested nestedOf okArray okArrayOf okBranch okFilled '
     'okNested okNestedOf okParam okPointerArg okStruct okStructOf okThrough pass state stateOf through').split())]
 CARRIED_EXCLUDED = {'callBad': 'of which only some carry a value as bytes', 'okField': 'a byte local',
-                    'okChoice': '`unionTag`: a part of a tagged or `extern` union carried as bytes',
+                    'okChoice': '`unionTag` of a value carried as bytes',
                     'whole': '`aggregateInit` of a value carried as bytes'}
 CARRIED_CHECKED = 'array badArray lenOf nested okNested okStruct okThrough state through'.split()
 # Mutants of those certificates, as in `MUTATIONS`: another field, and the flag of a carried optional inverted.
@@ -176,7 +176,7 @@ CARRIED_MUTATIONS = {
 CARRIED_GEN_MUTATIONS = {
     'carried-copy-whole': ('Zig.Bytes.Copy.items 3 1 (Zig.Bytes.Copy.leaf (BitVec 8))',
                            'Zig.Bytes.Copy.leaf (Vector (BitVec 8) 3)', 'array_step'),
-    'carried-part-offset': ('Zig.Bytes.get (BitVec 8) p0 12', 'Zig.Bytes.get (BitVec 8) p0 8', 'lenOf_step'),
+    'carried-part-offset': ('Zig.Bytes.get (BitVec 16) i0 16', 'Zig.Bytes.get (BitVec 16) i0 0', 'okNested_step'),
     'carried-error-inverted': ('Zig.isNonErr <$> Zig.Bytes.errUnion', 'Zig.isErr <$> Zig.Bytes.errUnion', 'errLen_step'),
 }
 

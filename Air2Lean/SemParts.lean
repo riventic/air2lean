@@ -1416,9 +1416,6 @@ structure InBytes (P : Value → Prop) (R : Zig.Ptr → Prop) : Prop extends Par
   copy : ∀ (f : Func) (t : TyId) (blocks : Array Zig.Block) (bs r : Array Zig.Byte),
     sliceFree f.noBody (f.types.size + 1) t = true → BytesIn R bs →
     (copyOf f.noBody (f.types.size + 1) t blocks bs).run = some (.ok r) → P (.bytes r)
-  /-- The bytes that a value is made of hold its operands' pointers. -/
-  made : ∀ (f : Func) (rt : TyId) (m : CarriedMade) (vs : Zig.Result (List Value)),
-    (∀ l, vs.run = some (.ok l) → ∀ v ∈ l, P v) → ∀ r, (carriedMade f rt m vs).run = some (.ok r) → P r
 
 /-- `Zig.decodeLoad` of bytes whose pointer bytes have `R` gives a value that the dictionary decodes. -/
 theorem decodeLoad_decodes {α : Type} [Zig.Enc α] {R : Zig.Ptr → Prop} {P : α → Prop}

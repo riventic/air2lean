@@ -1027,7 +1027,6 @@ theorem noCell_inBytes : InBytes (·.noCell = true) fun _ => True where
   some_inv _ h := h
   ok_inv _ h := h
   copy _ _ _ _ _ _ _ _ := rfl
-  made _ _ _ _ _ _ hr := by obtain ⟨_, rfl⟩ := carriedMade_bytes hr; rfl
 
 /-- The bytes of a carried value hold only its operands' pointers. -/
 theorem carriedMade_in {R : Zig.Ptr → Prop} {f : Func} {rt : TyId} {m : CarriedMade} {vs : Result (List Value)}
@@ -1116,7 +1115,6 @@ theorem ptrsIn_inBytes {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) : InBytes (�
   ok_inv _ h := h
   copy f t blocks bs r hsf hbs hr := copyIn_copyOf (f := f) (fun _ _ he => decodes_itemEnc_ptrsIn h0 he) _ t hsf
     blocks bs r hbs hr
-  made _ _ _ _ hvs := carriedMade_in hvs
 
 /-- A frame of a run with a view: every pointer in its registers has `R`. -/
 def FrOk (R : Zig.Ptr → Prop) (fr : Frame) : Prop :=
