@@ -5,17 +5,17 @@ Each row lists the premise IDs that a theorem uses. Their meanings are in
 [premises.md](premises.md). `scripts/premises.py explain <theorem>` shows why each
 premise was derived. This index covers the committed generated modules.
 
-15679 theorems in 1058 files.
+15691 theorems in 1058 files.
 
 | Premise | Theorems | Title |
 |---|---|---|
 | [PRF-01](premises.md#prf-01) | 1133 | Legacy 64-bit little-endian reference model |
-| [PRF-02](premises.md#prf-02) | 5085 | Recorded `abi64-le-v1` schema-12 profile |
+| [PRF-02](premises.md#prf-02) | 5089 | Recorded `abi64-le-v1` schema-12 profile |
 | [PRF-03](premises.md#prf-03) | 503 | Gate-time generated module |
-| [PRF-04](premises.md#prf-04) | 8543 | Parameterized pointer width |
-| [PRF-05](premises.md#prf-05) | 198 | Recorded `abi64-be-v1` big-endian profile |
-| [ALC-02](premises.md#alc-02) | 9423 | Allocation failure and request-cap policy |
-| [ALC-08](premises.md#alc-08) | 11849 | Address reuse and provenance recovery |
+| [PRF-04](premises.md#prf-04) | 8555 | Parameterized pointer width |
+| [PRF-05](premises.md#prf-05) | 206 | Recorded `abi64-be-v1` big-endian profile |
+| [ALC-02](premises.md#alc-02) | 9435 | Allocation failure and request-cap policy |
+| [ALC-08](premises.md#alc-08) | 11861 | Address reuse and provenance recovery |
 | [ALC-10](premises.md#alc-10) | 7723 | Thread-safe allocation primitives in concurrent code |
 | [IOM-01](premises.md#iom-01) | 210 | Caller-supplied `Io` behaves as the std model |
 | [THR-01](premises.md#thr-01) | 9752 | Interleaving scheduler and partial-correctness meaning |
@@ -29,15 +29,15 @@ premise was derived. This index covers the committed generated modules.
 | [THR-10](premises.md#thr-10) | 8980 | Detached threads and process exit |
 | [THR-11](premises.md#thr-11) | 851 | `Io.Future` tasks and cancelation (0.16.0, 0.17.1) |
 | [THR-12](premises.md#thr-12) | 1216 | A gone event setter is not joined while it sets |
-| [ORD-01](premises.md#ord-01) | 12995 | RC11 approximation for atomics |
-| [ORD-02](premises.md#ord-02) | 12995 | No load buffering in compiled code |
+| [ORD-01](premises.md#ord-01) | 13007 | RC11 approximation for atomics |
+| [ORD-02](premises.md#ord-02) | 13007 | No load buffering in compiled code |
 | [ORD-04](premises.md#ord-04) | 8980 | Weak CAS spurious failure |
 | [ORD-05](premises.md#ord-05) | 7415 | Pointer atomics keep provenance and compare identities |
-| [ORD-06](premises.md#ord-06) | 13017 | Memory-model adequacy of the compiled code |
-| [ORD-07](premises.md#ord-07) | 12969 | The SC order is the scheduler's order |
+| [ORD-06](premises.md#ord-06) | 13029 | Memory-model adequacy of the compiled code |
+| [ORD-07](premises.md#ord-07) | 12981 | The SC order is the scheduler's order |
 | [ORD-08](premises.md#ord-08) | 7545 | LLVM `unordered` loads and stores |
 | [TMR-02](premises.md#tmr-02) | 30 | Opt-in awake clock and timed scheduler |
-| [MTH-01](premises.md#mth-01) | 13150 | Executable IEEE-754 float model |
+| [MTH-01](premises.md#mth-01) | 13162 | Executable IEEE-754 float model |
 | [MTH-02](premises.md#mth-02) | 8172 | Opaque libm transcendentals |
 | [MTH-03](premises.md#mth-03) | 1832 | Version-specific compiler-rt float semantics |
 | [MTH-04](premises.md#mth-04) | 1702 | aarch64 float lowering |
@@ -54,30 +54,30 @@ premise was derived. This index covers the committed generated modules.
 | [ASM-07/x86_64](premises.md#asm-07) | 98 | The instruction model of an architecture matches the CPU and the compiled block |
 | [ASM-08](premises.md#asm-08) | 133 | The assembler encodes a covered template as the decoded instructions |
 | [ASM-09](premises.md#asm-09) | 29 | The running CPU has the asm features that the profile lacks |
-| [SEM-01](premises.md#sem-01) | 14394 | Zig value and safety semantics |
-| [SEM-02](premises.md#sem-02) | 12287 | Byte-level block memory model |
-| [SEM-03](premises.md#sem-03) | 14066 | Loops and triples are partial correctness |
+| [SEM-01](premises.md#sem-01) | 14406 | Zig value and safety semantics |
+| [SEM-02](premises.md#sem-02) | 12299 | Byte-level block memory model |
+| [SEM-03](premises.md#sem-03) | 14078 | Loops and triples are partial correctness |
 | [SEM-04](premises.md#sem-04) | 6771 | Total-correctness statements |
 | [SEM-05](premises.md#sem-05) | 6925 | Model step and allocation counts are not time or memory measurements |
 | [SEM-06](premises.md#sem-06) | 782 | Canonical AIR fragment semantics |
-| [SEM-07](premises.md#sem-07) | 12287 | Block addresses are the environment's placement |
-| [STK-01](premises.md#stk-01) | 14061 | The native stack holds every call chain |
-| [STK-02](premises.md#stk-02) | 11849 | Stack reserves lie in address space the native run never maps |
+| [SEM-07](premises.md#sem-07) | 12299 | Block addresses are the environment's placement |
+| [STK-01](premises.md#stk-01) | 14073 | The native stack holds every call chain |
+| [STK-02](premises.md#stk-02) | 11861 | Stack reserves lie in address space the native run never maps |
 | [EXT-01](premises.md#ext-01) | 5778 | User external model contracts |
 | [EXT-02](premises.md#ext-02) | 11 | Assumed contracts and project axioms |
 | [EXT-03](premises.md#ext-03) | 32 | Extern functions at their linker identity |
 | [EXT-04](premises.md#ext-04) | 5778 | Registry models in concurrent programs |
 | [EXT-05](premises.md#ext-05) | 8549 | Environment implementations of open interfaces |
-| [EXT-06](premises.md#ext-06) | 11849 | External static storage is not written during the run |
+| [EXT-06](premises.md#ext-06) | 11861 | External static storage is not written during the run |
 | [EXT-07](premises.md#ext-07) | 8 | A weak definition is the symbol's definition in the image |
-| [TRU-01](premises.md#tru-01) | 15679 | Lean kernel and standard axioms |
-| [TRU-02](premises.md#tru-02) | 6799 | Zig exporter and air2lean translation |
-| [TRU-03](premises.md#tru-03) | 6799 | Backend lowering and native execution |
+| [TRU-01](premises.md#tru-01) | 15691 | Lean kernel and standard axioms |
+| [TRU-02](premises.md#tru-02) | 6811 | Zig exporter and air2lean translation |
+| [TRU-03](premises.md#tru-03) | 6811 | Backend lowering and native execution |
 | [TRU-04](premises.md#tru-04) | 8172 | Reviewed opaque, extern and runtime-redirection policy |
 | [TRU-05](premises.md#tru-05) | 0 | Artifact signing key |
 | [TRU-06](premises.md#tru-06) | 0 | Filesystem publication atomicity |
-| [TRU-07](premises.md#tru-07) | 8590 | LLVM up to Zig 0.16 reads the byte `0x00` or `0x01` as a `bool` |
-| [DEV-01](premises.md#dev-01) | 11849 | Declared device: trace and read oracle |
+| [TRU-07](premises.md#tru-07) | 8602 | LLVM up to Zig 0.16 reads the byte `0x00` or `0x01` as a `bool` |
+| [DEV-01](premises.md#dev-01) | 11861 | Declared device: trace and read oracle |
 | [ENV-01](premises.md#env-01) | 4074 | Selected handle read/write/close contract |
 | [ENV-02](premises.md#env-02) | 4075 | A clock read is an environment operation; monotone clocks never go back |
 | [ENV-03](premises.md#env-03) | 4061 | Linux raw read/write/close/readv/writev are the bound models |
@@ -8587,12 +8587,15 @@ File premises: PRF-02, PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, O
 | `BigEndian.Names.V0_14_1.Proofs.names_s390x` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_14_1.Proofs.nameByte_s390x` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_14_1.Proofs.storedLenByte_s390x` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_14_1.Proofs.storedNullableLenByte_s390x` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_14_1.Proofs.names_mips64` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_14_1.Proofs.nameByte_mips64` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_14_1.Proofs.storedLenByte_mips64` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_14_1.Proofs.storedNullableLenByte_mips64` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_14_1.Proofs.names_x64` | PRF-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_14_1.Proofs.nameByte_x64` | PRF-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_14_1.Proofs.storedLenByte_x64` | PRF-02, PRF-04, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_14_1.Proofs.storedNullableLenByte_x64` | PRF-02, PRF-04, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 
 ## `tests/roadmap/big-endian/BigEndian/Names/V0_15_2/Proofs.lean`
 
@@ -8603,12 +8606,15 @@ File premises: PRF-02, PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, O
 | `BigEndian.Names.V0_15_2.Proofs.names_s390x` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_15_2.Proofs.nameByte_s390x` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_15_2.Proofs.storedLenByte_s390x` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_15_2.Proofs.storedNullableLenByte_s390x` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_15_2.Proofs.names_mips64` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_15_2.Proofs.nameByte_mips64` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_15_2.Proofs.storedLenByte_mips64` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_15_2.Proofs.storedNullableLenByte_mips64` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_15_2.Proofs.names_x64` | PRF-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_15_2.Proofs.nameByte_x64` | PRF-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_15_2.Proofs.storedLenByte_x64` | PRF-02, PRF-04, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_15_2.Proofs.storedNullableLenByte_x64` | PRF-02, PRF-04, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 
 ## `tests/roadmap/big-endian/BigEndian/Names/V0_16_0/Proofs.lean`
 
@@ -8619,12 +8625,15 @@ File premises: PRF-02, PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, O
 | `BigEndian.Names.V0_16_0.Proofs.names_s390x` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_16_0.Proofs.nameByte_s390x` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_16_0.Proofs.storedLenByte_s390x` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_16_0.Proofs.storedNullableLenByte_s390x` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_16_0.Proofs.names_mips64` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_16_0.Proofs.nameByte_mips64` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_16_0.Proofs.storedLenByte_mips64` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_16_0.Proofs.storedNullableLenByte_mips64` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_16_0.Proofs.names_x64` | PRF-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_16_0.Proofs.nameByte_x64` | PRF-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_16_0.Proofs.storedLenByte_x64` | PRF-02, PRF-04, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_16_0.Proofs.storedNullableLenByte_x64` | PRF-02, PRF-04, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 
 ## `tests/roadmap/big-endian/BigEndian/Names/V0_17_1/Proofs.lean`
 
@@ -8635,12 +8644,15 @@ File premises: PRF-02, PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, O
 | `BigEndian.Names.V0_17_1.Proofs.names_s390x` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_17_1.Proofs.nameByte_s390x` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_17_1.Proofs.storedLenByte_s390x` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_17_1.Proofs.storedNullableLenByte_s390x` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_17_1.Proofs.names_mips64` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_17_1.Proofs.nameByte_mips64` | PRF-05, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_17_1.Proofs.storedLenByte_mips64` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_17_1.Proofs.storedNullableLenByte_mips64` | PRF-04, PRF-05, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_17_1.Proofs.names_x64` | PRF-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_17_1.Proofs.nameByte_x64` | PRF-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 | `BigEndian.Names.V0_17_1.Proofs.storedLenByte_x64` | PRF-02, PRF-04, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `BigEndian.Names.V0_17_1.Proofs.storedNullableLenByte_x64` | PRF-02, PRF-04, ALC-02, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
 
 ## `tests/roadmap/big-endian/BigEndian/PackedBits/V0_14_1/Proofs.lean`
 
