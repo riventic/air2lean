@@ -2898,13 +2898,6 @@
       },
       "entry_sha256": "1809537868093ae1e24c75f6d33eff3ab8c21b996a179a0747e11671733d8522"
     },
-    "tests/roadmap/air-semantics/mutations.py#float-mod-self-as-llvm": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/air-semantics/mutations.py"
-      },
-      "entry_sha256": "24fdd3ad7309e8ced3e584363155b7e857c50fb12336b0ab5aa895f8ce8bee0c"
-    },
     "tests/roadmap/air-semantics/mutations.py#float-mul-as-add": {
       "killed_by": {
         "kind": "check",
@@ -3436,6 +3429,20 @@
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
       "entry_sha256": "eee6da7882c5a868aff2424a6551020a52b45b74df09d89deb1ee5f1c3ef32cb"
+    },
+    "tests/roadmap/air-semantics/mutations.py#model-name-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "dda63c9f0f1495300252ee7517bccd92028a946fae0948b9f910e68e5826187d"
+    },
+    "tests/roadmap/air-semantics/mutations.py#model-type-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "760bef603347a6a64dade8ffa07a1d7d735733ae79f709c4e5e4d5f1cf36fa03"
     },
     "tests/roadmap/air-semantics/mutations.py#name-length-with-sentinel": {
       "killed_by": {
@@ -4919,14 +4926,14 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/start_mutations.py"
       },
-      "entry_sha256": "932470046ad0160eea068816cb605aead3c11b76f9e986b06a0f4ff18411291b"
+      "entry_sha256": "97bd2ec41351df0d2a573f4447a4a4046a446e5700789c51af2fabff424058be"
     },
     "tests/roadmap/air-semantics/start_mutations.py#global-nan-words-ignored": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/start_mutations.py"
       },
-      "entry_sha256": "bb548e6c211f93f80f5a073daaeeb69138b7db0d316b48f95c029cb5c1c10613"
+      "entry_sha256": "1bca9fd03e06d363a82b5e4b96d8f9ac3d390990eaef2d42a191e34c3a48af7b"
     },
     "tests/roadmap/air-semantics/start_mutations.py#global-noaddr-reach-ignored": {
       "killed_by": {
@@ -5291,6 +5298,13 @@
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
       "entry_sha256": "5b7a4f7c8058273219fb0401306d5013f8bd32bc34d322cdfd570da54847bf02"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#model-without-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "entry_sha256": "7bed2c1acb73f25ff7c518d93b915223e596af4523b49c8b6e014d57216310e9"
     },
     "tests/roadmap/air-semantics/test_lean.py#parsedigit-wrong-error": {
       "killed_by": {
@@ -6775,6 +6789,20 @@
         "target": "tests/roadmap/big-endian/check.sh"
       },
       "entry_sha256": "b501d2e10d8fd9a982edb15c433afa997de1053c93da7a9db9127a12f99cab94"
+    },
+    "tests/roadmap/big-endian/mutations.py#f80-nan-global-one-integer": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "entry_sha256": "28f72b5fcdc841f49faea191d91399581b44dfe118e41907341dbee00fa4fc38"
+    },
+    "tests/roadmap/big-endian/mutations.py#f80-nan-memset-one-integer": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "entry_sha256": "904c005d908224171e13d29f7f2b574c0442b53bac5d9a3f37da44bfb1b757af"
     },
     "tests/roadmap/big-endian/mutations.py#f80-optional-cap-dropped": {
       "killed_by": {
@@ -13229,6 +13257,13 @@
         "kind": "proof",
         "target": "Proofs.Sync.Proofs"
       }
+    },
+    "tests/roadmap/air-semantics/mutations.py#float-mod-self-as-llvm": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "24fdd3ad7309e8ced3e584363155b7e857c50fb12336b0ab5aa895f8ce8bee0c"
     }
   },
   "schema": "air2lean-mutation-kills/1"

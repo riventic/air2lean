@@ -42,7 +42,7 @@ VERSION_GOLDEN = 'its goldens are one directory per Zig version, and no certific
 EXCLUDED = {
     'floatops': OVERLAY,
     'layout': VERSION_GOLDEN,
-    'lists': 'its Gen.lean has a model registry, which `--air-certificate` refuses (`check_flags`)',
+    'lists': VERSION_GOLDEN,
     'sync': OVERLAY,
     'threadsync': OVERLAY,
 }
@@ -301,9 +301,9 @@ def check_flags(binary, work):
     for flags in (['--canon-certificate'], ['--model-registry-template'], ['--split-modules', 'Flags']):
         clash = run(binary, 'basic', work / 'Flags.lean', counted, str(work / 's.json'), *flags)
         assert clash.returncode == 1 and f'{counted} cannot be combined' in clash.stderr, clash
-    refused = run(binary, 'basic', out, '--model-registry', str(ROOT / 'tests/roadmap/interfaces/registry-alloc.json'),
-                  '--air-certificate', str(work / 'r.lean'), '--air-certificate-import', 'M')
-    assert refused.returncode == 1 and 'cannot be combined with model registries' in refused.stderr, refused
+    clash = run(binary, 'basic', out, '--model-registry-template',
+                '--air-certificate', str(work / 'r.lean'), '--air-certificate-import', 'M')
+    assert clash.returncode == 1 and 'cannot be combined with --model-registry-template' in clash.stderr, clash
     clash = run(binary, 'basic', out, '--canon-trace-json', str(work / 't.json'), '--canon-certificate')
     assert clash.returncode == 1 and 'cannot be combined' in clash.stderr, clash
     extra = run(binary, 'basic', out, '--canon-certificate', 'unexpected.lean')

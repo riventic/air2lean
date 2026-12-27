@@ -4364,8 +4364,9 @@ def targetInitChecks : List Check :=
     constAre "init.be.nan" be64 tF32 (.float tF32 0x7fc00001) (ints [0x7f, 0xc0, 0, 1]),
     constAre "init.be.f80" be64 tgF80 (.float tgF80 0x3FFF8000000000000000)
       (ints [0x80] ++ zeros 7 ++ ints [0x3F, 0xFF] ++ undefs 6),
-    -- A NaN stored in words has no bytes: the emitter's constant is one integer.
-    constNone "init.be.f80.nan" be64 tgF80 (.float tgF80 0x7FFFC000000000000001),
+    -- A NaN's exact bits in the same words (`Zig.wordsEncOf`).
+    constAre "init.be.f80.nan" be64 tgF80 (.float tgF80 0x7FFFC000000000000001)
+      (ints [0xC0] ++ zeros 6 ++ ints [1, 0x7F, 0xFF] ++ undefs 6),
     -- Lane 0 is the highest: `1 << 21 | undefined << 14 | 3 << 7 | 4`, 28 bits in 4 bytes, the highest byte first.
     constAre "init.be.vec.bits" be64 tV4U7 w
       [two (u8 4) (u8 0), .optSome (two (u8 0xE0) (u8 0x20)), two (u8 6) (u8 1), u8 0x84],
@@ -4382,8 +4383,65 @@ def targetInitChecks : List Check :=
     constNone "init.32.slice.length" le32 tSlice (.sliceConst tSlice (.undef tMany) (cIdx 0x100000000)),
     constAre "init.32.ptr" le32 tPU8 (gptr tPU8 0 1) (ptrBytes 4)]
 
+/-! ## Registry models
+
+`arms.caller(x: u8) u8` calls one function by name. The registry names the functions `m.*` below but
+`m.unregistered`; `m.body` has a body as well. -/
+
+def modelCaller (callee : String) : Func :=
+  { fn #[tU8] #[⟨1, tU8, .call (.func callee false none) #[.inst 0]⟩, ret 2 (.inst 1)] with name := "arms.caller" }
+
+def modelBinding (symbol : String) : ModelBinding :=
+  { symbol, profile := { name := "arms", schema := 11, zigVersion := "0.17.1" }, params := #[], ret := .null,
+    importModule := "", implementation := "", contract := "", proof := none, termination := "total",
+    errors := #[], effects := "", dependencies := #[] }
+
+def modelProg (callee : String) : Prog where
+  funcs := #[modelCaller callee, { fn #[tU8] #[ret 1 (cU8 9)] with name := "m.body" }]
+  models := #["m.succ", "m.word", "m.panic", "m.bool", "m.missing", "m.body"].map modelBinding
+
+/-- A certificate of a program with a model cannot forget its oracle: there is no default, and the oracle
+of a program without a registry does not elaborate. -/
+theorem models_not_forgotten : True := by
+  fail_if_success have : Models (modelProg "m.succ") := inferInstance
+  fail_if_success have : Models (modelProg "m.succ") := .empty rfl
+  trivial
+
+instance (callee : String) : Models (modelProg callee) where
+  ext
+    | "m.succ", [.int _ _ n] => pure (u8 (n.toNat + 1))
+    -- A model with an effect on the memory: a word of the oracle.
+    | "m.word", _ => do pure (u8 (← Zig.arbitraryWord).toNat)
+    | "m.panic", _ => StateT.lift (throw .panic)
+    | "m.bool", _ => pure (.bool true)
+    | "m.unregistered", _ => pure (u8 1)
+    | "m.body", _ => pure (u8 1)
+    | _, _ => StateT.lift Sem.stuck
+
+def runModel (callee : String) : Zig.MemM Value := do
+  modify ({ · with arbitrary := #[7] })
+  run (modelProg callee) "arms.caller" [u8 3]
+
+def modelChecks : List Check := [
+  ⟨"model.call", runModel "m.succ", .val (u8 4)⟩,
+  ⟨"model.effect", runModel "m.word", .val (u8 7)⟩,
+  ⟨"model.error", runModel "m.panic", .err .panic⟩,
+  -- The names of a certified subprogram do not hold the model's.
+  ⟨"model.call.on", runOn (modelProg "m.succ") ["arms.caller"] "arms.caller" [u8 3], .val (u8 4)⟩,
+  -- A body of the program is its meaning.
+  ⟨"model.body", runModel "m.body", .val (u8 9)⟩,
+  ⟨"model.type", runModel "m.bool", .stuck⟩,
+  ⟨"model.missing", runModel "m.missing", .stuck⟩,
+  ⟨"model.unregistered", runModel "m.unregistered", .stuck⟩]
+
+/-- In a concurrent function another thread can run before the model does. -/
+def modelStops : Bool :=
+  match runConc Empty (modelProg "m.succ") [] ["arms.caller"] "arms.caller" [u8 3] 8 {} with
+  | .sync .yield _ _ => true
+  | _ => false
+
 def checks : List Check :=
-  targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  modelChecks ++ targetInitChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks
@@ -4418,7 +4476,7 @@ def main (args : List String) : IO Unit := do
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
   let results := results ++ SemArms.boundChecks.map (fun check => (check.name, check.passes)) ++
-    [("panic.tables.agree", SemArms.panicTablesAgree)]
+    [("model.stop", SemArms.modelStops), ("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
   for (name, passed) in results do
     if passed then IO.println s!"check ok {name}"

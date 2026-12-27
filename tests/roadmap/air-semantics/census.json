@@ -18,7 +18,7 @@
   "a float in memory under an alignment cap or at a target without its encoding (not staged)":
    {"pointer-width": 4},
   "a function outside the program (an external or std model, stage 6)":
-   {"address-reuse": 7, "alloc-arena": 15, "alloc-translated": 48, "allocation-policy": 15, "big-endian": 6, "c-libc": 1, "cond-broadcast": 1, "cond-timed": 18, "env-boundaries": 40, "event-reuse": 6, "event-timed": 14, "examples/threadsync": 20, "extern-calls": 1, "futures": 2, "global-init": 6, "host-imports": 16, "idle-loops": 1, "io-clock": 8, "io-threaded": 14, "registry-width": 16, "thread-rwlock": 12, "unfair-lock": 38},
+   {"address-reuse": 5, "alloc-arena": 15, "alloc-translated": 48, "allocation-policy": 15, "big-endian": 6, "c-libc": 1, "cond-broadcast": 1, "cond-timed": 18, "event-reuse": 6, "event-timed": 14, "examples/threadsync": 20, "global-init": 6, "idle-loops": 1, "io-clock": 8, "io-threaded": 14, "thread-rwlock": 12, "unfair-lock": 38},
   "a pointer cast to a type without an alignment in the export (not staged)":
    {"extern-abi": 2},
   "a slicing of a volatile or bit-packed pointer (not staged)":
@@ -91,7 +91,7 @@
   "a load of a type outside the fragment":
    {"alloc-arena": 10, "alloc-translated": 4, "big-endian": 4, "build-modes": 2, "cond-cancel": 6, "const-bases": 6, "const-locals": 1, "detached-threads": 4, "enc-exactness": 6, "error-width": 53, "examples/iogroup": 3, "examples/layout": 31, "examples/sync": 37, "examples/vectors": 4, "global-init": 72, "lang-long-tail": 40, "noreturn-variants": 9, "null-pointers": 10, "packed-casts": 2, "perf-budgets": 17, "pointer-bytes": 8, "pointer-width": 13, "runtime-tags": 14, "try-pointers": 176, "tuple-memory": 24, "two-locks": 15, "union-bases": 8, "union-field-write": 8, "union-values": 4, "vector-layouts": 2},
   "a load of a type outside the fragment (a certificate has only integers, `bool` and pointers in memory at this target)":
-   {"big-endian": 64, "const-bases": 24, "global-init": 72, "pointer-bytes": 6, "pointer-width": 18, "struct-values": 3},
+   {"big-endian": 80, "const-bases": 24, "global-init": 72, "pointer-bytes": 6, "pointer-width": 18, "struct-values": 3},
   "a local that the translator and the semantics place differently":
    {"alloc-arena": 5, "asm-crc32": 12, "build-modes": 2, "c-ptr-arith": 12, "extern-abi": 1, "extern-calls": 3, "loop-tactics": 66, "std-sha2": 8},
   "a loop in a function with a parameter of a tagged union":
@@ -137,11 +137,11 @@
   "a split body (`<fn>.part<id>` definitions)":
    {"emit-large": 3, "lang-long-tail": 16, "std-sha2": 8, "vector-layouts": 8},
   "a store of a constant with a NaN":
-   {"nan-bits": 4},
+   {"big-endian": 8, "nan-bits": 4},
   "a store of a type outside the fragment":
    {"address-reuse": 2, "alloc-arena": 29, "alloc-fba": 12, "alloc-translated": 50, "allocation-policy": 10, "array-values": 1, "big-endian": 109, "build-modes": 11, "cond-cancel": 2, "cond-timed": 4, "const-bases": 4, "detached-threads": 4, "emit-large": 9, "enc-exactness": 57, "error-width": 52, "event-reuse": 2, "event-timed": 4, "examples/iogroup": 6, "examples/layout": 16, "examples/sync": 32, "examples/threads": 6, "examples/threadsync": 5, "examples/vectors": 4, "global-init": 16, "illegal-behavior": 2, "io-threaded": 10, "lang-long-tail": 83, "loop-tactics": 21, "map-adt": 8, "noreturn-memory": 7, "null-pointers": 20, "opaque-pointers": 21, "packed-fields": 1, "perf-budgets": 15, "pointer-atomics": 6, "pointer-width": 34, "thread-rwlock": 4, "try-pointers": 12, "tuple-memory": 9, "two-locks": 5, "undef-locals": 7, "undef-operands": 4, "undef-values": 7, "union-field-write": 4, "vector-layouts": 92, "wasm-correspondence": 4},
   "a store of a type outside the fragment (a certificate has only integers, `bool` and pointers in memory at this target)":
-   {"alloc-fba": 2, "big-endian": 423, "const-bases": 4, "global-init": 8, "pointer-width": 60, "struct-values": 2, "wasm-correspondence": 4},
+   {"alloc-fba": 2, "big-endian": 439, "const-bases": 4, "global-init": 8, "pointer-width": 48, "struct-values": 2, "wasm-correspondence": 4},
   "a switch on a value that is no integer or enum":
    {"big-endian": 6, "cond-cancel": 1, "cond-timed": 16, "event-reuse": 4, "event-timed": 8, "examples/sync": 3, "examples/threadsync": 20, "io-threaded": 4, "lang-long-tail": 4, "thread-rwlock": 12, "tuple-memory": 4, "undef-values": 8},
   "a tagged union from a call, or from the payload of another value":
@@ -209,7 +209,7 @@
   "CALLEE_EXTERN_UNBOUND":
    {"extern-abi": 50, "host-imports": 12, "opaque-pointers": 8, "registry-width": 4},
   "CALLEE_MISSING":
-   {"architecture-audit": 2, "cond-broadcast": 4, "extern-abi": 1, "models": 2, "pointer-width": 2},
+   {"architecture-audit": 2, "cond-broadcast": 4, "extern-abi": 1, "models": 2, "pointer-width": 14},
   "CANONICAL_FAILURE":
    {"pointer-width": 4, "zig017": 7},
   "CONSTANT_FAILURE":
@@ -219,9 +219,9 @@
   "GLOBAL_FAILURE":
    {"opaque-pointers": 4},
   "INSTRUCTION_FAILURE":
-   {"architecture-audit": 3, "big-endian": 24, "build-modes": 105, "cond-cancel": 11, "enc-exactness": 4, "error-width": 6, "examples/floatops": 10, "fuzz": 4, "illegal-behavior": 4, "io-open": 12, "lang-long-tail": 1, "mul-add-lowering": 58, "noreturn-variants": 2, "null-pointers": 4, "opaque-pointers": 36, "packed-casts": 15, "pointer-width": 73, "tuple-memory": 2, "vector-layouts": 1, "zig017": 3},
+   {"architecture-audit": 3, "big-endian": 24, "build-modes": 105, "cond-cancel": 11, "enc-exactness": 4, "error-width": 6, "examples/floatops": 10, "fuzz": 4, "illegal-behavior": 4, "io-open": 12, "lang-long-tail": 1, "mul-add-lowering": 58, "noreturn-variants": 2, "null-pointers": 4, "opaque-pointers": 36, "packed-casts": 15, "pointer-width": 65, "tuple-memory": 2, "vector-layouts": 1, "zig017": 3},
   "MEMORY_FAILURE":
-   {"noalias": 1, "noreturn-variants": 3, "pointer-width": 15},
+   {"noalias": 1, "noreturn-variants": 3, "pointer-width": 23},
   "MODEL_FAILURE":
    {"detached-threads": 6, "pointer-width": 10, "unfair-lock": 4, "volatile-effects": 2},
   "NAN_SENTINEL":

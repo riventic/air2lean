@@ -352,8 +352,8 @@ def parseArgs (args : List String) : Except String Args := do
   if let some path := a.airCertificate then
     if path == a.outPath.toString || a.timingJson == some path || a.sourceMapJson == some path then
       throw s!"--air-certificate must not name another output\n{usage}"
-    if a.registryTemplate || a.modelRegistry.isSome then
-      throw "--air-certificate cannot be combined with model registries"
+    if a.registryTemplate then
+      throw "--air-certificate cannot be combined with --model-registry-template"
   if let some path := a.canonTraceJson then
     if path == a.outPath.toString || a.timingJson == some path || a.sourceMapJson == some path ||
         a.airCertificate == some path then
@@ -499,8 +499,7 @@ private def run (args : List String) : IO UInt32 := do
           match ModelRegistry.parse contents, ModelRegistry.parseInterfaces contents with
           | .ok models, .ok interfaces => pure (models, interfaces)
           | .error error, _ | _, .error error => throw (IO.userError error)
-      -- The generated proof lemmas do not take the environment (`Ext`). (AIR certificates
-      -- already exclude every model registry.)
+      -- The generated proof lemmas do not take the environment (`Ext`).
       if !interfaces.isEmpty && a.proofApi then
         throw (IO.userError "--proof-api does not support open interfaces \
           (the model registry's 'interfaces', docs/interfaces.md)")
@@ -750,7 +749,7 @@ private def run (args : List String) : IO UInt32 := do
                 throw (IO.userError s!"writing Canon trace {path}: {e}")
             if let some path := a.semanticsCensusJson then
               let files := funcs.zipWith (fun f path => (f.name, path.fileName.getD "")) jsonPaths
-              let census := Census.report program files a.ns parts a.modelRegistry.isSome canonFired
+              let census := Census.report program files a.ns parts canonFired
               try IO.FS.writeFile path (census.compress ++ "\n") catch e =>
                 throw (IO.userError s!"writing semantics census {path}: {e}")
             if let some path := a.sourceMapJson then

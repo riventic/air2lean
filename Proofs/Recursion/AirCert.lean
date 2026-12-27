@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Proofs.Recursion.Gen
 
 set_option linter.unusedSimpArgs false
@@ -3790,12 +3791,20 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("recursion.fact", { loop := false, entry := false, frame := false }),
       ("recursion.gcd", { loop := false, entry := false, frame := false }),
       ("recursion.isEven", { loop := false, entry := false, frame := false }),
-      ("recursion.isOdd", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("recursion.isOdd", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 21
+    [⟨"recursion.fact", #["recursion.fact"], #["recursion.fact"], #[], false, false, false, false⟩,
+      ⟨"recursion.gcd", #["recursion.gcd"], #["recursion.gcd"], #[], false, false, false, false⟩,
+      ⟨"recursion.isEven", #["recursion.isOdd"], #["recursion.isOdd"], #[], false, false, false, false⟩,
+      ⟨"recursion.isOdd", #["recursion.isEven"], #["recursion.isEven"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `recursion.fact` in the original program. -/
 def air_fact : _root_.Air2Lean.Func := source_0

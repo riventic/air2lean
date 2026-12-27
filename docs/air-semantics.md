@@ -57,6 +57,7 @@ decoded AIR:
 | Memory | ZigLean's `Zig.Mem` (`Zig.MemM`); the state of a body is its `Frame`, the cells of its register locals; its stack blocks are allocated at entry and freed at `ret` ([§Locals](#locals)). An integer is loaded and stored through `Sem.intEnc`, the dictionary the generated code uses at the function's dialect: one with padding bits (`u7`, `u24`) is stored extended where the backend does so (`Zig.intEncExt`, `Dialect.intPadding`), with unspecified padding where it does not, and is stuck where the backend's rule is unknown ([architecture-audit/padded-int-interpreter.md](architecture-audit/padded-int-interpreter.md)) |
 | Function | `execFunc p call f args`: arguments checked against the parameter types at any nesting (`argsOk`), with the complete original program's execution policy |
 | Program | `Program` contains the original functions and validated model inputs; `run p` is the least fixpoint (`partial_fixpoint`) of `execFunc` over its actual lookup |
+| Registry models | A call of a name that the model registry has and the program has no body for (`Program.isModel`) runs the oracle `Models.ext` (`modelCall`), which a certificate gives from the generated `air2lean_model_<i>`: the interpreter has no model of its own. It is in `Zig.MemM`, the type of every generated model, pure or with effects on the memory or the operating system's state; `runConc` stops before the call (`ConcM.shared`), as `Zig.callSharedC` does. Any other name without a body, a model without an answer and an answer that has not the type of the call are stuck |
 | Bottom | `stuck` (`Option.none`): non-termination and every out-of-fragment or ill-typed step |
 
 Why a function: a decoded AIR function is deterministic given the memory, and ZigLean already
@@ -110,9 +111,14 @@ terms (`Reify`), including bodies outside the proof fragment. The complete `prog
 lookup and derived classification. For each selected function `f`, `air_f` names that original
 function; native round-trip checks compare the complete program to the decoded golden AIR.
 One theorem `policies` states the step-policy table `program.tickPolicies` (every function's
-loop and entry ticks, the call groups and classifications computed once) in a single kernel
-evaluation; each function's `policy_f`/`entry_f` reads its entry
-(`Program.tickPolicy_of_tickPolicies`). The emitter reads the same table.
+loop and entry ticks, the call groups and classifications computed once); each function's
+`policy_f`/`entry_f` reads its entry (`Program.tickPolicy_of_tickPolicies`). The emitter reads the
+same table. Its proof (`Eval.tickPolicies_of`, `Air2Lean/PolicyEval.lean`) is one kernel evaluation of
+the analyses with evaluated lists, each proven equal to the original; the original definitions, written for the
+compiler, take more than 12 GB in the kernel for a program of 25 functions, the evaluated ones 2.4 GB. The
+kernel's work on a string literal grows with the square of its length, and the name of a function type can have
+hundreds of characters: a theorem of its own (`policies_targets_i`) states the targets of each type of an
+indirect call. `Certificate.policiesCert` writes these theorems for any quoted program.
 
 A requested certificate that cannot be built at all (the compiler metadata of a recursive
 group, an inconsistent proof clique) fails the
@@ -134,6 +140,19 @@ The file then contains:
   unrestricted `run program` remains the meaning of the complete source program.
 * A function in `Zig.MemM` that calls certified functions is not in `table`: its `f_run` is the equality
   with `run program` itself ([§Callers with memory](#callers-with-memory)).
+
+**What a stuck run hides.** A stuck run is below every other run, so an inequality (`run_le_gen`,
+`runConc_le_gen`, `f_sound`) holds of an interpreter without an answer; an equality (`f_run`,
+`f_complete` with `f_eq`) does not. A registry model's answer comes from the certificate itself, so two
+conditions apply to it:
+
+* A certificate cannot forget the oracle. `Models` has no default instance, and `Models.empty`, which the
+  generator writes, needs a proof that the program has no registry (`models_not_forgotten` in
+  `tests/roadmap/air-semantics/SemArms.lean`).
+* A certificate of a program with a registry must prove, for each model that a certified function
+  reaches, the equation `modelCall program name args = enc <$> air2lean_model_<i> …`. An oracle that is stuck
+  or decodes its arguments wrongly satisfies the inequalities, but not this equation. The generator does not
+  make such certificates yet (it refuses a translation with a registry), so the census counts none.
 
 The proofs are generic: one `simp only` with the `air_sem` simp set (`Air2Lean/SemAttr.lean`)
 after one unfolding of the generated definition, and fixpoint induction over a generated
@@ -777,6 +796,32 @@ A certificate takes an atomic op on a value kind that the fragment has in memory
 `bool` (`atomicLoadBits_bool` and its siblings relate the dictionary at `Value` to the one at `Bool`)
 and a plain pointer. An enum, a packed struct and an optional pointer are outside there, as for a
 `load` (the interpreter has the arms).
+
+### Model registries
+
+A translation with a [model registry](external-models.md) or [open interfaces](interfaces.md) gets
+certificates like any other:
+
+* The certificate's `program` quotes the registry's bindings (`Program.models`) beside the functions. Their
+  names decide which functions are steps on memory (`Program.memFuncs`) and which pay a tick, on both sides.
+* A call of a bound function without a body is `Sem.modelCall`, whose answers are the oracle `Sem.Models.ext`
+  of the program. The certificate defines it as `models`, from the definitions `air2lean_model_<i>` that the
+  generated code calls, for each model that a certified function calls. For any other name it is stuck. The
+  `instance : Models program` of the file is what `run program` and `runConc` in its theorems use.
+* A stuck run is below every other run, so an inequality would hold of an oracle without an answer. For each
+  of these models the certificate therefore proves the equation `air2lean_model_<i>_call`, for all arguments:
+  `modelCall` of the encoded arguments is the encoded run of `air2lean_model_<i>`. A model without this equation
+  has no certificate for its callers.
+* Such a model has parameters and a result of plain types. One with an aggregate, an optional or an error union, one
+  that does not return and one called with a C-ABI conversion is the reason of its callers.
+* A caller of a function with a viewed slice needs that every model does the same from memories up to reads
+  (`Sem.ModelsCongr`), which no certificate proves yet. It has a reason in a program whose functions call a model.
+* In a program with an open interface the generated concurrent definitions take the environment `[Ext]`. The
+  theorems about concurrent functions are for every environment. A function that calls through a pointer has
+  the reason "an indirect call".
+
+A certificate uses a model's definition and not its evidence, so it adds no premise: that the bound function
+does what the model says is the registry's claim ([external models](external-models.md)).
 
 ### Canonicalization (V02)
 
@@ -1789,11 +1834,11 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 ```
 
 On 2026-12-27: 21366 functions in 1431 translations, 700 of them rejected and 20666 accepted. `Sem` covers
-15561 of the accepted ones. The generator certifies 7018, 304 of them in modules with a recursive
+15644 of the accepted ones. The generator certifies 7056, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. Of the other certificates only those that Lean accepts are
-counted ([below](#checked-certificates)); no run elaborates the 304. A translation with a model
-registry gets no certificate at all (3562 functions).
+counted ([below](#checked-certificates)); no run elaborates the 304. These counts are from before certificates of
+translations with a [model registry](#model-registries): its 3562 functions had none.
 
 Of the 199 AIR tags that decode to an operation, 167 have an arm in `Sem` and 32 a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
@@ -1976,12 +2021,12 @@ Missing arms, by the functions they keep outside in the [census](#census) of 202
 under each of its reasons; in parentheses: by this reason only): indirect calls 1323 (439),
 `@returnAddress` 900 (421), pointers to a lane of a vector 652 (646), the remaining casts 580 (563; up to Zig
 0.16 a `@bitCast` of an aggregate reinterprets memory), optional and error-union constants with other payloads
-524 (106), calls out of the program 305 (305), slice constants 305 (294), fields of packed structs and unions
+524 (106), calls out of the program 228 (228), slice constants 305 (294), fields of packed structs and unions
 218 (93), aggregate constants with an `undefined` part 180 (163), `undefined` operands 175 (164), pointer
 constants to a bit or a lane 155 (149). A global without a block keeps 22 (22) outside.
 
-Missing certificates, by the first reason of each function: a translation with a model registry
-3562, a callee outside the fragment 1297, an instruction outside it 1129, an access through a pointer outside
+Missing certificates, by the first reason of each function, without the 3562 of translations with a
+[model registry](#model-registries), which have reasons of their own since: a callee outside the fragment 1297, an instruction outside it 1129, an access through a pointer outside
 it 1075, an operand outside it 834, a store of a type outside it 823.
 
 Certificates and proofs, by the functions they unlock in the committed examples:

@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -4280,11 +4281,18 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2], (@_
 (@_root_.List.nil
 @_root_.Air2Lean.ModelBinding))⟩
 
+/-- The program has no registry model (`Sem.Models`). -/
+instance : Models program := .empty rfl
+
 theorem policies : program.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),
-      ("errors.sumDigits", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("errors.sumDigits", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 44
+    [⟨"errors.digitOrZero", #["errors.parseDigit"], #["errors.parseDigit"], #[], false, false, false, false⟩,
+      ⟨"errors.parseDigit", #[], #[], #[], false, false, false, false⟩,
+      ⟨"errors.sumDigits", #["errors.parseDigit"], #["errors.parseDigit"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `errors.digitOrZero` in the original program. -/
 def air_digitOrZero : _root_.Air2Lean.Func := source_0
