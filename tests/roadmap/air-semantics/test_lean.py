@@ -1252,7 +1252,7 @@ def main():
         return
     LEAN_SLOTS = threading.Semaphore(args.jobs)
     # The modules that a certificate imports only for some functions.
-    imports = set(re.findall(r'import (Air2Lean\.\w+)', (ROOT / 'Air2Lean/Certificate.lean').read_text()))
+    imports = set(re.findall(r'import (Air2Lean(?:\.\w+)+)', (ROOT / 'Air2Lean/Certificate.lean').read_text()))
     subprocess.run(['lake', 'build', *sorted(imports)], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as tmp:
         def apart(check, *inputs):
