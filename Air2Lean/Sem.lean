@@ -5511,7 +5511,10 @@ def kindReason (f : Func) : Nat → TyId → Option String
   | 0, _ => some "a type that holds a value of itself (no such Zig)"
   | n + 1, t =>
     match f.types[t]? with
-    | none => some "a type id outside the type table"
+    | none => match carriedTy? f t with
+      -- A value of the type `u` carried as bytes.
+      | some u => kindReason f n u
+      | none => some "a type id outside the type table"
     | some (.int ..) | some .bool | some .void | some .noreturn | some (.errorSet _) => none
     | some (.ptr ..) =>
       -- A lane pointer first: one whose `host_size` the normalizer cleared (strided lanes) looks
@@ -5581,6 +5584,12 @@ def globalReason (f : Func) : Val → Option String
   | .ptrInt t _ => if !f.ptrTy t then some pointerTypeReason else none
   | _ => none
 
+/-- Why a constant with an `undefined` part is no operand. `carryProgram` makes one that the translator carries as
+bytes by instructions, unless its parts have no bytes of their own. -/
+def undefReason : String :=
+  "operands with an `undefined` part that no instruction carries as bytes: a constant of a `packed` struct, " ++
+    "a vector or a slice with one, or a place that takes no bytes (not staged)"
+
 mutual
 
 /-- Why `operand` has no value for the constant `v`, or `none`. `storeOk`: `v` is the value of a `store`, which
@@ -5593,7 +5602,7 @@ def constReason (f : Func) (storeOk inAgg : Bool) : Val → Option String
   | .undef t =>
     if storeOk then none
     else if f.admitsUndefPtr t then some "`undefined` pointers in an operand: an arbitrary address, `Zig.undefPtr` (not staged)"
-    else some "operands with an `undefined` part: `Zig.undefArg` or bytes, `Func.raw` (not staged)"
+    else some undefReason
   | .func .. => some "function values: indirect calls (stage 6)"
   | .agg _ ⟨elems⟩ => constReasons f storeOk elems
   | v@(.ptrConst ..) | v@(.ptrNull _) | v@(.ptrInt ..) => globalReason f v
@@ -5910,6 +5919,42 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       "`array_to_slice` of a pointer that is no array pointer (not staged)"
   | _ => []
 
+/-- `shapeReasons` of an instruction that reads or makes a value carried as bytes (`carriedPart`, `carriedMade`,
+`loadCarried`, `storeCarried`); `none` for one that does neither. Passing such a value on (`ret`, `br`, a call, a
+block's result) takes every one. -/
+def carriedReasons (f : Func) (tyOf : InstId → Option TyId) (i : Inst) : Option (List String) :=
+  let base (v : Val) : Option TyId := (valTy tyOf v).bind (carriedTy? f)
+  let need (ok : Bool) (reason : String) : List String := if ok then [] else [reason]
+  let noParts := "a part of a value carried as bytes whose type has no place for it in memory (not staged)"
+  let part (a : Val) (ok : TyId → Bool) : Option (List String) := (base a).map fun t => need (ok t) noParts
+  let made (ok : TyId → Bool) : Option (List String) := (carriedTy? f i.ty).map fun t =>
+    need (ok t) "a value carried as bytes that is made of parts without a place in memory (not staged)"
+  let shelled (t : TyId) : Bool := (shell? f t).isSome
+  match i.op with
+  | .load _ => (carriedTy? f i.ty).map fun t => need (itemEnc? f t).isSome
+      "a load of a value carried as bytes whose type has no memory encoding (not staged)"
+  | .store _ v => (base v).map fun t => need ((itemEnc? f t).isSome && !f.nullPtr t)
+      "a store of a value carried as bytes whose type has no memory encoding, or of a nullable pointer (not staged)"
+  | .isNull a | .isNonNull a | .optPayload a => part a fun t => optTy f t && shelled t
+  | .isErr a | .isNonErr a | .errPayload a | .errCode a => part a fun t => isErrorUnion f t && shelled t
+  | .unionTag a => part a fun t => unionTy f t && shelled t
+  | .structFieldVal a idx => part a fun t =>
+      if untaggedUnion f t then match carriedTy? f i.ty with
+        | some u => (itemEnc? f u).isSome
+        | none => (rawField? f t idx).isSome
+      else shelled t && (unionTy f t || structTy f t)
+  | .arrayElemVal a _ => part a fun t => shelled t && arrayTy f t
+  | .wrapOptional _ => made (optTy f)
+  | .wrapErrPayload _ => made (isErrorUnion f)
+  | .unionInit idx _ => made fun t =>
+      if (unionTagVal? f t idx).isSome then unionTy f t else match f.types[t]? with
+        | some (.union _ "extern" none fields) => idx < fields.size && (layoutOf f t).isSome
+        | _ => false
+  | .aggregateInit elems => made fun t => (partTys? f t .void).isSome && initCount? f t == some elems.size
+  | .arg _ | .ret _ | .br .. | .call .. | .block _ | .dbg .. => none
+  | op => if (carriedTy? f i.ty).isSome || (opVals op).any fun v => (base v).isSome
+      then some ["an operation on a value carried as bytes that reads no part of it (no such translation)"] else none
+
 /-- Why a call of the row `fn` with the spawned function `worker` has no meaning here (`evalBound`),
 or `none`. `callOk`: as in `unsupported`. -/
 def boundReason (callOk : String → Bool) (fn : ThreadFn) (worker : Option String) : Option String :=
@@ -5949,14 +5994,18 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
       | op => opVals op
     -- `undefined` is the value of a `store` and of a `@memset` only (`storeAs`, `cellVal`).
     let stored := match i.op with | .store _ v => some (false, v) | .memset _ v => some (true, v) | _ => none
+    -- A carried value is made of an `undefined` operand too (`carriedOperand`).
+    let made := (carriedTy? f i.ty).isSome &&
+      i.op matches .wrapOptional _ | .wrapErrPayload _ | .unionInit .. | .aggregateInit _
     let ofVal (v : Val) : List String :=
+      if made && v.isUndef then [] else
       match (match stored with
         | some (memset, w) => if w == v then storedReason f memset v else constReason f false false v
         | none => constReason f false false v) with
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal
-      ++ shapeReasons f isCell tyOf i).eraseDups
+      ++ (carriedReasons f tyOf i).getD (shapeReasons f isCell tyOf i)).eraseDups
 
 /-- The exact prefixed body that `execLoop` invokes, also used by a certificate proving a
 single invocation. This does not add a function-entry tick to an extracted loop helper. -/

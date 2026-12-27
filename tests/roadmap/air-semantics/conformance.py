@@ -237,6 +237,26 @@ def target_programs():
                     native.append(row)
                 programs.append({'name': f'{files[0].parent.relative_to(ROOT / "tests/roadmap")}',
                                  'air': [str(p) for p in files], 'cases': cases, 'native': native})
+    return programs + undefined_programs()
+
+
+# The fixtures of values with undefined parts: (AIR directory, expected rows, module prefix). Their check.sh gives
+# the same rows for the generated code, at every Zig version; a row `unspecified` reads an undefined part.
+UNDEFINED = [('undef-operands', 'air-args', 'expected-args.txt', 'args'),
+             ('undef-values', 'air', 'expected.txt', 'values')]
+
+
+def undefined_programs():
+    programs = []
+    for fixture, air, expected, module in UNDEFINED:
+        here = ROOT / 'tests/roadmap' / fixture
+        rows = [line.split() for line in (here / expected).read_text().splitlines()]
+        for version in sorted(p.name for p in (here / air).iterdir()):
+            programs.append({
+                'name': f'{fixture}/{air}/{version}', 'air': [str(p) for p in sorted((here / air / version).glob('*.json'))],
+                'cases': [{'fn': f'{module}.{fn}', 'args': [{'true': 1, 'false': 0}.get(a) if a.isalpha() else int(a)
+                                                            for a in args]} for fn, *args, _ in rows],
+                'native': [row[-1] for row in rows]})
     return programs
 
 
@@ -250,7 +270,7 @@ def compare_targets(programs, rows, log):
         sys.exit(f'conformance: {len(rows)} outcomes for {len(cases)} cases')
     for (name, case, native), row in zip(cases, rows):
         where = f'{name}:{case["fn"]}'
-        if row.get('row') == native:
+        if row.get('row') == native or (native == 'unspecified' and row.get('error') == 'Zig.Error.unspecified'):
             agree[where] += 1
         elif row.get('error', '').startswith('outside the coverage: '):
             outside[where] = row['error'].partition(': ')[2]
