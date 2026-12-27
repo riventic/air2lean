@@ -529,5 +529,7 @@ theorem carriedPart_errUnion {ct s c : TyId} {b size align : Nat} {d : Option Zi
     cases o <;> rfl
 
 attribute [air_sem] Value.toBytes loadCopy_copyAt part_extract get_decodeAt item_itemAt option_optionAt errUnion_errUnionAt
+-- A look-up of a carried type (`carriedId`) in the type table, which it is past.
+attribute [air_sem] List.getElem?_nil
 
 end Air2Lean.Sem

@@ -1950,7 +1950,7 @@ partial def copyFacts (c : StructCtx) (f : Func) (air : String) (done : Array (T
   let k := copyDepth f t
   let at_ := s!"(f := {air}.noBody) (n := n + {k - 1}) (t := {t})"
   let copyT (p : TyId) := ((done.find? (·.1 == p)).map (·.2)).getD "?"
-  let part (p : TyId) := s!"({air}_copy{p} (n + {k - 1 - copyDepth f p}))"
+  let part (p : TyId) := s!"({air}_copyOf{p} (n + {k - 1 - copyDepth f p}))"
   let size := Sem.byteSize f
   let (term, proof) : String × String := match f.types[t]?, parts[0]? with
     | some (.array n p s), some _ =>
@@ -1978,7 +1978,7 @@ partial def copyFacts (c : StructCtx) (f : Func) (air : String) (done : Array (T
           else s!"(Zig.Bytes.Copy.leaf ({x}))",
         s!"(copyOf_leaf {at_} (e := {c.dict f t s!"({x})"}) rfl rfl ((fun n : Nat => {storedTerm c f air d t}) {fuel}) " ++
           s!"((fun n : Nat => {typedTerm c f s!"{air}.noBody" d t}) {fuel}) {(leftInverse? c f t).getD "(fun _ => rfl)"})")
-  out := out.push s!"theorem {air}_copy{t} (n : Nat) : copyOf {air}.noBody (n + {k}) {t} =\n    {term} :=\n  {proof}"
+  out := out.push s!"theorem {air}_copyOf{t} (n : Nat) : copyOf {air}.noBody (n + {k}) {t} =\n    {term} :=\n  {proof}"
   return (out, done.push (t, term))
 
 /-- The facts of the types of `f` that are carried as bytes (`Air2Lean/SemCarried.lean`): the law of a parameter's
@@ -1999,7 +1999,7 @@ def carriedFacts (c : StructCtx) (f : Func) (air : String) : Array String × Arr
       (out, done) := (out ++ ls, ds)
       let size := Sem.byteSize f u
       let term := ((done.find? (·.1 == u)).map (·.2)).getD "?"
-      out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al =\n    Value.bytes <$> copyAt {size} al p\n    {term} :=\n  loadEnc_carried (u := {u}) rfl rfl rfl rfl ({air}_copy{u} {f.types.size + 1 - copyDepth f u}) p al"
+      out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al =\n    Value.bytes <$> copyAt {size} al p\n    {term} :=\n  loadEnc_carried (u := {u}) rfl rfl (by decide +kernel) rfl ({air}_copyOf{u} {f.types.size + 1 - copyDepth f u}) p al"
       names := names.push s!"{air}_load{t}"
     if written.contains t then
       out := out.push s!"theorem {air}_store{t} (p : Zig.Ptr) (al : Nat) (bs : Array Zig.Byte) :\n    storeEnc {air} (some {t}) p al (.bytes bs) = Zig.storeBytes p al bs :=\n  storeEnc_carried rfl rfl p al bs"

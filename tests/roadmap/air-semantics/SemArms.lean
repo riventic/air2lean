@@ -4950,6 +4950,7 @@ def carriedChecks : List Check := [
   good "carried.make.some.ptr" (crMk (cr tOptP) (.wrapOptional (.undef tPU8))) [] (und 8),
   good "carried.make.ok" (crMk (cr tEU) (.wrapErrPayload (.undef tU8))) [] (euBytes none),
   good "carried.make.ok.value" (crMk (cr tEU) (.wrapErrPayload (cU8 5))) [] (euBytes (some 5)),
+  stuckOn "carried.make.ok.part" (crMk (cr tEU) (.wrapErrPayload (.int tU32 5))) [],
   stuckOn "carried.make.ok.type" (crMk (cr tOpt) (.wrapErrPayload (.undef tU8))) [],
   good "carried.make.union" (crMk (cr unU) (.unionInit 1 (.undef tU8))) []
     (mix [none, none, none, none, some 1, none, none, none]),

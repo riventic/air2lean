@@ -27,7 +27,9 @@ writes that decision into the AIR, for the interpreter (`Air2Lean/Sem.lean` §Th
 
 A function without any of these stays as it is. The pass decides nothing: what it does not
 write out keeps its operand, which the interpreter reports (`Sem.unsupported`). The generated code, not this pass,
-is the certificates' other side: a certificate is of the program without it.
+is the certificates' other side: a certificate of a function with a value carried as bytes is of the program after
+it, so the pass is trusted for that function (the certificate's report lists them), and an argument that no function
+reads stays as it is there (`unread := false`).
 -/
 
 namespace Air2Lean.Sem
