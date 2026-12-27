@@ -236,6 +236,58 @@ theorem step_per_path (A : Nat → FAssn) (x y z : MemM Unit) (b c : Bool)
     FTotalTriple (A 0) (do (if b then x else y); z; if c then pure () else pure ()) (fun _ => A 3) := by
   fsym [hx, hy, h1, h2]
 
+/-- `n` steps that each path takes with its own value, each before a conditional. -/
+def rounds (t w : MemM Unit) (b : Nat → Bool) : Nat → MemM Unit
+  | 0 => pure ()
+  | n + 1 => do
+    t
+    if b n then w
+    rounds t w b n
+
+set_option maxHeartbeats 20000 in
+/-- Every path of a later join has opened what the earlier one says (`t` is taken per path), and the later join
+says it again: the earlier copy goes. Kept, each step doubles the cases (201261 heartbeats, 5095 without). -/
+theorem rounds_8 (A : Nat → FAssn) (x y t w : MemM Unit) (b : Nat → Bool) (c : Bool)
+    (hx : FTotalTriple (A 0) x (fun _ => A 1)) (hy : FTotalTriple (A 0) y (fun _ => A 2))
+    (h1 : FTotalTriple (A 1) t (fun _ => A 1)) (h2 : FTotalTriple (A 2) t (fun _ => A 2))
+    (hw : ∀ n, FTotalTriple (A n) w (fun _ => A n)) :
+    FTotalTriple (A 0) (do (if c then x else y); rounds t w b 8)
+      (fun _ => FAssn.ex fun n => ⟪0 < n ∧ n < 3⟫ ⋆ A n) := by
+  repeat unfold rounds
+  fsym [hx, hy, h1, h2, hw]
+
+/-- `n` tests of a bound on `o`, each after a conditional. -/
+def tests (p : Ptr) (o m : BitVec 64) (c : Nat → Bool) : Nat → MemM (BitVec 64)
+  | 0 => pure o
+  | n + 1 => do
+    if c n then Zig.store (α := BitVec 64) 8 p o
+    if o.toNat ≠ 0 then (if m.toNat < o.toNat + n then throw .illegal else pure ())
+    tests p o m c n
+
+/-- The offset is `0`, or a call's result with its bounds, from a block in a block. -/
+def offset (t : MemM (BitVec 64)) (p : Ptr) (m : BitVec 64) (b : Bool) (c : Nat → Bool) : MemM (BitVec 64) := do
+  match ← ((do
+    match ← ((if b then pure none else (do
+        let v ← t
+        if v.toNat % 8 = 0 then pure (some (some v)) else pure (some none))) :
+          MemM (Option (Option (BitVec 64)))) with
+    | some (some v) => (do Zig.store (α := BitVec 64) 8 p 4; pure (some v))
+    | some none => pure none
+    | none => pure (some 0)) : MemM (Option (BitVec 64))) with
+  | none => pure 0
+  | some o => tests p o m c 4
+
+set_option maxHeartbeats 20000 in
+/-- The two paths are not joined at the outer rest: the joined state would lose the bounds of the call's result
+(`JoinGoal.forgets`), and every test would search the cases (over 200000 heartbeats, 8378 per path). -/
+theorem offset_spec (t : MemM (BitVec 64)) (p : Ptr) (v m : BitVec 64) (b : Bool) (c : Nat → Bool) (A : FAssn)
+    (ht : FTotalTriple A t (fun r => ⟪10 < r.toNat ∧ r.toNat + 100 < m.toNat⟫ ⋆ A)) :
+    FTotalTriple (up (pts p 8 v) ⋆ A) (offset t p m b c)
+      (fun r => FAssn.ex fun v : BitVec 64 => ⟪r.toNat ≤ m.toNat⟫ ⋆ (up (pts p 8 v) ⋆ A)) := by
+  unfold offset
+  repeat unfold tests
+  fsym [ht]
+
 /-! ## Paths that do not join -/
 
 /-- The branches own different things: the rest is walked for each. -/
