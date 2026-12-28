@@ -961,8 +961,8 @@ def check_bit_operations(binary, tmp):
 
 
 # As `BIT_FUNCTIONS`: the functions on parts of a value behind a pointer (the payload and the error code of an
-# optional or error union, the parts of a slice, a union's tag and field), casts of a `?*T`, parent pointers, `threadlocal`
-# globals and vectors of an array's items.
+# optional or error union, the parts of a slice, a union's tag and field), casts and a comparison of a `?*T`, parent pointers,
+# `threadlocal` globals and vectors of an array's items.
 VERSIONS = ['0.14.1', '0.15.2', '0.16.0', '0.17.1']
 PART_FUNCTIONS = [
     ('runtime-tags', [f'air/{v}' for v in VERSIONS], 'runtime_tags', ['nonErrPtr', 'setLen', 'setPayload', 'setPtr']),
@@ -976,6 +976,7 @@ PART_FUNCTIONS = [
     ('global-init', [f'air-parts/{v}/x86_64-linux' for v in VERSIONS[1:]], 'parts', ['localMaybe']),
     ('global-init', [f'air-tls/{v}/x86_64-linux' for v in VERSIONS[1:]], 'tls', ['currentCount', 'uLocalB']),
     ('big-endian', [f'air/{v}/agg_bytes/s390x-linux' for v in VERSIONS], 'agg_bytes', ['unionByte']),
+    ('opaque-pointers', [f'air/{v}' for v in VERSIONS], 'opaque_ptrs', ['optSame']),
     ('zig017', ['tovec/air/0.17.1'], 'tovec', ['toVecBool', 'toVecI16', 'toVecZ16']),
     # Zig 0.17's `@bitCast` goes through the logical bits.
     ('lang-long-tail', [f'air/vector_casts/{v}' for v in VERSIONS[:3]], 'vector_casts',
