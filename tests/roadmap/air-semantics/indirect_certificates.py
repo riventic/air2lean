@@ -100,8 +100,7 @@ BYTES = r'calls `mem\.sliceAsBytes__\w+`'
 RESIZE = r'calls `mem\.Allocator\.resize__\w+`'
 # The functions without a certificate at the versions that have any: start of the name -> the reason.
 OPEN_OLD = {'raw': {'mem.sliceAsBytes__': 'an operand outside the fragment: a slice constant',
-                    'mem.Allocator.free__': BYTES, 'mem.Allocator.resize__': BYTES, 'raw.refit': RESIZE},
-            'rnd': {'rnd.roll': 'a value with undefined parts'}}
+                    'mem.Allocator.free__': BYTES, 'mem.Allocator.resize__': BYTES, 'raw.refit': RESIZE}}
 OPEN_EXCLUDED = {'0.14.1': OPEN_OLD, '0.15.2': OPEN_OLD}
 MOVE = 'let i9 ← (Zig.callC (Zig.extCall (Ext.call2 i7 i8 p1 mem_Alignment.«4» p2 i3)))'
 FIT = 'Ext.call1 i7 i8 p1 mem_Alignment.«4» p2 i3'

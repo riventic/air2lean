@@ -156,5 +156,24 @@
   "in": [
    "chunks_total"
   ]
+ },
+ {
+  "name": "indexed-local-after-step",
+  "def": "powers.loop11.inv",
+  "old": "s0.local4.toNat u s0.p",
+  "new": "s0.local4.toNat (u + 1) s0.p",
+  "in": [
+   "powers_total"
+  ]
+ },
+ {
+  "name": "indexed-program-other-power",
+  "inv": "Indexed/Gen.lean",
+  "def": "powers.loop11",
+  "old": "Zig.mulWrap i21 (3 : BitVec 32)",
+  "new": "Zig.mulWrap i21 (5 : BitVec 32)",
+  "in": [
+   "powers_total"
+  ]
  }
 ]

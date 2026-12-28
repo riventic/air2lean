@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(370 rows: 95 open, 275 closed); the open rows are [below](#open-engine-rows).
+(370 rows: 92 open, 278 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -74,18 +74,15 @@ In the order in which it should be finished.
 ### P09: generated invariants
 
 - **Done:** counted, searching, sweeping, keeping, filling, swapping and retrying loops, the retaining reset
-  of the arena, loops over the items of a slice and loops that write an array by index (#1587: 8 of SHA-2's 12).
+  of the arena, loops over the items of a slice, loops that write an array by index, and loops that fold a value over
+  items or over the calls of a block function (all 12 loops of SHA-2, the CRC loops).
 - **Open:** the step of the patched arena's `alloc` needs three times the heartbeats the acceptance allows and has
   hand-written states where its paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612, the cost of
-  one walk is open, #1617). About 72
-  hand-written loop invariants remain, listed by family in
-  [invariant synthesis](docs/invariant-synthesis.md).
-- **In work:** `claude/p09-fold-loops` (CRC and SHA-2 loops), `claude/p09-switch-heap` (heap order, labelled switches).
-- **Next families:** the CRC loops (4), SHA-2's last four
-  ([invgen-store-from-end](docs/engine-ledger.md#row-invgen-store-from-end),
-  [invgen-fold-by-call](docs/engine-ledger.md#row-invgen-fold-by-call)), then labelled
-  switches (3; only the tokenizer and `countdown` are real targets), heap order (32), concurrent protocol loops
+  one walk is open, #1617). 64 hand-written loop
+  invariants remain, listed by family in [invariant synthesis](docs/invariant-synthesis.md).
+- **In work:** `claude/p09-switch-heap` (heap order, labelled switches).
+- **Next families:** labelled switches (3; only the tokenizer and `countdown` are real targets), heap order (32), concurrent protocol loops
   (18), loops that call through a function pointer.
 
 ### V01 and V02: certified translation
@@ -196,9 +193,6 @@ request, a reproducer and the deletion plan of its workarounds.
 | [errunion-local-record](docs/engine-ledger.md#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | 2 |
 | [p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | 1 |
 | [invgen-switch-loop](docs/engine-ledger.md#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | 2 |
-| [invgen-fold-by-crc](docs/engine-ledger.md#row-invgen-fold-by-crc) | No generator family has the value of a fold by a specification function over the bytes passed | 1 |
-| [invgen-fold-by-call](docs/engine-ledger.md#row-invgen-fold-by-call) | No generator family has a value that a call folds block by block | 1 |
-| [invgen-store-from-end](docs/engine-ledger.md#row-invgen-store-from-end) | No generator family has an array written from its end, nor a stored value in a local that the loop changes | 1 |
 | [invgen-heap-order](docs/engine-ledger.md#row-invgen-heap-order) | No generator family states the order of a binary heap | 1 |
 | [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 2 |
 | [invgen-credit-call-loop](docs/engine-ledger.md#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | 1 |

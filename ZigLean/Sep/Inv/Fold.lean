@@ -66,19 +66,60 @@ theorem foldUp_succ {f : Nat → α → α} {lo hi : Nat} {a : α} (h : lo ≤ h
     xs[k]! = xs[k] :=
   getElem!_pos xs k h
 
-/-- A step that reads only the item at the counter, over all items: the fold of the array. -/
+/-- Two reads of one list at equal places: a step names its item by the counter (`xs[u]!`), the program reads it at a
+pointer's distance from the first one. -/
+@[fsym_arith] theorem getElem_eq_getElem_list {xs : List α} {j k : Nat} {hj : j < xs.length} {hk : k < xs.length}
+    (e : j = k) : (xs[j] = xs[k]) = True := by
+  subst e; exact eq_self _
+
+/-- Steps that agree on the counter's values fold to the same value. -/
+theorem foldUp_congr {f g : Nat → α → α} {lo hi : Nat} {a : α} (h : ∀ u x, lo ≤ u → u < hi → f u x = g u x) :
+    foldUp f lo hi a = foldUp g lo hi a := by
+  induction hi with
+  | zero => rw [foldUp_of_le (Nat.zero_le _), foldUp_of_le (Nat.zero_le _)]
+  | succ hi ih =>
+    by_cases hl : lo ≤ hi
+    · rw [foldUp_succ hl, foldUp_succ hl, ih fun u x h1 h2 => h u x h1 (Nat.lt_succ_of_lt h2),
+        h _ _ hl (Nat.lt_succ_self hi)]
+    · rw [foldUp_of_le (by omega), foldUp_of_le (by omega)]
+
+/-- **Two values, one of them computed from both**: the fold of the pair is the one's fold, and the other's fold by steps
+that read the first at its fold so far. -/
+theorem foldUp_pair {β : Type} {f : Nat → α → α} {g : Nat → α → β → β} {lo hi : Nat} {a : α} {b : β} :
+    foldUp (fun u p => (f u p.1, g u p.1 p.2)) lo hi (a, b) =
+      (foldUp f lo hi a, foldUp (fun u y => g u (foldUp f lo u a) y) lo hi b) := by
+  induction hi with
+  | zero => simp only [foldUp_of_le (Nat.zero_le lo)]
+  | succ hi ih =>
+    by_cases hl : lo ≤ hi
+    · simp only [foldUp_succ hl, ih]
+    · simp only [foldUp_of_le (Nat.lt_of_not_le hl)]
+
+/-- A step that reads only the item at the counter: the fold of the items passed. -/
+theorem foldUp_take {β : Type} [Inhabited β] (g : α → β → α) (xs : List β) (a : α) {n : Nat} (hn : n ≤ xs.length) :
+    foldUp (fun u y => g y xs[u]!) 0 n a = (xs.take n).foldl g a := by
+  induction n with
+  | zero => rw [foldUp_of_le (Nat.le_refl 0)]; rfl
+  | succ n ih =>
+    rw [foldUp_succ (Nat.zero_le n), ih (Nat.le_of_succ_le hn), getElem!_pos xs n hn,
+      List.take_succ_eq_append_getElem hn, List.foldl_append]
+    rfl
+
+/-- **The exit of a loop that folds all items of a list**: the value is the list's fold by the client's own function `g`,
+whose step the program's is (`hf`). -/
+theorem Folded.foldl {β : Type} [Inhabited β] {f : Nat → α → α} {g : α → β → α} {xs : List β} {lo n : Nat} {a b : α}
+    (h : Folded f lo a n b) (hf : ∀ u x, f u x = g x xs[u]!) (hlo : lo = 0) (hn : n = xs.length) :
+    b = xs.foldl g a := by
+  rw [folded_iff] at h
+  subst hlo hn h
+  rw [foldUp_congr fun u x _ _ => hf u x, foldUp_take g xs a (Nat.le_refl _), List.take_length]
+
+/-- `foldUp_take` over all items of an array. -/
 theorem foldUp_items {β : Type} [Inhabited β] (g : α → β → α) (xs : Array β) (a : α) :
     foldUp (fun u y => g y xs[u]!) 0 xs.size a = xs.foldl g a := by
-  have key : ∀ n, n ≤ xs.size →
-      foldUp (fun u y => g y xs[u]!) 0 n a = (xs.toList.take n).foldl g a := by
-    intro n
-    induction n with
-    | zero => intro _; rw [foldUp_of_le (Nat.le_refl 0)]; rfl
-    | succ n ih =>
-      intro hn
-      rw [foldUp_succ (Nat.zero_le n), ih (by omega), getElem!_pos xs n hn,
-        List.take_succ_eq_append_getElem (by simpa using Nat.lt_of_succ_le hn), List.foldl_append]
-      simp
-  rw [key _ (Nat.le_refl _), List.take_of_length_le (by simp), Array.foldl_toList]
+  have h := foldUp_take g xs.toList a (n := xs.size) (by simp)
+  rw [List.take_of_length_le (by simp), Array.foldl_toList] at h
+  rw [← h]
+  exact foldUp_congr fun u x _ hu => by rw [getElem!_pos xs u hu, getElem!_pos xs.toList u (by simpa using hu)]; simp
 
 end Zig

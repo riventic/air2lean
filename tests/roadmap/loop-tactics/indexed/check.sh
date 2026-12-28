@@ -5,7 +5,7 @@
 # and run the seeded mutants (mutants.json): of the invariants (another step, another place, items or a
 # length that are not claimed, the entry, the measure), and of the translation (a program that stores another
 # value, reads another item, stops early). Each must fail the function's theorem.
-# The four loops outside the family have no invariant: Indexed/Inv.lean's record, which is regenerated,
+# The three loops outside the family have no invariant: Indexed/Inv.lean's record, which is regenerated,
 # states why.
 # Needs the built translator (lake build air2lean); no Zig compiler.
 set -euo pipefail

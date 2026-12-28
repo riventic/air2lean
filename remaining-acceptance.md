@@ -984,8 +984,11 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   and `p09-callback-loop`; the arena's `alloc` waits for `join-state-from-paths`.
 - **Loops that write an array by index** (fills, recurrences, updates in place) have generated invariants, measures
   and exit posts ([PR1587](https://github.com/riventic/air2lean/pull/1587), fixture loop-tactics/indexed, Zig 0.17.1
-  and 0.16.0); SHA-2's round, update, final and hash are proved with generated invariants for 8 of their 12 loops. The
-  other 4 are the rows `invgen-store-from-end` and `invgen-fold-by-call`. About 72 hand-written loop invariants remain.
+  and 0.16.0); SHA-2's round, update, final and hash are proved with generated invariants only.
+- **Loops that fold a value** (2026-12-28). Generated since [PR1628](https://github.com/riventic/air2lean/pull/1628),
+  [PR1633](https://github.com/riventic/air2lean/pull/1633) and [PR1635](https://github.com/riventic/air2lean/pull/1635):
+  a checksum or a hash over the items passed (asm-crc32), an array stored from its end, and a value that a call folds
+  block by block (SHA-2's `update`). 64 hand-written loop invariants remain.
 
 ## I01 — Zig build integration and root selection
 

@@ -1,0 +1,174 @@
+[
+ {
+  "name": "digest-step-other-value",
+  "def": "fnv.loop10.inv",
+  "variants": {"0.14.1": {"def": "fnv.loop9.inv"}},
+  "old": "16777619",
+  "new": "16777617",
+  "in": ["fnv_total"]
+ },
+ {
+  "name": "digest-step-other-item",
+  "def": "triples.loop10.inv",
+  "variants": {"0.14.1": {"def": "triples.loop9.inv"}},
+  "old": "v0[(3 : Nat) * u + (1 : Nat)]!",
+  "new": "v0[(3 : Nat) * u]!",
+  "in": ["triples_total"]
+ },
+ {
+  "name": "digest-step-other-table",
+  "def": "pearson.loop6.inv",
+  "old": "(7 : BitVec (8 : Nat)), (12 : BitVec (8 : Nat))",
+  "new": "(12 : BitVec (8 : Nat)), (7 : BitVec (8 : Nat))",
+  "in": ["pearson_total"]
+ },
+ {
+  "name": "digest-other-start",
+  "def": "front.loop10.inv",
+  "variants": {"0.14.1": {"def": "front.loop9.inv"}},
+  "old": "0 s0.h (",
+  "new": "0 (s0.h + 1) (",
+  "in": ["front_total"]
+ },
+ {
+  "name": "digest-one-item-more",
+  "def": "fnv.loop10.inv",
+  "variants": {"0.14.1": {"def": "fnv.loop9.inv"}},
+  "old": "h0 s.local3.toNat w0",
+  "new": "h0 (s.local3.toNat + 1) w0",
+  "in": ["fnv_total"]
+ },
+ {
+  "name": "digest-exit-one-item-more",
+  "def": "pearson.loop6.post",
+  "old": "h0 p2.toNat w0",
+  "new": "h0 (p2.toNat + 1) w0",
+  "in": ["pearson_total"]
+ },
+ {
+  "name": "digest-exit-fold-forgotten",
+  "def": "front.loop10.post",
+  "variants": {"0.14.1": {"def": "front.loop9.post"}},
+  "old": "r.2.h⟫",
+  "new": "r.2.h ∨ True⟫",
+  "in": ["front_total"]
+ },
+ {
+  "name": "digest-one-item-more-owned",
+  "def": "fnv.loop10.inv",
+  "variants": {"0.14.1": {"def": "fnv.loop9.inv", "old": "i7.toNat ≤ v0.length", "new": "i7.toNat + 1 ≤ v0.length"}},
+  "old": "i8.toNat ≤ v0.length",
+  "new": "i8.toNat + 1 ≤ v0.length",
+  "in": ["fnv_total"]
+ },
+ {
+  "name": "digest-stride-dropped",
+  "def": "triples.loop10.inv",
+  "variants": {"0.14.1": {"def": "triples.loop9.inv"}},
+  "old": "(s0.next.len.toNat - s.next.len.toNat) % 3 = 0",
+  "new": "True",
+  "in": ["triples_total"]
+ },
+ {
+  "name": "digest-slice-other-place",
+  "def": "front.loop10.inv",
+  "variants": {"0.14.1": {"def": "front.loop9.inv"}},
+  "old": "((4 * (s0.next.len.toNat - s.next.len.toNat) : Nat) : Int)",
+  "new": "((2 * (s0.next.len.toNat - s.next.len.toNat) : Nat) : Int)",
+  "in": ["front_total"]
+ },
+ {
+  "name": "digest-measure-constant",
+  "def": "pearson.loop6.meas",
+  "old": " - s.i.toNat",
+  "new": "",
+  "in": ["pearson_total"]
+ },
+ {
+  "name": "digest-program-other-value",
+  "inv": "Digest/Gen.lean",
+  "def": "fnv.loop10",
+  "variants": {"0.14.1": {"def": "fnv.loop9"}},
+  "old": "16777619",
+  "new": "16777617",
+  "in": ["fnv_total"]
+ },
+ {
+  "name": "digest-program-other-item",
+  "inv": "Digest/Gen.lean",
+  "def": "triples.loop10",
+  "variants": {
+   "0.14.1": {
+    "def": "triples.loop9",
+    "old": "i37.ptr.elem 2 (2 : BitVec 64)",
+    "new": "i37.ptr.elem 2 (1 : BitVec 64)"
+   }
+  },
+  "old": "i38.ptr.elem 2 (2 : BitVec 64)",
+  "new": "i38.ptr.elem 2 (1 : BitVec 64)",
+  "in": ["triples_total"]
+ },
+ {
+  "name": "digest-program-old-value",
+  "inv": "Digest/Gen.lean",
+  "def": "sums.loop13",
+  "variants": {
+   "0.14.1": {"def": "sums.loop12", "old": "Zig.addWrap i24 i25", "new": "Zig.addWrap i24 i20"}
+  },
+  "old": "Zig.addWrap i25 i26",
+  "new": "Zig.addWrap i25 i21",
+  "in": ["sums_total"]
+ },
+ {
+  "name": "digest-program-stops-early",
+  "inv": "Digest/Gen.lean",
+  "def": "triples.loop10",
+  "variants": {
+   "0.14.1": {
+    "def": "triples.loop9",
+    "old": "Zig.ge false i13 (3 : BitVec 64)",
+    "new": "Zig.gt false i13 (3 : BitVec 64)"
+   }
+  },
+  "old": "Zig.ge false i14 (3 : BitVec 64)",
+  "new": "Zig.gt false i14 (3 : BitVec 64)",
+  "in": ["triples_total"]
+ },
+ {
+  "name": "digest-place-one-item-up",
+  "def": "digits.loop8.inv",
+  "old": "(p1.toNat - (1 : Nat) - u)",
+  "new": "(p1.toNat - u)",
+  "in": ["digits_total"]
+ },
+ {
+  "name": "digest-stored-value-after-step",
+  "def": "digits.loop8.inv",
+  "old": "s0.i.toNat u s0.rest",
+  "new": "s0.i.toNat (u + 1) s0.rest",
+  "in": ["digits_total"]
+ },
+ {
+  "name": "digest-place-past-the-end",
+  "def": "reversed.loop6.inv",
+  "old": "(s0.i.toNat < p2.toNat → 4 * (p2.toNat - 1 - s0.i.toNat) + 4 ≤ h0.size)",
+  "new": "(s0.i.toNat < p2.toNat → 4 * (p2.toNat - 1 - s0.i.toNat) + 8 ≤ h0.size)",
+  "in": ["reversed_total"]
+ },
+ {
+  "name": "digest-program-not-reversed",
+  "inv": "Digest/Gen.lean",
+  "def": "reversed.loop6",
+  "old": "p1.elem 4 i17",
+  "new": "p1.elem 4 i15",
+  "in": ["reversed_total"]
+ },
+ {
+  "name": "digest-program-place-outside",
+  "inv": "Digest/Gen.lean",
+  "def": "digits.loop8",
+  "old": "Zig.sub false i15 i16",
+  "new": "Zig.sub false p1 i16",
+  "in": ["digits_total"]
+ }
+]

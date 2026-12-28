@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 370 rows, 95 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 370 rows, 92 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -71,9 +71,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 | [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
 | [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/dispatch-templates/TokenizerProof.lean`, `tests/roadmap/dispatch/CountdownProof.lean` | Delete the hand-written `inv` of both files once the family generates them. |
-| [invgen-fold-by-crc](#row-invgen-fold-by-crc) | No generator family has the value of a fold by a specification function over the bytes passed | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `hardInv` and `softInv` once the family generates them. |
-| [invgen-fold-by-call](#row-invgen-fold-by-call) | No generator family has a value that a call folds block by block | P09, claude/p09-indexed-fill (2026-12-26) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the two `loop83.inv` once the family generates them. |
-| [invgen-store-from-end](#row-invgen-store-from-end) | No generator family has an array written from its end, nor a stored value in a local that the loop changes | P09, claude/p09-indexed-fill (2026-12-26) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete `loop72.inv` and `loop75.inv` once the family generates them. |
 | [invgen-heap-order](#row-invgen-heap-order) | No generator family states the order of a binary heap | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/wasm-correspondence/WasmCorrespondence/Queue.lean` | Delete the hand-written invariants of the four loops once the family generates them. |
 | [invgen-protocol-loop](#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | P09, claude/p09-switch-loops (2026-12-26) | `Proofs/Sync/Gate/IoCode.lean`, `Proofs/Threads/CounterCode.lean` | Delete the hand-written invariants once the family generates them. |
 | [invgen-credit-call-loop](#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/queue-adt/QueueAdt/Bounds.lean` | Delete `allInv` once the family generates it. |
@@ -380,6 +377,9 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
+| [invgen-fold-by-crc](#row-invgen-fold-by-crc) | No generator family has the value of a fold by a specification function over the bytes passed |
+| [invgen-fold-by-call](#row-invgen-fold-by-call) | No generator family has a value that a call folds block by block |
+| [invgen-store-from-end](#row-invgen-store-from-end) | No generator family has an array written from its end, nor a stored value in a local that the loop changes |
 | [v01-memory-dictionaries](#row-v01-memory-dictionaries) | The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only |
 | [zl-lane-store-nan](#row-zl-lane-store-nan) | A lane store wrote a NaN's payload as defined bytes |
 | [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets |
@@ -1868,7 +1868,7 @@ Deletion plan: Done (#796, closed 2026-11-25 on branch claude/legacy-last): no h
 
 Status: **closed**. Requester: invariant-synthesis (P09, S2c′: `counted.tri`, `nested`'s outer loop).
 
-Historical note: DONE (E5, 2026-11-05): `arithCore` runs `omega` again, unless a probe, with the relevant facts each normalized against all the facts (`renormFacts`: a conditional rewrite whose side condition a later fact proves, `tsum_sub_of_lt` under the loop test) and the congruence of atoms (`atomCongr`: an atom `f t` of a function the solver does not read, a constant or a local, with `t` containing the side `l` of a fact `l = r` that is itself an atom, equals `f t[r/l]` in `fsym_arith` normal form; one step per equation, at `Nat`/`Int`). The library sum is `Zig.tsum` (`ZigLean/Sep/Inv/TSum.lean`, imported by `AutoAll`) with `tsum_zero`, `tsumSucc` (a bound `n + 1`, not a numeral) and the non-recursive differences `tsumSubLt` (`tsum_sub_of_lt` where the term `g x` is not `0`, whose right side would normalize back) and `tsum_sub_of_le`. Regression `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean` (the side goals of `tri.loop5`'s step; negatives: a step of two, a bound, a missing loop test). Clients: `tri.loop5`'s step walks by bare `fsym` under `v + (tsum n id - tsum i id) = v₀ + (tsum n id - tsum i₀ id)` (checked in a scratch walk over counted's translation, not committed: the generator lane emits it); nested's outer loop is stated over `tsum` and `outer_step` is a bare `fsym [inner_loop]` (`cnt`, `cnt_mono` and the hand rewrite deleted; its hand invariant `outerI` stays until the generator emits it, S2c′ in docs/invariant-synthesis.md). Found by R1d (2026-11-05). The difference forms are non-recursive because a recursive conditional unfold (`x < b → S x b = x + S (x + 1) b`) hits the maximum recursion depth: in a context whose facts are contradictory the discharger proves every side condition.
+Historical note: DONE (E5, 2026-11-05): `arithCore` runs `omega` again, unless a probe, with the relevant facts each normalized against all the facts (`renormFacts`: a conditional rewrite whose side condition a later fact proves, `tsum_sub_of_lt` under the loop test) and the congruence of atoms (`atomCongr`: an atom `f t` of a function the solver does not read, a constant or a local, with `t` containing the side `l` of a fact `l = r` that is itself an atom, equals `f t[r/l]` in `fsym_arith` normal form; one step per equation, at `Nat`/`Int`). The library sum is `Zig.tsum` (`ZigLean/Sep/Inv/TSum.lean`, imported by `AutoAll`) with `tsum_zero`, `tsumSucc` (a bound `n + 1`, not a numeral) and the non-recursive differences `tsumSubLt` (`tsum_sub_of_lt` where the term `g x` is not `0`, whose right side would normalize back) and `tsum_sub_of_le`. Regression `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean` (the side goals of `tri.loop5`'s step; negatives: a step of two, a bound, a missing loop test). Clients: `tri.loop5`'s step walks by bare `fsym` under `v + (tsum n id - tsum i id) = v₀ + (tsum n id - tsum i₀ id)` (checked in a scratch walk over counted's translation, not committed: the generator lane emits it); nested's outer loop is stated over `tsum` and `outer_step` is a bare `fsym [inner_loop]` (`cnt`, `cnt_mono` and the hand rewrite deleted; its hand invariant `outerI` stays until the generator emits it, S2c′ in docs/invariant-synthesis.md). Found by R1d (2026-11-05). The difference forms are non-recursive because a recursive conditional unfold (`x < b → S x b = x + S (x + 1) b`) hits the maximum recursion depth: in a context whose facts are contradictory the discharger proves every side condition. EXTENDED (2026-12-27): a fact `x.toNat = r` of a word variable also rewrites `x` inside an operation that `omega` does not read (`y ^^^ x`, #1628).
 
 Request: **Congruence of the arithmetic's atoms, as `modCongr` does for remainders**: the counter's step leaves a fresh word `x` with the fact `x.toNat = s.i.toNat + 1`, and the invariant's atom `sumBelow x.toNat` is unrelated to `sumBelow (s.i.toNat + 1)` (which `fsym_arith` rewrites to `sumBelow s.i.toNat + s.i.toNat`), so `omega` leaves `v' + (sumBelow n - sumBelow x.toNat) = w + (sumBelow n - sumBelow i₀)`. Needed in `arithCore`: for an application `f a` of a `Nat`/`Int`-valued function in the target or the facts, an argument `a` that the facts equate to a term `b` (by `congrEq`), rewrite it to `f b` (or add `f a = f b`) before `omega`, so the `fsym_arith` lemmas of `f` apply.
 
@@ -3582,41 +3582,35 @@ Deletion plan: Delete the hand-written `inv` of both files once the family gener
 <a id="row-invgen-fold-by-crc"></a>
 ### #invgen-fold-by-crc No generator family has the value of a fold by a specification function over the bytes passed
 
-Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+Status: **closed**. Requester: P09, claude/p09-switch-loops (2026-12-26).
 
-Progress: Not started. May become one row with `invgen-fold-by-call`.
+Historical note: Closed by #1628: loops that fold a value over the items passed have a generator family (Air2Lean/InvGenDigest.lean, rules in ZigLean/Sep/Inv/Fold.lean, fixture loop-tactics/digest). The 12 hand-written definitions of asm-crc32 are deleted.
 
 Request: The invariant is `state = bytes poly ones (bs.take i)`, `bytes` a function of the specification. In two loops the slice itself shrinks by 8 bytes per iteration, in two the state is a memory cell.
 
-Workaround sites: `tests/roadmap/asm-crc32/Crc32/Proofs.lean`
-
-Deletion plan: Delete `hardInv` and `softInv` once the family generates them.
+Deletion plan: Done: `hardInv` and `softInv` are deleted.
 
 <a id="row-invgen-fold-by-call"></a>
 ### #invgen-fold-by-call No generator family has a value that a call folds block by block
 
-Status: **open**. Requester: P09, claude/p09-indexed-fill (2026-12-26).
+Status: **closed**. Requester: P09, claude/p09-indexed-fill (2026-12-26).
 
-Progress: Not started; the generator refuses the loop today because the state behind the pointer is two translated structures.
+Historical note: Closed by #1635: loops whose value a call with a contract folds block by block have a generator family (Air2Lean/InvGenCalls.lean, fixture loop-tactics/blocks). The two `loop83.inv` of SHA-2's `update` are deleted.
 
 Request: The two `loop83.inv` of SHA-2 need `state = fold of round over the blocks passed`, where the step is a call.
 
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
-
-Deletion plan: Delete the two `loop83.inv` once the family generates them.
+Deletion plan: Done: the two `loop83.inv` are deleted.
 
 <a id="row-invgen-store-from-end"></a>
 ### #invgen-store-from-end No generator family has an array written from its end, nor a stored value in a local that the loop changes
 
-Status: **open**. Requester: P09, claude/p09-indexed-fill (2026-12-26).
+Status: **closed**. Requester: P09, claude/p09-indexed-fill (2026-12-26).
 
-Progress: Not started.
+Historical note: Closed by #1633: the digest family folds the bytes of an array that is written from its end, or with a local that the loop changes (Air2Lean/InvGenDigest.lean, rules in ZigLean/Sep/Inv/Fill.lean). `loop72.inv` and `loop75.inv` of SHA-2 are deleted, and `powers` of loop-tactics/indexed has a generated invariant.
 
 Request: `loop72.inv` and `loop75.inv` of SHA-2; also `powers` in the fixture loop-tactics/indexed of that branch.
 
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
-
-Deletion plan: Delete `loop72.inv` and `loop75.inv` once the family generates them.
+Deletion plan: Done: `loop72.inv` and `loop75.inv` are deleted.
 
 <a id="row-invgen-heap-order"></a>
 ### #invgen-heap-order No generator family states the order of a binary heap
@@ -4244,7 +4238,7 @@ Deletion plan: When the family covers it, add '0.16.0' and '0.17.1' to Basic's `
 
 Status: **open**. Requester: P09, claude/p09-join-facts (2026-12-27).
 
-Progress: In progress: `claude/p09-refuted-target`.
+Progress: In progress: `claude/p09-refuted-target` (#1617). Open there: with that engine the invariant generator does not end on `loop-tactics/fold/Fold` (stopped after 2 h 16 min of CPU time; the engine before it writes the group of eight files that has it in 767 s).
 
 Request: `arithCore` (ZigLean/Sep/Fsym/Auto.lean) calls `extraFacts` with the case facts although the target is refuted already. In the one-walk step of the patched arena's `alloc` 29 probes of the false `((ctx.add 16).add 8).off ≠ (ctx.add 24).off` cost 6570000 of 12000000 heartbeats: about 5000 a probe at 61 facts, 1200000 at 100; `omega` takes 19000 of that. Wanted: a target that normalization decides is answered at once, and no question is searched twice in a walk. Without the search the cost moves to normalizing the hypotheses, so this alone may not bring the step below 4000000.
 
