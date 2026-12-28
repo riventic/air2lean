@@ -843,9 +843,9 @@ BIT_MUTANTS = {
 def check_functions(binary, tmp, table, what, mutants):
     """Each row (fixture, exports, name prefix, functions) of `table`: its functions certify in every export; the
     certificate of the last one checks, and not over the generated modules of `mutants`."""
-    for fixture, exports, module, functions in table:
+    for row, (fixture, exports, module, functions) in enumerate(table):
         for export in exports:
-            here = tmp / f'{fixture}-{export.replace("/", "-")}'
+            here = tmp / f'{row}-{fixture}-{export.replace("/", "-")}'
             (here / 'air').mkdir(parents=True)
             for name in functions:
                 shutil.copy(ROOT / 'tests/roadmap' / fixture / export / f'{module}.{name}.json', here / 'air')
