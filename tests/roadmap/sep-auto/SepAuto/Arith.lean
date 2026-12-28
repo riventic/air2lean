@@ -475,66 +475,62 @@ def ChainedFacts : Prop := ∀ (S : Nat → Nat → Nat) (k x0 x2 x3 x5 x6 x7 x8
   (x23 : Int) = i36 → S x31 24 + 24 = x31 → (x35 : Int) = i37 →
   i36 + 24 + (x26 : Int) ≤ (x23 : Int) + (x21 : Int)
 
-/-- Nine names of two values each: the search for a target that no fact decides splits every one. -/
-def UndecidedCases : Prop := ∀ y0 y1 y2 y3 y4 y5 y6 y7 y8 : Nat,
-  (y0 = 0 ∨ y0 = 3) → (y1 = 0 ∨ y1 = 3) → (y2 = 0 ∨ y2 = 3) → (y3 = 0 ∨ y3 = 3) → (y4 = 0 ∨ y4 = 3) →
-  (y5 = 0 ∨ y5 = 3) → (y6 = 0 ∨ y6 = 3) → (y7 = 0 ∨ y7 = 3) → (y8 = 0 ∨ y8 = 3) →
-  2 * (y0 + y1 + y2 + y3) ≤ y4 + y5 + y6 + y7 + y8 + 12
-
-/-- `omega`'s answer from the facts of the statement `p` about its target, in a run of its own, the thousands
-of heartbeats, and whether a limit was hit (`limitedRun`). -/
-def answer (p : Name) (run : Array Expr → Expr → MetaM (Option Expr)) : MetaM (Bool × Nat × Bool) := do
+/-- `omega`'s answer (`run`) from the facts `hs` about `ty`, in a run of its own, the thousands of
+heartbeats, and whether a limit was hit (`limitedRun`). -/
+def answer (hs : Array Expr) (ty : Expr) (run : Array Expr → Expr → MetaM (Option Expr)) :
+    MetaM (Bool × Nat × Bool) := do
   let id ← fsymRunCounter.modifyGet fun n => (n + 1, n + 1)
   fsymRuns.modify (·.insert id (← RunCaches.new))
   try
-    withOptions (·.set `fsym.run id) <| forallTelescope (← getConstInfoDefn p).value fun xs ty => do
-      let facts ← xs.filterM fun x => do isProp (← inferType x)
+    withOptions (·.set `fsym.run id) do
       let h0 ← IO.getNumHeartbeats
-      let (r, limited) ← limitedRun (run facts ty)
+      let (r, limited) ← limitedRun (run hs ty)
       let n := ((← IO.getNumHeartbeats) - h0) / 1000
       if let some pf := r then Meta.check pf
       return (r.isSome, n, limited)
   finally fsymRuns.modify (·.erase id)
 
-/-- **The dearer order does not decide the cost**: the facts in either order are proved by whichever
-order is cheap, their last run without a budget is not reached, and a false target stays unproved. -/
-def cheaper_order : MetaM Unit := do
-  let (ok, n, _) ← answer ``ChainedFacts omegaRaw
-  unless ok && n > 10000 do throwError "cheaper_order: {n} heartbeats in the order of the context, {ok}"
-  for reversed in [false, true] do
-    let (ok, n, _) ← answer ``ChainedFacts fun fs ty =>
-      omegaOrders (if reversed then fs.reverse else fs) ty
-    unless ok && n < 9000 do throwError "cheaper_order: {n} heartbeats, {ok}, reversed {reversed}"
-  let (ok, _, _) ← answer ``ChainedFacts fun fs ty => do omegaOrders fs (← mkAppM ``Not #[ty])
-  if ok then throwError "cheaper_order: a false target was proved"
+/-- Runs `k` on the facts of `ChainedFacts` and its target. -/
+def withChained (k : Array Expr → Expr → MetaM α) : MetaM α := do
+  forallTelescope (← getConstInfoDefn ``ChainedFacts).value fun xs ty => do
+    k (← xs.filterM fun x => do isProp (← inferType x)) ty
 
-/-- **A question that no goal needs has an end**: it stays open after its tries, and that failure
-counts as a limit, so no cache keeps it. -/
-def optional_ends : MetaM Unit := do
-  let (ok, n, limited) ← answer ``UndecidedCases (omegaOrders (optional := true))
-  if ok then throwError "optional_ends: a false target was proved"
-  unless limited && n < 100000 do throwError "optional_ends: {n} heartbeats, limited: {limited}"
-
-/-- **The elimination keeps the limit** (`boundedOmega`): inequalities over 9
-variables that all hold at `0`, whose products multiply without a contradiction. Lean's `omega` checks no
-limit between them and does not end on this question in any time; here a budget of 5000 ends it. -/
-def elimination_ends : MetaM Unit := do
-  let int := mkConst ``Int
-  let vars := (List.range 9).toArray.map fun i => (Name.mkSimple s!"x{i}", int)
+/-- Runs `k` on 84 inequalities over 9 integers that all hold at `0`: the products of their bounds multiply
+from one variable to the next, and no contradiction ends them. -/
+def withProducts (k : Array Expr → MetaM α) : MetaM α := do
+  let vars := (List.range 9).toArray.map fun i => (Name.mkSimple s!"x{i}", mkConst ``Int)
   withLocalDeclsDND vars fun xs => do
+    let term (c v : Nat) : MetaM Expr := mkMul (toExpr (Int.ofNat c)) xs[v]!
     let mut facts := #[]
     for i in [0:9] do for j in [0:i] do for k in [0:j] do
-      let term (c : Nat) (v : Nat) : MetaM Expr := mkMul (toExpr (Int.ofNat c)) xs[v]!
       let sum ← mkAdd (← term (2 + (i + j) % 3) i) (← term (2 + (j + k) % 5) j)
       let other ← term (3 + (i + k) % 4) k
       facts := facts.push <| ← if (i + j + k) % 2 == 0 then mkLe sum (← mkAdd other (toExpr (5 : Int)))
         else mkLe other (← mkAdd sum (toExpr (7 : Int)))
-    withLocalDeclsDND (facts.mapIdx fun i f => (Name.mkSimple s!"h{i}", f)) fun hs => do
-      let h0 ← IO.getNumHeartbeats
-      let r ← withBudget 5000 (omegaRaw hs (mkConst ``False))
-      let n := ((← IO.getNumHeartbeats) - h0) / 1000
-      unless r.isNone && 4000 < n && n < 8000 do
-        throwError "elimination_ends: {n} heartbeats, proved: {r.isSome}"
+    withLocalDeclsDND (facts.mapIdx fun i f => (Name.mkSimple s!"h{i}", f)) k
+
+/-- **The dearer order does not decide the cost**: the facts in either order are proved by whichever
+order is cheap, their last run without a budget is not reached, and a false target stays unproved. -/
+def cheaper_order : MetaM Unit := withChained fun hs ty => do
+  let (ok, n, _) ← answer hs ty omegaRaw
+  unless ok && n > 10000 do throwError "cheaper_order: {n} heartbeats in the order of the context, {ok}"
+  for facts in [hs, hs.reverse] do
+    let (ok, n, _) ← answer facts ty omegaOrders
+    unless ok && n < 9000 do throwError "cheaper_order: {n} heartbeats, {ok}"
+  let (ok, _, _) ← answer hs (← mkAppM ``Not #[ty]) omegaOrders
+  if ok then throwError "cheaper_order: a false target was proved"
+
+/-- **The elimination keeps the limit** (`boundedOmega`): Lean's `omega` checks none between the products,
+and a budget did not end it. -/
+def elimination_ends : MetaM Unit := withProducts fun hs => do
+  let (ok, n, _) ← answer hs (mkConst ``False) fun hs ty => withBudget 5000 (omegaRaw hs ty)
+  unless !ok && 4000 < n && n < 8000 do throwError "elimination_ends: {n} heartbeats, {ok}"
+
+/-- **A question that no goal needs has an end**: it stays open after its tries, and that failure
+counts as a limit, so no cache keeps it. -/
+def optional_ends : MetaM Unit := withProducts fun hs => do
+  let (ok, n, limited) ← answer hs (mkConst ``False) (omegaOrders (optional := true))
+  unless !ok && limited && n < 100000 do throwError "optional_ends: {n} heartbeats, {ok}, limited: {limited}"
 
 set_option maxHeartbeats 2000000 in
 run_meta cheaper_order
