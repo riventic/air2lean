@@ -105,7 +105,7 @@
   "a read-only copy, a value in the semantics and a local of the translator":
    {"big-endian": 24, "pointer-width": 4},
   "a register local inside a nested body":
-   {"alloc-arena": 5, "alloc-translated": 4, "c-libc": 1, "c-ptr-arith": 2, "emit-large": 1, "extern-abi": 2, "loop-tactics": 8},
+   {"alloc-arena": 5, "alloc-translated": 4, "c-libc": 1, "c-ptr-arith": 2, "emit-large": 1, "extern-abi": 2, "loop-tactics": 20},
   "a register local read before it is set":
    {"architecture-audit": 1, "asm-crc32": 12, "c-ptr-arith": 1, "cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/slices": 4, "examples/threadsync": 5, "extern-abi": 8, "lang-long-tail": 24, "loop-tactics": 4, "perf-budgets": 1, "thread-rwlock": 4, "wasm-correspondence": 8},
   "a register local set after a loop":
@@ -153,7 +153,7 @@
   "a union outside the fragment":
    {"examples/layout": 6, "perf-budgets": 1},
   "a value with undefined parts (`Zig.Bytes`)":
-   {"cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/threadsync": 5, "interfaces": 2, "std-sha2": 8, "undef-locals": 2, "undef-operands": 4, "undef-values": 203},
+   {"cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/threadsync": 5, "interfaces": 2, "loop-tactics": 2, "std-sha2": 8, "undef-locals": 2, "undef-operands": 4, "undef-values": 203},
   "a vector operand outside the fragment":
    {"allocation-policy": 1, "c-libc": 2, "examples/layout": 8, "examples/vectors": 12, "extern-abi": 1, "illegal-behavior": 4, "perf-budgets": 5, "pointer-width": 4},
   "an access through a pointer outside the fragment: a pointer to a lane":
