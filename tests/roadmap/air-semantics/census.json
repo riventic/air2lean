@@ -115,7 +115,7 @@
   "a register local set after a loop":
    {"allocation-policy": 2, "examples/lists": 3, "perf-budgets": 1},
   "a register local set late in a function with a loop":
-   {"examples/slices": 4, "extern-abi": 8, "lang-long-tail": 4, "loop-tactics": 4, "perf-budgets": 1},
+   {"examples/slices": 4, "extern-abi": 8, "lang-long-tail": 4, "loop-tactics": 12, "perf-budgets": 1},
   "a result of the packed struct `…`":
    {"air-semantics": 12, "packed-casts": 4},
   "a return type that is not an integer, float, bool, vector, enum, error, plain pointer, slice, void, or a struct or tagged union of these, or an optional or error union of one":

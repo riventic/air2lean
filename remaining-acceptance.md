@@ -1110,7 +1110,7 @@ meaning, and an `unreachable` without a safety check is illegal behaviour ([PR16
 the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637); open: `sched_getaffinity`). A call
 of an open interface asks the environment, for every environment (`Sem.Environment`), and a call with C-ABI conversions converts
 its pointers as the generated code does (`Sem.callFn`, [PR1649](https://github.com/riventic/air2lean/pull/1649)). The
-interpreter covers 20,899 of 21,418 accepted functions (2026-12-28). Open by function count: `undefined` pointer operands,
+interpreter covers 20,983 of 21,502 accepted functions (2026-12-28). Open by function count: `undefined` pointer operands,
 inline assembly, flagged float operations, `std.Io.Group` values and futures, and a registry model behind a pointer
 (ledger `sem-model-behind-pointer`).
 
