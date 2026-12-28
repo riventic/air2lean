@@ -37,13 +37,13 @@ invariant (`Inv`):
 - Each message's clock is `≤` the clock of some thread; `main` joined the threads in `J`, and a
   joined thread's clock is `≤` `main`'s clock. After the 4 joins, `main`'s clock is `≥` every
   message's clock, so its load reads the newest message only (`loadOpts_floor`): `4 * n`.
-- Thread `k + 1`'s context (block 0, slot `k`) holds the counter's address and `n`.
+- Thread `k + 1`'s context (block 1, slot `k`) holds the counter's address and `n`.
 
 **No error** (`CounterCode.run_safe`). The protocol is in strict mode (`Proto.strict`), so the
 same proof also shows that no run gives an error. `Ex` adds: the three stack blocks are live with
 their sizes and aligned addresses; each footprint entry is a read of a context, an atomic access
 to the counter, a plain write that happened before every thread, or `main`'s access to the handles
-(so no access races: `noRace_b0`, `noRace_b1`, `noRace_b2`); every thread was spawned by `main`;
+(so no access races: `noRace_b1`, `noRace_b0`, `noRace_b2`); every thread was spawned by `main`;
 handle slot `k` holds thread id `k + 1` (so every join is of a thread that `main` spawned and did
 not join yet).
 -/
@@ -66,11 +66,11 @@ def Gh.count : Gh → Nat
   | .bump _ c _ => c
   | _ => 0
 
-/-- The context of thread `k + 1`: slot `k` of block 0 (`ctxs`). -/
-def ctxPtr (k : Nat) : Ptr := ⟨some 0, ((16 * k : Nat) : Int)⟩
+/-- The context of thread `k + 1`: slot `k` of block 1 (`ctxs`). -/
+def ctxPtr (k : Nat) : Ptr := ⟨some 1, ((16 * k : Nat) : Int)⟩
 
-/-- The counter: block 1. -/
-def counterPtr : Ptr := ⟨some 1, 0⟩
+/-- The counter: block 0. -/
+def counterPtr : Ptr := ⟨some 0, 0⟩
 
 /-- The increments of threads `1 … s`. -/
 def total (G : ThreadId → Gh) (s : Nat) : Nat := ((List.range s).map fun k => (G (k + 1)).count).sum
@@ -79,7 +79,7 @@ variable (n : BitVec 32)
 
 /-- Each context slot holds the counter's address and `n`. -/
 def CtxOk (m : Mem) : Prop :=
-  ∀ blk, m.blocks[0]? = some blk → ∀ k < 4,
+  ∀ blk, m.blocks[1]? = some blk → ∀ k < 4,
     (Enc.decode (blk.bytes.extract (16 * k) (16 * k + 8)) : Result Ptr).run = some (.ok counterPtr) ∧
     (Enc.decode (blk.bytes.extract (16 * k + 8) (16 * k + 12)) : Result (BitVec 32)).run =
       some (.ok n)
@@ -88,19 +88,19 @@ def CtxOk (m : Mem) : Prop :=
 of `tot + 1` messages whose newest one comes after each plain write to the counter. Each plain
 write to the counter happened before every thread. -/
 def CntOk (tot : Nat) (m : Mem) : Prop :=
-  (∀ l ∈ m.atomics, l.block = 1 → l.off = 0 ∧ l.len = 4) ∧
-  (m.atomics.findIdx? (fun l => l.block == 1 && l.off == 0) = none →
-    tot = 0 ∧ (intOfBytes 32 (Proto.curBytes m 1 0 4)).run = some (.ok 0) ∧
-    ∀ l ∈ m.atomics, l.block ≠ 1) ∧
-  (∀ i, m.atomics.findIdx? (fun l => l.block == 1 && l.off == 0) = some i →
+  (∀ l ∈ m.atomics, l.block = 0 → l.off = 0 ∧ l.len = 4) ∧
+  (m.atomics.findIdx? (fun l => l.block == 0 && l.off == 0) = none →
+    tot = 0 ∧ (intOfBytes 32 (Proto.curBytes m 0 0 4)).run = some (.ok 0) ∧
+    ∀ l ∈ m.atomics, l.block ≠ 0) ∧
+  (∀ i, m.atomics.findIdx? (fun l => l.block == 0 && l.off == 0) = some i →
     (m.atomics[i]!).msgs.size = tot + 1 ∧ (m.atomics[i]!).Chain ∧
     (∀ j (h : j < (m.atomics[i]!).msgs.size),
       (intOfBytes 32 ((m.atomics[i]!).msgs[j]).bytes).run = some (.ok (BitVec.ofNat 32 j))) ∧
-    Proto.ALoc.lastBytes (m.atomics[i]!) = Proto.curBytes m 1 0 4 ∧
+    Proto.ALoc.lastBytes (m.atomics[i]!) = Proto.curBytes m 0 0 4 ∧
     (∀ j (h : j < (m.atomics[i]!).msgs.size), ∃ u < m.threads.size,
       VClock.le ((m.atomics[i]!).msgs[j]).clock (m.clocks[u]!) = true) ∧
-    Proto.PlainLe m 1 0 4 (m.atomics[i]!).lastClock) ∧
-  (∀ e ∈ m.footprint, plainHit 1 0 4 e = true → ∀ u < m.threads.size,
+    Proto.PlainLe m 0 0 4 (m.atomics[i]!).lastClock) ∧
+  (∀ e ∈ m.footprint, plainHit 0 0 4 e = true → ∀ u < m.threads.size,
     VClock.le e.clock (m.clocks[u]!) = true)
 
 /-- The invariant (see the module doc). -/
@@ -120,12 +120,12 @@ def Inv (G : ThreadId → Gh) (m : Mem) : Prop :=
 
 /-! ## Facts for "no error" (strict mode) -/
 
-/-- Each footprint entry is a read of a context (block 0), an atomic access to the counter
-(block 1), a plain write to blocks 0 or 1 that happened before every thread, or `main`'s access to
+/-- Each footprint entry is a read of a context (block 1), an atomic access to the counter
+(block 0), a plain write to blocks 0 or 1 that happened before every thread, or `main`'s access to
 the handles (block 2). -/
 def FpOk (m : Mem) : Prop := ∀ e ∈ m.footprint,
-  (e.block = 0 ∧ e.kind = .read) ∨ (e.block = 1 ∧ e.kind.isAtomic = true) ∨
-  ((e.block = 0 ∨ e.block = 1) ∧ e.kind = .write ∧
+  (e.block = 1 ∧ e.kind = .read) ∨ (e.block = 0 ∧ e.kind.isAtomic = true) ∨
+  ((e.block = 1 ∨ e.block = 0) ∧ e.kind = .write ∧
     ∀ u < m.threads.size, VClock.le e.clock (m.clocks[u]!) = true) ∨
   (e.block = 2 ∧ VClock.le e.clock (m.clocks[0]!) = true)
 
@@ -139,7 +139,7 @@ def OpenOk (w : Nat) (m : Mem) : Prop := ∀ (u : ThreadId) r, 0 < u → m.threa
 
 /-- The facts of strict mode that `Inv` does not have. -/
 def Ex (G : ThreadId → Gh) (m : Mem) : Prop :=
-  BlkAt m 0 64 8 ∧ BlkAt m 1 4 4 ∧ BlkAt m 2 32 8 ∧ FpOk m ∧
+  BlkAt m 1 64 8 ∧ BlkAt m 0 4 4 ∧ BlkAt m 2 32 8 ∧ FpOk m ∧
     (∀ r ∈ m.threads, r.spawner = 0 ∧ r.gated = false ∧ r.released = false) ∧
     ∃ s J w, G 0 = .main s J w ∧ HdOk s m ∧ OpenOk w m
 
@@ -249,21 +249,21 @@ theorem getElem_of_eq {α : Type} {a b : Array α} (e : a = b) {u : Nat} (h : u 
 /-! ## The counter's location -/
 
 /-- The lookup of `locIdx` for the counter. -/
-abbrev isCnt (l : ALoc) : Bool := l.block == 1 && l.off == 0
+abbrev isCnt (l : ALoc) : Bool := l.block == 0 && l.off == 0
 
 /-- Location `li` is the counter: an RMW chain of `tot + 1` messages, message `j` holds `j`. -/
 structure CntAt (tot li : Nat) (m : Mem) : Prop where
   find : m.atomics.findIdx? isCnt = some li
-  only : ∀ l ∈ m.atomics, l.block = 1 → l.off = 0 ∧ l.len = 4
+  only : ∀ l ∈ m.atomics, l.block = 0 → l.off = 0 ∧ l.len = 4
   size : (m.atomics[li]!).msgs.size = tot + 1
   chain : (m.atomics[li]!).Chain
   val : ∀ j (h : j < (m.atomics[li]!).msgs.size),
     (intOfBytes 32 ((m.atomics[li]!).msgs[j]).bytes).run = some (.ok (BitVec.ofNat 32 j))
-  last : Proto.ALoc.lastBytes (m.atomics[li]!) = Proto.curBytes m 1 0 4
+  last : Proto.ALoc.lastBytes (m.atomics[li]!) = Proto.curBytes m 0 0 4
   clk : ∀ j (h : j < (m.atomics[li]!).msgs.size), ∃ u < m.threads.size,
     VClock.le ((m.atomics[li]!).msgs[j]).clock (m.clocks[u]!) = true
-  plain : Proto.PlainLe m 1 0 4 (m.atomics[li]!).lastClock
-  pw : ∀ e ∈ m.footprint, plainHit 1 0 4 e = true → ∀ u < m.threads.size,
+  plain : Proto.PlainLe m 0 0 4 (m.atomics[li]!).lastClock
+  pw : ∀ e ∈ m.footprint, plainHit 0 0 4 e = true → ∀ u < m.threads.size,
     VClock.le e.clock (m.clocks[u]!) = true
 
 theorem cntOk_of_cntAt {tot li : Nat} {m : Mem} (h : CntAt tot li m) : CntOk tot m := by
@@ -273,7 +273,7 @@ theorem cntOk_of_cntAt {tot li : Nat} {m : Mem} (h : CntAt tot li m) : CntOk tot
     exact ⟨h.size, h.chain, h.val, h.last, h.clk, h.plain⟩
 
 theorem cntAt_len {tot li : Nat} {m : Mem} (h : CntAt tot li m) :
-    li < m.atomics.size ∧ (m.atomics[li]!).block = 1 ∧ (m.atomics[li]!).off = 0 ∧
+    li < m.atomics.size ∧ (m.atomics[li]!).block = 0 ∧ (m.atomics[li]!).off = 0 ∧
       (m.atomics[li]!).len = 4 := by
   obtain ⟨hlt, hq, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp h.find
   simp only [isCnt, Bool.and_eq_true, beq_iff_eq] at hq
@@ -283,14 +283,14 @@ theorem cntAt_len {tot li : Nat} {m : Mem} (h : CntAt tot li m) :
 
 /-- The counter's location when an atomic op makes it: the block's bytes as its first message. -/
 def loc0 (m : Mem) : ALoc :=
-  { block := 1, off := 0, len := 4,
-    msgs := #[{ id := m.nextMsg, bytes := Proto.curBytes m 1 0 4, clock := plainClock m 1 0 4,
+  { block := 0, off := 0, len := 4,
+    msgs := #[{ id := m.nextMsg, bytes := Proto.curBytes m 0 0 4, clock := plainClock m 0 0 4,
                 relClock := #[] }] }
 
-/-- The lookup of an atomic op on the counter (`locIdx 1 0 4`) gives the counter's location. -/
+/-- The lookup of an atomic op on the counter (`locIdx 0 0 4`) gives the counter's location. -/
 theorem cntAt_locIdx {tot li : Nat} {m m₁ : Mem} (hc : CntOk tot m)
     (h0 : 0 < m.threads.size)
-    (h : ((locIdx 1 0 4).run m).run = some (.ok (li, m₁))) :
+    (h : ((locIdx 0 0 4).run m).run = some (.ok (li, m₁))) :
     CntAt tot li m₁ ∧ m₁.threads = m.threads ∧ m₁.clocks = m.clocks ∧ m₁.blocks = m.blocks ∧
       m₁.footprint = m.footprint ∧ m₁.current = m.current := by
   obtain ⟨honly, hnone, hsome, hpw⟩ := hc
@@ -322,7 +322,7 @@ theorem cntAt_locIdx {tot li : Nat} {m m₁ : Mem} (hc : CntOk tot m)
       exact ⟨0, h0, Proto.plainClock_le_of fun e he hh => hpw e he hh 0 h0⟩
     · simp only [hget]
       intro e he hh
-      simpa [ALoc.lastClock, loc0] using Proto.plainLe_plainClock m 1 0 4 e he hh
+      simpa [ALoc.lastClock, loc0] using Proto.plainLe_plainClock m 0 0 4 e he hh
   | some i =>
     obtain ⟨hsz, hch, hval, hlast, hclk, hpl⟩ := hsome i hf
     have hlt := (Array.findIdx?_eq_some_iff_getElem.mp hf).1
@@ -338,15 +338,15 @@ theorem cntAt_push {tot li : Nat} {m₁ M : Mem} {msg : Msg} {blk : Block}
     (hc : CntAt tot li m₁) (hbs : 4 ≤ blk.bytes.size)
     (hat : M.atomics = m₁.atomics.set! li
       { m₁.atomics[li]! with msgs := (m₁.atomics[li]!).msgs.push msg })
-    (hbl : M.blocks[1]? = some { blk with bytes := writeBytes blk.bytes 0 msg.bytes })
+    (hbl : M.blocks[0]? = some { blk with bytes := writeBytes blk.bytes 0 msg.bytes })
     (hth : M.threads = m₁.threads)
     (hcl : ∀ u : Nat, VClock.le (m₁.clocks[u]!) (M.clocks[u]!) = true)
     (hrmw : msg.rmwOf = some ((m₁.atomics[li]!).msgs[tot]!).id)
     (hval : (intOfBytes 32 msg.bytes).run = some (.ok (BitVec.ofNat 32 (tot + 1))))
     (hms : msg.bytes.size = 4)
     (hmc : ∃ u < m₁.threads.size, VClock.le msg.clock (M.clocks[u]!) = true)
-    (hmp : Proto.PlainLe M 1 0 4 msg.clock)
-    (hpw : ∀ e ∈ M.footprint, plainHit 1 0 4 e = true → ∀ u < M.threads.size,
+    (hmp : Proto.PlainLe M 0 0 4 msg.clock)
+    (hpw : ∀ e ∈ M.footprint, plainHit 0 0 4 e = true → ∀ u < M.threads.size,
       VClock.le e.clock (M.clocks[u]!) = true) :
     CntAt (tot + 1) li M := by
   obtain ⟨hlt, hblk, hoff, hlen⟩ := cntAt_len hc
@@ -401,7 +401,7 @@ theorem cntAt_push {tot li : Nat} {m₁ M : Mem} {msg : Msg} {blk : Block}
 message `tot + 1`. -/
 theorem cntAt_rmw {tot li c pos : Nat} {m₁ : Mem} {old : BitVec 32} (hc : CntAt tot li m₁)
     (hcur : m₁.current < m₁.threads.size) (hcs : m₁.clocks.size = m₁.threads.size)
-    (hb1 : ∃ blk, m₁.blocks[1]? = some blk ∧ 4 ≤ blk.bytes.size)
+    (hb1 : ∃ blk, m₁.blocks[0]? = some blk ∧ 4 ≤ blk.bytes.size)
     (hpos : (loadOpts m₁ li .seqCst true)[c]? = some pos)
     (hd : (intOfBytes 32 ((m₁.atomics[li]!).msgs[pos]!).bytes).run = some (.ok old)) :
     old = BitVec.ofNat 32 tot ∧
@@ -414,10 +414,10 @@ theorem cntAt_rmw {tot li c pos : Nat} {m₁ : Mem} {old : BitVec 32} (hc : CntA
         (VClock.merge (m₁.clocks[m₁.current]!) ((m₁.atomics[li]!).msgs[pos]!).relClock) ∧
     (Proto.rmwM m₁ li pos .seqCst ((m₁.atomics[li]!).msgs[pos]!)
       (RmwOp.add.apply false old 1)).footprint = m₁.footprint ∧
-    (∀ b : Nat, b ≠ 1 → (Proto.rmwM m₁ li pos .seqCst ((m₁.atomics[li]!).msgs[pos]!)
+    (∀ b : Nat, b ≠ 0 → (Proto.rmwM m₁ li pos .seqCst ((m₁.atomics[li]!).msgs[pos]!)
       (RmwOp.add.apply false old 1)).blocks[b]? = m₁.blocks[b]?) ∧
-    (∀ blk', m₁.blocks[1]? = some blk' → ∃ blk'', (Proto.rmwM m₁ li pos .seqCst
-      ((m₁.atomics[li]!).msgs[pos]!) (RmwOp.add.apply false old 1)).blocks[1]? = some blk'' ∧
+    (∀ blk', m₁.blocks[0]? = some blk' → ∃ blk'', (Proto.rmwM m₁ li pos .seqCst
+      ((m₁.atomics[li]!).msgs[pos]!) (RmwOp.add.apply false old 1)).blocks[0]? = some blk'' ∧
       blk''.live = blk'.live ∧ blk''.bytes.size = blk'.bytes.size ∧ blk''.kind = blk'.kind ∧
       blk''.addr = blk'.addr) ∧
     (Proto.rmwM m₁ li pos .seqCst ((m₁.atomics[li]!).msgs[pos]!)
@@ -482,7 +482,7 @@ theorem cntAt_rmw {tot li c pos : Nat} {m₁ : Mem} {old : BitVec 32} (hc : CntA
   · intro blk' hb'
     rw [hb, Option.some.injEq] at hb'
     subst hb'
-    have hb1 : 1 < m₁.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
+    have hb1 : 0 < m₁.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
     simp only [Proto.observeM, hblk, hoff, Array.set!_eq_setIfInBounds]
     rw [Array.getElem?_setIfInBounds_self_of_lt hb1]
     refine ⟨_, rfl, rfl, ?_, rfl, rfl⟩
@@ -491,8 +491,8 @@ theorem cntAt_rmw {tot li c pos : Nat} {m₁ : Mem} {old : BitVec 32} (hc : CntA
     exact writeBytes_size _ _ _ (by simp only [Proto.rmwMsg, h4]; omega)
 
 /-- A read of a context by a thread does not race. -/
-theorem noRace_b0 {m : Mem} {o l : Nat} (hf : FpOk m) (hcur : m.current < m.threads.size) :
-    NoRace m 0 o l .read := by
+theorem noRace_b1 {m : Mem} {o l : Nat} (hf : FpOk m) (hcur : m.current < m.threads.size) :
+    NoRace m 1 o l .read := by
   refine Proto.noRace_of fun e he hb _ _ => ?_
   rcases hf e he with ⟨_, hk⟩ | ⟨h1, _⟩ | ⟨_, _, hc⟩ | ⟨h2, _⟩
   · exact .inr (by rw [hk]; rfl)
@@ -501,8 +501,8 @@ theorem noRace_b0 {m : Mem} {o l : Nat} (hf : FpOk m) (hcur : m.current < m.thre
   · rw [hb] at h2; cases h2
 
 /-- An atomic access to the counter does not race. -/
-theorem noRace_b1 {m : Mem} {o l : Nat} {k : AccessKind} (hf : FpOk m)
-    (hcur : m.current < m.threads.size) (hk : k.isAtomic = true) : NoRace m 1 o l k := by
+theorem noRace_b0 {m : Mem} {o l : Nat} {k : AccessKind} (hf : FpOk m)
+    (hcur : m.current < m.threads.size) (hk : k.isAtomic = true) : NoRace m 0 o l k := by
   refine Proto.noRace_of fun e he hb _ _ => ?_
   rcases hf e he with ⟨h0, _⟩ | ⟨_, ha⟩ | ⟨_, _, hc⟩ | ⟨h2, _⟩
   · rw [hb] at h0; cases h0
@@ -530,8 +530,8 @@ theorem recordAt_clock {m : Mem} {b o l : Nat} {k : AccessKind}
 /-- `FpOk` after a step that keeps or adds entries, grows each clock, and gives a new thread a
 clock above `main`'s. -/
 theorem fpOk_step {m m' : Mem} (hf : FpOk m)
-    (hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = 0 ∧ e.kind = .read) ∨
-      (e.block = 1 ∧ e.kind.isAtomic = true) ∨ (e.block = 2 ∧ VClock.le e.clock (m'.clocks[0]!) = true))
+    (hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = 1 ∧ e.kind = .read) ∨
+      (e.block = 0 ∧ e.kind.isAtomic = true) ∨ (e.block = 2 ∧ VClock.le e.clock (m'.clocks[0]!) = true))
     (hle : ∀ u : Nat, u < m.threads.size → VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
     (hnew : ∀ u : Nat, m.threads.size ≤ u → u < m'.threads.size →
       VClock.le (m.clocks[0]!) (m'.clocks[u]!) = true)
@@ -553,7 +553,7 @@ theorem fpOk_step {m m' : Mem} (hf : FpOk m)
 /-- A `recordAccess` of a context read, an atomic access to the counter, or `main`'s access to
 the handles keeps `Ex`. -/
 theorem ex_recordAt {G : ThreadId → Gh} {m : Mem} {b o l : Nat} {k : AccessKind} (he : Ex G m)
-    (hk : (b = 0 ∧ k = .read) ∨ (b = 1 ∧ k.isAtomic = true) ∨ (b = 2 ∧ m.current = 0))
+    (hk : (b = 1 ∧ k = .read) ∨ (b = 0 ∧ k.isAtomic = true) ∨ (b = 2 ∧ m.current = 0))
     (hcur : m.current < m.threads.size) (hcs : m.clocks.size = m.threads.size) :
     Ex G (m.recordAt b o l k) := by
   obtain ⟨h0, h1, h2, hf, hsp, s, J, w, hG, hd⟩ := he
@@ -584,11 +584,11 @@ theorem inv_frame {G : ThreadId → Gh} {m m' : Mem} (hi : Inv n G m)
     (hth : m'.threads = m.threads) (hcs : m'.clocks.size = m.clocks.size)
     (hle : ∀ u : Nat, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
     (hne : ∀ u : Nat, u ≠ m.current → m'.clocks[u]! = m.clocks[u]!)
-    (hb0 : m'.blocks[0]? = m.blocks[0]?) (hat : m'.atomics = m.atomics)
-    (hb1 : Proto.curBytes m' 1 0 4 = Proto.curBytes m 1 0 4)
+    (hb0 : m'.blocks[1]? = m.blocks[1]?) (hat : m'.atomics = m.atomics)
+    (hb1 : Proto.curBytes m' 0 0 4 = Proto.curBytes m 0 0 4)
     (hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨
       ∃ u < m.threads.size, VClock.le e.clock (m'.clocks[u]!) = true)
-    (hpf : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ plainHit 1 0 4 e = false) :
+    (hpf : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ plainHit 0 0 4 e = false) :
     Inv n G m' := by
   obtain ⟨s, J, w, hG0, hs4, hsz, hcl, hkid, hnone, hnd, hJ, hjoined, hj0, hctx, hcnt, hfp0⟩ := hi
   refine ⟨s, J, w, hG0, hs4, hth ▸ hsz, hcs ▸ hcl, hkid, hnone, hnd, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -621,7 +621,7 @@ theorem inv_frame {G : ThreadId → Gh} {m m' : Mem} (hi : Inv n G m)
 /-- `recordAccess` by a thread that has not ended keeps the invariant. -/
 theorem inv_recordAt {G : ThreadId → Gh} {m : Mem} {b o len : Nat} {k : AccessKind}
     (hi : Inv n G m) (hcur : ∀ p, G m.current ≠ .bump p n.toNat true)
-    (hlt : m.current < m.threads.size) (hn1 : b = 1 → k ≠ .write) :
+    (hlt : m.current < m.threads.size) (hn1 : b = 0 → k ≠ .write) :
     Inv n G (m.recordAt b o len k) := by
   have hcl : m.clocks.size = m.threads.size := by
     obtain ⟨s, J, w, -, -, hsz, hcl, -⟩ := hi; rw [hsz, hcl]
@@ -669,7 +669,7 @@ theorem inv_rmw {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {p : Ptr} {i c
       m'.current = m.current := by
   have hnd : ∀ q, G m.current ≠ .bump q n.toNat true := by
     intro q hq; rw [hcur, hg] at hq; cases hq
-  have hiR := inv_recordAt (b := 1) (o := 0) (len := 4) (k := .atomicWrite) (hn1 := by decide) n hi hnd (by
+  have hiR := inv_recordAt (b := 0) (o := 0) (len := 4) (k := .atomicWrite) (hn1 := by decide) n hi hnd (by
     obtain ⟨s, J, w, hG0, -, hsz, -, -, hnone, -⟩ := hi
     have : t ≤ s := Nat.le_of_not_lt fun h => by rw [hnone t h] at hg; cases hg
     rw [hcur, hsz]; exact Nat.lt_succ_of_le this)
@@ -685,7 +685,7 @@ theorem inv_rmw {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {p : Ptr} {i c
   subst hb; subst ho
   obtain ⟨sR, JR, wR, hG0R, _, hszR, hcsR, _, _, _, _, _, _, _, hcntR, hfpR⟩ := hiR
   rw [hG0] at hG0R; cases hG0R
-  have hl' : ((locIdx 1 0 4).run (m.recordAt 1 0 4 .atomicWrite)).run = some (.ok (li, m₁)) := hl
+  have hl' : ((locIdx 0 0 4).run (m.recordAt 0 0 4 .atomicWrite)).run = some (.ok (li, m₁)) := hl
   obtain ⟨hcat, hth1, hcl1, hbl1, hfp1, hcu1⟩ := cntAt_locIdx hcntR (by rw [hszR]; omega) hl'
   have hcu1' : m₁.current = t := hcu1.trans hcur
   have hth1' : m₁.threads = m.threads := hth1
@@ -693,10 +693,10 @@ theorem inv_rmw {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {p : Ptr} {i c
     rw [hcu1', hth1', hsz]; exact Nat.lt_succ_of_le hts
   have hcs1 : m₁.clocks.size = m₁.threads.size := by rw [hcl1, hth1]; exact hcsR.trans hszR.symm
   have h4 : intSize 32 = 4 := rfl
-  have hb1 : ∃ blk', m₁.blocks[1]? = some blk' ∧ 4 ≤ blk'.bytes.size :=
+  have hb1 : ∃ blk', m₁.blocks[0]? = some blk' ∧ 4 ≤ blk'.bytes.size :=
     ⟨blk, by rw [hbl1]; exact hblk, by rw [h4] at hbs; simp [counterPtr] at hbs; omega⟩
   obtain ⟨-, hcat', hth', hcl', hfp', hb0', hblk1', hcu'⟩ := cntAt_rmw hcat hcur1 hcs1 hb1 hpos hd
-  have hclR : ∀ u : Nat, (m.recordAt 1 0 4 .atomicWrite).clocks[u]! =
+  have hclR : ∀ u : Nat, (m.recordAt 0 0 4 .atomicWrite).clocks[u]! =
       if u = t then VClock.bump (m.clocks[t]!) t else m.clocks[u]! := by
     intro u
     simp only [Mem.recordAt, hcur]
@@ -707,7 +707,7 @@ theorem inv_rmw {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {p : Ptr} {i c
         (RmwOp.add.apply false old 1)).clocks[u]! = m.clocks[u]! := by
     intro u hu
     rw [hcl', getElem!_set! _ _ hclt, hcu1', ite_eq_right hu, hcl1, hclR u, ite_eq_right hu]
-  have hgrow : ∀ u : Nat, VClock.le ((m.recordAt 1 0 4 .atomicWrite).clocks[u]!)
+  have hgrow : ∀ u : Nat, VClock.le ((m.recordAt 0 0 4 .atomicWrite).clocks[u]!)
       ((Proto.rmwM m₁ li pos .seqCst ((m₁.atomics[li]!).msgs[pos]!)
         (RmwOp.add.apply false old 1)).clocks[u]!) = true := by
     intro u
@@ -720,13 +720,13 @@ theorem inv_rmw {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {p : Ptr} {i c
   · -- `Ex` after the RMW.
     have hcurm : m.current < m.threads.size := by rw [hcur, hsz]; exact Nat.lt_succ_of_le hts
     obtain ⟨B0, B1, B2, hf, hsp, s', J', w', hG', hd'⟩ :=
-      ex_recordAt (b := 1) (o := 0) (l := 4) (k := .atomicWrite) he (.inr (.inl ⟨rfl, rfl⟩))
+      ex_recordAt (b := 0) (o := 0) (l := 4) (k := .atomicWrite) he (.inr (.inl ⟨rfl, rfl⟩))
         hcurm (by rw [hcs, hsz])
-    have hbR : ∀ b : Nat, b ≠ 1 → (Proto.rmwM m₁ li pos .seqCst ((m₁.atomics[li]!).msgs[pos]!)
-        (RmwOp.add.apply false old 1)).blocks[b]? = (m.recordAt 1 0 4 .atomicWrite).blocks[b]? :=
+    have hbR : ∀ b : Nat, b ≠ 0 → (Proto.rmwM m₁ li pos .seqCst ((m₁.atomics[li]!).msgs[pos]!)
+        (RmwOp.add.apply false old 1)).blocks[b]? = (m.recordAt 0 0 4 .atomicWrite).blocks[b]? :=
       fun b hb => by rw [hb0' b hb, hbl1]
     have hthM : (Proto.rmwM m₁ li pos .seqCst ((m₁.atomics[li]!).msgs[pos]!)
-        (RmwOp.add.apply false old 1)).threads = (m.recordAt 1 0 4 .atomicWrite).threads := by
+        (RmwOp.add.apply false old 1)).threads = (m.recordAt 0 0 4 .atomicWrite).threads := by
       rw [hth', hth1]
     refine ⟨?_, ?_, ?_, ?_, ?_, s', J', w', by rw [Conc.upd_ne _ _ (Ne.symm ht0)]; exact hG', ?_⟩
     · obtain ⟨blk0, hb, r⟩ := B0; exact ⟨blk0, by rw [hbR 0 (by omega)]; exact hb, r⟩
@@ -770,7 +770,7 @@ theorem inv_rmw {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {p : Ptr} {i c
     have e := (hth'.trans hth1').symm
     exact ⟨e ▸ h, by rw [← getElem_of_eq e h]; exact hj⟩
   · intro blk' hb'
-    rw [hb0' 0 (by omega), hbl1] at hb'
+    rw [hb0' 1 (by omega), hbl1] at hb'
     exact hctx blk' hb'
   · rw [htot]; exact cntOk_of_cntAt hcat'
   · intro e he
@@ -846,7 +846,7 @@ theorem ctx_load_noErr {T : Type} [Enc T] {G : ThreadId → Gh} {m : Mem} {u : T
     {c : Nat} {d : Bool} {a j : Nat} {v : T} (hi : Inv n G m) (he : Ex G m)
     (hg : G u = .bump p c d) (hcur : m.current = u) (hj : j + Enc.size T ≤ 16)
     (hal : ∀ A k : Nat, A % 8 = 0 → (A + (16 * k + j)) % a = 0)
-    (hv : ∀ blk, m.blocks[0]? = some blk →
+    (hv : ∀ blk, m.blocks[1]? = some blk →
       Enc.decode (blk.bytes.extract (16 * (u - 1) + j) (16 * (u - 1) + j + Enc.size T)) = pure v)
     (e : Error) : ((load T a (p.add j)).run m).run ≠ some (.error e) := by
   obtain ⟨-, hlt, hk4, rfl⟩ := inv_kid n hi hg
@@ -854,15 +854,15 @@ theorem ctx_load_noErr {T : Type} [Enc T] {G : ThreadId → Gh} {m : Mem} {u : T
   have hoff : ((ctxPtr (u - 1)).add j).off = ((16 * (u - 1) + j : Nat) : Int) := by
     simp [ctxPtr, Ptr.add]
   have hacc : m.access ((ctxPtr (u - 1)).add j) (Enc.size T) a =
-      pure (0, blk, 16 * (u - 1) + j) := by
+      pure (1, blk, 16 * (u - 1) + j) := by
     have := access_of (m := m) (p := (ctxPtr (u - 1)).add j) (n := Enc.size T) (a := a)
       (by simp [ctxPtr, Ptr.add]) hb hl (by rw [hoff]; omega)
       (by rw [hoff, hs]; unfold ThreadId at *; omega)
       (by rw [ctx_off]; exact hal _ _ hadd)
     rwa [ctx_off] at this
-  exact MemM.noErr_of_run (load_read hacc (hv blk hb) (noRace_b0 hf (by rw [hcur]; exact hlt))) e
+  exact MemM.noErr_of_run (load_read hacc (hv blk hb) (noRace_b1 hf (by rw [hcur]; exact hlt))) e
 
-/-- `&ctx.n` of a kid's context (block 0, 64 bytes) is formed (`ptrProject`, MM-3). -/
+/-- `&ctx.n` of a kid's context (block 1, 64 bytes) is formed (`ptrProject`, MM-3). -/
 theorem proj_ctx {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {p : Ptr} {c : Nat} {d : Bool}
     (hi : Inv n G m) (he : Ex G m) (hg : G u = .bump p c d) {k : Nat} (hk : k ≤ 16) :
     (ptrProject p (·.add k)).run m = pure (p.add k, m) := by
@@ -894,10 +894,10 @@ theorem load_cnt_noErr {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {p : Ptr} 
 theorem cnt_loc {G : ThreadId → Gh} {m m₁ : Mem} {li : Nat} {k : AccessKind}
     (hi : Inv n G m) (hnd : ∀ q, G m.current ≠ .bump q n.toNat true)
     (hcur : m.current < m.threads.size) (hk : k.isAtomic = true)
-    (hl : ((locIdx 1 0 4).run (m.recordAt 1 0 4 k)).run = some (.ok (li, m₁))) :
+    (hl : ((locIdx 0 0 4).run (m.recordAt 0 0 4 k)).run = some (.ok (li, m₁))) :
     ∃ tot, CntAt tot li m₁ := by
   obtain ⟨_, _, _, _, _, hszR, _, _, _, _, _, _, _, _, hcntR, hfpR⟩ := inv_recordAt n hi hnd hcur
-    (b := 1) (o := 0) (len := 4) (k := k) (hn1 := fun _ h => by subst h; cases hk)
+    (b := 0) (o := 0) (len := 4) (k := k) (hn1 := fun _ h => by subst h; cases hk)
   exact ⟨_, (cntAt_locIdx hcntR (by rw [hszR]; exact Nat.succ_pos _) hl).1⟩
 
 /-- The preparation of an RMW at the counter reads the newest message only. -/
@@ -924,10 +924,10 @@ theorem rmw_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} (hi : Inv n G m) (he
     ((atomicRmwAt c .add false .seqCst 4 counterPtr (1 : BitVec 32)).run m).run ≠
       some (.error e) := by
   obtain ⟨-, ⟨blk, hb, hl, hs, hk, hadd⟩, -, hf, -⟩ := he
-  have hacc : m.access counterPtr (intSize 32) 4 = pure (1, blk, 0) :=
+  have hacc : m.access counterPtr (intSize 32) 4 = pure (0, blk, 0) :=
     access_of (by rfl) hb hl (by simp [counterPtr]) (by simp [counterPtr, hs]; decide)
       (by simp [counterPtr]; omega)
-  have haccW : m.accessW counterPtr (intSize 32) 4 = pure (1, blk, 0) := by
+  have haccW : m.accessW counterPtr (intSize 32) 4 = pure (0, blk, 0) := by
     simp [Mem.accessW, hacc, hk, pure, ExceptT.pure, ExceptT.mk, bind, ExceptT.bind,
       ExceptT.bindCont]
   have hcnt1 : rmwCount 32 .seqCst 4 counterPtr m ≤ 1 := by
@@ -938,16 +938,16 @@ theorem rmw_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} (hi : Inv n G m) (he
   have hc0 : c = 0 := by omega
   subst hc0
   refine Proto.atomicRmwAt_noErr ?_ (fun li opts m₁ h => ?_) e
-  · refine Proto.loadPrep_noErr (b := 1) (o := 0) (blk := blk) (by simpa using haccW)
-      (noRace_b1 hf hcur rfl) ?_
+  · refine Proto.loadPrep_noErr (b := 0) (o := 0) (blk := blk) (by simpa using haccW)
+      (noRace_b0 hf hcur rfl) ?_
     intro e' h'
     obtain ⟨_, _, _, _, _, hszR, _, _, _, _, _, _, _, _, hcntR, hfpR⟩ :=
-      inv_recordAt n hi hnd hcur (b := 1) (o := 0) (len := 4) (k := .atomicWrite) (hn1 := by decide)
+      inv_recordAt n hi hnd hcur (b := 0) (o := 0) (len := 4) (k := .atomicWrite) (hn1 := by decide)
     refine Proto.locIdx_noErr (fun i hi' => ?_) (fun hn => (hcntR.2.1 hn).2.2) e' h'
     have hlt := (Array.findIdx?_eq_some_iff_getElem.mp hi').1
     have hq := (Array.findIdx?_eq_some_iff_getElem.mp hi').2.1
     simp only [Bool.and_eq_true, beq_iff_eq] at hq
-    rw [getElem!_pos (m.recordAt 1 0 4 .atomicWrite).atomics i hlt]
+    rw [getElem!_pos (m.recordAt 0 0 4 .atomicWrite).atomics i hlt]
     exact (hcntR.1 _ (Array.getElem_mem hlt) hq.1).2
   · obtain ⟨tot, hct, rfl⟩ := cnt_prep n hi hnd hcur h
     have hsz := hct.size
@@ -1100,7 +1100,7 @@ def loop88Of (l85 : σ → BitVec 64) (set85 : BitVec 64 → σ → σ) (rep sto
     pure rep
   else pure stop
 
-/-- `parallelCounter` in normal form: the three stack blocks (the contexts, the counter, the
+/-- `parallelCounter` in normal form: the three stack blocks (the counter, the contexts, the
 handles; the locals `init` hold their pointers, `xOf`, `cOf`, `hOf`), the counter's store of
 `avInit 0` (its `atomic.Value(u32)`), the contexts' `undefined`, the first loop (`l9`), the
 handles' `undefined`, the spawn loop (`l32`), the join loop (`l88`), the counter's `seq_cst` load;
@@ -1115,8 +1115,8 @@ def mainOf {AV : Type} (CC : Type) [Enc AV] [Enc CC] (avInit : BitVec 32 → Res
     (k88 : CM Tgt σ E → E → CM Tgt σ E) (ret : Except ErrName (BitVec 32) → E)
     (fin : E → ConcM Tgt (Except ErrName (BitVec 32))) (n : BitVec 32) :
     ConcM Tgt (Except ErrName (BitVec 32)) := do
-  let s4 ← Zig.allocStack 64 8
   let s1 ← Zig.allocStack 4 4
+  let s4 ← Zig.allocStack 64 8
   let s25 ← Zig.allocStack 32 8
   let e ← StateT.run' ((do
       let l ← get
@@ -1139,8 +1139,8 @@ def mainOf {AV : Type} (CC : Type) [Enc AV] [Enc CC] (avInit : BitVec 32 → Res
             let v ← Zig.atomicLoadC (n := 32) AtomicOrder.seqCst 4 (cOf l)
             pure (ret (.ok v))) y88) y32) y9) : CM Tgt σ E) (init s4 s1 s25)
   Zig.free s25
-  Zig.free s1
   Zig.free s4
+  Zig.free s1
   fin e
 
 end CounterCode
@@ -1315,8 +1315,8 @@ theorem CounterCode.bump_body (p : Ptr) (u : ThreadId) (s : K.σb) (G : ThreadId
     fun a m₁ hl => ?_)
   obtain ⟨ha, o, rfl⟩ := load_n n hi he hg hl
   subst a
-  have hi₁ := inv_recordAt (b := 0) (o := o) (len := 4) (k := .read) n hi hnd hlt₀ (by decide)
-  have he₁ := ex_recordAt (b := 0) (o := o) (l := 4) (k := .read) he (.inl ⟨rfl, rfl⟩) hlt₀ hcs₀
+  have hi₁ := inv_recordAt (b := 1) (o := o) (len := 4) (k := .read) n hi hnd hlt₀ (by decide)
+  have he₁ := ex_recordAt (b := 1) (o := o) (l := 4) (k := .read) he (.inl ⟨rfl, rfl⟩) hlt₀ hcs₀
   refine ⟨rfl, ?_⟩
   simp only
   split
@@ -1326,8 +1326,8 @@ theorem CounterCode.bump_body (p : Ptr) (u : ThreadId) (s : K.σb) (G : ThreadId
       fun a m₂ hl₂ => ?_)
     obtain ⟨ha, o₂, rfl⟩ := load_cnt n hi₁ he₁ hg hl₂
     subst a
-    have hi₂ := inv_recordAt (b := 0) (o := o₂) (len := 8) (k := .read) n hi₁ hnd hlt₀ (by decide)
-    have he₂ := ex_recordAt (b := 0) (o := o₂) (l := 8) (k := .read) he₁ (.inl ⟨rfl, rfl⟩) hlt₀
+    have hi₂ := inv_recordAt (b := 1) (o := o₂) (len := 8) (k := .read) n hi₁ hnd hlt₀ (by decide)
+    have he₂ := ex_recordAt (b := 1) (o := o₂) (l := 8) (k := .read) he₁ (.inl ⟨rfl, rfl⟩) hlt₀
       (by simp [Mem.recordAt, hcs₀])
     refine ⟨rfl, ?_⟩
     simp only [atomicRmwC, StateT.run_bind, bind_assoc]
@@ -1374,10 +1374,10 @@ theorem total_succ (G : ThreadId → Gh) (s : Nat) :
 /-- The counter's facts survive a step that keeps its location and bytes, adds threads, and makes
 clocks larger. -/
 theorem cntOk_mono {tot : Nat} {m m' : Mem} (h : CntOk tot m) (hat : m'.atomics = m.atomics)
-    (hb : Proto.curBytes m' 1 0 4 = Proto.curBytes m 1 0 4)
+    (hb : Proto.curBytes m' 0 0 4 = Proto.curBytes m 0 0 4)
     (hth : m.threads.size ≤ m'.threads.size)
     (hle : ∀ u, u < m.threads.size → VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
-    (hpf : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ plainHit 1 0 4 e = false)
+    (hpf : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ plainHit 0 0 4 e = false)
     (hnew : ∀ u, m.threads.size ≤ u → u < m'.threads.size →
       VClock.le (m.clocks[0]!) (m'.clocks[u]!) = true)
     (h0 : 0 < m.threads.size) :
@@ -1422,9 +1422,9 @@ theorem inv_spawn {G : ThreadId → Gh} {m m₂ m₃ : Mem} {k : Nat} {child : T
   have h3t : m₃.threads = m₂.threads := by rw [hm₃]; rfl
   have h3cur : m₃.current = 0 := by rw [hm₃, ← h2cur]; rfl
   have h3a : m₃.atomics = m.atomics := by rw [hm₃, hm₂]; rfl
-  have h3b0 : m₃.blocks[0]? = m.blocks[0]? := by
+  have h3b0 : m₃.blocks[1]? = m.blocks[1]? := by
     rw [hm₃, hm₂]; simp [Mem.write, Mem.recordAt, Array.set!_eq_setIfInBounds]
-  have h3b1 : Proto.curBytes m₃ 1 0 4 = Proto.curBytes m 1 0 4 := by
+  have h3b1 : Proto.curBytes m₃ 0 0 4 = Proto.curBytes m 0 0 4 := by
     rw [hm₃, hm₂]; simp [Mem.write, Mem.recordAt, Proto.curBytes, Array.set!_eq_setIfInBounds]
   have h3f : ∀ e ∈ m₃.footprint, e ∈ m.footprint ∨ e.clock = m₃.clocks[0]! := by
     intro e he
@@ -1620,7 +1620,7 @@ theorem final_load {G : ThreadId → Gh} {m m' : Mem} {J : List Nat} {w c : Nat}
       m'.ClocksLe := by
   have hnd' : ∀ q, G m.current ≠ .bump q n.toNat true := by
     intro q hq; rw [hcur, hG0] at hq; cases hq
-  have hiR := inv_recordAt (b := 1) (o := 0) (len := 4) (k := .atomicRead) (hn1 := by decide) n hi hnd' (by
+  have hiR := inv_recordAt (b := 0) (o := 0) (len := 4) (k := .atomicRead) (hn1 := by decide) n hi hnd' (by
     obtain ⟨s, J, w, -, -, hsz, -⟩ := hi; rw [hcur, hsz]; exact Nat.succ_pos _)
   obtain ⟨s, J', w', hG0', hs4, hsz, hcs, hkid, hnone, hnd, hJ, hjoined, hj0, hctx, hcnt, hfp⟩ := hi
   rw [hG0] at hG0'; cases hG0'
@@ -1644,7 +1644,7 @@ theorem final_load {G : ThreadId → Gh} {m m' : Mem} {J : List Nat} {w c : Nat}
   subst hb; subst ho
   obtain ⟨_, _, _, hG0R, _, hszR, hcsR, _, _, _, _, _, _, _, hcntR, hfpR⟩ := hiR
   rw [hG0] at hG0R; cases hG0R
-  have hl' : ((locIdx 1 0 4).run (m.recordAt 1 0 4 .atomicRead)).run = some (.ok (li, m₁)) := hl
+  have hl' : ((locIdx 0 0 4).run (m.recordAt 0 0 4 .atomicRead)).run = some (.ok (li, m₁)) := hl
   obtain ⟨hcat, hth1, hcl1, hbl1, -, hcu1⟩ := cntAt_locIdx hcntR (by rw [hszR]; omega) hl'
   rw [htot] at hcat
   have hsz1 := hcat.size
@@ -1653,10 +1653,10 @@ theorem final_load {G : ThreadId → Gh} {m m' : Mem} {J : List Nat} {w c : Nat}
       (m₁.clocks[m₁.current]!) = true := by
     obtain ⟨u, hu, hlu⟩ := hcat.clk (4 * n.toNat) (by omega)
     rw [hth1] at hu
-    have hR : ∀ w : Nat, (m.recordAt 1 0 4 .atomicRead).clocks[w]! =
+    have hR : ∀ w : Nat, (m.recordAt 0 0 4 .atomicRead).clocks[w]! =
         if w = 0 then VClock.bump (m.clocks[0]!) 0 else m.clocks[w]! := by
       intro w; simp only [Mem.recordAt, hcur]; rw [getElem!_set! _ _ (by rw [hcs]; omega)]
-    have hcR : (m.recordAt 1 0 4 .atomicRead).current = 0 := hcur
+    have hcR : (m.recordAt 0 0 4 .atomicRead).current = 0 := hcur
     rw [hcl1] at hlu ⊢
     rw [hcu1, hR, hcR, ite_eq_left rfl]
     rw [hR] at hlu
@@ -1681,7 +1681,7 @@ theorem final_load {G : ThreadId → Gh} {m m' : Mem} {J : List Nat} {w c : Nat}
     simp only [Proto.loadM, Proto.acqM, Proto.observeM, AtomicOrder.isAcq, ↓reduceIte]
     rw [hbl1]; rfl
   · -- every thread joined into `main`: each clock is below its
-    have hR : (m.recordAt 1 0 4 .atomicRead).ClocksLe :=
+    have hR : (m.recordAt 0 0 4 .atomicRead).ClocksLe :=
       (Mem.ClocksLe.of_threads (hcs.trans hsz.symm) (by rw [hcur]; exact hclk)).recordAt _ _ _ _
     have hcl₁ : m₁.ClocksLe := by unfold Mem.ClocksLe; rw [hcl1, hcu1]; exact hR
     rw [hm']; exact hcl₁.loadM _ _ _
@@ -1694,7 +1694,7 @@ theorem final_prep {G : ThreadId → Gh} {m m₁ : Mem} {J : List Nat} {w li : N
     CntAt (4 * n.toNat) li m₁ ∧ opts = #[(m₁.atomics[li]!).msgs.size - 1] := by
   have hnd' : ∀ q, G m.current ≠ .bump q n.toNat true := by
     intro q hq; rw [hcur, hG0] at hq; cases hq
-  have hiR := inv_recordAt (b := 1) (o := 0) (len := 4) (k := .atomicRead) (hn1 := by decide) n hi hnd' (by
+  have hiR := inv_recordAt (b := 0) (o := 0) (len := 4) (k := .atomicRead) (hn1 := by decide) n hi hnd' (by
     obtain ⟨s, J, w, -, -, hsz, -⟩ := hi; rw [hcur, hsz]; exact Nat.succ_pos _)
   obtain ⟨s, J', w', hG0', hs4, hsz, hcs, hkid, hnone, hnd, hJ, hjoined, hj0, hctx, hcnt, hfp⟩ := hi
   rw [hG0] at hG0'; cases hG0'
@@ -1719,7 +1719,7 @@ theorem final_prep {G : ThreadId → Gh} {m m₁ : Mem} {J : List Nat} {w li : N
   subst hb; subst ho
   obtain ⟨_, _, _, hG0R, _, hszR, hcsR, _, _, _, _, _, _, _, hcntR, hfpR⟩ := hiR
   rw [hG0] at hG0R; cases hG0R
-  have hl' : ((locIdx 1 0 4).run (m.recordAt 1 0 4 .atomicRead)).run = some (.ok (li, m₁)) := hl
+  have hl' : ((locIdx 0 0 4).run (m.recordAt 0 0 4 .atomicRead)).run = some (.ok (li, m₁)) := hl
   obtain ⟨hcat, hth1, hcl1, -, -, hcu1⟩ := cntAt_locIdx hcntR (by rw [hszR]; omega) hl'
   rw [htot] at hcat
   have hsz1 := hcat.size
@@ -1728,10 +1728,10 @@ theorem final_prep {G : ThreadId → Gh} {m m₁ : Mem} {J : List Nat} {w li : N
       (m₁.clocks[m₁.current]!) = true := by
     obtain ⟨u, hu, hlu⟩ := hcat.clk (4 * n.toNat) (by omega)
     rw [hth1] at hu
-    have hR : ∀ w : Nat, (m.recordAt 1 0 4 .atomicRead).clocks[w]! =
+    have hR : ∀ w : Nat, (m.recordAt 0 0 4 .atomicRead).clocks[w]! =
         if w = 0 then VClock.bump (m.clocks[0]!) 0 else m.clocks[w]! := by
       intro w; simp only [Mem.recordAt, hcur]; rw [getElem!_set! _ _ (by rw [hcs]; omega)]
-    have hcR : (m.recordAt 1 0 4 .atomicRead).current = 0 := hcur
+    have hcR : (m.recordAt 0 0 4 .atomicRead).current = 0 := hcur
     rw [hcl1] at hlu ⊢
     rw [hcu1, hR, hcR, ite_eq_left rfl]
     rw [hR] at hlu
@@ -1756,7 +1756,7 @@ theorem final_noErr {G : ThreadId → Gh} {m : Mem} {J : List Nat} {w c : Nat}
   have hlt : m.current < m.threads.size := by
     obtain ⟨s, J', w', -, -, hsz, -⟩ := hi; rw [hcur, hsz]; exact Nat.succ_pos _
   obtain ⟨-, ⟨blk, hb, hl, hs, hk, hadd⟩, -, hf, -⟩ := he
-  have hacc : m.access counterPtr (intSize 32) 4 = pure (1, blk, 0) :=
+  have hacc : m.access counterPtr (intSize 32) 4 = pure (0, blk, 0) :=
     access_of (by rfl) hb hl (by simp [counterPtr]) (by simp [counterPtr, hs]; decide)
       (by simp [counterPtr]; omega)
   have hcnt1 : loadCount 32 .seqCst 4 counterPtr m ≤ 1 := by
@@ -1767,16 +1767,16 @@ theorem final_noErr {G : ThreadId → Gh} {m : Mem} {J : List Nat} {w c : Nat}
   have hc0 : c = 0 := by omega
   subst hc0
   refine Proto.atomicLoadAt_noErr ?_ (fun li opts m₁ h => ?_) e
-  · refine Proto.loadPrep_noErr (b := 1) (o := 0) (blk := blk) (by simpa using hacc)
-      (noRace_b1 hf hlt rfl) ?_
+  · refine Proto.loadPrep_noErr (b := 0) (o := 0) (blk := blk) (by simpa using hacc)
+      (noRace_b0 hf hlt rfl) ?_
     intro e' h'
     obtain ⟨_, _, _, _, _, hszR, _, _, _, _, _, _, _, _, hcntR, hfpR⟩ :=
-      inv_recordAt n hi hnd hlt (b := 1) (o := 0) (len := 4) (k := .atomicRead) (hn1 := by decide)
+      inv_recordAt n hi hnd hlt (b := 0) (o := 0) (len := 4) (k := .atomicRead) (hn1 := by decide)
     refine Proto.locIdx_noErr (fun i hi' => ?_) (fun hn => (hcntR.2.1 hn).2.2) e' h'
     have hlt' := (Array.findIdx?_eq_some_iff_getElem.mp hi').1
     have hq := (Array.findIdx?_eq_some_iff_getElem.mp hi').2.1
     simp only [Bool.and_eq_true, beq_iff_eq] at hq
-    rw [getElem!_pos (m.recordAt 1 0 4 .atomicRead).atomics i hlt']
+    rw [getElem!_pos (m.recordAt 0 0 4 .atomicRead).atomics i hlt']
     exact (hcntR.1 _ (Array.getElem_mem hlt') hq.1).2
   · obtain ⟨hct, rfl⟩ := final_prep n hi hG0 hJ4 hcur h
     have hsz := hct.size
@@ -1834,12 +1834,12 @@ theorem preA_alloc {m m' : Mem} {kind : BlockKind} {size align : Nat} {q : Ptr} 
   obtain ⟨-, rfl⟩ := Proto.alloc_ok ha; exact ⟨h.cur, h.th, h.cs, h.atm, h.fp⟩
 
 /-- The counter's bytes do not change by a write to another block, or by `recordAccess`. -/
-theorem curBytes_write {m : Mem} {b o : Nat} {blk : Block} {bs : Array Byte} (hb : b ≠ 1) :
-    Proto.curBytes (m.write b blk o bs) 1 0 4 = Proto.curBytes m 1 0 4 := by
+theorem curBytes_write {m : Mem} {b o : Nat} {blk : Block} {bs : Array Byte} (hb : b ≠ 0) :
+    Proto.curBytes (m.write b blk o bs) 0 0 4 = Proto.curBytes m 0 0 4 := by
   simp [Proto.curBytes, Mem.write, Array.set!_eq_setIfInBounds, hb]
 
 theorem curBytes_recordAt {m : Mem} {b o l : Nat} {k : AccessKind} :
-    Proto.curBytes (m.recordAt b o l k) 1 0 4 = Proto.curBytes m 1 0 4 := rfl
+    Proto.curBytes (m.recordAt b o l k) 0 0 4 = Proto.curBytes m 0 0 4 := rfl
 
 /-- The facts of context slot `k`: the counter's address and `n`. -/
 def SlotOk (bs : Array Byte) (k : Nat) : Prop :=
@@ -1888,8 +1888,8 @@ theorem slots_step {bs : Array Byte} {k : Nat} (hs : ∀ j < k, SlotOk n bs j)
 /-- `main` before its first spawn, the facts of strict mode: the three blocks, and each access is
 a write to a context or the counter, or an access to the handles. -/
 def PreB (m : Mem) : Prop :=
-  BlkAt m 0 64 8 ∧ BlkAt m 1 4 4 ∧ BlkAt m 2 32 8 ∧
-    ∀ e ∈ m.footprint, ((e.block = 0 ∨ e.block = 1) ∧ e.kind = .write) ∨ e.block = 2
+  BlkAt m 1 64 8 ∧ BlkAt m 0 4 4 ∧ BlkAt m 2 32 8 ∧
+    ∀ e ∈ m.footprint, ((e.block = 1 ∨ e.block = 0) ∧ e.kind = .write) ∨ e.block = 2
 
 /-- Before the first spawn, no access races: every access happened before. -/
 theorem noRace_pre {m : Mem} {b o l : Nat} {k : AccessKind} (h : PreA m) : NoRace m b o l k :=
@@ -1898,7 +1898,7 @@ theorem noRace_pre {m : Mem} {b o l : Nat} {k : AccessKind} (h : PreA m) : NoRac
 /-- A write before the first spawn, to a block that it fits in, keeps `PreB`. -/
 theorem preB_store {m : Mem} {b o : Nat} {blk : Block} {bs : Array Byte} (h : PreB m)
     (hb : m.blocks[b]? = some blk) (hfit : o + bs.size ≤ blk.bytes.size)
-    (hk : b = 0 ∨ b = 1 ∨ b = 2) :
+    (hk : b = 1 ∨ b = 0 ∨ b = 2) :
     PreB ((m.recordAt b o bs.size .write).write b blk o bs) := by
   obtain ⟨h0, h1, h2, hf⟩ := h
   have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
@@ -1931,8 +1931,8 @@ theorem store_noErr_pre {m : Mem} {p : Ptr} {a : Nat} {bs : Array Byte} {b o : N
 
 /-- `main` starts the spawns: the invariant holds with no thread spawned. -/
 theorem inv_start {m : Mem} (h : PreA m)
-    (hcnt : (intOfBytes 32 (Proto.curBytes m 1 0 4)).run = some (.ok 0))
-    (hctx : ∀ blk, m.blocks[0]? = some blk → ∀ k < 4, SlotOk n blk.bytes k) :
+    (hcnt : (intOfBytes 32 (Proto.curBytes m 0 0 4)).run = some (.ok 0))
+    (hctx : ∀ blk, m.blocks[1]? = some blk → ∀ k < 4, SlotOk n blk.bytes k) :
     Inv n (fun u => if u = 0 then .main 0 [] 0 else .none) m := by
   obtain ⟨hc, ht, hs, ha, hf⟩ := h
   have hts : m.threads.size = 1 := by rw [ht]; rfl
@@ -1969,18 +1969,18 @@ theorem ex_start {m : Mem} (hpa : PreA m) (hpb : PreB m) : Ex G0 m := by
 /-- The invariant of `main`'s first loop: slots `0 … local6 - 1` are filled. -/
 def CounterCode.inv9 (s : K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   G = G0 ∧ (K.l6 s).toNat ≤ 4 ∧ K.hOf s = ⟨some 2, 0⟩ ∧ PreA m ∧ PreB m ∧
-  (intOfBytes 32 (Proto.curBytes m 1 0 4)).run = some (.ok 0) ∧
-  ∀ blk, m.blocks[0]? = some blk → ∀ k < (K.l6 s).toNat, SlotOk n blk.bytes k
+  (intOfBytes 32 (Proto.curBytes m 0 0 4)).run = some (.ok 0) ∧
+  ∀ blk, m.blocks[1]? = some blk → ∀ k < (K.l6 s).toNat, SlotOk n blk.bytes k
 
 /-- The end of `main`'s first loop: all 4 slots are filled. -/
 def CounterCode.post9 (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   r.1 = K.stop9 ∧ G = G0 ∧ K.hOf r.2 = ⟨some 2, 0⟩ ∧ PreA m ∧ PreB m ∧
-  (intOfBytes 32 (Proto.curBytes m 1 0 4)).run = some (.ok 0) ∧
-  ∀ blk, m.blocks[0]? = some blk → ∀ k < 4, SlotOk n blk.bytes k
+  (intOfBytes 32 (Proto.curBytes m 0 0 4)).run = some (.ok 0) ∧
+  ∀ blk, m.blocks[1]? = some blk → ∀ k < 4, SlotOk n blk.bytes k
 
 theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (h : K.inv9 n s G m d) :
-    (K.P n).WP 0 ((K.l9 n counterPtr ⟨some 0, 0⟩).run s) (fun r G' m' d' =>
+    (K.P n).WP 0 ((K.l9 n counterPtr ⟨some 1, 0⟩).run s) (fun r G' m' d' =>
       if K.again9 r.1 then K.inv9 n r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun (x : K.σ) => 4 - (K.l6 x).toNat) r.2 <
           (fun (x : K.σ) => 4 - (K.l6 x).toNat) s)
@@ -2001,11 +2001,11 @@ theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : N
     have e4 : (Enc.encode n).size = 4 := LawfulEnc.size_encode _
     obtain ⟨bk1, hbk1, hk1, hsz64, hacc1⟩ := access_blk (o := 16 * (K.l6 s).toNat)
       (len := (Enc.encode counterPtr).size) (a := 8) hpb.1 (by rw [e8]; omega)
-      (fun A h => by omega) (p := (⟨some 0, 0⟩ : Ptr).elem 16 (K.l6 s))
+      (fun A h => by omega) (p := (⟨some 1, 0⟩ : Ptr).elem 16 (K.l6 s))
       (by simp [Ptr.elem, Ptr.add])
     -- `&ctxs[i]` (`ptrProject`, MM-3): in bounds of the 64-byte block
-    have pr₁ : (ptrProject (⟨some 0, 0⟩ : Ptr) (·.elem 16 (K.l6 s))).run m =
-        pure ((⟨some 0, 0⟩ : Ptr).elem 16 (K.l6 s), m) := by
+    have pr₁ : (ptrProject (⟨some 1, 0⟩ : Ptr) (·.elem 16 (K.l6 s))).run m =
+        pure ((⟨some 1, 0⟩ : Ptr).elem 16 (K.l6 s), m) := by
       obtain ⟨-, hblk1, -, -, hn1, -⟩ := access_eq hacc1
       exact ptrProject_run _ rfl (inBounds_of rfl hblk1 (by decide) (by simp))
         (by simpa using inBounds_of_access hacc1 0 (Nat.zero_le _))
@@ -2027,21 +2027,21 @@ theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : N
       simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at this
       first | exact this | exact this.symm
     subst hbe
-    have hpa1 := preA_write (b := 0) (blk := blk) (o := 16 * (K.l6 s).toNat)
-      (bs := Enc.encode counterPtr) (preA_recordAt (b := 0) (o := 16 * (K.l6 s).toNat)
+    have hpa1 := preA_write (b := 1) (blk := blk) (o := 16 * (K.l6 s).toNat)
+      (bs := Enc.encode counterPtr) (preA_recordAt (b := 1) (o := 16 * (K.l6 s).toNat)
         (l := (Enc.encode counterPtr).size) (k := .write) hpa)
     have hpb1 := preB_store (o := 16 * (K.l6 s).toNat) (bs := Enc.encode counterPtr) hpb hblk
       (by rw [e8, hsz64]; omega) (.inl rfl)
     obtain ⟨bk2, hbk2, hk2, -, hacc2⟩ := access_blk (o := 16 * (K.l6 s).toNat + 8)
       (len := (Enc.encode n).size) (a := 4) hpb1.1 (by rw [e4]; omega)
-      (fun A h => by omega) (p := ((⟨some 0, 0⟩ : Ptr).elem 16 (K.l6 s)).add 8)
+      (fun A h => by omega) (p := ((⟨some 1, 0⟩ : Ptr).elem 16 (K.l6 s)).add 8)
       (by simp [Ptr.elem, Ptr.add] <;> omega)
     -- `&ctxs[i].n`
-    have pr₂ : (ptrProject ((⟨some 0, 0⟩ : Ptr).elem 16 (K.l6 s)) (·.add 8)).run
-        (Mem.write (m.recordAt 0 (16 * (K.l6 s).toNat) (Enc.encode counterPtr).size .write) 0 blk
+    have pr₂ : (ptrProject ((⟨some 1, 0⟩ : Ptr).elem 16 (K.l6 s)) (·.add 8)).run
+        (Mem.write (m.recordAt 1 (16 * (K.l6 s).toNat) (Enc.encode counterPtr).size .write) 1 blk
           (16 * (K.l6 s).toNat) (Enc.encode counterPtr)) =
-        pure (((⟨some 0, 0⟩ : Ptr).elem 16 (K.l6 s)).add 8, Mem.write (m.recordAt 0
-          (16 * (K.l6 s).toNat) (Enc.encode counterPtr).size .write) 0 blk (16 * (K.l6 s).toNat)
+        pure (((⟨some 1, 0⟩ : Ptr).elem 16 (K.l6 s)).add 8, Mem.write (m.recordAt 1
+          (16 * (K.l6 s).toNat) (Enc.encode counterPtr).size .write) 1 blk (16 * (K.l6 s).toNat)
           (Enc.encode counterPtr)) := by
       obtain ⟨-, hblk2, -, h02, hn2, -⟩ := access_eq hacc2
       exact ptrProject_add_run
@@ -2057,7 +2057,7 @@ theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : N
     subst hb2
     have ho2' : o2 = 16 * (K.l6 s).toNat + 8 := by rw [ho2]; simp only [Ptr.elem, Ptr.add]; omega
     subst ho2'
-    have hb0 : 0 < m.blocks.size := (Array.getElem?_eq_some_iff.mp hblk).1
+    have hb0 : 1 < m.blocks.size := (Array.getElem?_eq_some_iff.mp hblk).1
     have hblk2' : blk2 = Block.mk (writeBytes blk.bytes (16 * (K.l6 s).toNat)
         (Enc.encode counterPtr)) blk.align blk.kind blk.live blk.addr := by
       simp only [Mem.write, Mem.recordAt, Array.set!_eq_setIfInBounds,
@@ -2098,7 +2098,7 @@ theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : N
     simp only [K.again9_stop, Bool.false_eq_true, ↓reduceIte]
     exact ⟨rfl, rfl, hhd, hpa, hpb, hcnt, fun blk hb k hk => hsl blk hb k (by omega)⟩
 
-theorem ctxPtr_elem (i : BitVec 64) : (⟨some 0, 0⟩ : Ptr).elem 16 i = ctxPtr i.toNat := by
+theorem ctxPtr_elem (i : BitVec 64) : (⟨some 1, 0⟩ : Ptr).elem 16 i = ctxPtr i.toNat := by
   simp [Ptr.elem, Ptr.add, ctxPtr]
 
 /-- A thread id reads back. -/
@@ -2176,8 +2176,8 @@ theorem ex_handle {G G' : ThreadId → Gh} {m m₃ : Mem} {k : Nat} {q : Ptr} (h
     rw [Array.getElem?_setIfInBounds_ne (Ne.symm hb')]
   refine ⟨?_, ?_, ⟨_, hnb, hl2, by rw [writeBytes_size _ _ _ hfit, hs2], hk2, ha2⟩, hfp, hsp,
     k + 1, [], 0, hG', ?_, hop⟩
-  · obtain ⟨b0, hb0, r⟩ := B0; exact ⟨b0, by rw [keep 0 (by omega)]; exact hb0, r⟩
-  · obtain ⟨b1, hb1, r⟩ := B1; exact ⟨b1, by rw [keep 1 (by omega)]; exact hb1, r⟩
+  · obtain ⟨b0, hb0, r⟩ := B0; exact ⟨b0, by rw [keep 1 (by omega)]; exact hb0, r⟩
+  · obtain ⟨b1, hb1, r⟩ := B1; exact ⟨b1, by rw [keep 0 (by omega)]; exact hb1, r⟩
   · intro blk' hb' j hj
     rw [hnb, Option.some.injEq] at hb'
     subst hb'
@@ -2206,7 +2206,7 @@ def CounterCode.post32 (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Na
 
 theorem CounterCode.loop32_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (h : K.inv32 n s G m d) :
-    (K.P n).WP 0 ((K.l32 ⟨some 0, 0⟩ ⟨some 2, 0⟩).run s) (fun r G' m' d' =>
+    (K.P n).WP 0 ((K.l32 ⟨some 1, 0⟩ ⟨some 2, 0⟩).run s) (fun r G' m' d' =>
       if K.again32 r.1 then K.inv32 n r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun (_ : K.σ) => 0) r.2 < (fun (_ : K.σ) => 0) s)
       else K.post32 n r G' m' d') G m d := by
@@ -2227,8 +2227,8 @@ theorem CounterCode.loop32_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
       obtain ⟨blk, hb, -, hsz, -⟩ := he.2.2.1
       exact ptrProject_run _ rfl (inBounds_of rfl hb (by decide) (by simp))
         (inBounds_of rfl hb (by simp [Ptr.elem, Ptr.add]; omega) (by simp [Ptr.elem, Ptr.add, hsz]; omega))
-    have prC : (ptrProject (⟨some 0, 0⟩ : Ptr) (·.elem 16 (K.l29 s))).run m =
-        pure ((⟨some 0, 0⟩ : Ptr).elem 16 (K.l29 s), m) := by
+    have prC : (ptrProject (⟨some 1, 0⟩ : Ptr) (·.elem 16 (K.l29 s))).run m =
+        pure ((⟨some 1, 0⟩ : Ptr).elem 16 (K.l29 s), m) := by
       obtain ⟨blk, hb, -, hsz, -⟩ := he.1
       exact ptrProject_run _ rfl (inBounds_of rfl hb (by decide) (by simp))
         (inBounds_of rfl hb (by simp [Ptr.elem, Ptr.add]; omega) (by simp [Ptr.elem, Ptr.add, hsz]; omega))
@@ -2547,11 +2547,11 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   rw [K.main_eq, mainOf]
   have hpa0 : PreA { Mem.ofGlobals σ [] with current := 0 } :=
     ⟨rfl, rfl, rfl, rfl, by simp [Mem.ofGlobals]⟩
-  refine WP.bind (WP.liftMem' (fun _ h => .inr (alloc_err h)) fun s4 m₁ ha₁ => ?_)
+  refine WP.bind (WP.liftMem' (fun _ h => .inr (alloc_err h)) fun s1 m₁ ha₁ => ?_)
   have hpa1 := preA_alloc hpa0 ha₁
   obtain ⟨rfl, hm₁⟩ := Proto.alloc_ok ha₁
   refine ⟨by rw [hm₁] <;> rfl, ?_⟩
-  refine WP.bind (WP.liftMem' (fun _ h => .inr (alloc_err h)) fun s1 m₂ ha₂ => ?_)
+  refine WP.bind (WP.liftMem' (fun _ h => .inr (alloc_err h)) fun s4 m₂ ha₂ => ?_)
   have hpa2 := preA_alloc hpa1 ha₂
   obtain ⟨rfl, hm₂⟩ := Proto.alloc_ok ha₂
   refine ⟨by rw [hm₂] <;> rfl, ?_⟩
@@ -2565,8 +2565,8 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   -- The three blocks.
   have hpb3 : PreB m₃ := by
     subst hm₁ hm₂ hm₃
-    refine ⟨((BlkAt.alloc _ _ _ (by decide)).afterAlloc _ _ _).afterAlloc _ _ _,
-      (BlkAt.alloc _ _ _ (by decide)).afterAlloc _ _ _, BlkAt.alloc _ _ _ (by decide),
+    refine ⟨(BlkAt.alloc _ _ _ (by decide)).afterAlloc _ _ _,
+      ((BlkAt.alloc _ _ _ (by decide)).afterAlloc _ _ _).afterAlloc _ _ _, BlkAt.alloc _ _ _ (by decide),
       fun e he => ?_⟩
     simp [Mem.ofGlobals, Mem.afterAlloc] at he
   simp only [e0, e1, e2]
@@ -2582,7 +2582,7 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
     rw [K.av0_bytes]; exact LawfulEnc.size_encode (α := BitVec 32) 0
   obtain ⟨bk4, hbk4, hk4, hs4, hacc4⟩ := access_blk (o := 0)
     (len := (Enc.encode K.av0).size) (a := 4) hpb3.2.1
-    (by simp [e4]) (fun A h => by omega) (p := ⟨some 1, 0⟩) rfl
+    (by simp [e4]) (fun A h => by omega) (p := ⟨some 0, 0⟩) rfl
   refine WP.bind (WP.liftM (fun e h => (store_noErr_pre hpa3 hacc4 hk4 e h).elim)
     fun _ m₄ hs₄ => ?_)
   obtain ⟨b, blk, o, ha₄, -, hm₄⟩ := Proto.store_ok hs₄
@@ -2592,12 +2592,12 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   have hpa4 : PreA m₄ := hm₄ ▸ preA_write (preA_recordAt hpa3)
   have hpb4 : PreB m₄ := hm₄ ▸ preB_store hpb3 hblk (by simp [e4] at hsz; rw [e4]; omega)
     (.inr (.inl rfl))
-  have hc4 : (intOfBytes 32 (Proto.curBytes m₄ 1 0 4)).run = some (.ok 0) := by
+  have hc4 : (intOfBytes 32 (Proto.curBytes m₄ 0 0 4)).run = some (.ok 0) := by
     have hv : (intOfBytes 32 (Enc.encode K.av0)).run =
         some (.ok 0) := by
       rw [K.av0_bytes]
       exact congrArg ExceptT.run (LawfulEnc.decode_encode (α := BitVec 32) 0)
-    have hb1 : 1 < m₃.blocks.size := (Array.getElem?_eq_some_iff.mp hblk).1
+    have hb1 : 0 < m₃.blocks.size := (Array.getElem?_eq_some_iff.mp hblk).1
     rw [hm₄]
     simp only [Proto.curBytes, Mem.write, Mem.recordAt, Array.set!_eq_setIfInBounds,
       Array.getElem?_setIfInBounds_self_of_lt hb1, Option.map_some, Option.getD_some]
@@ -2612,7 +2612,7 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
     rw [Array.size_replicate, K.ctxs_size]
   obtain ⟨bk5, hbk5, hk5, -, hacc5⟩ := access_blk (o := 0)
     (len := (Array.replicate (Enc.size (Vector K.CC 4)) Byte.undef).size) (a := 8) hpb4.1
-    (by simp [e64]) (fun A h => by omega) (p := ⟨some 0, 0⟩) rfl
+    (by simp [e64]) (fun A h => by omega) (p := ⟨some 1, 0⟩) rfl
   simp only [StateT.run_bind, StateT.run_get, pure_bind, K.x_init]
   refine WP.bind (WP.liftM (fun e h => (store_noErr_pre hpa4 hacc5 hk5 e h).elim)
     fun _ m₅ hs₅ => ?_)
@@ -2626,7 +2626,7 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
     have := preB_store (o := 0) (bs := Array.replicate (Enc.size (Vector K.CC 4)) Byte.undef)
       hpb4 hblk5 (by rw [e64]; simp [K.ctxs_size] at hsz5 ⊢; omega) (.inl rfl)
     simpa using this
-  have hc5 : (intOfBytes 32 (Proto.curBytes m₅ 1 0 4)).run = some (.ok 0) := by
+  have hc5 : (intOfBytes 32 (Proto.curBytes m₅ 0 0 4)).run = some (.ok 0) := by
     rw [hm₅, curBytes_write (by omega), curBytes_recordAt]; exact hc4
   refine ⟨by rw [hm₅]; rfl, ?_⟩
   simp only [StateT.run_modify, pure_bind]
@@ -2664,7 +2664,7 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
     · intro blk hb k hk
       rw [hm₇] at hb
       simp only [Mem.write, Mem.recordAt, Array.set!_eq_setIfInBounds,
-        Array.getElem?_setIfInBounds_ne (show (2 : Nat) ≠ 0 by omega)] at hb
+        Array.getElem?_setIfInBounds_ne (show (2 : Nat) ≠ 1 by omega)] at hb
       exact hsl6 blk hb k hk
   have he₇ : Ex G0 m₇ := ex_start hpa7 hpb7
   refine ⟨by rw [hm₇]; rfl, ?_⟩
@@ -2713,16 +2713,16 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   obtain ⟨b, blk, hb, hblk, rfl⟩ := Proto.free_ok hf
   simp only [Option.some.injEq] at hb; subst hb
   refine ⟨rfl, ?_⟩
-  refine WP.bind (WP.liftMem (fun e h => (free_noErr (blk := f1)
-    (by simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne, hf1]) hl1
-    (by exact hcl₂.freeRaces _ _) (by rw [hkf1]; nofun) e h).elim)
+  refine WP.bind (WP.liftMem (fun e h => (free_noErr (blk := f0)
+    (by simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne, hf0]) hl0
+    (by exact hcl₂.freeRaces _ _) (by rw [hkf0]; nofun) e h).elim)
     fun x m₄ hf => ?_)
   obtain ⟨b, blk', hb, hblk', rfl⟩ := Proto.free_ok hf
   simp only [Option.some.injEq] at hb; subst hb
   refine ⟨rfl, ?_⟩
-  refine WP.bind (WP.liftMem (fun e h => (free_noErr (blk := f0)
-    (by simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne, hf0]) hl0
-    (by exact hcl₂.freeRaces _ _) (by rw [hkf0]; nofun) e h).elim)
+  refine WP.bind (WP.liftMem (fun e h => (free_noErr (blk := f1)
+    (by simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne, hf1]) hl1
+    (by exact hcl₂.freeRaces _ _) (by rw [hkf1]; nofun) e h).elim)
     fun x m₅ hf => ?_)
   obtain ⟨b, blk'', hb, hblk'', rfl⟩ := Proto.free_ok hf
   refine ⟨rfl, ?_⟩
@@ -2778,12 +2778,12 @@ end Results
 /-- The counter's location with its first message, `0`, as `main` leaves it before the
 spawns. -/
 def cntLoc : ALoc :=
-  { block := 1, off := 0, len := 4,
+  { block := 0, off := 0, len := 4,
     msgs := #[{ id := 0, bytes := Enc.encode (0 : BitVec 32), clock := #[], relClock := #[] }] }
 
-/-- A memory whose block 1 is the counter, `0`, with its atomic location. -/
+/-- A memory whose block 0 is the counter, `0`, with its atomic location. -/
 def cntMem : Mem :=
-  { blocks := #[Witness.blk #[], { Witness.blk (Enc.encode (0 : BitVec 32)) with addr := 8192 }],
+  { blocks := #[Witness.blk (Enc.encode (0 : BitVec 32))],
     atomics := #[cntLoc] }
 
 theorem cntAt_cntMem : CntAt 0 0 cntMem where
