@@ -107,7 +107,7 @@
   "a register local inside a nested body":
    {"alloc-arena": 5, "alloc-translated": 4, "c-libc": 1, "c-ptr-arith": 2, "emit-large": 1, "extern-abi": 2, "loop-tactics": 20},
   "a register local read before it is set":
-   {"architecture-audit": 1, "asm-crc32": 12, "c-ptr-arith": 1, "cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/slices": 4, "examples/threadsync": 5, "extern-abi": 8, "lang-long-tail": 24, "loop-tactics": 4, "perf-budgets": 1, "thread-rwlock": 4, "wasm-correspondence": 8},
+   {"architecture-audit": 1, "asm-crc32": 12, "c-ptr-arith": 1, "cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/slices": 4, "examples/threadsync": 5, "extern-abi": 8, "lang-long-tail": 24, "loop-tactics": 12, "perf-budgets": 1, "thread-rwlock": 4, "wasm-correspondence": 8},
   "a register local set after a loop":
    {"allocation-policy": 2, "examples/lists": 3, "perf-budgets": 1},
   "a result of the packed struct `…`":
@@ -203,7 +203,7 @@
   "an instruction outside the fragment: `setUnionTag`":
    {"architecture-audit": 2, "big-endian": 11, "cond-cancel": 1, "cond-timeout": 1, "event-reuse": 1, "examples/layout": 6, "examples/variants": 6, "io-threaded": 2, "noreturn-variants": 3, "null-pointers": 3, "packed-casts": 1, "perf-budgets": 3, "tuple-memory": 3, "undef-values": 6, "union-values": 3},
   "an instruction outside the fragment: `sliceFieldPtr`":
-   {"address-reuse": 1, "alloc-arena": 45, "alloc-budget": 10, "alloc-fba": 18, "alloc-pools": 6, "alloc-slots": 6, "alloc-translated": 72, "alloc-wrappers": 6, "allocation-policy": 26, "asm-crc32": 8, "big-endian": 30, "byte-sentinel": 4, "const-bases": 2, "emit-large": 15, "env-boundaries": 14, "error-tracing": 2, "examples/layout": 4, "examples/lists": 18, "global-init": 8, "interfaces": 258, "lang-long-tail": 2, "loop-tactics": 18, "map-adt": 16, "noalias": 1, "perf-budgets": 9, "pointer-atomics": 15, "pointer-bytes": 4, "pointer-width": 12, "queue-adt": 9, "runtime-tags": 8},
+   {"address-reuse": 1, "alloc-arena": 45, "alloc-budget": 10, "alloc-fba": 18, "alloc-pools": 6, "alloc-slots": 6, "alloc-translated": 72, "alloc-wrappers": 6, "allocation-policy": 26, "asm-crc32": 8, "big-endian": 30, "byte-sentinel": 4, "const-bases": 2, "emit-large": 15, "env-boundaries": 14, "error-tracing": 2, "examples/layout": 4, "examples/lists": 18, "global-init": 8, "interfaces": 258, "lang-long-tail": 2, "loop-tactics": 26, "map-adt": 16, "noalias": 1, "perf-budgets": 9, "pointer-atomics": 15, "pointer-bytes": 4, "pointer-width": 12, "queue-adt": 9, "runtime-tags": 8},
   "an instruction outside the fragment: `tryPtr`":
    {"runtime-tags": 8, "try-pointers": 168},
   "an instruction outside the fragment: `vectorStoreElem`":

@@ -73,6 +73,7 @@ import ZigLean.Sep.Iface.ClockIface
 import ZigLean.Sep.Iface.Userdata
 import ZigLean.VecMem
 import ZigLean.ReprCast
+import ZigLean.VecCast
 import ZigLean.Sep.Thread.WPSolo
 import ZigLean.Sep.Thread.AllOnSc
 import ZigLean.Conc.Progress

@@ -1,4 +1,4 @@
-import Air2Lean.InvGenIndexed
+import Air2Lean.InvGenValue
 
 /-!
 # Loops that repair the order of a binary heap (P09, docs/invariant-synthesis.md)
@@ -78,7 +78,7 @@ structure Swap where
 def loaded (r : Run) (base : Expr) : Array (Expr × Expr) :=
   r.cmds.filterMap fun (x, c) => do
     guard (c.isAppOfArity `Zig.load 4)
-    let a ← Indexed.access? (c.getArg! 3)
+    let a ← Value.access? (c.getArg! 3)
     guard (a.base == base)
     return (x, a.k)
 
@@ -89,9 +89,9 @@ def swap? (r : Run) (idx next : Expr) : MetaM (Option Swap) := do
   unless place == .parent || place == .at 2 1 || place == .at 2 2 do return none
   let #[(T, al, p, v), (T', _, q, w)] := r.stores
     | throwError "an iteration with {r.stores.size} stores, not the two of an exchange"
-  let (some a, some b) := (Indexed.access? p, Indexed.access? q) | throwError "a store to no item of an array"
+  let (some a, some b) := (Value.access? p, Value.access? q) | throwError "a store to no item of an array"
   unless a.base == b.base && T == T' && a.stride == b.stride do throwError "two stores to different arrays"
-  let size ← Indexed.sizeOf T (← synthInstance (← mkAppM `Zig.Enc #[T]))
+  let size ← Value.sizeOf T (← synthInstance (← mkAppM `Zig.Enc #[T]))
   unless a.stride == size && size != 0 do throwError "a store to a part of an item"
   unless a.k == idx && (← place? r idx b.k) == some place do
     throwError "the stores of an iteration are not to the item and then to the one that it goes on from"
@@ -151,7 +151,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let mut used : Array Name := #[]
   let mut paths : Array Run := #[]
   for r in runs do
-    let (r, u) ← Indexed.evaluate ns eqs r
+    let (r, u) ← Value.evaluate ns eqs r
     paths := paths.push r
     used := used ++ u.filter (!used.contains ·)
   let repeats (r : Run) : MetaM Bool := return (← whnf (mkApp (.const again []) r.res)).isConstOf ``Bool.true
@@ -260,7 +260,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     tick := paths.any (·.tick), binders, tbinders := binders, args, items := "", family := "heap", mode := "unmetered",
     says := s!"a loop that exchanges item `{index}` of `{← text sw.base}` with {says}", hidden, given := facts,
     place := #[place] ++ state ++ #[now], sweep := #[atom], left := hidden, kept := state ++ #[done], swept := #[atom],
-    measure? := some measure, atExit? := some #[], exitSays := "the item is in its place", frameText := #[], hyps := "",
+    exitPlace := #[], meas := measure, measSays := "how far the index can still go", exitSays := "the item is in its place", frameText := #[], hyps := "",
     uses := used.map fun n => s!"_root_.{n}",
     fails := "the tests of an iteration do not make its exchange one of a sift", imports := #[`ZigLean.Sep.Inv.Sift] }
 
@@ -269,7 +269,7 @@ end Heap
 /-- The loops that repair the order of a binary heap (`Air2Lean/InvGenHeap.lean`). -/
 def heapFamily : Family := fun ns body again contracts => do
   let some (.defnInfo d) := (← getEnv).find? body | return none
-  let eqs ← equationsOf contracts
+  let eqs ← Value.equations contracts
   lambdaTelescope (nameInsts 0 d.value) fun xs code => Heap.define ns body again xs code eqs (!contracts.isEmpty)
 
 end Air2Lean.InvGen

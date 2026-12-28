@@ -1,4 +1,4 @@
-import Air2Lean.InvGenSwept
+import Air2Lean.InvGenValue
 
 /-!
 # Loops that write an array by index (P09, docs/invariant-synthesis.md)
@@ -15,8 +15,7 @@ the array (`ZigLean/Sep/Inv/Fill.lean`):
 
 What the body reads besides is owned as it is: an array behind a pointer whose index is checked against a literal is a
 `Vector`, any other one a list of at least as many items as the loop reads, and items loaded several at once are a
-list of the single ones. A call has the value that a given equation says (`--contract`), or that its definition is
-by unfolding. `fsym` checks the step.
+list of the single ones (`Air2Lean/InvGenValue.lean`, which reads the values). `fsym` checks the step.
 -/
 
 open Lean Meta
@@ -27,37 +26,7 @@ namespace Indexed
 
 open Offer (Run norm show')
 open Swept (Parts)
-
-/-- An access of the body at `base[k]`: the pointer `base.elem stride k`, or `base.elemOf stride k` where a `usize`
-has not 64 bits. -/
-structure Access where
-  base : Expr
-  stride : Nat
-  k : Expr
-
-/-- The access through the pointer `ptr`. -/
-def access? (ptr : Expr) : Option Access := do
-  guard (ptr.isAppOfArity `Zig.Ptr.elem 3 || ptr.isAppOfArity `Zig.Ptr.elemOf 4)
-  let stride ← natLit? (ptr.getArg! 1)
-  return { base := ptr.getArg! 0, stride, k := ptr.appArg! }
-
-/-- The size of a type, given its encoding. -/
-def sizeOf (T d : Expr) : MetaM Nat := do
-  let e ← withTransparency .all <| whnf (mkApp2 (.const `Zig.Enc.size []) T d)
-  let some n := natLit? e | throwError "a value of unknown size: {T}"
-  return n
-
-/-- An array (or a cell) that the iteration only reads. -/
-structure Source where
-  base : Expr
-  /-- The type of its value, of one item, and the item's encoding. -/
-  ty : Expr
-  item : Expr
-  size : Nat
-  al : Expr
-  /-- Whether it is a cell. -/
-  cell : Bool := false
-  deriving Inhabited
+open Value
 
 /-- An array that the iteration writes at its index. -/
 structure Target where
@@ -70,40 +39,6 @@ structure Target where
   /-- The type of its value, for an update in place. -/
   typed : Option Expr
   deriving Inhabited
-
-/-- The command `c` with its value where it is a pure one: a call that an equation of `eqs` says the value of, or one
-that unfolds to `pure v`. The equation's name is returned with it. -/
-def valueOf? (ns : Name) (eqs : Array Name) (c : Expr) : MetaM (Option (Expr × Option Name)) := do
-  let some f := c.getAppFn.constName? | return none
-  for rule in eqs do
-    let (ms, _, concl) ← forallMetaTelescope (← getConstInfo rule).type
-    let some (_, lhs, rhs) := concl.eq? | continue
-    if (unlift lhs).getAppFn.constName? != some f then continue
-    unless ← withReducibleAndInstances (isDefEq (unlift lhs) c) do continue
-    -- (a premise of the equation is the walk's; it may give no value)
-    for m in ms do
-      unless (← m.mvarId!.isAssigned) || (← isProp (← inferType m)) do
-        throwError "the equation `{rule}` names a value that the call does not give"
-    let rhs ← norm rhs
-    unless rhs.isAppOfArity ``Pure.pure 4 do throwError "the equation `{rule}` does not say `pure` of a value"
-    return some (rhs.appArg!, some rule)
-  unless ns.isPrefixOf f do return none
-  let ty ← inferType c
-  let v ← mkFreshExprMVar ty.appArg!
-  let some p ← observing? (mkAppOptM ``Pure.pure #[ty.appFn!, none, none, some v]) | return none
-  if ← isDefEq c p then return some (← norm v, none) else return none
-
-/-- The run `r` with the values of its pure commands (`valueOf?`), and the equations used. -/
-def evaluate (ns : Name) (eqs : Array Name) (r : Run) : MetaM (Run × Array Name) := do
-  let mut r := r
-  let mut used := #[]
-  for i in [0:r.cmds.size] do
-    let (x, c) := r.cmds[i]!
-    unless x.isMVar do continue
-    let some (v, rule) ← valueOf? ns eqs c | continue
-    r := r.subst x v
-    if let some rule := rule then unless used.contains rule do used := used.push rule
-  return (r, used)
 
 /-- The definitions of the loop `body` (its parameters `xs`, its code `code`) with the exit test `again`, checked;
 `none` if it stores no item at its index. `eqs`: the given equations. -/
@@ -125,15 +60,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let some (index, idx, bound) ← Swept.indexOf? structName s r | return none
   let (r, used) ← evaluate ns eqs r
   if given && used.isEmpty then return none
-  let some w := bitVecWidth? (← whnfR (← inferType idx)) | return none
-  -- the index of an access: `c * i` (`some c`), or no such value
-  let scale (k : Expr) : MetaM (Option Nat) := do
-    if k == idx then return some 1
-    let some (_, c) := r.cmds.find? (·.1 == k) | return none
-    unless c.isAppOf `Zig.mul do return none
-    let args := c.getAppArgs
-    let (some a, some b) := (args[2]?, args[3]?) | return none
-    if b == idx then Swept.bvLit? a else if a == idx then Swept.bvLit? b else return none
+  let scale := scaleOf r idx
   let isItem (a : Access) (size : Nat) : MetaM Bool := return (← scale a.k).any (a.stride * · == size)
   let indexed ← r.stores.anyM fun (_, _, p, _) => do
     let some a := access? p | return false
@@ -153,16 +80,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let pinned ← fields.filterM fun f => (rep.push r ++ exits).allM fun p => return (← field p.locals f) == (← field s f)
   let lit? ← Swept.bvLit? bound
   let len ← match lit? with | some n => pure (toString n) | none => text (← mkAppM ``BitVec.toNat #[bound])
-  -- a pointer's array has as many items as its index is checked against
-  let boundOf (k : Expr) : MetaM (Option Nat) :=
-    r.bounds.findSomeM? fun (i, n) => if i == k then Swept.bvLit? n else return none
-  let arrayTy (T k : Expr) : MetaM Expr := do
-    match ← boundOf k with
-    | some n => mkAppM ``Vector #[T, mkNatLit n]
-    | none => mkAppM ``List #[T]
-  -- the loads: the result, its type and encoding, its alignment and its pointer
-  let loads := r.cmds.filterMap fun (x, c) =>
-    if c.isAppOfArity `Zig.load 4 then some (x, c.getArg! 0, c.getArg! 1, c.getArg! 2, c.getArg! 3) else none
+  let arrayTy := arrayTypeOf r
   let minus? (k : Expr) : MetaM (Option Nat) := do
     let some (_, op, a, b) := r.ops.find? (·.1 == k) | return none
     if op == `Zig.sub && a == idx then Swept.bvLit? b else return none
@@ -175,7 +93,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     unless fixed a.base && (← isItem a size) do throwError "a store to `{← text p}`, which is not the item at the index `{index}`"
     if targets.any (·.base == a.base) then throwError "two stores to `{← text a.base}` in an iteration"
     -- does the body read the item that it is to write?
-    let own := loads.filterMap fun (_, U, _, _, q) => (access? q).bind fun b => if b.base == a.base then some (U, b) else none
+    let own := (loadsOf r).filterMap fun (_, U, _, _, q) => (access? q).bind fun b => if b.base == a.base then some (U, b) else none
     let mut typed := false
     for (U, b) in own do
       unless U == T && b.stride == size do throwError "items of `{← text a.base}` loaded as another type"
@@ -185,27 +103,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     if typed && a.k != idx then throwError "an update of an item at a computed index"
     targets := targets.push { base := a.base, item := T, size, al, val, typed := ← if typed then some <$> arrayTy T a.k else pure none }
   -- what it only reads
-  let mut sources : Array Source := #[]
-  for (_, T, d, al, q) in loads do
-    let some a := access? q
-      | unless fixed q do throwError "a load from `{← text q}`, which the loop computes"
-        if targets.any (·.base == q) then throwError "`{← text q}` is read as a cell and written as an array"
-        if let some s := sources.find? (·.base == q) then
-          unless s.cell && s.ty == T do throwError "`{← text q}` is read at two types"
-        else sources := sources.push { base := q, ty := T, item := T, size := ← sizeOf T d, al, cell := true }
-        continue
-    unless fixed a.base do throwError "a load from `{← text a.base}`, which the loop computes"
-    if targets.any (·.base == a.base) then continue
-    -- (`n` items at once are `n` single items)
-    let several := (← whnfR T).isAppOfArity ``Vector 2
-    let T' ← whnfR T
-    let item := if several then T'.getArg! 0 else T
-    let ty ← if several then mkAppM ``List #[item] else arrayTy T a.k
-    let size ← sizeOf item (← synthInstance (← mkAppM `Zig.Enc #[item]))
-    unless size != 0 && a.stride % size == 0 do throwError "an item of `{← text a.base}` at a part of its size"
-    match sources.find? (·.base == a.base) with
-    | some s => unless s.ty == ty && s.al == al do throwError "`{← text a.base}` is read at two types"
-    | none => sources := sources.push { base := a.base, ty, item, size, al }
+  let sources ← sourcesOf text r fixed (fun q => targets.any (·.base == q)) arrayTy
   -- the names
   let ghosts := (List.range targets.size).toArray.flatMap (fun j => #[s!"A{j}", s!"S{j}", s!"K{j}", s!"a{j}", s!"h{j}", s!"w{j}"]) ++
     (List.range sources.size).toArray.flatMap (fun j => #[s!"b{j}", s!"v{j}"])
@@ -215,64 +113,15 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let sourceDecls := (sources.zipIdx).map fun (s, j) => (Name.mkSimple s!"v{j}", fun (_ : Array Expr) => (pure s.ty : MetaM Expr))
   withLocalDeclsD sourceDecls fun vs => withLocalDeclD `u (.const ``Nat []) fun u => withLocalDeclD `s0 σ fun s0 => do
   -- the value `e` of the iteration at the index `u`; `arr`: the items of the array at `base`
-  let total (v k : Expr) (T : Expr) : MetaM Expr := do
-    try mkAppM ``getElem! #[v, k] catch _ => throwError "items of the type `{← text T}`, which has no default value"
-  let rec value (own : Expr) (arr : Expr → MetaM Expr) (fuel : Nat) (e : Expr) : MetaM Expr := do
-    let .succ fuel := fuel | throwError "a value of too many operations"
-    let value := value own arr fuel
-    -- the number that the word `e` is
-    let rec nat (fuel : Nat) (e : Expr) : MetaM Expr := do
-      if e == idx then return u
-      if let some n ← Swept.bvLit? e then return mkNatLit n
-      if let .succ fuel := fuel then
-        if let some (_, op, a, b) := r.ops.find? (·.1 == e) then
-          return ← mkAppM (if op == `Zig.add then ``HAdd.hAdd else ``HSub.hSub) #[← nat fuel a, ← nat fuel b]
-        if let some (_, c) := r.cmds.find? (·.1 == e) then
-          if c.isAppOf `Zig.mul then
-            -- (a literal factor first, however the program orders them: one text for `4 * i` and `i * 4`)
-            let (a, b) := (c.getArg! 2, c.getArg! 3)
-            let (a, b) := if (← Swept.bvLit? b).isSome then (b, a) else (a, b)
-            return ← mkAppM ``HMul.hMul #[← nat fuel a, ← nat fuel b]
-          if c.isAppOf `Zig.intCast then return ← nat fuel (c.getArg! 4)
-      mkAppM ``BitVec.toNat #[← value e]
-    let word (e : Expr) : MetaM Expr := do
-      let some w := bitVecWidth? (← whnfR (← inferType e)) | throwError "a number that is no word: `{← text e}`"
-      mkAppM ``BitVec.ofNat #[mkNatLit w, ← nat 16 e]
-    if e == idx then return mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit w) u
-    let out ← Core.transform (← instantiateMVars e) (pre := fun e => do
-      if e == idx then return .done (mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit w) u)
-      if e == s then throwError "the stored value names the locals as a whole"
-      -- (the amount of a call's equation, `x.rotateRight (7#32).toNat`: the walk reads the number)
-      if e.isAppOfArity ``BitVec.toNat 2 then
-        if let some n ← Swept.bvLit? e.appArg! then return .done (mkNatLit n)
-      if e.isApp && e.appArg! == s then
-        let some f := e.getAppFn.constName? | return .continue
-        let f := f.replacePrefix structName .anonymous
-        unless pinned.contains f do throwError "the stored value names the local `{f}`, which an iteration changes"
-        return .done (.app e.appFn! s0)
-      unless e.isMVar do return .continue
-      if r.ops.any (·.1 == e) then return .done (← word e)
-      let some (_, c) := r.cmds.find? (·.1 == e) | throwError "the stored value names a value that the loop computes"
-      if c.isAppOf `Zig.mul || c.isAppOf `Zig.intCast then return .done (← word e)
-      if (c.isAppOf `Zig.vindex || c.isAppOf `Zig.vindexOf) && fixed c.appFn!.appArg! then
-        return .done (← total c.appFn!.appArg! (← nat 16 c.appArg!) (← inferType e))
-      unless c.isAppOfArity `Zig.load 4 do
-        throwError "the stored value names what `{← text c.getAppFn}` returns (a `--contract` may say it by an equation)"
-      let (T, q) := (c.getArg! 0, c.getArg! 3)
+  let value (own : Expr) (arr : Expr → MetaM Expr) (e : Expr) : MetaM Expr :=
+    valueAt { run := r, s, s0, structName, pinned, index? := some (idx, u), fixed, text, load := fun nat T q => do
       let some a := access? q
         | let some j := sources.findIdx? (·.base == q) | throwError "a load from `{← text q}`"
-          return .done vs[j]!
-      if a.base == own then return .done (← arr (← nat 16 a.k))
+          return vs[j]!
+      if a.base == own then return ← arr (← nat a.k)
       let some j := sources.findIdx? (·.base == a.base)
         | throwError "an item of one written array is computed from another one, `{← text a.base}`"
-      let k ← nat 16 a.k
-      let k ← if a.stride == sources[j]!.size then pure k
-        else mkAppM ``HMul.hMul #[mkNatLit (a.stride / sources[j]!.size), k]
-      if (← whnfR T).isAppOfArity ``Vector 2 then
-        return .done (← mkAppM `Zig.vectorFrom #[vs[j]!, k, (← whnfR T).getArg! 1])
-      return .done (← total vs[j]! k T))
-    if out.hasExprMVar then throwError "the stored value names a value that the loop computes"
-    return out
+      sources[j]!.read text vs[j]! a.stride (← nat a.k) T } 64 e
   -- the text of the definitions
   let mut binders := ""
   let mut args := ""
@@ -296,7 +145,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     | none =>
       let fty ← mkArrow (.const ``Nat []) t.item
       let step ← withLocalDeclD `f fty fun f => do
-        let v ← value t.base (fun k => return .app f k) 64 t.val
+        let v ← value t.base (fun k => return .app f k) t.val
         typedText (← mkLambdaFVars #[u, f] v)
       hidden := s!"{hidden}FAssn.ex fun w{j} : Array Byte =>\n  "
       -- (the alignment that the store needs: the caller's region may have a stronger one, and keeps the fact)
@@ -308,7 +157,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
       atoms := atoms.push s!"up (regionIn {paren base} A{j} S{j} K{j} {paren al} w{j})"
     | some ty =>
       let step ← withLocalDeclD `y ty fun y => do
-        let v ← value t.base (fun k => total y k t.item) 64 t.val
+        let v ← value t.base (fun k => total text y k t.item) t.val
         let set ← mkAppM (if isList ty then ``List.set else ``Vector.setIfInBounds) #[y, u, v]
         typedText (← mkLambdaFVars #[u, y] set)
       let ty' ← text ty
@@ -324,28 +173,11 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
         facts := facts.push s!"{al} ∣ a{j}"
         atoms := atoms.push s!"up (pts {paren base} a{j} w{j})"
       state := state.push fun n => s!"Folded ({step}) {num "s0"} h{j} {n} w{j}"
-  for (s, j) in sources.zipIdx do
-    let ty ← text s.ty
-    let base ← text s.base
-    if !s.cell && isList s.ty then
-      -- (`c` items an iteration, and a load of `n` of them at once)
-      let mut (c, n) := (1, 1)
-      for (_, T, _, _, q) in loads do
-        let some a := access? q | continue
-        unless a.base == s.base do continue
-        if let some k ← scale a.k then c := max c (a.stride * k / s.size)
-        if (← whnfR T).isAppOfArity ``Vector 2 then n := max n ((natLit? ((← whnfR T).getArg! 1)).getD 1)
-      binders := s!"{binders}(v{j} : {ty}) "
-      args := s!"{args}v{j} "
-      let k := if c == 1 then "" else s!"{c} * "
-      let more := if n ≤ c then "" else s!" + {n - c}"
-      facts := facts.push s!"{k}{len}{more} ≤ v{j}.length"
-      atoms := atoms.push s!"up (arr {paren base} v{j})"
-    else
-      binders := s!"{binders}(b{j} : Nat) (v{j} : {ty}) "
-      args := s!"{args}b{j} v{j} "
-      facts := facts.push s!"{← text s.al} ∣ b{j}"
-      atoms := atoms.push s!"up (pts {paren base} b{j} v{j})"
+  let owned ← sourceText text sources r scale len
+  binders := binders ++ owned.binders
+  args := args ++ owned.args
+  facts := facts ++ owned.facts
+  atoms := atoms ++ owned.atoms
   -- (a checked difference `i - c` needs that the first index is no less than `c`; the largest `c` gives the others)
   let lags ← r.ops.filterMapM fun (_, op, a, b) => if op == `Zig.sub && a == idx then Swept.bvLit? b else return none
   let lag := lags.foldl max 0
@@ -374,16 +206,10 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
 
 end Indexed
 
-/-- The equations among the given contracts: each says the value of a call. -/
-def equationsOf (contracts : Array (Name × Name)) : MetaM (Array Name) :=
-  contracts.filterMapM fun (f, rule) => do
-    unless f == rule do return none
-    forallTelescope (← getConstInfo rule).type fun _ ty => return if ty.isAppOf ``Eq then some rule else none
-
 /-- The loops that write an array by index (`Air2Lean/InvGenIndexed.lean`). -/
 def indexedFamily : Family := fun ns body again contracts => do
   let some (.defnInfo d) := (← getEnv).find? body | return none
-  let eqs ← equationsOf contracts
+  let eqs ← Value.equations contracts
   lambdaTelescope (nameInsts 0 d.value) fun xs code => Indexed.define ns body again xs code eqs (!contracts.isEmpty)
 
 end Air2Lean.InvGen

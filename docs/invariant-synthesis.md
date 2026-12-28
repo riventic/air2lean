@@ -1149,8 +1149,78 @@ Clients: SHA-2's `round` and `final` (`tests/roadmap/std-sha2`, 8 loops of SHA-2
 block's words, the message schedule, the sum with the hash value, the digest's bytes; the 24 hand-written definitions,
 `Added` and `Digested` are deleted), and `tests/roadmap/loop-tactics/indexed` (`indexed.zig`, Zig 0.17.1 and 0.16.0). Outside,
 each with its reason in the record: two stores to one array in an iteration (`twice`), an exit before the last item
-(`upTo`), a stored value in a local that the loop changes (`powers`), and an item read at an index that is not known
-to be written (`shifted`).
+(`upTo`), and an item read at an index that is not known to be written (`shifted`). A stored value in a local that the loop
+changes (`powers`) belongs to the next family.
+
+### Implemented: values folded over items (ledger #invgen-fold-by-crc)
+
+A loop that goes through items and moves locals or cells by a value of themselves and of the items passed: a checksum, a
+hash, a digest (`Air2Lean/InvGenDigest.lean`). The items are passed by an index that goes up by 1 below a bound, or at the
+front of a slice in a local that gets shorter by `c` items (`while (next.len >= c) next = next[c..]`). The new value of
+each changed place is read off the body as a term `f u x` over the number `u` of the iteration (or the index), the value
+`x` before and the items `v`; its calls and operations stay as they are, so the function that is folded may be any. The
+invariant of the slice form, with `n = (s0.next.len - s.next.len) / c` iterations made, is
+
+    F.loopN.inv v s0 s = ⟪s.next.len ≤ s0.next.len ∧ (s0.next.len - s.next.len) % c = 0 ∧
+      s.next.ptr = s0.next.ptr + size * (s0.next.len - s.next.len) ∧ … ∧ Folded f 0 s0.h n s.h⟫ ⋆ up (arr s0.next.ptr v) ⋆ …
+
+and with an index `Folded f s0.i s0.h s.i s.h`. A folded cell has its value under a quantifier. `Folded f lo x₀ n x`
+(`ZigLean/Sep/Inv/Fold.lean`) says that `x` is `x₀` after the steps `lo ≤ u < n`; a step that reads another changed value
+has that one's fold up to `u` in its place. `fsym` proves the entry by `Folded.start` and the iteration by `Folded.step`.
+
+The generator knows no specification function. A client turns the exit's fold into its own: `Folded.foldl` where the step
+is `g x v[u]!`, `foldUp_vectorFrom` where it reads `c` items at once, `foldUp_congr` and `foldUp_pair` before them.
+
+The ≤0.16 casts between a word and its bytes (`Zig.reprCast`) are read as the 0.17 `BitCast` by equations of the library
+(`ZigLean/VecCast.lean`), which the walks use too (`fsym_norm`), so the invariants need no contract file for them.
+
+Clients: `tests/roadmap/asm-crc32` (the CRC-32 and CRC-32C loops: the `crc32x` instruction over eight bytes at once and
+std's table lookup over single ones; the 12 hand-written definitions are deleted), and
+`tests/roadmap/loop-tactics/digest` (`digest.zig`, Zig 0.17.1 to 0.14.1). Outside, each with its reason in the record: two
+values computed from each other (`crossed`), an exit before the last item (`until`), two ways through an item (`either`),
+two iterations that store at one place (`halves`), and a value stored into the items that are read (`into`).
+
+**Arrays stored from their end, or from a local that the loop changes** (ledger #invgen-store-from-end). An iteration may
+also store an item into an array that it does not read, at `c * i` bytes or at `a - i` for a distance `a` that the loop does
+not change. The array's bytes are one more folded value:
+
+    Folded (fun u w => writeBytes w (size * (a - u)) (Enc.encode (t u))) s0.i h s.i w ∧ w.size = h.size
+
+with `t u` the stored item; a folded local in it is that one's fold up to `u`. The invariant owns the bytes
+(`regionIn`), so the array may be undefined before the loop. Its facts are about the first iteration, which stores at the
+greatest place: that place is inside the array, and `a - i` does not wrap. A client reads the exit by
+`Folded.writes` or `EUpd.region_writes` (`ZigLean/Sep/Inv/Fill.lean`): the places differ, so each item is the one that its
+iteration stored, and the bytes at no place are unchanged. Refused: items that overlap, a place that goes neither up nor
+down with the index, a distance that the loop changes, two stores into one array, and an item of the array that is read.
+
+Clients: the length's bytes that `final` of SHA-2 stores from the buffer's end (SHA-256 and SHA-512, the two hand-written
+invariants are deleted), `digits` and `reversed` of `loop-tactics/digest`, and `powers` of `loop-tactics/indexed`.
+
+### Implemented: values folded by a call (ledger #invgen-fold-by-call)
+
+The loop goes through an array in blocks of `c` items, and a call with a contract (`--contract`) computes the new value
+from the old one and the block (`Air2Lean/InvGenCalls.lean`): a hash's block function, or a callee that returns the new
+value. The value is in the cell that the call writes, or in a local. The contract owns the **whole** array `arr p xs`; it
+names the block by a pointer `q` into it, with the pure premises that place `q` (the same allocation, at or behind `p`, a
+whole block left), and its value reads `xs` at `(q.off - p.off).toNat`. So one contract serves every iteration, and the
+array needs no split in the invariant.
+
+The generator opens the contract at the iteration's pointer `p1 + size * i`, and the postcondition's value gives the step
+of the fold: with `x` for the old value and `c * u` for the distance from the first block,
+
+    F.loopN.inv … xs h s0 s := ∃ w, ⟪… ∧ (s.i - s0.i) % c = 0 ∧ s.i ≤ bound ∧
+      Folded (fun u x => step x ((xs.drop (s0.i + c * u)).take c)) 0 h ((s.i - s0.i) / c) w⟫ ⋆ up (pts state w) ⋆ up (arr p1 xs) ⋆ …
+
+for whatever `step` the contract states. The contract's other premises become facts of the invariant where they are about
+the parameters. The generator names no function, and the walk checks the step from the same contract. A client turns the
+fold into its own function by induction (`foldUp_succ`) or `Folded.foldl`.
+
+Refused, each with its reason in the record: a test that leaves less than a block, an exit before the last block, two ways
+through an iteration, and a value that a call computes from another one that the iteration changes.
+
+Clients: `update` of SHA-2 (SHA-256 and SHA-512: `StdSha2/BlocksInv.lean` from `round_blocks`, whose hand-written
+definitions are deleted), and `tests/roadmap/loop-tactics/blocks` (`blocks.zig`, Zig 0.17.1 to 0.14.1: a value in a cell, a
+value in a local, two values over the same blocks).
 
 ### Implemented: the order of a binary heap (ledger #invgen-heap-order)
 
@@ -1816,12 +1886,10 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/wasm-correspondence` `des_queue_drain`, the 2 outer loops in 8 translations | 16 | none | the loops that push and pop the events: their invariants say which events the heap holds and what the hash has read (`Filled`, `Draining`), which is the function's specification. The 2 loops that repair the order are generated ("The order of a binary heap") |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
-| `tests/roadmap/std-sha2` | 4 | none | asked: the state behind a pointer is two translated structures. The length's bytes stored from the buffer's end (2, `invgen-store-from-end`), and the hash value that `round` folds block by block (2, `invgen-fold-by-call`) |
-| `tests/roadmap/asm-crc32` | 4 | not asked yet | the checksum of the bytes passed (`bytes poly ones (bs.take i)`): over a slice that the loop advances by eight bytes, and in a cell |
 | `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 56 loops keep a hand-written invariant: 18 concurrent and 38 sequential, 16 of these in the
+So 48 loops keep a hand-written invariant: 18 concurrent and 30 sequential, 16 of these in the
 translations of `des_queue_drain` (written once; the other translations have the same text).
 
 ### Engine ledger rows

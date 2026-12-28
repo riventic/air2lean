@@ -22,7 +22,9 @@ variant (default: all of the client):
   the variant's generated invariants) still elaborates and makes the proof fail inside one of the
   mutant's theorems. A mutant may name its generated file (`inv`, a path below the fixture root, the
   invariants or the translation; default: the client's first) and the hand-written file that must
-  fail (`proof`; default: the client's first);
+  fail (`proof`; default: the client's first). Where a variant's translation numbers its loops or
+  values differently, the mutant's `variants` has the keys that differ (`def`, `old`, `new`) by the
+  variant's name; a text that does not apply is an error;
 * each negative control of the client's `controls` that names the variant (`variants`) is
   rejected: the hand-written file `proof` with `old` replaced by `new`, a specification that
   states another layout or another field type than the variant's, fails inside every theorem of
@@ -82,6 +84,10 @@ CLIENTS = {
                 'mutants': f'{LOOPS}/indexed/mutants.json'},
     'sift': {'root': f'{LOOPS}/sift', 'files': [f'{LOOPS}/sift/Proof.lean'],
              'mutants': f'{LOOPS}/sift/mutants.json'},
+    'digest': {'root': f'{LOOPS}/digest', 'files': [f'{LOOPS}/digest/Proof.lean'],
+               'mutants': f'{LOOPS}/digest/mutants.json'},
+    'blocks': {'root': f'{LOOPS}/blocks', 'files': [f'{LOOPS}/blocks/Proof.lean'],
+               'mutants': f'{LOOPS}/blocks/mutants.json'},
     'retry': {'root': f'{LOOPS}/retry', 'files': [f'{LOOPS}/retry/Proof.lean'],
               'mutants': f'{LOOPS}/retry/mutants.json'},
     'consume': {'root': f'{LOOPS}/consume', 'files': [f'{LOOPS}/consume/Proof.lean'],
@@ -202,7 +208,7 @@ def check(name, client, vroot, work):
             print(f'{name}/{variant}: {file} checked against the retranslation, unchanged', flush=True)
     except lean_overlay.Failed as error:
         return [f'{vroot}: {error} (regeneration was not enough):\n{error.output[-3000:]}']
-    mutants = json.loads((ROOT / client['mutants']).read_text())
+    mutants = [{**m, **m.get('variants', {}).get(variant, {})} for m in json.loads((ROOT / client['mutants']).read_text())]
     spans = {}
     with ThreadPoolExecutor(max_workers=int(os.environ.get('AIR2LEAN_MUTANT_JOBS', '1'))) as pool:
         results = list(pool.map(lambda m: mutate(client, overlay, vroot, work, m, spans), mutants))

@@ -2056,6 +2056,14 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
       diffs := diffs.push (i, x, mkNatSub r y, mkApp4 (mkConst ``Nat.eq_sub_of_add_eq) r y x f)
   eqs := eqs ++ (← representatives facts.size aliases fun a => eqs.any (·.2.1 == a))
   if eqs.isEmpty && diffs.isEmpty then return #[]
+  -- a fact `x.toNat = r` of a word variable says what the word is, too, in an operation that keeps the word
+  -- (`y ^^^ x`, the byte that a checksum widens and mixes in)
+  let words ← facts.zipIdx.filterMapM fun ((f, ty), i) => do
+    if ty.hasExprMVar then return none
+    let some (_, l, r) := ty.eq? | return none
+    unless l.isAppOfArity ``BitVec.toNat 2 && l.appArg!.isFVar do return none
+    let h ← mkAppM ``eq_ofNat_of_toNat #[f]
+    return some (2 * (facts.size + eqs.size) + i, l.appArg!, ← mkAppM ``BitVec.ofNat #[l.appFn!.appArg!, r], h)
   -- (and the products of two variable terms, which `omega` reads as atoms of their own: the
   -- product of two words whose values the facts give, `i₁.toNat * i₂.toNat = w.toNat * h.toNat`)
   let ats := (relevantFacts facts tgt (reads := true)).foldl (fun s (_, ty) => varProducts ty (arithAtoms ty s))
@@ -2074,10 +2082,21 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     for es in if isProduct && !diffs.isEmpty then #[inProduct, eqs] else #[eqs] do
       let s ← saveState
       match ← (try at? es t cases catch _ => do s.restore; pure none) with
-      | some e => out := out.push e
-      | none => pure ()
+      | some e =>
+        out := out.push e
+        -- (and with the words, where the rewritten atom has one in an operation)
+        let some (_, _, t') := (← inferType e).eq? | continue
+        if words.any fun (_, x, _) => inOperation x t' then
+          if let some e ← (try at? (es ++ words) t cases catch _ => do s.restore; pure none) then out := out.push e
+      | none =>
+        if words.any fun (_, x, _) => inOperation x t then
+          if let some e ← (try at? (es ++ words) t cases catch _ => do s.restore; pure none) then out := out.push e
   return out
 where
+  /-- The word `x` occurs in `e` other than as `x.toNat`. -/
+  inOperation (x e : Expr) : Bool :=
+    (e.replace fun y => if y.isAppOfArity ``BitVec.toNat 2 && y.appArg! == x then some (mkNatLit 0) else none).containsFVar
+      x.fvarId!
   /-- The equation `a = c` of each atom `a` of the equations `aliases` between atoms (in both directions)
   with the representative `c` of its class, one with `first c` if there is one, else an item read (`omega`
   identifies two reads of one item with different bound proofs, this rewrite does not); numbered from `n` on. -/
