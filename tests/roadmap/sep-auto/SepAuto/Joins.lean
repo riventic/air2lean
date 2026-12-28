@@ -365,6 +365,29 @@ theorem least_spec (p : Ptr) (n i j k : BitVec 64) (xs : List (BitVec 32)) (hn :
   unfold least
   fsym
 
+/-! ## A value of the paths against one code after another -/
+
+/-- `x` against the `n` codes below `n`, as a `switch` on an error code; then `z`. -/
+def codes (z : MemM Unit) (x : BitVec 64) : Nat → MemM Unit
+  | 0 => z
+  | n + 1 => if x = BitVec.ofNat 64 n then throw .illegal else codes z x n
+
+set_option linter.unusedVariables false in
+/-- The paths decide each test, and no `¬x = c` is kept: `omega` would split on it in every later search, so the
+tests of a long `switch` would cost more with each case. What is left is the false side goal of `z`'s rule. -/
+example (z : MemM Unit) (b : Bool) (A : FAssn) (hz : 16 ∣ 2 ^ 3 → FTotalTriple A z (fun _ => A))
+    (h : FTotalTriple A (do let x ← if b then pure 10 else pure 11; codes z x 8) (fun _ => A) → False) : True := by
+  run_tac do
+    let claim := (← Lean.Meta.inferType (← Lean.Meta.getLocalDeclFromUserName `h).toExpr).bindingDomain!
+    let g ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar claim
+    let gs ← Lean.Elab.Tactic.evalTacticAt (← `(tactic| (repeat unfold codes); fsym [$(Lean.mkIdent `hz)])) g.mvarId!
+    let [m] := gs | Lean.throwError "expected the false side goal alone: {gs}"
+    unless (← m.getType).isAppOfArity ``Dvd.dvd 4 do Lean.throwError "expected the false side goal: {m}"
+    let kept := (← m.getDecl).lctx.foldl (init := #[]) fun kept d =>
+      if Zig.Auto.isDisequality d.type then kept.push d.type else kept
+    unless kept.isEmpty do Lean.throwError "disequalities kept: {kept}"
+  trivial
+
 /-! ## A step that no case gets past (ledger #stuck-step-tried-per-case) -/
 
 /-- `n` conditionals whose branches leave different values, then `z`. -/

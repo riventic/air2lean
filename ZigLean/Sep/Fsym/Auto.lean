@@ -11546,22 +11546,32 @@ def pathFact? (m : MVarId) : MetaM (Option (Expr × Expr)) := do
   let (φ, pf) := (← instantiateMVars (← m.getType), ← instantiateMVars (.mvar m))
   return if φ.hasExprMVar || pf.hasExprMVar then none else some (φ, pf)
 
-/-- `g` with the facts that it does not have as hypotheses; `none` if there is no new one or one names other locals.
-A fact that the walk proved by the cases of joined paths (`byPaths`) is stated once: its proof has the cases in it,
-and the terms after it would repeat it (the bound in each read `xs[m]'h`, in every fact about that item), while the
-next steps ask for it again (`m < xs.length` after `m < n`). -/
-def assertNew (g : MVarId) (facts : Array (Expr × Expr)) : MetaM (Option MVarId) := g.withContext do
+/-- A disequality `¬x = y` or `x ≠ y` of terms, not of truth values: `omega` splits on it (`diseq?`). -/
+def isDisequality (φ : Expr) : Bool :=
+  match if φ.isAppOfArity ``Not 1 then φ.appArg!.eq? else φ.ne? with
+  | some (T, _, _) => !T.isConstOf ``Bool
+  | none => false
+
+/-- Those of `facts` that `g` gains as hypotheses (`assertFacts`): not one it has, none if one names other locals.
+Not a disequality either: every later search would split on it. A `switch` decides one for each case that is not
+taken, so a chain of `n` tests of one value would carry up to `n` of them, each paid again by every test after it. -/
+def newFacts (g : MVarId) (facts : Array (Expr × Expr)) : MetaM (Array (Expr × Expr)) := g.withContext do
   let lctx ← getLCtx
-  if facts.any fun (φ, pf) => hasFVarOutside lctx φ || hasFVarOutside lctx pf then return none
-  let mut g := g
+  if facts.any fun (φ, pf) => hasFVarOutside lctx φ || hasFVarOutside lctx pf then return #[]
   let mut seen : Std.HashSet Expr := {}
   for d in lctx do seen := seen.insert (← instantiateMVars d.type)
-  let old := seen.size
+  let mut out := #[]
   for (φ, pf) in facts do
-    unless seen.contains φ do
+    unless seen.contains φ || isDisequality φ do
       seen := seen.insert φ
-      g := (← (← g.assert `hpath φ pf).intro1P).2
-  return if seen.size == old then none else some g
+      out := out.push (φ, pf)
+  return out
+
+/-- `g` with `facts` (`newFacts`) as hypotheses. A fact that the walk proved by the cases of joined paths (`byPaths`)
+is stated once: its proof has the cases in it, and the terms after it would repeat it (the bound in each read
+`xs[m]'h`, in every fact about that item), while the next steps ask for it again (`m < xs.length` after `m < n`). -/
+def assertFacts (g : MVarId) (facts : Array (Expr × Expr)) : MetaM MVarId :=
+  facts.foldlM (init := g) fun g (φ, pf) => return (← (← g.assert `hpath φ pf).intro1P).2
 
 mutual
 /-- An indirect call `callIndirect f ((p, y) :: arms) d` that no rule covers: `y` if the facts
@@ -12290,8 +12300,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       for pos in [true, false] do
         let h ← mkFreshExprMVar (if pos then cond else mkNot cond)
         if ← byPaths h.mvarId! (quick := true) then
-          if let some fact ← pathFact? h.mvarId! then
-            if let some g' ← assertNew g #[fact] then return ← walk g' user extra (fuel - 1)
+          let facts ← newFacts g (← pathFact? h.mvarId!).toArray
+          unless facts.isEmpty do return ← walk (← assertFacts g facts) user extra (fuel - 1)
           return ← ran (← branch g (← instantiateMVars h) pos)
     -- a condition that matches on a variable (an error union's tag): split the variable
     let mut found : Option Expr := none
@@ -12461,15 +12471,12 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let all := left
       let left ← left.filterM fun m => return !(← byPaths m)
       if left.isEmpty then
-        if !all.isEmpty then
-          -- (the rule again with what the cases proved as facts)
-          let facts ← all.toArray.filterMapM (pathFact? ·)
+        -- (the rule again with what the cases proved as facts)
+        let facts ← newFacts g (← all.toArray.filterMapM (pathFact? ·))
+        unless facts.isEmpty do
           s.restore
-          if let some g' ← assertNew g facts then
-            restoreArith
-            return ← walk g' user extra (fuel - 1)
-          let some (k, left) ← tryRule g r x f (keepPre := keepPre) (recCmd := protectedCall) | continue
-          return ← ran k (← left.filterM fun m => return !(← byPaths m))
+          restoreArith
+          return ← walk (← assertFacts g facts) user extra (fuel - 1)
         trace[fsym.prof] "rule {((← IO.getNumHeartbeats)-h2)/1000} {r}"
         return ← ran k
       trace[fsym] "rule {r}: side goals left {← left.mapM fun g => do instantiateMVars (← g.getType)}"
