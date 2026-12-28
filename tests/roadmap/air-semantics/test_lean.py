@@ -1149,14 +1149,16 @@ def check_casts(binary, tmp):
 # The functions of compares/ without a certificate, and why: a word of the reason.
 COMPARE_EXCLUDED = {'compares': {'sameChoice': 'the packed struct `compares.Choice`'}}
 # Mutants as in `CAST_MUTANTS`: the other comparison, a NaN's bits compared as the model's, a constant with another
-# field, and a case of a `switch` that is missed.
+# field, and an item of a `switch` that is missed.
 COMPARE_MUTANTS = {
     'compares': {
         'compare-inverted': ('differ', '(p0 != p1)', '(p0 == p1)'),
         'compare-nan-determined': ('differRatio', '(do pure (!(← Zig.Packed.eq? p0 p1)))', 'pure (p0 != p1)'),
+        # The lowest bit of `rest`.
+        'compare-constant-field': ('isStart', '(46335 : BitVec 24)', '(38143 : BitVec 24)'),
     },
     'compares016': {
-        'compare-item-dropped': ('pick', ' || p0 == ', ' && p0 == '),
+        'compare-item-dropped': ('pick', ' || p0 == (Zig.Packed.ofBits (18 : BitVec 8) : P)', ''),
     },
 }
 
