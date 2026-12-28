@@ -140,8 +140,9 @@ calls with 20 to 30 facts.
   region into `arr`. `FTotalTriple.arr_slice` lifts a contract about a slice to the whole array. Pass the two
   `FTotalTriple` rules to `fsym` as arguments; what the caller says about the bytes is a pure lemma of its own
   (`padded` in the regression, the same file; `Buffered.done` in `tests/roadmap/std-sha2/StdSha2/Rules.lean`).
-* `ZigLean/Sep/Fsym/Omega.lean`: `boundedOmega`, Lean's `omega` with the heartbeat limit checked in its
-  elimination: Lean's own does not check it, and one question ran for hours in the invariant generator.
+* `ZigLean/Sep/Fsym/Omega.lean`: `boundedOmega`, the procedure of Lean's `omega` with the heartbeat limit
+  checked in its loops and without the lookup that costs `2 ^ n` for the `n`-th equality with no
+  coefficient `±1`: one such question did not end in the invariant generator.
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws
@@ -1292,7 +1293,7 @@ So each order gets a try of 5000 heartbeats, then of 40000, as far as the tries 
 of what is left of the limit, before the run in the order of the context without a budget: a call
 that ends within the first try is what it was, and no proof found there is lost. The solver's own
 questions (`extraFacts`) have only the tries: no goal needs their answer.
-Regressions: `cheaper_order`, `optional_ends`, `elimination_ends` in `SepAuto/Arith.lean`.
+Regressions: `cheaper_order`, `optional_ends`, `elimination_ends`, `hard_equalities` in `SepAuto/Arith.lean`.
 
 A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
 become `decide`s, and an equation of two decisions the equivalence of their propositions

@@ -526,6 +526,20 @@ def elimination_ends : MetaM Unit := withProducts fun hs => do
   let (ok, n, _) ← answer hs (mkConst ``False) fun hs ty => withBudget 5000 (omegaRaw hs ty)
   unless !ok && 4000 < n && n < 8000 do throwError "elimination_ends: {n} heartbeats, {ok}"
 
+/-- **A hard equality costs what the others do** (`solveHard`): 30 equalities without a coefficient `±1`,
+each solved by new variables whose values contain the values before them, then a contradiction. Lean's
+`omega` takes twice as long for each further one and does not end here. -/
+def hard_equalities : MetaM Unit := do
+  let vars := (List.range 90).toArray.map fun i => (Name.mkSimple s!"x{i}", mkConst ``Nat)
+  withLocalDeclsDND vars fun xs => do
+    let term (c v : Nat) : MetaM Expr := mkMul (toExpr c) xs[v]!
+    let facts ← (Array.range 30).mapM fun i => do
+      mkEq (← mkAdd (← term 3 i) (← term 5 (30 + i))) (← term 7 (60 + i))
+    let facts := facts.push (← mkEq (← term 2 0) (← mkAdd (← term 2 1) (toExpr 1)))
+    withLocalDeclsDND (facts.mapIdx fun i f => (Name.mkSimple s!"h{i}", f)) fun hs => do
+      let (ok, n, _) ← answer hs (mkConst ``False) omegaRaw
+      unless ok && n < 100000 do throwError "hard_equalities: {n} heartbeats, {ok}"
+
 /-- **A question that no goal needs has an end**: it stays open after its tries, and that failure
 counts as a limit, so no cache keeps it. -/
 def optional_ends : MetaM Unit := withProducts fun hs => do
@@ -540,6 +554,9 @@ run_meta optional_ends
 
 set_option maxHeartbeats 2000000 in
 run_meta elimination_ends
+
+set_option maxHeartbeats 2000000 in
+run_meta hard_equalities
 
 end Orders
 
