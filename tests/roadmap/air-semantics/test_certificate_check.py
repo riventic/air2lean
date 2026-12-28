@@ -3,6 +3,7 @@
 good and a broken certificate)."""
 import hashlib
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -125,6 +126,19 @@ class Models(unittest.TestCase):
         self.assertNotIn(check.ROOT / 'tests/roadmap/registry-width', places('--assume-weak-exports'))
         # The registry of tests/roadmap/interfaces names a module of the package's library Callbacks.
         self.assertIn(check.ROOT / 'tests/roadmap/callbacks', places())
+
+    def test_every_registry_of_the_census(self):
+        translations = census.translations(census.exports())
+        places = check.model_places(translations)
+        registries = {arg for t in translations
+                      for arg in census.split_args(t.args, {'--model-registry': 1})[0][1::2]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'Imports.lean'
+            for registry in sorted(registries):
+                text = (check.ROOT / registry.removeprefix('@')).read_text()
+                path.write_text('\n'.join(f'import {name}' for name in re.findall(r'"import": *"([^"]+)"', text)))
+                with self.subTest(registry):
+                    check.model_modules([path], places)
 
     def test_modules_and_the_key(self):
         with tempfile.TemporaryDirectory() as tmp:

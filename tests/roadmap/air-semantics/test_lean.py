@@ -1188,7 +1188,7 @@ def equations(cert):
 
 def check_model_calls(binary, tmp):
     fixture = ROOT / 'tests/roadmap/extern-calls'
-    (tmp / 'ExternModel.lean').write_text((fixture / 'Model.lean').read_text())
+    shutil.copy(fixture / 'ExternModel.lean', tmp)
     compile_module(tmp / 'ExternModel.lean', tmp)
     air = tmp / 'model-calls-air'
     air.mkdir()

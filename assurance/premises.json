@@ -19,12 +19,11 @@
   },
   "import_roots": ["tests/diff", "tests/roadmap/alloc-translated", "tests/roadmap/outcome-taxonomy", "tests/roadmap/global-payload-pointers",
     "tests/roadmap/global-init", "tests/roadmap/try-pointers", "tests/roadmap/try-pointers/aliases",
-    "tests/roadmap/thread-locals", "tests/roadmap/callbacks", "tests/roadmap/alloc-fba",
+    "tests/roadmap/thread-locals", "tests/roadmap/callbacks", "tests/roadmap/extern-calls", "tests/roadmap/alloc-fba",
     "tests/roadmap/dispatch-templates", "tests/roadmap/loop-tactics/nested", "tests/roadmap/loop-tactics/counted",
     "tests/roadmap/vcs",
     "tests/roadmap/interfaces", "tests/roadmap/thread-tuples", "tests/roadmap/spawn-failure"],
   "generated_imports": {
-    "ExternModel": "tests/roadmap/extern-calls/check.sh compiles Model.lean as ExternModel.olean at gate time (a module name cannot contain the directory's hyphen).",
     "countdown": {"source": "tests/roadmap/dispatch/check.sh compiles the fresh Emitter.lean translation into countdown.olean at gate time.",
       "no_record": "Emitter.lean emits hand-written AIR through the emitter itself, without the command line that writes the record."},
     "Calls": {"source": "tests/roadmap/indirect-calls/check.sh compiles the fresh Pipeline.lean translation into Calls.olean at gate time.",
