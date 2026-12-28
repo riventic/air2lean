@@ -375,8 +375,9 @@ def codes (z : MemM Unit) (x : BitVec 64) : Nat → MemM Unit
 set_option linter.unusedVariables false in
 /-- The cases of the paths decide each test (no bound of `x` does), and no `¬x = c` is kept: `omega` would split on it in every later search, so the
 tests of a long `switch` would cost more with each case. What is left is the false side goal of `z`'s rule. -/
-example (z : MemM Unit) (b : Bool) (A : FAssn) (hz : 16 ∣ 2 ^ 3 → FTotalTriple A z (fun _ => A))
-    (h : FTotalTriple A (do let x ← (if b then pure 0 else pure 100); codes z x 8) (fun _ => A) → False) : True := by
+example (z : MemM Unit) (b : Bool) (A : FAssn) (u v : BitVec 64) (hu : u.toNat = 0) (hv : v.toNat = 100)
+    (hz : 16 ∣ 2 ^ 3 → FTotalTriple A z (fun _ => A))
+    (h : FTotalTriple A (do let x ← (if b then pure u else pure v); codes z x 8) (fun _ => A) → False) : True := by
   run_tac do
     let claim := (← Lean.Meta.inferType (← Lean.Meta.getLocalDeclFromUserName `h).toExpr).bindingDomain!
     let g ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar claim
