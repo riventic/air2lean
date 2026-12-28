@@ -3331,12 +3331,7 @@ def localFacts (f : Func) (air : String) : Except String (Array String) := do
     (if classes.isEmpty then #[] else #[s!"attribute [local air_sem] {" ".intercalate classes}"]) ++ #[""]
 
 /-- Has `f` an atomic op on an enum or an optional pointer (`Air2Lean/SemPackedAtomic.lean`)? -/
-def hasPackedAtomic (f : Func) : Bool :=
-  let tys := instTys f
-  (allInsts f.body).any fun i => match i.op with
-    | .atomicLoad p _ | .atomicStore p .. | .atomicRmw _ _ p _ | .cmpxchg _ p .. =>
-      ((valTy? tys p).bind (Sem.pointee? f)).any fun t => atomicEnum f t || atomicOpt f t
-    | _ => false
+def hasPackedAtomic (f : Func) : Bool := (atomicTys f).any fun t => atomicEnum f t || atomicOpt f t
 
 /-- The facts of `f`'s types that a step of a concurrent function rewrites with: the kind of each atomic
 op's pointee (`Sem.atomicFor?`), the parts of each aggregate (`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/
