@@ -94,7 +94,7 @@ V01 wants the formal semantics to cover every operation the translator accepts; 
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
 Of the 21,086 functions of the committed exports that the translator accepts, the semantics covers 18,682
-(2026-12-27), and the certificate generator covers 10,159. How many of those certificates Lean accepts on this tree is
+(2026-12-27), and the certificate generator covers 10,272. How many of those certificates Lean accepts on this tree is
 still being measured; #1618 (da969df82f), with fewer rules, had 5,744 of 6,714 functions accepted and 970 rejected, 934 of them
 for memory ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)).
 The largest groups without semantics are calls of an open interface (692), casts (595), functions outside the program (228),
