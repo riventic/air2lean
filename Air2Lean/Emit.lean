@@ -6118,6 +6118,11 @@ def emitBoolEnc (funcs : Array Func) : String :=
 def wasm32Open (funcs : Array Func) : List String :=
   if programPtrBits funcs == 32 then ["open scoped Zig.Wasm32"] else []
 
+/-- The profile's `Enc` instances: `wasm32Open`, and a big-endian profile's encodings (`ZigLean/Endian.lean`,
+T03). A certificate opens them too: its `inferInstance` is then the generated code's. -/
+def profileOpens (funcs : Array Func) : List String :=
+  wasm32Open funcs ++ (if funcs.any (·.dialect.bigEndian) then ["open scoped Zig.BigEndian"] else [])
+
 /-- Runtime names of the 64-bit model that a 32-bit translation must not contain: each has a
 width-parameterized form (`ZigLean/Mem/Width.lean`). `Main` refuses such an output. -/
 def width64Names : List String :=
@@ -6163,6 +6168,10 @@ structure CertShape where
   other : Bool
   /-- Some body is split into `part` definitions (`FCtx.cutPart`). -/
   split : Bool := false
+  /-- Each memory access is followed by its mark for a `noalias` scope (`FCtx.noalias`). -/
+  marked : Bool := false
+  /-- The memory loads that nothing reads: `Zig.loadDiscardBytes`, which decodes no value. -/
+  discarded : Array InstId := #[]
   deriving Inhabited
 
 /-- The certificate shape of a function's emission context. -/
@@ -6173,7 +6182,10 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
     loops := fc.allInsts.filterMap fun i => match i.op with
       | .loop _ => some (i.id, (fc.loopParams i).map fun (id, name, _) => (id, name))
       | _ => none,
-    other := !fc.dispatchTys.isEmpty }
+    other := !fc.dispatchTys.isEmpty, marked := fc.noalias.isSome,
+    discarded := fc.allInsts.filterMap fun i => match i.op with
+      | .load p => if fc.isMemPtr p && !fc.isVolatileVal p && !fc.isReferenced i.id then some i.id else none
+      | _ => none }
 
 /-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/
 structure CertSpawn where
@@ -6440,8 +6452,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   { header := ["import ZigLean"] ++ (models.map (fun m => s!"import {m.importModule}")).toList ++
       (if memRule then ["import ZigLean.Mem.Lemmas"] else []) ++
       (if spawnSemantics == .fallible then ["/- Thread assignment policy: fallible; all declared spawn errors and Io.Group caller fallback are modeled. -/"] else [])
-    -- A big-endian profile: the big-endian encodings (`ZigLean/Endian.lean`, T03).
-    opens := wasm32Open funcs ++ (if funcs.any (·.dialect.bigEndian) then ["open scoped Zig.BigEndian"] else [])
+    opens := profileOpens funcs
     preamble := loweringErrors ++ (if nameBoolEnc then [emitBoolEnc funcs] else []) ++
       structsStr ++ asmStr ++ modelStr ++ (device.map DeviceContract.emitDef).toList ++
       (errorTable.map emitErrorTable).toList ++ globalsStr ++ tgtStr ++

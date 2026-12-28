@@ -1,4 +1,5 @@
 import Air2Lean
+import Air2Lean.Certificate
 import Air2Lean.Check
 import Air2Lean.Emit
 
@@ -256,6 +257,20 @@ def main (args : List String) : IO Unit := do
     "    exact run\n" ++
     "  exact (air2lean_model_0_contract.success air2lean_model_0_evidence (by trivial) modelRun).1\n" ++
     "end TupleClient\n")
+  -- A certificate has the equation of a model of plain types only; for any other its callers have the reason.
+  let certModel (func : Func) (models : Array ModelBinding) :=
+    Certificate.certModel ⟨#[func], models⟩ models[0]!.symbol
+  let model ← get <| certModel f models
+  require (model.index == 0 && model.func.name == models[0]!.symbol && model.func.params == #[0]) "certified model"
+  expectError (certModel tupleFunc tupleModels) "registry model with a parameter type outside"
+  let optional := { f with
+    types := f.types.push (.optional 0)
+    body := f.body.map fun i => if i.op matches .arg _ then { i with ty := f.types.size } else i }
+  expectError (certModel optional models) "registry model with an aggregate, optional"
+  expectError (certModel { f with body := #[] } models) "registry model without a direct call"
+  let noReturn := f.types.findIdx? (· == .noreturn)
+  let leaves := { f with body := f.body.map fun i => if i.op matches .call .. then { i with ty := noReturn.getD 0 } else i }
+  expectError (certModel leaves models) "registry model with a result type outside"
   -- E01 footprints: `fill(buf: []u8, value: u8)` writes only its buffer's block.
   let fillTypes : Array Ty := #[.int false 8, .noreturn, .ptr "slice" false 0, .void]
   let fillFunc : Func := { f with

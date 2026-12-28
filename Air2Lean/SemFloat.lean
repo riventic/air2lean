@@ -31,6 +31,43 @@ theorem valOk_float {n : Nat} {fmt : FloatFmt} {v : Value} (h : valOk (.float n)
     simp [Value.toFloat]
   | _ => simp [valOk] at h
 
+/-- `floatMulAdd` over the routes `r` of the build. -/
+def floatMulAddBy (f : Func) (r : Option (MulAddRoute × List MulAddRoute)) {fmt : FloatFmt} (a b c : Zig.Float fmt) :
+    Zig.Result (Zig.Float fmt) :=
+  match r with
+  | some (first, others) => Zig.Float.fmaRoutes (floatMulAdd.route f first) (others.map (floatMulAdd.route f)) a b c
+  | none =>
+    if (if fmt == .f16 then f.dialect.f16MulAdd == .fused else f.dialect.floatRules == .aarch64) then
+      pure (floatMulAdd.fused f a b c)
+    else floatMulAdd.chk f (floatRt f) a b c
+
+/-- A certificate states its build's routes `r` with this: in the `match` of `floatMulAdd` `simp` evaluates the
+dialect first, and no fact about the routes applies after that. -/
+theorem floatMulAdd_by {f : Func} {fmt : FloatFmt} {r : Option (MulAddRoute × List MulAddRoute)}
+    (h : f.dialect.mulAddRoutes? fmt.width = r) (a b c : Zig.Float fmt) :
+    floatMulAdd f a b c = floatMulAddBy f r a b c := by
+  subst h; rfl
+
+/-! The routes as functions, which the generated code passes to `Zig.Float.fmaRoutes`. -/
+
+theorem floatMulAdd_direct (f : Func) (fmt : FloatFmt) (rt : Bool) :
+    floatMulAdd.route f (fmt := fmt) (.direct rt) = floatMulAdd.chk f rt := by
+  funext a b c; cases fmt <;> rfl
+
+theorem floatMulAdd_viaF64 (f : Func) (rt : Bool) :
+    floatMulAdd.route f (fmt := .f16) (.viaF64 rt) = Zig.Float.viaF64 (floatMulAdd.chk f rt) := rfl
+
+theorem floatMulAdd_viaF64MulAdd (f : Func) :
+    floatMulAdd.route f (fmt := .f16) .viaF64MulAdd = Zig.Float.viaF64 Zig.Float.mulThenAdd := rfl
+
+theorem floatMulAdd_chk (f : Func) (rt : Bool) (fmt : FloatFmt) :
+    floatMulAdd.chk f rt (fmt := fmt) = if !rt then Zig.Float.fmaChk
+      else if f.dialect.version.compilerRt == .v017 then Zig.Float.fmaRt017Chk else Zig.Float.fmaRtChk := by
+  funext a b c; unfold floatMulAdd.chk
+  split
+  · rfl
+  · split <;> rfl
+
 namespace Cert
 
 /-! ## Values -/
@@ -93,11 +130,13 @@ theorem asInt_width (s : Bool) (fmt : FloatFmt) (x : BitVec fmt.width) :
 
 variable {f : Func}
 
-@[air_sem] theorem floatQuot_f16 (a b : Zig.Float .f16) : floatQuot f a b = floatQuot.anyFmt f a b := rfl
-@[air_sem] theorem floatQuot_f32 (a b : Zig.Float .f32) : floatQuot f a b = floatQuot.anyFmt f a b := rfl
-@[air_sem] theorem floatQuot_f64 (a b : Zig.Float .f64) : floatQuot f a b = floatQuot.anyFmt f a b := rfl
-@[air_sem] theorem floatQuot_f128 (a b : Zig.Float .f128) : floatQuot f a b = floatQuot.anyFmt f a b := rfl
-@[air_sem] theorem floatQuot_f80 (a b : Zig.Float .f80) : floatQuot f a b =
+/-! The quotient as a function: the operations with several routes take it so (`Zig.Float.divRoutes`). -/
+
+@[air_sem] theorem floatQuot_f16 : (floatQuot f : Zig.Float .f16 → _ → _) = fun a b => floatQuot.anyFmt f a b := rfl
+@[air_sem] theorem floatQuot_f32 : (floatQuot f : Zig.Float .f32 → _ → _) = fun a b => floatQuot.anyFmt f a b := rfl
+@[air_sem] theorem floatQuot_f64 : (floatQuot f : Zig.Float .f64 → _ → _) = fun a b => floatQuot.anyFmt f a b := rfl
+@[air_sem] theorem floatQuot_f128 : (floatQuot f : Zig.Float .f128 → _ → _) = fun a b => floatQuot.anyFmt f a b := rfl
+@[air_sem] theorem floatQuot_f80 : (floatQuot f : Zig.Float .f80 → _ → _) = fun a b =>
     if floatRt f && f.dialect.floatRules == .aarch64 then Zig.Float.divXf3 a b
     else floatQuot.anyFmt f a b := rfl
 
@@ -121,8 +160,12 @@ attribute [air_sem] Value.f80? floatUn floatBin floatMinMax floatArith floatCmp 
 /-! These read the dialect of `f`. `simp` unfolds a definition before it simplifies the arguments, so the
 certificate's facts would not find the function's name in the body; it rewrites by an equation after them. -/
 
-attribute [air_sem] softF80.eq_def floatRoundFn.eq_def floatQuot.anyFmt.eq_def floatMulAdd.eq_def
-  floatMulAdd.fused.eq_def floatMulAdd.chk.eq_def
+attribute [air_sem] softF80.eq_def floatRoundFn.eq_def floatQuot.anyFmt.eq_def floatMulAddBy.eq_def
+  Zig.Float.divTrunc Zig.Float.divFloor Zig.Float.divCeil Zig.Float.divTruncRt
+  Zig.Float.divFloorRt Zig.Float.divTruncRt016 Zig.Float.divFloorRt016
+  Zig.Float.divCeilRt016 Zig.Float.divTruncXf3 Zig.Float.divFloorXf3 Zig.Float.divCeilXf3
+  floatMulAdd.fused.eq_def floatMulAdd_direct floatMulAdd_viaF64 floatMulAdd_viaF64MulAdd floatMulAdd_chk
+  List.map_cons List.map_nil libmScalar.eq_def libmOp
 
 end Cert
 

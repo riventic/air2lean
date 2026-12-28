@@ -42,9 +42,11 @@ translated (an extern or modelled function, the environment of an open interface
 
 `args.zig` has one root per value kind (integers, float, `bool`, enum, struct, packed struct,
 optional, error set and union, tagged union, array, vector, slice, pointers), one for each way to
-pass the argument on, and the `reads*` roots that are rejected. `air-args/` is its export for every
-Zig version. `test_args.py` checks what is accepted and rejected, `EvalArgs.lean` evaluates the accepted
-roots to the native results in `expected-args.txt` (Debug and ReleaseSafe agree), and
+pass the argument on, and the `reads*` roots, whose callee may read the argument: it is carried as bytes, or
+rejected. `air-args/` is its export for every
+Zig version. `test_args.py` checks what is accepted and rejected, `EvalArgs.lean` evaluates the `arg*`
+roots to the native results in `expected-args.txt` (Debug and ReleaseSafe agree), `EvalReads.lean` the carried
+`reads*` roots to `expected-reads.txt` (what reads the argument is `.unspecified`), and
 `ptrBit` shows that the address of an `undefined` pointer is `.unspecified`.
 
 ## Observing an `undefined` pointer

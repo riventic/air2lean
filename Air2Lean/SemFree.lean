@@ -207,16 +207,16 @@ theorem refStore_off {p v : Val} (hp : freeVal x p = true) (hv : freeVal x v = t
     refStore f env p v = refStore f env' p v := by
   simp only [refStore, operand_off h f hv, operandTy_off h hp, operandTy_off h hv]
 
-theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) :
-    storeAs f env p a v = storeAs f env' p a v := by
+theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) (exact : Bool) :
+    storeAs f env p a v exact = storeAs f env' p a v exact := by
   cases v <;> first
     | rfl
     | simp only [storeAs, operand_off h f hv, operandTy_off h hv]
 
-theorem storePlace_off {v : Val} (hv : freeVal x v = true) (pl : Place) (a : Nat) (q : Zig.Ptr) :
-    storePlace f env pl a q v = storePlace f env' pl a q v := by
+theorem storePlace_off {v : Val} (hv : freeVal x v = true) (pl : Place) (a : Nat) (q : Zig.Ptr)
+    (exact : Bool) : storePlace f env pl a q v exact = storePlace f env' pl a q v exact := by
   cases pl with
-  | cell t off => exact storeAs_off h f hv _ _
+  | cell t off => exact storeAs_off h f hv _ _ _
   | bits r host off d =>
     cases v <;> first
       | rfl
@@ -238,6 +238,12 @@ theorem lanePtrAt_off {p v : Val} (hp : freeVal x p = true) (hv : freeVal x v = 
     lanePtrAt f env p rt v = lanePtrAt f env' p rt v := by
   simp only [lanePtrAt, ptrOperand, operand_off h f hp, operandTy_off h hp, indexOperand_off h f hv]
 
+theorem carriedOperand_off {v : Val} (hv : freeVal x v = true) (exact : Bool) :
+    carriedOperand f env exact v = carriedOperand f env' exact v := by
+  cases v <;> first
+    | rfl
+    | exact operand_off h f hv
+
 /-- `evalMem` reads the environment only through its operands. -/
 theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = evalMem f env' i := by
   obtain ⟨id, ty, op⟩ := i
@@ -257,7 +263,13 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
   case aggregateInit elems =>
     simp only [opVals] at hf
     simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
-      operand_off h f (List.all_eq_true.mp hf v hv)]
+      operand_off h f (List.all_eq_true.mp hf v hv),
+      mapM_agree (carriedOperand f env true) (carriedOperand f env' true) _ fun v hv =>
+        carriedOperand_off h f (List.all_eq_true.mp hf v hv) true]
+  case wrapOptional a | wrapErrPayload a | unionInit idx a =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
+    simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, List.mapM_cons, List.mapM_nil, operand_off h f hf,
+      carriedOperand_off h f hf]
   case bitcast s a =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
     simp only [evalMem, lanePtrAt_off h f hf (v := .void) rfl, evalPure, optPtrOperand, castPtr, ptrOperand,
@@ -268,7 +280,7 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
       operand_off h f hf.1, operandTy_off h hf.1]
   case memset d v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
-    simp only [evalMem, itemsOperand, ptrOperand, sliceOperand, memsetAs, operand_off h f hf.1,
+    simp only [evalMem, itemsOperand, ptrOperand, sliceOperand, memsetOp, memsetAs, operand_off h f hf.1,
       operandTy_off h hf.1, cellVal_off h f hf.2]
   case shuffle a b mask =>
     have hv := List.all_eq_true.mp hf
@@ -349,21 +361,21 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       freeBody x el.toList = true → execDispatch c id cs el env = execDispatch c id cs el env')
   case case1 => intro env env' _ _; simp only [execBody]
   case case2 => intro i rest env ih env' h hf; simp only [execBody]; exact ih env' h hf
-  case case32 =>
+  case case33 =>
     intro xv el env ih env' h _ hel
     simp only [execSwitch]
     exact ih env' h hel
-  case case33 =>
+  case case34 =>
     intro xv sc more el env ihb ihm env' h hcs hel
     simp only [freeCases, Bool.and_eq_true] at hcs
     simp only [execSwitch, caseHit_off h c.func xv sc hcs.1.1.1 hcs.1.1.2]
     refine bind_congr fun hit => ?_
     rw [ihb env' h hcs.1.2, ihm env' h hcs.2 hel]
-  case case34 =>
+  case case35 =>
     intro id body env ih env' h hf
     simp only [execLoop]
     rw [ih env' h hf]
-  case case31 =>
+  case case32 =>
     intro id cs el env ih env' h hcs hel
     simp only [execDispatch, ih _ env' h hcs hel]
   case case3 =>
@@ -513,12 +525,27 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
     have hargs : args.toList.all (freeVal x) = true := by
-      simpa only [freeOp, opVals] using freeInst_op hi
+      have := freeInst_op hi
+      simp only [freeOp, opVals, List.all_cons, Bool.and_eq_true] at this
+      exact this.2
     have hm : (callValue c env name sp args : StateT Frame _ Value) = callValue c env' name sp args := by
       have h := callValue_congr c (E₁ := env) (E₂ := env') name sp _root_.id args fun a ha =>
         ⟨operand_off h c.func (List.all_eq_true.mp hargs a ha), operandTy_off h (List.all_eq_true.mp hargs a ha)⟩
       rwa [Array.map_id] at h
     simp only [execInst, hn, hm]
+    exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
+  case case30 =>
+    intro i rest env callee args hnf hop ih env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := freeBody_cons hf
+    have hv := freeInst_op hi
+    simp only [freeOp, opVals, List.all_cons, Bool.and_eq_true] at hv
+    have hm : (callPtr c env callee args : StateT Frame _ Value) = callPtr c env' callee args := by
+      have h := callPtr_congr c (E₁ := env) (E₂ := env') _root_.id callee args
+        ⟨operand_off h c.func hv.1, operandTy_off h hv.1⟩ fun a ha =>
+        ⟨operand_off h c.func (List.all_eq_true.mp hv.2 a ha), operandTy_off h (List.all_eq_true.mp hv.2 a ha)⟩
+      rwa [Array.map_id] at h
+    rw [execInst_call hnf, execInst_call hnf, hm]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
   case case21 =>
     intro i rest env n hop ih env' h hf
@@ -585,12 +612,13 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     case errOk xv => exact ihr xv _ (h.set _ _ _) hrest
     case errErr n => exact ihe env' h hi.2
     all_goals rfl
-  case case30 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih env' h hf
+  case case31 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih
+      env' h hf
     obtain ⟨id, ty, op⟩ := i
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22,
-      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22,
+    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
+      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
       evalStep_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
 
