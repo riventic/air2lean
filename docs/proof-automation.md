@@ -1278,7 +1278,9 @@ region's size, and a failed search through them is exponential: 1.8M heartbeats 
 discharger, and what step 3 asks for each power, mask and remainder of the context, whatever the target
 (`3 ≤ k`, `(a + o) % 8 = 0`). No fact decides most of them, they are asked again for every goal, and their
 searches were 9.3M of the first 12M heartbeats of the arena's `alloc` step. The plain facts therefore also answer the
-target before step 3: one that they refute (`((p.add 16).add 8).off ≠ (p.add 24).off`) fails at once (ledger
+target before step 3: in a probe, one that they refute (`((p.add 16).add 8).off ≠ (p.add 24).off`) fails at
+once; an obligation goes on, as its context may be contradictory by the facts of step 3 (`0 < 2 ^ a`) or the
+congruence of atoms (ledger
 #refuted-target-case-search; regression in `SepAuto/Arith.lean`). A **probe** (a quick `arith`,
 the offsets' equation when two pointers are compared) searches the case facts within
 `probeCaseBudget` heartbeats of its own and fails past them: a probe may ask what no fact

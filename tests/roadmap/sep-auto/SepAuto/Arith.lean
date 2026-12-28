@@ -446,6 +446,23 @@ theorem from_cases (A k x0 x1 x2 x3 x4 x5 x6 : Nat) (hk : k < 64)
     (hm : (A + x0) % 2 ^ k = 0) (hn : (A + x1) % 8 = 0) : x0 ≤ 3 := by
   fsym_arith
 
+/-- A target that the plain facts refute (`b = 3`), in a context whose contradiction only the solver's own facts
+show: `0 < 2 ^ a`. -/
+theorem refuted_by_pow (a x y b c : Nat) (hx : x = 2 ^ a) (h : x + c ≤ y) (hy : y ≤ c) (hb : b = 3)
+    (hl : b ≤ x + 3) : b = 4 := by
+  fsym_arith
+
+/-- The same by the congruence of atoms, `f i = f j`. -/
+theorem refuted_by_atom (f : Nat → Nat) (i j b : Nat) (hi : i = j) (h : f i < f j) (hb : b = 3)
+    (hl : b ≤ f i + 3) : b = 4 := by
+  fsym_arith
+
+open Zig Zig.FAssn in
+/-- And at a return, whose refutation of the context is a probe (without that congruence). -/
+theorem refuted_return (f : Nat → Nat) (i j b : Nat) (hi : i = j) (h : f i < f j) (hb : b = 3)
+    (hl : b ≤ f i + 3) : FTotalTriple emp (pure b : MemM Nat) (fun r => ⟪r = 4⟫) := by
+  fsym
+
 /-- A bound of an item is a plain fact, whatever stands in the proof of the item's index (here a disjunction). -/
 theorem item_bound (c : Array (BitVec 8)) (i n : Nat) (hi : i < c.size ∨ i + 1 < c.size)
     (hv : (c[i]'((id hi).elim id Nat.lt_of_succ_lt)).toNat < n) :
