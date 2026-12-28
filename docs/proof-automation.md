@@ -785,8 +785,9 @@ program: the statement it makes is a goal of the same judgment.
 * **Where the joined state is not enough**, the cases are used on demand: a side goal, a condition or an
   unreachable branch is proved case by case (`byPaths`, the walk stays one), and a step that no rule
   takes is tried in each case (`perPath`); those paths join again after that command.
-  What `byPaths` proved becomes a hypothesis (`assertNew`), so the cases are in one proof and not in each term
-  that needs the fact.
+  What `byPaths` proved becomes a hypothesis (`assertFacts`), so the cases are in one proof and not in each term
+  that needs the fact. A disequality does not (`newFacts`): `omega` would split on it in every later search, and a
+  `switch` decides one for each case that is not taken.
   A step that is stuck in every case is stuck: no case is walked twice, and the views of the joined
   state are tried without the cases, as each case tried its own.
 * **What a join forgets.** Paths that leave a block at different places and meet at an outer rest have often
