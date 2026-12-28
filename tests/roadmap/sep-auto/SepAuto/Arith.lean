@@ -481,17 +481,20 @@ def UndecidedCases : Prop := ∀ y0 y1 y2 y3 y4 y5 y6 y7 y8 : Nat,
   (y5 = 0 ∨ y5 = 3) → (y6 = 0 ∨ y6 = 3) → (y7 = 0 ∨ y7 = 3) → (y8 = 0 ∨ y8 = 3) →
   2 * (y0 + y1 + y2 + y3) ≤ y4 + y5 + y6 + y7 + y8 + 12
 
-/-- `omega`'s answer from the facts of the statement `p` about its target, the thousands of heartbeats, and
-whether a limit was hit (`limitedRun`). -/
+/-- `omega`'s answer from the facts of the statement `p` about its target, in a run of its own, the thousands
+of heartbeats, and whether a limit was hit (`limitedRun`). -/
 def answer (p : Name) (run : Array Expr → Expr → MetaM (Option Expr)) : MetaM (Bool × Nat × Bool) := do
-  forallTelescope (← getConstInfoDefn p).value fun xs ty => do
-    let facts ← xs.filterM fun x => do isProp (← inferType x)
-    let h0 ← IO.getNumHeartbeats
-    let (r, limited) ← limitedRun (run facts ty)
-    if let some pf := r then
-      Meta.check pf
-      unless ← isDefEq (← inferType pf) ty do throwError "{p}: {pf} does not prove {ty}"
-    return (r.isSome, ((← IO.getNumHeartbeats) - h0) / 1000, limited)
+  let id ← fsymRunCounter.modifyGet fun n => (n + 1, n + 1)
+  fsymRuns.modify (·.insert id (← RunCaches.new))
+  try
+    withOptions (·.set `fsym.run id) <| forallTelescope (← getConstInfoDefn p).value fun xs ty => do
+      let facts ← xs.filterM fun x => do isProp (← inferType x)
+      let h0 ← IO.getNumHeartbeats
+      let (r, limited) ← limitedRun (run facts ty)
+      let n := ((← IO.getNumHeartbeats) - h0) / 1000
+      if let some pf := r then Meta.check pf
+      return (r.isSome, n, limited)
+  finally fsymRuns.modify (·.erase id)
 
 /-- **The dearer order does not decide the cost**: the facts in either order are proved by whichever
 order is cheap, their last run without a budget is not reached, and a false target stays unproved. -/

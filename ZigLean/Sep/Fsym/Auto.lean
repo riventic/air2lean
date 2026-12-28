@@ -1390,8 +1390,8 @@ def withBudget (n : Nat) (x : MetaM (Option α)) : MetaM (Option α) := do
       s.restore; return none
 
 /-- The budgets of `omegaOrders`' tries, in thousand heartbeats (98 of 100 calls of the arena's `alloc`
-step end within the first), as far as all tries take at most a tenth of what is left of the context's
-limit: a probe's search (`probeCaseBudget`) keeps its budget for the order of the context. -/
+step end within the first), as far as all tries take about a tenth of what is left of the context's
+limit at most: a probe's search (`probeCaseBudget`) keeps its budget for the order of the context. -/
 def orderBudgets : CoreM (List Nat) := do
   let c ← read
   let left := (c.maxHeartbeats - ((← IO.getNumHeartbeats) - c.initHeartbeats)) / 1000
