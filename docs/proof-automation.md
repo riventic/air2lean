@@ -1283,6 +1283,15 @@ context's `maxHeartbeats`; wherever in the probe it runs out (in `omega`, or in 
 such as the rewrite of a split term), the probe fails, while the context's own limit still ends
 the run. Obligations (a rule's side goals, `fsym_arith`) are not bounded.
 
+The **order of the facts** decides what a call of `omega` costs on 50 facts and more (`omegaOrders`):
+`omega` numbers its variables as it meets them and breaks ties of its elimination by that number.
+Most large calls are 4 to 13 times cheaper with the newest fact first, a few are 100 times dearer.
+So each order gets a try of 5000 heartbeats, then of 40000, as far as the tries take at most a tenth
+of what is left of the limit, before the run in the order of the context without a budget: a call
+that ends within the first try is what it was, and no proof found there is lost. The solver's own
+questions (`extraFacts`) have only the tries: no goal needs their answer (ledger #omega-far-facts;
+regressions `cheaper_order`, `optional_ends` in `SepAuto/Arith.lean`).
+
 A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
 become `decide`s, and an equation of two decisions the equivalence of their propositions
 (`Bool.beq_eq_decide_eq`, `not_decide_eq`, `decide_eq_decide`; `ZigLean/Range.lean`), which `omega`

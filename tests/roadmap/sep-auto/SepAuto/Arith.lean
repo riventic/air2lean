@@ -453,6 +453,73 @@ theorem item_bound (c : Array (BitVec 8)) (i n : Nat) (hi : i < c.size ∨ i + 1
 
 end Budget
 
+/-! ## The order of the facts (`omegaOrders`, ledger #omega-far-facts) -/
+
+section Orders
+open Lean Meta Zig.Auto
+
+/-- A bound of the arena's `alloc` step with 36 of its facts, each name defined by those before it. `omega`
+needs 13000 heartbeats in this order and 1600 in the other one. -/
+def ChainedFacts : Prop := ∀ (S : Nat → Nat → Nat) (k x0 x2 x3 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17
+    x18 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35 : Nat) (i1 i4 i36 i37 : Int),
+  k < 64 → x0 + 2 ^ k < 18446744073709551616 → 0 ≤ i1 → (x2 + x3) % 8 = 0 → 0 ≤ i4 → (x5 + x6) % 8 = 0 →
+  x7 % 2 = 0 → x8 = (x7 / 2) <<< 1 → x9 + 24 = x8 → x10 + 1 = x11 → (x5 + (x6 + 16)) % 8 = 0 → x12 = x7 →
+  x13 + 24 = x12 → x14 ≤ S x7 24 → (x5 + (x6 + 24) + x15) % 2 ^ k = 0 → x16 = 24 + x15 → x17 = 24 + 2 ^ k →
+  x18 = x9 + 16 → x19 = (x18 + (x17 + x0)) / 2 →
+  x20 = S (x18 + (x17 + x0) + x19 + 1) ((x18 + (x17 + x0) + x19 + 1) % 2) → x21 = (x20 / 2) <<< 1 →
+  (x22 + x23) % 8 = 0 → x24 + 24 = x25 → x26 < 2 ^ k → (x22 + (x23 + 24) + x26) % 2 ^ k = 0 → x27 = 24 + x26 →
+  x28 = x27 + x0 → x29 = x26 + x0 → x30 = S (x16 + x0 + 1) ((x16 + x0 + 1) % 2) →
+  S x31 24 + x32 = S x7 24 + x33 → (x34 + x35) % 8 = 0 → 24 ≤ x31 →
+  S (x18 + (x17 + x0) + x19 + 1) ((x18 + (x17 + x0) + x19 + 1) % 2) + (x18 + (x17 + x0) + x19 + 1) % 2 =
+    x18 + (x17 + x0) + x19 + 1 →
+  (x23 : Int) = i36 → S x31 24 + 24 = x31 → (x35 : Int) = i37 →
+  i36 + 24 + (x26 : Int) ≤ (x23 : Int) + (x21 : Int)
+
+/-- Nine names of two values each: the search for a target that no fact decides splits every one. -/
+def UndecidedCases : Prop := ∀ y0 y1 y2 y3 y4 y5 y6 y7 y8 : Nat,
+  (y0 = 0 ∨ y0 = 3) → (y1 = 0 ∨ y1 = 3) → (y2 = 0 ∨ y2 = 3) → (y3 = 0 ∨ y3 = 3) → (y4 = 0 ∨ y4 = 3) →
+  (y5 = 0 ∨ y5 = 3) → (y6 = 0 ∨ y6 = 3) → (y7 = 0 ∨ y7 = 3) → (y8 = 0 ∨ y8 = 3) →
+  2 * (y0 + y1 + y2 + y3) ≤ y4 + y5 + y6 + y7 + y8 + 12
+
+/-- `omega`'s answer from the facts of the statement `p` about its target, the thousands of heartbeats, and
+whether a limit was hit (`limitedRun`). -/
+def answer (p : Name) (run : Array Expr → Expr → MetaM (Option Expr)) : MetaM (Bool × Nat × Bool) := do
+  forallTelescope (← getConstInfoDefn p).value fun xs ty => do
+    let facts ← xs.filterM fun x => do isProp (← inferType x)
+    let h0 ← IO.getNumHeartbeats
+    let (r, limited) ← limitedRun (run facts ty)
+    if let some pf := r then
+      Meta.check pf
+      unless ← isDefEq (← inferType pf) ty do throwError "{p}: {pf} does not prove {ty}"
+    return (r.isSome, ((← IO.getNumHeartbeats) - h0) / 1000, limited)
+
+/-- **The dearer order does not decide the cost**: the facts in either order are proved by whichever
+order is cheap, their last run without a budget is not reached, and a false target stays unproved. -/
+def cheaper_order : MetaM Unit := do
+  let (ok, n, _) ← answer ``ChainedFacts omegaRaw
+  unless ok && n > 10000 do throwError "cheaper_order: {n} heartbeats in the order of the context, {ok}"
+  for reversed in [false, true] do
+    let (ok, n, _) ← answer ``ChainedFacts fun fs ty =>
+      omegaOrders (if reversed then fs.reverse else fs) ty
+    unless ok && n < 9000 do throwError "cheaper_order: {n} heartbeats, {ok}, reversed {reversed}"
+  let (ok, _, _) ← answer ``ChainedFacts fun fs ty => do omegaOrders fs (← mkAppM ``Not #[ty])
+  if ok then throwError "cheaper_order: a false target was proved"
+
+/-- **A question that no goal needs has an end**: it stays open after its tries, and that failure
+counts as a limit, so no cache keeps it. -/
+def optional_ends : MetaM Unit := do
+  let (ok, n, limited) ← answer ``UndecidedCases (omegaOrders (optional := true))
+  if ok then throwError "optional_ends: a false target was proved"
+  unless limited && n < 100000 do throwError "optional_ends: {n} heartbeats, limited: {limited}"
+
+set_option maxHeartbeats 2000000 in
+run_meta cheaper_order
+
+set_option maxHeartbeats 2000000 in
+run_meta optional_ends
+
+end Orders
+
 /-! ## Shared certificates (`omegaRaw`; docs/proof-automation.md, "`omega`'s certificates are
 shared") -/
 
