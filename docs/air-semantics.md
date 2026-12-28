@@ -1904,15 +1904,15 @@ the certificate, its module and the library sources that they import: a change o
 repeats only the certificates that it changes, one of `Sem.lean` repeats all.
 
 On 2026-12-27 (macOS and Linux hosts together): 1273 different certificates for 6714 functions; 5744 functions
-check and 970 are named. That took 11.1 hours of Lean, at most 450 s for one certificate; one process may take
-12000 MiB. So the full run is one of main health or a nightly job, not of a pull request, and no job runs it yet.
+checked and 970 were named (966 now: `opaque_ptrs.optErase` checks). That took 11.1 hours of Lean, at most 450 s
+for one certificate; one process may take 12000 MiB. So the full run is one of main health or a nightly job, not of
+a pull request, and no job runs it yet.
 
 | Cause in `certificate-failures.json` | Functions | Translations |
 |---|---|---|
 | elaboration above 12000 MiB (the kernel evaluation `policies`, or the proofs of loops and concurrent functions) | 934 | 67 |
 | recursion depth in the lookup of a long function name | 16 | 6 |
 | recursion depth of a quoted function | 12 | 4 |
-| no case split of `Value.ofOpt` on an optional pointer erased to `*anyopaque` | 4 | 4 |
 | the big-endian encoding of an integer with excess alignment stays an unreduced `if` | 2 | 1 |
 | step of a loop body: heartbeat timeout | 2 | 1 |
 
