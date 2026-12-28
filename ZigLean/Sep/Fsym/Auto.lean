@@ -11556,6 +11556,7 @@ def isDisequality (φ : Expr) : Bool :=
 Not a disequality either: every later search would split on it. A `switch` decides one for each case that is not
 taken, so a chain of `n` tests of one value would carry up to `n` of them, each paid again by every test after it. -/
 def newFacts (g : MVarId) (facts : Array (Expr × Expr)) : MetaM (Array (Expr × Expr)) := g.withContext do
+  if facts.isEmpty then return #[]
   let lctx ← getLCtx
   if facts.any fun (φ, pf) => hasFVarOutside lctx φ || hasFVarOutside lctx pf then return #[]
   let mut seen : Std.HashSet Expr := {}
