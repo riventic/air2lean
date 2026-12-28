@@ -64,7 +64,12 @@ theorem loadEnc (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.load
   unfold Sem.loadEnc
   split
   · exact load ..
-  · exact .stuck
+  · unfold Sem.loadCarried
+    split
+    · rename_i u _ _
+      exact (loadBytes ..).bind fun bs =>
+        get_read (fun m => loaded f.noBody m.blocks (f.types.size + 1) u bs) fun _ _ _ => rfl
+    · exact .stuck
 
 theorem storeUndefEnc (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.storeUndefEnc f t p al) := by
   unfold Sem.storeUndefEnc
@@ -78,7 +83,10 @@ theorem storeEnc (f : Func) (t : Option TyId) (p : Ptr) (al : Nat) (w : Value) :
   split
   · split
     · exact .ite (store ..) .stuck
-    · exact .stuck
+    · unfold storeCarried
+      split
+      · exact (lift _).bind fun _ => storeBytes ..
+      · exact .stuck
   · exact .stuck
 
 theorem loadAs (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.loadAs f t p al) := by
@@ -89,7 +97,8 @@ theorem loadAs (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.loadA
   · exact .ite (withPtrEnc f fun e => (load ..).bind fun _ => .pure _) (loadEnc ..)
   · exact loadEnc ..
 
-theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) : ReadCongr (Sem.storeAs f env p al v) := by
+theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) (exact : Bool) :
+    ReadCongr (Sem.storeAs f env p al v exact) := by
   unfold Sem.storeAs
   split
   · split
@@ -112,8 +121,8 @@ theorem loadPlace (f : Func) (pl : Place) (al : Nat) (q : Ptr) : ReadCongr (Sem.
   | bits r host off d => exact @bitLoad _ _ d.inst ..
   | cell t off => exact loadAs ..
 
-theorem storePlace (f : Func) (env : Env) (pl : Place) (al : Nat) (q : Ptr) (v : Val) :
-    ReadCongr (Sem.storePlace f env pl al q v) := by
+theorem storePlace (f : Func) (env : Env) (pl : Place) (al : Nat) (q : Ptr) (v : Val) (exact : Bool) :
+    ReadCongr (Sem.storePlace f env pl al q v exact) := by
   unfold Sem.storePlace
   cases pl with
   | bits r host off d =>
@@ -267,6 +276,13 @@ theorem memsetAs (f : Func) (env : Env) (t : TyId) (p : Ptr) (n : BitVec 64) (a 
   · exact (lift _).bind fun _ => .ite (memset ..) .stuck
   · exact .stuck
 
+theorem memsetOp (f : Func) (env : Env) (t : TyId) (p : Ptr) (n : BitVec 64) (a : Nat) (v : Val) :
+    ReadCongr (Sem.memsetOp f env t p n a v) := by
+  unfold Sem.memsetOp
+  split
+  · exact memset ..
+  · exact memsetAs ..
+
 theorem checkParentOf (f : Func) (c : TyId) (r : Ptr) : ReadCongr (Sem.checkParentOf f c r) := by
   unfold Sem.checkParentOf
   split
@@ -284,6 +300,19 @@ theorem caseHit (f : Func) (env : Env) (x : Value) (sc : SwitchCase) : ReadCongr
   · exact .lift _
   · exact .ite ((mapM (fun _ => (lift _).bind fun _ => ptrEqAddr ..) _).bind fun _ => .pure _) .stuck
   · exact .ite (.lift _) .stuck
+
+theorem libmScalar (f : Func) (op : Air2Lean.LibmOp) (t : TyId) (v : Value) : ReadCongr (Sem.libmScalar f op t v) := by
+  unfold Sem.libmScalar
+  split
+  · exact (lift _).bind fun _ => (lift _).bind fun _ => (libmCall ..).bind fun _ => .pure _
+  · exact .stuck
+
+theorem libmLanes (f : Func) (op : Air2Lean.LibmOp) (c : TyId) (vs : List Value) :
+    ReadCongr (Sem.libmLanes f op c vs) := by
+  unfold Sem.libmLanes
+  split
+  · exact (lift _).bind fun _ => (lift _).bind fun _ => (mapM (fun _ => libmCall ..) _).bind fun _ => .pure _
+  · exact .stuck
 
 theorem lanePtrAt (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) :
     ReadCongr (Sem.lanePtrAt f env p rt idx) := by
@@ -327,13 +356,17 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact checkBound ..
       | with_reducible exact checkCount ..
       | with_reducible exact checkSliceIndex ..
-      | with_reducible exact memsetAs ..
+      | with_reducible exact memsetOp ..
       | with_reducible exact checkCopyLen ..
       | with_reducible exact memmove ..
       | with_reducible exact memcpy ..
       | with_reducible exact checkParentOf ..
       | with_reducible exact ptrNonnull ..
       | with_reducible exact tlsPtr ..
+      | with_reducible exact returnAddress
+      | with_reducible exact returnAddressOf ..
+      | with_reducible exact libmScalar ..
+      | with_reducible exact libmLanes ..
       | with_reducible exact ptrIsNull ..
       | with_reducible exact ptrRequireNonNull ..
       | with_reducible exact optPtrEqAddr ..
@@ -472,6 +505,26 @@ theorem agreesS_get : AgreesS E l r (get : SM Frame) get := fun fr => (ReadCongr
 theorem agreesS_modify (g : Frame → Frame) : AgreesS E l r (modify g : SM Unit) (modify g) :=
   fun fr => (ReadCongr.pure ((), g fr)).agrees
 
+/-- A step of the OS model on its operands. -/
+theorem agreesS_osRun {X α : Type} (enc : α → Value) (x : Result X) {step : X → MemM α} (h : ∀ x, ReadCongr (step x)) :
+    AgreesS E l r (osRun enc x step) (osRun enc x step) :=
+  agreesS_bind (agreesS_liftR x) fun x => agreesS_lift ((h x).map enc).agrees
+
+/-- A call of the OS model: a mapping and the `errno` cell read no footprint and no clock
+(`ReadCongr.mmap`, …), and a row of the scheduler is stuck here. -/
+theorem agreesS_evalOs (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
+    AgreesS E l r (evalOs f env fn args) (evalOs f env fn args) := by
+  unfold evalOs
+  dsimp only
+  repeat' first
+    | exact agreesS_liftR _
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.mmap ..
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.munmap ..
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.mremap ..
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.errnoPtr
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.stuck
+    | split
+
 section Loop
 open Lean.Order
 
@@ -568,19 +621,19 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       (execDispatch ⟨prog, f, args, o₂, fun _ => none, slots⟩ id cs el env))
   case case1 => intros; simp only [execBody]; exact agreesS_liftR _
   case case2 => intro i rest env ih; simp only [execBody]; exact ih
-  case case32 => intro x el env ih; simp only [execSwitch]; exact ih
-  case case33 =>
+  case case33 => intro x el env ih; simp only [execSwitch]; exact ih
+  case case34 =>
     intro x sc more el env ihb ihm
     unfold execSwitch
     refine agreesS_bind (agreesS_liftMem (ReadCongr.caseHit ..).agrees) fun b => ?_
     split
     · exact ihb
     · exact ihm
-  case case34 =>
+  case case35 =>
     intro id body env ih
     simp only [execLoop]
     exact agreesS_loop _ (agreesS_iteration prog f args slots ih)
-  case case31 =>
+  case case32 =>
     intro id cs el env ih
     simp only [execDispatch]
     refine agreesS_loop _ (agreesS_iteration prog f args slots (agreesS_bind agreesS_get fun fr => ?_))
@@ -591,7 +644,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *
     subst_vars
-    simp only [execInst, evalStep_memM, callValue_memM]
+    simp only [execInst, evalStep_memM, callValue_memM, callPtr]
     try simp only [*, ↓reduceIte, Bool.false_eq_true]
     repeat' (first
       | assumption
@@ -601,6 +654,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_get
       | with_reducible exact agreesS_modify _
       | with_reducible exact agreesS_retLoadVal ..
+      | with_reducible exact agreesS_evalOs ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_lift (h _ _)
@@ -653,6 +707,14 @@ class ModelsCongr (p : Prog) [Models p] : Prop where
 
 theorem ModelsCongr.of_empty {p : Prog} [Models p] (h : p.models = #[]) : ModelsCongr p :=
   ⟨fun name _ hm => by rw [isModel_of_empty h name] at hm; cases hm⟩
+
+/-- No function of a certificate calls a model: every model's call is stuck. -/
+theorem ModelsCongr.of_stuck {p : Prog} [Models p] (h : ∀ name args, Models.ext p name args = StateT.lift Sem.stuck) :
+    ModelsCongr p :=
+  ⟨fun name args hm => by
+    have : modelCall p name args = StateT.lift Sem.stuck := by
+      simp only [modelCall, hm, ite_true, h]; rfl
+    rw [this]; exact .stuck⟩
 
 theorem modelCall_congr (p : Prog) [Models p] [ModelsCongr p] (name : String) (args : List Value) :
     ReadCongr (modelCall p name args) := by
@@ -772,7 +834,7 @@ theorem agrees_illTyped {p : Prog} [Models p] {n : String} {f : Func} {args : Li
 
 /-- A function whose body calls only `names` depends on the oracle only there. -/
 theorem execFunc_calls {p : Prog} {f : Func} {names : List String} {o₁ o₂ : Oracle}
-    (hc : Walk.everyBody (callsIn names) f.body.toList = true) (h : ∀ n ∈ names, o₁ n = o₂ n)
+    (hc : Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList = true) (h : ∀ n ∈ names, o₁ n = o₂ n)
     (args : List Value) : execFunc p o₁ f args = execFunc p o₂ f args := by
   unfold execFunc
   simp only [execBody_calls p f args (fun _ => none) _ h _ _ hc]
@@ -786,7 +848,7 @@ theorem Oracle.only_eq {names : List String} {o : Oracle} : ∀ c ∈ names, o c
 
 /-- Oracles that agree on the callees of `f` give runs of `f` that agree. -/
 theorem execFunc_agrees_calls {p : Prog} {f : Func} {names : List String} {o A : Oracle}
-    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hc : Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList = true)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (o c args) (A c args)) (args : List Value) :
     Agrees E l r (execFunc p o f args) (execFunc p A f args) := by
   rw [execFunc_calls hc Oracle.only_eq, execFunc_calls (o₁ := A) hc Oracle.only_eq]
@@ -798,14 +860,14 @@ theorem execFunc_agrees_calls {p : Prog} {f : Func} {names : List String} {o A :
 /-- **One caller.** A function whose callees answer as `G` does, and whose run under `G` is `G`'s own
 answer, answers as `G`. -/
 theorem agrees_execFunc {p : Prog} {n : String} {f : Func} {names : List String} {o G : Oracle}
-    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hc : Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList = true)
     (hfix : ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (o c args) (G c args)) (args : List Value) :
     Agrees E l r (execFunc p o f args) (G n args) :=
   hfix args ▸ execFunc_agrees_calls hc hcall args
 
 theorem agrees_run {p : Prog} [Models p] {n : String} {f : Func} {names : List String} {G : Oracle}
-    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList = true)
     (hfix : ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (run p c args) (G c args)) (args : List Value) :
     Agrees E l r (run p n args) (G n args) := by
@@ -817,7 +879,7 @@ open Lean.Order in
 where they have a behaviour, so do the functions `ns`. -/
 theorem agrees_recursive {p : Prog} [Models p] {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+      Walk.everyBody (callsIn (p.fnTargets f) (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E true r (run p c args) (G c args))
     (hb : NoModel p ns := by first | exact NoModel.of_empty rfl | decide) :
     ∀ n ∈ ns, ∀ args, Agrees E true r (run p n args) (G n args) := by
@@ -863,7 +925,7 @@ variable {E : Error → Prop} {l r : Bool}
 
 /-- An oracle below another one on the callees of `f` gives a run of `f` below. -/
 theorem execFunc_le_calls {p : Prog} {f : Func} {names : List String} {o A : Oracle}
-    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hc : Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList = true)
     (hcall : ∀ c ∈ names, ∀ args, A c args ⊑ o c args) (args : List Value) :
     execFunc p A f args ⊑ execFunc p o f args := by
   rw [execFunc_calls hc Oracle.only_eq, execFunc_calls (o₁ := o) hc Oracle.only_eq]
@@ -874,7 +936,7 @@ theorem execFunc_le_calls {p : Prog} {f : Func} {names : List String} {o A : Ora
 
 /-- **One caller, exactly.** -/
 theorem run_eq {p : Prog} [Models p] {n : String} {f : Func} {names : List String} {G : Oracle}
-    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn (p.fnTargets f) names) f.body.toList = true)
     (hfix : ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, run p c args = G c args) (args : List Value) :
     run p n args = G n args := by
@@ -883,7 +945,7 @@ theorem run_eq {p : Prog} [Models p] {n : String} {f : Func} {names : List Strin
 /-- **Recursive callers: soundness.** -/
 theorem run_le_recursive {p : Prog} [Models p] {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+      Walk.everyBody (callsIn (p.fnTargets f) (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, run p c args ⊑ G c args)
     (hb : NoModel p ns := by first | exact NoModel.of_empty rfl | decide) :
     ∀ n ∈ ns, ∀ args, run p n args ⊑ G n args := by
@@ -914,7 +976,7 @@ theorem run_le_recursive {p : Prog} [Models p] {ns names : List String} {G : Ora
 
 /-- A certified function of the closed table `t` that has soundness only. -/
 theorem run_le_table {p : Prog} [Models p] {t cs : Table} {G : Oracle} (hG : runOn p t ⊑ G)
-    (hc : (t.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn cs) f.body.toList) = true)
+    (hc : (t.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn (p.fnTargets f) cs) f.body.toList) = true)
     {n : String} (hn : n ∈ t) (args : List Value)
     (hcs : ∀ c ∈ cs, c ∈ t ∨ p.isModel c = true := by exact fun _ h => .inl h) : run p n args ⊑ G n args := by
   rw [← runOn_eq_run hc hn args hcs]; exact hG n args
@@ -932,7 +994,7 @@ theorem map_le_run {α : Type} {enc : α → Value} {x : MemM α} {y : MemM Valu
 leave (`hleast`), so it is their run. -/
 theorem run_eq_recursive {p : Prog} [Models p] {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+      Walk.everyBody (callsIn (p.fnTargets f) (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, run p c args = G c args)
     (hleast : ∀ o : Oracle,
       (∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args) →
@@ -953,7 +1015,7 @@ noncomputable def agreeing (E : Error → Prop) (p : Prog) [Models p] (ns : List
 leave (`hleast`), and `agreeing` is one. -/
 theorem agrees_eq_recursive {p : Prog} [Models p] {ns names : List String} {G : Oracle}
     (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
-      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+      Walk.everyBody (callsIn (p.fnTargets f) (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
     (hcall : ∀ c ∈ names, ∀ args, Agrees E false false (run p c args) (G c args))
     (hns : ∀ c ∈ names, c ∉ ns)
     (hleast : ∀ o : Oracle,

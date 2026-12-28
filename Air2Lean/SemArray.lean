@@ -207,6 +207,16 @@ theorem Stored.memset_undef {e : Zig.Enc α} (h : Stored f.noBody (f.types.size 
   simp only [memsetItem, hs, Option.all_none, ↓reduceIte]
   exact he.memset al p k none (fun _ ha => by cases ha)
 
+/-- The generated code of a 32-bit target counts the items in a `BitVec 32` (`Zig.memsetOf`), the interpreter
+in 64 bits. The other operations with a count or an index in a `usize` (`Zig.memcpyOf`, `Ptr.elemOf`, `readSliceOf`,
+`indexOf`) are outside the certificate fragment there (`ptr64`, `slice64`). -/
+@[air_sem] theorem memsetOf_32 {e : Zig.Enc α} (al : Nat) (p : Zig.Ptr) (k : BitVec 32) (v : Option α) :
+    @Zig.memsetOf α e 32 al p k v = @Zig.memset α e al p (.ofNat 64 k.toNat) v := by
+  have h : (BitVec.ofNat 64 k.toNat).toNat = k.toNat := by simp only [BitVec.toNat_ofNat]; omega
+  unfold Zig.memsetOf Zig.memset
+  rw [h]
+  rfl
+
 /-! ## Operations
 
 A certificate keeps an array in the form `Value.ofArr enc v`: a constant and an `aggregate_init` become one

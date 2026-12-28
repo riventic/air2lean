@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemStruct
 import Air2Lean.SemStored
 import Air2Lean.SemVec
@@ -23212,8 +23213,40 @@ theorem policies : program.tickPolicies =
       ("vectors.vOverflow", { loop := false, entry := false, frame := false }),
       ("vectors.vShift", { loop := false, entry := false, frame := false }),
       ("vectors.vToFloat", { loop := false, entry := false, frame := false }),
-      ("vectors.xorLanes", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("vectors.xorLanes", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 22
+    [⟨"vectors.addTo", #[], #[], #[], true, false, false, false⟩,
+      ⟨"vectors.andLanes", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.checkedAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.fDot", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.fMax", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.fMin", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.interleave", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.maxLane", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.minLane", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.orLanes", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.pick", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.reverse", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.sMod", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.sRem", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.satAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.splatAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.twiceInMem", #["vectors.addTo"], #["vectors.addTo"], #[], true, false, false, false⟩,
+      ⟨"vectors.uDotWrap", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.uMinLane", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vAbs", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vBits", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vDiv", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vLess", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vMinMax", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vMod", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vNarrow", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vNeg", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vOverflow", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vShift", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.vToFloat", #[], #[], #[], false, false, false, false⟩,
+      ⟨"vectors.xorLanes", #[], #[], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `vectors.addTo` in the original program. -/
 def air_addTo : _root_.Air2Lean.Func := source_0
@@ -25040,7 +25073,7 @@ theorem xorLanes_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, source_0, lookup_andLanes, source_1, lookup_checkedAdd, source_2, lookup_interleave, source_6, lookup_maxLane, source_7, lookup_minLane, source_8, lookup_orLanes, source_9, lookup_pick, source_10, lookup_reverse, source_11, lookup_sMod, air_sMod, source_12, callee_0, lookup_sRem, air_sRem, source_13, lookup_satAdd, source_14, lookup_splatAdd, source_15, lookup_uDotWrap, source_17, lookup_uMinLane, source_18, lookup_vAbs, source_19, lookup_vBits, source_20, lookup_vLess, source_22, lookup_vMinMax, source_23, lookup_vNarrow, source_25, lookup_vShift, source_28, lookup_xorLanes, source_30]
 
 def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
@@ -25119,7 +25152,8 @@ theorem twiceInMem_fix (args : List Value) :
     · exact absurd ‹_› h
     · rfl
 
-theorem twiceInMem_calls : Walk.everyBody (callsIn (["vectors.addTo"] : List String)) air_twiceInMem.body.toList = true := by
+theorem twiceInMem_calls : Walk.everyBody (callsIn (program.fnTargets air_twiceInMem) (["vectors.addTo"] : List String)) air_twiceInMem.body.toList = true := by
+  generalize program.fnTargets air_twiceInMem = targets
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_twiceInMem, source_16, callee_1, bound_1]
 
 /-- `vectors.twiceInMem` answers its callers as `callGen`. -/

@@ -54,7 +54,7 @@ be stated, let alone proved.
   (`concFunctions`). The environment can also call back every function whose address the program
   takes, so each of them that has a step on shared state is concurrent too.
 * **Fail closed.** `--proof-api` rejects a program with open interfaces (its generated lemmas do
-  not carry `[Ext]` yet; `--air-certificate` already excludes every model registry).
+  not carry `[Ext]` yet). `--air-certificate` leaves out each function that calls through a pointer.
   All four Zig versions take the same path: the entry names the struct, not the
   version's signatures.
 

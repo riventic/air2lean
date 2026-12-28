@@ -25,6 +25,11 @@ floatconv.toByte
 floatconv.toI32
 floatconv.toU64
 floatops.cmp64
+floatops.op128
+floatops.op16
+floatops.op32
+floatops.op64
+floatops.op80
 floats.celsius
 floats.clamp
 floats.dot
@@ -67,6 +72,7 @@ layout.setNib
 layout.setNum
 layout.setRegFlags
 layout.shapeArea
+layout.twice
 layout.useRec
 layout.waiterInit
 layout.wordArg

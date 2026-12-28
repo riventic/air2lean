@@ -9,8 +9,9 @@ oracle (or one named oracle, where the boundary needs a call).
 A read-only copy is `%a = alloc; store(%a, %y); %b = bitcast(%a)` to a const pointer, read by
 `load(%b)`. The rewrite drops the three and every such `load`, and reads `%y` instead.
 
-* `copy_le`, `loop_le`, `beside_le`, `field_le`: instances of the theorem, `⊑`. A copy read by `load`s only, whole or
-  through a pointer to a field, is no block (`Sem.copyAlloc`), so it moves no later block.
+* `copy_le`, `loop_le`, `beside_le`, `field_le`, `len_le`: instances of the theorem, `⊑`. A copy read by `load`s
+  only, whole or through a pointer to a field or to a slice's length, is no block (`Sem.copyAlloc`), so it
+  moves no later block.
 * `copy_not_eq`: `=` is false. An oracle that returns a value of another type than the call's makes
   the function before stuck at the copy's store; the function after has no store.
 * `location_not_ub`: the copy's *value* is forwarded, not the place it was read from. With a write
@@ -36,11 +37,13 @@ open Air2Lean Air2Lean.Sem Lean.Order
 set_option maxHeartbeats 1600000
 
 /-- Type 3 is `*u8`, 6 is `**u8`, 7 is `*const *u8`, 8 is `*const u8`, 9 is `*const volatile *u8`,
-10 is `S = struct { p: *u8 }`, 11 is `*S`, 12 is `*const S`. -/
+10 is `S = struct { p: *u8 }`, 11 is `*S`, 12 is `*const S`, 13 is `[]u8`, 14 is `*[]u8`, 15 is `*const []u8`,
+16 is `*const usize`. -/
 def types : Array Ty := #[
   .void, .noreturn, .int false 8, .ptr "one" false 2, .int false 64, .bool, .ptr "one" false 3,
   .ptr "one" true 3, .ptr "one" true 2, .ptr "one" true 3, .struct "S" "auto" #[("p", 3)],
-  .ptr "one" false 10, .ptr "one" true 10]
+  .ptr "one" false 10, .ptr "one" true 10, .ptr "slice" false 2, .ptr "one" false 13, .ptr "one" true 13,
+  .ptr "one" true 4]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -50,7 +53,8 @@ def layouts : Array Layout := #[
   { ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 }, ptrLayout,
   { ptrLayout with ptrAlign := some 8, isVolatile := true },
   { size := some 8, align := some 8, offsets := #[0] }, { ptrLayout with ptrAlign := some 8 },
-  { ptrLayout with ptrAlign := some 8 }]
+  { ptrLayout with ptrAlign := some 8 }, { ptrLayout with size := some 16 }, { ptrLayout with ptrAlign := some 8 },
+  { ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 }]
 
 /-- The raw functions' profile (`rawFn`); the decoder records its libm key in every function. -/
 def profile : BuildProfile :=
@@ -83,7 +87,10 @@ theorem not_ub {x y : Zig.MemM Value} {m : Zig.Mem} {v : Value} {w : Except Zig.
   · cases h'
   · rw [hy] at h'; cases h'; exact h rfl
 
-attribute [local air_sem] outcome execFunc fn types layouts ptrLayout Env.hold Copies.fwdFunc Copies.sel
+/-- A slice's length is 8 bytes after its pointer. -/
+theorem ptrBytes : (Dialect.ofVersion .v0_16_0).ptrBytes = 8 := rfl
+
+attribute [local air_sem] ptrBytes outcome execFunc fn types layouts ptrLayout Env.hold Copies.fwdFunc Copies.sel
   Copies.keepsAlloc Copies.fwdBody Copies.fwdInst Copies.fwdCases Copies.okBody Copies.okInst
   Copies.okCases Copies.step Copies.proj Copies.ren Copies.use Copies.fresh Copies.Role.src Copies.lookup_cons
   List.lookup_nil Renumber.renFlat Renumber.renVal Renumber.topVals
@@ -146,7 +153,7 @@ def calledAfter : Func :=
 def voids : Oracle := fun _ _ => pure .void
 
 theorem g_not_panic : panicOf? "canon.g" = none := by rfl
-theorem g_unbound : threadFn? "canon.g" .std = none := (rfl)
+theorem g_unbound : boundStdFn? "canon.g" .std = none := (rfl)
 
 theorem called_before (prog : Prog) : outcome (execFunc prog voids calledBefore []) mem = none := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
@@ -186,6 +193,27 @@ theorem field_le (prog : Prog) (o : Oracle) (args : List Value) :
     rfl
   exact h ▸ Copies.execFunc_forward_le (· == 1) prog o fieldBefore
     (by rw [Copies.fwdOk, h]; simp [fieldBefore, fieldAfter, air_sem]) args
+
+/-- `const p = &s; return p.len;` for a slice `s`. -/
+def lenBefore : Func :=
+  fn #[13] 4 #[⟨0, 13, .arg 0⟩, ⟨1, 14, .alloc⟩, ⟨2, 0, .store (.inst 1) (.inst 0)⟩,
+    ⟨3, 15, .bitcast false (.inst 1)⟩, ⟨8, 16, .sliceFieldPtr true (.inst 3)⟩, ⟨4, 4, .load (.inst 8)⟩,
+    ⟨7, 1, .ret (.inst 4)⟩]
+
+/-- The rewrite's output. -/
+def lenAfter : Func :=
+  fn #[13] 4 #[⟨0, 13, .arg 0⟩, ⟨8, 4, .sliceLen (.inst 0)⟩, ⟨7, 1, .ret (.inst 8)⟩]
+
+def sliceArgs : List Value := [.slice ⟨⟨some 0, 0⟩, 1⟩]
+def structArgs : List Value := [.ofList [.ptr ⟨some 0, 0⟩]]
+
+theorem len_le (prog : Prog) (o : Oracle) (args : List Value) :
+    execFunc prog o lenBefore args ⊑ execFunc prog o lenAfter args := by
+  have h : Copies.fwdFunc (· == 1) lenBefore = lenAfter := by
+    simp [lenBefore, lenAfter, air_sem]
+    rfl
+  exact h ▸ Copies.execFunc_forward_le (· == 1) prog o lenBefore
+    (by rw [Copies.fwdOk, h]; simp [lenBefore, lenAfter, air_sem]) args
 
 /-- `while (true) { const y = x.*; const p = &y; x.* = y +% 1; if (p.* == 8) return x.*; }`: the copy
 of an iteration holds that iteration's `y`. -/
@@ -401,6 +429,12 @@ def rawField : RawFunc :=
     inst 4 "load" 3 #[.inst 8], inst 5 "alloc" 3, inst 6 "cmp_lt" 5 #[.inst 5, .inst 4],
     inst 7 "ret" 1 #[.inst 6]]
 
+/-- `lenBefore` as raw AIR. -/
+def rawLen : RawFunc :=
+  rawFn #[13] 4 #[arg 13, inst 1 "alloc" 14, inst 2 "store" 0 #[.inst 1, .inst 0],
+    inst 3 "bitcast" 15 #[.inst 1], inst 8 "ptr_slice_len_ptr" 16 #[.inst 3], inst 4 "load" 4 #[.inst 8],
+    inst 7 "ret" 1 #[.inst 4]]
+
 /-- `loopBefore` as raw AIR. -/
 def rawLoop : RawFunc :=
   rawFn #[3] 2 #[arg 3, { inst 1 "loop" 1 with body := #[inst 2 "load" 2 #[.inst 0], inst 3 "alloc" 3,
@@ -450,6 +484,20 @@ def rawWith (is : Array RawInst) (extra : Array RawInst := #[]) : RawFunc :=
   rawFn #[3] 3 (#[arg 3, inst 1 "alloc" 6, inst 2 "store" 0 #[.inst 1, .inst 0]] ++ is ++ extra ++
     #[inst 7 "ret" 1 #[.inst 4]])
 
+/-- `const p = &x; return p.f;` for the field `idx`, of the type `ft`, of a parameter of the type `t`: a tagged union
+`U = union(enum(u8)) { a: u8, b: bool }` (18) or a `packed struct { lo: u4, hi: u4 }` (22), whose field `hi` has a
+bit-pointer. `pt` and `ct` are the pointers to `t`, `rt` that to the field. -/
+def rawPart (t pt ct rt ft : TyId) (idx : Nat) : RawFunc :=
+  let one : Layout := { size := some 1, align := some 1 }
+  { rawFn #[t] ft #[arg t, inst 1 "alloc" pt, inst 2 "store" 0 #[.inst 1, .inst 0], inst 3 "bitcast" ct #[.inst 1],
+      { inst 8 "struct_field_ptr" rt #[.inst 3] with index := some idx }, inst 4 "load" ft #[.inst 8],
+      inst 7 "ret" 1 #[.inst 4]] with
+    types := types ++ #[.enum "T" 2 true #[("a", 0), ("b", 1)], .union "U" "auto" (some 17) #[("a", 2), ("b", 5)],
+      .ptr "one" false 18, .ptr "one" true 18, .int false 4, .struct "Q" "packed" #[("lo", 21), ("hi", 21)],
+      .ptr "one" false 22, .ptr "one" true 22, .ptr "one" true 21],
+    layouts := layouts ++ #[one, { one with size := some 2 }, ptrLayout, ptrLayout, one, one, ptrLayout, ptrLayout,
+      { ptrLayout with hostSize := 1, bitOffset := 4, vectorIndexExported := true }] }
+
 def cast (ty : TyId) (id : InstId := 3) : RawInst := inst id "bitcast" ty #[.inst 1]
 def read (tag : String := "load") : RawInst := inst 4 tag 3 #[.inst 3]
 
@@ -466,6 +514,7 @@ def main : IO Unit := do
     ("a copy in a loop", rawLoop, loopBefore, loopAfter, true),
     ("a copy beside constants and inline assembly", rawBeside, besideBefore, besideAfter, true),
     ("a field read through the copy", rawField, fieldBefore, fieldAfter, true),
+    ("a slice's length read through the copy", rawLen, lenBefore, lenAfter, true),
     ("a write between copy and read", rawRead rawWrite, readBefore write, readAfter write, true),
     ("a call between copy and read", rawRead rawCall, readBefore callG, readAfter callG, true),
     ("a read through the copied pointer", rawThrough, throughBefore, throughAfter, true)]
@@ -475,6 +524,18 @@ def main : IO Unit := do
       (CanonCertificate.sameFunction pre pre' && CanonCertificate.sameFunction post post')
     expect s!"{label}: the binding" bound (CanonCertificate.copyBound pre' post')
     expect s!"{label}: the relation" bound (CanonCertificate.boundRel pre' post' == some .le)
+  -- A field of a copied union or `packed` struct: bound, and both sides have the field's value.
+  for (label, raw, arg, want) in [
+      ("a union's field read through the copy", rawPart 18 19 20 8 2 0,
+        Sem.Value.ofList [.int false 8 0, .int false 8 7], Sem.Value.int false 8 7),
+      ("a packed struct's field read through the copy", rawPart 22 23 24 25 21 1,
+        .ofList [.int false 4 5, .int false 4 9], .int false 4 9)] do
+    let (pre, post) ← IO.ofExcept (decoded raw)
+    expect s!"{label}: the rewrite" true (Raw.forwardReadOnlyCopies raw != raw)
+    expect s!"{label}: the relation" true (CanonCertificate.boundRel pre post == some .le)
+    for f in [pre, post] do
+      expect s!"{label}: its value" true (match outcome (Sem.execFunc { funcs := #[] } voids f [arg]) mem with
+        | some (.ok v) => v == want | _ => false)
   let (escaped, kept) ← IO.ofExcept (decoded rawEscaped)
   expect "an address written through is the kernel-checked instance" true
     (CanonCertificate.sameFunction escapedBefore escaped && CanonCertificate.sameFunction escapedBefore kept)
@@ -486,10 +547,16 @@ def main : IO Unit := do
       ("another function's output", copyBefore, loopAfter),
       ("a copy with its cast kept", copyBefore, { copyBefore with body := copyBefore.body.eraseIdx! 4 })] do
     expect s!"{label}: no binding" false (CanonCertificate.copyBound pre post)
-  for (label, f) in [("before", loopBefore), ("after", loopAfter)] do
-    let ran := outcome (Sem.execFunc { funcs := #[] } voids f ptrArgs) mem
-    expect s!"the loop {label} reads its own iteration's copy" true
-      (match ran with | some (.ok v) => v == .int false 8 9 | _ => false)
+  -- `⊑` says nothing of a stuck run: each side has the value.
+  for (label, f, args, want) in [
+      ("the loop before reads its own iteration's copy", loopBefore, ptrArgs, Sem.Value.int false 8 9),
+      ("the loop after reads its own iteration's copy", loopAfter, ptrArgs, .int false 8 9),
+      ("the field pair before", fieldBefore, structArgs, .bool false),
+      ("the field pair after", fieldAfter, structArgs, .bool false),
+      ("the length pair before", lenBefore, sliceArgs, .int false 64 1),
+      ("the length pair after", lenAfter, sliceArgs, .int false 64 1)] do
+    expect s!"{label}: its value" true
+      (match outcome (Sem.execFunc { funcs := #[] } voids f args) mem with | some (.ok v) => v == want | _ => false)
   let fires (label : String) (want : Bool) (raw : Raw.RawFunc) : IO Unit :=
     expect label want (Raw.forwardReadOnlyCopies raw != raw)
   fires "a plain copy forwarded" true (rawWith #[cast 7, read])

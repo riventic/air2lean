@@ -168,6 +168,19 @@ def copyThrough (t c : TyId) : RawFunc :=
   fn .v0_16_0 #[tU8] #[arg 0 tU8 0, inst 1 "alloc" t, inst 2 "store" tVoid #[.inst 1, .inst 0],
     inst 3 "bitcast" c #[.inst 1], inst 4 "load" tU8 #[.inst 3], ret 5 (.inst 4)]
 
+/-- `const p = &x; return p.*` for a copy `x` of the parameter, where `p`'s own address is taken too: `%4` is a copy
+that holds the address `%3` of the copy `%1`. The type 34 is `**const u8`, 35 is `*const *const u8`. `rest` stands
+before the return. -/
+def copyOfAddress (forwarded : Bool) (rest : Array RawInst := #[]) : RawFunc :=
+  let outer (l : Array RawInst) : Array RawInst := if forwarded then #[] else l
+  let f := fn .v0_16_0 #[tU8] (#[arg 0 tU8 0, inst 1 "alloc" tPU8, inst 2 "store" tVoid #[.inst 1, .inst 0],
+    inst 3 "bitcast" tPConst #[.inst 1]] ++
+    outer #[inst 4 "alloc" 34, inst 5 "store" tVoid #[.inst 4, .inst 3], inst 6 "bitcast" 35 #[.inst 4],
+      inst 7 "load" tPConst #[.inst 6]] ++
+    #[inst 8 "load" tU8 #[.inst (if forwarded then 3 else 7)]] ++ rest ++ #[ret 9 (.inst 8)])
+  { f with types := types ++ #[.ptr "one" false tPConst, .ptr "one" true tPConst],
+           layouts := layouts ++ #[{ ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 }] }
+
 /-- The copy forwarded. -/
 def copyForwarded : RawFunc := fn .v0_16_0 #[tU8] #[arg 0 tU8 0, ret 5 (.inst 0)]
 
@@ -283,6 +296,11 @@ def checks : List (String × Bool) := [
   unchanged "forwardReadOnlyCopies.allowzero" forwardReadOnlyCopies (copyThrough tPU8 tPZero),
   unchanged "forwardReadOnlyCopies.c.pointer" forwardReadOnlyCopies (copyThrough tPU8 tPC),
   unchanged "forwardReadOnlyCopies.volatile.alloc" forwardReadOnlyCopies (copyThrough tPVolatile tPConst),
+  -- A copy of another local's address stays if that local would be a copy itself without it, and so no block.
+  unchanged "forwardReadOnlyCopies.local.address" forwardReadOnlyCopies (copyOfAddress false),
+  ("forwardReadOnlyCopies.block.address",
+    let compared := #[inst 10 "cmp_eq" tBool #[.inst 3, .inst 3]]
+    forwardReadOnlyCopies (copyOfAddress false compared) == copyOfAddress true compared),
   -- A whole-array load and its item stay, whatever the address: the load reads the other items too
   -- (docs/architecture-audit/2026-12-24-narrowed-reads.md). Of a local, with the check of the index
   -- between the two, and through a parameter.

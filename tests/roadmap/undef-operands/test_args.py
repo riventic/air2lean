@@ -6,8 +6,9 @@ each case translates a root of an export with the functions it reaches.
   `--emit DIR`, their translation is written to DIR/args/<version>/UndefArgs/Gen.lean
   (check.sh evaluates it).
 * `reads*`: a function that the call can reach may read the argument. Where each reached function returns,
-  stores or passes it on, or decodes it, it is `Zig.Bytes` with undefined bytes (../undef-values). Where one
-  computes with the parameter itself: rejected, naming it.
+  stores or passes it on, or decodes it, it is `Zig.Bytes` with undefined bytes (../undef-values), and
+  DIR/reads/<version>/UndefArgs/Gen.lean is their translation. Where one computes with the parameter itself:
+  rejected, naming it.
 * A callee that is not translated (an extern function, or none in the program): rejected.
 * `ptrBit`: an observed pointer is `Zig.undefPtr`, whose address is `.unspecified` (the `#guard`
   of EvalArgs.lean).
@@ -120,6 +121,9 @@ def main():
             gen = options.emit / "args" / export.name / "UndefArgs" / "Gen.lean"
             gen.parent.mkdir(parents=True)
             gen.write_text(accept(binary, closure(documents, [*roots, "ptrBit"])))
+            gen = options.emit / "reads" / export.name / "UndefArgs" / "Gen.lean"
+            gen.parent.mkdir(parents=True)
+            gen.write_text(accept(binary, closure(documents, list(CARRIED))))
     for export in sorted((HERE / "air-observe").iterdir()):
         documents = {p.stem: json.loads(p.read_text()) for p in export.glob("*.json")}
         roots = sorted(n.removeprefix("observe.") for n in documents if n.startswith(("observe.undef", "observe.real")))

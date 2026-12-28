@@ -130,11 +130,13 @@ theorem asInt_width (s : Bool) (fmt : FloatFmt) (x : BitVec fmt.width) :
 
 variable {f : Func}
 
-@[air_sem] theorem floatQuot_f16 (a b : Zig.Float .f16) : floatQuot f a b = floatQuot.anyFmt f a b := rfl
-@[air_sem] theorem floatQuot_f32 (a b : Zig.Float .f32) : floatQuot f a b = floatQuot.anyFmt f a b := rfl
-@[air_sem] theorem floatQuot_f64 (a b : Zig.Float .f64) : floatQuot f a b = floatQuot.anyFmt f a b := rfl
-@[air_sem] theorem floatQuot_f128 (a b : Zig.Float .f128) : floatQuot f a b = floatQuot.anyFmt f a b := rfl
-@[air_sem] theorem floatQuot_f80 (a b : Zig.Float .f80) : floatQuot f a b =
+/-! The quotient as a function: the operations with several routes take it so (`Zig.Float.divRoutes`). -/
+
+@[air_sem] theorem floatQuot_f16 : (floatQuot f : Zig.Float .f16 → _ → _) = fun a b => floatQuot.anyFmt f a b := rfl
+@[air_sem] theorem floatQuot_f32 : (floatQuot f : Zig.Float .f32 → _ → _) = fun a b => floatQuot.anyFmt f a b := rfl
+@[air_sem] theorem floatQuot_f64 : (floatQuot f : Zig.Float .f64 → _ → _) = fun a b => floatQuot.anyFmt f a b := rfl
+@[air_sem] theorem floatQuot_f128 : (floatQuot f : Zig.Float .f128 → _ → _) = fun a b => floatQuot.anyFmt f a b := rfl
+@[air_sem] theorem floatQuot_f80 : (floatQuot f : Zig.Float .f80 → _ → _) = fun a b =>
     if floatRt f && f.dialect.floatRules == .aarch64 then Zig.Float.divXf3 a b
     else floatQuot.anyFmt f a b := rfl
 
@@ -163,7 +165,7 @@ attribute [air_sem] softF80.eq_def floatRoundFn.eq_def floatQuot.anyFmt.eq_def f
   Zig.Float.divFloorRt Zig.Float.divTruncRt016 Zig.Float.divFloorRt016
   Zig.Float.divCeilRt016 Zig.Float.divTruncXf3 Zig.Float.divFloorXf3 Zig.Float.divCeilXf3
   floatMulAdd.fused.eq_def floatMulAdd_direct floatMulAdd_viaF64 floatMulAdd_viaF64MulAdd floatMulAdd_chk
-  List.map_cons List.map_nil
+  List.map_cons List.map_nil libmScalar.eq_def libmOp
 
 end Cert
 

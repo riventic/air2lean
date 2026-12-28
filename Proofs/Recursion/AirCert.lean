@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Proofs.Recursion.Gen
 
 set_option linter.unusedSimpArgs false
@@ -3797,8 +3798,13 @@ theorem policies : program.tickPolicies =
     #[("recursion.fact", { loop := false, entry := false, frame := false }),
       ("recursion.gcd", { loop := false, entry := false, frame := false }),
       ("recursion.isEven", { loop := false, entry := false, frame := false }),
-      ("recursion.isOdd", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("recursion.isOdd", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 21
+    [⟨"recursion.fact", #["recursion.fact"], #["recursion.fact"], #[], false, false, false, false⟩,
+      ⟨"recursion.gcd", #["recursion.gcd"], #["recursion.gcd"], #[], false, false, false, false⟩,
+      ⟨"recursion.isEven", #["recursion.isOdd"], #["recursion.isOdd"], #[], false, false, false, false⟩,
+      ⟨"recursion.isOdd", #["recursion.isEven"], #["recursion.isEven"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `recursion.fact` in the original program. -/
 def air_fact : _root_.Air2Lean.Func := source_0
@@ -3857,14 +3863,14 @@ theorem air_isOdd_slots : slotsOf air_isOdd = [] := slotsOf_flat 3 (by decide +k
 attribute [local air_sem ↓] air_isOdd_slots
 
 theorem callee_0 : panicOf? "recursion.fact" = none := rfl
-theorem bound_0 : threadFn? "recursion.fact" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "recursion.fact" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
 theorem callee_2 : panicOf? "recursion.gcd" = none := rfl
-theorem bound_2 : threadFn? "recursion.gcd" .std = none := (rfl)
+theorem bound_2 : boundStdFn? "recursion.gcd" .std = none := (rfl)
 theorem callee_3 : panicOf? "recursion.isOdd" = none := rfl
-theorem bound_3 : threadFn? "recursion.isOdd" .std = none := (rfl)
+theorem bound_3 : boundStdFn? "recursion.isOdd" .std = none := (rfl)
 theorem callee_4 : panicOf? "recursion.isEven" = none := rfl
-theorem bound_4 : threadFn? "recursion.isEven" .std = none := (rfl)
+theorem bound_4 : boundStdFn? "recursion.isEven" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
