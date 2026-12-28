@@ -7364,6 +7364,8 @@
         {"name": "null-pointer-dictionary", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "atomic-enum-other-order", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "atomic-optional-other-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "atomic-enum-other-tag", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "atomic-enum-other-expected", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "err-code-of-smaller-set", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "slice-length-other-offset", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "err-set-ok-other-alignment", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},

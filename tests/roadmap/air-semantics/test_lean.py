@@ -867,7 +867,7 @@ def check_functions(binary, tmp, table, what, mutants):
             (here / 'air').mkdir(parents=True)
             for name in functions:
                 shutil.copy(ROOT / 'tests/roadmap' / fixture / export / f'{module}.{name}.json', here / 'air')
-            gen, cert, certified = certify(binary, here / 'air', here, module.title().replace('_', ''), f'{module}.')
+            gen, cert, certified = certify(binary, here / 'air', here, re.sub(r'[^A-Za-z0-9]', '', module.title()), f'{module}.')
             assert certified == [f'{module}.{name}' for name in functions], (fixture, export, certified)
         check_module(gen, cert, here)
         print(f'{fixture}: the certificates of {len(certified)} functions with {what} check')
@@ -1001,6 +1001,15 @@ ATOMIC_MUTANTS = {
     'atomic-optional-other-value': ('takeOpt', 'Zig.AtomicOrder.release 8 p0 none',
                                     'Zig.AtomicOrder.release 8 p0 (some p0)'),
 }
+# As `BIT_FUNCTIONS`: atomics on an enum that no other value of the function has, and a switch on an enum before a loop.
+EVENT_FUNCTIONS = [
+    ('event-reuse', [f'air/{v}' for v in ('0.16.0', '0.17.1')], 'Io.Event', ['reset', 'waitUncancelable']),
+]
+EVENT_MUTANTS = {
+    'atomic-enum-other-tag': ('reset', 'Zig.AtomicOrder.relaxed 4 p0 Io_Event.unset', 'Zig.AtomicOrder.relaxed 4 p0 Io_Event.is_set'),
+    'atomic-enum-other-expected': (
+        'waitUncancelable', '4 p0 Io_Event.unset Io_Event.waiting', '4 p0 Io_Event.waiting Io_Event.unset'),
+}
 
 
 def check_atomic_arms(binary, tmp):
@@ -1016,6 +1025,7 @@ def check_atomic_arms(binary, tmp):
     names = sorted(fn for fn, _, _ in ATOMIC_MUTANTS.values())
     gen, cert = certify_some(binary, fixture / 'air/0.17.1', 'atomic_arms.', names, tmp, 'AtomicMutated')
     reject_together(ATOMIC_MUTANTS, gen, cert, tmp)
+    check_functions(binary, tmp, EVENT_FUNCTIONS, 'atomics on an enum', EVENT_MUTANTS)
 
 
 def reject_definitions(gen, cert, mutants, tmp, imports=()):

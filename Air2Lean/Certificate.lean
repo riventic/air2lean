@@ -1555,13 +1555,20 @@ def fieldTys (f : Func) (t : TyId) : Array TyId :=
   | some (.array _ c _) => #[payloadTy f c]
   | _ => #[]
 
+/-- The types that `f`'s atomic operations access. -/
+def atomicTys (f : Func) : Array TyId :=
+  let tys := instTys f
+  (allInsts f.body).filterMap fun i => match i.op with
+    | .atomicLoad p _ | .atomicStore p .. | .atomicRmw _ _ p _ | .cmpxchg _ p .. => (valTy? tys p).bind (Sem.pointee? f)
+    | _ => none
+
 /-- The enums of the fragment's functions, by Zig name: each with a function that has it and its type
 there. -/
 def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
-    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ readTys f ++ writtenTys f ++ bitsTys f ++ memsetTys f ++
-      (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u
+    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ readTys f ++ writtenTys f ++ bitsTys f ++ atomicTys f ++
+      memsetTys f ++ (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u
     for t in ts.map (payloadTy f) ++ (structTys f ++ arrayTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
         if isEnumTy f t && !out.any (·.1 == n) then out := out.push (n, f, t)
@@ -3492,6 +3499,11 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
          else s!"    | (refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_\n") ++
         s!"       rintro {pat} ⟨ha, hk⟩\n" ++
         "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt rm.simpOpt ++ " only [" ++ set ++ "] at ha hk ⊢)") ++
+      -- After a loop the sides stay as they are: an enum's `match` is of the right side, and `split` must take it before
+      -- the left side's comparisons of tags.
+      (if enumSwitch f && !loops.isEmpty then
+        #[s!"    | (refine Eq.symm ?_; split <;> refine Eq.symm ?_ <;> simp (config := \{ failIfUnchanged := false }){stepOpt rm.simpOpt} only [*, {set}])"]
+      else #[]) ++
       closeAlts f set rm.simpOpt air
   let ctxs ← loopCertData f sh regs
   let mut done : Array (InstId × Nat × String) := #[]
