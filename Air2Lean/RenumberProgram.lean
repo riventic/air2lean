@@ -824,7 +824,8 @@ theorem run_renumber (p q : Prog) [Models p] [Models q] (σ : Func → InstId �
     (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f) (hm : q.models = p.models)
     (hext : Models.ext q = Models.ext p := by rfl) :
     run q = run p :=
-  run_map p q _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm) fun o ho f args => by
+  run_map p q _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm)
+    (Program.fnTable_map p q _ hq (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
     rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (run_cellFree _) f args
 
 /-- `run_renumber` for a certified subprogram's semantics. -/
@@ -832,7 +833,8 @@ theorem runOn_renumber (p q : Prog) [Models p] [Models q] (names : List String) 
     (hσ : ∀ f, Inj (σ f)) (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f)
     (hm : q.models = p.models) (hext : Models.ext q = Models.ext p := by rfl) :
     runOn q names = runOn p names :=
-  runOn_map p q names _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm) fun o ho f args => by
+  runOn_map p q names _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm)
+    (Program.fnTable_map p q _ hq (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
     rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runOn_cellFree _ names) f args
 
 /-- `run_renumber` for a certified subprogram with concurrent functions: after every schedule. -/
@@ -841,8 +843,9 @@ theorem runConc_renumber (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) [Models p]
     (hσ : ∀ f, Inj (σ f)) (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f)
     (hm : q.models = p.models) (hext : Models.ext q = Models.ext p := by rfl) :
     runConc Tgt q names conc = runConc Tgt p names conc :=
-  runConc_map Tgt p q names conc _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext)
-    (tickPolicy_renumber p q σ hσ hq hm) (runOn_renumber p q names σ hσ hq hm hext) fun o ho f args => by
+  runConc_map Tgt p q names conc _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm)
+    (Program.fnTable_map p q _ hq (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
+    (runOn_renumber p q names σ hσ hq hm hext) fun o ho f args => by
       rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runConc_cellFree Tgt _ names conc) f args
 
 end Air2Lean.Renumber

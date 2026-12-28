@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemSched
 import Air2Lean.SemStruct
 import Proofs.Atomics.Gen
@@ -45012,8 +45013,20 @@ theorem policies : program.tickPolicies =
       ("atomics.sbRelaxed", { loop := true, entry := false, frame := false }),
       ("atomics.stackPush", { loop := true, entry := false, frame := false }),
       ("atomics.twoPlusTwoW", { loop := true, entry := false, frame := false }),
-      ("atomics.ww", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("atomics.ww", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 117
+    [⟨"atomic.Value(u32).init", #[], #[], #[], false, false, false, false⟩,
+      ⟨"atomics.mpRelAcq", #["atomic.Value(u32).init", "Thread.spawn__anon_ae7cf9c7699f", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriter"], #["atomics.mpWriter"], true, true, false, false⟩,
+      ⟨"atomics.mpRelaxed", #["atomic.Value(u32).init", "Thread.spawn__anon_4c903273ea32", "Thread.join"], #["atomic.Value(u32).init", "atomics.mpWriterRelaxed"], #["atomics.mpWriterRelaxed"], true, true, false, false⟩,
+      ⟨"atomics.mpWriter", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.mpWriterRelaxed", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.push", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sb", #[], #[], #[], true, true, false, false⟩,
+      ⟨"atomics.sbRelaxed", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_f596b82cf015", "Thread.spawn__anon_f596b82cf015", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.sb"], #["atomics.sb", "atomics.sb"], true, true, false, false⟩,
+      ⟨"atomics.stackPush", #["atomic.Value(u32).init", "Thread.spawn__anon_26267c27c875", "Thread.spawn__anon_26267c27c875", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.push"], #["atomics.push", "atomics.push"], true, true, false, false⟩,
+      ⟨"atomics.twoPlusTwoW", #["atomic.Value(u32).init", "atomic.Value(u32).init", "Thread.spawn__anon_99d3205b4060", "Thread.spawn__anon_99d3205b4060", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "atomics.ww"], #["atomics.ww", "atomics.ww"], true, true, false, false⟩,
+      ⟨"atomics.ww", #[], #[], #[], true, true, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `atomic.Value(u32).init` in the original program. -/
 def air_atomic_Value_u32_init : _root_.Air2Lean.Func := source_0
@@ -45793,20 +45806,20 @@ theorem air_ww_slots : slotsOf air_ww = [] := slotsOf_flat 2 (by decide +kernel)
 attribute [local air_sem ↓] air_ww_slots
 
 theorem callee_0 : panicOf? "atomic.Value(u32).init" = none := rfl
-theorem bound_0 : threadFn? "atomic.Value(u32).init" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "atomic.Value(u32).init" .std = none := (rfl)
 theorem callee_1 : panicOf? "Thread.spawn__anon_ae7cf9c7699f" = none := rfl
-theorem bound_1 : threadFn? "Thread.spawn__anon_ae7cf9c7699f" .std = some .spawn := (rfl)
+theorem bound_1 : boundStdFn? "Thread.spawn__anon_ae7cf9c7699f" .std = some (.thread .spawn) := (rfl)
 theorem callee_2 : panicOf? "Thread.join" = none := rfl
-theorem bound_2 : threadFn? "Thread.join" .std = some .join := (rfl)
+theorem bound_2 : boundStdFn? "Thread.join" .std = some (.thread .join) := (rfl)
 theorem callee_3 : panicOf? "Thread.spawn__anon_4c903273ea32" = none := rfl
-theorem bound_3 : threadFn? "Thread.spawn__anon_4c903273ea32" .std = some .spawn := (rfl)
+theorem bound_3 : boundStdFn? "Thread.spawn__anon_4c903273ea32" .std = some (.thread .spawn) := (rfl)
 theorem callee_4 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_5 : panicOf? "Thread.spawn__anon_f596b82cf015" = none := rfl
-theorem bound_5 : threadFn? "Thread.spawn__anon_f596b82cf015" .std = some .spawn := (rfl)
+theorem bound_5 : boundStdFn? "Thread.spawn__anon_f596b82cf015" .std = some (.thread .spawn) := (rfl)
 theorem callee_6 : panicOf? "Thread.spawn__anon_26267c27c875" = none := rfl
-theorem bound_6 : threadFn? "Thread.spawn__anon_26267c27c875" .std = some .spawn := (rfl)
+theorem bound_6 : boundStdFn? "Thread.spawn__anon_26267c27c875" .std = some (.thread .spawn) := (rfl)
 theorem callee_7 : panicOf? "Thread.spawn__anon_99d3205b4060" = none := rfl
-theorem bound_7 : threadFn? "Thread.spawn__anon_99d3205b4060" .std = some .spawn := (rfl)
+theorem bound_7 : boundStdFn? "Thread.spawn__anon_99d3205b4060" .std = some (.thread .spawn) := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

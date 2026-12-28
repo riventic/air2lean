@@ -342,6 +342,64 @@ theorem record {m m' : Mem} (h : Near m m') (b : BlockId) (o n : Nat) (k : Acces
       · exact h.get_next ‹_›
     · rfl
 
+/-- **Revived bytes** (`Mem.forgetFrom`): forgetting the accesses to the end of a block keeps the
+memories equal up to reads. An entry's clock takes no part in what is forgotten. -/
+theorem forgetFrom {m m' : Mem} (h : Near m m') (b : BlockId) (S : Nat) :
+    Near (m.forgetFrom b S) (m'.forgetFrom b S) := by
+  have hc := h.current
+  have htid : ∀ e : FootprintEntry, (e.forgetFrom b S).tid = e.tid := by
+    intro e; unfold FootprintEntry.forgetFrom; split
+    · rfl
+    · split <;> rfl
+  have hkind : ∀ e : FootprintEntry, (e.forgetFrom b S).kind = e.kind := by
+    intro e; unfold FootprintEntry.forgetFrom; split
+    · rfl
+    · split <;> rfl
+  have hclock : ∀ e : FootprintEntry, (e.forgetFrom b S).clock = #[] ∨ (e.forgetFrom b S).clock = e.clock := by
+    intro e; unfold FootprintEntry.forgetFrom; split
+    · exact .inl rfl
+    · split <;> exact .inr rfl
+  have hwf : ∀ {m : Mem}, m.ReadsWf → (m.forgetFrom b S).ReadsWf := by
+    intro m hm
+    refine ⟨hm.running, ?_, hm.threads, ?_⟩
+    · intro e he
+      obtain ⟨e₀, h₀, rfl⟩ := Array.mem_map.mp he
+      have := hm.entries e₀ h₀
+      rcases hclock e₀ with hk | hk <;> rw [hk]
+      · exact Nat.zero_le _
+      · exact this
+    · intro e he ht
+      obtain ⟨e₀, h₀, rfl⟩ := Array.mem_map.mp he
+      rcases hclock e₀ with hk | hk <;> rw [hk]
+      · exact VClock.le_default _
+      · exact hm.own e₀ h₀ ((htid e₀).symm.trans ht)
+  refine ⟨?_, h.size, h.others, h.clock, ?_, hwf h.left, hwf h.right⟩
+  · have he := h.eq_with
+    generalize m'.footprint = fp, m'.clocks = ck at he
+    subst he
+    rfl
+  · have hf : (notOwnRead m.current ∘ FootprintEntry.forgetFrom b S) = notOwnRead m.current := by
+      funext e; simp only [Function.comp, notOwnRead, htid, hkind]
+    let F : FootprintEntry × (ThreadId → Nat) → FootprintEntry × (ThreadId → Nat) := fun p =>
+      (p.1.forgetFrom b S, if p.1.block = b ∧ S ≤ p.1.off then fun _ => 0 else p.2)
+    have hF : (entryUpTo m.current ∘ FootprintEntry.forgetFrom b S) = F ∘ entryUpTo m.current := by
+      funext e
+      simp only [Function.comp, entryUpTo, htid, F]
+      by_cases ht : e.tid = m.current
+      · simp only [ht, ite_true]
+        unfold FootprintEntry.forgetFrom
+        by_cases h1 : e.block = b ∧ S ≤ e.off
+        · simp only [h1, and_self, ite_true]
+          congr 1
+          funext i; unfold offOwn; split
+          · rfl
+          · exact Nat.le_zero.mp (VClock.le_iff.mp (VClock.le_default #[]) i)
+        · simp only [h1, ite_false]
+          split <;> rfl
+      · simp only [ht, ite_false, ite_self]
+    simp only [Mem.forgetFrom, Array.toList_map, List.filter_map, List.map_map, hf, hF]
+    rw [← List.map_map, ← List.map_map, h.entries]
+
 end Near
 
 /-! ## The congruence of a computation
@@ -675,6 +733,18 @@ theorem ptrIsNull (p : Ptr) : ReadCongr (Zig.ptrIsNull p) := (ptrAddr p).bind fu
 theorem ptrRequireNonNull (p : Ptr) : ReadCongr (Zig.ptrRequireNonNull p) :=
   .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _))
 
+/-- A word of the oracle: its position is no footprint and no clock. -/
+theorem arbitraryWord : ReadCongr Zig.arbitraryWord :=
+  of_update (fun m => Pure.pure (m.arbitrary.getD m.arbitraryNext 0, { m with arbitraryNext := m.arbitraryNext + 1 }))
+    (fun _ => rfl) (fun _ _ _ => rfl) fun m p hp => by cases hp; exact ⟨rfl, rfl, rfl⟩
+
+theorem returnAddress : ReadCongr Zig.returnAddress := arbitraryWord
+
+theorem returnAddressOf (w : PtrWidth) : ReadCongr (Zig.returnAddressOf w) := returnAddress.map _
+
+theorem libmCall (impl : Zig.LibmImpl) (op : Zig.LibmOp) {fmt : FloatFmt} (x : Zig.Float fmt) :
+    ReadCongr (Zig.Float.libmCall impl op x) := arbitraryWord.bind fun _ => .pure _
+
 /-- The current thread's instance of a `threadlocal` global: its record, not its clock. -/
 theorem tlsPtr (key : BlockId) : ReadCongr (Zig.tlsPtr key) :=
   of_read (fun m => match m.tlsInstance m.current key with
@@ -753,6 +823,168 @@ theorem finiteErrCodeAtW [Enc α] (b : Nat) (d : ErrorDomain) (al : Nat) (p : Pt
 
 theorem finiteTryPayloadPtrW [Enc α] (b : Nat) (d : ErrorDomain) (al : Nat) (p : Ptr) :
     ReadCongr (Zig.finiteTryPayloadPtrW b d α al p) := (tryPayloadPtrW ..).bind fun _ => lift _
+
+/-! ### The primitives of the OS model
+
+Their steps read the memory whole; `get_bind` and `get_set` take the two facts that make this harmless:
+the continuation does not depend on the footprint and the clocks, and the update keeps them. -/
+
+/-- Nothing runs after an error. -/
+theorem throw_bind (e : Error) (k : β → MemM α) : ReadCongr (MonadExcept.throw e >>= k) := ⟨fun _ _ _ => rfl⟩
+
+/-- A step that reads the memory without the footprint and the clocks. -/
+theorem get_bind {k : Mem → MemM α} (hk : ∀ m, ReadCongr (k m))
+    (hc : ∀ m fp ck, k { m with footprint := fp, clocks := ck } = k m) : ReadCongr (do k (← get)) := by
+  refine ⟨fun m m' h => ?_⟩
+  simp only [StateT.run_bind, StateT.run_get, pure_bind]
+  have : k m' = k m := by rw [h.eq_with]; exact hc _ _ _
+  rw [this]
+  exact (hk m).run m m' h
+
+/-- An update of the memory that keeps memories equal up to reads. -/
+theorem modify_near {F : Mem → Mem} (hF : ∀ m m', Near m m' → Near (F m) (F m')) :
+    ReadCongr (modify F : MemM Unit) := ⟨fun m m' h => relR_pure ⟨rfl, hF m m' h⟩⟩
+
+/-- An update of the memory that reads neither the footprint nor the clocks and keeps them. -/
+theorem _root_.Air2Lean.Sem.Near.step {F : Mem → Mem}
+    (hF : ∀ m fp ck, F { m with footprint := fp, clocks := ck } = { F m with footprint := fp, clocks := ck })
+    (hk : ∀ m, (F m).current = m.current ∧ (F m).footprint = m.footprint ∧ (F m).clocks = m.clocks)
+    (m m' : Mem) (h : Near m m') : Near (F m) (F m') := by
+  have : F m' = { F m with footprint := m'.footprint, clocks := m'.clocks } := by
+    conv => lhs; rw [h.eq_with]
+    exact hF _ _ _
+  rw [this]
+  exact h.update (hk m).1 (hk m).2.1 (hk m).2.2
+
+/-- An update and a continuation that read the same memory. -/
+theorem get_set {F : Mem → Mem} {k : Mem → MemM α} (hF : ∀ m m', Near m m' → Near (F m) (F m'))
+    (hk : ∀ m, ReadCongr (k m)) (hc : ∀ m fp ck, k { m with footprint := fp, clocks := ck } = k m) :
+    ReadCongr (do let m ← get; set (F m); k m) := by
+  refine ⟨fun m m' h => ?_⟩
+  simp only [StateT.run_bind, StateT.run_get, StateT.run_set, pure_bind]
+  have : k m' = k m := by rw [h.eq_with]; exact hc _ _ _
+  rw [this]
+  exact (hk m).run _ _ (hF m m' h)
+
+theorem changeErrno (m m' : Mem) (h : Near m m') : Near m.changeErrno m'.changeErrno := by
+  refine Near.step (F := Mem.changeErrno) ?_ ?_ m m' h
+  · intro m fp ck
+    unfold Mem.changeErrno
+    show (match m.errnoBlock with | none => _ | some b => _) = _
+    rcases m.errnoBlock with _ | b
+    · rfl
+    · unfold Mem.setErrno
+      dsimp only
+      rcases m.blocks[b]? with _ | blk
+      · rfl
+      · dsimp only; split <;> rfl
+  · intro m
+    unfold Mem.changeErrno
+    rcases m.errnoBlock with _ | b
+    · exact ⟨rfl, rfl, rfl⟩
+    · unfold Mem.setErrno
+      dsimp only
+      rcases m.blocks[b]? with _ | blk
+      · exact ⟨rfl, rfl, rfl⟩
+      · dsimp only; split <;> exact ⟨rfl, rfl, rfl⟩
+
+theorem errnoReturn (f : Mem → α) (hf : ∀ m fp ck, f { m with footprint := fp, clocks := ck } = f m) :
+    ReadCongr (Os.errnoReturn f) :=
+  (modify_near changeErrno).bind fun _ => get_bind (fun _ => .pure _) fun m fp ck => by rw [hf]
+
+theorem errnoPtr : ReadCongr Os.errnoPtr := by
+  unfold Os.errnoPtr
+  refine get_bind (fun m => ?_) fun _ _ _ => rfl
+  split
+  · exact .ite (.pure _) (errnoReturn _ fun _ _ _ => rfl)
+  · refine (alloc ..).bind fun p => .bind (modify_near ?_) fun _ => errnoReturn (fun _ => p) fun _ _ _ => rfl
+    exact Near.step (fun _ _ _ => rfl) fun _ => ⟨rfl, rfl, rfl⟩
+
+theorem mapPages (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (prot flags fd : BitVec 32)
+    (offset : BitVec 64) : ReadCongr (Os.mapPages os hint len prot flags fd offset) := by
+  unfold Os.mapPages
+  dsimp only
+  split
+  · exact throw_bind ..
+  split
+  · exact throw_bind ..
+  refine get_set (F := fun m => { m with allocs := m.allocs + 1 })
+    (Near.step (fun _ _ _ => rfl) fun _ => ⟨rfl, rfl, rfl⟩) (fun m => ?_) fun _ _ _ => rfl
+  split
+  · exact .pure _
+  · exact get_set (F := fun m => m.afterMmap os.pageSize len.toNat)
+      (Near.step (fun _ _ _ => rfl) fun _ => ⟨rfl, rfl, rfl⟩) (fun _ => .pure _) fun _ _ _ => rfl
+
+theorem mmap (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (prot flags fd : BitVec 32)
+    (offset : BitVec 64) : ReadCongr (Os.mmap os hint len prot flags fd offset) :=
+  (mapPages ..).bind fun _ => errnoReturn _ fun _ _ _ => rfl
+
+theorem mappingAt (p : Ptr) : ReadCongr (Os.mappingAt p) := by
+  unfold Os.mappingAt
+  split
+  · exact .throw _
+  · refine get_bind (fun m => ?_) fun _ _ _ => rfl
+    split
+    · exact .throw _
+    · split
+      · exact .ite (.pure _) (.throw _)
+      · exact .throw _
+
+theorem munmap (os : Os.Target) (s : Slice) : ReadCongr (Os.munmap os s) := by
+  unfold Os.munmap
+  refine (mappingAt _).bind fun ⟨b, blk, lo⟩ => ?_
+  dsimp only
+  split
+  · exact .throw _
+  split
+  · exact .throw _
+  · exact (recordAccess ..).bind fun _ => modify_near
+      (Near.step (F := fun m => { m.retire b _ _ with blocks := _, dirtyFree := _ })
+        (fun _ _ _ => rfl) fun _ => ⟨rfl, rfl, rfl⟩)
+
+theorem mremapLive (os : Os.Target) (p : Ptr) (b : BlockId) (blk : Block) (lo : Nat) (newLen : BitVec 64)
+    (flags : BitVec 32) : ReadCongr (Os.mremapLive os p b blk lo newLen flags) := by
+  unfold Os.mremapLive
+  dsimp only
+  split
+  · exact .throw _
+  split
+  · exact (recordAccess ..).bind fun _ =>
+      (modify_near (Near.step (F := fun m => m.mremapShrunk ..) (fun _ _ _ => rfl) fun _ => ⟨rfl, rfl, rfl⟩)).bind
+        fun _ => .pure _
+  refine get_set (F := fun m => { m with allocs := m.allocs + 1 })
+    (Near.step (fun _ _ _ => rfl) fun _ => ⟨rfl, rfl, rfl⟩) (fun m => ?_) fun _ _ _ => rfl
+  split
+  · exact .pure _
+  split
+  · split
+    · exact .pure _
+    · exact (recordAccess ..).bind fun _ => get_set (F := fun m => m.mremapMoved ..)
+        (Near.step (fun _ _ _ => rfl) fun _ => ⟨rfl, rfl, rfl⟩) (fun _ => .pure _) fun _ _ _ => rfl
+  split
+  · exact .pure _
+  · refine (modify_near fun m m' h => ?_).bind fun _ => .pure _
+    exact Near.step (F := fun M => { M.mremapGrown os.pageSize b blk lo (alignUp newLen.toNat os.pageSize) with
+      footprint := M.footprint }) (fun _ _ _ => rfl) (fun _ => ⟨rfl, rfl, rfl⟩) _ _ (h.forgetFrom b blk.bytes.size)
+
+theorem remapPages (os : Os.Target) (old : Option Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
+    (new : Option Ptr) : ReadCongr (Os.remapPages os old oldLen newLen flags new) := by
+  unfold Os.remapPages
+  dsimp only
+  split
+  · exact throw_bind ..
+  split
+  · exact throw_bind ..
+  · rw [pure_bind]
+    refine (mappingAt _).bind fun ⟨b, blk, lo⟩ => ?_
+    dsimp only
+    split
+    · exact throw_bind ..
+    · exact mremapLive ..
+
+theorem mremap (os : Os.Target) (old : Option Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
+    (new : Option Ptr) : ReadCongr (Os.mremap os old oldLen newLen flags new) :=
+  (remapPages ..).bind fun _ => errnoReturn _ fun _ _ _ => rfl
 
 end ReadCongr
 

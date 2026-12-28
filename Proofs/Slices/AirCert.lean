@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemArray
@@ -36,14 +37,14 @@ stays trusted:
 * `slices.failName` trusted-Canon: none
 * `slices.fill` trusted-Canon: none
 * `slices.indexOfScalar` trusted-Canon: none
-* `slices.lenOr` trusted-Canon: forwardReadOnlyCopies
+* `slices.lenOr` trusted-Canon: none
 * `slices.localArr` trusted-Canon: none
 * `slices.prevItem` trusted-Canon: none
-* `slices.reverse` trusted-Canon: forwardReadOnlyCopies
+* `slices.reverse` trusted-Canon: none
 * `slices.second` trusted-Canon: none
 * `slices.sentinelArr` trusted-Canon: none
 * `slices.subZ` trusted-Canon: none
-* `slices.sumMid` trusted-Canon: forwardReadOnlyCopies
+* `slices.sumMid` trusted-Canon: none
 * `slices.sumSlice` trusted-Canon: none
 * `slices.sumZ` trusted-Canon: none
 * `slices.total` trusted-Canon: none
@@ -37599,8 +37600,31 @@ theorem policies : program.tickPolicies =
       ("slices.sumMid", { loop := true, entry := false, frame := false }),
       ("slices.sumSlice", { loop := false, entry := false, frame := false }),
       ("slices.sumZ", { loop := true, entry := false, frame := false }),
-      ("slices.total", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("slices.total", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 98
+    [⟨"slices.at", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.bump", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.bumpAt", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.clear", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.colorName", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.copy", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.copyWithin", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.factorial", #[], #[], #[], false, false, false, false⟩,
+      ⟨"slices.failName", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.fill", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.indexOfScalar", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.lenOr", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.localArr", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.prevItem", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.reverse", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.second", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.sentinelArr", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.subZ", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.sumMid", #["slices.sumSlice"], #["slices.sumSlice"], #[], true, false, false, false⟩,
+      ⟨"slices.sumSlice", #[], #[], #[], false, false, false, false⟩,
+      ⟨"slices.sumZ", #[], #[], #[], true, false, false, false⟩,
+      ⟨"slices.total", #["slices.sumSlice"], #["slices.sumSlice"], #[], true, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `slices.at` in the original program. -/
 def air_at : _root_.Air2Lean.Func := source_0
@@ -38320,7 +38344,7 @@ theorem callee_3 : panicOf? "debug.FullPanic((function 'defaultPanic')).memcpyAl
 theorem callee_4 : panicOf? "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd" = some .outOfBounds := rfl
 theorem callee_5 : panicOf? "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_1459dd027f9d" = some .panic := rfl
 theorem callee_6 : panicOf? "slices.sumSlice" = none := rfl
-theorem bound_6 : threadFn? "slices.sumSlice" .std = none := (rfl)
+theorem bound_6 : boundStdFn? "slices.sumSlice" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -39590,7 +39614,8 @@ theorem sumMid_fix (args : List Value) :
     · exact absurd ‹_› h
     · rfl
 
-theorem sumMid_calls : Walk.everyBody (callsIn (["slices.sumSlice"] : List String)) air_sumMid.body.toList = true := by
+theorem sumMid_calls : Walk.everyBody (callsIn (program.fnTargets air_sumMid) (["slices.sumSlice"] : List String)) air_sumMid.body.toList = true := by
+  generalize program.fnTargets air_sumMid = targets
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_sumMid, source_18, callee_0, callee_4, callee_6, bound_6]
 
 /-- `slices.sumMid` answers its callers as `callGen`. -/
@@ -39640,7 +39665,8 @@ theorem total_fix (args : List Value) :
     · exact absurd ‹_› h
     · rfl
 
-theorem total_calls : Walk.everyBody (callsIn (["slices.sumSlice"] : List String)) air_total.body.toList = true := by
+theorem total_calls : Walk.everyBody (callsIn (program.fnTargets air_total) (["slices.sumSlice"] : List String)) air_total.body.toList = true := by
+  generalize program.fnTargets air_total = targets
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_total, source_21, callee_6, bound_6]
 
 /-- `slices.total` answers its callers as `callGen`. -/

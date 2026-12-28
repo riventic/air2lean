@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemSched
 import Air2Lean.SemPackedAtomic
 import Air2Lean.CertPacked
@@ -121975,8 +121976,17 @@ theorem policies : program.tickPolicies =
       ("debug.assert", { loop := false, entry := false, frame := false }),
       ("iogroup.add", { loop := true, entry := false, frame := false }),
       ("iogroup.groupConcurrent", { loop := true, entry := false, frame := false }),
-      ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] := by
-  decide +kernel
+      ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 80
+    [⟨"Io.Mutex.lock", #["Io.futexWait__anon_3b6f741ff2d1", "Io.futexWait__anon_3b6f741ff2d1"], #[], #[], true, true, false, false⟩,
+      ⟨"Io.Mutex.lockUncancelable", #["Io.futexWaitUncancelable__anon_66142888cd0b", "Io.futexWaitUncancelable__anon_66142888cd0b"], #[], #[], true, true, false, false⟩,
+      ⟨"Io.Mutex.tryLock", #[], #[], #[], true, true, false, false⟩,
+      ⟨"Io.Mutex.unlock", #["Io.futexWake__anon_abb0e28be9a9"], #[], #[], true, true, false, false⟩,
+      ⟨"debug.assert", #[], #[], #[], false, false, false, false⟩,
+      ⟨"iogroup.add", #["Io.Mutex.lockUncancelable", "Io.Mutex.unlock"], #["Io.Mutex.lockUncancelable", "Io.Mutex.unlock"], #[], true, false, false, false⟩,
+      ⟨"iogroup.groupConcurrent", #["Io.Group.concurrent__anon_b9fb58a31be9", "Io.Group.cancel", "Io.Group.cancel"], #["iogroup.add"], #["iogroup.add"], true, true, false, false⟩,
+      ⟨"iogroup.groupCounter", #["Io.Group.async__anon_505b5abe572d", "Io.Group.await"], #["iogroup.add"], #["iogroup.add"], true, true, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `Io.Mutex.lock` in the original program. -/
 def air_Io_Mutex_lock : _root_.Air2Lean.Func := source_0

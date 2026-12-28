@@ -120,7 +120,7 @@ OPTIONS = [
         'pointer-width/air/*', 'profiles', 'queue-adt/air/permuted', 'registry-width/air/*/host-import',
         'runtime-tags/*', 'spawn-arms/*', 'struct-values/*', 'sync-arms/*', 'thread-rwlock/air-aarch64/*',
         'tuple-memory/*', 'undef-operands/air-*', 'undef-values/*', 'unfair-lock/*', 'union-values/*', 'view-calls/*',
-        'zig017/*')),
+        'zig017/*', 'indirect-calls/*')),
 ]
 # Option sets that a check gives an export beside those of its retained translation.
 EXTRA = [
@@ -138,7 +138,7 @@ DIAGNOSED = {'--profile': 1, '--allow-unqualified-build-mode': 0, '--spawn-polic
              '--assume-weak-exports': 0, '--assume-asm-cpu-features': 1, '--device-contract': 1, '--io-model': 1}
 COMPTIME_FN = re.compile(r'"comptime_fn":\s*("(?:[^"\\]|\\.)*")')
 INSTRUCTION = re.compile(r'^inst \d+: ')
-NAMED = re.compile(r'\b(calls|spawns|struct|field) `[^`]*`')
+NAMED = re.compile(r'\b(calls?|spawns|struct|field) `[^`]*`')
 VERSION = re.compile(r'(?<![0-9.])0\.\d+\.\d+(?![0-9])')
 
 
@@ -544,6 +544,14 @@ def print_rises(tables, rises):
             print(f'  {line(translation, name, detail)}')
 
 
+def print_trusted(tables):
+    """Print each function with a canonicalizer step that no theorem binds; their number."""
+    found = [entry for groups in tables['trusted-canon'].values() for group in groups.values() for entry in group]
+    for entry in found:
+        print(f'  {line(*entry)}')
+    return len(found)
+
+
 def line(translation, name, reason):
     return f'{key_of(translation)}: {name.removesuffix(".json")}: {reason}'
 
@@ -614,6 +622,10 @@ def main(argv=None):
             print_rises(tables, rises)
             print('census: these counts may only fall. Cover the functions, or raise the bound after review '
                   '(census.py update --accept-rise)')
+            return 1
+        if trusted := print_trusted(tables):
+            print(f'census: {trusted} trusted canonicalizer steps, 0 allowed: every step is bound to a theorem '
+                  '(CanonCertificate.boundRel); --accept-rise does not raise this')
             return 1
         if args.command == 'update':
             write_pin(PIN, tables)

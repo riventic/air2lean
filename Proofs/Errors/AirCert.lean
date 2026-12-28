@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -4286,8 +4287,12 @@ instance : Models program := .empty rfl
 theorem policies : program.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),
-      ("errors.sumDigits", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("errors.sumDigits", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 44
+    [⟨"errors.digitOrZero", #["errors.parseDigit"], #["errors.parseDigit"], #[], false, false, false, false⟩,
+      ⟨"errors.parseDigit", #[], #[], #[], false, false, false, false⟩,
+      ⟨"errors.sumDigits", #["errors.parseDigit"], #["errors.parseDigit"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `errors.digitOrZero` in the original program. -/
 def air_digitOrZero : _root_.Air2Lean.Func := source_0
@@ -4383,7 +4388,7 @@ attribute [local air_sem ↓] air_sumDigits_slots air_sumDigits_reg1 air_sumDigi
 attribute [local air_sem] air_sumDigits_reg1 air_sumDigits_reg3
 
 theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
-theorem bound_0 : threadFn? "errors.parseDigit" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "errors.parseDigit" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -4541,7 +4546,7 @@ theorem viewGen_sumDigits (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_digitOrZero, air_digitOrZero, source_0, callee_0, bound_0, lookup_parseDigit, air_parseDigit, source_1]
 
 theorem parseDigit_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →

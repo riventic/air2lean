@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemStruct
 import Proofs.Basic.Gen
 
@@ -9419,8 +9420,17 @@ theorem policies : program.tickPolicies =
       ("basic.sum", { loop := false, entry := false, frame := false }),
       ("basic.tardiness", { loop := false, entry := false, frame := false }),
       ("basic.totalWeightedTardiness", { loop := false, entry := false, frame := false }),
-      ("basic.weightedTardiness", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("basic.weightedTardiness", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 75
+    [⟨"basic.absDiff", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.clampAdd", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.classify", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.scale", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.sum", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.tardiness", #[], #[], #[], false, false, false, false⟩,
+      ⟨"basic.totalWeightedTardiness", #["basic.weightedTardiness"], #["basic.weightedTardiness"], #[], false, false, false, false⟩,
+      ⟨"basic.weightedTardiness", #["basic.tardiness"], #["basic.tardiness"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `basic.absDiff` in the original program. -/
 def air_absDiff : _root_.Air2Lean.Func := source_0
@@ -9705,10 +9715,10 @@ theorem air_weightedTardiness_slots : slotsOf air_weightedTardiness = [] := slot
 attribute [local air_sem ↓] air_weightedTardiness_slots
 
 theorem callee_0 : panicOf? "basic.tardiness" = none := rfl
-theorem bound_0 : threadFn? "basic.tardiness" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "basic.tardiness" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_2 : panicOf? "basic.weightedTardiness" = none := rfl
-theorem bound_2 : threadFn? "basic.weightedTardiness" .std = none := (rfl)
+theorem bound_2 : boundStdFn? "basic.weightedTardiness" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -10021,7 +10031,7 @@ theorem viewGen_totalWeightedTardiness (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : A
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_absDiff, air_absDiff, source_0, lookup_clampAdd, air_clampAdd, source_1, lookup_classify, air_classify, source_2, lookup_scale, air_scale, source_3, lookup_tardiness, air_tardiness, source_5, lookup_weightedTardiness, source_7, callee_0, bound_0]
 
 theorem weightedTardiness_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →

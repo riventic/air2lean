@@ -53,7 +53,8 @@ pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_6
 # The fixtures with their own translations, proofs or Diff module, and endian-aware native test:
 # library:source.
 fixtures=(Names:names PackedBits:packed_bits PaddedPacked:padded_packed VectorLanes:vector_lanes
-  WideAlign:wide_align AggBytes:agg_bytes F80:f80 HeapWord:heap_word HeapWordRun:heap_word_run)
+  WideAlign:wide_align AggBytes:agg_bytes F80:f80 HeapWord:heap_word HeapWordRun:heap_word_run
+  ErrCasts:err_casts)
 # translate LIBRARY ARG...: the translator with the library's options. HeapWord calls an open
 # `std.mem.Allocator` (its vtable's entries are the environment's); HeapWordRun is translated
 # down to std's FixedBufferAllocator.
@@ -109,8 +110,9 @@ case "${1:---check}" in
       # bytes), packed_bits.zig (packed unions, packed structs with a float field),
       # padded_packed.zig (packed types with padding bytes), vector_lanes.zig (vectors in memory,
       # lane pointers), wide_align.zig (alignment caps), agg_bytes.zig (the bytes of an optional, a
-      # tagged union and an auto struct), f80.zig (`f80` in memory), and heap_word.zig and
-      # heap_word_run.zig (an atomic word from an allocator).
+      # tagged union and an auto struct), f80.zig (`f80` in memory), heap_word.zig and
+      # heap_word_run.zig (an atomic word from an allocator), and err_casts.zig (error storage in a
+      # `@bitCast`).
       for test in "${tests[@]}"; do
         "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
           -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
@@ -190,12 +192,14 @@ done
 # float field), padded_packed.zig (packed types with padding bytes), vector_lanes.zig (vectors in
 # memory), wide_align.zig (alignment caps),
 # agg_bytes.zig (aggregates' bytes), f80.zig (`f80` in memory), heap_word.zig (an atomic word from
-# any allocator) and heap_word_run.zig (from std's FixedBufferAllocator), each at the versions
+# any allocator), heap_word_run.zig (from std's FixedBufferAllocator) and err_casts.zig (error
+# storage in a `@bitCast`), each at the versions
 # exports.json exports it for: the retained translations are the fresh ones, and the version's
 # proofs (BigEndian.<Lib>.<V>.Proofs, built with the library; heap_word_run.zig has a Diff module
-# alone) are the written 0.17.1 ones renamed.
+# alone) are the written ones of the newest version renamed.
 for fixture in "${fixtures[@]}"; do
   lib=${fixture%%:*} src=${fixture#*:}
+  written=$(versions_of "$src" | tail -1) written="V${written//./_}"
   for v in $(versions_of "$src"); do
     V="V${v//./_}"
     for pair in "${pairs[@]}"; do
@@ -205,15 +209,15 @@ for fixture in "${fixtures[@]}"; do
         --namespace "BigEndian.$lib.$V.$ns" --prefix "$src."
       cmp "$work/$src-$V-$ns.lean" "$case_dir/BigEndian/$lib/$V/$ns/Gen.lean"
     done
-    if [ "$V" != V0_17_1 ] && [ -f "$case_dir/BigEndian/$lib/V0_17_1/Proofs.lean" ]; then
+    if [ "$V" != "$written" ] && [ -f "$case_dir/BigEndian/$lib/$written/Proofs.lean" ]; then
       python3 -B scripts/fixtures.py instance \
-        "$case_dir/BigEndian/$lib/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
+        "$case_dir/BigEndian/$lib/$written/Proofs.lean" --subst "$written=$V"
     fi
     # A fixture with a `<source>_native.zig`: its Diff module (the written 0.17.1 one renamed)
     # prints the model's lines per target (a `main` named after the architecture).
     [ -f "$case_dir/${src}_native.zig" ] || continue
-    [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
-      "$case_dir/BigEndian/$lib/V0_17_1/Diff.lean" --subst "V0_17_1=$V"
+    [ "$V" = "$written" ] || python3 -B scripts/fixtures.py instance \
+      "$case_dir/BigEndian/$lib/$written/Diff.lean" --subst "$written=$V"
     for pair in "${pairs[@]}"; do
       arch=$(cut -d: -f3 <<<"$pair")
       mains+=("BigEndian.$lib.$V.Diff:BigEndian.$lib.$V.Diff.$arch")
