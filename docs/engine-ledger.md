@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 368 rows, 94 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 368 rows, 92 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -95,7 +95,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 | [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
 | [timed-wait-deadline-copies](#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | review of PR #1547 (2026-12-26) | `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean`, `tests/roadmap/io-threaded/IoThreaded/CondTimed.lean`, `tests/roadmap/event-reuse/EventReuse/Timed.lean`, `tests/roadmap/cond-timeout/CondTimeout/Spec.lean` | State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements. |
-| [sem-aggregate-bitcast](#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [air-certificate-switches](#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [aircert-payload-pointers](#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [aircert-atomic-value-kinds](#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
@@ -109,7 +108,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
-| [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
 | [invgen-memory-branch-loop](#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | V02, claude/v02-item-folds (2026-12-27) | `Proofs/Basic/TwtCases.lean` | When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean. |
 | [refuted-target-case-search](#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | P09, claude/p09-join-facts (2026-12-27) | - | None: nothing works around it. |
@@ -389,6 +387,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
 | [sem-constant-parts](#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part |
+| [sem-aggregate-bitcast](#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 |
 | [aircert-copy-slice-length](#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice |
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 | [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
@@ -396,6 +395,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-union-memory](#row-cert-union-memory) | No certificate for a tagged union in memory |
 | [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate |
 | [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names |
+| [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check |
 | [emit-f80-nan-constant-words](#row-emit-f80-nan-constant-words) | A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17 |
 
 ## Shared mechanisms
@@ -3755,7 +3755,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: Not started.
+Progress: PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). Open: a certificate rule (`instReason` refuses a function that calls a row, by name), and `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).
 
 Request: A call that `FCtx.osCall` emits is outside `Sem`, so no function over a futex, clock or lock row of the OS has a certificate.
 
@@ -3970,9 +3970,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-sem-aggregate-bitcast"></a>
 ### #sem-aggregate-bitcast The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16
 
-Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-arms (2026-12-26).
 
-Progress: Not started.
+Historical note: DONE (PR #1621): `Sem.reprCast` encodes the operand and decodes the result with the dictionaries that the generated code uses, at either byte order; a cast that keeps the value (a larger error set, a pointer with fewer rights, at any depth) is `Sem.coerces`.
 
 Request: There the cast reinterprets memory. The cast reason keeps 568 functions outside (551 for nothing else); the count is not split by kind of cast. Reproducer: the `bitcast` arm of `shapeReasons` in Air2Lean/Sem.lean.
 
@@ -4016,7 +4016,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
 
-Progress: Enums and optional pointers are done (PR #1639). Open: atomics on packed structs. They need `Cert.PackedVia` of a packed struct, composed from the one of each field.
+Progress: Enums and optional pointers are done (PR #1639), packed structs too (PR #1647, `Cert.PackedLaw`). Open: an atomic op on an enum with a `_`.
 
 Request: Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` ("an atomic op on a type outside the fragment"); `threads.claimOnce` ("inst 1: an operand outside the fragment").
 
@@ -4199,9 +4199,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-sem-unchecked-unreachable"></a>
 ### #sem-unchecked-unreachable The interpreter and the generated code differ on an `unreachable` without a safety check
 
-Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+Status: **closed**. Requester: V02, claude/v02-arrays (2026-12-26).
 
-Progress: The certificate refuses such a function (`localReason`), so no theorem is wrong.
+Historical note: DONE (PR #1621): an `unreachable` without a safety check is `.illegal` in `Sem.execInst` too (rows `flow.unreachable` of SemArms, mutant `unreach-as-panic`); the certificate generator refuses it no longer (`trustingCopy`).
 
 Request: `Sem.execInst` gives a panic, the generated code `.illegal` (`lowerTerminator`, Air2Lean/Emit.lean). Wanted: `.illegal` in `Sem` for an `.unreach` that no call of a panic handler precedes, with the row `flow.unreachable` of SemArms. Reproducer: `trustingCopy` in tests/roadmap/array-values/array_values.zig.
 

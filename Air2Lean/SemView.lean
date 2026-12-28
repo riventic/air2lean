@@ -668,7 +668,7 @@ theorem encIn_encOf (f : Func) :
           dsimp only at hft
           obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
           obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
-          exact ih _ _ he'' (hsf.2 (nm, ft) (Array.fst_mem_of_mem_zipIdx (Array.mem_toList_iff.1 hm)))
+          exact ih _ _ he'' (hsf.2 (nm, ft) (mem_of_unionParts hm))
       · cases he
     · split at he
       · obtain ⟨⟨size, align⟩, _, he⟩ := Option.bind_eq_some_iff.1 he
@@ -684,6 +684,77 @@ theorem encIn_encOf (f : Func) :
       simp only [ht] at hsf
       exact encIn_errUnionEncOf he fun e' he' => ih _ _ he' hsf
     · cases he
+
+/-- An error's code in a representation cast holds no pointer. -/
+theorem noFrag_codeBytes (b : Nat) (names : Array String) (d : Option Zig.ErrorDomain) (o : Zig.ByteOrder)
+    (n : Option Zig.ErrName) : noFrag (Zig.codeBytes b names d o n) = true := by
+  have hi : ∀ x, noFrag ((Zig.intEncOf o b).encode x) = true := fun x => noFrag_padTo (noFrag_intBytesOf o x) _
+  unfold Zig.codeBytes
+  repeat' split
+  all_goals first | exact hi _ | exact noFrag_replicate_undef _
+
+/-- Every dictionary of a representation cast is `EncIn R`: a type with a pointer has none. -/
+theorem encIn_reprEncOf (f : Func) : ∀ n t e, reprEncOf f n t = some e → EncIn R e := by
+  intro n
+  induction n with
+  | zero => intro t e he; cases he
+  | succ n ih =>
+    intro t e he
+    rw [reprEncOf] at he
+    split at he
+    · cases he
+    · obtain ⟨⟨b, names, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+      exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_codeBytes b names d _ (some a))
+    · split at he
+      · cases he
+      · split at he
+        · obtain ⟨⟨b, names, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+          exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_codeBytes b names d _ a)
+        · cases he
+      · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+        -- The encoder is the storage dictionary's (`Zig.Enc.optionRepr`).
+        exact encIn_opt (ih _ _ he')
+    · split at he
+      · next b names d e' _ he' =>
+        split at he
+        · cases he
+          refine encIn_via _ _ _ fun v a hv ha => ?_
+          have hcode : ∀ n, BytesIn R (Zig.codeBytes b names d (byteOrder f) n) := fun n =>
+            BytesIn.of_noFrag (noFrag_codeBytes b names d _ n)
+          have hundef : ∀ n, BytesIn R (Array.replicate n .undef) := fun n =>
+            BytesIn.of_noFrag (noFrag_replicate_undef n)
+          cases a with
+          | ok w =>
+            have hw : w.PtrsIn R := by
+              cases v <;> cases ha
+              exact hv
+            exact BytesIn.writeBytes (BytesIn.writeBytes (hundef _) (hcode none) _) (ih _ _ he' w hw) _
+          | error n => exact BytesIn.writeBytes (hundef _) (hcode (some n)) _
+        · cases he
+      · cases he
+    · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+      exact encIn_array _ (ih _ _ he')
+    · split at he
+      · exact encIn_structEncOf he fun es hes e' he' => by
+          obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ es hes e' he'
+          exact ih _ _ hft
+      · split at he
+        · exact encIn_encOf _ _ _ _ he ‹_›
+        · cases he
+    · exact encIn_structEncOf he fun es hes e' he' => by
+        obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ es hes e' he'
+        exact ih _ _ hft
+    · split at he
+      · exact encIn_unionEncOf he (fun _ hte => ih _ _ hte) fun ps hps part hp => by
+          obtain ⟨⟨⟨_, ft⟩, k⟩, _, hft⟩ := Option.mapM_mem _ _ ps hps part hp
+          dsimp only at hft
+          obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
+          obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
+          exact ih _ _ he''
+      · cases he
+    · split at he
+      · exact encIn_encOf _ _ _ _ he ‹_›
+      · cases he
 
 /-- A raw union stores fragments only from pointers allowed in the field value. -/
 theorem rawInit_ptrsIn (f : Func) (t : TyId) (idx : Nat) (v r : Value) (hv : v.PtrsIn R)
@@ -1388,7 +1459,8 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
-  | .call (.func n ..) as => (panicOf? n).isSome || S.any (·.fits f V n as)
+  -- A bound call is none of `S`: an OS primitive changes the memory.
+  | .call (.func n ..) as => (panicOf? n).isSome || (boundFn? f n).isNone && S.any (·.fits f V n as)
   | .call .. => false
   | _ => true
 
@@ -1928,8 +2000,6 @@ theorem errCast_ptrsIn {R : Zig.Ptr → Prop} (f : Func) (c : ErrCast) (s t : Ty
   · split
     · exact okR_pure hv
     · exact okR_throw
-  · exact okR_pure hv
-  · exact okR_pure hv
   · exact okR_bind fun _ => okR_pure trivial
   · refine okR_bind fun _ => okR_bind fun _ => ?_
     split
@@ -1953,6 +2023,16 @@ theorem fieldVal_ptrsIn {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) (f : Func) 
   · split
     · exact (ptrsIn_partWise R).unionField _ _ _ _ hw
     · exact rawFieldVal_ptrsIn h0 _ _ _ hw
+
+/-- A representation cast decodes the bytes of its operand: its pointers are the operand's. -/
+theorem reprCast_ptrsIn {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) (f : Func) (s t : TyId) {v : Value}
+    (hv : v.PtrsIn R) : OkR (·.PtrsIn R) (reprCast f s t v) :=
+  (ptrsIn_partWise R).reprCast_ok (R := R) h0 (fun _ hp => hp) (fun _ _ => trivial)
+    (fun _ _ h => h.ofArray _) f s t fun e he n => by
+      unfold reprEnc? at he
+      split at he
+      · exact (encIn_reprEncOf _ _ _ _ he v hv).padTo n
+      · cases he
 
 theorem rawInit_okR {R : Zig.Ptr → Prop} (f : Func) (t : TyId) (idx : Nat)
     {v : Value} (hv : v.PtrsIn R) : OkR (·.PtrsIn R) (rawInit f t idx v) :=
@@ -1981,6 +2061,8 @@ theorem evalPure_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args :
     | exact (ptrsIn_partWise _).packedBitCast_ok (by assumption) _
     | exact optCast_ptrsIn _ _ _ (by assumption)
     | exact errCast_ptrsIn _ _ _ _ (by assumption)
+    | (with_reducible exact operand_ptrsIn h _)
+    | (with_reducible exact reprCast_ptrsIn (.null _) _ _ _ ‹_›)
     | (with_reducible exact rawFieldVal_ptrsIn (.null _) _ _ _ ‹_›)
     | (with_reducible exact rawInit_okR _ _ _ ‹_›)
     | (with_reducible exact carriedPart_ptrsIn h _ _ _ _)
@@ -3104,15 +3186,12 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hri := Walk.everyInst_self hro
     have hid := roInst_view hri (by simp)
-    simp only [roInst, he, Option.isSome_none, Bool.false_or, Bool.and_eq_true, List.any_eq_true] at hri
-    obtain ⟨-, c, hc, hfit⟩ := hri
+    simp only [roInst, he, Option.isSome_none, Bool.false_or, Bool.and_eq_true, List.any_eq_true,
+      Option.isNone_iff_eq_none] at hri
+    obtain ⟨-, hb, c, hc, hfit⟩ := hri
     obtain rfl : c.name = name := by
       simp only [ViewCall.fits, Bool.and_eq_true, beq_iff_eq] at hfit; exact hfit.1
-    simp only [execInst, he, callValue_memM]
-    by_cases hb : (boundFn? f c.name).isSome = true
-    · simp only [hb, ite_true]
-      exact sim_bind (P := fun _ => False) (sim_liftR _ fun _ h => by cases h) fun _ h => h.elim
-    simp only [if_neg hb, bind_assoc]
+    simp only [execInst, he, callValue_memM, hb, bind_assoc]
     refine sim_bind (sim_liftR _ fun vs hvs => ViewCall.fits_args henv hfit hvs) fun vs hvs => ?_
     exact sim_bind (sim_call fun m hm => hcall c hc vs m hvs hm) fun v hv =>
       ih v hrest (henv.set _ _ _ hv hid)

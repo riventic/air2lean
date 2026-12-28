@@ -3364,7 +3364,7 @@
    "title": "The interpreter has no arm for the OS rows",
    "status": "open",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). Open: a certificate rule (`instReason` refuses a function that calls a row, by name), and `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).",
    "request": "A call that `FCtx.osCall` emits is outside `Sem`, so no function over a futex, clock or lock row of the OS has a certificate.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3585,9 +3585,9 @@
   {
    "id": "sem-aggregate-bitcast",
    "title": "The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16",
-   "status": "open",
+   "status": "closed",
    "requester": "V01, claude/v01-arms (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "DONE (PR #1621): `Sem.reprCast` encodes the operand and decodes the result with the dictionaries that the generated code uses, at either byte order; a cast that keeps the value (a larger error set, a pointer with fewer rights, at any depth) is `Sem.coerces`.",
    "request": "There the cast reinterprets memory. The cast reason keeps 568 functions outside (551 for nothing else); the count is not split by kind of cast. Reproducer: the `bitcast` arm of `shapeReasons` in Air2Lean/Sem.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3627,7 +3627,7 @@
    "title": "No certificate rule for atomics on enum, packed and optional types",
    "status": "open",
    "requester": "V01/V02, claude/v01-paths (2026-12-26)",
-   "progress": "Enums and optional pointers are done (PR #1639). Open: atomics on packed structs. They need `Cert.PackedVia` of a packed struct, composed from the one of each field.",
+   "progress": "Enums and optional pointers are done (PR #1639), packed structs too (PR #1647, `Cert.PackedLaw`). Open: an atomic op on an enum with a `_`.",
    "request": "Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` (\"an atomic op on a type outside the fragment\"); `threads.claimOnce` (\"inst 1: an operand outside the fragment\").",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3802,9 +3802,9 @@
   {
    "id": "sem-unchecked-unreachable",
    "title": "The interpreter and the generated code differ on an `unreachable` without a safety check",
-   "status": "open",
+   "status": "closed",
    "requester": "V02, claude/v02-arrays (2026-12-26)",
-   "progress": "The certificate refuses such a function (`localReason`), so no theorem is wrong.",
+   "progress": "DONE (PR #1621): an `unreachable` without a safety check is `.illegal` in `Sem.execInst` too (rows `flow.unreachable` of SemArms, mutant `unreach-as-panic`); the certificate generator refuses it no longer (`trustingCopy`).",
    "request": "`Sem.execInst` gives a panic, the generated code `.illegal` (`lowerTerminator`, Air2Lean/Emit.lean). Wanted: `.illegal` in `Sem` for an `.unreach` that no call of a panic handler precedes, with the row `flow.unreachable` of SemArms. Reproducer: `trustingCopy` in tests/roadmap/array-values/array_values.zig.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."

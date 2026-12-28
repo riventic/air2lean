@@ -505,6 +505,26 @@ theorem agreesS_get : AgreesS E l r (get : SM Frame) get := fun fr => (ReadCongr
 theorem agreesS_modify (g : Frame → Frame) : AgreesS E l r (modify g : SM Unit) (modify g) :=
   fun fr => (ReadCongr.pure ((), g fr)).agrees
 
+/-- A step of the OS model on its operands. -/
+theorem agreesS_osRun {X α : Type} (enc : α → Value) (x : Result X) {step : X → MemM α} (h : ∀ x, ReadCongr (step x)) :
+    AgreesS E l r (osRun enc x step) (osRun enc x step) :=
+  agreesS_bind (agreesS_liftR x) fun x => agreesS_lift ((h x).map enc).agrees
+
+/-- A call of the OS model: a mapping and the `errno` cell read no footprint and no clock
+(`ReadCongr.mmap`, …), and a row of the scheduler is stuck here. -/
+theorem agreesS_evalOs (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
+    AgreesS E l r (evalOs f env fn args) (evalOs f env fn args) := by
+  unfold evalOs
+  dsimp only
+  repeat' first
+    | exact agreesS_liftR _
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.mmap ..
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.munmap ..
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.mremap ..
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.errnoPtr
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.stuck
+    | split
+
 section Loop
 open Lean.Order
 
@@ -634,6 +654,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_get
       | with_reducible exact agreesS_modify _
       | with_reducible exact agreesS_retLoadVal ..
+      | with_reducible exact agreesS_evalOs ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_lift (h _ _)
