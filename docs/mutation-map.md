@@ -133,6 +133,9 @@ Four more runners report kills of mutants that are not edits of a retained trans
   through a pointer (`tests/roadmap/indirect-calls`): another function in an arm, an arm dropped,
   another address, an address inside a function, a call at an address that is no function. The
   certificate must fail, first at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/loop_certificates.py` (V02): changes of generated loops (another item of an
+  array, another end in a bound check that the AIR does not have, another term of a sum after a `try`) and of a
+  call through a pointer that no function fits. The certificate must fail, first at the theorem that is named.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make
   the `unordered` load or store of `ZigLean/Mem/Unordered.lean` stronger or weaker (`MODEL_MUTANTS`:

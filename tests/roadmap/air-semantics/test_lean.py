@@ -772,7 +772,7 @@ ARRAY_EXCLUDED = {
     'trustingCopy': 'without a safety check',
 }
 # Of these, the ones that have a certificate before Zig 0.16, whose AIR loads the whole item and has no local.
-# Only its text is read here: Lean rejects that of `diagonal` at 0.14.1 (the ledger row certificates-not-elaborated).
+# Only its text is read here: loop_certificates.py elaborates that of `diagonal` at 0.14.1.
 ARRAY_BEFORE_16 = ['diagonal']
 # The certified ones in parts, each with its callees: array values, bulk operations, slicings and loops.
 ARRAY_PARTS = [
@@ -1115,8 +1115,8 @@ def check_dispatcher(tmp):
 
 
 # The functions of env-boundaries/air/<version> that have a certificate, and the models that they call. Lean checks
-# those of the last version here; it rejects those of `readAll` and `writeAll` at 0.15.2 (the ledger row
-# certificates-not-elaborated). The names of `errno` have the number of an instance.
+# those of the last version here, and those of 0.15.2 in loop_certificates.py. The names of `errno` have the
+# number of an instance.
 FILES_CERTIFIED = ['fs.File.close', 'fs.File.read', 'fs.File.readAll', 'fs.File.write', 'fs.File.writeAll', 'posix.close',
                    'posix.errno', 'posix.read', 'posix.unexpectedErrno', 'posix.write', 'std_io15.readAllClose',
                    'std_io15.writeAllClose'], ['close', 'read', 'write']

@@ -2016,6 +2016,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `tests/roadmap/air-semantics/carry_mutations.py`: the same for the values carried as bytes (row *Values with
   undefined parts*), in the arms and in the pass `Air2Lean/SemCarry.lean`. `indirect_mutations.py`: the same for
   the calls through a pointer (`Air2Lean/SemIndirect.lean`).
+* `tests/roadmap/air-semantics/loop_certificates.py`: the certificates of loops over arrays, of loops that check a
+  bound around a `try` (an item offer, `fs.File.readAll` and `writeAll` of 0.15.2 beside models), and of a call
+  through a pointer that no function fits; each mutant of a generated module fails its certificate.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
