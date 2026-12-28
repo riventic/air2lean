@@ -435,7 +435,8 @@ example (p : Ptr) (A k x0 x1 x2 x3 x4 x5 x6 : Nat) (hk : k < 64)
     (hs : x0 + x1 + x2 + x3 + x4 + x5 + x6 = 21)
     (hm : (A + x0) % 2 ^ k = 0) (hn : (A + x1) % 8 = 0) : True := by
   run_tac withMainContext do withRunCaches do
-    let ty ← Lean.Elab.Tactic.elabTerm (← `(((p.add 16).add 8).off ≠ (p.add 24).off)) (some (mkSort .zero))
+    let p := mkIdent `p
+    let ty ← Lean.Elab.Tactic.elabTerm (← `(Ptr.off (Ptr.add (Ptr.add $p 16) 8) ≠ Ptr.off (Ptr.add $p 24))) none
     if (← proveArith ty (quick := true)).isSome then throwError "a false target was proved"
   trivial
 
