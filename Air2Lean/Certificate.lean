@@ -2029,7 +2029,7 @@ def partFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run
           (s!"{air}_noUnion{ct}", s!": unionTy {air} {ct} = false ∧ untaggedUnion {air} {ct} = false := ⟨rfl, rfl⟩")] ++
           if decoded then #[(s!"{air}_get{ct}_{k}_{i.ty}", s!"(bs : Array Zig.Byte) : {decodeAt} {bytes} 0 = {decodeAt} bs {off} :=\n  decodeAt_part rfl")] else #[]
       | .arrayElemVal .., some (.array n p s) =>
-        #[(s!"{air}_item{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) (i : BitVec 64) :\n    {lhs "rt" "(.item (pure i))"} =\n      itemAt bs {n + if s then 1 else 0} {Sem.dictSize f p} i >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_item (t := {u}) rfl rfl rfl rfl (by rfl) rt bs i")]
+        #[(s!"{air}_item{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) (i : BitVec 64) :\n    {lhs "rt" "(.item (pure i))"} =\n      itemAt bs {n + if s then 1 else 0} {Sem.dictSize f p} i >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_item (f := {air}) (ct := {ct}) (t := {u}) (c := {p}) (len := {n}) (s := {s}) (k := {n + if s then 1 else 0}) (size := {Sem.dictSize f p})\n    rfl rfl rfl rfl rfl rt bs i")]
       | _, some (.optional p) =>
         let o := s!"optionAt {Sem.dictSize f p} bs"
         #[(s!"{air}_option{ct}", s!"(rt : TyId) (bs : Array Zig.Byte) :\n    {lhs "rt" "(.isSome false)"} = Value.bool <$> (·.isSome) <$> {o} ∧\n    {lhs "rt" "(.isSome true)"} = Value.bool <$> (·.isNone) <$> {o} ∧\n    {lhs "rt" ".optPayload"} =\n      {o} >>= fun o => Zig.optPayload o >>= fun b => partVal {air} rt (.bytes b) :=\n  carriedPart_option (t := {u}) rfl rfl rfl rfl rfl (by rfl) rt bs")]

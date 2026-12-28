@@ -5297,7 +5297,9 @@ def fnParam (name : String) (q : Zig.Ptr) (want : Outcome) (c : FnProg := {}) : 
 def fnCarried (name : String) (q : Zig.Ptr) (want : Outcome) : Check :=
   let raw : RawValues := { callees := #["fp.add3"] }
   let start (p : Program) : Zig.MemM Value :=
+    -- Without the last global, `fp.gone`: a call that can reach a function outside the program has no known targets.
     let p := { p with funcs := p.funcs.map fun f =>
+      let f := { f with globals := f.globals.pop }
       if f.name == "fp.main" then { f with raw := { raw with insts := #[2], ret := true } }
       else if f.name == "fp.add3" then { f with raw := { raw with ret := true } } else f }
     if h : (carryProgram p).models.size = 0 then

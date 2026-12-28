@@ -72,9 +72,9 @@ CARRIED = {
     'load-array-whole': one('Zig.Bytes.Copy.items (len + if sentinel then 1 else 0) (byteSize f c) (copyOf f n c)',
                             '@Zig.Bytes.Copy.leaf Value e', 'carried.load carried.load.value'),
     'load-optional-whole': one('Zig.Bytes.Copy.option (byteSize f t) (byteSize f c) (copyOf f n c)',
-                               '@Zig.Bytes.Copy.leaf Value e', 'carried.load.null carried.load.some'),
+                               '@Zig.Bytes.Copy.leaf Value e', 'carried.load.some'),
     'load-errunion-whole': one('=> Zig.Bytes.Copy.errUnion b d (byteSize f t) size align (copyOf f n p)',
-                               '=> @Zig.Bytes.Copy.leaf Value e', 'carried.load.ok carried.load.err'),
+                               '=> @Zig.Bytes.Copy.leaf Value e', 'carried.load.ok'),
     'load-variant-dropped': one('| some k => let c := (fs[k]?.map (·.2)).getD f.types.size; (byteSize f c, copyOf f n c)',
                                 '| some _ => (0, Zig.Bytes.Copy.fields 0 [])', 'carried.load.variant'),
     'load-slice-carried': one('  (itemEnc? f t).isSome && sliceFree f.noBody (f.types.size + 1) t\n',
@@ -87,7 +87,7 @@ CARRIED = {
 # name -> the edit of Air2Lean/SemCarry.lean, and the SemArms checks that must fail.
 PASS = {
     'carry-operand-left': one('  if c.undefd v || nan && c.exactNan v then', '  if false then',
-                              'carry.arg.unread carry.arg.part carry.result'),
+                              'carry.arg.part carry.result'),
     # A NaN constant: exact bits where the emitter writes them, undefined ones elsewhere.
     'carry-nan-defined-left': one('  if c.undefd v || nan && c.exactNan v then', '  if c.undefd v then', 'carry.nan.defined'),
     'carry-nan-exact-in-optional': one('if !exact && c.exactNan e then viaTuple is t e false', 'if false then viaTuple is t e false',

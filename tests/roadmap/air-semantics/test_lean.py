@@ -165,7 +165,7 @@ CARRIED_CERTIFIED = [f'values.{name}' for name in sorted((
 CARRIED_EXCLUDED = {'callBad': 'of which only some carry a value as bytes', 'okField': 'a byte local',
                     'okChoice': '`unionTag` of a value carried as bytes',
                     'whole': '`aggregateInit` of a value carried as bytes'}
-CARRIED_CHECKED = 'array badArray lenOf nested okNested okStruct okThrough state through'.split()
+CARRIED_CHECKED = 'array badArray bufOf lenOf nested okNested okStruct okThrough state through'.split()
 # Mutants of those certificates, as in `MUTATIONS`: another field, and the flag of a carried optional inverted.
 CARRIED_MUTATIONS = {
     'carried-field-index': ('(.structFieldVal (.inst 0) 2)', '(.structFieldVal (.inst 0) 0)', 'lenOf_step', 'def'),
