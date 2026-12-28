@@ -10,7 +10,7 @@ code where bits can be undetermined (`packedEq_via`). Where every bit is determi
 
 namespace Air2Lean.Sem
 
-open Zig (Result Packed)
+open Zig (Packed)
 
 /-- The bits of a value of `d` give it back. -/
 def PackedDict.Reads (d : PackedDict) : Prop := ∀ v, d.ok v = true → d.inst.ofBits (d.inst.toBits v) = v

@@ -20,8 +20,16 @@ pub fn pickRatio(v: R) u8 {
         else => 30,
     };
 }
+/// Through memory, with two items in a case.
+pub fn storeRatio(v: *const R, out: *u8) void {
+    switch (v.*) {
+        .{ .low = 1, .ratio = 0.5 }, .{ .low = 3, .ratio = 2.5 } => out.* = 10,
+        else => out.* = 30,
+    }
+}
 
 comptime {
     _ = &pick;
     _ = &pickRatio;
+    _ = &storeRatio;
 }

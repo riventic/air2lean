@@ -36,6 +36,11 @@ pub fn advance(p: *P, from: P, to: P) bool {
     p.* = to;
     return true;
 }
+pub fn advanceRatio(p: *R, from: R, to: R) bool {
+    if (p.* != from) return false;
+    p.* = to;
+    return true;
+}
 
 /// Not certified: the bits of a packed union have no rule.
 pub fn sameChoice(a: Choice, b: Choice) bool {
@@ -50,5 +55,6 @@ comptime {
     _ = &isStart;
     _ = &isHalf;
     _ = &advance;
+    _ = &advanceRatio;
     _ = &sameChoice;
 }
