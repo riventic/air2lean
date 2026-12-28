@@ -3175,10 +3175,10 @@ def payloadFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.
   Cert.laneCast_{rule} enc rfl rfl rfl v"
     out := out.push s!"theorem {air}_laneCastTys{s}_{t} : Sem.laneCastTys {air} {s} {t} = true := rfl"
     names := names ++ [s!"{air}_laneCast{s}_{t}", s!"{air}_laneCastTys{s}_{t}"]
-    -- `high` as in `arrayFacts`.
-    let coerces := if f.types[s]? matches some (.vector ..) then "vec rfl" else "arr rfl rfl"
-    out := out ++ #[s!"theorem {air}_coerces{s}_{t} : Sem.coerces {air} {s} {t} = false := Cert.coerces_{coerces}",
-      s!"attribute [local air_sem high] {air}_coerces{s}_{t}"]
+    -- `simp` opens `Sem.coerces` before a fact about it applies, so the fact is about what is left of it.
+    if f.types[s]? matches some (.array ..) then
+      out := out ++ #[s!"theorem {air}_coercesIn{s}_{t} : Sem.coercesIn {air}.noBody {f.types.size + 1} {s} {t} = false :=",
+        "  Cert.coercesIn_arr rfl rfl _", s!"attribute [local air_sem high] {air}_coercesIn{s}_{t}"]
   unless names.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate names}"
   return out
 

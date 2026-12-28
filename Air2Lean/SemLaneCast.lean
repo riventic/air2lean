@@ -47,19 +47,14 @@ theorem sameTyUpToIds_head {L : Type} [BEq L] {types : Array Ty} {layouts : Arra
     sameTyUpToIds types layouts a b (k + 1) = false := by
   simp [sameTyUpToIds, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, List.range'_succ, hab, ha, hb, h]
 
-/-- A cast between an array and a vector is no coercion in memory, which a `bitcast` asks first. -/
-theorem coerces_arr {d : TyId} {m : Nat} {z : Bool} (hs : f.types[s]? = some (.array n c z))
-    (ht : f.types[t]? = some (.vector m d)) : coerces f s t = false := by
+/-- A cast of an array to a vector is no coercion in memory (`Sem.coerces`), which a `bitcast` asks first. -/
+theorem coercesIn_arr {d : TyId} {m : Nat} {z : Bool} (hs : f.types[s]? = some (.array n c z))
+    (ht : f.types[t]? = some (.vector m d)) (k : Nat) : coercesIn f.noBody (k + 1) s t = false := by
   have hne : s ≠ t := by rintro rfl; rw [hs] at ht; cases ht
-  have h : coercesIn f.noBody (f.types.size + 1) s t = false := by
-    simp only [coercesIn, noBody_types, noBody_layouts, sameTyUpToIds_head hne hs ht rfl 4095, hs, ht, Bool.false_or]
-    split
-    · simp
-    · rfl
-  simp only [coerces, h, Bool.and_false]
-
-theorem coerces_vec (hs : f.types[s]? = some (.vector n c)) : coerces f s t = false := by
-  simp only [coerces, hs, Bool.false_and]
+  simp only [coercesIn, noBody_types, noBody_layouts, sameTyUpToIds_head hne hs ht rfl 4095, hs, ht, Bool.false_or]
+  split
+  · simp
+  · rfl
 
 @[air_sem] theorem vec_eta (v : Vec α n) : (⟨v.lanes⟩ : Vec α n) = v := rfl
 
