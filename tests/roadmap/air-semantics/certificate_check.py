@@ -313,8 +313,8 @@ def command_of(directory, output, limit_mib=MEMORY_MIB):
 
 def elaborate_all(units, state, jobs, mem_mib):
     """Elaborate the units without a result, small ones first: most functions are in them. Then again those that
-    needed more than their estimate (a proof that fails may take several times it), with half of `MEMORY_MIB` and
-    then all of it. Lake builds the library modules before. Under an elastic build guard each elaboration is a
+    needed more than their estimate (a proof that fails may take several times it), with twice that and then
+    with `MEMORY_MIB`. Lake builds the library modules before. Under an elastic build guard each elaboration is a
     part with slots of its own."""
     par, deps, checks = census.load('par'), census.load('lean-deps'), census.load('fixture-checks')
     grant = checks.elastic_grant()
@@ -342,7 +342,7 @@ def elaborate_all(units, state, jobs, mem_mib):
                 command = checks.admitted(command, min(mib + 256, checks.GUARD.PROCESS_MIB), grant)
             return par.Job(f'{unit.key[:16]} {unit.users[0][0].label}'[:110], command, cwd=str(ROOT), env=env, mem_mib=mib)
 
-        for limit in (estimate_mib, lambda unit: max(estimate_mib(unit), MEMORY_MIB // 2), lambda unit: MEMORY_MIB):
+        for limit in (estimate_mib, lambda unit: min(2 * estimate_mib(unit), MEMORY_MIB), lambda unit: MEMORY_MIB):
             work = [(unit, directory, state / f'{unit.key}.json') for unit, directory in zip(todo, directories)
                     if not (state / f'{unit.key}.json').is_file()]
             work.sort(key=lambda item: item[0].size)
