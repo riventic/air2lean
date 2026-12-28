@@ -38678,7 +38678,7 @@ theorem indexOfScalar_loop4_comm (call : Oracle) (args : List Value) (slots : Li
       mapRes enc_indexOfScalar (fun s : Slices.indexOfScalarLocals => (Frame.setCell st 1 (some (Value.int false 64 s.local1)))) <$> (Zig.loop (Slices.indexOfScalar.loop4 x0) Slices.indexOfScalar.again4).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 4) Slices.indexOfScalar.again4 enc_indexOfScalar (fun s : Slices.indexOfScalarLocals => (Frame.setCell st 1 (some (Value.int false 64 s.local1))))
-    (fun s => by funext m; exact indexOfScalar_loop4_body call args slots env st x0 h0 h1 s m)
+    (fun s => StateT.ext fun m => indexOfScalar_loop4_body call args slots env st x0 h0 h1 s m)
     (by intro e; cases e <;> rfl) s
 
 theorem indexOfScalar_loop4_exits (x0 : BitVec 8) (s : Slices.indexOfScalarLocals) (m : Zig.Mem) (r : (Slices.indexOfScalarExit × Slices.indexOfScalarLocals) × Zig.Mem)
@@ -38952,7 +38952,7 @@ theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (slots : List (InstI
       mapRes enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))) <$> (Zig.loop (Slices.sumZ.loop6 x0) Slices.sumZ.again6).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 6) Slices.sumZ.again6 enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))))
-    (fun s => by funext m; exact sumZ_loop6_body call args slots env st x0 h0 h1 h3 s m)
+    (fun s => StateT.ext fun m => sumZ_loop6_body call args slots env st x0 h0 h1 h3 s m)
     (by intro e; cases e <;> rfl) s
 
 theorem sumZ_loop6_exits (x0 : Zig.Ptr) (s : Slices.sumZLocals) (m : Zig.Mem) (r : (Slices.sumZExit × Slices.sumZLocals) × Zig.Mem)

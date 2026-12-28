@@ -13228,7 +13228,7 @@ theorem sumTo_loop6_comm (args : List Value) (slots : List (InstId × Zig.Ptr)) 
       mapRes enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i)))) <$> (Zig.loop (Pointers.sumTo.loop6 x0 x1) Pointers.sumTo.again6).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 6) Pointers.sumTo.again6 enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i))))
-    (fun s => by funext m; exact sumTo_loop6_body args slots env st x0 x1 h0 h1 h3 s m)
+    (fun s => StateT.ext fun m => sumTo_loop6_body args slots env st x0 x1 h0 h1 h3 s m)
     (by intro e; cases e <;> rfl) s
 
 theorem sumTo_loop6_exits (x0 : BitVec 32) (x1 : Zig.Ptr) (s : Pointers.sumToLocals) (m : Zig.Mem) (r : (Pointers.sumToExit × Pointers.sumToLocals) × Zig.Mem)
