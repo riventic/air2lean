@@ -13,6 +13,8 @@ HERE = Path(__file__).resolve().parent
 VERSIONS = ("0.17.1", "0.16.0", "0.15.2", "0.14.1")
 ALLOC = json.loads((HERE / "registry-alloc.json").read_text())
 RANDOM = json.loads((HERE / "registry-random.json").read_text())
+# The last arm of a closed call: with its result type where no arm before it calls a function.
+ILLEGAL = re.compile(r"throw (\(α := .*\) )?\.illegal\)")
 
 
 def run(exe, air, out, *extra):
@@ -50,14 +52,14 @@ def main(exe):
             result = run(exe, lists, out, "--prefix", "lists.")
             assert result.returncode == 0, result.stderr
             closed = out.read_text()
-            assert "Ext" not in closed and "extCall" not in closed and "throw .illegal)" in closed
+            assert "Ext" not in closed and "extCall" not in closed and ILLEGAL.search(closed)
             # Open: the environment's arm, the `Ext` class and its binder, the header record.
             result = run(exe, lists, out, "--prefix", "lists.",
                          "--model-registry", registry(tmp, ALLOC))
             assert result.returncode == 0, result.stderr
             text = out.read_text()
             assert "\nclass Ext where\n" in text and "def Ext.closed : Ext where" in text
-            assert "Zig.callC (Zig.extCall (Ext.call0 " in text and "throw .illegal)" not in text
+            assert "Zig.callC (Zig.extCall (Ext.call0 " in text and not ILLEGAL.search(text)
             assert re.search(r"^def push \[Ext\] ", text, re.M) and "def dispatch [Ext] :" in text
             assert text.splitlines()[1].startswith("-- air2lean-interfaces: ")
             # Every closed arm's chain is kept: the open module only replaces its last arm.
@@ -106,11 +108,17 @@ def main(exe):
         # Another program's interface opens nothing here.
         rejects(run(exe, rnd, out, "--prefix", "rnd.", "--model-registry", registry(tmp, ALLOC)),
                 "names no struct of the program")
-        # The generated proof lemmas and certificates do not take `Ext` (yet): rejected.
-        for flag, message in ((["--proof-api"], "does not support open interfaces"),
-                              (["--air-certificate", str(Path(tmp) / "C.lean"),
-                                "--air-certificate-import", "T"], "cannot be combined with model registries")):
-            rejects(run(exe, lists, out, *base, "--model-registry", registry(tmp, ALLOC), *flag), message)
+        # The generated proof lemmas do not take `Ext` (yet): rejected.
+        rejects(run(exe, lists, out, *base, "--model-registry", registry(tmp, ALLOC), "--proof-api"),
+                "does not support open interfaces")
+        # A certificate does (test_lean.py `check_registry` lets Lean check one): it leaves the generated module alone.
+        opened = [*base, "--model-registry", registry(tmp, ALLOC)]
+        cert, texts = Path(tmp) / "C.lean", []
+        for flags in ([], ["--air-certificate", str(cert), "--air-certificate-import", "T"]):
+            result = run(exe, lists, out, *opened, *flags)
+            assert result.returncode == 0, result.stderr
+            texts.append(out.read_text())
+        assert texts[0] == texts[1] and "\ndef program : _root_.Air2Lean.Program := " in cert.read_text(), cert
         checks += 3
     print(f"interfaces test_cli: {checks} checks passed")
 

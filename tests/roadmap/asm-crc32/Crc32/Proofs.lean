@@ -1,4 +1,5 @@
 import Crc32.Gen
+import Crc32.Inv
 import ZigLean.CrcLemmas
 import ZigLean.Sep.Core.WitnessStart
 import ZigLean.Sep.Fsym.AutoAll
@@ -15,36 +16,26 @@ that from a program's start, with any message as a global and a stack budget for
 std's code (`start`: the assumption of the theorems is one that a memory satisfies).
 
 The accelerated functions rest on ASM-07/aarch64; std's run no asm. The laws are the library's: a step
-with a word is a step for each of its bytes (`crc32_next`), and a table lookup is the step with one
-byte (`table_next`).
+with a word is a step for each of its bytes (`words`, `crc32_next`), and a table lookup is the step with one
+byte (`table_step`; `table_step_and` for std ≤ 0.16, which masks the low byte). The invariants of the four loops are generated (`Crc32/Inv.lean`): each states the state as the
+fold of the step that its body makes, over the words or bytes passed.
 -/
 
 open Zig Zig.FAssn Zig.Crc
 
 namespace Crc32
 
-/-- The list of several items loaded at once. -/
-theorem vectorFrom_toList [Inhabited T] {xs : List T} {k n : Nat} (h : k + n ≤ xs.length) :
-    (vectorFrom xs k n).toList = (xs.drop k).take n := by
-  rw [← itemsAt_eq_vectorFrom h, itemsAt_toList]
-
 /-- The initial state of both algorithms. -/
 abbrev ones : BitVec 32 := 0xffffffff
 
-/-- The accelerated loop: `next` is the rest of the message, `state` the checksum of what is before
-it. -/
-abbrev hardInv (poly : BitVec 32) (p : Ptr) (bs : List (BitVec 8)) (state : BitVec 32) (next : Slice) :
-    FAssn :=
-  ⟪next.len.toNat ≤ bs.length ∧ next.ptr.block = p.block ∧
-    next.ptr.off = p.off + ((bs.length - next.len.toNat : Nat) : Int) ∧
-    state = bytes poly ones (bs.take (bs.length - next.len.toNat))⟫ ⋆ up (arr p bs) ⋆ unmetered
-
-/-- The table loop: `*state` is the checksum of the first `i` bytes. -/
-abbrev softInv (poly : BitVec 32) (state : Ptr) (msg : Slice) (bs : List (BitVec 8)) (i : Nat) :
-    FAssn :=
-  FAssn.ex fun c : BitVec 32 =>
-    ⟪i ≤ bs.length ∧ msg.len.toNat = bs.length ∧ c = bytes poly ones (bs.take i)⟫ ⋆
-      up (pts state 4 c) ⋆ up (arr msg.ptr bs) ⋆ unmetered
+/-- **The word loop**: a state folded over the first `n` words of a message by a step that is the CRC step is the
+checksum of their bytes. -/
+theorem words {poly a s : BitVec 32} {op : BitVec 32 → BitVec 64 → BitVec 32} {bs : List (BitVec 8)} {n : Nat}
+    (hop : ∀ c d, op c d = crc32 poly c d)
+    (h : Folded (fun u x => op x (BitCast.ofLanes (vectorFrom bs (8 * u) 8))) 0 a n s) (hl : 8 * n ≤ bs.length) :
+    s = bytes poly a (bs.take (8 * n)) := by
+  rw [folded_iff.mp h, foldUp_congr fun u x _ _ => (hop _ _).trans (crc32_ofLanes (w := 8) (n := 8) ..)]
+  exact foldUp_vectorFrom (crc32 poly) bs 8 a hl
 
 /-- Two total triples with one precondition and one result: both runs return it. -/
 theorem agree {α : Type} {P Q₂ : FAssn} {Q₁ : α → FAssn} {c₁ c₂ : MemM α} {v : α}
@@ -79,15 +70,6 @@ theorem start {n : Nat} (v : Vector (BitVec 8) n) (σ : Placement) (S : Nat) (hS
 
 /-! ## CRC-32C -/
 
-@[fsym_inv] def crc32cHard.loop11.inv (p : Ptr) (bs : List (BitVec 8)) (s : crc32cHardLocals) : FAssn :=
-  hardInv castagnoli p bs s.state s.next
-
-@[fsym_inv] def crc32cHard.loop11.meas (s : crc32cHardLocals) : Nat := s.next.len.toNat
-
-@[fsym_inv] def crc32cHard.loop11.post (p : Ptr) (bs : List (BitVec 8)) (r : crc32cHardExit × crc32cHardLocals) :
-    FAssn :=
-  ⟪r.1 = .br10 ∧ r.2.next.len.toNat < 8⟫ ⋆ hardInv castagnoli p bs r.2.state r.2.next
-
 theorem crc32cx (c : BitVec 32) (d : BitVec 64) : airIsa_4075706400 c d = crc32 castagnoli c d := by
   simp [zig_unfold]
 
@@ -107,40 +89,17 @@ theorem crc32cHard_spec (p : Ptr) (n : BitVec 64) (bs : List (BitVec 8)) (h : n.
     FTotalTriple (up (arr p bs) ⋆ unmetered) (crc32cHard p n)
       (fun r => ⟪r = ~~~(bytes castagnoli ones bs)⟫ ⋆ up (arr p bs) ⋆ unmetered) := by
   unfold crc32cHard
-  fsym [crc32cx, crc32cw, crc32ch, crc32cb]
-  · rw [show bs.length - i3.toNat = 0 by fsym_arith]; rfl
-  · refine crc32_next (vectorFrom_toList (by fsym_arith)) (Eq.trans (by assumption) ?_) (by fsym_arith)
-    exact congrArg (fun k => bytes castagnoli ones (bs.take k)) (by fsym_arith)
+  fsym [crc32cw, crc32ch, crc32cb]
   all_goals
     refine congrArg (fun c : BitVec 32 => ~~~c) (Eq.trans ?_ (congrArg (bytes castagnoli ones) bs.take_length))
     repeat first
       | with_reducible refine crc32_next (vectorFrom_toList ?_) ?_ ?_; rotate_left
       | with_reducible refine crc32_next_byte _ ?_ ?_
-    refine Eq.trans (by assumption) (congrArg (fun k => bytes castagnoli ones (bs.take k)) ?_)
+    refine Eq.trans (words crc32cx (by assumption) ?_) (congrArg (fun k => bytes castagnoli ones (bs.take k)) ?_)
   all_goals fsym_arith
 
-@[fsym_inv] def
-    hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___update.loop5.inv
-    (p0 : Ptr) (p1 : Slice) (bs : List (BitVec 8))
-    (s : hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___updateLocals) :
-    FAssn :=
-  softInv castagnoli p0 p1 bs s.i.toNat
-
-@[fsym_inv] def
-    hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___update.loop5.meas
-    (p1 : Slice)
-    (s : hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___updateLocals) :
-    Nat :=
-  p1.len.toNat - s.i.toNat
-
-@[fsym_inv] def
-    hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___update.loop5.post
-    (p0 : Ptr) (p1 : Slice) (bs : List (BitVec 8))
-    (r : hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___updateExit ×
-      hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___updateLocals) :
-    FAssn :=
-  ⟪r.1 = .br4⟫ ⋆ softInv castagnoli p0 p1 bs bs.length
-
+-- (the 256 entries of the table in the invariant)
+set_option maxHeartbeats 1000000 in
 set_option maxRecDepth 8192 in
 /-- std's function computes the CRC-32C of the message. Its state is a stack local. -/
 theorem crc32cSoft_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 4 4 ≤ k)
@@ -149,15 +108,10 @@ theorem crc32cSoft_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharg
       (fun r => ⟪r = ~~~(bytes castagnoli ones bs)⟫ ⋆ room κ k ⋆ up (arr p bs) ⋆ unmetered) := by
   unfold crc32cSoft
   fsym
-  · rfl
-  · have hl : s.i.toNat < bs.length := by fsym_arith
-    refine table_next (by decide +kernel) _ hl ?_ rfl (by fsym_arith)
-    refine Eq.trans (by assumption) (congrArg BitVec.toNat ?_)
-    rw [show i25 = bs[s.i.toNat].setWidth 32 from BitVec.eq_of_toNat_eq (by
-      rw [BitVec.toNat_setWidth_of_le (by decide)]; assumption)]
-    ext i hi
-    simp [Zig.trunc, show i < 32 by omega]
-  · rw [BitVec.eq_of_toNat_eq ‹i6.toNat = _›, List.take_length]; exact BitVec.xor_allOnes
+  have hs := Folded.foldl ‹Folded _ _ _ _ _› (β := BitVec 8) (g := crc32 castagnoli) (fun _ _ => by
+    first | exact table_step (by decide +kernel) | exact table_step_and (by decide +kernel)) rfl (by fsym_arith)
+  rw [BitVec.eq_of_toNat_eq ‹i6.toNat = _›, hs]
+  exact BitVec.xor_allOnes
 
 /-- **The instructions and std's table compute the same CRC-32C**, of every message, in every
 memory that holds it and has stack room for std's state. -/
@@ -183,15 +137,6 @@ theorem crc32c_start {len : Nat} (v : Vector (BitVec 8) len) {n : BitVec 64} (h 
 
 /-! ## CRC-32 -/
 
-@[fsym_inv] def crc32Hard.loop11.inv (p : Ptr) (bs : List (BitVec 8)) (s : crc32HardLocals) : FAssn :=
-  hardInv ieee p bs s.state s.next
-
-@[fsym_inv] def crc32Hard.loop11.meas (s : crc32HardLocals) : Nat := s.next.len.toNat
-
-@[fsym_inv] def crc32Hard.loop11.post (p : Ptr) (bs : List (BitVec 8)) (r : crc32HardExit × crc32HardLocals) :
-    FAssn :=
-  ⟪r.1 = .br10 ∧ r.2.next.len.toNat < 8⟫ ⋆ hardInv ieee p bs r.2.state r.2.next
-
 theorem crc32x (c : BitVec 32) (d : BitVec 64) : airIsa_4060038919 c d = crc32 ieee c d := by
   simp [zig_unfold]
 
@@ -211,40 +156,17 @@ theorem crc32Hard_spec (p : Ptr) (n : BitVec 64) (bs : List (BitVec 8)) (h : n.t
     FTotalTriple (up (arr p bs) ⋆ unmetered) (crc32Hard p n)
       (fun r => ⟪r = ~~~(bytes ieee ones bs)⟫ ⋆ up (arr p bs) ⋆ unmetered) := by
   unfold crc32Hard
-  fsym [crc32x, crc32w, crc32h, crc32b]
-  · rw [show bs.length - i3.toNat = 0 by fsym_arith]; rfl
-  · refine crc32_next (vectorFrom_toList (by fsym_arith)) (Eq.trans (by assumption) ?_) (by fsym_arith)
-    exact congrArg (fun k => bytes ieee ones (bs.take k)) (by fsym_arith)
+  fsym [crc32w, crc32h, crc32b]
   all_goals
     refine congrArg (fun c : BitVec 32 => ~~~c) (Eq.trans ?_ (congrArg (bytes ieee ones) bs.take_length))
     repeat first
       | with_reducible refine crc32_next (vectorFrom_toList ?_) ?_ ?_; rotate_left
       | with_reducible refine crc32_next_byte _ ?_ ?_
-    refine Eq.trans (by assumption) (congrArg (fun k => bytes ieee ones (bs.take k)) ?_)
+    refine Eq.trans (words crc32x (by assumption) ?_) (congrArg (fun k => bytes ieee ones (bs.take k)) ?_)
   all_goals fsym_arith
 
-@[fsym_inv] def
-    hash_crc_Generic_u32_____polynomial___79764919___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___update.loop5.inv
-    (p0 : Ptr) (p1 : Slice) (bs : List (BitVec 8))
-    (s : hash_crc_Generic_u32_____polynomial___79764919___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___updateLocals) :
-    FAssn :=
-  softInv ieee p0 p1 bs s.i.toNat
-
-@[fsym_inv] def
-    hash_crc_Generic_u32_____polynomial___79764919___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___update.loop5.meas
-    (p1 : Slice)
-    (s : hash_crc_Generic_u32_____polynomial___79764919___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___updateLocals) :
-    Nat :=
-  p1.len.toNat - s.i.toNat
-
-@[fsym_inv] def
-    hash_crc_Generic_u32_____polynomial___79764919___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___update.loop5.post
-    (p0 : Ptr) (p1 : Slice) (bs : List (BitVec 8))
-    (r : hash_crc_Generic_u32_____polynomial___79764919___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___updateExit ×
-      hash_crc_Generic_u32_____polynomial___79764919___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295___updateLocals) :
-    FAssn :=
-  ⟪r.1 = .br4⟫ ⋆ softInv ieee p0 p1 bs bs.length
-
+-- (the 256 entries of the table in the invariant)
+set_option maxHeartbeats 1000000 in
 set_option maxRecDepth 8192 in
 /-- std's function computes the CRC-32 of the message. Its state is a stack local. -/
 theorem crc32Soft_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 4 4 ≤ k)
@@ -253,15 +175,10 @@ theorem crc32Soft_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge
       (fun r => ⟪r = ~~~(bytes ieee ones bs)⟫ ⋆ room κ k ⋆ up (arr p bs) ⋆ unmetered) := by
   unfold crc32Soft
   fsym
-  · rfl
-  · have hl : s.i.toNat < bs.length := by fsym_arith
-    refine table_next (by decide +kernel) _ hl ?_ rfl (by fsym_arith)
-    refine Eq.trans (by assumption) (congrArg BitVec.toNat ?_)
-    rw [show i25 = bs[s.i.toNat].setWidth 32 from BitVec.eq_of_toNat_eq (by
-      rw [BitVec.toNat_setWidth_of_le (by decide)]; assumption)]
-    ext i hi
-    simp [Zig.trunc, show i < 32 by omega]
-  · rw [BitVec.eq_of_toNat_eq ‹i6.toNat = _›, List.take_length]; exact BitVec.xor_allOnes
+  have hs := Folded.foldl ‹Folded _ _ _ _ _› (β := BitVec 8) (g := crc32 ieee) (fun _ _ => by
+    first | exact table_step (by decide +kernel) | exact table_step_and (by decide +kernel)) rfl (by fsym_arith)
+  rw [BitVec.eq_of_toNat_eq ‹i6.toNat = _›, hs]
+  exact BitVec.xor_allOnes
 
 /-- **The instructions and std's table compute the same CRC-32**, of every message, in every
 memory that holds it and has stack room for std's state. -/

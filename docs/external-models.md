@@ -241,7 +241,7 @@ for an `extern:` symbol and forbidden for any other. A symbol that the AIR set a
 (`export fn`) cannot be bound to a model, since the linker resolves it to that definition; without either the program is rejected with
 `CALLEE_EXTERN_UNBOUND`. The template (`--model-registry-template`) lists each unbound extern
 call with its library filled in and no premise. `tests/roadmap/extern-calls` binds
-`extern "c" fn abs` this way (`registry.json`, `Model.lean`).
+`extern "c" fn abs` this way (`registry.json`, `ExternModel.lean`).
 
 ## Callback contracts (E02)
 

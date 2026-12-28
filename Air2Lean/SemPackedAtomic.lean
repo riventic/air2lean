@@ -187,10 +187,6 @@ theorem PackedVia.enum {E : Type} {name : String} {tag : TyId} {fields : Array (
       have hb : b = bits a := by simpa [ho] using hi
       simp [← hb]
 
-theorem asOptPtr_ofOpt (x : Option Zig.Ptr) : (Value.ofOpt Value.ptr x).asOptPtr = pure x := by cases x <;> rfl
-
-attribute [air_sem] asOptPtr_ofOpt
-
 end Cert
 
 end Air2Lean.Sem

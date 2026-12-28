@@ -15,7 +15,7 @@ import Proofs.Variants.AirCert
 import Proofs.Vectors.AirCert
 
 /-! The printed `Func` terms of the committed certificates (every one that certifies a function) are
-the decoded AIR.
+the decoded AIR, with its global blocks and carried values written out as the certificate has them.
 
 `Certificate.printFunc` quotes every constructor and field, including functions outside the
 certificate fragment. Compare the complete original program first, then check every selected
@@ -39,8 +39,10 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
     | some g => pure g
     | none => throw (IO.userError s!"{f.name}: no golden AIR file")
   -- The certificate's program has the blocks of the memory at program start.
+  -- Its values with undefined parts are carried as bytes (`Certificate.carriedInput`): that pass is trusted, and
+  -- leaves a function without such a value as it is.
   let source ← match Sem.withGlobals ⟨source, program.models⟩ with
-    | .ok s => pure s.prog.funcs
+    | .ok s => pure (Certificate.carriedInput s.prog #[]).1.funcs
     | .error e => throw (IO.userError s!"{dir}: {e}")
   for f in program.funcs, g in source do
     unless Certificate.printFunc f == Certificate.printFunc g && (Certificate.printFunc g).isSome do

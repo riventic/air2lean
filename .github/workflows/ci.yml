@@ -1175,6 +1175,7 @@ jobs:
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/indirect_certificates.py "$PWD/.lake/build/bin/air2lean"
+          python3 -I -B tests/roadmap/air-semantics/loop_certificates.py "$PWD/.lake/build/bin/air2lean"
           # The drop, sink, true-check, tag and copy theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
@@ -1591,6 +1592,10 @@ jobs:
           bash tests/roadmap/loop-tactics/items/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Items.log"
           # Loops that write an array by index: fills, recurrences and updates in place (P09).
           bash tests/roadmap/loop-tactics/indexed/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Indexed.log"
+          # Loops that fold a value over the items they pass: checksums, hashes, digests (P09).
+          bash tests/roadmap/loop-tactics/digest/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Digest.log"
+          # Loops that fold a value by a call with a contract, block by block (P09).
+          bash tests/roadmap/loop-tactics/blocks/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Blocks.log"
           # Loops that try a compare-exchange until it succeeds, the retry loop (P09).
           bash tests/roadmap/loop-tactics/retry/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Retry.log"
           # List walks that give each node away by a call, the consuming walk (P09).

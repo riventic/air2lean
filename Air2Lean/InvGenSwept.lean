@@ -249,8 +249,12 @@ structure Parts where
   /-- The number of items, and the bound of the index, as the text names them. -/
   len : String
   bound : String := len
-  /-- The local that the handled items' assertions depend on. -/
+  /-- Where the loop is at the exit `r`, and the measure at the locals `s`. -/
+  exitPlace : Array String := #[s!"r.2.{index}.toNat = {len}"]
+  meas : String := s!"{bound} - s.{index}.toNat"
+  /-- The local that the handled items' assertions depend on, and other changed locals that the text states. -/
   flag? : Option Name := none
+  said : Array Name := #[]
   /-- The repeating paths and the exits, from the locals `s`. -/
   rep : Array Run
   exits : Array Run
@@ -283,6 +287,8 @@ structure Parts where
   hyps : String
   first : String := ""
   uses : Array String
+  /-- The recursion depth that the definitions need, if more than usual (a table written out). -/
+  depth : Nat := 0
   /-- Why there is no invariant where the step does not check. -/
   fails : String := "the contracts do not make the sweep invariant"
   imports : Array Name := #[`ZigLean.Sep.Inv.Swept]
@@ -301,7 +307,7 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
     let field (e : Expr) : MetaM Expr := norm (mkApp (.const (o.structName ++ f) []) e)
     return (← field r.locals) == (← field o.s)
   let pinned ← fields.filterM fun f => (o.rep ++ o.exits).allM (same · f)
-  let changed := fields.filter fun f => f != index && !pinned.contains f && o.flag? != some f
+  let changed := fields.filter fun f => f != index && !pinned.contains f && o.flag? != some f && !o.said.contains f
   let plain := if o.tick then #[o.mode] else #[]
   let frameText := o.frameText ++ plain.filter (!o.frameText.contains ·)
   let sep (as : Array String) := " ⋆\n    ".intercalate as.toList
@@ -317,23 +323,24 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
   let conj (fs : Array String) := s!"⟪{" ∧\n      ".intercalate fs.toList}⟫"
   let inv := movedText ++ o.hidden ++ sep (#[conj (o.given ++ o.place ++ pins "s")] ++ o.sweep ++ frameText)
   let post := movedText ++ o.left ++ sep (#[conj (#[s!"r.1 = {← text o.exit}"] ++ pins "r.2" ++
-    #[s!"r.2.{index}.toNat = {o.len}"] ++ o.kept)] ++ o.swept ++ frameText)
+    o.exitPlace ++ o.kept)] ++ o.swept ++ frameText)
   let unsaid := if changed.isEmpty then "" else
     s!"\nNothing is said of {", ".intercalate (changed.map (s!"`{·}`")).toList}, which an iteration changes."
-  let out := s!"{o.items}/-- The invariant of `{name}`, {o.says}. `s0` holds the locals at loop entry.{unsaid} -/\n\
+  let deep := if o.depth ≤ 512 then "" else s!"set_option maxRecDepth {o.depth} in\n"
+  let out := s!"{o.items}{deep}/-- The invariant of `{name}`, {o.says}. `s0` holds the locals at loop entry.{unsaid} -/\n\
     @[fsym_inv] def {name}.inv {o.binders}(s0 s : {loc}) : FAssn :=\n  {inv}\n\n\
-    /-- The exit of `{name}`: {o.exitSays}. -/\n\
+    {deep}/-- The exit of `{name}`: {o.exitSays}. -/\n\
     @[fsym_inv] def {name}.post {o.binders}(s0 : {loc}) (r : {← text o.ε} × {loc}) : FAssn :=\n  {post}\n"
   let triple := if o.conc then "CTriple" else
     s!"F{if o.thread then "T" else ""}{if o.total then "Total" else ""}Triple"
   let bodyBinders := String.join (← o.xs.mapM fun x => do
     return s!"({← x.fvarId!.getUserName} : {← text (← inferType x)}) ").toList
   let out := if !o.total then out else s!"{out}\n/-- The measure of `{name}`: the items left. -/\n\
-    @[fsym_inv] def {name}.meas {bodyBinders}(s : {loc}) : Nat :=\n  {o.bound} - s.{index}.toNat\n"
+    @[fsym_inv] def {name}.meas {bodyBinders}(s : {loc}) : Nat :=\n  {o.meas}\n"
   let less := if o.total then s!"⟪{q name}.meas {bodyArgs}r.2 < {q name}.meas {bodyArgs}s⟫ ⋆ " else ""
   let residuals ← stepResiduals ns s!"{out}\n\
     set_option fsym.report true in\n\
-    set_option maxHeartbeats {stepHeartbeats} in\n\
+    set_option maxHeartbeats {stepHeartbeats} in\n{deep}\
     theorem {name}.step {o.tbinders}{o.hyps}(s0 s : {loc}) :\n    \
       {triple} ({q name}.inv {o.args}s0 s) (({run}).run s)\n      \
       (fun r => if {q (relName ns again)} r.1 then {less}{q name}.inv {o.args}s0 r.2 else {q name}.post {o.args}s0 r) := by\n  \

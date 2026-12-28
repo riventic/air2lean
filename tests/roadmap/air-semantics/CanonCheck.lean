@@ -694,7 +694,7 @@ def main : IO Unit := do
     (same pre intBefore && same post intAfter)
   expect "duplicate integer comparison rejected" false (CanonCertificate.zeroLeBound pre post)
   -- A duplicate of two instructions' values whose static types are no pointers reads no memory
-  -- (`DupCheck.ptrOperand_noPtr`): it is bound to `=` past any instruction that binds neither it
+  -- (`DupCheck.ptrVal_noPtr`): it is bound to `=` past any instruction that binds neither it
   -- nor an operand (`DupCheck.execFunc_dupTyped`), here past a call.
   expect "duplicate integer comparison past a call bound to =" true
     (CanonCertificate.dupBound pre post)
@@ -745,7 +745,7 @@ def main : IO Unit := do
       (twoDup 2 #[callAt2] false rebind))
   expect "duplicate single-item pointer comparison past a call not bound" false
     (CanonCertificate.dupBound (twoDup 7 #[callAt2] true) (twoDup 7 #[callAt2] false))
-  -- One operand that is no pointer suffices: the pointer arm reads both with `ptrOperand`.
+  -- One operand that is no pointer suffices: the pointer arm reads both with `ptrVal`.
   let mixed (dup : Bool) : Func :=
     fn #[3, 2] 3 (#[⟨0, 3, .arg 0⟩, ⟨1, 2, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩,
       check 5 4, callAt2] ++

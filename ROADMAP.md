@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(368 rows: 95 open, 273 closed); the open rows are [below](#open-engine-rows).
+(371 rows: 93 open, 278 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -74,18 +74,15 @@ In the order in which it should be finished.
 ### P09: generated invariants
 
 - **Done:** counted, searching, sweeping, keeping, filling, swapping and retrying loops, the retaining reset
-  of the arena, loops over the items of a slice and loops that write an array by index (#1587: 8 of SHA-2's 12).
+  of the arena, loops over the items of a slice, loops that write an array by index, and loops that fold a value over
+  items or over the calls of a block function (all 12 loops of SHA-2, the CRC loops).
 - **Open:** the step of the patched arena's `alloc` needs three times the heartbeats the acceptance allows and has
   hand-written states where its paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612, the cost of
-  one walk is open, #1617). About 72
-  hand-written loop invariants remain, listed by family in
-  [invariant synthesis](docs/invariant-synthesis.md).
-- **In work:** `claude/p09-fold-loops` (CRC and SHA-2 loops), `claude/p09-switch-heap` (heap order, labelled switches).
-- **Next families:** the CRC loops (4), SHA-2's last four
-  ([invgen-store-from-end](docs/engine-ledger.md#row-invgen-store-from-end),
-  [invgen-fold-by-call](docs/engine-ledger.md#row-invgen-fold-by-call)), then labelled
-  switches (3; only the tokenizer and `countdown` are real targets), heap order (32), concurrent protocol loops
+  one walk is open, #1617). 64 hand-written loop
+  invariants remain, listed by family in [invariant synthesis](docs/invariant-synthesis.md).
+- **In work:** `claude/p09-switch-heap` (heap order, labelled switches).
+- **Next families:** labelled switches (3; only the tokenizer and `countdown` are real targets), heap order (32), concurrent protocol loops
   (18), loops that call through a function pointer.
 
 ### V01 and V02: certified translation
@@ -93,13 +90,13 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 21,194 functions of the committed exports that the translator accepts, the semantics covers 19,882
-(2026-12-28), and the certificate generator covers 10,488. How many of those certificates Lean accepts on this tree is
-still being measured; #1618 (da969df82f), with fewer rules, had 5,744 of 6,714 functions accepted and 970 rejected, 934 of them
+Of the 21,502 functions of the committed exports that the translator accepts, the semantics covers 20,983
+(2026-12-28), and the certificate generator writes a certificate for 11,522. Lean does not accept all of those: 966 are
+pinned as rejected, and of the 588 functions of the two fixtures checked whole with these rules it accepts 390 and
+rejects 198, which are not pinned. A complete run is owed; #1618 (da969df82f), with fewer rules, had 5,744 of 6,714 functions accepted and 970 rejected, 934 of them
 for memory ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)).
-The largest groups without semantics are calls of an open interface (692), `undefined` pointer operands (173), inline
-assembly (105), calls through a pointer with converted arguments (105) and flagged float operations (63); a function can
-count in several.
+The largest groups without semantics are `undefined` pointer operands (173), inline assembly (105), flagged float
+operations (63) and `std.Io.Group` values and futures (42 each); a function can count in several.
 
 | Step | What is left | Branch |
 |---|---|---|
@@ -109,7 +106,7 @@ count in several.
 | 4 | No canonicalizer step is trusted (#1622) | done |
 | 5 | A certificate states its theorem about the raw function, checked in the kernel | `claude/v02-raw-theorem` |
 | 6 | Globals, function addresses, `threadlocal`, `extern` (#1591) | done, but for certificates of a spawn in a program with `threadlocal` globals |
-| 7 | Calls: registry models, libm, `@returnAddress` (#1624, #1632) and calls through a pointer (#1634, #1644): done. Open: open interfaces ([sem-open-interface-call](docs/engine-ledger.md#row-sem-open-interface-call)), converted arguments ([sem-converted-indirect-call](docs/engine-ledger.md#row-sem-converted-indirect-call)), futures, assembly; the rows of the OS model run (#1637) and have no certificate rule yet ([sem-os-rows](docs/engine-ledger.md#row-sem-os-rows)) | - |
+| 7 | Calls: registry models, libm, `@returnAddress` (#1624, #1632) and calls through a pointer (#1634, #1644): done. Open interfaces and converted arguments: done (#1649). Open: a registry model behind a pointer ([sem-model-behind-pointer](docs/engine-ledger.md#row-sem-model-behind-pointer)), futures, assembly; the rows of the OS model run (#1637) and have no certificate rule yet ([sem-os-rows](docs/engine-ledger.md#row-sem-os-rows)) | - |
 | 8 | Values in memory at every pointer width and byte order (#1593), pointers to vector lanes, big-endian bit-pointers and runtime lane stores (#1627). Open: `volatile` pointers (10 functions, [v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | done, but for the 10 functions |
 | 9 | Remaining instruction arms: flagged floats and float `@divExact` with safety. Casts, comparisons, packed and union fields: #1621; operands with undefined parts: #1640; NaN constants: #1641 | - |
 | 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), `std.Io` in memory (e). Done: every type with a dictionary in memory (#1639), bit-pointers and lane pointers (#1642), packed structs as values, in memory and in atomic ops (d, #1647) | `claude/v02-memory-rules` for c; handoff `claude/v02-arrays` for b |
@@ -197,9 +194,6 @@ request, a reproducer and the deletion plan of its workarounds.
 | [errunion-local-record](docs/engine-ledger.md#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | 2 |
 | [p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | 1 |
 | [invgen-switch-loop](docs/engine-ledger.md#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | 2 |
-| [invgen-fold-by-crc](docs/engine-ledger.md#row-invgen-fold-by-crc) | No generator family has the value of a fold by a specification function over the bytes passed | 1 |
-| [invgen-fold-by-call](docs/engine-ledger.md#row-invgen-fold-by-call) | No generator family has a value that a call folds block by block | 1 |
-| [invgen-store-from-end](docs/engine-ledger.md#row-invgen-store-from-end) | No generator family has an array written from its end, nor a stored value in a local that the loop changes | 1 |
 | [invgen-heap-order](docs/engine-ledger.md#row-invgen-heap-order) | No generator family states the order of a binary heap | 1 |
 | [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 2 |
 | [invgen-credit-call-loop](docs/engine-ledger.md#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | 1 |
@@ -242,8 +236,9 @@ request, a reproducer and the deletion plan of its workarounds.
 | [refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | - |
 | [sem-undefined-array-items](docs/engine-ledger.md#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | - |
 | [certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | - |
-| [sem-open-interface-call](docs/engine-ledger.md#row-sem-open-interface-call) | The interpreter has no meaning for a call through a pointer of an open interface | - |
-| [sem-converted-indirect-call](docs/engine-ledger.md#row-sem-converted-indirect-call) | The interpreter refuses a call through a pointer whose type an extern call converts | - |
+| [kernel-long-type-names](docs/engine-ledger.md#row-kernel-long-type-names) | The kernel's comparison of long type names costs the square of their length | - |
+| [sem-model-behind-pointer](docs/engine-ledger.md#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | - |
+| [cert-open-aggregate](docs/engine-ledger.md#row-cert-open-aggregate) | No certificate for a call of an open function type with an aggregate, optional or error union | - |
 | [cert-fnptr-array-constant](docs/engine-ledger.md#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | - |
 <!-- engine-ledger:open:end -->
 

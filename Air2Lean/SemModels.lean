@@ -36,8 +36,30 @@ def callTy? (f : Func) (name : String) : Option TyId :=
     | .call (.func callee ..) _ => if callee == name then some i.ty else none
     | _ => none
 
-/-- `callRet?` by a computation without the function in its result, which the kernel evaluates: the first
-function that calls `name` is the one at `i`. -/
+/-- The first function of `fs` with a type `ty?`, by a computation without the function in its result, which the
+kernel evaluates: it is the one at `i`. -/
+theorem firstRet_of {ty? : Func → Option TyId} {fs : List Func} {i : Nat} {f : Func} {t : TyId}
+    (hi : (fs.map ty?).findIdx? (·.isSome) = some i) (hf : fs[i]? = some f) (ht : ty? f = some t) :
+    fs.findSome? (fun f => (ty? f).map (f, ·)) = some (f, t) := by
+  induction fs generalizing i with
+  | nil => simp at hf
+  | cons g l ih =>
+    rw [List.findSome?_cons]
+    cases hg : ty? g with
+    | some u =>
+      simp only [List.map_cons, List.findIdx?_cons, hg, Option.isSome_some, ite_true, Option.some.injEq] at hi
+      subst hi
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hf
+      subst hf
+      rw [hg] at ht
+      simpa using ht
+    | none =>
+      simp only [List.map_cons, List.findIdx?_cons, hg, Option.isSome_none, Bool.false_eq_true, ite_false,
+        Option.map_eq_some_iff] at hi
+      obtain ⟨j, hj, rfl⟩ := hi
+      simpa using ih hj (by simpa using hf)
+
+/-- `callRet?` by `firstRet_of`: the first function that calls `name` is the one at `i`. -/
 theorem callRet?_of {p : Prog} {name : String} {i : Nat} {f : Func} {t : TyId}
     (hi : (p.funcs.toList.map (callTy? · name)).findIdx? (·.isSome) = some i)
     (hf : p.funcs.toList[i]? = some f) (ht : callTy? f name = some t) : p.callRet? name = some (f, t) := by
@@ -56,24 +78,7 @@ theorem callRet?_of {p : Prog} {name : String} {i : Nat} {f : Func} {t : TyId}
       | _ => rfl
     | _ => rfl
   rw [hp]
-  generalize p.funcs.toList = l at hi hf
-  induction l generalizing i with
-  | nil => simp at hf
-  | cons g l ih =>
-    rw [List.findSome?_cons]
-    cases hg : callTy? g name with
-    | some u =>
-      simp only [List.map_cons, List.findIdx?_cons, hg, Option.isSome_some, ite_true, Option.some.injEq] at hi
-      subst hi
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hf
-      subst hf
-      rw [hg] at ht
-      simpa using ht
-    | none =>
-      simp only [List.map_cons, List.findIdx?_cons, hg, Option.isSome_none, Bool.false_eq_true, ite_false,
-        Option.map_eq_some_iff] at hi
-      obtain ⟨j, hj, rfl⟩ := hi
-      simpa using ih hj (by simpa using hf)
+  exact firstRet_of (ty? := (callTy? · name)) hi hf ht
 
 /-- **The equation of a model**: where the oracle's answer is an encoded run whose every value has the type of
 the calls, a call is that run. No part of it is lost to a value of a wrong type. -/
