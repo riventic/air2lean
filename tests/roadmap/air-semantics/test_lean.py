@@ -885,8 +885,8 @@ def check_array_values(binary, tmp):
 
 # The functions of tests/roadmap/global-init/escape.zig that certify, at every Zig version.
 GLOBAL_CERTIFIED = ['add', 'addressOf', 'bump', 'fineCode', 'finePayload', 'manyItem', 'passConstant', 'passCount',
-                    'pick', 'pickCount', 'returned', 'sum', 'throughGlobal', 'throughInterface', 'uPickBytes', 'uPickCount',
-                    'uPlainCode']
+                    'pick', 'pickCount', 'returned', 'sum', 'swapped', 'throughGlobal', 'throughInterface', 'uPickBytes',
+                    'uPickCount', 'uPlainCode']
 # Mutants of its generated module, as in `BIT_MUTANTS`: another byte of a global, and another global.
 GLOBAL_MUTANTS = {
     'global-other-offset': ('manyItem', '⟨some 0, 17⟩', '⟨some 0, 16⟩'),
