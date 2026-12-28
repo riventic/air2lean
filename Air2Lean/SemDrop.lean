@@ -360,44 +360,6 @@ theorem optPtrVal_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none)
     optPtrVal f env (.inst p) = stuck := by
   simp only [optPtrVal, operandTy, h, Option.map_none, Option.bind_none]
 
-theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
-    ptrOperand f env (.int t n) = stuck := by
-  simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]
-  cases tyOf f t <;> first | rfl | (cases f.ptrTy t <;> cases ptrAlignOf f t <;> rfl) | skip
-  -- A packed struct or packed union constant: a plain pointer type is neither.
-  all_goals
-    unfold packedConst
-    cases hs : packedVal? f t
-    · cases f.ptrTy t <;> cases ptrAlignOf f t <;> rfl
-    · cases hp : f.ptrTy t
-      · cases ptrAlignOf f t <;> rfl
-      · exfalso
-        unfold packedVal? packedStruct? packedUnion? at hs
-        obtain ⟨size, k, c, ht⟩ := ptrTy_ptr hp
-        simp_all
-
-theorem optPtrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
-    optPtrOperand f env (.int t n) = stuck := by
-  simp only [optPtrOperand, operandTy, Val.constTy?, ptrOperand_int]
-  split
-  · exact stuck_bind _
-  · split
-    · next c ht =>
-      have : operand f env (.int t n) = stuck := by
-        simp only [operand, constVal, tyOf, ht, Option.getD_some]
-        unfold packedConst packedVal? packedStruct? packedUnion?
-        simp [ht]
-      rw [this]; exact stuck_bind _
-    · rfl
-
-theorem optPtrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
-    optPtrOperand f env (.inst p) = stuck := by
-  simp only [optPtrOperand, operandTy, h, Option.map_none]
-
-theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
-    ptrOperand f env (.inst p) = stuck := by
-  simp only [ptrOperand, operandTy, h, Option.map_none]
-
 /-- An item pointer over a base that the environment does not type is stuck. -/
 theorem elemPtr_untyped (f : Func) {env : Env} (id : InstId) (ty : TyId) {p : Val} (idx : Val)
     (h : operandTy env p = none) : evalMem f env ⟨id, ty, .elemPtr p idx⟩ = StateT.lift stuck := by

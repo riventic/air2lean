@@ -47,7 +47,7 @@ def indirectReason (program : Program) (f : Func) : Except String Unit :=
     if let some why := program.fnTypeReason f t then throw s!"inst {id}: {why}"
     let (rows, last) := (program.fnRowsAt f t).getD ([], none)
     let sigs := (rows.filterMap (·.2)).filterMap fun n => (program.funcs.find? (·.name == n)).map carriedSig
-    if sigs.any (· != sigs.headD #[]) || (last.isSome && sigs.any (·.any id)) then
+    if sigs.any (· != sigs.headD #[]) || (last.isSome && sigs.any (·.contains true)) then
       throw s!"inst {id}: a call through a pointer of functions of which only some carry a value as bytes"
 
 /-- Per type of a called pointer, the lookup as the chain that the generated code is; and the functions that

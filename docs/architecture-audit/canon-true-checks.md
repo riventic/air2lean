@@ -181,8 +181,8 @@ unchanged, and every theorem over `freeBody` keeps its statement.
 
 *A duplicate with an integer constant, past any instruction* (same theorem, lane v02-dups4). A
 comparison with an integer constant operand reads no memory in any environment
-(`DupCheck.evalMem_cmp_lifted`): `Sem`'s pointer arm reads both operands with `ptrOperand`,
-which is stuck on an integer constant (`Drop.ptrOperand_int`; this covers a packed struct
+(`DupCheck.evalMem_cmp_lifted`): `Sem`'s pointer arm reads both operands with `ptrVal`,
+which is stuck on an integer constant (`Drop.ptrVal_int`; this covers a packed struct
 constant too), so that arm is stuck before it reads memory. Its value then holds on every memory, and the walk passes any
 instruction that binds neither the comparison nor an operand (`Sem.execInst_congr`). This
 binds `layout.writeTable` (`i < 3` twice, a store between) in every version and

@@ -1557,10 +1557,10 @@ of still instruction and rejects a repetition before the first check.
 *A duplicate comparison with an operand that is no pointer, past any instruction*
 (`DupCheck.execFunc_dupTyped`). A comparison reads no memory where an operand is no pointer
 operand (`DupCheck.evalMem_cmp_lifted_of`: its step is a lifted result, `Sem.Lifted`): `Sem`'s
-pointer arm of the comparison reads both operands with `ptrOperand` before it reads memory, and
-`ptrOperand` is stuck on an integer constant (`Drop.ptrOperand_int`, a packed struct constant
+pointer arm of the comparison reads both operands with `ptrVal` before it reads memory, and
+`ptrVal` is stuck on an integer constant (`Drop.ptrVal_int`, a packed struct constant
 included; `DupCheck.evalMem_cmp_lifted`, every environment) and on an instruction that the
-environment binds at a type that is no plain pointer: `ptrOperand` reads the type that the
+environment binds at a type that is no plain pointer: `ptrVal` reads the type that the
 environment records with the value (`Sem.operandTy`), and every binding is at its instruction's
 own type. So where the first comparison has the value `v`, it has `v` on every memory
 (`Sem.Lifted.run_ok`), and `DupCheck.Known` carries that past any instruction (`dupTail`'s
