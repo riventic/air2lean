@@ -4049,7 +4049,7 @@ theorem air_firstIndexPlusOne_slots : slotsOf air_firstIndexPlusOne = [] := slot
 attribute [local air_sem ↓] air_firstIndexPlusOne_slots
 
 theorem callee_0 : panicOf? "options.find" = none := rfl
-theorem bound_0 : threadFn? "options.find" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "options.find" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).unwrapNull" = some .panic := rfl
 
 def typed_find (args : List Value) : Bool := argsOk air_find air_find.params.toList args

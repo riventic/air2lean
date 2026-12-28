@@ -1958,7 +1958,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "f0196a7a282574ce908bb031411fac30c3f2b87ce52ad50edb7e1a16401d9f80"
+      "entry_sha256": "109232d3d22fe5159f3e5f7f8e00823b5bde4360a8fbd535222bdea4232dc64f"
     },
     "tests/roadmap/air-semantics/mutations.py#bound-join-dropped": {
       "killed_by": {
@@ -4305,6 +4305,41 @@
       },
       "entry_sha256": "a64271d3a8abd3aeb97ec65453aa7853754641ed98619278a6d95b1411b41e8a"
     },
+    "tests/roadmap/air-semantics/mutations.py#os-bits-enum-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "2ac8a67417df224a04ce5ca1fe25ae1af57b2506a848b15a07a25a1e3164228b"
+    },
+    "tests/roadmap/air-semantics/mutations.py#os-clock-linux-is-darwin": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "ca7632f8faaabaff04389ccb30a921456a632cceba35f00eb337d0a84cf8822e"
+    },
+    "tests/roadmap/air-semantics/mutations.py#os-env-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "c2d521fe7db73233e735b208cd768060f31179d8c7450b2a02db7049d65ca4ff"
+    },
+    "tests/roadmap/air-semantics/mutations.py#os-munmap-skipped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "cefa84589a1c1ed412aab286614494ee287adeaa6afc8811f2fafd3dc1805105"
+    },
+    "tests/roadmap/air-semantics/mutations.py#os-target-macos-is-linux": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "54c8e6dba515aa136bf6f98e3612564d1493fb33276aa86c67b2f77773d40209"
+    },
     "tests/roadmap/air-semantics/mutations.py#overflow-add-unsigned": {
       "killed_by": {
         "kind": "check",
@@ -4423,6 +4458,13 @@
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
       "entry_sha256": "93ab80d9dc5018fb9dc48d1dc10e2aba687fcd3dd27df153e570c314b533a8b2"
+    },
+    "tests/roadmap/air-semantics/mutations.py#packed-enum-unnamed-operand": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "300b892c4e52f4c1576107f2570a0c3b0fd8bf37891ad0138ad9f6ee00f44864"
     },
     "tests/roadmap/air-semantics/mutations.py#packed-enum-unnamed-valid": {
       "killed_by": {

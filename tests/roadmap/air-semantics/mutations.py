@@ -1614,7 +1614,7 @@ SEM = {
         'bound.groupAsync.await bound.groupAsync.eager'),
     'bound-group-async-unregistered': one('      Zig.callMC (Zig.Thread.groupAdd g tid)\n', '      let _ := (g, tid)\n',
                                           'bound.groupAsync.await'),
-    'bound-io-model-ignored': one('threadFn? name f.ioModel', 'threadFn? name .std', 'bound.translated'),
+    'bound-io-model-ignored': one('boundStdFn? name f.ioModel', 'boundStdFn? name .std', 'bound.translated'),
     'valok-thread-any-handle': one('  | .thread, .handle (.thread _) => true\n', '  | .thread, .handle _ => true\n',
                                    'bound.arg.thread.wrong', proof=['valOk_thread']),
     'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),
@@ -1632,6 +1632,19 @@ SEM = {
     'libm-lanes-reversed': one('pure (.ofList (ys.map (.float fmt)))', 'pure (.ofList (ys.reverse.map (.float fmt)))',
                                'libm.lanes'),
     'libm-f80-unchecked': one('    StateT.lift (softF80 f [v] (pure ()))\n', '', 'libm.f80.unnormal.aarch64'),
+    'os-target-macos-is-linux': one('  | "macos" => some .macos\n', '  | "macos" => some .linux\n',
+                                    'os.mmap.macos os.mmap.macos.flags'),
+    'os-munmap-skipped': one('BodyMonad.shared (Zig.Os.munmap os s)', 'BodyMonad.shared (let _ := (os, s); pure ())',
+                             'os.munmap.use'),
+    'os-clock-linux-is-darwin': one('BodyMonad.conc (Zig.Os.Linux.clock_gettime os clock tp)',
+                                    'do let _ ← BodyMonad.conc (Zig.Os.Darwin.clock_gettime os clock tp); pure 0',
+                                    'os.clock os.clock.number'),
+    # A flags operand that is an enum (`clockid_t`): `bits32` without it, and any tag as a value.
+    'os-bits-enum-dropped': one('  match (operandTy env v).bind (packable? f) with\n  | some d =>\n    if h : d.bits = 32',
+                                '  match (operandTy env v).bind (fun t => if (enumTag? f t).isSome then none else packable? f t) with\n'
+                                '  | some d =>\n    if h : d.bits = 32', 'os.clock.enum os.clock.enum.open'),
+    'packed-enum-unnamed-operand': one(" && (!exhaustive || v.named fields)", '', 'os.clock.enum.unnamed'),
+    'os-env-dropped': one('  osEnv := osEnv\n', '  osEnv := none\n', 'os.clock os.clock.macos'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check

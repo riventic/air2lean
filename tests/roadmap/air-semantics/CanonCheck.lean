@@ -290,7 +290,7 @@ def dupAfter : Func :=
 
 /-- `g` is no bound concurrent call: `callValue_call` rewrites a call of it. `(rfl)`: as `bound_<k>` of a
 certificate. -/
-theorem g_unbound : threadFn? "g" .std = none := (rfl)
+theorem g_unbound : boundStdFn? "g" .std = none := (rfl)
 
 /-- An oracle whose every call leaves the first block of `mem` above the second. -/
 def swap : Oracle := fun _ _ => do

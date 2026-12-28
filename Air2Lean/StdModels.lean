@@ -404,6 +404,19 @@ def threadFn? (name : String) (io : IoModel := .std) : Option ThreadFn :=
   | some (.thread fn) => some fn
   | _ => none
 
+/-- The operation of a model that a call runs in place of a function of the program. -/
+inductive BoundFn where
+  | thread (fn : ThreadFn)
+  | os (fn : OsFn)
+  deriving BEq, Repr
+
+/-- The operation that the callee `name` selects (`threadFn?`, `osFn?`: one name is at most one of them). -/
+def boundStdFn? (name : String) (io : IoModel := .std) : Option BoundFn :=
+  match stdKind? name io with
+  | some (.thread fn) => some (.thread fn)
+  | some (.os fn) => some (.os fn)
+  | _ => none
+
 /-- A thread or sync primitive outside the fork-join subset (`docs/std-models.md` §Thread
 model): `Check.lean` rejects a call to one of these, with this reason. -/
 def rejectedThreadFn? (name : String) (io : IoModel := .std) : Option String :=

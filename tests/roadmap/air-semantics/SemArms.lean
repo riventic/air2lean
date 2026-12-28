@@ -4298,6 +4298,7 @@ inductive ST where
     | .child g .. => g
     | .other => none)
   (childOf ∘ some)
+  (some Zig.Os.Env.example)
 where
   childOf (g : Option Zig.Ptr) : String → List Value → Option ST
     | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g p (x.setWidth 32))
@@ -4310,13 +4311,19 @@ def tPGroup : TyId := at' 15
 def tEUTh : TyId := at' 16
 def tCap : TyId := at' 17
 
-/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`
-and a pointer to the tuple. -/
+/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`,
+a pointer to the tuple, a packed struct of 32 bits (the flags of an OS row), `i32`, and an enum of 32 bits with a
+`_` and one without. -/
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
-  .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap]
+  .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap,
+  .struct "Bits" "packed" #[("bits", tU32)], .int true 32,
+  .enum "clockid_t" tU32 false #[("REALTIME", 0), ("MONOTONIC", 1)],
+  .enum "Clock" tU32 true #[("REALTIME", 0), ("MONOTONIC", 1)]]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
-  { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8]
+  { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8,
+  { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
+  { size := some 4, align := some 4 }, { size := some 4, align := some 4 }]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
     (io : IoModel := .std) : Func :=
@@ -5320,6 +5327,103 @@ def oracleChecks : List Check := [
   stuckOn "retaddr.width" (fn #[] (retAddrBody tU32)) [],
   stuckOn "retaddr.w32.width" (fn32 #[] (retAddrBody tU64)) []]
 
+/-! ## The rows of the OS model (`evalOs`)
+
+A mapping runs over memory; a row of the scheduler or a clock (`osBoundChecks`) needs a whole run. -/
+
+def tSl' : TyId := at' 12
+def tProt : TyId := at' 13
+def tI32 : TyId := at' 14
+def tPI32 : TyId := at' 15
+
+/-- A function of the target OS `os` with the types `error{A, B}![]u8`, `PROT` (a packed struct from Zig 0.16
+on), `i32` and `*i32`. -/
+def osfn (os : String) (body : Array Inst) (params : Array TyId := #[]) : Func :=
+  let f := afn params body { llvm .v0_17_1 with os }
+  { f with
+    targetOs := os
+    types := f.types ++ #[.errorUnion tSet tSlice, .struct "PROT" "packed" #[("bits", tU32)], .int true 32,
+      .ptr "one" false tI32]
+    layouts := f.layouts ++ #[{ size := some 24, align := some 8 }, { size := some 4, align := some 4 },
+      { size := some 4, align := some 4 }, ptrLayout 4] }
+
+def ocall (id : InstId) (t : TyId) (name : String) (args : Array Val) : Inst := ⟨id, t, .call (.func name false) args⟩
+
+/-- `%k = posix.mmap(null, len, prot, flags, -1, 0)`, and its slice, pointer in `%k+1`, `%k+2`. -/
+def mapI (k : InstId) (len : Int := 3) (flags : Int := 0x22) (prot : Val := .agg tProt #[cU32 3]) : Array Inst := #[
+  ocall k tSl' "posix.mmap" #[.optNull tOptP, cIdx len, prot, cU32 flags, .int tI32 (-1), cIdx 0],
+  ⟨k + 1, tSlice, .errPayload (.inst k)⟩, ⟨k + 2, tMany, .slicePtr (.inst (k + 1))⟩]
+
+def osCheck (name : String) (body : Array Inst) (want : Outcome) (os : String := "linux") : Check :=
+  ⟨name, exec (osfn os body) [], want⟩
+
+def osChecks : List Check := [
+  -- A new mapping is zero and takes a store.
+  osCheck "os.mmap" (mapI 0 ++ #[store 3 2 (cU8 7), load 4 tU8 2, ret 5 (.inst 4)]) (.val (u8 7)),
+  osCheck "os.mmap.zero" (mapI 0 ++ #[load 4 tU8 2, ret 5 (.inst 4)]) (.val (u8 0)),
+  osCheck "os.mmap.prot.int" (mapI 0 (prot := cU32 3) ++ #[load 4 tU8 2, ret 5 (.inst 4)]) (.val (u8 0)),
+  -- The flags are the target's.
+  osCheck "os.mmap.macos" (mapI 0 (flags := 0x1002) ++ #[load 4 tU8 2, ret 5 (.inst 4)]) (.val (u8 0)) "macos",
+  osCheck "os.mmap.macos.flags" (mapI 0 ++ #[ret 5 (cU8 0)]) (.err .unspecified) "macos",
+  osCheck "os.mmap.empty" (mapI 0 (len := 0) ++ #[ret 5 (cU8 0)]) (.err .illegal),
+  -- A target without a model has none here.
+  osCheck "os.mmap.target" (mapI 0 ++ #[ret 5 (cU8 0)]) .stuck "freebsd",
+  osCheck "os.munmap" (mapI 0 ++ #[ocall 3 tVoid "posix.munmap" #[.inst 1], ret 5 (cU8 1)]) (.val (u8 1)),
+  osCheck "os.munmap.use" (mapI 0 ++ #[ocall 3 tVoid "posix.munmap" #[.inst 1], load 4 tU8 2, ret 5 (.inst 4)])
+    (.err .illegal),
+  -- A growth keeps the bytes; macOS has no `mremap`.
+  osCheck "os.mremap" (mapI 0 ++ #[store 3 2 (cU8 7), ⟨4, tOptP, .bitcast false (.inst 2)⟩,
+    ocall 5 tSl' "posix.mremap" #[.inst 4, cIdx 3, cIdx 9000, cU32 1, .optNull tOptP],
+    ⟨6, tSlice, .errPayload (.inst 5)⟩, ⟨7, tU8, .sliceElemVal (.inst 6) (cIdx 0)⟩, ret 8 (.inst 7)]) (.val (u8 7)),
+  -- `errno` is one cell of the thread, in both forms of libc.
+  osCheck "os.errno" #[ocall 0 tPI32 "extern:__errno_location" #[], store 1 0 (.int tI32 5),
+    ocall 2 tPI32 "extern:__errno_location" #[], load 3 tI32 2, ⟨4, tU8, .intCast false (.inst 3)⟩, ret 5 (.inst 4)] (.val (u8 5)),
+  osCheck "os.errno.macos" #[ocall 0 tPI32 "extern:__error" #[], store 1 0 (.int tI32 5),
+    ocall 2 tPI32 "extern:__error" #[], load 3 tI32 2, ⟨4, tU8, .intCast false (.inst 3)⟩, ret 5 (.inst 4)] (.val (u8 5)) "macos",
+  -- A row of the scheduler has no meaning in a body over memory.
+  osCheck "os.yield.sequential" #[ocall 0 tU64 "os.linux.sched_yield" #[], ret 1 (cU8 0)] .stuck]
+
+/-- `clock_gettime` of the clock `clk` into the 16 bytes of `g`, twice, then the nanoseconds: the reads of
+`Zig.Os.Env.example` are 0 and 1. -/
+def clockTwice (t : TyId) (name : String) (clk : Val) : Array Inst :=
+  let get (k : InstId) := bcall k t name #[clk, .inst 1]
+  #[get 10, get 11, ⟨12, tMany, .bitcast false (.inst 1)⟩, ⟨13, tPU8, .elemPtr (.inst 12) (cIdx 8)⟩,
+    load 14 tU8 13, ret 15 (.inst 14)]
+
+def lockCall (id : InstId) (t : TyId) (name : String) : Inst := bcall id t ("extern:os_unfair_lock_" ++ name) #[.inst 0]
+
+/-- The rows of the scheduler: whole runs over every schedule. -/
+def osBoundChecks : List Whole := [
+  { name := "os.yield", main := #[bcall 10 tU64 "os.linux.sched_yield" #[], ret 11 (.inst 10)], want := [.val (u64 0)] },
+  { name := "os.yield.macos", main := #[bcall 10 (at' 22) "extern:sched_yield" #[], ret 11 (.inst 10)],
+    want := [.val (.int true 32 0)] },
+  { name := "os.clock", main := clockTwice tU64 "os.linux.clock_gettime" (.agg (at' 21) #[cU32 1]), want := [.val (u8 1)] },
+  { name := "os.clock.macos", main := clockTwice (at' 22) "extern:clock_gettime" (.agg (at' 21) #[cU32 8]), want := [.val (u8 1)] },
+  -- The clocks have the target's numbers.
+  { name := "os.clock.number", main := clockTwice tU64 "os.linux.clock_gettime" (.agg (at' 21) #[cU32 8]),
+    want := [.err .unspecified] },
+  -- `clockid_t` is an enum with a `_`: a tag without a name is a value too, here of a clock without a model.
+  { name := "os.clock.enum", main := clockTwice tU64 "os.linux.clock_gettime" (.enumTag (at' 23) 1),
+    want := [.val (u8 1)] },
+  { name := "os.clock.enum.open", main := clockTwice tU64 "os.linux.clock_gettime" (.enumTag (at' 23) 8),
+    want := [.err .unspecified] },
+  -- Without the `_` it is no value.
+  { name := "os.clock.enum.unnamed", main := clockTwice tU64 "os.linux.clock_gettime" (.enumTag (at' 24) 8),
+    want := [.stuck] },
+  -- The word is not the expected one.
+  { name := "os.futex.miss", main := #[bcall 10 tU64 "os.linux.futex_4arg"
+      #[.inst 0, .agg (at' 21) #[cU32 0x80], cU32 5, .optNull tOptP], ret 11 (.inst 10)],
+    want := [.val (.int false 64 (-11))] },
+  { name := "os.futex.wake.none", main := #[bcall 10 tU64 "os.linux.futex_3arg"
+      #[.inst 0, .agg (at' 21) #[cU32 0x81], cU32 1], ret 11 (.inst 10)], want := [.val (u64 0)] },
+  { name := "os.unfair.held", main := #[lockCall 10 tVoid "lock", lockCall 11 tBool "trylock", ret 12 (.inst 11)],
+    want := [.val (.bool false)] },
+  { name := "os.unfair.unlock", main := #[lockCall 10 tVoid "lock", lockCall 11 tVoid "unlock", lockCall 12 tBool "trylock",
+      ret 13 (.inst 12)], want := [.val (.bool true)] },
+  -- The CPU mask has no meaning here yet (`osReason`).
+  { name := "os.getaffinity", main := #[bcall 10 (at' 22) "extern:sched_getaffinity" #[.int (at' 22) 0, cIdx 16, .inst 1]] ++
+      ok3, want := [.stuck] }]
+
 /-- The two computations are the same in every memory. -/
 def sameRun {x y : Zig.MemM Value} (_ : ∀ m, x.run m = y.run m) : Bool := true
 
@@ -5467,7 +5571,7 @@ def fnChecks : List Check :=
     ("be", be64), ("32", le32)].map fun (n, d) => fnField s!"fn.field.{n}" d
 
 def checks : List Check :=
-  modelChecks ++ oracleChecks ++ fnChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  modelChecks ++ oracleChecks ++ osChecks ++ fnChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
@@ -5502,7 +5606,7 @@ def main (args : List String) : IO Unit := do
     return
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
-  let results := results ++ SemArms.boundChecks.map (fun check => (check.name, check.passes)) ++
+  let results := results ++ (SemArms.boundChecks ++ SemArms.osBoundChecks).map (fun check => (check.name, check.passes)) ++
     SemArms.libmChecks ++ [("model.stop", SemArms.modelStops), ("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
   for (name, passed) in results do

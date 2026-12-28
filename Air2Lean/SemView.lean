@@ -1459,7 +1459,8 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
-  | .call (.func n ..) as => (panicOf? n).isSome || S.any (·.fits f V n as)
+  -- A bound call is none of `S`: an OS primitive changes the memory.
+  | .call (.func n ..) as => (panicOf? n).isSome || (boundFn? f n).isNone && S.any (·.fits f V n as)
   | .call .. => false
   | _ => true
 
@@ -3185,15 +3186,12 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hri := Walk.everyInst_self hro
     have hid := roInst_view hri (by simp)
-    simp only [roInst, he, Option.isSome_none, Bool.false_or, Bool.and_eq_true, List.any_eq_true] at hri
-    obtain ⟨-, c, hc, hfit⟩ := hri
+    simp only [roInst, he, Option.isSome_none, Bool.false_or, Bool.and_eq_true, List.any_eq_true,
+      Option.isNone_iff_eq_none] at hri
+    obtain ⟨-, hb, c, hc, hfit⟩ := hri
     obtain rfl : c.name = name := by
       simp only [ViewCall.fits, Bool.and_eq_true, beq_iff_eq] at hfit; exact hfit.1
-    simp only [execInst, he, callValue_memM]
-    by_cases hb : (boundFn? f c.name).isSome = true
-    · simp only [hb, ite_true]
-      exact sim_bind (P := fun _ => False) (sim_liftR _ fun _ h => by cases h) fun _ h => h.elim
-    simp only [if_neg hb, bind_assoc]
+    simp only [execInst, he, callValue_memM, hb, bind_assoc]
     refine sim_bind (sim_liftR _ fun vs hvs => ViewCall.fits_args henv hfit hvs) fun vs hvs => ?_
     exact sim_bind (sim_call fun m hm => hcall c hc vs m hvs hm) fun v hv =>
       ih v hrest (henv.set _ _ _ hv hid)

@@ -4388,7 +4388,7 @@ attribute [local air_sem ↓] air_sumDigits_slots air_sumDigits_reg1 air_sumDigi
 attribute [local air_sem] air_sumDigits_reg1 air_sumDigits_reg3
 
 theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
-theorem bound_0 : threadFn? "errors.parseDigit" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "errors.parseDigit" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

@@ -450,7 +450,10 @@ theorem unionAlts?_dicts {name layout : String} {tag : TyId} {fields : Array (St
       have hi := ih (i + 1) as (fun j => by simpa [Nat.add_assoc, Nat.add_comm 1 j] using hl (j + 1)) has
       simp only [List.zipIdx_cons, List.mapM_cons, hg, Option.bind_some, hi]
   have := key fields.toList 0 alts (fun j => by simp) (by simpa [List.range_eq_range'] using ha)
-  refine Option.mapM_filter (fun x y hx => ?_) ((by simpa using this : _ = _).trans hs)
+  have hall : (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
+      (unionTagVal? f t k).bind fun tv => (encOf f n ft).map fun e => (tv, e)) = some ds := by
+    rw [← hs]; simpa using this
+  refine Option.mapM_filter (fun x y hx => ?_) hall
   obtain ⟨_, _, hx⟩ := Option.bind_eq_some_iff.1 hx
   obtain ⟨_, hx, _⟩ := Option.map_eq_some_iff.1 hx
   simp [inhabited_of_encOf hx]
