@@ -12,6 +12,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -181,6 +182,36 @@ class Classify(TinyRepo):
         with contextlib.redirect_stdout(output):  # both passes remembered: nothing elaborated
             self.assertEqual(ld.elaborate(None, 4000), 0)
         self.assertNotIn("largest peaks", output.getvalue())
+
+    def test_a_listed_file_must_be_rejected_and_a_fixtures_own_is_not_elaborated_here(self):
+        self.write("t/Bad.lean", "import Lib.A\n")
+        self.write("fix/Neg.lean", "import Fix.Client\n")
+        self.enterContext(mock.patch.object(ld, "ROOT", self.repo))
+        self.enterContext(mock.patch.object(ld, "REGISTRY", self.repo / "assurance/lean-files.json"))
+        self.enterContext(mock.patch.dict(os.environ, {"AIR2LEAN_CAS_DIR": str(self.repo / "cas")}))
+        fails = {"reason": "r", "fails": {"t": ["⊢ False"]}}
+        for reject, status, errors in (
+                ({"t/Bad.lean": "r", "fix/Neg.lean": fails}, 1, []),
+                ({"t/Bad.lean": "r"}, 0, ["t/Bad.lean: checks, but is listed under reject"]),
+                ({"t/Bad.lean": "r"}, 137, ["t/Bad.lean: exited 137, not rejected by Lean (listed under reject)"]),
+                ({"fix/Neg.lean": "r"}, 0, ["fix/Neg.lean: listed under reject in assurance/lean-files.json but not a "
+                                            "standalone file"]),
+                ({"t/Bad.lean": fails}, 0, ["t/Bad.lean: a standalone file, so its entry under reject in "
+                                            "assurance/lean-files.json is its reason alone"])):
+            with self.subTest(reject=reject, status=status):
+                shutil.rmtree(self.repo / "cas", ignore_errors=True)
+                self.write("assurance/lean-files.json", json.dumps({"reject": reject}))
+                ran = []
+
+                def fake_run(jobs, workers, out=None, err=None, log_dir=None, stats=None):
+                    ran.extend(job.argv[-1] for job in jobs)
+                    return [status] * len(jobs)
+                self.classify()
+                with mock.patch.object(par, "run", fake_run), contextlib.redirect_stdout(io.StringIO()), \
+                        contextlib.redirect_stderr(io.StringIO()) as log:
+                    self.assertEqual(ld.elaborate(None, 4000), 1 if errors else 0)
+                self.assertEqual(log.getvalue().splitlines(), [f"lean-deps: {e}" for e in errors])
+                self.assertEqual(ran, ["t/Bad.lean"])
 
     def test_elaborate_loads_the_native_code_lake_loads(self):
         # Lib.B is precompiled (as fsym's engine is): a file whose import closure reaches it runs

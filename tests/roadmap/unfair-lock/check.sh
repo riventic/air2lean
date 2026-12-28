@@ -36,17 +36,19 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 python3 -B scripts/fixture-exports.py check unfair-lock
 lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
-runs() { # runs EXPORT VERSION PREFIX NAMESPACE RUNS
-  local out=$work/$4-$2.lean
-  "$translator" "$here/$1/$2" -o "$work/gen.lean" --namespace "$4" --prefix "$3"
-  { echo 'import ZigLean.Conc.RunResult'; cat "$work/gen.lean" "$here/$5"; } > "$out"
-  python3 -B scripts/lean-deps.py --build "$out" > "$work/build.log" 2>&1 || { cat "$work/build.log" >&2; exit 1; }
-  "${lean_cmd[@]}" "$out"
+python3 -B scripts/lean-deps.py --build "$here"
+runs() { # runs EXPORT VERSION PREFIX NAMESPACE RUNS RETAINED: NAMESPACE/Gen.lean is that of version RETAINED
+  local root=$work/$2
+  mkdir -p "$root/$4"
+  "$translator" "$here/$1/$2" -o "$root/$4/Gen.lean" --namespace "$4" --prefix "$3"
+  [ "$2" != "$6" ] || cmp "$root/$4/Gen.lean" "$here/$4/Gen.lean"
+  "${lean_cmd[@]}" -R "$root" -o "$root/$4/Gen.olean" "$root/$4/Gen.lean"
+  LEAN_PATH="$root${LEAN_PATH:+:$LEAN_PATH}" "${lean_cmd[@]}" "$here/$5"
   echo "unfair-lock: $1/$2: the runs hold"
 }
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
-  runs air "$version" unfair_lock. UnfairLock Runs.lean
-  if has_mutex "$version"; then runs air-mutex "$version" unfair_mutex. UnfairMutex RunsMutex.lean; fi
+  runs air "$version" unfair_lock. UnfairLock Runs.lean 0.17.1
+  if has_mutex "$version"; then runs air-mutex "$version" unfair_mutex. UnfairMutex RunsMutex.lean 0.15.2; fi
   if "$translator" "$here/air-reject/$version" -o "$work/rejected.lean" --namespace Rejected \
       > "$work/reject.log" 2>&1; then
     echo "unfair-lock: $version: another declaration of the lock is accepted" >&2; exit 1

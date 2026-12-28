@@ -105,6 +105,7 @@ other_encoding_fails() {
   local log="$work/$spec-$version.txt" src="$work/other/$spec-$version"
   mkdir -p "$src/Interfaces"
   cp "$work/$version/Interfaces/Kinds.lean" "$source" "$src/Interfaces/"
+  echo 'import Interfaces.Kinds' > "$src/Interfaces/KindsOld.lean"
   python3 -B scripts/fixtures.py mutant "interfaces-$spec-${version//./_}" --src "$src" \
     --fails "Interfaces.$spec" --messages "$log" --reuse
   python3 - "$source" "$log" "$version" "$@" <<'PY'
@@ -129,7 +130,9 @@ PY
 # the counterexample to using the environment's contract for a vtable of the program, and RawNeg
 # (RawSpec) refutes, on every version, RawSpec's statements without one precondition of the
 # contract (M04). GrowNeg refutes GrowSpec's statements over Zig 0.15.2 and 0.14.1, whose std hands
-# the vtable `len * sz` bytes of the `(len + 1) * sz`-byte grant (`mem.sliceAsBytes`).
+# the vtable `len * sz` bytes of the `(len + 1) * sz`-byte grant (`mem.sliceAsBytes`). GrowNeg and
+# KindsPadLooseSpec hold over no 0.17.1 translation: they import KindsOld and GrowOld, which only an older
+# version's workspace has, and scripts/theorem_universe.py audits them there.
 common_specs=(SentinelSpec WideSpec KindsSpec KindsIntSpec ScalarsSpec RawSpec PairSpec)
 specs_0171=(MixSpec RndSpec CallbacksSpec KindsPadExtSpec GrowSpec)
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
@@ -153,10 +156,18 @@ for version in 0.16.0 0.15.2 0.14.1; do
   specs=("${common_specs[@]}" KindsPadLooseSpec RawNeg)
   [ "$version" = 0.16.0 ] || specs+=(GrowNeg)
   for spec in "${specs[@]}"; do cp "$here/Interfaces/$spec.lean" "$src/Interfaces/"; done
+  echo 'import Interfaces.Kinds' > "$src/Interfaces/KindsOld.lean"
+  [ "$version" = 0.16.0 ] || echo 'import Interfaces.Grow' > "$src/Interfaces/GrowOld.lean"
   cp tests/roadmap/callbacks/CallbackModel.lean "$src/"
   name=interfaces-${version//./_}
   python3 -B scripts/fixtures.py workspace "$name" --src "$src"
   python3 -B scripts/fixtures.py axioms --workspace "$name" "${specs[@]/#/Interfaces.}"
+  for spec in KindsPadLooseSpec GrowNeg; do
+    [ -f "$src/Interfaces/$spec.lean" ] || continue
+    python3 -B scripts/theorem_universe.py gate "$here/Interfaces/$spec.lean" --root "$here/Interfaces" \
+      --lean-path "tests/roadmap/.lake/workspaces/$name/.lake/build/lib/lean" --sources "$src" \
+      --output-dir "$work/universe/$version/$spec" --replay-cache "$work/replay.json"
+  done
 done
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   # Integers with padding bits: one statement per encoding (Dialect.intPadding). Zig 0.17.1 stores
