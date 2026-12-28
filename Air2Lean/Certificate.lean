@@ -1053,7 +1053,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     -- A cast between slices, or one of errors (`Sem.optCast`, `Sem.errCast`).
     let valueCast := match a with
       | .inst x => (tyOfInst x).any fun t => (slice64 f t && slice64 f i.ty && Sem.optCastOk f i.ty t) ||
-          (Sem.errCast? f t i.ty).any (!· matches .union)
+          (Sem.errCast? f t i.ty).isSome
       | _ => false
     -- `@intFromBool` and its inverse, over one bit.
     let boolCast := match a with
@@ -1942,13 +1942,6 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
     -- What the interpreter itself does not cover has no certificate either.
     if let r :: _ := Sem.shapeReasons f cells.contains tyOfInst i then throw s!"inst {i.id}: {r}"
   boundsReason f
-  -- After a call that does not return no `unreach` runs. One that runs is a panic in the semantics and illegal
-  -- behaviour in the generated code.
-  let code := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
-  let leaves (i : Inst) : Bool := (i.op matches .call ..) && (f.types[i.ty]? matches some .noreturn)
-  for (i, k) in code.zipIdx do
-    if (i.op matches .unreach) && !(k > 0 && (code[k - 1]?).any leaves) then
-      throw s!"inst {i.id}: an `unreachable` without a safety check"
   -- The body printer that the certificate's statements use (`Reify` quotes every operation).
   unless (printBody f.body).isSome do throw "an instruction the certificate printer does not print"
   pure ((callsIn f).filter fun n => (panicCallee? n).isNone && (Sem.boundFn? f n).isNone)

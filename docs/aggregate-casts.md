@@ -78,7 +78,8 @@ So is error storage a memory reinterpretation (`error_items.zig`): an error set 
 too), `?E`, `E!T` or `?(E!T)` as an item, an optional item's payload or an error union item's
 payload. There an error's bytes are the error integer holding its code in the compilation's
 numbering (`ZigLean/Mem/ErrRepr.lean`: `Zig.errorCodeEnc`, `optionalErrorCodeEnc`,
-`errorUnionCodeEnc`), not the symbolic bytes the model stores elsewhere, so the cast needs that
+`errorUnionCodeEnc`, at the target's byte order: `tests/roadmap/big-endian/err_casts.zig`), not the
+symbolic bytes the model stores elsewhere, so the cast needs that
 numbering: the patched exporter writes `error-table.air2lean` for such a cast
 (`docs/air-json.md` §Error table) and the translator rejects it without one. `?E` has no flag
 (null is code 0); `E!T` is the code and the payload at the error-union offsets (code 0: the

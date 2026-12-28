@@ -1318,6 +1318,127 @@ theorem decodes_encOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
     · exact h.decodes_errUnionEncOf he fun e' he' => ih _ _ he'
     · cases he
 
+omit h in
+/-- A decoded optional of a representation cast (`Zig.Enc.optionRepr`): `decodes_optionWith`, whose decode it
+is at a flag of 0 or 1. -/
+theorem decodes_optionRepr {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
+    (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) :
+    ∀ bs o, BytesIn R bs → ((Zig.Enc.optionRepr e).decode bs).run = some (.ok o) →
+      ∀ a, o = some a → P a := by
+  intro bs o hbs hd
+  rw [show (Zig.Enc.optionRepr e).decode bs =
+    (match (bs[e.size]? : Option Zig.Byte) with
+      | some (.int 0) | some (.int 1) => (Zig.Enc.optionWith e).decode bs
+      | _ => throw .unspecified) from rfl] at hd
+  split at hd
+  · exact decodes_optionWith he bs o hbs hd
+  · exact decodes_optionWith he bs o hbs hd
+  · cases hd
+
+omit h in
+/-- A decoded error union of a representation cast holds an error or a payload that its payload dictionary
+decodes. -/
+theorem decodes_errorUnionCode {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
+    (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) (b : Nat) (names : Array String)
+    (d : Option Zig.ErrorDomain) (o : Zig.ByteOrder) :
+    ∀ bs r, BytesIn R bs → ((Zig.errorUnionCodeEnc b names d e o).decode bs).run = some (.ok r) →
+      ∀ a, r = .ok a → P a := by
+  intro bs r hbs hr
+  have hr' : (Zig.errOfCodeBytes b names d (bs.extract (Zig.errUnionOffsetsW b e.size e.align).1
+        ((Zig.errUnionOffsetsW b e.size e.align).1 + Zig.errCodeSize b)) o >>= fun n => (match n with
+      | none => .ok <$> e.decode (bs.extract (Zig.errUnionOffsetsW b e.size e.align).2
+          ((Zig.errUnionOffsetsW b e.size e.align).2 + e.size))
+      | some n => pure (.error n) : Zig.Result (Except Zig.ErrName α))).run = some (.ok r) := hr
+  obtain ⟨n, _, hr'⟩ := Result.bind_ok hr'
+  cases n with
+  | none =>
+    obtain ⟨v, hv, rfl⟩ := Result.map_ok_inv hr'
+    intro a ha; cases ha; exact he _ _ (hbs.extract _ _) hv
+  | some n => cases hr'; intro a ha; cases ha
+
+/-- A value that a dictionary of a representation cast decodes has `P` (`decodes_encOf`). -/
+theorem decodes_reprEncOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
+    (hp : ∀ p, R p → P (.ptr p))
+    (hs : ∀ s : Zig.Slice, R s.ptr → P (.slice s))
+    (hb : ∀ n bs, BytesIn R bs → P (.bytes (Zig.Raw.ofArray n bs).toArray)) (f : Func) :
+    ∀ n t e, reprEncOf f n t = some e → ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
+  intro n
+  induction n with
+  | zero => intro t e he; cases he
+  | succ n ih =>
+    intro t e he
+    rw [reprEncOf] at he
+    split at he
+    · cases he
+    · obtain ⟨⟨b, names, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+      exact decodes_encVia_of _ _ _ h.errName
+    · split at he
+      · cases he
+      · split at he
+        · obtain ⟨⟨b, names, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+          exact decodes_encVia_of _ _ _ fun o => by
+            cases o with
+            | none => exact h.optNone
+            | some n => exact h.optSome _ (h.errName n)
+        · cases he
+      · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+        exact decodes_encVia (decodes_optionRepr (ih _ _ he')) _ _ fun o ho => by
+          cases o with
+          | none => exact h.optNone
+          | some a => exact h.optSome a (ho a rfl)
+    · split at he
+      · next b names d e' _ he' =>
+        split at he
+        · cases he
+          exact decodes_encVia (decodes_errorUnionCode (ih _ _ he') _ _ _ _) _ _ fun r hr => by
+            cases r with
+            | ok v => exact h.errOk v (hr v rfl)
+            | error n => exact h.errErr n
+        · cases he
+      · cases he
+    · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+      exact decodes_encVia (decodes_vectorWith (ih _ _ he') _) _ _ fun v hv => (h.ofList _).2 hv
+    · split at he
+      · exact h.decodes_structEncOf he fun es hes e' he' => by
+          obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ es hes e' he'
+          exact ih _ _ hft
+      · split at he
+        · exact h.decodes_encOf h0 hp hs hb _ _ _ _ he
+        · cases he
+    · exact h.decodes_structEncOf he fun es hes e' he' => by
+        obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ es hes e' he'
+        exact ih _ _ hft
+    · split at he
+      · exact h.decodes_unionEncOf he (fun _ hte => ih _ _ hte) fun ps hps part hp => by
+          obtain ⟨⟨⟨_, ft⟩, k⟩, _, hft⟩ := Option.mapM_mem _ _ ps hps part hp
+          dsimp only at hft
+          obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
+          obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
+          exact ih _ _ he''
+      · cases he
+    · split at he
+      · exact h.decodes_encOf h0 hp hs hb _ _ _ _ he
+      · cases he
+
+/-- The value of a representation cast has `P`, when the source's bytes are `BytesIn R`. -/
+theorem reprCast_ok {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
+    (hp : ∀ p, R p → P (.ptr p))
+    (hs : ∀ s : Zig.Slice, R s.ptr → P (.slice s))
+    (hb : ∀ n bs, BytesIn R bs → P (.bytes (Zig.Raw.ofArray n bs).toArray)) (f : Func) (s t : TyId) {v : Value}
+    (hv : ∀ e, reprEnc? f s = some e → ∀ n, BytesIn R (Zig.padTo n (e.encode v))) :
+    ∀ r, (reprCast f s t v).run = some (.ok r) → P r := by
+  intro r hr
+  unfold reprCast at hr
+  split at hr
+  · next e₁ e₂ h₁ h₂ =>
+    split at hr
+    · unfold reprEnc? at h₂
+      split at h₂
+      · exact h.decodes_reprEncOf h0 hp hs hb _ _ _ _ h₂ _ _ (hv _ h₁ _) hr
+      · cases h₂
+    · cases hr
+  · cases hr
+
 /-- The value of a type without bits has `P`: it is made of integers and `void`. -/
 theorem unitVal_ok (f : Func) : ∀ n t v, unitVal? f n t = some v → P v := by
   intro n
