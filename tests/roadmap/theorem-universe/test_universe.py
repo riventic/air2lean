@@ -60,6 +60,10 @@ class UniverseTests(unittest.TestCase):
             self.assertEqual(unit.names, tuple(sorted(expected)), unit.file)
         audited = {u.file for u in units} | {m.replace('.', '/') + '.lean' for m in shipped}
         self.assertEqual(indexed - audited, set())
+        controls = {f for f, entry in premises.rejected_files(ROOT).items() if isinstance(entry, dict)}
+        self.assertEqual({u.file for u in units if u.rejected}, controls)
+        self.assertEqual(controls & indexed, set())
+        self.assertIn('tests/roadmap/cond-late/CondLate/Neg.lean', controls)
         self.assertTrue({'tutorials/first-proof/Main.lean', 'tests/roadmap/vcs/Memory.lean',
                          'case-studies/flow-time/FlowTime/Proofs.lean'} <= audited)
         gated = {u.file: u.gate for u in units if u.gate}
@@ -155,9 +159,22 @@ class UniverseTests(unittest.TestCase):
             self.assertFalse({'a/Main.lean', 'b/Main.lean'} <= files)
         self.assertEqual(sorted(u.file for b in bundles for u in b), sorted(by_file))
 
+    def test_no_run_has_a_unit_and_a_lake_module_that_declare_one_name(self):
+        units = universe.universe()[1]
+        by_file = {u.file: u for u in units}
+        spoof = by_file['tests/roadmap/claims/Fixture.lean']
+        name = 'Zig.Conc.Total.ReturnsWithin'
+        self.assertIn(name, spoof.names)
+        self.assertNotIn(name, spoof.reached)
+        real = next(u for u in units if u.gate is None and not u.deps and name in u.reached)
+        other = next(u for u in units if u.gate is None and not u.deps and not u.reached and u is not spoof
+                     and not set(u.names) & set(spoof.names) and u.root not in (spoof.root, None))
+        self.assertEqual(len(universe.bundles([spoof, real], by_file, Path('/out'))), 2)
+        self.assertEqual(len(universe.bundles([spoof, other], by_file, Path('/out'))), 1)
+
     def test_a_clash_splits_the_run_and_an_unsplittable_one_fails_closed(self):
-        # `Spoof` declares a name a Lake module of `Real` declares (Fixture's claim-head spoofs and
-        # ZigLean.Conc.Total): the source parse cannot see it, so their run clashes and is split.
+        # `Spoof` declares a name of `Real` that the source parse does not see (one that a command makes):
+        # their run clashes and is split.
         # `Twice`'s own closure clashes: it cannot be audited at all.
         unit = lambda f: universe.Unit(f + '.lean', '.', f, (), (), None, ())
         units = [unit('Spoof'), unit('Real'), unit('Twice')]
@@ -180,6 +197,199 @@ class UniverseTests(unittest.TestCase):
         self.assertEqual(report['status'], 'fail')
         self.assertEqual(report['errors'], [f'Twice.lean: cannot be audited, its import closure declares a name '
                                             f'twice ({clash})'])
+
+
+    def test_a_run_has_a_bounded_number_of_modules(self):
+        unit = lambda n, *deps: universe.Unit(f'f{n}/M{n}.lean', f'f{n}', f'M{n}', deps, (), None, ())
+        size = universe.BUNDLE_MODULES
+        units = [unit(n) for n in range(2 * size + 1)]
+        by_file = {u.file: u for u in units}
+        packed = universe.bundles(units, by_file, Path('/out'))
+        self.assertEqual([len(b) for b in packed], [size, size, 1])
+        # What a run imports counts too; a module that alone has more has a run of its own.
+        wide = unit('W', *(u.file for u in units[:size + 1]))
+        units = [*units[size + 1:size + 4], wide]
+        by_file[wide.file] = wide
+        packed = universe.bundles(units, by_file, Path('/out'))
+        self.assertEqual([len(b) for b in packed], [3, 1])
+        units = universe.universe()[1]
+        by_file = {u.file: u for u in units}
+        packed = universe.bundles([u for u in units if not u.gate and not u.rejected], by_file, Path('/out'))
+        self.assertLessEqual(max(len(universe.closure(b, by_file)) for b in packed), size)
+
+    def test_the_audit_caps_its_own_memory(self):
+        seen = []
+
+        def audit(*a):
+            seen.append(os.environ['AIR2LEAN_MEM_MIB'])
+            return {'status': 'pass', 'errors': []}
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(universe, 'audit', audit), \
+                mock.patch.object(universe.assumptions, 'runtime_run', contextlib.nullcontext), \
+                contextlib.redirect_stderr(io.StringIO()):
+            for budget in (universe.AUDIT_MIB + 1, universe.AUDIT_MIB - 1):
+                with mock.patch.dict(os.environ, {'AIR2LEAN_MEM_MIB': str(budget)}):
+                    self.assertEqual(universe.main(['audit', '--output-dir', temp]), 0)
+        self.assertEqual(seen, [str(universe.AUDIT_MIB), str(universe.AUDIT_MIB - 1)])
+
+
+class RejectedTests(unittest.TestCase):
+    """The negative controls of the fixtures (assurance/lean-files.json)."""
+    REL = 'fix/Neg.lean'
+    SOURCE = """import Fix.Client
+
+namespace Fix.Client
+
+/-- The first claim. -/
+theorem one : 1 = 2 := by
+  skip
+
+theorem two (io : Nat) : io = 3 := by
+  skip
+
+def three : Nat := 3
+
+end Fix.Client
+"""
+    ONE = "fix/Neg.lean:6:23: error: unsolved goals\ncase h\n⊢ 1 =\n    2\n"
+    TWO = "fix/Neg.lean:10:2: error(lean.fsym): fsym: no rule for the command\n  load Ptr io✝¹ 8\nio : Nat\n⊢ io = 3\n"
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        (self.root / 'fix').mkdir()
+        (self.root / self.REL).write_text(self.SOURCE)
+        self.fails = {'Fix.Client.one': ['⊢ 1 = 2'], 'Fix.Client.two': ['no rule for the command load Ptr io 8']}
+        patcher = mock.patch.object(universe, 'ROOT', self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def errors(self, output, status=1):
+        (self.root / 'assurance').mkdir(exist_ok=True)
+        (self.root / premises.REJECTED).write_text(json.dumps(
+            {'reject': {self.REL: {'reason': 'r', 'fails': self.fails}}}))
+        return universe.rejection_errors(self.REL, status, output)
+
+    def test_every_theorem_has_its_stated_error(self):
+        noise = 'fix/Neg.lean:9:15: warning: unused variable `io`\n  ⊢ nothing\n'
+        self.assertEqual(self.errors(self.ONE + noise + self.TWO), [])
+
+    def test_another_outcome_is_an_error(self):
+        both = self.ONE + self.TWO
+        self.assertEqual(self.errors('', 0), ['fix/Neg.lean: Lean accepts this negative control'])
+        for status in (-9, 2, 137):  # a signal or a guard is no rejection, whatever was printed
+            self.assertEqual(self.errors(both, status), [f'fix/Neg.lean: Lean exited {status}, which is no rejection'])
+        for output, text in (
+                (self.ONE, "two is not rejected for the stated reason ['no rule for the command load Ptr io 8']: no error"),
+                (both.replace('    2', '    2 + 1'), "one is not rejected for the stated reason ['⊢ 1 = 2']"),
+                (both.replace('⊢ 1 =', '⊢ 0 + 1 ='), "one is not rejected for the stated reason ['⊢ 1 = 2']"),
+                (both + self.TWO, 'two is not rejected for the stated reason'),
+                (both + 'fix/Neg.lean:13:0: error: unknown\n', 'an error outside its theorems'),
+                (both + 'fix/Neg.lean:1:0: error: unknown module prefix\n', 'an error outside its theorems'),
+                (both + 'fix/Client.lean:6:0: error: other file\n', 'an error outside its theorems')):
+            with self.subTest(output=output):
+                [error] = self.errors(output)
+                self.assertIn(text, error)
+        with self.assertRaisesRegex(ValueError, 'no negative control of a fixture'):
+            universe.rejection_errors('fix/Other.lean', 1, both)
+
+    def test_the_fixtures_own_run_is_judged_by_the_same_rule(self):
+        self.errors('')
+        log = self.root / 'neg.txt'
+        for output, status in ((self.ONE + self.TWO, 0), (self.ONE, 1)):
+            log.write_text(output)
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(universe.main(['rejected', self.REL, '--status', '1', '--log', str(log)]), status)
+
+    def audit(self, outcome=(), clash=lambda modules: False):
+        """The audit of `Client`, `Other` and the control over both (or over `Client` alone)."""
+        unit = lambda name, deps=(), rejected=False: universe.Unit(
+            f'fix/{name}.lean', 'fix', name, deps, (), None, (), (), rejected)
+        client, other = unit('Client'), unit('Other')
+        control = unit('Neg', ('fix/Client.lean', 'fix/Other.lean'), True)
+        self.checked = []
+
+        def check(u, by_file, private, context, log):
+            self.checked.append((u.file, tuple(sorted(context['modules']))))
+            return list(outcome)
+
+        def audit_modules(modules, lean_path, output, cache=None, sources=None, **_):
+            self.assertNotIn('Neg', modules)
+            collision = 'twice' if clash(modules) else None
+            return {'modules': modules, 'report': str(output), 'status': 'fail' if collision else 'pass',
+                    'exit_code': 1 if collision else 0, 'collision': collision, 'violations': [], 'kernel_replay': 'pass'}
+
+        def compile_all(units, *a, **_):
+            self.assertNotIn(control, units)
+            return []
+        with mock.patch.multiple(
+                universe, universe=lambda: ([], [client, control, other]), compile_all=compile_all,
+                prepare_compilation=lambda bundle, *a: {'modules': [u.module for u in bundle]},
+                seal_compilation=lambda *a: None, audit_modules=audit_modules, check_control=check,
+                compare_premises=lambda reports: [], write_report=lambda *a: None), \
+                contextlib.redirect_stderr(io.StringIO()):
+            return universe.audit(self.root / 'out', False, None, None)
+
+    def test_the_audit_runs_every_control_beside_its_imports(self):
+        report = self.audit()
+        self.assertEqual((report['status'], report['errors'], report['rejected']), ('pass', [], ['fix/Neg.lean']))
+        self.assertEqual(self.checked, [('fix/Neg.lean', ('Client', 'Other'))])
+        self.assertNotIn('Neg', [m for run in report['audits'] for m in run['modules']])
+        self.assertEqual(self.audit(['fix/Neg.lean: Lean accepts this negative control'])['errors'],
+                         ['fix/Neg.lean: Lean accepts this negative control'])
+        # Runs that were split have none of them together: the control gets a run of its imports, and when
+        # that one is split too, the audit fails without the control.
+        with mock.patch.object(universe, 'BUNDLE_MODULES', 1):
+            self.assertEqual(self.audit()['status'], 'pass')
+            self.assertEqual(self.checked, [('fix/Neg.lean', ('Client', 'Other'))])
+
+    def test_a_control_that_was_not_run_fails_the_audit(self):
+        unit = universe.Unit('fix/Neg.lean', 'fix', 'Neg', ('fix/Client.lean',), (), None, (), (), True)
+        client = universe.Unit('fix/Client.lean', 'fix', 'Client', (), (), None, ())
+        run = {'status': 'pass', 'exit_code': 0, 'kernel_replay': 'pass', 'files': ['fix/Client.lean']}
+        self.assertEqual(universe.coverage_errors([client, unit], [{'audits': [run], 'rejected': [unit.file]}]), [])
+        self.assertEqual(universe.coverage_errors([client, unit], [{'audits': [run], 'rejected': []}]),
+                         ['fix/Neg.lean: Lean was not seen to reject it'])
+        for change in ({'status': 'split'}, {'exit_code': 1}, {'kernel_replay': 'skipped'}, {'files': []}):
+            self.assertEqual(universe.coverage_errors([client], [{'audits': [{**run, **change}], 'rejected': []}]),
+                             ['fix/Client.lean: no passing, kernel-replayed audit'])
+
+    def test_parts_join_to_the_whole_audit_of_one_commit(self):
+        # (Two fixtures may each have a `Runtime`: the audit of one is not that of the other.)
+        units = [universe.Unit(f'{f}/Runtime.lean', f, 'Runtime', (), (), None, ()) for f in ('A', 'B')]
+        head = {'head': '1' * 40, 'tracked_dirty': False}
+        paths = [self.root / name for name in ('one.json', 'two.json')]
+
+        def joined(*parts, revision=head):
+            for path, part in zip(paths, parts):
+                path.write_text(json.dumps(part))
+            with mock.patch.object(universe, 'universe', lambda: ([], units)), \
+                    mock.patch.object(universe.assumptions, 'git_revision', lambda: revision):
+                return universe.combine(paths[:len(parts)])
+        part = lambda fixture, **change: {'status': 'pass', 'revision': head, 'rejected': [], 'audits': [
+            {'status': 'pass', 'exit_code': 0, 'kernel_replay': 'pass', 'modules': ['Runtime'],
+             'files': [f'{fixture}/Runtime.lean']}], **change}
+        self.assertEqual(joined(part('A'), part('B')), [])
+        self.assertEqual(joined(part('A')), ['B/Runtime.lean: no passing, kernel-replayed audit'])
+        self.assertEqual(len(joined(part('A'), part('B', status='fail'))), 1)
+        self.assertEqual(len(joined(part('A'), part('B', revision={**head, 'head': '2' * 40}))), 1)
+        self.assertEqual(len(joined(part('A'), part('B', revision={**head, 'tracked_dirty': True}))), 1)
+        self.assertEqual(joined(part('A'), part('B'), revision={**head, 'tracked_dirty': True})[0],
+                         'the checkout has tracked changes, so no report is of it')
+        self.assertEqual([universe.part_of(t) for t in ('1/1', '2/3')], [(1, 1), (2, 3)])
+        for text in ('0/1', '3/2', '1', 'a/b'):
+            with self.assertRaises(universe.argparse.ArgumentTypeError):
+                universe.part_of(text)
+
+    def test_nothing_imports_a_control_and_it_is_no_gates(self):
+        repo = premises.source_inventory(ROOT, premises.load_config(ROOT / premises.CONFIG))
+        listed = premises.rejected_files(ROOT)
+        client = 'tests/roadmap/cond-late/CondLate/Client.lean'
+        names = {d.name: ['x'] for d in repo.files[client].decls if d.kind == 'theorem'}
+        with mock.patch.object(universe, 'ROOT', ROOT), mock.patch.object(
+                premises, 'rejected_files', lambda root: {**listed, client: {'reason': 'r', 'fails': names}}):
+            with self.assertRaisesRegex(ValueError, 'imports .*CondLate/Client.lean.*, which Lean must reject'):
+                universe.universe(ROOT, repo)
 
 
 class AuditModulesTests(unittest.TestCase):

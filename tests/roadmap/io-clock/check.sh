@@ -84,17 +84,6 @@ grep -qF '(`std.Io`), which has no fields in the model' "$work/std.log" || {
 # Each claim beyond the contract fails with its own open goal (the file's doc).
 status=0
 "${lean_cmd[@]}" -R "$root" "$here/IoClock/V0_17_1/Neg.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$work/neg.txt" "$status" <<'PY'
-import re, sys
-text, status = open(sys.argv[1]).read(), sys.argv[2]
-errors = re.findall(r"^\S*Neg\.lean:\d+:\d+: error.*", text, re.M)
-goals = [" ".join(re.sub("✝[¹²³⁴⁵⁶⁷⁸⁹⁰]*", "", g).split()) for g in re.findall(r"^⊢ (.*)$", text, re.M)]
-assert status != "0" and len(errors) == 4 and all("unsolved goals" in e for e in errors), text
-assert goals == [
-    "0 ≤ (i8.nanoseconds - i8.nanoseconds).toInt", "nanos v = ↑(HasEnv.env.clock k n)",
-    "HasEnv.env.clock k i = HasEnv.env.clock k n",
-    "v.nanoseconds.toInt ≤ v.nanoseconds.toInt"], text  # of the two threads
-print("io-clock: Neg: no claim beyond the contract is provable")
-PY
+python3 -B scripts/theorem_universe.py rejected "$here/IoClock/V0_17_1/Neg.lean" --status "$status" --log "$work/neg.txt"
 python3 -B "$here/mutations.py" run "$root"
 echo 'io-clock: ok'

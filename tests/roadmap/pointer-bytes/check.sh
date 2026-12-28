@@ -47,9 +47,16 @@ python3 -B scripts/fixture-exports.py check pointer-bytes
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   "$translator" "$here/air/$version" -o "$work/Gen-$version.lean" --namespace PtrBytes \
     --prefix ptrbytes. --profile abi64-le-v1
-  cat "$here/Kernel.lean" >> "$work/Gen-$version.lean"
-  # The mutants need only the kernel theorems, not the model runs.
-  [ "$version" != 0.17.1 ] || cp "$work/Gen-$version.lean" "$work/Kernel-$version.lean"
+  root=$work/$version
+  mkdir -p "$root/PtrBytes"
+  cp "$work/Gen-$version.lean" "$root/PtrBytes/Gen.lean"
+  "${lean_cmd[@]}" -R "$root" -o "$root/PtrBytes/Gen.olean" "$root/PtrBytes/Gen.lean"
+  LEAN_PATH="$root${LEAN_PATH:+:$LEAN_PATH}" "${lean_cmd[@]}" "$here/Kernel.lean"
+  if [ "$version" = 0.17.1 ]; then
+    cmp "$root/PtrBytes/Gen.lean" "$here/PtrBytes/Gen.lean"
+    # A mutant is an edit of the translation: one file has it and the kernel theorems.
+    { cat "$root/PtrBytes/Gen.lean"; grep -vx 'import PtrBytes.Gen' "$here/Kernel.lean"; } > "$work/Kernel-$version.lean"
+  fi
   cat "$here/Runner.lean" >> "$work/Gen-$version.lean"
   "${lean_cmd[@]}" --run "$work/Gen-$version.lean" > "$work/lean-$version.txt"
   diff -u "$here/expected/$version.txt" "$work/lean-$version.txt"

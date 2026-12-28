@@ -163,6 +163,38 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(errors, [])
         return {e["theorem"]: e for e in entries}
 
+    def test_negative_control_states_no_theorem(self):
+        """A file that Lean must reject is out of the index, and its entry names its theorems' errors."""
+        control = "Proofs/Asm/Neg.lean"
+        self.fixture.files[control] = "import Proofs.Asm.Proofs\ntheorem beyond (x : Nat) : wrap x = none := by\n  simp\n"
+        self.assertIn("beyond", self.written())
+        listed = {control: {"reason": "beyond the contract", "fails": {"beyond": ["⊢ False"]}}}
+
+        def errors():
+            self.fixture.write()
+            (self.fixture.root / "assurance/lean-files.json").write_text(json.dumps({"reject": listed}))
+            return premises.check(self.fixture.root, write=True)[0]
+        self.assertEqual(errors(), [])
+        self.assertNotIn("beyond", self.written())
+        where = f"assurance/lean-files.json: {control}"
+        entry = listed[control]
+        for fails in ({}, {"beyond": []}, {"beyond": [" "]}, {"beyond": "⊢ False"}, ["beyond"]):
+            listed[control] = {**entry, "fails": fails}
+            self.assertIn(errors(), ([f"{where} needs a reason and, in fails, the error texts of each theorem"],
+                                     [f"{where} gives the errors of , but the file states beyond"]))
+        listed[control] = {**entry, "reason": ""}
+        self.assertEqual(errors(), [f"{where} needs a reason and, in fails, the error texts of each theorem"])
+        # A theorem more or less than listed: none passes unseen, none is listed that is gone.
+        listed[control] = {**entry, "fails": {**entry["fails"], "gone": ["⊢ False"]}}
+        self.assertEqual(errors(), [f"{where} gives the errors of beyond, gone, but the file states beyond"])
+        listed[control] = entry
+        self.fixture.files[control] += "example : True := trivial\n"
+        self.assertEqual(errors(), [f"{where} gives the errors of beyond, but the file states beyond, example"])
+        for stale in ("Proofs/Asm/Gone.lean", "Proofs/Bad/Proofs.lean"):  # no file; an excluded one
+            listed.clear()
+            listed[stale] = entry
+            self.assertEqual(errors(), [f"assurance/lean-files.json: {stale} is no source of the theorem universe"])
+
     def test_mechanical_derivation(self):
         entries = self.written()
         wrap = entries["wrap_spec"]["premises"]
@@ -1369,6 +1401,31 @@ theorem flagged_spec (x : Nat) : flagged x = some (x + 1) := rfl
         self.assertEqual(errors, ["Proofs/Shared.lean: shared lists ASM-07 without the architecture that it "
                                   "relies on"])
 
+    def test_shared_model_over_the_syntax_of_one_architecture(self):
+        """What the architectures share, used at the registers of one, is about that one."""
+        self.per_architecture()
+        config = self.fixture.config
+        for arch, module in (("x86_64", "X86Syntax"), ("aarch64", "A64Syntax")):
+            config["runtime_modules"][f"ZigLean.{module}"] = []
+            config[f"model_{arch}"]["syntax"] = [f"ZigLean.{module}"]
+            self.fixture.files[f"ZigLean/{module}.lean"] = (
+                f"namespace Zig.{module}\ndef reg : Nat := 0\nend Zig.{module}\n")
+            self.fixture.files[f"Proofs/{module}.lean"] = (
+                f"import ZigLean.Core\nimport ZigLean.{module}\n"
+                f"theorem {arch}_state : Zig.Core.run Zig.{module}.reg = 0 := rfl\n")
+        entries = self.written()
+        for arch in ("x86_64", "aarch64"):
+            listed = [p for p in entries[f"{arch}_state"]["premises"] if p.startswith("ASM-07")]
+            self.assertEqual(listed, [f"ASM-07/{arch}"])
+        # Only the record's own modules say so, and they are modules without a premise.
+        del config["model_x86_64"]["syntax"]
+        errors, _ = self.fixture.check(write=True)
+        self.assertEqual(errors, ["Proofs/X86Syntax.lean: x86_64_state lists ASM-07 without the architecture that "
+                                  "it relies on"])
+        config["model_x86_64"]["syntax"] = ["ZigLean.Core"]
+        with self.assertRaisesRegex(ValueError, "model_x86_64.syntax must list runtime modules that map to no premise"):
+            self.fixture.check(write=True)
+
     def test_block_without_an_instruction_has_its_targets_architecture(self):
         """The definition of an empty template reaches no model: the recorded target of its
         translation says which half it relies on; without one, only a half that admits it."""
@@ -1749,6 +1806,50 @@ class CompiledTests(unittest.TestCase):
         report["nodes"][0]["dependencies"].append("Zig.add.eq_1")
         result = premises.compiled(report, self.fixture.root, self.config, None)
         self.assertNotIn("THR-01", result["theorems"][0]["premises"])
+        # So a runtime definition's lemma that a client module made is no theorem of the client's, also
+        # under the client's private prefix, unless it is not about that definition.
+        skipped = result["runtime_theorems_skipped"]
+        private = {**self.node("_private.Proofs.Asm.Proofs.0.Zig.add.match_1.eq_1", "Proofs.Asm.Proofs", "theorem",
+                               ["Zig.add.match_1"]), "user_name": "Zig.add.match_1.eq_1"}
+        report["nodes"][-2]["module"] = "Proofs.Asm.Proofs"  # Zig.add.eq_1
+        report["nodes"] += [self.node("Zig.add.match_1", "ZigLean.Basic"), private]
+        made = ["Zig.add.eq_1", private["name"]]
+        report["theorems"] += [{"name": n, "module": "Proofs.Asm.Proofs", "axioms": []} for n in made]
+        result = premises.compiled(report, self.fixture.root, self.config, None)
+        self.assertEqual(result["runtime_theorems_skipped"], skipped + 2)
+        self.assertFalse({t["name"] for t in result["theorems"]} & set(made))
+        private["dependencies"] = []
+        result = premises.compiled(report, self.fixture.root, self.config, None)
+        self.assertIn(private["name"], [t["name"] for t in result["theorems"]])
+
+    def test_compiled_helper_has_the_architecture_of_its_declaration(self):
+        """The matcher of a `match` on a type that the architectures share reaches neither model; its
+        lemmas are of the architecture of the declaration that it was made for."""
+        self.config["runtime_modules"].update({"ZigLean.Core": ["ASM-07"], "ZigLean.X86": ["ASM-07/x86_64"]})
+        self.config["target_qualified"].append("model_x86_64")
+        self.config["model_x86_64"] = {"premise": "ASM-07/x86_64", "unqualified": {}, "targets": {},
+                                       "unrecorded": "fixture: the reference target"}
+        report = self.report()
+        helper = "Proofs.f.match_1.eq_1"
+        report["nodes"] += [self.node("Zig.Loc", "ZigLean.Core"),
+                            self.node("Proofs.f.match_1", "Proofs.Asm.Proofs", deps=["Zig.Loc"]),
+                            self.node(helper, "Proofs.Asm.Proofs", "theorem", ["Proofs.f.match_1"])]
+        report["theorems"] = [{"name": helper, "module": "Proofs.Asm.Proofs", "axioms": []}]
+        for source, listed, errors in (
+                ({helper: {"TRU-01", "ASM-07/x86_64"}}, ["ASM-07/x86_64"], []),
+                # Neither a declaration without an architecture nor another theorem's gives it one, and
+                # what else the source shows of the declaration is not taken from it.
+                ({helper: {"TRU-01", "ASM-07", "THR-01"}, "other": {"ASM-07/x86_64"}}, ["ASM-07"],
+                 [f"{helper} lists ASM-07 without the architecture that it relies on"]),
+                (None, ["ASM-07"], [f"{helper} lists ASM-07 without the architecture that it relies on"])):
+            with self.subTest(source=source):
+                graph, _, _ = premises.compiled_graph(report, self.fixture.root, self.config, origins=source)
+                self.assertEqual([p for p in graph["theorems"][0]["premises"] if p != "TRU-01"], listed)
+                self.assertEqual(graph["errors"], errors)
+        report["nodes"][-2]["dependencies"] = []  # a helper without the model gets no premise of it
+        graph, _, _ = premises.compiled_graph(report, self.fixture.root, self.config,
+                                              origins={helper: {"ASM-07/x86_64"}})
+        self.assertEqual(graph["theorems"][0]["premises"], ["TRU-01"])
 
     def test_compiled_concurrency_needs_adequacy_premise(self):
         report = self.report()
@@ -2165,6 +2266,14 @@ class CompiledTests(unittest.TestCase):
             structure Fed (n : Nat) : Prop where
               sum : n = n
             instance {n : Nat} : (Fed n).Stable := trivial
+            section
+            variable {Tgt : Type} (wOf : Tgt → Nat)
+            instance : (proto wOf).ErrnoStable := trivial
+            end
+            section
+            variable (other : Nat)
+            instance : (chan wOf).ErrnoStable := trivial
+            end
             instance : Enc File := ⟨rfl⟩
             instance : Enc File_Writer := ⟨rfl⟩
             instance : One.Same := trivial
@@ -2184,13 +2293,13 @@ class CompiledTests(unittest.TestCase):
         derived = ('Asm.instReprPage_layout.repr.match_1.eq_1', 'Asm.instDecidableEqPage_layout.decEq._proof_1',
                    'Asm.instDecidableEqPhase._proof_1', 'Asm.instBEqPhase.beq.match_1.eq_1', 'Asm.Phase.ofNat_ctorIdx',
                    'Asm.instDecidableEqExcept_proofs.decEq._proof_1', 'Asm.Fed.sum',
-                   'Asm.instStableFed', 'Asm.instStableFed._proof_1', 'Asm.instEncFile_Writer._proof_1',
+                   'Asm.instErrnoStableGhProto', 'Asm.instStableFed', 'Asm.instStableFed._proof_1', 'Asm.instEncFile_Writer._proof_1',
                    'Asm.Phase.brecOn', 'Asm.Phase.brecOn.eq')
         self.assertEqual(set(bounds(*derived)), set(derived))
         # An instance that no clause makes, and a theorem of a derived one that Lean does not make.
         self.assertEqual(bounds('Asm.instHashablePhase._proof_1', 'Asm.instReprPage_layout.missed',
                                 'Asm.instDecidableEqExcept_other._proof_1', 'Asm.Fed.le', 'Asm.instSameOne',
-                                'instStableFed'), {})
+                                'Asm.instErrnoStableGhChan', 'instStableFed'), {})
 
     def test_helper_bound_of_a_definition_that_the_graph_lacks(self):
         """`T.inv._proof_1` is of `T.inv` in its own module, also if the graph has only `T`, of another one; and
@@ -2215,9 +2324,10 @@ class CompiledTests(unittest.TestCase):
         repo = premises.load_repository(self.fixture.root, self.config)
         errors, source = premises.check(self.fixture.root, write=True, repo=repo)
         self.assertEqual(errors, [])
-        parents = [('Zig.Sched.run', 'ZigLean.Sched', {'THR-01', 'ORD-06'}),
-                   ('Asm.plain', 'Proofs.Asm.Gen', {'TRU-02', 'PRF-02', 'ALC-08', 'IOM-01'})]
-        for name, module, expected in parents:
+        # (The lemma of a runtime definition is a runtime theorem, which has a bound and no comparison.)
+        parents = [('Zig.Sched.run', 'ZigLean.Sched', {'THR-01', 'ORD-06'}, 1),
+                   ('Asm.plain', 'Proofs.Asm.Gen', {'TRU-02', 'PRF-02', 'ALC-08', 'IOM-01'}, 0)]
+        for name, module, expected, skipped in parents:
             with self.subTest(parent=name):
                 helper = name + '.eq_1'
                 report = {'schema_version': 1, 'status': 'pass', 'nodes': [
@@ -2228,7 +2338,9 @@ class CompiledTests(unittest.TestCase):
                 result = premises.compiled(report, self.fixture.root, self.config, source, bounds)
                 self.assertEqual(result['errors'], [])
                 self.assertEqual(result['source_gap_count'], 0)
-                self.assertLessEqual(expected, set(result['theorems'][0]['premises']))
+                self.assertEqual(result['runtime_theorems_skipped'], skipped)
+                if not skipped:
+                    self.assertLessEqual(expected, set(result['theorems'][0]['premises']))
 
     def test_equation_parent_lookup_filters_constructor_aliases_and_foreign_modules(self):
         repo = premises.load_repository(self.fixture.root, self.config)
