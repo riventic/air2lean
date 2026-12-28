@@ -48,7 +48,7 @@
  "src": {
   "file": "compares.zig",
   "module": "compares",
-  "decl_line": 41
+  "decl_line": 46
  },
  "params": [
   0,
@@ -148,7 +148,7 @@
   },
   {
    "k": "union",
-   "name": "compares.Choice__union_260",
+   "name": "compares.Choice__union_265",
    "module": "root",
    "layout": "packed",
    "fields": [
