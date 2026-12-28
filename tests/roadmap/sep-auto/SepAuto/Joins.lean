@@ -367,16 +367,16 @@ theorem least_spec (p : Ptr) (n i j k : BitVec 64) (xs : List (BitVec 32)) (hn :
 
 /-! ## A value of the paths against one code after another -/
 
-/-- `x` against the `n` codes below `n`, as a `switch` on an error code; then `z`. -/
+/-- `x` against the codes `n`, …, `1`, as a `switch` on an error code; then `z`. -/
 def codes (z : MemM Unit) (x : BitVec 64) : Nat → MemM Unit
   | 0 => z
-  | n + 1 => if x = BitVec.ofNat 64 n then throw .illegal else codes z x n
+  | n + 1 => if x = BitVec.ofNat 64 (n + 1) then throw .illegal else codes z x n
 
 set_option linter.unusedVariables false in
-/-- The paths decide each test, and no `¬x = c` is kept: `omega` would split on it in every later search, so the
+/-- The cases of the paths decide each test (no bound of `x` does), and no `¬x = c` is kept: `omega` would split on it in every later search, so the
 tests of a long `switch` would cost more with each case. What is left is the false side goal of `z`'s rule. -/
 example (z : MemM Unit) (b : Bool) (A : FAssn) (hz : 16 ∣ 2 ^ 3 → FTotalTriple A z (fun _ => A))
-    (h : FTotalTriple A (do let x ← (if b then pure 10 else pure 11); codes z x 8) (fun _ => A) → False) : True := by
+    (h : FTotalTriple A (do let x ← (if b then pure 0 else pure 100); codes z x 8) (fun _ => A) → False) : True := by
   run_tac do
     let claim := (← Lean.Meta.inferType (← Lean.Meta.getLocalDeclFromUserName `h).toExpr).bindingDomain!
     let g ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar claim
