@@ -17,7 +17,7 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `slices.reverse`: inst 10: a register local read before it is set
+* `slices.reverse`: inst 10: a register local set late in a function with a loop
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).

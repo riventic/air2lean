@@ -766,8 +766,8 @@ theorem byteLocalOk_ren (hρ : Inj ρ) (f : Func) (insts : Array Inst) (roots : 
 theorem escapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     escapingAllocs (renFunc ρ f) = (escapingAllocs f).map ρ := by
   simp only [escapingAllocs, allInsts_renFunc, placeRoots_ren hρ, usesEscapingAllocs_ren hρ,
-    undefAllocs_ren hρ, Array.filter_map, Function.comp_def, contains_ren hρ, byteLocalOk_ren hρ,
-    Array.map_append]
+    undefAllocs_ren hρ, Array.filter_map, Array.map_map, Function.comp_def, contains_ren hρ, byteLocalOk_ren hρ,
+    renInst_op, renInst_id, isAlloc_renOp]
 
 theorem isArg_renOp (op : Op) : (renOp ρ op).isArg = op.isArg := by
   cases op <;> rfl

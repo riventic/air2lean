@@ -326,8 +326,8 @@ the part for read-only copies of maintainer decision 3 of 2026-10-12
 Escaping locals are blocks on both sides, and both sides allocate all of a function's blocks at its
 entry, in the order of the `alloc`s in the body (`slotsOf`, `allocSlots`; an `alloc` in a nested
 body included); an `alloc` gives the address of its block (`Ctx.slots`). The frees at the return run
-in the opposite order. A certificate checks that the two lists of blocks are the same. A register
-local's field starts at its default, and its cell starts undefined, so a register must be set by the
+in the opposite order. The generated code allocates in the same order (`Memory.escapingAllocs`), and a
+certificate checks that the two lists of blocks are the same. A register local's field starts at its default, and its cell starts undefined, so a register must be set by the
 instructions after its `alloc`: by one store of the whole, or by stores to all of its fields (`Certificate.setBy`). A function whose canonical AIR still has a read-only copy is excluded
 (`Certificate.localsReason`): the generated code has a local for it. The loop lemmas map every
 register into the frame and read every block's address from the environment, so both kinds of local
@@ -1675,7 +1675,7 @@ certificate with the first reason found:
 |---|---|
 | an instruction outside the fragment | 7 |
 | a store of a type outside the fragment (`std.Io.Group`); a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local read before it is set | 1 each |
+| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`) | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but

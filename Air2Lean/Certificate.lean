@@ -2306,11 +2306,11 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     let some t := (tys[a]?).bind (Sem.pointee? f) | throw s!"inst {a}: a register local of no pointer type"
     unless (scalar? f t).isSome do throw s!"inst {a}: a register local of a type outside the fragment"
     let some k ← setBy f top a j t | throw s!"inst {a}: a register local that nothing sets"
-    -- One that a single store sets is set by the next instruction, unless `f` has a sync op: the one
-    -- function that this leaves out (`slices.reverse`) has a loop whose step is past `simp`'s limits.
+    -- The step of such a loop (two items swapped, `slices.reverse`) takes `simp` time exponential in the number
+    -- of the steps after its first store through a pointer (ledger `cert-late-register`).
     let whole := match (top[k]?.map (·.op) : Option Op) with | some (.store (.inst b) _) => b == a | _ => false
-    unless conc || !whole || (top.extract (j + 1) k).all (·.op matches .line _ | .dbg ..) do
-      throw s!"inst {a}: a register local read before it is set"
+    if hasLoop && !conc && whole && !(top.extract (j + 1) k).all (·.op matches .line _ | .dbg ..) then
+      throw s!"inst {a}: a register local set late in a function with a loop"
     -- The loop lemmas map every register into the frame: it must be set before any loop.
     if firstLoop.any (· < k) then
       throw s!"inst {a}: a register local set after a loop"
