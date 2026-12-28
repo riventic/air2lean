@@ -826,23 +826,31 @@ time) and `relay` (a chain of threads of any length).
 
 A certificate takes an atomic op on a value kind that the fragment has in memory: an integer, a
 `bool` (`atomicLoadBits_bool` and its siblings relate the dictionary at `Value` to the one at `Bool`)
-a plain pointer, an exhaustive enum and an optional pointer. An op on an enum goes through its bits on both
-sides: `Cert.PackedVia` (`Air2Lean/SemPackedAtomic.lean`) says that the interpreter's `PackedDict` and the
+a plain pointer, an exhaustive enum, a packed struct and an optional pointer. An op on an enum or a packed struct
+goes through its bits on both sides: `Cert.PackedVia` (`Air2Lean/SemPackedAtomic.lean`) says that the interpreter's `PackedDict` and the
 registered `Zig.Packed` instance give the same bits and read the same value, and one rule per op
-(`Cert.atomicLoadBits_via` and its siblings, at both byte orders) carries the encoding through it. A packed
-struct and an open enum are outside (the interpreter has the arms).
+(`Cert.atomicLoadBits_via` and its siblings, at both byte orders) carries the encoding through it. An
+open enum is outside (the interpreter has the arms).
 
 A load and a store through a pointer whose type names bits, a bit-pointer or a pointer to a comptime-known
 lane of a vector (`Sem.place?`), go through the same relation (`Air2Lean/CertPlace.lean`): one rule for the load
 (`Cert.loadPlace_via`) and one for the store (`Cert.putPlace_via`), for every host, first bit, byte order,
 pointer width and kind of place (`BitRule`: a field, a field in a padded host, a lane), over one `PackedVia` rule
-per kind of value: an integer, a `bool`, a float, an exhaustive and an open enum. `Certificate.placeFacts` states them
+per kind of value: an integer, a `bool`, a float, an exhaustive and an open enum. `Certificate.bitPlaceFacts` states them
 at each pointer type of the function, and the place and each field and lane offset as facts that the kernel
 evaluates. `PackedVia` relates the determined bits too: a NaN has none, so its store leaves the bits undefined on
 both sides. A lane at its own stride is a load and a store of its cell. Such a pointer is itself a value, also in
-memory (`Stored.placePtr`). Outside: the bits of any other type (a packed struct, a packed union, a vector), and a
+memory (`Stored.placePtr`). Outside: the bits of a packed union and of a vector, and a
 pointer to a lane known only at run time. `tests/roadmap/air-semantics/places/places.zig` has a function per rule
 and kind of value, exported at every Zig version for x86_64, s390x and wasm32.
+
+A packed struct of integers, `bool`s, floats, enums and such packed structs is a value of a certificate, at any
+nesting (`Air2Lean/CertPacked.lean`). `Cert.PackedLaw` is `PackedVia` with the inverse of the encoding: a rule per
+kind of field, and `PackedLaw.struct` for the struct, from the laws of its fields (`PackedFields.last` and `.cons`, one
+per field). As a parameter, result and field (`Typed.packed`), in memory as its backing integer (`Stored.packed`, a
+NaN's bytes undefined), behind a bit-pointer, in an atomic op and as a constant that is written as its backing
+integer (`PackedLaw.const`) it follows from that one law. Outside: a packed struct with a packed union, an array or
+a vector, one without fields, `@bitCast` and `==` of one.
 
 ### Model registries
 

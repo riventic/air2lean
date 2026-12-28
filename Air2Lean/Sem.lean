@@ -578,7 +578,7 @@ def unionPacked (o : Zig.ByteOrder) (m w size : Nat) : PackedDict where
 /-- The fields `fts` of a packed struct or packed union have the model's bits at the target's byte
 order. At big endian a vector field has not (lane 0 is its highest lane there, and Zig 0.15.2 loses
 lanes): `Check.lean`'s `checkBigEndian` rejects it, and it has no dictionary here. -/
-def packedFieldsOk (f : Func) (fts : Array TyId) : Bool :=
+def packedFieldsOk (f : Func) (fts : List TyId) : Bool :=
   !f.dialect.bigEndian || fts.all fun t => !(f.types[t]? matches some (.vector ..))
 
 /-- The fields' dictionaries, each with its first bit (the sum of the earlier fields' bits). -/
@@ -631,7 +631,7 @@ def packedOf (f : Func) : Nat → TyId → Option PackedDict
       | some (.int s w) => some (enumPacked s w exhaustive fields)
       | _ => none
     | some (.union _ layout none fields) =>
-      if layout == "packed" && packedFieldsOk f (fields.map (·.2)) then
+      if layout == "packed" && packedFieldsOk f (fields.toList.map (·.2)) then
         match fields.toList.mapM fun ft => packedOf f k ft.2, (f.layouts[t]?).bind (·.size) with
         | some ds, some size =>
           let w := widestBits ds
@@ -640,7 +640,7 @@ def packedOf (f : Func) : Nat → TyId → Option PackedDict
         | _, _ => none
       else none
     | some (.struct _ layout fields) =>
-      if layout == "packed" && packedFieldsOk f (fields.map (·.2)) then
+      if layout == "packed" && packedFieldsOk f (fields.toList.map (·.2)) then
         (fields.toList.mapM fun ft => packedOf f k ft.2).map structPacked
       else none
     | _ => none
