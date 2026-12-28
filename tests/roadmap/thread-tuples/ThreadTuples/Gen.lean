@@ -128,8 +128,8 @@ inductive atomicSharedExit where
   | br30 (v : BitVec 32)
 
 def atomicShared (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
-  let s5 ← Zig.allocStack 4 4
   let s2 ← Zig.allocStack 4 4
+  let s5 ← Zig.allocStack 4 4
   let s7 ← Zig.allocStack 4 4
   let e ← ((do
     let i2 ← pure (← get).shared
@@ -172,10 +172,10 @@ def atomicShared (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
           let i34 ← pure (Zig.addWrap i28 v30)
           let i35 ← pure ((.ok i34) : Except Zig.ErrName (BitVec 32))
           pure (.ret i35))
-        | e => pure e))) : Zig.CM Tgt atomicSharedLocals atomicSharedExit).run' { (default : atomicSharedLocals) with left := s5, shared := s2, right := s7 }
+        | e => pure e))) : Zig.CM Tgt atomicSharedLocals atomicSharedExit).run' { (default : atomicSharedLocals) with shared := s2, left := s5, right := s7 }
   Zig.free s7
-  Zig.free s2
   Zig.free s5
+  Zig.free s2
   match e with
   | .ret v => pure v
   | _ => throw .panic
@@ -332,9 +332,9 @@ inductive groupMixedExit where
 
 -- air2lean-premises: {"IOM-01":[0]}
 def groupMixed (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
-  let s7 ← Zig.allocStack 16 8
   let s3 ← Zig.allocStack 4 4
   let s5 ← Zig.allocStack 4 4
+  let s7 ← Zig.allocStack 16 8
   let e ← ((do
     let i3 ← pure (← get).out
     let _i4 ← Zig.store (α := BitVec 32) 4 i3 (0 : BitVec 32)
@@ -369,10 +369,10 @@ def groupMixed (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (
         let i29 ← pure (Zig.addWrap i26 i28)
         let _i30 ← Zig.groupCancelC i7 p0
         let i31 ← pure ((.ok i29) : Except Zig.ErrName (BitVec 32))
-        pure (.ret i31)))) : Zig.CM Tgt groupMixedLocals groupMixedExit).run' { (default : groupMixedLocals) with group := s7, out := s3, other := s5 }
+        pure (.ret i31)))) : Zig.CM Tgt groupMixedLocals groupMixedExit).run' { (default : groupMixedLocals) with out := s3, other := s5, group := s7 }
+  Zig.free s7
   Zig.free s5
   Zig.free s3
-  Zig.free s7
   match e with
   | .ret v => pure v
 

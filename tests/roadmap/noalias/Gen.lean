@@ -438,8 +438,8 @@ inductive twoBuffersExit where
   | ret (v : BitVec 8)
 
 def twoBuffers (p0 : BitVec 64) : Zig.MemM (BitVec 8) := do
-  let s3 ← Zig.allocStack 4 1
   let s1 ← Zig.allocStack 4 1
+  let s3 ← Zig.allocStack 4 1
   let e ← ((do
     let i1 ← pure (← get).a
     let _i2 ← Zig.store (α := Vector (BitVec 8) 4) 1 i1 (#v[(1 : BitVec 8), (2 : BitVec 8), (3 : BitVec 8), (4 : BitVec 8)] : Vector (BitVec 8) 4)
@@ -449,9 +449,9 @@ def twoBuffers (p0 : BitVec 64) : Zig.MemM (BitVec 8) := do
     let i6 ← pure (i1)
     let _i7 ← Zig.callM (copy i5 i6 p0)
     let i8 ← Zig.callM (Zig.load (BitVec 8) 1 (i3.elem 1 (3 : BitVec 64)))
-    pure (.ret i8)) : Zig.MM twoBuffersLocals twoBuffersExit).run' { (default : twoBuffersLocals) with b := s3, a := s1 }
-  Zig.free s1
+    pure (.ret i8)) : Zig.MM twoBuffersLocals twoBuffersExit).run' { (default : twoBuffersLocals) with a := s1, b := s3 }
   Zig.free s3
+  Zig.free s1
   match e with
   | .ret v => pure v
 

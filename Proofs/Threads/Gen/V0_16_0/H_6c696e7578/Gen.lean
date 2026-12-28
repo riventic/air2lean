@@ -557,8 +557,8 @@ def parallelCounter.loop9 (p0 : BitVec 32) (i1 : Zig.Ptr) (i4 : Zig.Ptr) : Zig.C
   | e => pure e
 
 def parallelCounter (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
-  let s4 ← Zig.allocStack 64 8
   let s1 ← Zig.allocStack 4 4
+  let s4 ← Zig.allocStack 64 8
   let s25 ← Zig.allocStack 32 8
   let e ← ((do
     let i1 ← pure (← get).counter
@@ -592,10 +592,10 @@ def parallelCounter (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec
           | e => pure e)
         | e => pure e)
       | e => pure e)
-    | e => pure e) : Zig.CM Tgt parallelCounterLocals parallelCounterExit).run' { (default : parallelCounterLocals) with ctxs := s4, counter := s1, handles := s25 }
+    | e => pure e) : Zig.CM Tgt parallelCounterLocals parallelCounterExit).run' { (default : parallelCounterLocals) with counter := s1, ctxs := s4, handles := s25 }
   Zig.free s25
-  Zig.free s1
   Zig.free s4
+  Zig.free s1
   match e with
   | .ret v => pure v
   | _ => throw .panic

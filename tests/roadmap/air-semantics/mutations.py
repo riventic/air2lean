@@ -1620,7 +1620,8 @@ SEM = {
     # Registry models: a name that the registry does not have, and a value of another type.
     'model-name-unchecked': one('  if p.isModel name then do modelValue p name (← Models.ext p name args) else StateT.lift stuck\n',
                                 '  do modelValue p name (← Models.ext p name args)\n', '', proof=['modelCall_stuck']),
-    'model-type-unchecked': one('if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck', 'let _ := (f, t); pure v',
+    'model-type-unchecked': one('  match p.callRet? name with\n  | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck',
+                                '  match p.callRet? name with\n  | some (f, t) => let _ := (f, t); pure v',
                                 'model.type'),
     # The words of the oracle: `@returnAddress` and the transcendental functions.
     'retaddr-constant': one('(← Zig.returnAddress)', '0', 'retaddr.words'),

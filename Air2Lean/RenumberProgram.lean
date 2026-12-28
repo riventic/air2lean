@@ -292,6 +292,21 @@ theorem callRet?_renumber (p q : Program) (σ : Func → InstId → InstId)
     cases c <;> try rfl
     case func callee nr spawn => simp only [renOp, renFlat, renVal]; split <;> rfl
 
+/-- The result type of the calls of an open type, in the renamed function's type table. -/
+theorem openRet?_renumber (p q : Program) (σ : Func → InstId → InstId) (hσ : ∀ f, Inj (σ f))
+    (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f) (tn : String) :
+    q.openRet? tn = (p.openRet? tn).map fun (f, t) => (renFunc (σ f) f, t) := by
+  simp only [Program.openRet?, hq, Array.findSome?_map, Array.map_findSome?, allInsts_renFunc]
+  congr 1
+  funext f
+  simp only [Function.comp_def, allInsts_renFunc, Array.findSome?_map, Array.map_findSome?]
+  congr 1
+  funext i
+  simp only [Function.comp_def, renInst_op, renInst_ty]
+  rcases i with ⟨id, ty, op⟩
+  cases op <;> try rfl
+  case call c args => simp only [renOp, renFlat, calleeValFnTy?_ren (hσ f)]; split <;> rfl
+
 /-! ## Sync -/
 
 theorem hasOpenCall_ren (hρ : Inj ρ) (f : Func) : (renFunc ρ f).hasOpenCall = f.hasOpenCall := by
@@ -751,8 +766,8 @@ theorem byteLocalOk_ren (hρ : Inj ρ) (f : Func) (insts : Array Inst) (roots : 
 theorem escapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     escapingAllocs (renFunc ρ f) = (escapingAllocs f).map ρ := by
   simp only [escapingAllocs, allInsts_renFunc, placeRoots_ren hρ, usesEscapingAllocs_ren hρ,
-    undefAllocs_ren hρ, Array.filter_map, Function.comp_def, contains_ren hρ, byteLocalOk_ren hρ,
-    Array.map_append]
+    undefAllocs_ren hρ, Array.filter_map, Array.map_map, Function.comp_def, contains_ren hρ, byteLocalOk_ren hρ,
+    renInst_op, renInst_id, isAlloc_renOp]
 
 theorem isArg_renOp (op : Op) : (renOp ρ op).isArg = op.isArg := by
   cases op <;> rfl
@@ -825,7 +840,7 @@ theorem run_renumber (p q : Prog) [Models p] [Models q] (σ : Func → InstId �
     (hext : Models.ext q = Models.ext p := by rfl) :
     run q = run p :=
   run_map p q _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm)
-    (Program.fnTable_map p q _ hq (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
+    (Program.fnLookup_map p q _ hq hm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
     rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (run_cellFree _) f args
 
 /-- `run_renumber` for a certified subprogram's semantics. -/
@@ -834,18 +849,37 @@ theorem runOn_renumber (p q : Prog) [Models p] [Models q] (names : List String) 
     (hm : q.models = p.models) (hext : Models.ext q = Models.ext p := by rfl) :
     runOn q names = runOn p names :=
   runOn_map p q names _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm)
-    (Program.fnTable_map p q _ hq (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
+    (Program.fnLookup_map p q _ hq hm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun o ho f args => by
     rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runOn_cellFree _ names) f args
+
+/-- Renaming keeps the calls of the environment, if both programs have the same one. -/
+theorem openCall_renumber (Tgt : Type) (p q : Prog) [Environment Tgt p] [Environment Tgt q]
+    (σ : Func → InstId → InstId) (hσ : ∀ f, Inj (σ f)) (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f)
+    (hm : q.models = p.models) (henv : Environment.ext (Tgt := Tgt) q = Environment.ext p) :
+    openCall Tgt q = openCall Tgt p := by
+  have ho : q.isOpen = p.isOpen := congrArg Prod.snd
+    (Program.fnLookup_map p q _ hq hm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
+  have hv (tn v) : openValue q tn v = openValue p tn v := by
+    simp only [openValue, openRet?_renumber p q σ hσ hq]
+    rcases p.openRet? tn with _ | ⟨f, t⟩
+    · rfl
+    · simp only [Option.map_some]
+      rw [show renFunc (σ f) f = f.withBody _ _ from rfl, valOkIn_withBody]
+      rfl
+  funext tn args
+  simp only [openCall, ho, henv, hv]
 
 /-- `run_renumber` for a certified subprogram with concurrent functions: after every schedule. -/
 theorem runConc_renumber (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) [Models p] [Models q]
+    [Environment Tgt p] [Environment Tgt q]
     (names conc : List String) (σ : Func → InstId → InstId)
     (hσ : ∀ f, Inj (σ f)) (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f)
-    (hm : q.models = p.models) (hext : Models.ext q = Models.ext p := by rfl) :
+    (hm : q.models = p.models) (hext : Models.ext q = Models.ext p := by rfl)
+    (henv : Environment.ext (Tgt := Tgt) q = Environment.ext p := by rfl) :
     runConc Tgt q names conc = runConc Tgt p names conc :=
   runConc_map Tgt p q names conc _ hq (fun _ => rfl) (sameModels_renumber p q σ hq hm hext) (tickPolicy_renumber p q σ hσ hq hm)
-    (Program.fnTable_map p q _ hq (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
-    (runOn_renumber p q names σ hσ hq hm hext) fun o ho f args => by
+    (Program.fnLookup_map p q _ hq hm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
+    (openCall_renumber Tgt p q σ hσ hq hm henv) (runOn_renumber p q names σ hσ hq hm hext) fun o ho f args => by
       rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runConc_cellFree Tgt _ names conc) f args
 
 end Air2Lean.Renumber
