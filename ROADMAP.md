@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(368 rows: 97 open, 271 closed); the open rows are [below](#open-engine-rows).
+(368 rows: 95 open, 273 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -223,7 +223,6 @@ request, a reproducer and the deletion plan of its workarounds.
 | [struct-slot-as-fields](docs/engine-ledger.md#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | 1 |
 | [client-thread-shape](docs/engine-ledger.md#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | 23 |
 | [timed-wait-deadline-copies](docs/engine-ledger.md#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | 4 |
-| [sem-aggregate-bitcast](docs/engine-ledger.md#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 | - |
 | [air-certificate-switches](docs/engine-ledger.md#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | - |
 | [aircert-payload-pointers](docs/engine-ledger.md#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | - |
 | [aircert-atomic-value-kinds](docs/engine-ledger.md#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | - |
@@ -237,7 +236,6 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-late-register](docs/engine-ledger.md#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | - |
 | [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
 | [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
-| [sem-unchecked-unreachable](docs/engine-ledger.md#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | - |
 | [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |
 | [invgen-memory-branch-loop](docs/engine-ledger.md#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | 1 |
 | [refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | - |

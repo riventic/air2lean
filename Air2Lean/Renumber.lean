@@ -1207,10 +1207,6 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     implies_true, and_true] at h <;> simp only [evalPure, intBin, floatBin, floatUn] <;>
   repeat' (first
     | with_reducible exact rok_stuck | with_reducible exact rok_throw
-    | exact rok_enumCast _ _ _ _
-    | exact noCell_partWise.packedBitCast_ok (by assumption) _
-    | exact rok_optCast _ _ _ (h _ ‹_›)
-    | exact rok_errCast _ _ _ _ (h _ ‹_›)
     | with_reducible exact h
     | with_reducible exact rok_reprCast _ _ _ _
     | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
@@ -1219,6 +1215,11 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | with_reducible exact rok_carriedMade (fun _ hv => List.mem_singleton.1 hv ▸ h) _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
+    -- After the steps: at a bind or a match each of these unfolds the arm before it fails.
+    | exact rok_enumCast _ _ _ _
+    | exact noCell_partWise.packedBitCast_ok (by assumption) _
+    | exact rok_optCast _ _ _ (h _ ‹_›)
+    | exact rok_errCast _ _ _ _ (h _ ‹_›)
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
     | exact rok_errGetErr _ | exact rok_errWrap _
     | (exact fun r hr => noCell_partWise.field _ _ (h _ ‹_›) r hr)
