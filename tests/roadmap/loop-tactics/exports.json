@@ -129,6 +129,34 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "digest/air",
+      "source": "digest/digest.zig",
+      "filter": "digest.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "digest/variants/{version}/air",
+      "source": "digest/digest.zig",
+      "filter": "digest.",
+      "versions": ["0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "blocks/air",
+      "source": "blocks/blocks.zig",
+      "filter": "blocks.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "blocks/variants/{version}/air",
+      "source": "blocks/blocks.zig",
+      "filter": "blocks.",
+      "versions": ["0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "retry/air",
       "source": "retry/retry.zig",
       "filter": "retry.",

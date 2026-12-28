@@ -130,9 +130,24 @@ class Overlay:
                         (self.out / rel).parent.mkdir(parents=True, exist_ok=True)
                         (self.out / rel).symlink_to(file.resolve())
 
+    def _native(self, path):
+        """The native code of the file `path` (scripts/lean-deps.py `native_options`), which may reach the
+        library through modules of the layers only: those are no library modules, where
+        `library_closure` stops."""
+        modules, seen, todo = set(), {path}, [path]
+        while todo:
+            file = todo.pop()
+            modules |= deps().library_closure(str(file), _SOURCES) & precompiled_modules()
+            for module in deps().imports(file):
+                found = self.source(module)
+                if found and found[0] is not None and found[2] not in seen:
+                    seen.add(found[2])
+                    todo.append(found[2])
+        return deps().native_code(sorted(modules)) if modules else []
+
     def _lean(self, path, root, olean):
         with _LOCK:
-            native = deps().native_options(str(path), _SOURCES, precompiled_modules())
+            native = self._native(path)
         olean.parent.mkdir(parents=True, exist_ok=True)
         if olean.is_symlink():  # (never write through a link into a lower layer)
             olean.unlink()
