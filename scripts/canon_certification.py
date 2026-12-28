@@ -76,7 +76,7 @@ GENERIC_ROOTS = {
     "Air2Lean.CanonDupCheck": frozenset(f"Air2Lean.DupCheck.{name}" for name in (
         "evalMem_stillOp", "execInst_stillOp", "checkOf_cases", "evalMem_cmp_lifted_of",
         "evalMem_cmp_lifted",
-        "ptrOperand_noPtr", "execBody_dupTail", "execBody_dupHeadW", "execBody_dupHead",
+        "ptrVal_noPtr", "execBody_dupTail", "execBody_dupHeadW", "execBody_dupHead",
         "evalMem_addLe", "execBody_addHead",
         "execFunc_dup", "execFunc_dupTyped", "execFunc_trueChecks")),
     # Zig 0.17.1's `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps`), in `=`.

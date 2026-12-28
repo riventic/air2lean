@@ -92,4 +92,46 @@ theorem reprCast_int_array (k n : Nat) (hsize : intSize (8 * k) = k) (hint : int
   have := lawfulEnc_vector (α := BitVec (8 * k)) n
   reprCast_of_encode_eq (by rw [← BitCast.encode_ofLanes_eq_encode_array k n hsize hint, BitCast.ofLanes_toLanes])
 
+/-! **An integer and its lanes** (`std.mem.readInt`, `writeInt`): the walks read the ≤0.16 cast between an integer and
+an array of integers, neither with padding, as the 0.17 one (`fsym_norm`), and so does the invariant generator
+(`Air2Lean/InvGenValue.lean`). -/
+
+open Lean Meta in
+/-- `e`, a `reprCast` between an array of `n` integers of `8 * k` bits and an integer, where neither has padding: the
+command `pure v` that it is, with the proof (`reprCast_array_int`, `reprCast_int_array`). The widths are computed, and the
+two size hypotheses hold by `rfl`; `none` for any other term, and where a side has padding. -/
+def reprCastLanes? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  unless e.isAppOfArity ``Zig.reprCast 5 do return none
+  let width? (ty : Expr) : MetaM (Option Nat) := do
+    let ty ← whnfR ty
+    unless ty.isAppOfArity ``BitVec 1 do return none
+    getNatValue? (← instantiateMVars ty.appArg!)
+  let lanes? (ty : Expr) : MetaM (Option (Nat × Nat)) := do
+    let ty ← whnfR ty
+    unless ty.isAppOfArity ``Vector 2 do return none
+    let some w ← width? (ty.getArg! 0) | return none
+    let some n ← getNatValue? (← instantiateMVars (ty.getArg! 1)) | return none
+    return some (w, n)
+  let (β, α, x) := (e.getArg! 0, e.getArg! 1, e.getArg! 4)
+  let (w, n, m, lanes, lemma) ← match ← lanes? α, ← width? β with
+    | some (w, n), some m => pure (w, n, m, ``BitCast.ofLanes, ``reprCast_array_int)
+    | _, _ => match ← lanes? β, ← width? α with
+      | some (w, n), some m => pure (w, n, m, ``BitCast.toLanes, ``reprCast_int_array)
+      | _, _ => return none
+  let k := w / 8
+  unless w == 8 * k && m == n * w && intSize w == k && intSize m == n * k do return none
+  let ty ← inferType e
+  let rhs ← mkAppOptM ``Pure.pure #[ty.appFn!, none, β, mkApp3 (mkConst lanes) (mkNatLit w) (mkNatLit n) x]
+  let eq ← mkEq e rhs
+  let proof := mkAppN (mkConst lemma) #[mkNatLit k, mkNatLit n, ← mkEqRefl (mkNatLit k), ← mkEqRefl (mkNatLit (n * k)), x]
+  -- (an encoding that is not the types' own is no such cast)
+  unless ← withNewMCtxDepth (isDefEq (← inferType proof) eq) do return none
+  return some (rhs, ← mkExpectedTypeHint proof eq)
+
+open Lean Meta Simp in
+/-- A ≤0.16 cast between an integer and its lanes is the 0.17 one (`reprCastLanes?`). -/
+simproc [fsym_norm] reprCastLanes (Zig.reprCast _ _) := fun e => do
+  let some (rhs, proof) ← reprCastLanes? e | return .continue
+  return .visit { expr := rhs, proof? := some proof }
+
 end Zig

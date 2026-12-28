@@ -14,6 +14,8 @@ writes that decision into the AIR, for the interpreter (`Air2Lean/Sem.lean` §Th
   instructions: `aggregate_init`, `wrap_optional`, `wrap_errunion_payload` and `union_init` of a carried type keep
   an `undefined` operand as undefined bytes. A scalar goes through a tuple of one field, `struct_field_val` of
   which gives the bytes;
+* a plain value that is returned, passed or given to a block as a carried one is made its bytes, through a tuple of
+  one field too, and so is the result of a call of a function that returns a value;
 * a `ret_load` of a carried result is a `load` of the carried type and a `ret`;
 * a call whose callee returns bytes, for an instruction that is not carried, decodes them: again through a tuple
   of one field;
@@ -25,7 +27,9 @@ writes that decision into the AIR, for the interpreter (`Air2Lean/Sem.lean` §Th
 
 A function without any of these stays as it is. The pass decides nothing: what it does not
 write out keeps its operand, which the interpreter reports (`Sem.unsupported`). The generated code, not this pass,
-is the certificates' other side: a certificate is of the program without it.
+is the certificates' other side: a certificate of a function with a value carried as bytes is of the program after
+it, so the pass is trusted for that function (the certificate's report lists them), and an argument that no function
+reads stays as it is there (`closed := false`).
 -/
 
 namespace Air2Lean.Sem
@@ -37,6 +41,8 @@ structure Facts where
   params : Std.HashSet (String × Nat)
   rets : Std.HashSet String
   targets : Func → Val → Array String
+  /-- Is the translator's decision closed over the calls (`carryProgram`)? -/
+  closed : Bool
 
 /-- The type table of `f` with, for each type `t`, the tuple of one `t` (`tupleOf`) and the array of `t`'s bytes
 (`bytesOf`), then `u8`, `bool` and `noreturn`. -/
@@ -56,6 +62,8 @@ structure Ctx where
   facts : Facts
   /-- The function before the pass. -/
   f : Func
+  /-- The type of each instruction, by id. -/
+  tys : Std.HashMap InstId TyId
   /-- The instructions that are carried, by id. -/
   carried : Std.HashSet InstId
   /-- The loads whose value nothing uses. -/
@@ -127,7 +135,7 @@ partial def build (is : Array Inst) (v : Val) (exact : Bool) : M (Array Inst × 
     let (is, e) ← part is false e
     emit is (c.carriedTy t) (.unionInit k e)
   | .agg t elems =>
-    if (partTys? c.f t .void).isNone then return (is, v)
+    if (aggTys? c.f t).isNone then return (is, v)
     let mut is := is
     let mut es := #[]
     for e in elems do
@@ -140,11 +148,21 @@ partial def build (is : Array Inst) (v : Val) (exact : Bool) : M (Array Inst × 
     emit is (c.carriedTy t) (.aggregateInit es)
   | v => return (is, v)
 
-/-- `v` for a place that takes a carried value. `nan`: the place takes the exact bits of a NaN (`exactNan`) of a
-constant without an undefined part too. `exact`: as in `build`. -/
+/-- `v` for an operand that can be a carried value or a plain one. `nan`: the operand takes the exact bits of a NaN
+(`exactNan`) of a constant without an undefined part too. `exact`: as in `build`. -/
 def carry (is : Array Inst) (v : Val) (nan : Bool := false) (exact : Bool := true) : M (Array Inst × Val) := do
   let c ← read
   if c.undefd v || nan && c.exactNan v then build is v exact else return (is, v)
+
+/-- `v` for a place that takes carried values only: a plain value gives its bytes, through a tuple of one field. -/
+def carryTo (is : Array Inst) (v : Val) (nan : Bool := true) : M (Array Inst × Val) := do
+  let c ← read
+  if c.isCarried v then return (is, v)
+  let (is', v') ← carry is v nan
+  if is'.size != is.size then return (is', v')
+  match valTy (c.tys[·]?) v with
+  | some t => viaTuple is t v true
+  | none => return (is, v)
 
 mutual
 
@@ -156,6 +174,10 @@ partial def inst (i : Inst) : M (Array Inst) := do
   -- `i` with one operand carried.
   let one (a : Val) (op : Val → Op) (nan := false) (exact := true) : M (Array Inst) := do
     let (is, a) ← carry #[] a nan exact
+    return is.push { i with ty, op := op a }
+  -- `i` with one operand in a place for carried values if `to`.
+  let place (to : Bool) (a : Val) (op : Val → Op) : M (Array Inst) := do
+    let (is, a) ← if to then carryTo #[] a else carry #[] a
     return is.push { i with ty, op := op a }
   let bodies (i : Inst) : M Inst := do
     let cases (cs : Array SwitchCase) := cs.mapM fun sc => return { sc with body := ← body sc.body }
@@ -174,20 +196,20 @@ partial def inst (i : Inst) : M (Array Inst) := do
   | .alloc =>
     if c.blocks.contains i.id then return (← emit #[i] i.ty (.bitcast false (.inst i.id))).1
     else return #[i]
-  | .ret v => if c.f.raw.ret then one v .ret (nan := true) else return #[i]
-  | .br t v => if c.carried.contains t then one v (.br t) (nan := true) else return #[i]
+  | .ret v => if c.facts.rets.contains c.f.name then place true v .ret else return #[i]
+  | .br t v => if c.carried.contains t then place true v (.br t) else return #[i]
   | .retLoad p =>
     if !raw then return #[i]
     let (is, v) ← emit #[] (c.carriedTy c.f.ret) (.load p)
     return is.push { i with op := .ret v }
-  | .structFieldVal a k => one a (.structFieldVal · k)
-  | .arrayElemVal a k => one a (.arrayElemVal · k)
+  | .structFieldVal a k => place raw a (.structFieldVal · k)
+  | .arrayElemVal a k => place raw a (.arrayElemVal · k)
   | .isNull a => one a .isNull
   | .isNonNull a => one a .isNonNull
-  | .optPayload a => one a .optPayload
+  | .optPayload a => place raw a .optPayload
   | .isErr a => one a .isErr
   | .isNonErr a => one a .isNonErr
-  | .errPayload a => one a .errPayload
+  | .errPayload a => place raw a .errPayload
   | .errCode a => one a .errCode
   | .unionTag a => one a .unionTag
   -- Made of its operands: an operand that is `undefined` itself stays (`carriedOperand`). A NaN in an optional, an
@@ -205,7 +227,7 @@ partial def inst (i : Inst) : M (Array Inst) := do
       es := es.push e'
     return is.push { i with ty, op := .aggregateInit es }
   | .«try» v e =>
-    let (is, v) ← carry #[] v
+    let (is, v) ← if raw then carryTo #[] v else carry #[] v
     if !c.isCarried v && is.isEmpty then return #[← bodies i]
     -- The error's body ends in an exit, so the payload is the block's only result.
     let (inner, err) ← emit #[] c.boolTy (.isErr v)
@@ -223,13 +245,15 @@ partial def inst (i : Inst) : M (Array Inst) := do
     let mut is := #[]
     let mut as := #[]
     for (a, k) in args.zipIdx do
-      let (is', a') ← carry is a (targets.any fun n => c.f.raw.args.contains (n, k))
+      let nan := targets.any fun n => c.f.raw.args.contains (n, k)
+      let (is', a') ← if targets.any fun n => c.facts.params.contains (n, k) then carryTo is a nan
+        else if c.facts.closed then carry is a nan else pure (is, a)
       is := is'
       as := as.push a'
-    if raw || !targets.any c.facts.rets.contains then
-      return is.push { i with ty, op := .call callee as }
-    let (is', r) ← emit is (c.carriedTy i.ty) (.call callee as)
-    return (← viaTuple is' i.ty r false (some i.id)).1
+    let rawRet := targets.any c.facts.rets.contains
+    if raw == rawRet then return is.push { i with ty, op := .call callee as }
+    let (is', r) ← emit is (if rawRet then c.carriedTy i.ty else i.ty) (.call callee as)
+    return (← viaTuple is' i.ty r raw (some i.id)).1
   | _ => return #[← bodies i]
 
 partial def body (b : Array Inst) : M (Array Inst) := do
@@ -239,11 +263,13 @@ partial def body (b : Array Inst) : M (Array Inst) := do
 
 end
 
-/-- The parameters that are carried: those of the type `Zig.Bytes T` (`Func.raw`), and those that an argument
-without a value reaches, which no function reads (`Zig.undefArg`). -/
-partial def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String) :
-    Std.HashSet (String × Nat) := Id.run do
+/-- The parameters that are carried: those of the type `Zig.Bytes T` (`Func.raw`), and with `closed` those that an
+argument without a value reaches, which no function reads (`Zig.undefArg`), and those of the functions that share a
+call with one of these. -/
+partial def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String)
+    (closed : Bool) : Std.HashSet (String × Nat) := Id.run do
   let mut ps : Std.HashSet (String × Nat) := .ofArray (funcs.flatMap fun f => f.raw.params.map (f.name, ·))
+  unless closed do return ps
   repeat
     let mut next := ps
     for (f, is) in funcs.zip insts do
@@ -253,11 +279,29 @@ partial def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : 
       for i in is do
         if let .call callee args := i.op then
           for (a, k) in args.zipIdx do
-            if a.hasUndefExcept f.admitsUndefPtr || a.insts.any carried.contains then
-              for n in targets f callee do next := next.insert (n, k)
+            let ns := targets f callee
+            -- All the functions of one call take the same: bytes if one of them does.
+            if a.hasUndefExcept f.admitsUndefPtr || a.insts.any carried.contains ||
+                ns.any (fun n => next.contains (n, k)) then
+              for n in ns do next := next.insert (n, k)
     if next.size == ps.size then break
     ps := next
   return ps
+
+/-- The functions with a carried result: those that return a `Zig.Bytes T` (`Func.raw`), and with `closed` those that
+share a call with one of them (the generated call through a pointer encodes the result of each). -/
+partial def rets (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String)
+    (closed : Bool) : Std.HashSet String := Id.run do
+  let mut rs : Std.HashSet String := .ofArray (funcs.filterMap fun f => if f.raw.ret then some f.name else none)
+  unless closed do return rs
+  let shared := (funcs.zip insts).flatMap fun (f, is) => is.filterMap fun i => match i.op with
+    | .call callee _ => let ns := targets f callee; if ns.size > 1 then some ns else none
+    | _ => none
+  repeat
+    let next := shared.foldl (fun rs ns => if ns.any rs.contains then rs.insertMany ns else rs) rs
+    if next.size == rs.size then break
+    rs := next
+  return rs
 
 /-- The function with its carried values, or itself without any. -/
 def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
@@ -266,43 +310,55 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
     | .arg k => if isParam k then some i.id else none
     | _ => none
   let ps := f.params.mapIdx fun k t => (t, isParam k)
-  let undefArg := insts.any fun i => match i.op with
-    | .call _ as => as.any (·.hasUndefExcept f.admitsUndefPtr)
+  -- A call with an undefined part in an argument, or of a function that takes or returns a carried value.
+  let rawCall := insts.any fun i => match i.op with
+    | .call callee as =>
+      let ns := facts.targets f callee
+      facts.closed && as.any (·.hasUndefExcept f.admitsUndefPtr) || ns.any facts.rets.contains ||
+        (Array.range as.size).any fun k => ns.any fun n => facts.params.contains (n, k)
     | _ => false
   -- A debug name is no use: `placeOperands` has none.
   let used : Std.HashSet InstId := insts.foldl (init := {}) fun s i =>
     s.insertMany ((placeOperands i.op).flatMap Val.insts)
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
-  -- An ordinary access: a device access and one of a packed field's bits stay loads of their type.
-  let unused : Std.HashSet InstId := .ofArray <| insts.filterMap fun i => match i.op with
-    | .load p =>
-      if !used.contains i.id && (valTy (tys[·]?) p).any f.plainPtr && ((layoutOf f i.ty).any (·.1 != 0))
-      then some i.id else none
-    | _ => none
-  if f.raw == {} && !undefArg && !ps.any (·.2) && unused.isEmpty then f else
-  let carried : Std.HashSet InstId := .ofArray (f.raw.insts ++ args)
   -- The local that each address is of.
   let root : Std.HashMap InstId InstId := insts.foldl (init := {}) fun m i => match i.op with
     | .alloc => m.insert i.id i.id
     | op => match op.effects.derives with
       | some (.inst b) => (m[b]?).elim m (m.insert i.id)
       | _ => m
+  -- In a certificate's program a register local stays one: its load gives the value, in the generated code too.
+  let inRegister (p : Val) : Bool := !facts.closed && match p with
+    | .inst b => (root[b]?).any fun a => !f.raw.locals.contains a && regAlloc f a ((tys[a]?).getD f.types.size)
+    | _ => false
+  -- An ordinary access: a device access and one of a packed field's bits stay loads of their type.
+  let unused : Std.HashSet InstId := .ofArray <| insts.filterMap fun i => match i.op with
+    | .load p =>
+      if !used.contains i.id && (valTy (tys[·]?) p).any f.plainPtr && ((layoutOf f i.ty).any (·.1 != 0)) &&
+        !inRegister p
+      then some i.id else none
+    | _ => none
+  if f.raw == {} && !rawCall && !ps.any (·.2) && !facts.rets.contains f.name && unused.isEmpty then f else
+  let carried : Std.HashSet InstId := .ofArray (f.raw.insts ++ args)
   let loaded := insts.filterMap fun i => match i.op with
     | .load (.inst p) | .retLoad (.inst p) =>
       if carried.contains i.id || unused.contains i.id then root[p]? else none
     | _ => none
   let g := extend f
-  let c : Ctx := { facts, f, carried, unused, blocks := .ofArray (f.raw.locals ++ loaded) }
+  let c : Ctx := { facts, f, tys, carried, unused, blocks := .ofArray (f.raw.locals ++ loaded) }
   let next := insts.foldl (fun n i => Nat.max n (i.id + 1)) 0
   { g with
     body := ((body f.body).run c |>.run next).1
     params := ps.map fun (t, raw) => if raw then c.carriedTy t else t
-    ret := if f.raw.ret then c.carriedTy f.ret else f.ret }
+    ret := if facts.rets.contains f.name then c.carriedTy f.ret else f.ret }
 
 end Carry
 
-/-- The program with its values carried as bytes written out (`Func.raw`, `Zig.undefArg`). -/
-def carryProgram (p : Program) : Program :=
+/-- The program with its values carried as bytes written out (`Func.raw`, `Zig.undefArg`). `closed`: the decision is
+closed over the calls, so that every call runs. A parameter that no function reads is carried if an argument has no
+value, and the functions that share a call through a pointer take and return the same. With `closed := false` a
+function takes and returns what its generated definition does, for a certificate. -/
+def carryProgram (p : Program) (closed : Bool := true) : Program :=
   let known : Std.HashSet String := .ofArray (p.funcs.map (·.name))
   let refs := fnRefs p.funcs
   let insts := p.funcs.map (·.allInsts)
@@ -310,8 +366,7 @@ def carryProgram (p : Program) : Program :=
     | .func name .. => if known.contains name then #[name] else #[]
     | _ => (f.callTargets? refs known.contains callee).getD #[]
   let facts : Carry.Facts :=
-    { params := Carry.params p.funcs insts targets, targets
-      rets := .ofArray (p.funcs.filterMap fun f => if f.raw.ret then some f.name else none) }
+    { params := Carry.params p.funcs insts targets closed, rets := Carry.rets p.funcs insts targets closed, targets, closed }
   { p with funcs := (p.funcs.zip insts).map fun (f, is) => Carry.func facts f is }
 
 end Air2Lean.Sem

@@ -1,5 +1,6 @@
--- Appended to the fresh std-model Roundtrip translation of `air-roundtrip/0.17.1` by check.sh,
--- before RunnerRoundtrip.lean: the foreign
+import Roundtrip.Gen
+
+-- Over the std-model translation of `air-roundtrip/0.17.1` (Roundtrip/Gen.lean): the foreign
 -- read of the opaque round trip, decided by the kernel on the real translation. Block 0 holds a
 -- `?E` (`E = error{Busy, Gone}`) in the encoding the translation stores `State.last` with
 -- (`optionalErrorEnc`; RunnerRoundtrip.lean runs the real store), and `peekCode` recovers the erased

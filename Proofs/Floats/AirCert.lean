@@ -7977,8 +7977,9 @@ theorem air_celsius_body : air_celsius.body =
 theorem air_celsius_types : air_celsius.types = #[(.float 32), (.optional 0), .void, .bool, .noreturn] := rfl
 theorem air_celsius_layouts : air_celsius.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_celsius_params : air_celsius.params = #[0] := rfl
+theorem air_celsius_abiCalls : air_celsius.abiCalls = #[] := (rfl)
 theorem air_celsius_ioModel : air_celsius.ioModel = .std := rfl
-attribute [local air_sem] air_celsius_name air_celsius_dialect air_celsius_body air_celsius_types air_celsius_layouts air_celsius_params air_celsius_ioModel
+attribute [local air_sem] air_celsius_name air_celsius_dialect air_celsius_body air_celsius_types air_celsius_layouts air_celsius_params air_celsius_abiCalls air_celsius_ioModel
 
 
 theorem air_celsius_rt : floatRt air_celsius = false := by decide +kernel
@@ -8007,8 +8008,9 @@ theorem air_clamp_body : air_clamp.body =
 theorem air_clamp_types : air_clamp.types = #[(.float 32), .void, .bool, .noreturn] := rfl
 theorem air_clamp_layouts : air_clamp.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_clamp_params : air_clamp.params = #[0, 0, 0] := rfl
+theorem air_clamp_abiCalls : air_clamp.abiCalls = #[] := (rfl)
 theorem air_clamp_ioModel : air_clamp.ioModel = .std := rfl
-attribute [local air_sem] air_clamp_name air_clamp_dialect air_clamp_body air_clamp_types air_clamp_layouts air_clamp_params air_clamp_ioModel
+attribute [local air_sem] air_clamp_name air_clamp_dialect air_clamp_body air_clamp_types air_clamp_layouts air_clamp_params air_clamp_abiCalls air_clamp_ioModel
 
 
 theorem air_clamp_rt : floatRt air_clamp = false := by decide +kernel
@@ -8065,8 +8067,9 @@ theorem air_dot_body : air_dot.body =
 theorem air_dot_types : air_dot.types = #[(.ptr "slice" true 1), (.float 64), .void, (.ptr "one" false 1), (.ptr "one" false 5), (.int false 64), .bool, .noreturn, (.other "fn () noreturn"), (.int false 64)] := rfl
 theorem air_dot_layouts : air_dot.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_dot_params : air_dot.params = #[0, 0] := rfl
+theorem air_dot_abiCalls : air_dot.abiCalls = #[] := (rfl)
 theorem air_dot_ioModel : air_dot.ioModel = .std := rfl
-attribute [local air_sem] air_dot_name air_dot_dialect air_dot_body air_dot_types air_dot_layouts air_dot_params air_dot_ioModel
+attribute [local air_sem] air_dot_name air_dot_dialect air_dot_body air_dot_types air_dot_layouts air_dot_params air_dot_abiCalls air_dot_ioModel
 
 theorem air_dot_stored1 (n : Nat) :
     Stored air_dot.noBody (n + 1) 1 (Value.float Zig.FloatFmt.f64) (inferInstance : Zig.Enc Zig.F64) :=
@@ -8144,8 +8147,9 @@ theorem air_fitness_body : air_fitness.body =
 theorem air_fitness_types : air_fitness.types = #[(.ptr "slice" true 1), (.float 64), .void, (.ptr "one" false 1), (.ptr "one" false 5), (.int false 64), .bool, .noreturn, (.other "fn () noreturn"), (.int false 64)] := rfl
 theorem air_fitness_layouts : air_fitness.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_fitness_params : air_fitness.params = #[0, 0, 1, 1] := rfl
+theorem air_fitness_abiCalls : air_fitness.abiCalls = #[] := (rfl)
 theorem air_fitness_ioModel : air_fitness.ioModel = .std := rfl
-attribute [local air_sem] air_fitness_name air_fitness_dialect air_fitness_body air_fitness_types air_fitness_layouts air_fitness_params air_fitness_ioModel
+attribute [local air_sem] air_fitness_name air_fitness_dialect air_fitness_body air_fitness_types air_fitness_layouts air_fitness_params air_fitness_abiCalls air_fitness_ioModel
 
 theorem air_fitness_stored1 (n : Nat) :
     Stored air_fitness.noBody (n + 1) 1 (Value.float Zig.FloatFmt.f64) (inferInstance : Zig.Enc Zig.F64) :=
@@ -8184,8 +8188,9 @@ theorem air_hypot2_body : air_hypot2.body =
 theorem air_hypot2_types : air_hypot2.types = #[(.float 64), .void, .noreturn] := rfl
 theorem air_hypot2_layouts : air_hypot2.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_hypot2_params : air_hypot2.params = #[0, 0] := rfl
+theorem air_hypot2_abiCalls : air_hypot2.abiCalls = #[] := (rfl)
 theorem air_hypot2_ioModel : air_hypot2.ioModel = .std := rfl
-attribute [local air_sem] air_hypot2_name air_hypot2_dialect air_hypot2_body air_hypot2_types air_hypot2_layouts air_hypot2_params air_hypot2_ioModel
+attribute [local air_sem] air_hypot2_name air_hypot2_dialect air_hypot2_body air_hypot2_types air_hypot2_layouts air_hypot2_params air_hypot2_abiCalls air_hypot2_ioModel
 
 
 theorem air_hypot2_rt : floatRt air_hypot2 = false := by decide +kernel
@@ -8210,8 +8215,9 @@ theorem air_isNan_body : air_isNan.body =
 theorem air_isNan_types : air_isNan.types = #[(.float 64), .bool, .void, .noreturn] := rfl
 theorem air_isNan_layouts : air_isNan.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_isNan_params : air_isNan.params = #[0] := rfl
+theorem air_isNan_abiCalls : air_isNan.abiCalls = #[] := (rfl)
 theorem air_isNan_ioModel : air_isNan.ioModel = .std := rfl
-attribute [local air_sem] air_isNan_name air_isNan_dialect air_isNan_body air_isNan_types air_isNan_layouts air_isNan_params air_isNan_ioModel
+attribute [local air_sem] air_isNan_name air_isNan_dialect air_isNan_body air_isNan_types air_isNan_layouts air_isNan_params air_isNan_abiCalls air_isNan_ioModel
 
 
 theorem air_isNan_rt : floatRt air_isNan = false := by decide +kernel
@@ -8240,8 +8246,9 @@ theorem air_lerp_body : air_lerp.body =
 theorem air_lerp_types : air_lerp.types = #[(.float 64), .void, .noreturn] := rfl
 theorem air_lerp_layouts : air_lerp.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_lerp_params : air_lerp.params = #[0, 0, 0] := rfl
+theorem air_lerp_abiCalls : air_lerp.abiCalls = #[] := (rfl)
 theorem air_lerp_ioModel : air_lerp.ioModel = .std := rfl
-attribute [local air_sem] air_lerp_name air_lerp_dialect air_lerp_body air_lerp_types air_lerp_layouts air_lerp_params air_lerp_ioModel
+attribute [local air_sem] air_lerp_name air_lerp_dialect air_lerp_body air_lerp_types air_lerp_layouts air_lerp_params air_lerp_abiCalls air_lerp_ioModel
 
 
 theorem air_lerp_rt : floatRt air_lerp = false := by decide +kernel
@@ -8503,7 +8510,7 @@ theorem dot_loop15_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.
     ⟨32, 7, (.repeat 15)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4)))).run m =
       (fun r => ((enc_dot r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 r.2.s))) 4 (some (Value.int false 64 r.2.local4)))), m)) <$> (Floats.dot.loop15 a0 a1 x6).run s := by
   conv => rhs; rw [Floats.dot.loop15]
-  simp (maxSteps := 2000000) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h6, h2, h4, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_abiCalls, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h6, h2, h4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -8588,12 +8595,12 @@ theorem dot_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (Zig.F64)) (hs0 : 
     (execFuncV program call (view_dot a0 a1) air_dot [Value.slice p0, Value.slice p1]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.dot a0 a1 := by
   conv => rhs; rw [Floats.dot]
-  simp (maxSteps := 2000000) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_abiCalls, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => dot_loop15_exits a0 a1 p0 hs0 p1 hs1 _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_abiCalls, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -8693,7 +8700,7 @@ theorem fitness_loop17_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (
     ⟨38, 7, (.repeat 17)⟩]) env).run (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6)))).run m =
       (fun r => ((enc_fitness r.1, (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 r.2.s))) 6 (some (Value.int false 64 r.2.local6)))), m)) <$> (Floats.fitness.loop17 a0 a1 x2 x3 x8).run s := by
   conv => rhs; rw [Floats.fitness.loop17]
-  simp (maxSteps := 2000000) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h2, h3, h8, h4, h6, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_abiCalls, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h2, h3, h8, h4, h6, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -8796,12 +8803,12 @@ theorem fitness_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (Zig.F64)) (hs
     (execFuncV program call (view_fitness a0 a1) air_fitness [Value.slice p0, Value.slice p1, (Value.float Zig.FloatFmt.f64 p2), (Value.float Zig.FloatFmt.f64 p3)]).run m =
       (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.fitness a0 a1 p2 p3 := by
   conv => rhs; rw [Floats.fitness]
-  simp (maxSteps := 2000000) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_abiCalls, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => fitness_loop17_exits a0 a1 p0 hs0 p1 hs1 _ _ _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_abiCalls, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)

@@ -2970,11 +2970,12 @@ post) as source text with the pruning decisions, or why there are none; then its
 definitions `body.credits.inv` and `body.credits.post` with the record's entry for them
 (`creditOf`). Each loop has its own heartbeat budget: the walks of the loops before it do not
 count. `deps`: the generated definitions of the inner loops that the body runs (`Cand.deps`).
-`families`: the families that are asked first, in turn. A loop that none takes has the reason of the first
-that read it as one of its kind, or a limit that another walk ended at: then none of them has refused it. -/
+`families`: the families that are asked first, in turn; `last`: the ones that are asked after `candLoop`. A loop that
+none takes has the reason of the first of them that read it as one of its kind (`candLoop`'s is the last one), or a
+limit that another walk ended at: then none of them has refused it. -/
 def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (deps := "")
-    (module : Name := .anonymous) (pointees : Pointees := {}) (families : Array Family := #[]) :
-    MetaM (Except String LoopOut) :=
+    (module : Name := .anonymous) (pointees : Pointees := {}) (families : Array Family := #[])
+    (last : Array Family := #[]) : MetaM (Except String LoopOut) :=
   -- (a heartbeat or recursion limit, too, only costs this loop its invariant)
   withCurrHeartbeats <| tryCatchRuntimeEx
     (do
@@ -2984,12 +2985,19 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
         | some o => if isLimit new && !isLimit o then new else o
         | none => new
       let s ← saveState
-      for family in families do
-        try
-          if let some out ← family ns body again contracts then return .ok out
-        catch ex =>
-          s.restore
-          why := some (better why (← reasonOf ex))
+      -- the first of the families that takes the loop, else the reason to give
+      let ask (families : Array Family) (why : Option String) : MetaM (Except (Option String) LoopOut) := do
+        let mut why := why
+        for family in families do
+          try
+            if let some out ← family ns body again contracts then return .ok out
+          catch ex =>
+            s.restore
+            why := some (better why (← reasonOf ex))
+        return .error why
+      match ← ask families none with
+      | .ok out => return .ok out
+      | .error e => why := e
       try
         if (← groupOf? body).isSome then
           throwError "its body is run through the recursion of a group of functions: only a statement of the \
@@ -3000,7 +3008,11 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
         if !contracts.isEmpty then
           throwError "no call by one of the given contracts (a loop of the file generated without them)"
         return .ok (← finish ns c)
-      catch ex => return .error (better why (← reasonOf ex)))
+      catch ex =>
+        s.restore
+        match ← ask last why with
+        | .ok out => return .ok out
+        | .error e => return .error (better e (← reasonOf ex)))
     fun ex => return .error (← reasonOf ex)
 
 /-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the
@@ -3036,7 +3048,7 @@ the record's `states`: its family or why it has no invariant, and the function t
 current environment must import `ZigLean.Sep.Fsym.AutoAll`: the pruning walks run `fsym`. -/
 def generate (module ns : Name) (generator inputs : Json) (specs contracts : Array Name := #[])
     (fingerprints : Array (String × String)) (pointees : Pointees := {})
-    (states : Array StateOut := #[]) (families : Array Family := #[]) :
+    (states : Array StateOut := #[]) (families last : Array Family := #[]) :
     MetaM (String × Array (String × String)) := do
   let rules ← contracts.mapM fun r => return (← contractOf r, r)
   let all ← loopsOf module ns
@@ -3061,7 +3073,7 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
       let r ← if deps.size < inner[i]!.size then
           pure (.error s!"a nested loop without generated definitions: \
             {(inner[i]!.filter fun ib => !(results[ib]?.any (· matches .ok _))).map (relName ns ·)}")
-        else genLoop ns b a rules (String.join deps.toList) module pointees families
+        else genLoop ns b a rules (String.join deps.toList) module pointees families last
       results := results.insert b r
     pending := wait
   -- (in the order of `loopsOf`; `libs`: the library modules the definitions name besides the

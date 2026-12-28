@@ -698,8 +698,14 @@ def root_build_targets(units):
     return sorted(targets)
 
 
+# A script that shell text runs: below tests/roadmap/ by its path, or below a variable's directory.
+INVOKED = re.compile(r'(?:\$\{?\w+\}?/|(?<![\w/.-]))tests/roadmap/([\w/.-]+\.sh)\b|\$\{?\w+\}?/([\w/.-]+\.sh)\b')
+
+
 def focused_libraries(units, package=None):
-    """Return library names, () for the whole package, or None for standalone checks."""
+    """Return library names, () for the whole package, or None for standalone checks. A script of
+    the package that a unit's commands or its checks run (`invoked`) counts like a check. What a
+    Python program builds is not seen here; the shared output check names it."""
     package = (package or ROOT / 'tests/roadmap').resolve()
     config = package / 'lakefile.toml'
     if not units or not config.is_file():
@@ -742,9 +748,26 @@ def focused_libraries(units, package=None):
                     return False
         return True
 
+    def invoked(text, directory):
+        """The scripts of the package that TEXT runs, or None when one is not found: a variable
+        holds the script's own directory (`$here`) or the repository's (`$repo`)."""
+        found = []
+        for line in text.splitlines():
+            for m in () if line.lstrip().startswith('#') else INVOKED.finditer(line):
+                candidates = [package / m[1]] if m[1] else [directory / m[2], package.parents[1] / m[2]]
+                script = next((path.resolve() for path in candidates if path.is_file()), None)
+                if script is None:
+                    return None
+                if script.is_relative_to(package):  # a gate of scripts/ builds no fixture library
+                    found.append(script)
+        return found
+
     targets = set()
     for unit in units:
         if not unit['checks'] or unit.get('error') or not include_builds(unit.get('run', '')):
+            return ()
+        pending, checks, seen = invoked(unit.get('run', ''), package), set(), set()
+        if pending is None:
             return ()
         for check in unit['checks']:
             path = Path(check)
@@ -753,16 +776,27 @@ def focused_libraries(units, package=None):
             script = package / path.relative_to('tests/roadmap')
             if not script.is_file() or script.resolve() != script:
                 return ()
+            checks.add(script)
+        pending += checks
+        while pending:
+            script = pending.pop()
+            if script in seen:
+                continue
+            seen.add(script)
             # The package assigns libraries by srcDir. A parent check may invoke nested
             # checks, and a nested check can use the enclosing fixture's library.
             matches = {lib['name'] for lib in libraries
                        if (src := package / lib.get('srcDir', '.')).is_relative_to(script.parent)
                        or script.parent.is_relative_to(src)}
             text = script.read_text(encoding='utf-8')
+            if script not in checks and standalone(text):
+                matches = set()
             if not matches and not (standalone(text) and standalone(unit.get('run', ''))):
                 return ()
-            if not include_builds(text):
+            nested = invoked(text, script.parent)
+            if nested is None or not include_builds(text):
                 return ()
+            pending += nested
             targets.update(matches)
     return tuple(sorted(targets)) if targets else None
 

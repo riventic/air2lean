@@ -89,4 +89,16 @@ theorem chunks_total (p q : Ptr) (xs : List (BitVec 8)) (hx : xs.length = 32) (h
   fsym [EUpd.region_fillUp_zero (T := Vector (BitVec 8) 4) (ha := Nat.one_dvd a) (fun u => vectorFrom xs (4 * u) 4)
     fun _ _ _ _ => rfl]
 
+/-- The power `3 ^ k`, which wraps. -/
+def pow3 (k : Nat) : BitVec 32 := foldUp (fun _ x => mulWrap x 3) 0 k 1
+
+/-- `out[i] = 3 ^ i`, each power from the one before, which is in a local. -/
+theorem powers_total (p : Ptr) (n : BitVec 64) (ha : 4 ∣ a) (hs : ws.size = 4 * n.toNat) :
+    FTotalTriple (up (regionIn p A S K a ws) ⋆ unmetered) (powers p n)
+      (fun _ => up (arr p ((List.range n.toNat).map pow3)) ⋆ unmetered) := by
+  unfold powers
+  fsym [EUpd.region_writes (ha := ha) (lo := (0 : BitVec 64).toNat) (hi := n.toNat) (o := fun u => 4 * u) (pl := id)
+    (v := fun u => foldUp (fun _ x => mulWrap x 3) (0 : BitVec 64).toNat u 1) pow3 id (ho := fun _ _ _ => rfl) (hs := hs)
+    (hl := fun _ _ h => h) (hd := fun _ _ _ h _ => Nat.ne_of_lt h) (hk := fun k h => ⟨Nat.zero_le k, h, rfl, rfl⟩)]
+
 end Indexed

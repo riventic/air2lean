@@ -8,7 +8,9 @@
                                       container; for Rosetta, source scripts/rosetta.sh with
                                       AIR2LEAN_ROSETTA=1 first (docs/rosetta.md)
   rt_floats.py lean [--write]         RtFloats.lean must be rendered from expected/ (--write:
-                                      render it)
+                                      render it), and assurance/float-semantics.json must label
+                                      each of its theorems as `labels` does (--write: prints the
+                                      entries when it does not)
 
 A line of cases.txt is `<op> <format> <operand bits>...`; expected/<version>.txt appends the native
 result (`nan` for a NaN, whose bits Zig leaves open). A baseline x86_64 build has no FMA
@@ -18,6 +20,7 @@ ordinary ones. RtFloats.lean states, by `decide +kernel`, that the function the 
 the version in `compiler-rt` mode (MODEL below; docs/floats.md) gives each native result.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import platform
@@ -30,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 CASES = HERE / 'cases.txt'
 LEAN = HERE / 'RtFloats.lean'
 SOURCE = HERE / 'rt_floats.zig'
+REGISTRY = HERE.parents[2] / 'assurance/float-semantics.json'
 # The x86_64-linux translation of examples/floatops in `compiler-rt` mode, per version.
 GEN = HERE.parents[2] / 'Proofs/Floatops/Gen'
 MODES = ('Debug', 'ReleaseSafe')
@@ -48,6 +52,9 @@ MODEL = {
     'ceil': ('ceilRtLegacyChk', 'ceilRtLegacyChk', 'ceilChk', 'ceilChk'),
     'narrow': ('convRtChk .f16',) * 4,
 }
+# The functions of MODEL that both `--float-semantics` modes emit (docs/floats.md); the others are ports in
+# ZigLean/Float/CompilerRt.lean, which only `compiler-rt` emits.
+SHARED = ('sqrt', 'floorChk', 'ceilChk', 'sqrtF128ViaF64')
 
 
 def check_model():
@@ -97,6 +104,38 @@ def statement(model, fmt, operands, result):
     return f'agrees {call} {want} = true'
 
 
+def theorems():
+    """(name, model, format, operands, result, versions) of each theorem: one per case and distinct
+    pair of model function and native result."""
+    table = [rows(version) for version in VERSIONS]
+    for i, versions in enumerate(zip(*table)):
+        op, fmt, *operands, _ = versions[0]
+        stated = {}
+        for version, model, row in zip(VERSIONS, MODEL[op], versions):
+            stated.setdefault((model, row[-1]), []).append(version)
+        for (model, result), at in stated.items():
+            yield f'{op}_{fmt}_{i}_' + at[0].replace('.', '_'), model, fmt, operands, result, at
+
+
+def labels():
+    """The float-semantics label of each theorem (docs/float-semantics.md). A function of
+    ZigLean/Float/CompilerRt.lean is `compiler-rt` at the theorem's versions, one of SHARED is
+    `ieee`. The rows are native results of x86_64-linux."""
+    out = {}
+    for name, model, _, _, _, at in theorems():
+        semantics = {'semantics': 'ieee'} if model in SHARED else {'semantics': 'compiler-rt', 'zig_versions': at}
+        out[f'RtFloats::RtFloats.{name}'] = {**semantics, 'targets': ['x86_64-linux'], 'correspondence': 'model'}
+    return out
+
+
+def label_errors(registry):
+    """The entries of labels() that REGISTRY's theorems lack or state otherwise, and its others."""
+    want = labels()
+    have = {key: entry for key, entry in registry['theorems'].items() if key.startswith('RtFloats::')}
+    return ([f'    {json.dumps(key)}: {json.dumps(entry)},' for key, entry in want.items() if have.get(key) != entry]
+            + [f'no theorem: {key}' for key in have if key not in want])
+
+
 def render():
     check_model()
     out = ['import ZigLean.Float.CompilerRt', '',
@@ -108,16 +147,9 @@ def render():
            'def agrees {fmt : FloatFmt} (r : Result (Float fmt)) (want : Option Nat) : Bool :=',
            '  match r.run, want with', '  | some (.ok x), some bits => x.bits.toNat == bits',
            '  | some (.ok x), none => x.isNaN', '  | _, _ => false', '']
-    table = [rows(version) for version in VERSIONS]
-    for i, versions in enumerate(zip(*table)):
-        op, fmt, *operands, _ = versions[0]
-        stated = {}
-        for version, model, row in zip(VERSIONS, MODEL[op], versions):
-            stated.setdefault((model, row[-1]), []).append(version)
-        for (model, result), at in stated.items():
-            name = f'{op}_{fmt}_{i}_' + at[0].replace('.', '_')
-            out.append(f'/-- Zig {", ".join(at)}. -/')
-            out.append(f'theorem {name} :\n    {statement(model, fmt, operands, result)} := by decide +kernel')
+    for name, model, fmt, operands, result, at in theorems():
+        out.append(f'/-- Zig {", ".join(at)}. -/')
+        out.append(f'theorem {name} :\n    {statement(model, fmt, operands, result)} := by decide +kernel')
     out += ['', 'end RtFloats', '']
     return '\n'.join(out)
 
@@ -139,6 +171,10 @@ def main(argv=None):
         path, text = HERE / 'expected' / f'{version}.txt', native(zig)
     else:
         path, text = LEAN, render()
+        if wrong := label_errors(json.loads(REGISTRY.read_text(encoding='utf-8'))):
+            print('error: assurance/float-semantics.json does not label the theorems so:\n' + '\n'.join(wrong),
+                  file=sys.stderr)
+            return 1
     if args.write:
         path.write_text(text, encoding='utf-8')
         print(f'wrote {path.relative_to(HERE)}')

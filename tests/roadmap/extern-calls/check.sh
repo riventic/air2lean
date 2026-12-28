@@ -41,7 +41,7 @@ done
 "$translator" "$here/air/0.16.0-trusted" -o "$work/ExternCalls/Trusted.lean" \
   --namespace ExternCalls.Trusted --prefix trusted. --model-registry "$here/registry.json"
 cmp "$work/ExternCalls/Trusted.lean" "$here/ExternCalls/Trusted.lean"
-cp "$here/Model.lean" "$work/ExternModel.lean"
+cp "$here/ExternModel.lean" "$work"
 "${lean_cmd[@]}" -R "$work" -o "$work/ExternModel.olean" "$work/ExternModel.lean"
 "${lean_cmd[@]}" "$work/ExternCalls/Trusted.lean"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"

@@ -906,8 +906,11 @@ that has no file fails for every Lean file, standalone or not; and the files und
 `assurance/lean-files.json` (negative controls, one stale historical module, each with its reason)
 must be rejected, so a listed file that starts to check, or that is renamed, fails too. A file
 that imports a fixture's own modules (generated into a check's work directory) is elaborated by
-that fixture's check, and a module of the proof-fixture package (`scripts/fixtures.py files`) by
-Lake. A pass is remembered under a hash of the file, its transitive package
+that fixture's check; if it is a negative control, the same list has it with the error of each of its
+theorems (`fails`), it is no theorem of the premise index, and `scripts/theorem_universe.py audit` fails
+unless Lean rejects each theorem with exactly that error (`theorem_universe.py rejected` judges the
+fixture's own run by the same entry). Lake elaborates a module of the proof-fixture package
+(`scripts/fixtures.py files`). A pass is remembered under a hash of the file, its transitive package
 imports, the lakefile and the toolchain (`$AIR2LEAN_CAS_DIR/lean-files/`, else
 `.lake/lean-files/`), so a rerun after an unrelated change costs seconds; after a library change
 the files that import it run again (about 3.5 min for all 360 on the dev Mac). The phase prints

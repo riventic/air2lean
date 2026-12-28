@@ -181,8 +181,8 @@ unchanged, and every theorem over `freeBody` keeps its statement.
 
 *A duplicate with an integer constant, past any instruction* (same theorem, lane v02-dups4). A
 comparison with an integer constant operand reads no memory in any environment
-(`DupCheck.evalMem_cmp_lifted`): `Sem`'s pointer arm reads both operands with `ptrOperand`,
-which is stuck on an integer constant (`Drop.ptrOperand_int`; this covers a packed struct
+(`DupCheck.evalMem_cmp_lifted`): `Sem`'s pointer arm reads both operands with `ptrVal`,
+which is stuck on an integer constant (`Drop.ptrVal_int`; this covers a packed struct
 constant too), so that arm is stuck before it reads memory. Its value then holds on every memory, and the walk passes any
 instruction that binds neither the comparison nor an operand (`Sem.execInst_congr`). This
 binds `layout.writeTable` (`i < 3` twice, a store between) in every version and
@@ -197,7 +197,7 @@ instance for the trivial invariant): here `Drop.EnvT T`, each ID bound at its ty
 `T`, which every binding keeps where every instruction of the function has its type in `T` (the
 theorem's obligation, checked by `dupBound` on `CanonCertificate.typeTable`). `Sem.ptrOperand`
 reads the type that the environment records, so an operand whose static type is no plain
-pointer is no pointer operand (`DupCheck.ptrOperand_noPtr`), the comparison reads no memory, and
+pointer is no pointer operand (`DupCheck.ptrVal_noPtr`), the comparison reads no memory, and
 the walk passes any instruction that binds neither the comparison nor an operand. No `Sem` value
 typing is needed: `Sem` binds every instruction at its own type (`env.set i.id i.ty v`).
 

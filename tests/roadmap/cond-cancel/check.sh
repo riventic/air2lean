@@ -74,13 +74,6 @@ for module in ReceiveSpec ReceiveClient ReceiveRuns; do proofs "$module"; done
 # The claim beyond the contract fails, in the case of a canceled wait (the file's doc).
 status=0
 "${lean_cmd[@]}" -R "$root" "$here/CondCancel/ReceiveNeg.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$work/neg.txt" "$status" <<'PY'
-import re, sys
-text, status = open(sys.argv[1]).read(), sys.argv[2]
-errors = re.findall(r"^\S*ReceiveNeg\.lean:\d+:\d+: error.*", text, re.M)
-assert status != "0" and len(errors) == 1 and "unsolved goals" in errors[0], text
-assert text.count("⊢") == 1 and "⊢ False" in text and 'Except.error "Canceled"' in text, text
-print("cond-cancel: ReceiveNeg: a wait that is never canceled is not provable")
-PY
+python3 -B scripts/theorem_universe.py rejected "$here/CondCancel/ReceiveNeg.lean" --status "$status" --log "$work/neg.txt"
 python3 -B "$here/mutations.py" run "$root"
 echo 'cond-cancel: ok'

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Does Lean accept the certificates that the census counts? (V02, docs/air-semantics.md §Checked certificates)
 
-    certificate_check.py run    [--shard I/N] [--only TEXT] [--jobs N] [--mem-mib M] [--state DIR]
+    certificate_check.py run    [--shard I/N] [--only TEXT] [--jobs N] [--mem-mib M] [--unit-mib M]
+                               [--state DIR]
     certificate_check.py report [--only TEXT] [--state DIR]        the results so far, nothing elaborated
     certificate_check.py update [--accept-rise] [--state DIR]      write certificate-failures.json
 
@@ -15,7 +16,7 @@ without such a theorem fails all functions of the certificate.
 
 Equal pairs of a module and a certificate are one unit, elaborated once. A result is kept in the
 state directory (default .lake/certificate-check) under the hash of the pair, the sources of the
-library modules that it imports, the toolchain and the lakefile (scripts/lean-deps.py `input_key`), so
+library and model modules that it imports, the toolchain and the lakefile (scripts/lean-deps.py `input_key`), so
 a stopped run goes on where it was and the shards of several hosts are merged by copying their files
 together. The functions of a unit above the limits of one process (`TIMEOUT_S`, `MEMORY_MIB`) fail, and so do
 those of one without a result (its process was killed); a next run takes the latter again.
@@ -42,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import zlib
 
 sys.dont_write_bytecode = True
@@ -264,12 +266,45 @@ def read_result(state, key):
     return json.loads(path.read_text()) if path.is_file() else None
 
 
-def key_of(unit, work, toolchain, memo):
-    """The name of the unit's result: its texts, the library sources below them, the toolchain."""
+def model_places(translations, package=ROOT / 'tests/roadmap'):
+    """The directories that hold the modules of model registries (`model_modules`): those of the registries of
+    `translations`, those of the proof-fixture package's libraries, and the repository."""
+    registries = {arg for t in translations for arg in census.split_args(t.args, {'--model-registry': 1})[0][1::2]}
+    libraries = tomllib.loads((package / 'lakefile.toml').read_text())['lean_lib']
+    return sorted({(ROOT / arg.removeprefix('@')).resolve().parent for arg in registries}
+                  | {(package / lib.get('srcDir', '.')).resolve() for lib in libraries} | {ROOT})
+
+
+def model_modules(files, places):
+    """The modules that `files` import from outside the library: the models that a registry names
+    (docs/external-models.md) and their own such imports. `[(module, its place)]`, imported ones first."""
+    deps = census.load('lean-deps')
+    known, out = deps.lib_roots() | deps.BUILTIN | {GEN}, {}
+
+    def visit(path):
+        for module in sorted(deps.imports(path)):
+            if module.split('.')[0] not in known and module not in out:
+                found = [place for place in places if module_file(place, module).is_file()]
+                if len(found) != 1:
+                    raise census.Error(f'{path.name} imports {module}, which has {len(found)} sources')
+                visit(module_file(found[0], module))
+                out[module] = found[0]
+    for path in files:
+        visit(path)
+    return list(out.items())
+
+
+def module_file(place, module):
+    return place.joinpath(*module.split('.')).with_suffix('.lean')
+
+
+def key_of(unit, work, places, toolchain, memo):
+    """The name of the unit's result: its texts, the library and model sources below them, the toolchain."""
     deps = census.load('lean-deps')
     digest = hashlib.sha256(f'{AUDIT}{TIMEOUT_S} {MEMORY_MIB}'.encode())
     unit.write(work)
-    for path in files_of(work):
+    files = files_of(work)
+    for path in (*files, *(module_file(place, module) for module, place in model_modules(files, places))):
         digest.update(deps.input_key(str(path), toolchain, memo).encode())
     return digest.hexdigest()
 
@@ -284,11 +319,11 @@ def collect(selected, binary):
             if 'unit' in record:
                 certificates.units[record['unit']].users.append((translation, file, record['name']))
     toolchain = b''.join((ROOT / name).read_bytes() for name in ('lean-toolchain', 'lakefile.toml', 'lake-manifest.json'))
-    memo, units = {}, []
+    memo, units, places = {}, [], model_places(selected)
     with tempfile.TemporaryDirectory(prefix='air2lean-certificate-key.') as tmp:
         for unit in certificates.units.values():
             if unit.users:  # a closure whose certificate leaves out the function it is made for has none
-                unit.key = key_of(unit, Path(tmp), toolchain, memo)
+                unit.key = key_of(unit, Path(tmp), places, toolchain, memo)
                 units.append(unit)
     return results, sorted(units, key=lambda unit: unit.key)
 
@@ -311,7 +346,7 @@ def command_of(directory, output, limit_mib=MEMORY_MIB):
     return [sys.executable, '-B', str(Path(__file__).resolve()), 'elaborate', str(directory), str(output), str(limit_mib)]
 
 
-def elaborate_all(units, state, jobs, mem_mib):
+def elaborate_all(units, state, jobs, mem_mib, unit_mib=MEMORY_MIB):
     """Elaborate the units without a result, small ones first: most functions are in them. Then again those that
     needed more than their estimate (a proof that fails may take several times it), with twice that and then
     with `MEMORY_MIB`. Lake builds the library modules before. Under an elastic build guard each elaboration is a
@@ -332,9 +367,19 @@ def elaborate_all(units, state, jobs, mem_mib):
             sources += files_of(directory)
             unit.write(directory)
             directories.append(directory)
+        models = model_modules(sources, model_places(translation for unit in todo for translation, _, _ in unit.users))
+        sources += [module_file(place, module) for module, place in models]
         roots, imported = deps.lib_roots(), set().union(*(deps.imports(path) for path in sources))
         subprocess.run(['lake', 'build', *sorted(m for m in imported if m.split('.')[0] in roots)], cwd=ROOT,
                        check=True, stdout=sys.stderr)
+        # The models of the registries are in no library: Lean compiles them here.
+        built = Path(tmp) / 'models'
+        env['LEAN_PATH'] = os.pathsep.join((str(built), env['LEAN_PATH']))
+        for module, place in models:
+            output = module_file(built, module).with_suffix('.olean')
+            output.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run([env['AIR2LEAN_LEAN_BIN'], f'--root={place}', '-o', str(output), str(module_file(place, module))],
+                           env=env, check=True, stdout=sys.stderr)
 
         def job(unit, directory, output, mib):
             command = command_of(directory, output, mib)
@@ -344,7 +389,7 @@ def elaborate_all(units, state, jobs, mem_mib):
 
         for limit in (estimate_mib, lambda unit: min(2 * estimate_mib(unit), MEMORY_MIB), lambda unit: MEMORY_MIB):
             work = [(unit, directory, state / f'{unit.key}.json') for unit, directory in zip(todo, directories)
-                    if not (state / f'{unit.key}.json').is_file()]
+                    if limit(unit) <= unit_mib and not (state / f'{unit.key}.json').is_file()]
             work.sort(key=lambda item: item[0].size)
             par.run([job(*item, limit(item[0])) for item in work], par.workers(jobs), mem_budget_mib=mem_mib,
                     progress=sys.stderr)
@@ -427,6 +472,8 @@ def main(argv=None):
     parser.add_argument('--state', type=Path, default=STATE, help='the directory of the results')
     parser.add_argument('--jobs', type=int, help='processes at once (default: scripts/par.py)')
     parser.add_argument('--mem-mib', type=int, help='memory of the elaborations at once (default: scripts/par.py)')
+    parser.add_argument('--unit-mib', type=int, default=MEMORY_MIB,
+                        help='on a small host: leave the units that need more than this without a result, for another host')
     parser.add_argument('--shard', type=shard_of, help='I/N: one of N parts of the units, by their keys')
     parser.add_argument('--only', default='', help='translations whose label contains TEXT')
     parser.add_argument('--accept-rise', action='store_true', help='update: pin new failures too')
@@ -441,7 +488,8 @@ def main(argv=None):
         if args.shard:
             units = [unit for unit in units if in_shard(unit.key, *args.shard)]
         if args.command == 'run':
-            elaborate_all(units, args.state.resolve(), args.jobs, args.mem_mib or census.load('par').memory_budget_mib())
+            elaborate_all(units, args.state.resolve(), args.jobs, args.mem_mib or census.load('par').memory_budget_mib(),
+                          args.unit_mib)
         found = failures_of(units, args.state)
         metadata = sum(r.get('generated') == 'selected' and r['certificate'] is None
                        for _, records in results for r in records.values())

@@ -1,5 +1,6 @@
 import ZigLean.Bit
 import ZigLean.Mem
+import ZigLean.Mem.Abi
 import ZigLean.Endian
 import ZigLean.PackedRepr
 import ZigLean.PackedExt
@@ -939,9 +940,8 @@ carried as bytes". Which instructions, parameters and results have it is the tra
 `Sem.carryProgram` writes into the program (`Air2Lean/SemCarry.lean`). No arm for a type of the table takes such
 a value.
 
-A value of the carried type is a `Value` in which any part, at any depth, can be the bytes of that part
-(`Value.bytes`): an undefined part is undefined bytes. The parts are read, made, loaded and stored in
-§Values carried as bytes. -/
+A value of the carried type is the bytes themselves (`Value.bytes`), as in the generated code: an undefined part
+is undefined bytes. The parts are read, made, loaded and stored in §Values carried as bytes. -/
 
 /-- The id of "a value of the type `t` carried as bytes". The id `f.types.size` stays no type at all. -/
 def carriedId (f : Func) (t : TyId) : TyId := f.types.size + 1 + t
@@ -949,33 +949,6 @@ def carriedId (f : Func) (t : TyId) : TyId := f.types.size + 1 + t
 /-- The type `T` whose values carried as bytes have the type `t` (`carriedId`); `none` for every other id. -/
 def carriedTy? (f : Func) (t : TyId) : Option TyId :=
   if f.types.size < t && t ≤ 2 * f.types.size then some (t - f.types.size - 1) else none
-
-/-- The types of the parts of the value `v` of the type `t`: the fields of a struct or tuple, the items of an
-array, a tagged union's tag and payload. `none` for a type whose values have no parts in memory of their own: a
-`packed` struct and a vector too, which are copied and decoded as one value. -/
-def partTys? (f : Func) (t : TyId) (v : Value) : Option (List TyId) :=
-  match f.types[t]? with
-  | some (.struct _ layout fields) => if layout == "packed" then none else some (fields.toList.map (·.2))
-  | some (.tuple fields) => some fields.toList
-  | some (.array len c sentinel) => some (List.replicate (len + if sentinel then 1 else 0) c)
-  | some (.union _ _ (some tag) _) => if unionTy f t then some [tag, unionPayloadTy f t v] else none
-  | _ => none
-
-/-- Is `v` a value of the type `t` of which any part can be its bytes, as many as the type has? The fuel is
-`valOkIn`'s. -/
-def carriedOk (f : Func) : Nat → TyId → Value → Bool
-  | 0, _, _ => false
-  | n + 1, t, v =>
-    match f.types[t]?, v with
-    | _, .bytes bs => (layoutOf f t).all (·.1 == bs.size)
-    | some (.optional _), .optNone => optTy f t
-    | some (.optional c), .optSome w => optTy f t && carriedOk f n c w
-    | some (.errorUnion s _), .errErr name => errIn f s name
-    | some (.errorUnion _ p), .errOk w => carriedOk f n p w
-    | some ty, w => match partTys? f t w with
-      | some ts => w.hasCount ts.length && (ts.zip (w.items?.getD [])).all fun (t, x) => carriedOk f n t x
-      | none => valOk ty w
-    | none, _ => false
 
 /-- `valOk` with the payload types of optionals and error unions: `?T` holds `null` or a `T` (a
 pointer payload only a plain pointer or slice: `optTy`); `E!T` a `T` or an error of `E` (any
@@ -1015,8 +988,9 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     -- A slice's length is a `usize` of the target (first: at 64-bit pointers this is `valOk` by `rfl`).
     | some ty@(.ptr ..), w => sliceFits f w && valOk ty w
     | some ty, w => valOk ty w
-    -- A value carried as bytes (`carriedId`).
-    | none, w => w.noCell && (carriedTy? f t).any (carriedOk f.noBody (f.types.size + 1) · w)
+    -- A value carried as bytes (`carriedId`): any bytes. Those of a run are as many as the type has.
+    | none, .bytes _ => (carriedTy? f t).isSome
+    | none, _ => false
 
 /-! ## Aggregates in memory
 
@@ -1775,31 +1749,39 @@ def rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) : Result Value :=
 
 /-! ## Values carried as bytes
 
-The values of a carried type (`carriedId`). Every rule goes through one dictionary per type, its *shell*
-(`shell?`): the memory dictionary of the type with each part held as its bytes (`heldEnc`), so no layout is
-restated here. Decoding the shell opens a value by one level, as `Zig.Bytes.part`, `item`, `option`, `errUnion` and
-`variant` do: an undefined flag, error code or tag is `.unspecified`, and an undefined field is no error until it
-is used. The rules are those of the generated code (`Emit.lean`'s `rawBytes`, `rawPart`, `loadRaw`):
+The values of a carried type (`carriedId`): the bytes of the value (`Value.bytes`), of which an undefined part is
+undefined bytes. The rules are those of the generated code (`Emit.lean`'s `rawBytes`, `rawPart`, `loadRaw`), and no
+layout is restated here:
 
-* a load (`loaded`, `Zig.loadCopy`) copies part by part. A part whose bytes are no value is undefined in the copy;
-* a store and `union_init` of an `extern` union write the value's bytes (`toBytes`);
-* a read of a part gives that part: carried again if the instruction has a carried type, else the decoded
-  value (`settled`), so an undefined byte in it is `.unspecified`;
-* `wrap_optional`, `wrap_errunion_payload`, `union_init` and `aggregate_init` keep their operands as parts. -/
+* a load (`copyOf`, `Zig.loadCopy`) copies part by part. A part whose bytes are no value is undefined in the copy;
+* a store and `union_init` of an `extern` union write the bytes;
+* a read of a part goes through one dictionary per type, its *shell* (`shell?`): the memory dictionary of the type
+  with each part held as its bytes (`heldEnc`). Decoding it opens a value by one level, as `Zig.Bytes.part`, `item`,
+  `option`, `errUnion` and `variant` do: an undefined flag, error code or tag is `.unspecified`, and an undefined
+  field is no error until it is used. The part is its bytes again if the instruction has a carried type, else the
+  decoded value (`settled`), so an undefined byte in it is `.unspecified`;
+* `wrap_optional`, `wrap_errunion_payload`, `union_init` and `aggregate_init` encode their operands, each a value or
+  its bytes, through the shell.
 
-/-- The dictionary `e` for a part that can be its bytes: they are written as they are, and a read gives bytes. -/
-@[instance_reducible] def heldEnc (e : Zig.Enc Value) : Zig.Enc Value :=
+A type with a slice in it is not carried here (`sliceFree`): the invariant of a view (`Value.PtrsIn`,
+`Air2Lean/SemView.lean`) says nothing of a slice's item pointer, which its bytes would hold. -/
+
+/-- The dictionary `e` for a part that can be its bytes: they are written as they are, and a read gives the bytes of
+the part (`Zig.Enc (Option α)` decodes the payload from the bytes of the whole optional). `free`: its type has no
+slice in it. A value of another type has no bytes here (`partOk` takes none). -/
+@[instance_reducible] def heldEnc (free : Bool) (e : Zig.Enc Value) : Zig.Enc Value :=
   { e with
     encode := fun
-      | .bytes bs => (Zig.Raw.ofArray e.size bs).toArray
-      | v => e.encode v
-    decode := fun bs => pure (.bytes (Zig.Raw.ofArray e.size bs).toArray) }
+      | .bytes bs => bs
+      | v => if free then e.encode v else #[]
+    decode := fun bs => pure (.bytes (bs.extract 0 e.size)) }
 
 /-- The dictionary of the type `t` with each part held as its bytes (`heldEnc`); a tagged union's tag is a value.
-`none` for a type without parts (`partTys?`), for an optional without a flag byte, which is copied and decoded as
-one value, and for a type without a memory dictionary. -/
+`none` for a type without parts (a `packed` struct and a vector too, which are copied and decoded as one value), for
+an optional without a flag byte, which is as well, and for a type without a memory dictionary. -/
 def shell? (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
-  let part (c : TyId) : Option (Zig.Enc Value) := (itemEnc? f c).map heldEnc
+  let part (c : TyId) : Option (Zig.Enc Value) :=
+    (itemEnc? f c).map (heldEnc (sliceFree f.noBody (f.types.size + 1) c))
   match f.types[t]? with
   | some (.struct _ layout fields) =>
     if layout == "packed" then none
@@ -1810,75 +1792,54 @@ def shell? (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
     if ptrOpt f t || (f.types[c]? matches some (.errorSet _)) then none else optEncOf f t c (part c)
   | some (.errorUnion s p) => errUnionEncOf f t s (part p)
   | some (.union _ _ (some tag) fields) =>
-    if unionTy f t then
+    -- A tag has no slice; the condition says so for a type table that Zig does not make.
+    if unionTy f t && sliceFree f.noBody (f.types.size + 1) tag then
       unionEncOf (itemEnc? f tag) (unionOffsets? f t) (layoutOf f t)
         ((unionParts f fields).mapM fun ((_, ft), k) =>
           (unionTagVal? f t k).bind fun tv => (part ft).map fun e => (tv, e))
     else none
   | _ => none
 
-/-- `g` on each part of the value `v` of the type `t`, with the part's type. A value that has not the shape of the
-type is stuck. -/
-def eachPart (f : Func) (g : TyId → Value → Result Value) (t : TyId) (v : Value) : Result Value :=
-  match f.types[t]?, v with
-  | some (.optional _), .optNone => pure .optNone
-  | some (.optional c), .optSome w => .optSome <$> g c w
-  | some (.errorUnion ..), .errErr n => pure (.errErr n)
-  | some (.errorUnion _ p), .errOk w => .errOk <$> g p w
-  | _, w => match partTys? f t w, w.items? with
-    | some ts, some vs =>
-      if ts.length == vs.length then .ofList <$> (ts.zip vs).mapM fun p => g p.1 p.2 else stuck
-    | _, _ => stuck
+/-- The size of the type `t` in the export. -/
+def byteSize (f : Func) (t : TyId) : Nat := ((layoutOf f t).map (·.1)).getD 0
 
-/-- An undefined value of the dictionary `e`: undefined bytes. -/
-def undefOf (e : Zig.Enc Value) : Value := .bytes (Zig.Raw.ofArray e.size #[]).toArray
-
-/-- The value `r`, undefined if its bytes are no value (`.unspecified`), as in a copy (`Zig.Bytes.Copy.leaf`). -/
-def orUndef (e : Zig.Enc Value) (r : Result Value) : Result Value :=
-  tryCatch r fun
-    | .unspecified => pure (undefOf e)
-    | x => throw x
-
-/-- The copy of a value of the type `t` whose bytes in memory are `bs`, part by part (`Zig.Bytes.Copy`; `blocks`:
-the memory's, for a pointer's byte read as an integer, `Zig.decodeLoad`). -/
-def loaded (f : Func) (blocks : Array Zig.Block) : Nat → TyId → Array Zig.Byte → Result Value
-  | 0, _, _ => stuck
-  | n + 1, t, bs =>
+/-- The copy of a value of the type `t` from its bytes in memory, part by part, with ZigLean's functions
+(`Emit.lean`'s `copyTerm`). A type without a memory dictionary has none. -/
+def copyOf (f : Func) : Nat → TyId → Zig.Bytes.Copy
+  | 0, _ => fun _ _ => stuck
+  | n + 1, t =>
     match itemEnc? f t with
-    | none => stuck
-    | some e => match shell? f t with
-      | none => orUndef e (@Zig.decodeLoad Value e blocks bs)
-      | some s => do
-        match ← orUndef e (s.decode bs) with
-        | .bytes b => pure (.bytes b)
-        | v => eachPart f (fun t w => match w with
-          | .bytes b => loaded f blocks n t b
-          | w => pure w) t v
+    | none => fun _ _ => stuck
+    | some e =>
+      let fields (ts : List TyId) : Zig.Bytes.Copy := Zig.Bytes.Copy.fields (byteSize f t)
+        (((f.layouts[t]?.getD {}).offsets.toList.zip ts).map fun (off, c) => (off, byteSize f c, copyOf f n c))
+      match f.types[t]? with
+      | some (.struct _ layout fs) =>
+        if layout == "packed" then @Zig.Bytes.Copy.leaf Value e else fields (fs.toList.map (·.2))
+      | some (.tuple fs) => fields fs.toList
+      | some (.array len c sentinel) =>
+        Zig.Bytes.Copy.items (len + if sentinel then 1 else 0) (byteSize f c) (copyOf f n c)
+      | some (.optional c) =>
+        if ptrOpt f t || (f.types[c]? matches some (.errorSet _)) then @Zig.Bytes.Copy.leaf Value e
+        else Zig.Bytes.Copy.option (byteSize f t) (byteSize f c) (copyOf f n c)
+      | some (.errorUnion s p) => match errCodes? f s, layoutOf f p with
+        | some (b, d), some (size, align) => Zig.Bytes.Copy.errUnion b d (byteSize f t) size align (copyOf f n p)
+        | _, _ => fun _ _ => stuck
+      | some (.union _ _ (some tag) fs) => match itemEnc? f tag, unionOffsets? f t with
+        | some te, some (to, po) => @Zig.Bytes.Copy.tagged Value te (byteSize f t) to po fun tv =>
+          -- A tag without a variant has no payload.
+          match (List.range fs.size).find? fun k => unionTagVal? f t k == some tv with
+          | some k => let c := (fs[k]?.map (·.2)).getD f.types.size; (byteSize f c, copyOf f n c)
+          | none => (0, Zig.Bytes.Copy.fields 0 [])
+        | _, _ => fun _ _ => stuck
+      | _ => @Zig.Bytes.Copy.leaf Value e
 
-/-- The value of the type `t` that the carried value `v` is: each part that is bytes is decoded, so an undefined
-byte in it is `.unspecified`. -/
-def settled (f : Func) : Nat → TyId → Value → Result Value
-  | 0, _, _ => stuck
-  | n + 1, t, v =>
-    match v with
-    | .bytes bs => match itemEnc? f t with
-      | some e => if bs.size == e.size then e.decode bs else stuck
-      | none => stuck
-    | v => if (shell? f t).isSome then eachPart f (settled f n) t v else pure v
-
-/-- The bytes of the carried value `v` of the type `t` (`Emit.lean`'s `rawBytes`). -/
-def toBytes (f : Func) : Nat → TyId → Value → Result (Array Zig.Byte)
-  | 0, _, _ => stuck
-  | n + 1, t, v =>
-    match v with
-    | .bytes bs => pure bs
-    | v => match shell? f t with
-      -- A part without parts of its own, a union's tag too, stays a value, which the shell encodes.
-      | some s => do pure (s.encode (← eachPart f (fun c w => if (shell? f c).isNone then pure w
-          else .bytes <$> toBytes f n c w) t v))
-      | none => match itemEnc? f t with
-        | some e => pure (e.encode v)
-        | none => stuck
+/-- The value of the type `t` whose bytes the carried value `v` is (`Zig.Bytes.get`): an undefined byte in it is
+`.unspecified`. -/
+def settled (f : Func) (t : TyId) (v : Value) : Result Value :=
+  match v, itemEnc? f t with
+  | .bytes bs, some e => @Zig.Bytes.get Value e Value bs 0
+  | _, _ => stuck
 
 /-- The carried value `v` of the type `t`, opened by one level (`shell?`). -/
 def opened (f : Func) (t : TyId) (v : Value) : Result Value :=
@@ -1886,28 +1847,29 @@ def opened (f : Func) (t : TyId) (v : Value) : Result Value :=
   | .bytes bs => match shell? f t with
     | some s => s.decode bs
     | none => pure (.bytes bs)
-  | v => pure v
+  | _ => stuck
 
-/-- The part `v` of a carried value as the value of an instruction of the type `rt`: `v` itself for a carried
-type, else the value that it is (`settled`). -/
+/-- The bytes `v` of a part as the value of an instruction of the type `rt`: `v` itself for a carried type, else
+the value that it is (`settled`). -/
 def partVal (f : Func) (rt : TyId) (v : Value) : Result Value :=
-  if (carriedTy? f rt).isSome then pure v else settled f.noBody (f.types.size + 1) rt v
+  if (carriedTy? f rt).isSome then pure v else settled f rt v
 
-/-- Load a value of the carried type `t` (`Zig.loadCopy`). -/
+/-- Can a value of the type `t` be carried as bytes: has it a memory dictionary, and no slice in it? -/
+def carriable (f : Func) (t : TyId) : Bool :=
+  (itemEnc? f t).isSome && sliceFree f.noBody (f.types.size + 1) t
+
+/-- Load a value of the carried type `t`. -/
 def loadCarried (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
-  match (carriedTy? f t).bind fun u => (itemEnc? f u).map (u, ·) with
-  | some (u, e) => do
-    let bs ← Zig.loadBytes p e.size align
-    StateT.lift (loaded f.noBody (← get).blocks (f.types.size + 1) u bs)
+  match (carriedTy? f t).filter (carriable f) with
+  | some u => do
+    pure (.bytes (← Zig.loadCopy Value (byteSize f u) align p (copyOf f.noBody (f.types.size + 1) u)))
   | none => StateT.lift stuck
 
 /-- Store the value `w` of the carried type `t`: its bytes. -/
 def storeCarried (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) (w : Value) : MemM Unit :=
-  match carriedTy? f t with
-  | some u => do
-    let bs ← StateT.lift (toBytes f.noBody (f.types.size + 1) u w)
-    Zig.storeBytes p align bs
-  | none => StateT.lift stuck
+  match carriedTy? f t, w with
+  | some _, .bytes bs => Zig.storeBytes p align bs
+  | _, _ => StateT.lift stuck
 
 /-- The pointer constant `v`, the globals having the blocks `blockOf`: into a global's block, address zero
 of a nullable pointer, or an integer's address, which has no block (every access through it is illegal). -/
@@ -2934,7 +2896,7 @@ def carriedPart (f : Func) (rt : TyId) (ot : Option TyId) (a : Result Value) (p 
       else if untaggedUnion f t then
         -- The field's bytes are the union's first ones.
         match (carriedTy? f rt).bind (itemEnc? f), v with
-        | some e, .bytes bs => pure (.bytes (Zig.Raw.ofArray e.size bs).toArray)
+        | some e, .bytes bs => pure (.bytes (bs.extract 0 e.size))
         | _, v => rawFieldVal f t idx v
       else do partVal f rt (← v.field idx)
     | .item k => do partVal f rt (← v.item (← k))
@@ -2966,31 +2928,62 @@ inductive CarriedMade where
   | union (idx : Nat)
   | aggregate
 
-/-- The value of the carried type `rt` made of the operands `vs`, which stay its parts. An `extern` union is its
-field's bytes and undefined ones after them; a pointer among them is stuck, unless the field is a value
-(`rawInit`). -/
+/-- The types of the fields of the struct or tuple type `t`. `none` for another type, and for a `packed` struct, whose
+fields have no bytes of their own. -/
+def partTys? (f : Func) (t : TyId) : Option (List TyId) :=
+  match f.types[t]? with
+  | some (.struct _ layout fields) => if layout == "packed" then none else some (fields.toList.map (·.2))
+  | some (.tuple fields) => some fields.toList
+  | _ => none
+
+/-- The types of the parts of a value of the type `t` that `aggregate_init` makes: the fields of a struct or tuple
+(`partTys?`), the items of an array without its sentinel (`initCount?` says whether that has a value). -/
+def aggTys? (f : Func) (t : TyId) : Option (List TyId) :=
+  match f.types[t]? with
+  | some (.array len c _) => some (List.replicate len c)
+  | _ => partTys? f t
+
+/-- Is `v` a part of the type `t` for a value carried as bytes: the bytes of one, or a value of the type? -/
+def partOk (f : Func) (t : TyId) (v : Value) : Bool :=
+  match v with
+  | .bytes _ => true
+  | v => sliceFree f.noBody (f.types.size + 1) t && valOkIn f.noBody (f.types.size + 1) t v
+
+/-- The value of the carried type `rt` made of the operands `vs`: their bytes in its place. An optional pointer has
+the bytes of its payload. An `extern` union is its field's bytes and undefined ones after them; a pointer among them
+is stuck, unless the field is a value (`rawInit`). -/
 def carriedMade (f : Func) (rt : TyId) (m : CarriedMade) (vs : Result (List Value)) : Result Value :=
   match carriedTy? f rt with
   | none => stuck
   | some t => do
-    match m, ← vs with
-    | .optional, [v] => if optTy f t then pure (.optSome v) else stuck
-    | .errUnion, [v] => if isErrorUnion f t then pure (.errOk v) else stuck
-    | .union idx, [v] => match unionTagVal? f t idx, f.types[t]? with
-      | some tag, _ => if unionTy f t then pure (.ofList [tag, v]) else stuck
-      | none, some (.union _ "extern" none fields) => match fields[idx]?, layoutOf f t with
-        | some (_, ft), some (size, _) =>
-          if valOkIn f.noBody (f.types.size + 1) ft v then rawInit f t idx v
-          else do
-            let bs ← toBytes f.noBody (f.types.size + 1) ft v
-            if bs.any (·.isPtrFrag) then stuck else pure (.bytes (Zig.Raw.ofArray size bs).toArray)
-        | _, _ => stuck
-      | _, _ => stuck
-    | .aggregate, vs =>
-      if (partTys? f t .void).isSome && initCount? f t == some vs.length then
-        pure (.ofList (vs ++ (sentinelValue? f t).toList))
+    let made (v : Value) : Result Value := match shell? f.noBody t with
+      | some s => pure (.bytes (s.encode v))
+      | none => stuck
+    match m, ← vs, f.types[t]? with
+    | .optional, [v], some (.optional c) =>
+      if !(optTy f t && partOk f c v) then stuck
+      else if ptrOpt f t then match v, itemEnc? f t with
+        | .bytes bs, _ => pure (.bytes bs)
+        | v, some e => pure (.bytes (e.encode (.optSome v)))
+        | _, none => stuck
+      else made (.optSome v)
+    | .errUnion, [v], some (.errorUnion _ c) => if partOk f c v then made (.errOk v) else stuck
+    | .union idx, [v], some (.union _ layout _ fields) => match fields[idx]?, unionTagVal? f t idx with
+      | some (_, ft), some tag => if unionTy f t && partOk f ft v then made (.ofList [tag, v]) else stuck
+      | some (_, ft), none => match v, layoutOf f t with
+        | .bytes bs, some (size, _) =>
+          if layout != "extern" || !untaggedUnion f t then stuck
+          else if valOkIn f.noBody (f.types.size + 1) ft v then rawInit f t idx v
+          else if bs.any (·.isPtrFrag) then stuck else pure (.bytes (Zig.Raw.ofArray size bs).toArray)
+        | _, _ => if layout == "extern" then rawInit f t idx v else stuck
+      | none, _ => stuck
+    | .aggregate, vs, _ =>
+      -- `initCount?`: as many operands as parts, and the sentinel of an array has a value.
+      if initCount? f t == some vs.length &&
+          (aggTys? f t).any (fun ts => (ts.zip vs).all fun (c, v) => partOk f c v) then
+        made (.ofList (vs ++ (sentinelValue? f t).toList))
       else stuck
-    | _, _ => stuck
+    | _, _, _ => stuck
 
 /-- The value of one straight-line instruction (no control flow, memory or calls). The last case of an arm that reads
 or makes a part is a value carried as bytes (`carriedPart`, `carriedMade`). -/
@@ -3439,6 +3432,16 @@ def ptrOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
     match f.ptrTy t, ptrAlignOf f t, ← operand f env v with
     | true, some a, .ptr p => pure (p, a)
     | _, _, _ => stuck
+  | none => stuck
+
+/-- The pointer operand `v` of a comparison, which reads the address only: a pointer to a function has no
+alignment in the export. -/
+def ptrVal (f : Func) (env : Env) (v : Val) : Result Zig.Ptr := do
+  match operandTy env v with
+  | some t =>
+    match f.ptrTy t, ← operand f env v with
+    | true, .ptr p => pure p
+    | _, _ => stuck
   | none => stuck
 
 /-- The slice operand `v`, with the alignment of its type (`Func.sliceTy`). -/
@@ -4382,6 +4385,15 @@ def optPtrOperand (f : Func) (env : Env) (v : Val) : Result (Option Zig.Ptr × N
       | _ => stuck
   | none => stuck
 
+/-- The optional pointer operand `v` of a comparison (`ptrVal`). -/
+def optPtrVal (f : Func) (env : Env) (v : Val) : Result (Option Zig.Ptr) := do
+  match (operandTy env v).bind (f.types[·]?) with
+  | some (.optional c) => match f.ptrTy c, ← operand f env v with
+    | true, .optSome (.ptr p) => pure (some p)
+    | true, .optNone => pure none
+    | _, _ => stuck
+  | _ => stuck
+
 /-- Is `t` an optional plain pointer: `?*T`, a value `Option Zig.Ptr` whose `none` is address zero? -/
 def plainOptPtr (f : Func) (t : TyId) : Bool := ptrOpt f t && optPtrTy f t
 
@@ -4898,8 +4910,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   | .cmp op a b =>
     -- Optional pointers: `null` is equal only to `null` (`Zig.optPtrEqAddr`).
     if (operandTy env a).any (optPtrTy f) then do
-      let (p, _) ← StateT.lift (optPtrOperand f env a)
-      let (q, _) ← StateT.lift (optPtrOperand f env b)
+      let p ← StateT.lift (optPtrVal f env a)
+      let q ← StateT.lift (optPtrVal f env b)
       match op with
       | .eq => do pure (.bool (← Zig.optPtrEqAddr p q))
       | .ne => do pure (.bool (!(← Zig.optPtrEqAddr p q)))
@@ -4907,8 +4919,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     else do
     match ← StateT.lift (operand f env a) with
     | .ptr _ => do
-      let (p, _) ← StateT.lift (ptrOperand f env a)
-      let (q, _) ← StateT.lift (ptrOperand f env b)
+      let p ← StateT.lift (ptrVal f env a)
+      let q ← StateT.lift (ptrVal f env b)
       match op with
       | .eq => do pure (.bool (← Zig.ptrEqAddr p q))
       | .ne => do pure (.bool (!(← Zig.ptrEqAddr p q)))
@@ -5846,15 +5858,66 @@ def evalOs [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (fn : OsFn) (args 
 
 end Os
 
+/-! ### The C-ABI conversions of a call
+
+A bound extern call, and a call through a function pointer that one converted, pass pointers between two
+types that the C ABI agrees on (`Func.abiCalls`; `ZigLean/Mem/Abi.lean`): each differing argument is
+converted once before the call, and the result after it, as `Emit.abiConvExpr` does. -/
+
+/-- The conversion `c` of the pointer value `v`: illegal behaviour if the target type does not admit it. -/
+def abiConv (c : AbiPtrConv) (v : Value) : MemM Value :=
+  if c.src == c.dst && c.align == 1 && c.sentinel.isNone then pure v else do
+    let p ← StateT.lift (if c.src == .optional then Zig.ptrOfOptional <$> v.asOptPtr else v.asPtr)
+    let req : Zig.AbiPtrReq :=
+      { nonNull := c.nonNull, align := c.align, sentinel := c.sentinel.map (BitVec.ofNat 8) }
+    if c.dst == .optional then .ofOpt .ptr <$> Zig.abiPtrOpt req p else .ptr <$> Zig.abiPtr req p
+
+/-- A conversion, if there is one. -/
+def abiConv? (c : Option AbiPtrConv) (v : Value) : MemM Value :=
+  match c with
+  | some c => abiConv c v
+  | none => pure v
+
+/-- The conversions of the arguments from the `k`-th on, in their order. -/
+def abiArgs (a : AbiCall) : Nat → List Value → MemM (List Value)
+  | _, [] => pure []
+  | k, v :: vs => do
+    let v ← abiConv? (a.param? k) v
+    let vs ← abiArgs a (k + 1) vs
+    pure (v :: vs)
+
+/-- The call of the program's function `name` in `c` on the argument values `vs`: by the oracle, with the
+C-ABI conversions of the caller's calls of it, direct ones or (`via`) through a pointer of that function
+type. -/
+def callFn [Monad M] [BodyMonad M Tgt] (c : Ctx M) (via : Option String) (name : String)
+    (vs : List Value) : StateT Frame M Value :=
+  match c.func.abiCall? name via with
+  | none => StateT.lift (c.call name vs)
+  | some a => do
+    let vs ← liftMem (abiArgs a 0 vs)
+    let r ← StateT.lift (c.call name vs)
+    liftMem (abiConv? a.ret r)
+
+/-- A call without conversions is the callee's result. -/
+theorem callFn_plain [Monad M] [BodyMonad M Tgt] {c : Ctx M} {via : Option String} {name : String}
+    (h : c.func.abiCall? name via = none) (vs : List Value) :
+    (callFn c via name vs : StateT Frame M Value) = StateT.lift (c.call name vs) := by
+  unfold callFn; rw [h]
+
+/-- No call of a function without `abiCalls` has conversions. -/
+theorem abiCall_empty {f : Func} (h : f.abiCalls = #[]) (name : String) (via : Option String) :
+    f.abiCall? name via = none := by unfold Func.abiCall?; rw [h]; rfl
+
 /-- The value of a direct call that is no panic handler: a bound concurrent call by its row
-(`evalBound`), an OS primitive by its (`evalOs`), or the callee's by the oracle. -/
+(`evalBound`), an OS primitive by its (`evalOs`), or the callee's by the oracle
+(`callFn`). -/
 def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
     (worker : Option String) (args : Array Val) : StateT Frame M Value :=
   let T : SpawnTargets Tgt := BodyMonad.targets M
   match boundFn? c.func name, args.toList with
   | none, vals => do
     let vs ← liftR (vals.mapM (operand c.func env))
-    StateT.lift (c.call name vs)
+    callFn c none name vs
   | some (.thread .groupAsync), [g, io, capture] => do
     let eager ← liftC (do
       let p ← Zig.callRC (do (← operand c.func env g).asPtr)
@@ -5875,7 +5938,7 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
 theorem callValue_call [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} (h : boundFn? c.func name = none)
     (env : Env) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : StateT Frame M Value) =
-      liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
+      liftR (args.toList.mapM (operand c.func env)) >>= fun vs => callFn c none name vs := by
   unfold callValue; rw [h]
 
 /-- Can a call of the row call back into the program? The caller can run the task of an `Io.Group.async`.
@@ -5908,20 +5971,23 @@ theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} 
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : SM Value) =
       match boundFn? c.func name with
-      | none => liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs)
+      | none => liftR (args.toList.mapM (operand c.func env)) >>= fun vs => callFn c none name vs
       | some (.thread _) => liftR stuck
       | some (.os fn) => evalOs c.func env fn args.toList := by
   unfold callValue
   split <;> simp_all <;> rfl
 
 /-- The value of a call through the function pointer `callee`: the function that its address is
-(`Program.fnAt`, by the pointer's function type) on the values of the arguments, as a direct call of it. -/
+(`Program.fnAt`, by the pointer's function type) on the values of the arguments, as a direct call of it
+but for the conversions of a converted pointer (`callFn`). A function of the environment is asked for by its
+open type, with its address before the arguments (`openCall`). -/
 def callPtr [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
     StateT Frame M Value := do
   let q ← liftR (do (← operand c.func env callee).asPtr)
   let vs ← liftR (args.toList.mapM (operand c.func env))
-  let name ← liftR (c.prog.fnAt c.func (operandTy env callee) q)
-  StateT.lift (c.call name vs)
+  match ← liftR (c.prog.fnAt c.func (operandTy env callee) q) with
+  | .fn name => callFn c (c.func.viaTy? (operandTy env callee)) name vs
+  | .env tn => StateT.lift (c.call tn (.ptr q :: vs))
 
 section Exec
 
@@ -6583,9 +6649,11 @@ def carriedReasons (f : Func) (tyOf : InstId → Option TyId) (i : Inst) : Optio
   let made (ok : TyId → Bool) : Option (List String) := (carriedTy? f i.ty).map fun t =>
     need (ok t) "a value carried as bytes that is made of parts without a place in memory (not staged)"
   let shelled (t : TyId) : Bool := (shell? f t).isSome
+  -- `partOk` of the operand `a` of the type `c`.
+  let held (a : Val) (c : TyId) : Bool := a.isUndef || (base a).isSome || sliceFree f.noBody (f.types.size + 1) c
   match i.op with
-  | .load _ => (carriedTy? f i.ty).map fun t => need (itemEnc? f t).isSome
-      "a load of a value carried as bytes whose type has no memory encoding (not staged)"
+  | .load _ => (carriedTy? f i.ty).map fun t => need (carriable f t)
+      "a load of a value carried as bytes whose type has no memory encoding, or a slice (not staged)"
   | .store _ v => (base v).map fun t => need ((itemEnc? f t).isSome && !f.nullPtr t)
       "a store of a value carried as bytes whose type has no memory encoding, or of a nullable pointer (not staged)"
   | .isNull a | .isNonNull a | .optPayload a => part a fun t => optTy f t && shelled t
@@ -6597,15 +6665,21 @@ def carriedReasons (f : Func) (tyOf : InstId → Option TyId) (i : Inst) : Optio
         | none => (rawField? f t idx).isSome
       else shelled t && (unionTy f t || structTy f t)
   | .arrayElemVal a _ => part a fun t => shelled t && arrayTy f t
-  | .wrapOptional _ => made (optTy f)
-  | .wrapErrPayload _ => made (isErrorUnion f)
+  | .wrapOptional a => made fun t => optTy f t && (ptrOpt f t || shelled t) && (optPayloadTy? f t).any (held a)
+  | .wrapErrPayload a => made fun t => match f.types[t]? with
+      | some (.errorUnion _ c) => shelled t && held a c
+      | _ => false
   | .unionInit idx a => made fun t =>
-      if (unionTagVal? f t idx).isSome then unionTy f t else match f.types[t]? with
+      if (unionTagVal? f t idx).isSome then unionTy f t && shelled t && match f.types[t]? with
+        | some (.union _ _ _ fields) => (fields[idx]?).any fun ft => held a ft.2
+        | _ => false
+      else match f.types[t]? with
         | some (.union _ "extern" none fields) => (layoutOf f t).isSome && (fields[idx]?).any fun (_, ft) =>
             -- `carriedMade` takes no pointer's byte of a carried operand.
             (base a).isNone || !tyHoldsPtr f.types ft
         | _ => false
-  | .aggregateInit elems => made fun t => (partTys? f t .void).isSome && initCount? f t == some elems.size
+  | .aggregateInit elems => made fun t => shelled t && initCount? f t == some elems.size &&
+      (aggTys? f t).any fun ts => (ts.zip elems.toList).all fun (c, a) => held a c
   | .arg _ | .ret _ | .br .. | .call .. | .block _ | .dbg .. => none
   | op => if (carriedTy? f i.ty).isSome || (opVals op).any fun v => (base v).isSome
       then some ["an operation on a value carried as bytes that reads no part of it (no such translation)"] else none
@@ -6816,6 +6890,19 @@ theorem monotone_liftCall {γ α : Type} [PartialOrder γ] (g : γ → M α) (hg
   show monotone (fun x => (g x) >>= fun a => pure (a, fr))
   exact monotone_bind _ _ _ hg (monotone_const _)
 
+/-- A call of a function is monotone in the call oracle, with its conversions. -/
+theorem monotone_callFn [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List Value)
+    (view : InstId → Option (Array Value)) (via : Option String) (name : String) (vs : List Value) :
+    monotone (fun o : Oracle M => callFn ⟨prog, f, args, o, view, slots⟩ via name vs) := by
+  have hcall (vs : List Value) : monotone (fun o : Oracle M => (StateT.lift (o name vs) : StateT Frame M Value)) :=
+    monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
+  unfold callFn
+  dsimp only
+  split
+  · exact hcall _
+  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ =>
+      monotone_bind _ _ _ (hcall _) (monotone_const _))
+
 /-- A direct call is monotone in the call oracle, with a bound one's calls back into the program. -/
 theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List Value)
     (view : InstId → Option (Array Value)) (env : Env) (name : String) (worker : Option String)
@@ -6827,7 +6914,8 @@ theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : Li
   unfold callValue
   dsimp only
   split
-  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => hcall _ _)
+  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ =>
+      monotone_callFn _ _ _ _ _ _ _)
   · refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun eager => ?_)
     split
     · split
@@ -6844,7 +6932,9 @@ theorem monotone_callPtr [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List
   unfold callPtr
   dsimp only
   repeat refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => ?_)
-  exact monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
+  split
+  · exact monotone_callFn _ _ _ _ _ _ _
+  · exact monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
 
 /-- `Zig.monotone_loop` for a body over any monad. -/
 theorem monotone_loopOf {ε γ : Type} [PartialOrder γ] (f : γ → M ε) (again : ε → Bool)
@@ -7030,6 +7120,54 @@ theorem isModel_of_empty {p : Prog} (h : p.models = #[]) (name : String) : p.isM
 
 theorem NoModel.of_empty {p : Prog} {names : List String} (h : p.models = #[]) : NoModel p names :=
   List.all_eq_true.2 fun name _ => by rw [isModel_of_empty h name]; rfl
+
+/-! ## Calls of the environment
+
+A function type that the model registry opens (docs/interfaces.md) has implementations outside the program.
+What such a function does is the parameter `Environment.ext`, as a registry model's answer is `Models.ext`: the
+interpreter assumes nothing of it, and what a proof needs is the interface's contract (EXT-05). The oracle is
+in `ConcM`, since the environment's function can stop, spawn and run other threads' steps between. -/
+
+/-- What the environment's functions do in `p`: `ext tn (.ptr q :: args)` runs the one at `q`, of the open type
+`tn`. No default instance, as `Models`. -/
+class Environment (Tgt : Type) (p : Prog) where
+  ext : Oracle (ConcM Tgt)
+
+/-- The environment of a program without open types, which never asks it. -/
+@[instance_reducible] def Environment.empty {Tgt : Type} {p : Prog} (_ : p.funcs.all (·.openFnTys.isEmpty) = true) :
+    Environment Tgt p := ⟨fun _ _ => ConcM.liftMem (StateT.lift stuck)⟩
+
+/-- The value `v` if it is one of the result type of the open type `tn`. -/
+def openValue (p : Prog) (tn : String) (v : Value) : MemM Value :=
+  match p.openRet? tn with
+  | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
+  | none => StateT.lift stuck
+
+/-- A call of the environment's function of the open type `tn`, by its address and arguments. Any other name
+and a result that has not the type of the call are stuck. -/
+def openCall (Tgt : Type) (p : Prog) [Environment Tgt p] (tn : String) (args : List Value) : ConcM Tgt Value :=
+  if p.isOpen tn then Environment.ext p tn args >>= fun v => ConcM.liftMem (openValue p tn v)
+  else ConcM.liftMem (StateT.lift stuck)
+
+theorem isOpen_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f) :
+    p.isOpen name = false := by
+  simp only [Program.isOpen, h, Option.isNone_some, Bool.and_false, Bool.false_and]
+
+theorem isOpen_of_isModel {p : Prog} {name : String} (h : p.isModel name = true) : p.isOpen name = false := by
+  simp only [Program.isOpen, h, Bool.not_true, Bool.and_false]
+
+theorem isModel_of_isOpen {p : Prog} {name : String} (h : p.isOpen name = true) : p.isModel name = false :=
+  Bool.eq_false_iff.mpr fun hm => by simp [isOpen_of_isModel hm] at h
+
+/-- A program without open types asks the environment nothing. -/
+theorem isOpen_of_empty {p : Prog} (h : p.funcs.all (·.openFnTys.isEmpty) = true) (tn : String) :
+    p.isOpen tn = false := by
+  have : p.funcs.any (·.openFnTys.contains tn) = false := by
+    rw [Array.any_eq_false]
+    intro i hi
+    have := Array.all_eq_true.1 h i hi
+    rw [Array.isEmpty_iff.1 this]; simp
+  simp only [Program.isOpen, this, Bool.false_and]
 
 /-- Does a direct call of `name` have a meaning in `p`? `name` has a body, or it is a registry model that
 the program calls (`modelValue`). -/
@@ -8050,7 +8188,7 @@ attribute [air_sem]
   valOk.eq_17 valOk.eq_18 valOk.eq_19 valOk.eq_20 valOk_undef
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
-  evalMem ptrOperand operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
+  evalMem ptrOperand ptrVal operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none Zig.intSizeAt Zig.intAlignAt Zig.capAlign_none capAlign_some signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
@@ -8092,13 +8230,13 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
-  callValue_call callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
-  place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedCast? packedStruct? Option.isSome_none
+  callValue_call callFn_plain abiCall_empty callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
+  place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr Zig.optPtrIsNull
-  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
+  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPtrVal optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
   errCast? errCast errSubset errInt? Zig.errorIn List.all_toArray'
   coerces reprApplies reprSide Bool.false_and
@@ -8116,10 +8254,15 @@ theorem match_isPtr {β : Type} (p : Zig.Ptr → β) (o : Value → β) :
   cases v <;> first | rfl | cases h
 attribute [air_sem] match_isPtr
 
-/-! A certificate has its own law for each lane-wise operation on vectors (`Certificate.vecFacts`), which goes
-first: an equation at a low priority, where the name of the definition would unfold it before its arguments are
-simplified. -/
-attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def
+/-- `packedCast?`, once the type of the operand is known: before that the match on the dictionaries is stuck, and the
+fact of a certificate no longer applies. -/
+theorem packedCast?_known {f : Func} {src dst : TyId} (_ : f.types[src]?.isSome = true) :
+    type_of% (packedCast?.eq_def f src dst) := packedCast?.eq_def f src dst
+
+/-! A certificate has its own law for each lane-wise operation on vectors (`Certificate.vecFacts`) and for the
+dictionaries of each cast of a packed struct (`Certificate.packedCastFacts`), which goes first: an equation at a low
+priority, where the name of the definition would unfold it before its arguments are simplified. -/
+attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def packedCast?_known
 
 /-! `onlyUses` walks the body once for each pointer into the local. `simp` normalizes both sides of an `&&`, so by
 the definitions it would walk the body once for each instruction, at every depth. These laws have an `if` there,
