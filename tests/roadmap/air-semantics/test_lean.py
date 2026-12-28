@@ -89,6 +89,7 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 # This file and the fixture of the rejected bindings, as the kill ledger names them (Q02).
 SELF = 'tests/roadmap/air-semantics/test_lean.py'
+DEPS = certificate_check.census.load('lean-deps')
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
@@ -238,6 +239,18 @@ def lake_env(*command):
         return subprocess.run(['lake', 'env', *command], cwd=ROOT, capture_output=True, text=True, timeout=1800)
 
 
+BUILT, BUILD_LOCK = set(), threading.Lock()
+
+
+def build_imports(path):
+    """Lake builds the library modules that `path` imports: a generated module or certificate imports some that
+    nothing else of a checkout has built (the OS rows, the rules of one kind of value)."""
+    with BUILD_LOCK:  # Lake has no lock of its own
+        if missing := sorted(m for m in DEPS.imports(path) - BUILT if m.split('.')[0] in DEPS.lib_roots()):
+            subprocess.run(['lake', 'build', *missing], cwd=ROOT, check=True)
+            BUILT.update(missing)
+
+
 def together(calls):
     """Run the independent `calls` (a function and its arguments), whose Lean processes share `LEAN_SLOTS`.
     After all have ended, the failures are printed and the first one is raised."""
@@ -250,11 +263,13 @@ def together(calls):
 
 
 def lean(path):
+    build_imports(path)
     return lake_env('lean', str(path))
 
 
 def run_certificate(cert, tmp, *flags):
     """`lean` on `cert`, which may import the modules compiled into `tmp`."""
+    build_imports(cert)
     return lake_env('sh', '-c', 'LEAN_PATH="$1:$LEAN_PATH"; shift; exec lean "$@"', 'sh', str(tmp), *flags, str(cert))
 
 
@@ -672,7 +687,7 @@ def check_struct_values(binary, tmp):
 UNION_EXCLUDED = {
     'flagSet': 'a comparison', 'orHigh': 'a parameter', 'lowBits': 'a parameter', 'orSide': 'in an optional',
     'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'place differently',
-    'lefts': 'from a call',
+    'lefts': 'payload of another value',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
@@ -692,22 +707,24 @@ UNION_GEN_MUTATIONS = {
 }
 
 
-def check_values(binary, tmp, module, parts, excluded):
+def check_values(binary, tmp, module, parts, excluded, before16=()):
     """tests/roadmap/<module>: at every exported Zig version the functions of `parts` certify and those of
-    `excluded` are refused with their reason. The certificate of each part checks at the last version: its generated modules and
+    `excluded` are refused with their reason, but those of `before16` certify before Zig 0.16. The certificate of each part checks at the last version: its generated modules and
     certificates, and their directory."""
     fixture, prefix = module.replace('_', '-'), f'{module}.'
     exports = sorted((ROOT / 'tests/roadmap' / fixture / 'air').iterdir())
     for air in exports:
-        expected = sorted(sum(parts, []))
+        more = before16 if air.name in ('0.14.1', '0.15.2') else ()
+        expected = sorted([*sum(parts, []), *more])
         here = tmp / f'{fixture}-{air.name}'
         here.mkdir()
         _, cert, certified = certify(binary, air, here, 'AllValues', prefix)
         text = cert.read_text()
         assert certified == [prefix + n for n in expected], (air, certified)
-        for name, reason in excluded.items():
+        for name in excluded.keys() - set(more):
+            reason = excluded[name]
             assert re.search(rf'^\* `{re.escape(prefix + name)}`: .*{reason}', text, re.M), (air, name, reason)
-        assert len(certified) + len(excluded) == len(list(air.glob('*.json'))), air
+        assert len(certified) + len(excluded.keys() - set(more)) == len(list(air.glob('*.json'))), air
         print(f'{fixture} {air.name}: {len(certified)} functions have a certificate')
     modules = []
     for i, part in enumerate(parts):
@@ -753,10 +770,13 @@ def check_union_values(binary, tmp):
 
 # The functions of tests/roadmap/array-values without a certificate, and why: a word of the reason.
 ARRAY_EXCLUDED = {
-    'diagonal': 'local', 'sides': 'slice', 'trusting': 'does not check',
+    'diagonal': 'local', 'sides': 'payload of another value', 'trusting': 'does not check',
     'redAll': 'a constant that is no number',
     'trustingCopy': 'without a safety check',
 }
+# Of these, the ones that have a certificate before Zig 0.16, whose AIR loads the whole item and has no local.
+# Only its text is read here: Lean rejects that of `diagonal` at 0.14.1 (the ledger row certificates-not-elaborated).
+ARRAY_BEFORE_16 = ['diagonal']
 # The certified ones in parts, each with its callees: array values, bulk operations, slicings and loops.
 ARRAY_PARTS = [
     ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'item', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
@@ -779,17 +799,17 @@ ARRAY_MUTANTS = {
 
 
 def check_array_values(binary, tmp):
-    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED)
+    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED, ARRAY_BEFORE_16)
     names = sorted({fn for fn, _, _ in ARRAY_MUTANTS.values()} | {'codeZ', 'third'})
     air = ROOT / 'tests/roadmap/array-values/air/0.17.1'
     gen, cert = certify_some(binary, air, 'array_values.', names, here, 'Mutated')
     reject_together(ARRAY_MUTANTS, gen, cert, here)
 
 
-# The functions of tests/roadmap/global-init/escape.zig that certify. `throughGlobal`
-# does since Zig 0.16: before, its AIR loads the whole struct.
+# The functions of tests/roadmap/global-init/escape.zig that certify, at every Zig version.
 GLOBAL_CERTIFIED = ['add', 'addressOf', 'bump', 'fineCode', 'finePayload', 'manyItem', 'passConstant', 'passCount',
-                    'pick', 'returned', 'sum', 'throughGlobal', 'uPickBytes', 'uPickCount', 'uPlainCode']
+                    'pick', 'pickCount', 'returned', 'sum', 'throughGlobal', 'throughInterface', 'uPickBytes', 'uPickCount',
+                    'uPlainCode']
 # Mutants of its generated module, as in `BIT_MUTANTS`: another byte of a global, and another global.
 GLOBAL_MUTANTS = {
     'global-other-offset': ('manyItem', '⟨some 0, 17⟩', '⟨some 0, 16⟩'),
@@ -803,9 +823,7 @@ def check_globals(binary, tmp):
         here = tmp / f'globals-{air.name}'
         here.mkdir()
         gen, cert, certified = certify(binary, air / 'x86_64-linux', here, 'Escape', 'escape.')
-        old = air.name in ('0.14.1', '0.15.2')
-        expected = [f'escape.{name}' for name in GLOBAL_CERTIFIED if not (old and name == 'throughGlobal')]
-        assert certified == expected, (air.name, certified)
+        assert certified == [f'escape.{name}' for name in GLOBAL_CERTIFIED], (air.name, certified)
     check_module(gen, cert, here)
     print(f'globals {exports[-1].name}: {len(certified)} certified functions check')
     reject_together(GLOBAL_MUTANTS, gen, cert, here)
@@ -1144,10 +1162,12 @@ def check_dispatcher(tmp):
         print(f'mutant {name}: {", ".join(sorted(failed))} rejected')
 
 
-# The functions of env-boundaries/air/<version> that certify, and the models that they call. The names of `errno`
-# have the number of an instance.
-FILES_CERTIFIED = ['fs.File.close', 'fs.File.read', 'fs.File.write', 'posix.close', 'posix.errno', 'posix.read',
-                   'posix.unexpectedErrno', 'posix.write'], ['close', 'read', 'write']
+# The functions of env-boundaries/air/<version> that have a certificate, and the models that they call. Lean checks
+# those of the last version here; it rejects those of `readAll` and `writeAll` at 0.15.2 (the ledger row
+# certificates-not-elaborated). The names of `errno` have the number of an instance.
+FILES_CERTIFIED = ['fs.File.close', 'fs.File.read', 'fs.File.readAll', 'fs.File.write', 'fs.File.writeAll', 'posix.close',
+                   'posix.errno', 'posix.read', 'posix.unexpectedErrno', 'posix.write', 'std_io15.readAllClose',
+                   'std_io15.writeAllClose'], ['close', 'read', 'write']
 THREADED_CERTIFIED = ['Io.Threaded.closeFd', 'Io.Threaded.recoverableOsBugDetected', 'os.linux.errno',
                       'posix.unexpectedErrno'], ['close']
 REGISTRY_CERTIFIED = {'0.14.1': FILES_CERTIFIED, '0.15.2': FILES_CERTIFIED, '0.16.0': THREADED_CERTIFIED,
