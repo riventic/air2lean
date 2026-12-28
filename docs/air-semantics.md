@@ -1978,11 +1978,11 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 ```
 
 On 2026-12-28: 22218 functions in 1475 translations, 716 of them rejected and 21502 accepted. `Sem` covers
-20983 of the accepted ones. The generator writes a certificate for 11522. That is an upper bound, not the number that
+20983 of the accepted ones. The generator writes a certificate for 12418. That is an upper bound, not the number that
 Lean accepts: 966 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
-since which the rules have grown. Two fixtures have been checked whole
-with these rules, 588 of the 11522 functions, and Lean accepts 390 of them ([below](#checked-certificates)). 498 of the
-11522 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+since which the rules have grown. Four fixtures have been checked whole
+with these rules, 657 of the 12418 functions, and Lean accepts 402 of them ([below](#checked-certificates)). 557 of the
+12418 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 Of the 199 AIR tags that decode to an operation, 176 have an arm in `Sem` and 23 a reason
@@ -2022,16 +2022,18 @@ Four of the 970 check since then (`opaque_ptrs.optErase` at each version) and ar
 | the big-endian encoding of an integer with excess alignment stays an unreduced `if` | 2 | 1 |
 | step of a loop body: heartbeat timeout | 2 | 1 |
 
-On 2026-12-28, with the rules of batches 40 and 41, two fixtures were checked whole:
+On 2026-12-28, with the rules of batches 40 and 41 and `PolicyEval`, these fixtures were checked whole:
 
 | Fixture | Functions with a certificate | Lean accepts | Lean rejects |
 |---|---|---|---|
 | `undef-values/air` | 127 | 127 | 0 |
-| `interfaces/air` | 461 | 263 | 198 |
+| `interfaces/air` | 473 | 275 | 198 |
+| `std-sha2` | 12 | 0 | 12 |
+| `emit-large` | 45 | 0 | 45 |
 
 The 198 are not in `certificate-failures.json`: `update` needs the result of every certificate, and that complete run,
-over the 11522 functions, is owed. Until its `update`, `run --only interfaces/air` exits 1. There are two causes
-(ledger `certificates-not-elaborated`):
+over all functions that the generator certifies, is owed. Until its `update`, `run --only interfaces/air` exits 1. There
+are two causes (ledger `certificates-not-elaborated`), which `PolicyEval` does not remove:
 
 * 166 functions, all those of `interfaces/air/*/kinds`: the certificate needs more than 12000 MiB. 76 of them
   had a certificate before batch 41, which Lean rejects for the same reason.
@@ -2039,6 +2041,11 @@ over the 11522 functions, is owed. Until its `update`, `run --only interfaces/ai
   their callers), which have a certificate since #1649: the theorem that the functions of the concurrent table share,
   `runConc_le_gen`, reaches the recursion depth or the heartbeat limit. The smallest example is `lists` on 0.15.2, whose
   table has two functions.
+
+No certificate of `std-sha2` and `emit-large` checks, and memory and time are not the reason (at most 9110 MiB and 750 s
+for one). Lean's compiler reaches its recursion depth on the definition of a long quoted function: `source_3` and
+`source_8` of `std-sha2`, `source_9`, `source_7` and `source_12` of `emit-large/air/fuzz_e108`, `fuzz_e127` and
+`fuzz_e140`. `program` depends on it, and every theorem on `program`.
 
 Samples of other fixtures found 8 more that Lean rejects: 6 of `asm-crc32`'s `Crc(...).final` and 2 of
 `kernels.int_mix` (ledger `cert-late-register`).
