@@ -8168,6 +8168,10 @@ end
 
 theorem cast_self {w : Nat} (h : w = w) (x : BitVec w) : BitVec.cast h x = x := BitVec.eq_of_toNat_eq (by simp)
 
+/-- `Zig.isNonErr` unfolded, with a proof that is no `rfl`: a step without a proof in the condition of an `if` keeps
+the instance `Decidable` of the old condition, and `bind_ite` no longer applies. -/
+theorem isNonErr_eq {α : Type} (e : Except Zig.ErrName α) : Zig.isNonErr e = !Zig.isErr e := by cases e <;> rfl
+
 attribute [air_sem high] run_modify_bind run_get_bind run_set_bind run_lift_bind
 
 /-- The size of an integer under the target's alignment cap is evaluated down to literals (`wide_align` on s390x). -/
@@ -8201,7 +8205,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   operand constVal plainOpt optTy ptrOpt isErrorUnion errUnionOperand Value.optIsSome_some Value.optIsSome_ptr Value.optIsSome_slice Value.optIsSome_none Value.optGet_some
   Value.optGet_none Value.errIsErr_ok Value.errIsErr_err Value.errGet_ok Value.errGet_err
   Value.errGetErr_ok Value.errGetErr_err Value.errWrap_name Env.set Value.asInt Value.asBool ofOpt_some ofOpt_none ofExcept_ok
-  ofExcept_error Option.not_isSome optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr
+  ofExcept_error Option.not_isSome optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept isNonErr_eq
   isErr_ok isErr_error unwrapPayload_ok unwrapPayload_error unwrapErr_ok unwrapErr_error optPayload_some
   optPayload_none arithFn divFn cmpFn bitFn countFn permuteFn shiftFn Value.withCount
   overflowFn overflowBits overflowVal overflowOf overflowTy? shlChk_log2 shrChk_log2 shlChk_const shrChk_const
