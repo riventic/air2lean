@@ -88,6 +88,7 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 # This file and the fixture of the rejected bindings, as the kill ledger names them (Q02).
 SELF = 'tests/roadmap/air-semantics/test_lean.py'
+DEPS = certificate_check.census.load('lean-deps')
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
@@ -235,6 +236,18 @@ def lake_env(*command):
         return subprocess.run(['lake', 'env', *command], cwd=ROOT, capture_output=True, text=True, timeout=1800)
 
 
+BUILT, BUILD_LOCK = set(), threading.Lock()
+
+
+def build_imports(path):
+    """Lake builds the library modules that `path` imports: a generated module or certificate imports some that
+    nothing else of a checkout has built (the OS rows, the rules of one kind of value)."""
+    with BUILD_LOCK:  # Lake has no lock of its own
+        if missing := sorted(m for m in DEPS.imports(path) - BUILT if m.split('.')[0] in DEPS.lib_roots()):
+            subprocess.run(['lake', 'build', *missing], cwd=ROOT, check=True)
+            BUILT.update(missing)
+
+
 def together(calls):
     """Run the independent `calls` (a function and its arguments), whose Lean processes share `LEAN_SLOTS`.
     After all have ended, the failures are printed and the first one is raised."""
@@ -247,11 +260,13 @@ def together(calls):
 
 
 def lean(path):
+    build_imports(path)
     return lake_env('lean', str(path))
 
 
 def run_certificate(cert, tmp, *flags):
     """`lean` on `cert`, which may import the modules compiled into `tmp`."""
+    build_imports(cert)
     return lake_env('sh', '-c', 'LEAN_PATH="$1:$LEAN_PATH"; shift; exec lean "$@"', 'sh', str(tmp), *flags, str(cert))
 
 
@@ -1251,9 +1266,6 @@ def main():
         check_native_binding()
         return
     LEAN_SLOTS = threading.Semaphore(args.jobs)
-    # The modules that a certificate imports only for some functions.
-    imports = set(re.findall(r'import (Air2Lean(?:\.\w+)+)', (ROOT / 'Air2Lean/Certificate.lean').read_text()))
-    subprocess.run(['lake', 'build', *sorted(imports)], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as tmp:
         def apart(check, *inputs):
             """`check` with a directory of its own."""
