@@ -17,7 +17,7 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `variants.scale`: inst 9: an instruction outside the fragment: `setUnionTag`
+* `variants.scale`: inst 2: a local that the translator and the semantics place differently
 * `variants.totalArea`: inst 14: a tagged union from a call, or from the payload of another value
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate

@@ -8254,6 +8254,32 @@ theorem match_isPtr {β : Type} (p : Zig.Ptr → β) (o : Value → β) :
   cases v <;> first | rfl | cases h
 attribute [air_sem] match_isPtr
 
+/-! The value of a `?*T` need not be a constructor: `Value.asOptPtr` stays folded until it is one, or the encoding of
+an `Option Zig.Ptr`, and the operand of a cast or a comparison (`optPtrOperand`) is read by it. -/
+
+@[air_sem] theorem asOptPtr_ofOpt (x : Option Zig.Ptr) : (Value.ofOpt Value.ptr x).asOptPtr = pure x := by
+  cases x <;> rfl
+@[air_sem] theorem asOptPtr_none : Value.optNone.asOptPtr = pure none := rfl
+@[air_sem] theorem asOptPtr_some (p : Zig.Ptr) : (Value.optSome (.ptr p)).asOptPtr = pure (some p) := rfl
+
+-- `usizeOf?` at a 32-bit target: its test for the 64-bit width is false in both parts.
+attribute [air_sem] false_and
+
+/-- `@ptrFromInt` to a `?*T` gives the encoding of the generated `Option Zig.Ptr`. -/
+@[air_sem] theorem optPtrOfAddr_eq (al n : Nat) :
+    optPtrOfAddr al n = (do Zig.checkAddr al false n; Value.ofOpt Value.ptr <$> Zig.optPtrFromAddr n) := by
+  simp only [optPtrOfAddr, map_eq_pure_bind]
+  exact bind_congr fun _ => bind_congr fun x => by cases x <;> rfl
+
+@[air_sem] theorem match_asOptPtr (v : Value) (a : Nat) :
+    (match true, some a, v with
+      | true, some a, .optSome (.ptr p) => (pure (some p, a) : Result (Option Zig.Ptr × Nat))
+      | true, some a, .optNone => pure (none, a)
+      | _, _, _ => stuck) = (do let o ← v.asOptPtr; pure (o, a)) := by
+  cases v with
+  | optSome y => cases y <;> rfl
+  | _ => rfl
+
 /-- `packedCast?`, once the type of the operand is known: before that the match on the dictionaries is stuck, and the
 fact of a certificate no longer applies. -/
 theorem packedCast?_known {f : Func} {src dst : TyId} (_ : f.types[src]?.isSome = true) :
