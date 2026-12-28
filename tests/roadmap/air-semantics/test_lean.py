@@ -894,6 +894,9 @@ PART_FUNCTIONS = [
     ('global-init', [f'air-tls/{v}/x86_64-linux' for v in VERSIONS[1:]], 'tls', ['currentCount', 'uLocalB']),
     ('big-endian', [f'air/{v}/agg_bytes/s390x-linux' for v in VERSIONS], 'agg_bytes', ['unionByte']),
     ('zig017', ['tovec/air/0.17.1'], 'tovec', ['toVecBool', 'toVecI16', 'toVecZ16']),
+    # Zig 0.17's `@bitCast` goes through the logical bits.
+    ('lang-long-tail', [f'air/vector_casts/{v}' for v in VERSIONS[:3]], 'vector_casts',
+     ['boolItemToLane', 'bytesToLanes', 'eqlChunk', 'lanesToBytes', 'u24ItemToLane', 'u24LaneToItem']),
 ]
 PART_MUTANTS = {
     'err-code-of-smaller-set': (

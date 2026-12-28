@@ -3175,6 +3175,9 @@ def payloadFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.
   Cert.laneCast_{rule} enc rfl rfl rfl v"
     out := out.push s!"theorem {air}_laneCastTys{s}_{t} : Sem.laneCastTys {air} {s} {t} = true := rfl"
     names := names ++ [s!"{air}_laneCast{s}_{t}", s!"{air}_laneCastTys{s}_{t}"]
+    -- Such a cast is no coercion in memory (`Sem.coerces`), which a `bitcast` asks first; `high` as in `arrayFacts`.
+    out := out ++ #[s!"theorem {air}_coerces{s}_{t} : Sem.coerces {air} {s} {t} = false := by decide +kernel",
+      s!"attribute [local air_sem high] {air}_coerces{s}_{t}"]
   unless names.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate names}"
   return out
 
