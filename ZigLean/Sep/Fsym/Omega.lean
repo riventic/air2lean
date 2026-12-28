@@ -21,14 +21,14 @@ variable to eliminate), with two differences:
 
 namespace Zig.Auto
 
-open Lean Meta Elab.Tactic.Omega
+open Lean Meta Elab.Tactic.Omega Lean.Omega
 
 /-- `Problem.dealWithHardEquality` without the lookup of the new atom. -/
 def solveHard (p : Problem) (c : Coeffs) : OmegaM Problem := do
   let some ⟨_, ⟨some r, some r'⟩, j⟩ := p.constraints[c]? | return p
   let m := c.minNatAbs + 1
   -- the value of the new variable, from the atoms so far
-  let x := mkApp3 (.const ``Lean.Omega.bmod_div_term []) (toExpr m) (toExpr c) (← atomsCoeffs)
+  let x := mkApp3 (.const ``bmod_div_term []) (toExpr m) (toExpr c) (← atomsCoeffs)
   let i := (← getThe Elab.Tactic.Omega.State).atoms.size
   modifyThe Elab.Tactic.Omega.State fun s => { s with atoms := s.atoms.insert x i }
   if hr : r' = r then
@@ -106,7 +106,7 @@ partial def addFact (p : MetaProblem) (h : Expr) : OmegaM (MetaProblem × Nat) :
 where
   /-- The constraint `add` on the linear combination of `e`, with the facts about its new atoms. -/
   addLinear (p : MetaProblem) (e : Expr)
-      (add : Problem → Lean.Omega.LinearCombo → OmegaM Expr → Problem) : OmegaM MetaProblem := do
+      (add : Problem → LinearCombo → OmegaM Expr → Problem) : OmegaM MetaProblem := do
     let (lc, prf, facts) ← asLinearCombo e
     return { p with
       facts := facts.filter (!p.processedFacts.contains ·) ++ p.facts
