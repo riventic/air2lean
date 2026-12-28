@@ -348,7 +348,7 @@ def command_of(directory, output, limit_mib=MEMORY_MIB):
 def elaborate_all(units, state, jobs, mem_mib):
     """Elaborate the units without a result, small ones first: most functions are in them. Then again those that
     needed more than their estimate (a proof that fails may take several times it), each with `MEMORY_MIB`. Lake
-    builds the library modules before, and Lean then the models of the registries (`model_modules`)."""
+    builds the library modules before."""
     par, deps = census.load('par'), census.load('lean-deps')
     todo = [unit for unit in units if not (state / f'{unit.key}.json').is_file()]
     print(f'certificate-check: {len(todo)} of {len(units)} units to elaborate', flush=True)
@@ -369,6 +369,7 @@ def elaborate_all(units, state, jobs, mem_mib):
         roots, imported = deps.lib_roots(), set().union(*(deps.imports(path) for path in sources))
         subprocess.run(['lake', 'build', *sorted(m for m in imported if m.split('.')[0] in roots)], cwd=ROOT,
                        check=True, stdout=sys.stderr)
+        # The models of the registries are in no library: Lean compiles them here.
         built = Path(tmp) / 'models'
         env['LEAN_PATH'] = os.pathsep.join((str(built), env['LEAN_PATH']))
         for module, place in models:
