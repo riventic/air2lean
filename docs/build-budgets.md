@@ -224,6 +224,8 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   The assurance tools refuse a `LEAN_SYSROOT` overlay, so
   only builds use it: the root, tests/diff and standalone-file phases and the proof-fixture
   package's build in fixture-checks.
+  A check that audits theorems or reads Lean's metadata (`air2lean --air-certificate` of a recursive group) fails under it with
+  `unsupported caller LEAN_SYSROOT overlay`, so run a fixture's `check.sh` or `air-semantics/test_lean.py` in a fixed guard.
 - **Measured peaks** (`scripts/lean-peaks.py`). Each successful elaboration records the
   kernel's high-water mark of its Lean process (`peak_process_rss_kib`, exact, not sampled) for
   its module's path and source SHA-256, the last 3, in `<lock>.d/lean-peaks.json` on the machine

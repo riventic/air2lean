@@ -153,7 +153,7 @@ def calledAfter : Func :=
 def voids : Oracle := fun _ _ => pure .void
 
 theorem g_not_panic : panicOf? "canon.g" = none := by rfl
-theorem g_unbound : threadFn? "canon.g" .std = none := (rfl)
+theorem g_unbound : boundStdFn? "canon.g" .std = none := (rfl)
 
 theorem called_before (prog : Prog) : outcome (execFunc prog voids calledBefore []) mem = none := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>

@@ -523,6 +523,12 @@ theorem evalMem_cmp_ne (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : Cmp
       split <;> exact okR_run_map (P := (· ≠ Value.refNew)) _ (fun _ h => by cases h) m
     · exact okR_run_lift hlanes m
 
+theorem plainEq_refNew_left (y : Value) : plainEq .refNew y = stuck := by
+  cases y <;> first | rfl | simp only [plainEq]
+
+theorem plainEq_refNew (x : Value) : plainEq x .refNew = stuck := by
+  cases x <;> first | rfl | simp only [plainEq] | (rename_i w; cases w <;> first | rfl | simp only [plainEq])
+
 /-- A comparison with the address of a read-only copy without a value has no value. -/
 theorem evalMem_cmp_refNew (f : Func) {env : Env} (id : InstId) (ty : TyId) (o : CmpOp) {a b : Val}
     {p : InstId} {t : TyId} (hp : env p = some (t, .refNew)) (ht : (pointee? f t).isSome = true)
@@ -563,7 +569,9 @@ theorem evalMem_cmp_refNew (f : Func) {env : Env} (id : InstId) (ty : TyId) (o :
     · simp only [evalPure]
       rcases h with rfl | rfl
       · simp only [hty, Option.bind_some, hcmp, ho, pure_bind, hpk]
-        exact okR_stuck
+        cases o <;> first
+          | exact okR_stuck
+          | (refine okR_bind fun _ => ?_; rw [plainEq_refNew_left]; exact okR_stuck)
       · simp only [ho, pure_bind]
         split
         · refine okR_bind fun _ => okR_bind fun _ => ?_
@@ -581,6 +589,8 @@ theorem evalMem_cmp_refNew (f : Func) {env : Env} (id : InstId) (ty : TyId) (o :
               obtain ⟨u, -, hd⟩ := Option.bind_eq_some_iff.mp hd
               simp only [packedEq, packedVal_refNew hd, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
               exact okR_stuck
+            · rw [plainEq_refNew]; exact okR_stuck
+            · rw [plainEq_refNew]; exact okR_stuck
             · exact okR_stuck
   simp only [evalMem]
   split
