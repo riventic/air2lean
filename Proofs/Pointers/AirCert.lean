@@ -3,6 +3,7 @@ import Air2Lean.SemCallers
 import Air2Lean.SemLocals
 import Air2Lean.ProgramFacts
 import Air2Lean.SemStruct
+import Air2Lean.SemPayloadPtr
 import Proofs.Pointers.Gen
 
 set_option linter.unusedSimpArgs false
@@ -11,12 +12,11 @@ namespace Pointers.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `pointers.addDown`, `pointers.addTo`, `pointers.copyJob`, `pointers.delay`, `pointers.dueOf`, `pointers.maxPtr`, `pointers.same`, `pointers.setOpt`, `pointers.sumTo`, `pointers.swap`
+/-! Certified: `pointers.addDown`, `pointers.addTo`, `pointers.bumpOpt`, `pointers.copyJob`, `pointers.delay`, `pointers.dueOf`, `pointers.maxPtr`, `pointers.same`, `pointers.setOpt`, `pointers.setOptJob`, `pointers.sumTo`, `pointers.swap`
 
 Outside the certificate fragment:
 
-* `pointers.bumpOpt`: inst 2: an instruction outside the fragment: `isNullPtr`
-* `pointers.setOptJob`: inst 2: an instruction outside the fragment: `optPayloadPtr`
+(none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -12423,6 +12423,17 @@ theorem entry_addTo : program.entryTicked "pointers.addTo" = false :=
 theorem frame_addTo : program.framed "pointers.addTo" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 
+/-- The decoded canonical AIR of `pointers.bumpOpt` in the original program. -/
+def air_bumpOpt : _root_.Air2Lean.Func := source_2
+
+theorem lookup_bumpOpt : program.lookup "pointers.bumpOpt" = some air_bumpOpt := rfl
+theorem policy_bumpOpt : program.ticked "pointers.bumpOpt" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem entry_bumpOpt : program.entryTicked "pointers.bumpOpt" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem frame_bumpOpt : program.framed "pointers.bumpOpt" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+
 /-- The decoded canonical AIR of `pointers.copyJob` in the original program. -/
 def air_copyJob : _root_.Air2Lean.Func := source_3
 
@@ -12489,6 +12500,17 @@ theorem entry_setOpt : program.entryTicked "pointers.setOpt" = false :=
 theorem frame_setOpt : program.framed "pointers.setOpt" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
 
+/-- The decoded canonical AIR of `pointers.setOptJob` in the original program. -/
+def air_setOptJob : _root_.Air2Lean.Func := source_9
+
+theorem lookup_setOptJob : program.lookup "pointers.setOptJob" = some air_setOptJob := rfl
+theorem policy_setOptJob : program.ticked "pointers.setOptJob" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem entry_setOptJob : program.entryTicked "pointers.setOptJob" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem frame_setOptJob : program.framed "pointers.setOptJob" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+
 /-- The decoded canonical AIR of `pointers.sumTo` in the original program. -/
 def air_sumTo : _root_.Air2Lean.Func := source_10
 
@@ -12516,6 +12538,34 @@ attribute [local air_sem ↓] air_addDown_slots
 
 theorem air_addTo_slots : slotsOf air_addTo = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_addTo_slots
+
+theorem air_bumpOpt_name : air_bumpOpt.name = "pointers.bumpOpt" := rfl
+theorem air_bumpOpt_dialect : air_bumpOpt.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_bumpOpt_body : air_bumpOpt.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨11, 1, (.line 2)⟩,
+    ⟨1, 1, (.block #[⟨2, 2, (.isNullPtr false (.inst 0))⟩,
+    ⟨3, 3, (.condBr (.inst 2) #[⟨4, 4, (.optPayloadPtr false (.inst 0))⟩,
+    ⟨12, 1, (.dbg (some "v") (some (.inst 4)))⟩,
+    ⟨13, 1, (.line 2)⟩,
+    ⟨5, 5, (.load (.inst 4))⟩,
+    ⟨14, 1, (.line 2)⟩,
+    ⟨6, 5, (.arith .add .checked (.inst 5) (.int 5 (1 : Int)))⟩,
+    ⟨7, 1, (.store (.inst 4) (.inst 6))⟩,
+    ⟨8, 3, (.br 1 .void)⟩] #[⟨9, 3, (.br 1 .void)⟩])⟩])⟩,
+    ⟨10, 3, (.ret .void)⟩] := rfl
+theorem air_bumpOpt_types : air_bumpOpt.types = #[(.ptr "one" false 6), .void, .bool, .noreturn, (.ptr "one" false 5), (.int false 32), (.optional 5)] := rfl
+theorem air_bumpOpt_layouts : air_bumpOpt.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_bumpOpt_params : air_bumpOpt.params = #[0] := rfl
+theorem air_bumpOpt_ioModel : air_bumpOpt.ioModel = .std := rfl
+attribute [local air_sem] air_bumpOpt_name air_bumpOpt_dialect air_bumpOpt_body air_bumpOpt_types air_bumpOpt_layouts air_bumpOpt_params air_bumpOpt_ioModel
+
+
+theorem air_bumpOpt_isSomeAt6 (q : Zig.Ptr) (a : Nat) : optIsSomeAt air_bumpOpt 6 q a = @Zig.optIsSome (BitVec 32) (inferInstance : Zig.Enc (BitVec 32)) q :=
+  Cert.optIsSomeAt_of rfl rfl rfl ((fun n : Nat => (Stored.int (f := air_bumpOpt.noBody) (n := n + 0) (t := 5) (s := false) (w := 32) rfl rfl)) 7) q a
+attribute [local air_sem ↓] air_bumpOpt_isSomeAt6
+theorem air_bumpOpt_slots : slotsOf air_bumpOpt = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_bumpOpt_slots
 
 /-- struct `pointers.Job`: the aggregate of its fields' values, and the structure of an aggregate. -/
 abbrev struct_pointers'Job : Type := Pointers.Job
@@ -12636,6 +12686,33 @@ attribute [local air_sem ↓] air_setOpt_ok1 air_setOpt_store1 air_setOpt_storeU
 theorem air_setOpt_slots : slotsOf air_setOpt = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_setOpt_slots
 
+theorem air_setOptJob_name : air_setOptJob.name = "pointers.setOptJob" := rfl
+theorem air_setOptJob_dialect : air_setOptJob.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_setOptJob_body : air_setOptJob.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨10, 2, (.line 2)⟩,
+    ⟨2, 3, (.optPayloadPtr true (.inst 0))⟩,
+    ⟨3, 4, (.fieldPtr (.inst 2) 0)⟩,
+    ⟨4, 2, (.store (.inst 3) (.inst 1))⟩,
+    ⟨5, 4, (.fieldPtr (.inst 2) 1)⟩,
+    ⟨6, 2, (.store (.inst 5) (.int 1 (2 : Int)))⟩,
+    ⟨7, 5, (.fieldPtr (.inst 2) 2)⟩,
+    ⟨8, 2, (.store (.inst 7) (.int 6 (3 : Int)))⟩,
+    ⟨9, 7, (.ret .void)⟩] := rfl
+theorem air_setOptJob_types : air_setOptJob.types = #[(.ptr "one" false 8), (.int false 32), .void, (.ptr "one" false 9), (.ptr "one" false 1), (.ptr "one" false 6), (.int false 8), .noreturn, (.optional 9), (.struct "pointers.Job" "auto" #[("duration", 1), ("due", 1), ("weight", 6)])] := rfl
+theorem air_setOptJob_layouts : air_setOptJob.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 12), align := (some 4), offsets := #[0, 4, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_setOptJob_params : air_setOptJob.params = #[0, 1] := rfl
+theorem air_setOptJob_ioModel : air_setOptJob.ioModel = .std := rfl
+attribute [local air_sem] air_setOptJob_name air_setOptJob_dialect air_setOptJob_body air_setOptJob_types air_setOptJob_layouts air_setOptJob_params air_setOptJob_ioModel
+
+
+theorem air_setOptJob_setSomeAt8 (q : Zig.Ptr) (same : Zig.MemM Zig.Ptr) : optSetSomeAt air_setOptJob 8 q same = @Zig.optSetSome (struct_pointers'Job) (inferInstance : Zig.Enc (struct_pointers'Job)) q :=
+  Cert.optSetSomeAt_of rfl rfl rfl ((fun n : Nat => (Stored.struct (f := air_setOptJob.noBody) (n := n + 1) (t := 9) (toFields := (fun v : struct_pointers'Job => (v.duration, v.due, v.weight))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) × (BitVec 8) => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : struct_pointers'Job))) (fields := #[("duration", 1), ("due", 1), ("weight", 6)]) (l := { size := (some 12), align := (some 4), offsets := #[0, 4, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.cons (Stored.int (f := air_setOptJob.noBody) (n := n + 0) (t := 1) (s := false) (w := 32) rfl rfl) (StoredFields.cons (Stored.int (f := air_setOptJob.noBody) (n := n + 0) (t := 1) (s := false) (w := 32) rfl rfl) (StoredFields.last (Stored.int (f := air_setOptJob.noBody) (n := n + 0) (t := 6) (s := false) (w := 8) rfl rfl)))))) 9) q same
+attribute [local air_sem ↓] air_setOptJob_setSomeAt8
+theorem air_setOptJob_slots : slotsOf air_setOptJob = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_setOptJob_slots
+
 theorem air_sumTo_name : air_sumTo.name = "pointers.sumTo" := rfl
 theorem air_sumTo_dialect : air_sumTo.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_sumTo_body : air_sumTo.body =
@@ -12693,18 +12770,22 @@ theorem bound_1 : threadFn? "pointers.addTo" .std = none := (rfl)
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
   "pointers.addTo",
+  "pointers.bumpOpt",
   "pointers.copyJob",
   "pointers.delay",
   "pointers.dueOf",
   "pointers.maxPtr",
   "pointers.same",
   "pointers.setOpt",
+  "pointers.setOptJob",
   "pointers.swap"]
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle
   | "pointers.addTo", args =>
     (fun _ => Value.void) <$> Pointers.addTo ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)
+  | "pointers.bumpOpt", args =>
+    (fun _ => Value.void) <$> Pointers.bumpOpt ((args.getD 0 .void).toPtr)
   | "pointers.copyJob", args =>
     (fun _ => Value.void) <$> Pointers.copyJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)
   | "pointers.delay", args =>
@@ -12717,6 +12798,8 @@ def gen : Oracle
     (fun v => (Value.bool v)) <$> Pointers.same ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)
   | "pointers.setOpt", args =>
     (fun _ => Value.void) <$> Pointers.setOpt ((args.getD 0 .void).toPtr) (Value.toOpt (fun x => (Value.toBV 32 x)) (args.getD 1 .void))
+  | "pointers.setOptJob", args =>
+    (fun _ => Value.void) <$> Pointers.setOptJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)
   | "pointers.swap", args =>
     (fun _ => Value.void) <$> Pointers.swap ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)
   | _, _ => StateT.lift stuck
@@ -12741,6 +12824,26 @@ theorem addTo_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [addTo_step gen v0.toPtr (v1.toBV 32)]
+  simp only [gen, air_sem]
+
+set_option maxHeartbeats 400000 in
+/-- `pointers.bumpOpt`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem bumpOpt_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
+    (execFunc program call air_bumpOpt [(Value.ptr p0)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Pointers.bumpOpt p0).run m := by
+  conv => rhs; rw [Pointers.bumpOpt]
+  simp (maxSteps := 2000000) only [air_sem, policy_bumpOpt, entry_bumpOpt, frame_bumpOpt, source_2]
+
+theorem bumpOpt_fix (args : List Value)
+    (h : argsOk air_bumpOpt air_bumpOpt.params.toList args = true) :
+    execFunc program gen air_bumpOpt args = gen "pointers.bumpOpt" args := by
+  replace h : argsOk air_bumpOpt [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOk (.ptr "one" false 6) v0 = true := h0
+  rw [valOk_ptr (hs := by decide) h0]
+  refine StateT.ext fun m => ?_
+  rw [bumpOpt_step gen v0.toPtr]
   simp only [gen, air_sem]
 
 /-- `pointers.copyJob`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -12873,6 +12976,28 @@ theorem setOpt_fix (args : List Value)
   rw [setOpt_step gen v0.toPtr (Value.toOpt (fun x => (Value.toBV 32 x)) v1)]
   simp only [gen, air_sem]
 
+/-- `pointers.setOptJob`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem setOptJob_step (call : Oracle) (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
+    (execFunc program call air_setOptJob [(Value.ptr p0), (Value.int false 32 p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Pointers.setOptJob p0 p1).run m := by
+  conv => rhs; rw [Pointers.setOptJob]
+  simp (maxSteps := 2000000) only [air_sem, policy_setOptJob, entry_setOptJob, frame_setOptJob, source_9]
+
+theorem setOptJob_fix (args : List Value)
+    (h : argsOk air_setOptJob air_setOptJob.params.toList args = true) :
+    execFunc program gen air_setOptJob args = gen "pointers.setOptJob" args := by
+  replace h : argsOk air_setOptJob [0, 1] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOk (.ptr "one" false 8) v0 = true := h0
+  rw [valOk_ptr (hs := by decide) h0]
+  replace h1 : valOk (.int false 32) v1 = true := h1
+  rw [valOk_int h1]
+  refine StateT.ext fun m => ?_
+  rw [setOptJob_step gen v0.toPtr (v1.toBV 32)]
+  simp only [gen, air_sem]
+
 /-- `pointers.swap`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem swap_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program call air_swap [(Value.ptr p0), (Value.ptr p1)]).run m =
@@ -12897,7 +13022,7 @@ theorem swap_fix (args : List Value)
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_copyJob] at hp; cases hp; exact copyJob_fix args ha), (by intro f args hp ha; rw [lookup_delay] at hp; cases hp; exact delay_fix args ha), (by intro f args hp ha; rw [lookup_dueOf] at hp; cases hp; exact dueOf_fix args ha), (by intro f args hp ha; rw [lookup_maxPtr] at hp; cases hp; exact maxPtr_fix args ha), (by intro f args hp ha; rw [lookup_same] at hp; cases hp; exact same_fix args ha), (by intro f args hp ha; rw [lookup_setOpt] at hp; cases hp; exact setOpt_fix args ha), (by intro f args hp ha; rw [lookup_swap] at hp; cases hp; exact swap_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_addTo] at hp; cases hp; exact addTo_fix args ha), (by intro f args hp ha; rw [lookup_bumpOpt] at hp; cases hp; exact bumpOpt_fix args ha), (by intro f args hp ha; rw [lookup_copyJob] at hp; cases hp; exact copyJob_fix args ha), (by intro f args hp ha; rw [lookup_delay] at hp; cases hp; exact delay_fix args ha), (by intro f args hp ha; rw [lookup_dueOf] at hp; cases hp; exact dueOf_fix args ha), (by intro f args hp ha; rw [lookup_maxPtr] at hp; cases hp; exact maxPtr_fix args ha), (by intro f args hp ha; rw [lookup_same] at hp; cases hp; exact same_fix args ha), (by intro f args hp ha; rw [lookup_setOpt] at hp; cases hp; exact setOpt_fix args ha), (by intro f args hp ha; rw [lookup_setOptJob] at hp; cases hp; exact setOptJob_fix args ha), (by intro f args hp ha; rw [lookup_swap] at hp; cases hp; exact swap_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
@@ -12916,6 +13041,18 @@ theorem addTo_complete (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Pointers.addTo p0 p1).run m)
       ((runOn program table "pointers.addTo" [(Value.ptr p0), (Value.int false 32 p1)]).run m) :=
   rel_of_eq (addTo_run p0 p1 m).symm
+
+/-- `pointers.bumpOpt` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem bumpOpt_run (p0 : Zig.Ptr) (m : Zig.Mem) :
+    (runOn program table "pointers.bumpOpt" [(Value.ptr p0)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Pointers.bumpOpt p0).run m := by
+  rw [runOn_of_lookup (by decide) lookup_bumpOpt]
+  exact bumpOpt_step _ p0 m
+
+theorem bumpOpt_complete (p0 : Zig.Ptr) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Pointers.bumpOpt p0).run m)
+      ((runOn program table "pointers.bumpOpt" [(Value.ptr p0)]).run m) :=
+  rel_of_eq (bumpOpt_run p0 m).symm
 
 /-- `pointers.copyJob` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem copyJob_run (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
@@ -12989,6 +13126,18 @@ theorem setOpt_complete (p0 : Zig.Ptr) (p1 : Option (BitVec 32)) (m : Zig.Mem) :
       ((runOn program table "pointers.setOpt" [(Value.ptr p0), (Value.ofOpt (fun x => (Value.int false 32 x)) p1)]).run m) :=
   rel_of_eq (setOpt_run p0 p1 m).symm
 
+/-- `pointers.setOptJob` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem setOptJob_run (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
+    (runOn program table "pointers.setOptJob" [(Value.ptr p0), (Value.int false 32 p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Pointers.setOptJob p0 p1).run m := by
+  rw [runOn_of_lookup (by decide) lookup_setOptJob]
+  exact setOptJob_step _ p0 p1 m
+
+theorem setOptJob_complete (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Pointers.setOptJob p0 p1).run m)
+      ((runOn program table "pointers.setOptJob" [(Value.ptr p0), (Value.int false 32 p1)]).run m) :=
+  rel_of_eq (setOptJob_run p0 p1 m).symm
+
 /-- `pointers.swap` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem swap_run (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
     (runOn program table "pointers.swap" [(Value.ptr p0), (Value.ptr p1)]).run m =
@@ -13004,7 +13153,7 @@ theorem swap_complete (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
     Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
-  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, air_addTo, source_1, lookup_copyJob, source_3, lookup_delay, air_delay, source_4, lookup_dueOf, air_dueOf, source_5, lookup_maxPtr, source_6, lookup_same, air_same, source_7, lookup_setOpt, source_8, lookup_swap, air_swap, source_11]
+  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_addTo, air_addTo, source_1, lookup_bumpOpt, source_2, lookup_copyJob, source_3, lookup_delay, air_delay, source_4, lookup_dueOf, air_dueOf, source_5, lookup_maxPtr, source_6, lookup_same, air_same, source_7, lookup_setOpt, source_8, lookup_setOptJob, source_9, lookup_swap, air_swap, source_11]
 
 def typed_addTo (args : List Value) : Bool := argsOk air_addTo air_addTo.params.toList args
 theorem typed_addTo_ok (p0 : Zig.Ptr) (p1 : BitVec 32) : typed_addTo [(Value.ptr p0), (Value.int false 32 p1)] = true := rfl
