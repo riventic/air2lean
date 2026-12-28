@@ -173,7 +173,7 @@ theorem forge_not_cellFree : ¬ Renumber.Oracle.CellFree forge := fun h => by
   cases this
 
 /-- No call of a program's own semantics returns the address of a copy. -/
-theorem run_not_ref (p : Prog) (name : String) (vs : List Value) (hvs : vs.all Value.noCell = true)
+theorem run_not_ref (p : Prog) [Models p] (name : String) (vs : List Value) (hvs : vs.all Value.noCell = true)
     (m m' : Zig.Mem) (t : TyId) (v : Value) :
     ((run p name vs).run m).run ≠ some (.ok (.ref t v, m')) := fun h => by
   have := Renumber.run_cellFree p name vs hvs m _ h

@@ -170,7 +170,7 @@ class UniverseTests(unittest.TestCase):
 
         with mock.patch.multiple(universe, universe=lambda: ([], units), compile_all=lambda *a, **_: [],
                                  prepare_compilation=lambda *a: {}, seal_compilation=lambda *a: None,
-                                 audit_modules=audit_modules,
+                                 audit_modules=audit_modules, compare_premises=lambda reports: [],
                                  write_report=lambda *a: None), \
                 tempfile.TemporaryDirectory() as temp:
             report = universe.audit(Path(temp), False, None, None)
@@ -1092,8 +1092,32 @@ class CompiledUnitTests(unittest.TestCase):
             [*self.paths, universe.lib_of(Path(context['output_dir']), 'local')],
             self.toolchain), frozenset())
 
+    def test_the_audit_fails_on_a_premise_that_the_index_lacks(self):
+        premises = universe.premises_module()
+        gap, seen, repo = 'local/Owned/Main.lean: the premise index lacks premises of p: IOM-01', [], mock.Mock(errors=[])
+
+        def compare(given, report, source_files):
+            self.assertIs(given, repo)
+            seen.append((report['modules'], source_files))
+            errors = [gap] if 'Owned.Main' in source_files else []
+            return {'status': 'fail' if errors else 'pass', 'errors': errors, 'wider': {}, 'theorem_count': 1,
+                    'source_gap_count': len(errors)}
+
+        load = mock.Mock(return_value=repo)
+        with mock.patch.multiple(premises, load_config=lambda path: {}, load_repository=load, compare_audit=compare), \
+                mock.patch.object(self, 'units', [self.basic, self.main, self.staged]):
+            report = universe.audit(self.root / 'default-audit', False, None, self.cache)
+        self.assertEqual((report['status'], report['errors']), ('fail', [gap]))
+        # Every audited module is compared, with the sources it was compiled from; they are loaded once.
+        self.assertEqual(sorted(m for modules, _ in seen for m in modules),
+                         ['Owned.Basic', 'Owned.Main', 'Universe.Staged'])
+        self.assertEqual({m: rel for _, files in seen for m, rel in files.items()},
+                         {u.module: u.file for u in (self.basic, self.main, self.staged)})
+        load.assert_called_once()
+
     def test_default_owner_forwards_binding_and_uses_fresh_output_namespaces(self):
         output = self.root / 'default-audit'
+        self.patch(universe, 'compare_premises', lambda reports: [])
         with mock.patch.object(self, 'units', [self.basic, self.main, self.staged]):
             first = universe.audit(output, False, None, self.cache)
             self.assertEqual(first['status'], 'pass', first)

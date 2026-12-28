@@ -116,6 +116,7 @@ slices.sumZ
 slices.total
 threads.claimOnce
 threads.disjoint
+threads.parallelCounter
 threads.race
 threads.xchgRace
 variants.advance

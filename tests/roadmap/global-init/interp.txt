@@ -1,15 +1,15 @@
-parts 0.14.1 s390x-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: bitsA bitsC uBitsB nestedLow uNestedHigh uNestedY uRawBits lanesFirst lanesLast uLanesMid opsAdd definedLater storeMaybe uStoreMaybe storeResult uStoreResult storeResultBytes storeChoice uStoreChoice storeChoiceBytes storeWords uStoreWords storeBits localMaybe uLocalMaybe localBits
-parts 0.14.1 wasm32-freestanding: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: bitsA bitsC uBitsB nestedLow uNestedHigh uNestedY uRawBits lanesFirst lanesLast uLanesMid opsAdd definedLater storeMaybe uStoreMaybe storeResult uStoreResult storeResultBytes storeChoice uStoreChoice storeChoiceBytes storeWords uStoreWords storeBits localMaybe uLocalMaybe localBits
-parts 0.14.1 x86_64-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: bitsA bitsC uBitsB nestedLow uNestedHigh uNestedY uRawBits lanesFirst lanesLast uLanesMid opsAdd definedLater storeMaybe uStoreMaybe storeResult uStoreResult storeResultBytes storeChoice uStoreChoice storeChoiceBytes storeWords uStoreWords storeBits localMaybe uLocalMaybe localBits
-parts 0.15.2 x86_64-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: bitsA bitsC uBitsB nestedLow uNestedHigh uNestedY uRawBits lanesFirst lanesLast uLanesMid opsAdd definedLater storeMaybe uStoreMaybe storeResult uStoreResult storeResultBytes storeChoice uStoreChoice storeChoiceBytes storeWords uStoreWords storeBits
-parts 0.16.0 x86_64-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: bitsA bitsC uBitsB nestedLow uNestedHigh uNestedY uRawBits lanesFirst lanesLast uLanesMid opsAdd definedLater storeMaybe uStoreMaybe storeResult uStoreResult storeResultBytes storeChoice uStoreChoice storeChoiceBytes storeWords uStoreWords storeBits
-parts 0.17.1 s390x-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: bitsA bitsC uBitsB nestedLow uNestedHigh uNestedY uRawBits wordsLane uWordsLane lanesFirst lanesLast uLanesMid opsAdd definedLater storeMaybe uStoreMaybe storeResult uStoreResult storeResultBytes storeChoice uStoreChoice storeChoiceBytes storeWords uStoreWords storeBits localBits
-parts 0.17.1 wasm32-freestanding: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: bitsA bitsC uBitsB nestedLow uNestedHigh uNestedY uRawBits wordsLane uWordsLane lanesFirst lanesLast uLanesMid opsAdd definedLater storeMaybe uStoreMaybe storeResult uStoreResult storeResultBytes storeChoice uStoreChoice storeChoiceBytes storeWords uStoreWords storeBits
-parts 0.17.1 x86_64-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: bitsA bitsC uBitsB nestedLow uNestedHigh uNestedY uRawBits wordsLane uWordsLane lanesFirst lanesLast uLanesMid opsAdd definedLater storeMaybe uStoreMaybe storeResult uStoreResult storeResultBytes storeChoice uStoreChoice storeChoiceBytes storeWords uStoreWords storeBits
+parts 0.14.1 s390x-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: opsAdd definedLater
+parts 0.14.1 wasm32-freestanding: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: opsAdd definedLater
+parts 0.14.1 x86_64-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: opsAdd definedLater
+parts 0.15.2 x86_64-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: opsAdd definedLater
+parts 0.16.0 x86_64-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: opsAdd definedLater
+parts 0.17.1 s390x-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: opsAdd definedLater
+parts 0.17.1 wasm32-freestanding: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: opsAdd definedLater
+parts 0.17.1 x86_64-linux: 26 blocks, without bytes: none (0 blocks); 79 roots, stuck: opsAdd definedLater
 tls 0.15.2 x86_64-linux: 4 blocks, without bytes: none (0 blocks); 6 roots, stuck: statusIsHigh currentLast
 tls 0.16.0 x86_64-linux: 4 blocks, without bytes: none (0 blocks); 6 roots, stuck: statusIsHigh currentLast
 tls 0.17.1 x86_64-linux: 4 blocks, without bytes: none (0 blocks); 6 roots, stuck: statusIsHigh currentLast
-escape 0.14.1 x86_64-linux: 7 blocks, without bytes: none (0 blocks); 18 roots, stuck: throughInterface interfaceError passError errorCleared sumSlice
-escape 0.15.2 x86_64-linux: 7 blocks, without bytes: none (0 blocks); 18 roots, stuck: throughInterface interfaceError passError errorCleared sumSlice
-escape 0.16.0 x86_64-linux: 7 blocks, without bytes: none (0 blocks); 18 roots, stuck: throughInterface interfaceError passError errorCleared sumSlice
-escape 0.17.1 x86_64-linux: 7 blocks, without bytes: none (0 blocks); 18 roots, stuck: throughInterface interfaceError passError errorCleared sumSlice
+escape 0.14.1 x86_64-linux: 7 blocks, without bytes: none (0 blocks); 18 roots, stuck: throughInterface interfaceError passError errorCleared
+escape 0.15.2 x86_64-linux: 7 blocks, without bytes: none (0 blocks); 18 roots, stuck: throughInterface interfaceError passError errorCleared
+escape 0.16.0 x86_64-linux: 7 blocks, without bytes: none (0 blocks); 18 roots, stuck: throughInterface interfaceError passError errorCleared
+escape 0.17.1 x86_64-linux: 7 blocks, without bytes: none (0 blocks); 18 roots, stuck: throughInterface interfaceError passError errorCleared
