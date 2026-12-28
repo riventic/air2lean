@@ -4618,6 +4618,18 @@
       "workloads": [
         "slices"
       ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "#1656",
+      "effect": "`parallelCounter` allocates the stack blocks of its escaping locals in the order of their `alloc`s (the counter before the thread contexts) and frees them in reverse; the same blocks with the same sizes and alignments",
+      "commits": [
+        "710cd04dd703a4ac6b4a9b10cb41bd3e69a19a1b"
+      ],
+      "workloads": [
+        "threads",
+        "threads-0.17.1"
+      ]
     }
   ]
 }
