@@ -140,6 +140,9 @@ calls with 20 to 30 facts.
   region into `arr`. `FTotalTriple.arr_slice` lifts a contract about a slice to the whole array. Pass the two
   `FTotalTriple` rules to `fsym` as arguments; what the caller says about the bytes is a pure lemma of its own
   (`padded` in the regression, the same file; `Buffered.done` in `tests/roadmap/std-sha2/StdSha2/Rules.lean`).
+* `ZigLean/Sep/Fsym/Omega.lean`: `boundedOmega`, the procedure of Lean's `omega` with the heartbeat limit
+  checked in its loops and without the lookup that costs `2 ^ n` for the `n`-th equality with no
+  coefficient `±1`: one such question did not end in the invariant generator.
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws
@@ -792,7 +795,7 @@ program: the statement it makes is a goal of the same judgment.
   arithmetic fact about such a value and the joined state has not (`JoinGoal.forgets`), an outer rest is walked per
   path: every later bound on the value would need the cases again. At the innermost rest the paths join all the
   same. A `Paths` of an older join that every path opened is cleared, because the new one says it again.
-  Regressions, each at its limit: `tests/roadmap/alloc-budget/AllocBudget/Fba.lean` (`fba_alloc`),
+  Regressions: `rounds_8` and `offset_spec` in `SepAuto/Joins.lean`; at their limits `tests/roadmap/alloc-budget/AllocBudget/Fba.lean` (`fba_alloc`),
   `tests/roadmap/alloc-translated/PageAlloc.lean` (`alloc_total`).
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
   (`splitsWalk`: no conditional, `match`, loop, call of the program or of a program that is a variable before
@@ -1271,7 +1274,14 @@ the plain facts neither prove nor refute the target, and never for the planner's
 a carve (`n = sz`, `n ≤ sz`, `sz ≤ n`: the disjointness of other regions does not bound a
 region's size, and a failed search through them is exponential: 1.8M heartbeats for a node of
 `n ≥ 24` bytes against its 24 joined header bytes in a state of three blocks, ledger
-#carve-size-probes). A **probe** (a quick `arith`, a rewrite's side condition in the discharger,
+#carve-size-probes). Nor for the questions that **the solver asks itself**: a rewrite's side condition in the
+discharger, and what step 3 asks for each power, mask and remainder of the context, whatever the target
+(`3 ≤ k`, `(a + o) % 8 = 0`). No fact decides most of them, they are asked again for every goal, and their
+searches were 9.3M of the first 12M heartbeats of the arena's `alloc` step. The plain facts therefore also answer the
+target before step 3: in a probe, one that they refute (`((p.add 16).add 8).off ≠ (p.add 24).off`) fails at
+once; an obligation goes on, as its context may be contradictory by the facts of step 3 (`0 < 2 ^ a`) or the
+congruence of atoms (ledger
+#refuted-target-case-search; regression in `SepAuto/Arith.lean`). A **probe** (a quick `arith`,
 the offsets' equation when two pointers are compared) searches the case facts within
 `probeCaseBudget` heartbeats of its own and fails past them: a probe may ask what no fact
 decides (two offsets in blocks of unknown addresses), and its failure only withholds a step
@@ -1279,6 +1289,15 @@ decides (two offsets in blocks of unknown addresses), and its failure only withh
 context's `maxHeartbeats`; wherever in the probe it runs out (in `omega`, or in a step around it
 such as the rewrite of a split term), the probe fails, while the context's own limit still ends
 the run. Obligations (a rule's side goals, `fsym_arith`) are not bounded.
+
+The **order of the facts** decides what a call of `omega` costs on 50 facts and more (`omegaOrders`):
+`omega` numbers its variables as it meets them and breaks ties of its elimination by that number.
+Most large calls are 4 to 13 times cheaper with the newest fact first, a few are 100 times dearer.
+So each order gets a try of 5000 heartbeats, then of 40000, as far as the tries take at most a tenth
+of what is left of the limit, before the run in the order of the context without a budget: a call
+that ends within the first try is what it was, and no proof found there is lost. The solver's own
+questions (`extraFacts`) have only the tries: no goal needs their answer.
+Regressions: `cheaper_order`, `optional_ends`, `elimination_ends`, `hard_equalities` in `SepAuto/Arith.lean`.
 
 A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
 become `decide`s, and an equation of two decisions the equivalence of their propositions

@@ -421,7 +421,175 @@ example (x : Nat) (y : Fin 12 → Nat) (hc : ∀ i, x ≤ 24 ∨ y i ≤ 5) (hl 
     if used > 5000 then throwError "the case facts were searched: {used} heartbeats"
   trivial
 
+/-! **The solver's own questions** (ledger #refuted-target-case-search). The alignments make it ask `3 ≤ k`,
+`(A + x0) % 8 = 0`, … for `extraFacts` and for each rewrite's side condition. No fact decides them, and a search
+through the case facts `x = 0 ∨ x = 3` meets only the last of its `2 ^ 7` cases. So the first pass asks without them. -/
+
+set_option maxHeartbeats 20000 in
+set_option linter.unusedVariables false in
+/-- A probe of a target that is false whatever the facts say: 97334 heartbeats with the questions and their
+searches. -/
+example (p : Ptr) (A k x0 x1 x2 x3 x4 x5 x6 : Nat) (hk : k < 64)
+    (h0 : x0 = 0 ∨ x0 = 3) (h1 : x1 = 0 ∨ x1 = 3) (h2 : x2 = 0 ∨ x2 = 3) (h3 : x3 = 0 ∨ x3 = 3)
+    (h4 : x4 = 0 ∨ x4 = 3) (h5 : x5 = 0 ∨ x5 = 3) (h6 : x6 = 0 ∨ x6 = 3)
+    (hs : x0 + x1 + x2 + x3 + x4 + x5 + x6 = 21)
+    (hm : (A + x0) % 2 ^ k = 0) (hn : (A + x1) % 8 = 0) : True := by
+  run_tac withMainContext do withRunCaches do
+    let p := mkIdent `p
+    let ty ← Lean.Elab.Tactic.elabTerm (← `(Ptr.off (Ptr.add (Ptr.add $p 16) 8) ≠ Ptr.off (Ptr.add $p 24))) none
+    if (← proveArith ty (quick := true)).isSome then throwError "a false target was proved"
+  trivial
+
+set_option maxHeartbeats 50000 in
+set_option linter.unusedVariables false in
+/-- A target that needs the cases is proved from them: one search, 21938 heartbeats. -/
+theorem from_cases (A k x0 x1 x2 x3 x4 x5 x6 : Nat) (hk : k < 64)
+    (h0 : x0 = 0 ∨ x0 = 3) (h1 : x1 = 0 ∨ x1 = 3) (h2 : x2 = 0 ∨ x2 = 3) (h3 : x3 = 0 ∨ x3 = 3)
+    (h4 : x4 = 0 ∨ x4 = 3) (h5 : x5 = 0 ∨ x5 = 3) (h6 : x6 = 0 ∨ x6 = 3)
+    (hs : x0 + x1 + x2 + x3 + x4 + x5 + x6 = 21)
+    (hm : (A + x0) % 2 ^ k = 0) (hn : (A + x1) % 8 = 0) : x0 ≤ 3 := by
+  fsym_arith
+
+/-- A question of the solver that only a disjunction decides, `x < 2 ^ k`: the second pass. -/
+theorem remainder_by_cases (x k : Nat) (h : x < 2 ^ k ∨ x + 1 < 2 ^ k) : x % 2 ^ k = x := by
+  fsym_arith
+
+/-- The same in a hypothesis and in an atom. -/
+theorem atom_by_cases (f : Nat → Nat) (x y k : Nat) (h : x < 2 ^ k ∨ x + 1 < 2 ^ k) (hy : y = f (x % 2 ^ k)) :
+    y = f x := by
+  fsym_arith
+
+/-- A target that the plain facts refute (`b = 3`), in a context whose contradiction only the solver's own facts
+show: `0 < 2 ^ a`. -/
+theorem refuted_by_pow (a x y b c : Nat) (hx : x = 2 ^ a) (h : x + c ≤ y) (hy : y ≤ c) (hb : b = 3)
+    (hl : b ≤ x + 3) : b = 4 := by
+  fsym_arith
+
+/-- The same by the congruence of atoms, `f i = f j`. -/
+theorem refuted_by_atom (f : Nat → Nat) (i j b : Nat) (hi : i = j) (h : f i < f j) (hb : b = 3)
+    (hl : b ≤ f i + 3) : b = 4 := by
+  fsym_arith
+
+open Zig Zig.FAssn in
+/-- And at a return, whose refutation of the context is a probe (without that congruence). -/
+theorem refuted_return (f : Nat → Nat) (i j b : Nat) (hi : i = j) (h : f i < f j) (hb : b = 3)
+    (hl : b ≤ f i + 3) : FTotalTriple emp (pure b : MemM Nat) (fun r => ⟪r = 4⟫) := by
+  fsym
+
+/-- A bound of an item is a plain fact, whatever stands in the proof of the item's index (here a disjunction). -/
+theorem item_bound (c : Array (BitVec 8)) (i n : Nat) (hi : i < c.size ∨ i + 1 < c.size)
+    (hv : (c[i]'((id hi).elim id Nat.lt_of_succ_lt)).toNat < n) :
+    (c[i]'((id hi).elim id Nat.lt_of_succ_lt)).toNat % n = (c[i]'((id hi).elim id Nat.lt_of_succ_lt)).toNat := by
+  fsym_arith
+
 end Budget
+
+/-! ## The order of the facts (`omegaOrders`) -/
+
+section Orders
+open Lean Meta Zig.Auto
+
+/-- A bound of the arena's `alloc` step with 36 of its facts, each name defined by those before it. `omega`
+needs 13000 heartbeats in this order and 1600 in the other one. -/
+def ChainedFacts : Prop := ∀ (S : Nat → Nat → Nat) (k x0 x2 x3 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17
+    x18 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30 x31 x32 x33 x34 x35 : Nat) (i1 i4 i36 i37 : Int),
+  k < 64 → x0 + 2 ^ k < 18446744073709551616 → 0 ≤ i1 → (x2 + x3) % 8 = 0 → 0 ≤ i4 → (x5 + x6) % 8 = 0 →
+  x7 % 2 = 0 → x8 = (x7 / 2) <<< 1 → x9 + 24 = x8 → x10 + 1 = x11 → (x5 + (x6 + 16)) % 8 = 0 → x12 = x7 →
+  x13 + 24 = x12 → x14 ≤ S x7 24 → (x5 + (x6 + 24) + x15) % 2 ^ k = 0 → x16 = 24 + x15 → x17 = 24 + 2 ^ k →
+  x18 = x9 + 16 → x19 = (x18 + (x17 + x0)) / 2 →
+  x20 = S (x18 + (x17 + x0) + x19 + 1) ((x18 + (x17 + x0) + x19 + 1) % 2) → x21 = (x20 / 2) <<< 1 →
+  (x22 + x23) % 8 = 0 → x24 + 24 = x25 → x26 < 2 ^ k → (x22 + (x23 + 24) + x26) % 2 ^ k = 0 → x27 = 24 + x26 →
+  x28 = x27 + x0 → x29 = x26 + x0 → x30 = S (x16 + x0 + 1) ((x16 + x0 + 1) % 2) →
+  S x31 24 + x32 = S x7 24 + x33 → (x34 + x35) % 8 = 0 → 24 ≤ x31 →
+  S (x18 + (x17 + x0) + x19 + 1) ((x18 + (x17 + x0) + x19 + 1) % 2) + (x18 + (x17 + x0) + x19 + 1) % 2 =
+    x18 + (x17 + x0) + x19 + 1 →
+  (x23 : Int) = i36 → S x31 24 + 24 = x31 → (x35 : Int) = i37 →
+  i36 + 24 + (x26 : Int) ≤ (x23 : Int) + (x21 : Int)
+
+/-- `omega`'s answer (`run`) from the facts `hs` about `ty`, in a run of its own, the thousands of
+heartbeats, and whether a limit was hit (`limitedRun`). -/
+def answer (hs : Array Expr) (ty : Expr) (run : Array Expr → Expr → MetaM (Option Expr)) :
+    MetaM (Bool × Nat × Bool) := do
+  let id ← fsymRunCounter.modifyGet fun n => (n + 1, n + 1)
+  fsymRuns.modify (·.insert id (← RunCaches.new))
+  try
+    withOptions (·.set `fsym.run id) do
+      let h0 ← IO.getNumHeartbeats
+      let (r, limited) ← limitedRun (run hs ty)
+      let n := ((← IO.getNumHeartbeats) - h0) / 1000
+      if let some pf := r then Meta.check pf
+      return (r.isSome, n, limited)
+  finally fsymRuns.modify (·.erase id)
+
+/-- Runs `k` on the facts of `ChainedFacts` and its target. -/
+def withChained (k : Array Expr → Expr → MetaM Unit) : MetaM Unit := do
+  forallTelescope (← getConstInfoDefn ``ChainedFacts).value fun xs ty => do
+    k (← xs.filterM fun x => do isProp (← inferType x)) ty
+
+/-- Runs `k` on 84 inequalities over 9 integers that all hold at `0`: the products of their bounds multiply
+from one variable to the next, and no contradiction ends them. -/
+def withProducts (k : Array Expr → MetaM Unit) : MetaM Unit := do
+  let vars := (List.range 9).toArray.map fun i => (Name.mkSimple s!"x{i}", mkConst ``Int)
+  withLocalDeclsDND vars fun xs => do
+    let term (c v : Nat) : MetaM Expr := mkMul (toExpr (Int.ofNat c)) xs[v]!
+    let mut facts := #[]
+    for i in [0:9] do for j in [0:i] do for k in [0:j] do
+      let sum ← mkAdd (← term (2 + (i + j) % 3) i) (← term (2 + (j + k) % 5) j)
+      let other ← term (3 + (i + k) % 4) k
+      facts := facts.push <| ← if (i + j + k) % 2 == 0 then mkLe sum (← mkAdd other (toExpr (5 : Int)))
+        else mkLe other (← mkAdd sum (toExpr (7 : Int)))
+    withLocalDeclsDND (facts.mapIdx fun i f => (Name.mkSimple s!"h{i}", f)) k
+
+/-- **The dearer order does not decide the cost**: the facts in either order are proved by whichever
+order is cheap, their last run without a budget is not reached, and a false target stays unproved. -/
+def cheaper_order : MetaM Unit := withChained fun hs ty => do
+  let (ok, n, _) ← answer hs ty omegaRaw
+  unless ok && n > 10000 do throwError "cheaper_order: {n} heartbeats in the order of the context, {ok}"
+  for facts in [hs, hs.reverse] do
+    let (ok, n, _) ← answer facts ty omegaOrders
+    unless ok && n < 9000 do throwError "cheaper_order: {n} heartbeats, {ok}"
+  let (ok, _, _) ← answer hs (← mkAppM ``Not #[ty]) omegaOrders
+  if ok then throwError "cheaper_order: a false target was proved"
+
+/-- **The elimination keeps the limit** (`boundedOmega`): Lean's `omega` checks none between the products,
+and a budget did not end it. -/
+def elimination_ends : MetaM Unit := withProducts fun hs => do
+  let (ok, n, _) ← answer hs (mkConst ``False) fun hs ty => withBudget 5000 (omegaRaw hs ty)
+  unless !ok && 4000 < n && n < 8000 do throwError "elimination_ends: {n} heartbeats, {ok}"
+
+/-- **A hard equality costs what the others do** (`solveHard`): 30 equalities without a coefficient `±1`,
+each solved by new variables whose values contain the values before them, then a contradiction. Lean's
+`omega` takes twice as long for each further one and does not end here. -/
+def hard_equalities : MetaM Unit := do
+  let vars := (List.range 90).toArray.map fun i => (Name.mkSimple s!"x{i}", mkConst ``Nat)
+  withLocalDeclsDND vars fun xs => do
+    let term (c v : Nat) : MetaM Expr := mkMul (toExpr c) xs[v]!
+    let facts ← (Array.range 30).mapM fun i => do
+      mkEq (← mkAdd (← term 3 i) (← term 5 (30 + i))) (← term 7 (60 + i))
+    let facts := facts.push (← mkEq (← term 2 0) (← mkAdd (← term 2 1) (toExpr 1)))
+    withLocalDeclsDND (facts.mapIdx fun i f => (Name.mkSimple s!"h{i}", f)) fun hs => do
+      let (ok, n, _) ← answer hs (mkConst ``False) omegaRaw
+      unless ok && n < 100000 do throwError "hard_equalities: {n} heartbeats, {ok}"
+
+/-- **A question that no goal needs has an end**: it stays open after its tries, and that failure
+counts as a limit, so no cache keeps it. -/
+def optional_ends : MetaM Unit := withProducts fun hs => do
+  let (ok, n, limited) ← answer hs (mkConst ``False) (omegaOrders (optional := true))
+  unless !ok && limited && n < 100000 do throwError "optional_ends: {n} heartbeats, {ok}, limited: {limited}"
+
+set_option maxHeartbeats 2000000 in
+run_meta cheaper_order
+
+set_option maxHeartbeats 2000000 in
+run_meta optional_ends
+
+set_option maxHeartbeats 2000000 in
+run_meta elimination_ends
+
+set_option maxHeartbeats 2000000 in
+run_meta hard_equalities
+
+end Orders
 
 /-! ## Shared certificates (`omegaRaw`; docs/proof-automation.md, "`omega`'s certificates are
 shared") -/

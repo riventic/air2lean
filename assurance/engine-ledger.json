@@ -3920,6 +3920,18 @@
    "request": "Such a constant has a value in `Sem` (`constAgg`), an address, but no generated term: `constTerm` (Air2Lean/Certificate.lean) has no arm for a pointer, so `arrayConstReason` refuses the function. Reproducers: `layout.applyOp` of the examples and `applyOp` in tests/roadmap/indirect-calls/indirect_calls.zig.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "omega-hard-equality-lookup",
+   "title": "`ZigLean/Sep/Fsym/Omega.lean` copies the driver of Lean's `omega` because of two faults in it",
+   "status": "open",
+   "requester": "P09, claude/p09-far-facts (2026-12-28)",
+   "progress": "Workaround: `boundedOmega` (about 130 lines over Lean's own data structures and certificates), used by `omegaRaw`, so by all of `fsym`. Upstream draft docs/upstream/lean-omega-hard-equality.md (not filed).",
+   "request": "Lean 4.34.0's `omega` has two faults. (1) `Problem.dealWithHardEquality` looks up the atom of its new variable, which contains the list of all atoms before it; `Canonicalizer.mkKey` returns for an application before it stores the key, so the atom is hashed as a tree, with more than `2 ^ n` nodes after `n` equalities without a coefficient `±1` (measured: n = 18 takes 2.1 s, 19 takes 4.3 s, 20 exceeds the default limit). (2) `omega` checks the heartbeat limit neither in `solveEqualities` nor in the elimination of a variable: with `maxHeartbeats 5000`, 84 inequalities over nine names passed 9 GB of memory. With #1617 alone, a question of the first kind kept `invgen.py write` of loop-tactics/fold running past 900 s. Wanted: a Lean whose `omega` has neither.",
+   "workaround_sites": [
+    "ZigLean/Sep/Fsym/Omega.lean"
+   ],
+   "deletion_plan": "At each toolchain update, let `omegaRaw` (ZigLean/Sep/Fsym/Auto.lean) call `Lean.Elab.Tactic.Omega.omega` in place of `boundedOmega` and run `hard_equalities` and `elimination_ends` (tests/roadmap/sep-auto/SepAuto/Arith.lean): the first fails on fault 1, the second on fault 2. When both pass, keep that call, delete ZigLean/Sep/Fsym/Omega.lean with its entries in lakefile.toml and docs/proof-automation.md, and close this row. If only fault 1 is fixed, delete `solveHard` alone."
   }
  ],
  "mechanisms": [
