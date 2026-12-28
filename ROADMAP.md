@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(370 rows: 92 open, 278 closed); the open rows are [below](#open-engine-rows).
+(371 rows: 93 open, 278 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -239,6 +239,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [sem-model-behind-pointer](docs/engine-ledger.md#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | - |
 | [cert-open-aggregate](docs/engine-ledger.md#row-cert-open-aggregate) | No certificate for a call of an open function type with an aggregate, optional or error union | - |
 | [cert-fnptr-array-constant](docs/engine-ledger.md#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | - |
+| [joined-fact-once](docs/engine-ledger.md#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

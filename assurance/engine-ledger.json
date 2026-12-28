@@ -3920,6 +3920,16 @@
    "request": "Such a constant has a value in `Sem` (`constAgg`), an address, but no generated term: `constTerm` (Air2Lean/Certificate.lean) has no arm for a pointer, so `arrayConstReason` refuses the function. Reproducers: `layout.applyOp` of the examples and `applyOp` in tests/roadmap/indirect-calls/indirect_calls.zig.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "joined-fact-once",
+   "title": "a rule whose side goals the cases of joined paths prove is applied twice",
+   "status": "open",
+   "requester": "review of #1636 (2026-12-28)",
+   "progress": "Not started. Cost only, no goal is lost.",
+   "request": "`byPaths` proves a side goal by the cases of the joined paths. `walkCore` then states it as a hypothesis (`newFacts`, `assertFacts`), so that the cases are in one proof: it restores the state before the rule and walks from there, and the rule is tried a second time with the facts in the context. Wanted: state the facts and keep the first application, its side goals closed by the new hypotheses. The time that this saves is not measured.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [
