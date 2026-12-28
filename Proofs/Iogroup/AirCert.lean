@@ -122097,12 +122097,12 @@ attribute [local air_sem ↓] air_debug_assert_slots
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).reachedUnreachable" = some .unreachable := rfl
 theorem callee_1 : panicOf? "Io.futexWait__anon_3b6f741ff2d1" = none := rfl
-theorem bound_1 : threadFn? "Io.futexWait__anon_3b6f741ff2d1" .std = some .futexWait := (rfl)
+theorem bound_1 : boundStdFn? "Io.futexWait__anon_3b6f741ff2d1" .std = some (.thread .futexWait) := (rfl)
 theorem callee_2 : panicOf? "Io.futexWaitUncancelable__anon_66142888cd0b" = none := rfl
-theorem bound_2 : threadFn? "Io.futexWaitUncancelable__anon_66142888cd0b" .std = some .futexWaitU := (rfl)
+theorem bound_2 : boundStdFn? "Io.futexWaitUncancelable__anon_66142888cd0b" .std = some (.thread .futexWaitU) := (rfl)
 theorem callee_3 : panicOf? "debug.FullPanic((function 'defaultPanic')).corruptSwitch" = some .panic := rfl
 theorem callee_4 : panicOf? "Io.futexWake__anon_abb0e28be9a9" = none := rfl
-theorem bound_4 : threadFn? "Io.futexWake__anon_abb0e28be9a9" .std = some .futexWake := (rfl)
+theorem bound_4 : boundStdFn? "Io.futexWake__anon_abb0e28be9a9" .std = some (.thread .futexWake) := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

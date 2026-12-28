@@ -128,7 +128,7 @@ class AirFuzz(unittest.TestCase):
             steps += first[1]["steps"]
         self.assertTrue(any("zig_version" in step for step in steps))
         foreign = set(vocab[3])
-        self.assertTrue(any(step.startswith("doc") and " tag " in step and step.rsplit("-> ", 1)[1] in foreign
+        self.assertTrue(any(step.startswith("doc") and " tag [" in step and step.rsplit("-> ", 1)[1] in foreign
                             for step in steps))
 
     def test_emit_oracle(self):
