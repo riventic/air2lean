@@ -52,6 +52,8 @@
   "vectors of lanes that are no integer, float or `bool` (not staged)":
    {"fast-math": 4}},
  "certificates": {
+  "a `@bitCast` between a packed struct and a type whose bits have no rule":
+   {"air-semantics": 12, "big-endian": 24, "bitcast-017": 1, "packed-casts": 5},
   "a `@memset` to a constant that is no number or `bool`":
    {"array-values": 4},
   "a bitcast outside the fragment":
@@ -63,7 +65,7 @@
   "a field of a value that is no struct or tagged union of the fragment":
    {"null-pointers": 4, "runtime-tags": 12, "undef-values": 6},
   "a field pointer outside the fragment: of a packed struct":
-   {"big-endian": 4, "build-modes": 5, "cond-timed": 2, "event-timed": 2, "examples/threadsync": 1, "packed-casts": 12},
+   {"big-endian": 8, "build-modes": 5, "cond-timed": 2, "event-timed": 2, "examples/threadsync": 1, "packed-casts": 12},
   "a field pointer outside the fragment: of a tagged union":
    {"big-endian": 3, "examples/layout": 14, "examples/variants": 2, "global-init": 24, "null-pointers": 1, "perf-budgets": 3, "tuple-memory": 1, "undef-values": 1, "union-bases": 8, "union-values": 1},
   "a field pointer outside the fragment: of an `extern` or `packed` union":
@@ -85,7 +87,7 @@
   "a load that nothing reads (`Zig.loadDiscardBytes`), whose undefined bytes only the semantics rejects":
    {"error-tracing": 14},
   "a local that the translator and the semantics place differently":
-   {"cond-broadcast": 2, "cond-cancel": 9, "cond-late": 6, "cond-timeout": 4, "examples/sync": 14, "io-open": 6, "io-threaded": 14, "perf-budgets": 3},
+   {"alloc-arena": 5, "alloc-translated": 4, "big-endian": 8, "cond-broadcast": 2, "cond-cancel": 9, "cond-late": 6, "cond-timeout": 4, "examples/layout": 4, "examples/sync": 14, "io-open": 6, "io-threaded": 14, "perf-budgets": 4},
   "a loop in a function with a parameter of a tagged union":
    {"cond-timeout": 1, "io-threaded": 2},
   "a parameter of a tagged union in an optional or error union":
@@ -93,7 +95,7 @@
   "a parameter of an array of tagged unions":
    {"packed-casts": 11},
   "a parameter of the packed struct `…`":
-   {"big-endian": 12, "packed-casts": 4},
+   {"air-semantics": 12, "big-endian": 12, "packed-casts": 4},
   "a parameter of the struct `…`, whose field `…` has a type outside the fragment":
    {"opaque-pointers": 8, "packed-casts": 4},
   "a parameter that holds an error of a declared set":
@@ -163,7 +165,7 @@
   "an access through a pointer outside the fragment: a slice":
    {"address-reuse": 2, "alloc-arena": 10, "alloc-translated": 32, "allocation-policy": 10, "examples/lists": 1, "illegal-behavior": 4, "interfaces": 4, "runtime-tags": 4},
   "an access through a pointer outside the fragment: a value that is no pointer":
-   {"aggregate-casts": 60, "alloc-arena": 13, "alloc-budget": 2, "alloc-fba": 3, "alloc-slots": 2, "alloc-translated": 20, "allocation-policy": 7, "architecture-audit": 1, "asm-crc32": 4, "big-endian": 272, "bitcast-017": 8, "build-modes": 1, "byte-sentinel": 10, "detached-threads": 4, "env-boundaries": 8, "examples/layout": 24, "examples/lists": 8, "extern-abi": 2, "fast-math": 4, "global-init": 8, "illegal-behavior": 24, "interfaces": 139, "io-clock": 12, "io-threaded": 34, "lang-long-tail": 54, "loop-tactics": 3, "nan-bits": 4, "null-pointers": 8, "opaque-pointers": 16, "packed-casts": 315, "perf-budgets": 8, "pointer-width": 89, "std-sha2": 8, "tuple-memory": 7, "vector-layouts": 19},
+   {"aggregate-casts": 60, "alloc-arena": 3, "alloc-budget": 2, "alloc-fba": 3, "alloc-slots": 2, "alloc-translated": 12, "allocation-policy": 7, "architecture-audit": 1, "asm-crc32": 4, "big-endian": 128, "bitcast-017": 7, "byte-sentinel": 10, "detached-threads": 4, "env-boundaries": 8, "examples/lists": 8, "extern-abi": 2, "fast-math": 4, "global-init": 8, "illegal-behavior": 24, "interfaces": 139, "io-clock": 12, "io-threaded": 34, "lang-long-tail": 54, "loop-tactics": 3, "nan-bits": 4, "null-pointers": 8, "opaque-pointers": 16, "packed-casts": 287, "perf-budgets": 2, "pointer-width": 89, "std-sha2": 8, "tuple-memory": 7, "vector-layouts": 19},
   "an access through a pointer outside the fragment: an aggregate constant":
    {"packed-casts": 2},
   "an access through a pointer outside the fragment: another constant":
