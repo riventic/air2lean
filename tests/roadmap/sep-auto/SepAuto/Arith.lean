@@ -491,13 +491,13 @@ def answer (hs : Array Expr) (ty : Expr) (run : Array Expr → Expr → MetaM (O
   finally fsymRuns.modify (·.erase id)
 
 /-- Runs `k` on the facts of `ChainedFacts` and its target. -/
-def withChained (k : Array Expr → Expr → MetaM α) : MetaM α := do
+def withChained (k : Array Expr → Expr → MetaM Unit) : MetaM Unit := do
   forallTelescope (← getConstInfoDefn ``ChainedFacts).value fun xs ty => do
     k (← xs.filterM fun x => do isProp (← inferType x)) ty
 
 /-- Runs `k` on 84 inequalities over 9 integers that all hold at `0`: the products of their bounds multiply
 from one variable to the next, and no contradiction ends them. -/
-def withProducts (k : Array Expr → MetaM α) : MetaM α := do
+def withProducts (k : Array Expr → MetaM Unit) : MetaM Unit := do
   let vars := (List.range 9).toArray.map fun i => (Name.mkSimple s!"x{i}", mkConst ``Int)
   withLocalDeclsDND vars fun xs => do
     let term (c v : Nat) : MetaM Expr := mkMul (toExpr (Int.ofNat c)) xs[v]!
