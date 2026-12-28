@@ -41,6 +41,26 @@ theorem laneCast_vec (hs : tyOf f s = .vector n c) (ht : tyOf f t = .array n c f
     (v : Vec α n) : laneCast f s t (.ofVec enc v) = pure (.ofArr enc v.lanes) := by
   simp only [laneCast, hs, ht, hc, and_self, ↓reduceIte, lanes_ofVec, pure_bind, Value.ofArr]
 
+/-- Types with different heads are not the same. -/
+theorem sameTyUpToIds_head {L : Type} [BEq L] {types : Array Ty} {layouts : Array L} {a b : TyId} {x y : Ty}
+    (hab : a ≠ b) (ha : types[a]? = some x) (hb : types[b]? = some y) (h : (x.head == y.head) = false) (k : Nat) :
+    sameTyUpToIds types layouts a b (k + 1) = false := by
+  simp [sameTyUpToIds, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, List.range'_succ, hab, ha, hb, h]
+
+/-- A cast between an array and a vector is no coercion in memory, which a `bitcast` asks first. -/
+theorem coerces_arr {d : TyId} {m : Nat} {z : Bool} (hs : f.types[s]? = some (.array n c z))
+    (ht : f.types[t]? = some (.vector m d)) : coerces f s t = false := by
+  have hne : s ≠ t := by rintro rfl; rw [hs] at ht; cases ht
+  have h : coercesIn f.noBody (f.types.size + 1) s t = false := by
+    simp only [coercesIn, noBody_types, noBody_layouts, sameTyUpToIds_head hne hs ht rfl 4095, hs, ht, Bool.false_or]
+    split
+    · simp
+    · rfl
+  simp only [coerces, h, Bool.and_false]
+
+theorem coerces_vec (hs : f.types[s]? = some (.vector n c)) : coerces f s t = false := by
+  simp only [coerces, hs, Bool.false_and]
+
 @[air_sem] theorem vec_eta (v : Vec α n) : (⟨v.lanes⟩ : Vec α n) = v := rfl
 
 end Cert
