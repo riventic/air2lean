@@ -25,7 +25,7 @@ def eagerTask [SpawnTargets Tgt] (call : Oracle (ConcM Tgt)) (t : Tgt) : ConcM T
 /-- `Io.Group.async` (`callValue`) is the operation of the generated code, with the task that the caller runs
 as its fallback. -/
 theorem callValue_groupAsync [SpawnTargets Tgt] {c : Ctx (ConcM Tgt)} {name : String}
-    (h : boundFn? c.func name = some .groupAsync) (env : Env) (worker : Option String) (g io capture : Val) :
+    (h : boundFn? c.func name = some (.thread .groupAsync)) (env : Env) (worker : Option String) (g io capture : Val) :
     (callValue c env name worker #[g, io, capture] : StateT Frame (ConcM Tgt) Value) = liftC (do
       let p ← Zig.callRC (do (← operand c.func env g).asPtr)
       let t ← Zig.callRC (do spawnTarget inferInstance (some p) worker (← operand c.func env capture))

@@ -405,11 +405,11 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
   pure (input, args, m0)
 
 /-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
-policy is that of the examples' translation. -/
+policy is that of the examples' translation, the OS environment that of `tests/diff/Concurrent.lean`. -/
 abbrev Target := Option Zig.Ptr × String × List Value
 
 instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args => some (none, name, args)) (·.1)
-  fun g name args => some (g, name, args)
+  (fun g name args => some (g, name, args)) (some Zig.Os.Env.example)
 
 /-- The turns of one run, as `Diff.lean`'s `scheduleFuel`. -/
 def scheduleFuel : Nat := 100000
