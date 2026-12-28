@@ -866,8 +866,8 @@ def attach(controls: list[Unit], packed: list[list[Unit]], by_file) -> list[tupl
 
 
 # The memory one compiler of `compile_all` may take. Measured on x86_64-linux (2026-12-25): four at
-# once and this process reached 14.4 GiB.
-COMPILE_MIB = 5120
+# once and this process reached 14.4 GiB; `CondTimed/Runs.lean` alone was sampled at 5432 MiB (2026-12-28).
+COMPILE_MIB = 5632
 
 
 def compile_all(local: list[Unit], by_file, output: Path, *, compiled_units: dict | None = None) -> list[str]:
