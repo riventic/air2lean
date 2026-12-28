@@ -2564,13 +2564,11 @@ def assumptionEq (g : MVarId) (cases := true) : TacticM Bool := g.withContext do
     let differ ← pairs.filterM fun (a, b) => return !(← withReducibleAndInstances (isDefEq a b))
     let [(a, b)] := differ.toList | s.restore; continue
     unless (← whnfR (← inferType a)).isConstOf ``Bool do s.restore; continue
-    -- (one test of the caller's at two arguments, `before x y` against `before x z`: most differ, and unfolding
-    -- evaluates them, as far as the bytes of a structure read from memory, so within a budget)
-    let same ← pure (sameHead a b) <&&> do
-      let .const c _ := a.getAppFn | return false
-      return !(← isLibrary c)
-    let unify : MetaM (Option Unit) := do return if ← withDefault (isDefEq a b) then some () else none
-    if (← if same then withBudget probeCaseBudget unify else unify).isSome then
+    -- (one test of the caller's at two arguments: `congrEq` compared them. Unfolding would evaluate them, as far
+    -- as the bytes of a structure read from memory)
+    if sameHead a b then
+      if let .const c _ := a.getAppFn then unless ← isLibrary c do s.restore; continue
+    if (← withBudget probeCaseBudget do return if ← withDefault (isDefEq a b) then some () else none).isSome then
       -- (the Boolean argument's unfolding definitional)
       close d dt dt' (mkExpectedTypeHint · t'); return true
     s.restore

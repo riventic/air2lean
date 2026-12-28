@@ -110,30 +110,32 @@ example (g : String → MemM Unit) (e e' : String)
 /-- A caller's test of a record that reads one part of it. -/
 def three (r : BitVec 64 × String) : Bool := r.1 == 3
 
-/-- A caller's test that the hypothesis applies to another record: the two agree only by unfolding. -/
-theorem side_same_test (g : BitVec 64 × String → MemM Unit) (n : BitVec 64) (a b : String)
-    (hR : ∀ r, three r = true → FTotalTriple emp (g r) (fun _ => emp)) (h : three (n, a) = true) :
-    FTotalTriple emp (g (n, b)) (fun _ => emp) := by
-  fsym [hR]
-
-set_option linter.unusedVariables false in
-/-- Rejected: the test reads the part that differs. -/
-example (g : BitVec 64 × String → MemM Unit) (n m : BitVec 64) (a : String)
-    (hR : ∀ r, three r = true → FTotalTriple emp (g r) (fun _ => emp)) (h : three (m, a) = true) : True := by
-  fail_if_success
-    have : FTotalTriple emp (g (n, a)) (fun _ => emp) := by fsym [hR]
-  trivial
-
 /-- The test `three` after `k` calls. -/
 def after : Nat → BitVec 64 × String → Bool
   | 0, r => three r
   | k + 1, r => after k r
 
-/-- Another name of the test, by an unfolding of 400 steps: it has no limit of its own. -/
-theorem side_long_unfold (g : BitVec 64 × String → MemM Unit) (r : BitVec 64 × String)
-    (hR : ∀ r, three r = true → FTotalTriple emp (g r) (fun _ => emp)) (h : after 400 r = true) :
+/-- One test of the caller's at two records that agree only by unfolding it: the normal form unfolds it in the goal
+and in the hypothesis (`assumptionEq` does not compare two such applications). -/
+theorem side_same_test (Q : Bool → Prop) (g : BitVec 64 × String → MemM Unit) (n : BitVec 64) (a b : String)
+    (hR : ∀ r, Q (three r) → FTotalTriple emp (g r) (fun _ => emp)) (h : Q (three (n, a))) :
+    FTotalTriple emp (g (n, b)) (fun _ => emp) := by
+  fsym [hR]
+
+/-- A hypothesis that is the side condition after 400 unfoldings (the limit of `assumptionEq` on its unification does
+not count them). -/
+theorem side_long_unfold (Q : Bool → Prop) (g : BitVec 64 × String → MemM Unit) (r : BitVec 64 × String)
+    (hR : ∀ r, Q (three r) → FTotalTriple emp (g r) (fun _ => emp)) (h : Q (after 400 r)) :
     FTotalTriple emp (g r) (fun _ => emp) := by
   fsym [hR]
+
+set_option linter.unusedVariables false in
+/-- Rejected: the test reads the part that differs. -/
+example (Q : Bool → Prop) (g : BitVec 64 × String → MemM Unit) (n m : BitVec 64) (a : String)
+    (hR : ∀ r, Q (three r) → FTotalTriple emp (g r) (fun _ => emp)) (h : Q (three (m, a))) : True := by
+  fail_if_success
+    have : FTotalTriple emp (g (n, a)) (fun _ => emp) := by fsym [hR]
+  trivial
 
 /-- A generated non-exhaustive enum (as the translator's `mem_Alignment`): its bits and a named
 literal per tag, a plain (not reducible) definition. -/
