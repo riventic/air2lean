@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Does Lean accept the certificates that the census counts? (V02, docs/air-semantics.md §Checked certificates)
 
-    certificate_check.py run    [--shard I/N] [--only TEXT] [--jobs N] [--mem-mib M] [--state DIR]
+    certificate_check.py run    [--shard I/N] [--only TEXT] [--jobs N] [--mem-mib M] [--unit-mib M]
+                               [--state DIR]
     certificate_check.py report [--only TEXT] [--state DIR]        the results so far, nothing elaborated
     certificate_check.py update [--accept-rise] [--state DIR]      write certificate-failures.json
 
@@ -345,7 +346,7 @@ def command_of(directory, output, limit_mib=MEMORY_MIB):
     return [sys.executable, '-B', str(Path(__file__).resolve()), 'elaborate', str(directory), str(output), str(limit_mib)]
 
 
-def elaborate_all(units, state, jobs, mem_mib):
+def elaborate_all(units, state, jobs, mem_mib, unit_mib=MEMORY_MIB):
     """Elaborate the units without a result, small ones first: most functions are in them. Then again those that
     needed more than their estimate (a proof that fails may take several times it), each with `MEMORY_MIB`. Lake
     builds the library modules before."""
@@ -379,7 +380,7 @@ def elaborate_all(units, state, jobs, mem_mib):
                            env=env, check=True, stdout=sys.stderr)
         for limit in (estimate_mib, lambda unit: MEMORY_MIB):
             work = [(unit, directory, state / f'{unit.key}.json') for unit, directory in zip(todo, directories)
-                    if not (state / f'{unit.key}.json').is_file()]
+                    if limit(unit) <= unit_mib and not (state / f'{unit.key}.json').is_file()]
             work.sort(key=lambda item: item[0].size)
             par.run([par.Job(f'{unit.key[:16]} {unit.users[0][0].label}'[:110], command_of(directory, output, limit(unit)),
                              cwd=str(ROOT), env=env, mem_mib=limit(unit)) for unit, directory, output in work],
@@ -463,6 +464,8 @@ def main(argv=None):
     parser.add_argument('--state', type=Path, default=STATE, help='the directory of the results')
     parser.add_argument('--jobs', type=int, help='processes at once (default: scripts/par.py)')
     parser.add_argument('--mem-mib', type=int, help='memory of the elaborations at once (default: scripts/par.py)')
+    parser.add_argument('--unit-mib', type=int, default=MEMORY_MIB,
+                        help='on a small host: leave the units that need more than this without a result, for another host')
     parser.add_argument('--shard', type=shard_of, help='I/N: one of N parts of the units, by their keys')
     parser.add_argument('--only', default='', help='translations whose label contains TEXT')
     parser.add_argument('--accept-rise', action='store_true', help='update: pin new failures too')
@@ -477,7 +480,8 @@ def main(argv=None):
         if args.shard:
             units = [unit for unit in units if in_shard(unit.key, *args.shard)]
         if args.command == 'run':
-            elaborate_all(units, args.state.resolve(), args.jobs, args.mem_mib or census.load('par').memory_budget_mib())
+            elaborate_all(units, args.state.resolve(), args.jobs, args.mem_mib or census.load('par').memory_budget_mib(),
+                          args.unit_mib)
         found = failures_of(units, args.state)
         metadata = sum(r.get('generated') == 'selected' and r['certificate'] is None
                        for _, records in results for r in records.values())
