@@ -1424,7 +1424,8 @@ def argAt (f : Func) (k : InstId) : Option (Nat × TyId) :=
 
 /-- A call that a read-only body may make: the callee's name and its *slots*, for each slice
 parameter of the callee (by index) the viewed parameter of the caller (by index) whose slice it
-gets. A slice from elsewhere has no items that the caller read, so no call passes one. -/
+gets. A slice from elsewhere has no items that the caller read, so no call passes one, and neither does a
+call that converts its arguments (`Func.abiCalls`). -/
 structure ViewCall where
   name : String
   slots : List (Nat × Nat)
@@ -1433,7 +1434,7 @@ structure ViewCall where
 viewed parameter it names. -/
 def ViewCall.fits (f : Func) (V : InstId → Option (Array Value)) (n : String) (as : Array Val)
     (c : ViewCall) : Bool :=
-  c.name == n && c.slots.all fun p => match as.toList[p.1]? with
+  (c.name == n && (f.abiCall? n none).isNone) && c.slots.all fun p => match as.toList[p.1]? with
     | some (.inst k) => (V k).isSome && (argAt f k).any (·.1 == p.2)
     | _ => false
 
@@ -2699,16 +2700,16 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
   -- A comparison of pointers compares their addresses, which read only the blocks.
   case cmp op a b =>
     split
-    · refine memFree_liftBind (optPtrOperand_in h _) fun _ _ => ?_
-      refine memFree_liftBind (optPtrOperand_in h _) fun _ _ => ?_
+    · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => ?_
+      refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => ?_
       split
       · exact memFree_bind (memFree_optPtrEqAddr _ _) fun _ _ => memFree_pure trivial
       · exact memFree_bind (memFree_optPtrEqAddr _ _) fun _ _ => memFree_pure trivial
       · exact memFree_lift okR_stuck
     refine memFree_liftBind (operand_ptrsIn h a) fun w _ => ?_
     split
-    · refine memFree_liftBind (ptrOperand_in h _) fun ⟨p, _⟩ _ => ?_
-      refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, _⟩ _ => ?_
+    · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun p _ => ?_
+      refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun q _ => ?_
       have hle : ∀ x y, MemFree m₀ (fun _ => True) (Zig.ptrLe x y) := fun x y =>
         memFree_bind (memFree_ptrAddr x) fun _ _ => memFree_bind (memFree_ptrAddr y) fun _ _ =>
           memFree_pure trivial
@@ -3190,8 +3191,10 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       Option.isNone_iff_eq_none] at hri
     obtain ⟨-, hb, c, hc, hfit⟩ := hri
     obtain rfl : c.name = name := by
-      simp only [ViewCall.fits, Bool.and_eq_true, beq_iff_eq] at hfit; exact hfit.1
-    simp only [execInst, he, callValue_memM, hb, bind_assoc]
+      simp only [ViewCall.fits, Bool.and_eq_true, beq_iff_eq] at hfit; exact hfit.1.1
+    have ha : f.abiCall? c.name none = none := by
+      simp only [ViewCall.fits, Bool.and_eq_true, Option.isNone_iff_eq_none] at hfit; exact hfit.1.2
+    simp only [execInst, he, callValue_memM, hb, callFn, ha, bind_assoc]
     refine sim_bind (sim_liftR _ fun vs hvs => ViewCall.fits_args henv hfit hvs) fun vs hvs => ?_
     exact sim_bind (sim_call fun m hm => hcall c hc vs m hvs hm) fun v hv =>
       ih v hrest (henv.set _ _ _ hv hid)
@@ -3424,8 +3427,11 @@ theorem callPtr_calls (prog : Prog) (f : Func) (args : List Value) (view : InstI
     (callPtr ⟨prog, f, args, o₁, view, slots⟩ env callee vals : SM Value) =
       callPtr ⟨prog, f, args, o₂, view, slots⟩ env callee vals := by
   simp only [callPtr]
-  refine bind_congr fun q => bind_congr fun vs => liftR_bind_congr _ fun n hn => ?_
-  rw [h n (Program.fnAt_mem hn)]
+  refine bind_congr fun q => bind_congr fun vs => liftR_bind_congr _ fun c hc => ?_
+  have hn := h _ (Program.fnAt_mem hc)
+  cases c with
+  | fn name => simp only [callFn, show o₁ name = o₂ name from hn]
+  | env tn => simp only [show o₁ tn = o₂ tn from hn]
 
 /-- A body reads its oracle only at the functions that it calls. -/
 theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
@@ -3476,7 +3482,7 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hi := Walk.everyInst_self hc
     simp only [callsIn, he, Option.isSome_none, Bool.false_or, List.contains_iff_mem] at hi
-    simp only [execInst, he, callValue_memM, h name hi]
+    simp only [execInst, he, callValue_memM, callFn, h name hi]
     exact bind_congr fun v => ih v hrest
   case case30 =>
     intro i rest env callee vals hnf hop ih hc hrest

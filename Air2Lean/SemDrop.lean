@@ -326,6 +326,40 @@ theorem ptrTy_ptr {f : Func} {t : TyId} (h : f.ptrTy t = true) :
   | none => simp [ht] at h
   | some ty => cases ty <;> first | exact ⟨_, _, _, rfl⟩ | simp [ht] at h
 
+/-- An integer constant is no pointer of a comparison. -/
+theorem ptrVal_int (f : Func) (env : Env) (t : TyId) (n : Int) : ptrVal f env (.int t n) = stuck := by
+  simp only [ptrVal, operandTy, Val.constTy?, operand, constVal]
+  cases tyOf f t <;> first | rfl | (cases f.ptrTy t <;> rfl) | skip
+  all_goals
+    unfold packedConst
+    cases hs : packedVal? f t
+    · cases f.ptrTy t <;> rfl
+    · cases hp : f.ptrTy t
+      · rfl
+      · exfalso
+        unfold packedVal? packedStruct? packedUnion? at hs
+        obtain ⟨size, k, c, ht⟩ := ptrTy_ptr hp
+        simp_all
+
+theorem optPtrVal_int (f : Func) (env : Env) (t : TyId) (n : Int) : optPtrVal f env (.int t n) = stuck := by
+  simp only [optPtrVal, operandTy, Val.constTy?, Option.bind_some]
+  split
+  · next c ht =>
+    have : operand f env (.int t n) = stuck := by
+      simp only [operand, constVal, tyOf, ht, Option.getD_some]
+      unfold packedConst packedVal? packedStruct? packedUnion?
+      simp [ht]
+    rw [this]; exact stuck_bind _
+  · rfl
+
+theorem ptrVal_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
+    ptrVal f env (.inst p) = stuck := by
+  simp only [ptrVal, operandTy, h, Option.map_none]
+
+theorem optPtrVal_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
+    optPtrVal f env (.inst p) = stuck := by
+  simp only [optPtrVal, operandTy, h, Option.map_none, Option.bind_none]
+
 theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     ptrOperand f env (.int t n) = stuck := by
   simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]

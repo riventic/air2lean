@@ -1,5 +1,6 @@
 import ZigLean.Bit
 import ZigLean.Mem
+import ZigLean.Mem.Abi
 import ZigLean.Endian
 import ZigLean.PackedRepr
 import ZigLean.PackedExt
@@ -3441,6 +3442,16 @@ def ptrOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
     | _, _, _ => stuck
   | none => stuck
 
+/-- The pointer operand `v` of a comparison, which reads the address only: a pointer to a function has no
+alignment in the export. -/
+def ptrVal (f : Func) (env : Env) (v : Val) : Result Zig.Ptr := do
+  match operandTy env v with
+  | some t =>
+    match f.ptrTy t, ← operand f env v with
+    | true, .ptr p => pure p
+    | _, _ => stuck
+  | none => stuck
+
 /-- The slice operand `v`, with the alignment of its type (`Func.sliceTy`). -/
 def sliceOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Slice × Nat) := do
   match operandTy env v with
@@ -4382,6 +4393,15 @@ def optPtrOperand (f : Func) (env : Env) (v : Val) : Result (Option Zig.Ptr × N
       | _ => stuck
   | none => stuck
 
+/-- The optional pointer operand `v` of a comparison (`ptrVal`). -/
+def optPtrVal (f : Func) (env : Env) (v : Val) : Result (Option Zig.Ptr) := do
+  match (operandTy env v).bind (f.types[·]?) with
+  | some (.optional c) => match f.ptrTy c, ← operand f env v with
+    | true, .optSome (.ptr p) => pure (some p)
+    | true, .optNone => pure none
+    | _, _ => stuck
+  | _ => stuck
+
 /-- Is `t` an optional plain pointer: `?*T`, a value `Option Zig.Ptr` whose `none` is address zero? -/
 def plainOptPtr (f : Func) (t : TyId) : Bool := ptrOpt f t && optPtrTy f t
 
@@ -4898,8 +4918,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   | .cmp op a b =>
     -- Optional pointers: `null` is equal only to `null` (`Zig.optPtrEqAddr`).
     if (operandTy env a).any (optPtrTy f) then do
-      let (p, _) ← StateT.lift (optPtrOperand f env a)
-      let (q, _) ← StateT.lift (optPtrOperand f env b)
+      let p ← StateT.lift (optPtrVal f env a)
+      let q ← StateT.lift (optPtrVal f env b)
       match op with
       | .eq => do pure (.bool (← Zig.optPtrEqAddr p q))
       | .ne => do pure (.bool (!(← Zig.optPtrEqAddr p q)))
@@ -4907,8 +4927,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     else do
     match ← StateT.lift (operand f env a) with
     | .ptr _ => do
-      let (p, _) ← StateT.lift (ptrOperand f env a)
-      let (q, _) ← StateT.lift (ptrOperand f env b)
+      let p ← StateT.lift (ptrVal f env a)
+      let q ← StateT.lift (ptrVal f env b)
       match op with
       | .eq => do pure (.bool (← Zig.ptrEqAddr p q))
       | .ne => do pure (.bool (!(← Zig.ptrEqAddr p q)))
@@ -5846,15 +5866,66 @@ def evalOs [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (fn : OsFn) (args 
 
 end Os
 
+/-! ### The C-ABI conversions of a call
+
+A bound extern call, and a call through a function pointer that one converted, pass pointers between two
+types that the C ABI agrees on (`Func.abiCalls`; `ZigLean/Mem/Abi.lean`): each differing argument is
+converted once before the call, and the result after it, as `Emit.abiConvExpr` does. -/
+
+/-- The conversion `c` of the pointer value `v`: illegal behaviour if the target type does not admit it. -/
+def abiConv (c : AbiPtrConv) (v : Value) : MemM Value :=
+  if c.src == c.dst && c.align == 1 && c.sentinel.isNone then pure v else do
+    let p ← StateT.lift (if c.src == .optional then Zig.ptrOfOptional <$> v.asOptPtr else v.asPtr)
+    let req : Zig.AbiPtrReq :=
+      { nonNull := c.nonNull, align := c.align, sentinel := c.sentinel.map (BitVec.ofNat 8) }
+    if c.dst == .optional then .ofOpt .ptr <$> Zig.abiPtrOpt req p else .ptr <$> Zig.abiPtr req p
+
+/-- A conversion, if there is one. -/
+def abiConv? (c : Option AbiPtrConv) (v : Value) : MemM Value :=
+  match c with
+  | some c => abiConv c v
+  | none => pure v
+
+/-- The conversions of the arguments from the `k`-th on, in their order. -/
+def abiArgs (a : AbiCall) : Nat → List Value → MemM (List Value)
+  | _, [] => pure []
+  | k, v :: vs => do
+    let v ← abiConv? (a.param? k) v
+    let vs ← abiArgs a (k + 1) vs
+    pure (v :: vs)
+
+/-- The call of the program's function `name` in `c` on the argument values `vs`: by the oracle, with the
+C-ABI conversions of the caller's calls of it, direct ones or (`via`) through a pointer of that function
+type. -/
+def callFn [Monad M] [BodyMonad M Tgt] (c : Ctx M) (via : Option String) (name : String)
+    (vs : List Value) : StateT Frame M Value :=
+  match c.func.abiCall? name via with
+  | none => StateT.lift (c.call name vs)
+  | some a => do
+    let vs ← liftMem (abiArgs a 0 vs)
+    let r ← StateT.lift (c.call name vs)
+    liftMem (abiConv? a.ret r)
+
+/-- A call without conversions is the callee's result. -/
+theorem callFn_plain [Monad M] [BodyMonad M Tgt] {c : Ctx M} {via : Option String} {name : String}
+    (h : c.func.abiCall? name via = none) (vs : List Value) :
+    (callFn c via name vs : StateT Frame M Value) = StateT.lift (c.call name vs) := by
+  unfold callFn; rw [h]
+
+/-- No call of a function without `abiCalls` has conversions. -/
+theorem abiCall_empty {f : Func} (h : f.abiCalls = #[]) (name : String) (via : Option String) :
+    f.abiCall? name via = none := by unfold Func.abiCall?; rw [h]; rfl
+
 /-- The value of a direct call that is no panic handler: a bound concurrent call by its row
-(`evalBound`), an OS primitive by its (`evalOs`), or the callee's by the oracle. -/
+(`evalBound`), an OS primitive by its (`evalOs`), or the callee's by the oracle
+(`callFn`). -/
 def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
     (worker : Option String) (args : Array Val) : StateT Frame M Value :=
   let T : SpawnTargets Tgt := BodyMonad.targets M
   match boundFn? c.func name, args.toList with
   | none, vals => do
     let vs ← liftR (vals.mapM (operand c.func env))
-    StateT.lift (c.call name vs)
+    callFn c none name vs
   | some (.thread .groupAsync), [g, io, capture] => do
     let eager ← liftC (do
       let p ← Zig.callRC (do (← operand c.func env g).asPtr)
@@ -5875,7 +5946,7 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
 theorem callValue_call [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} (h : boundFn? c.func name = none)
     (env : Env) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : StateT Frame M Value) =
-      liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
+      liftR (args.toList.mapM (operand c.func env)) >>= fun vs => callFn c none name vs := by
   unfold callValue; rw [h]
 
 /-- Can a call of the row call back into the program? The caller can run the task of an `Io.Group.async`.
@@ -5908,20 +5979,23 @@ theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} 
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : SM Value) =
       match boundFn? c.func name with
-      | none => liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs)
+      | none => liftR (args.toList.mapM (operand c.func env)) >>= fun vs => callFn c none name vs
       | some (.thread _) => liftR stuck
       | some (.os fn) => evalOs c.func env fn args.toList := by
   unfold callValue
   split <;> simp_all <;> rfl
 
 /-- The value of a call through the function pointer `callee`: the function that its address is
-(`Program.fnAt`, by the pointer's function type) on the values of the arguments, as a direct call of it. -/
+(`Program.fnAt`, by the pointer's function type) on the values of the arguments, as a direct call of it
+but for the conversions of a converted pointer (`callFn`). A function of the environment is asked for by its
+open type, with its address before the arguments (`openCall`). -/
 def callPtr [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
     StateT Frame M Value := do
   let q ← liftR (do (← operand c.func env callee).asPtr)
   let vs ← liftR (args.toList.mapM (operand c.func env))
-  let name ← liftR (c.prog.fnAt c.func (operandTy env callee) q)
-  StateT.lift (c.call name vs)
+  match ← liftR (c.prog.fnAt c.func (operandTy env callee) q) with
+  | .fn name => callFn c (c.func.viaTy? (operandTy env callee)) name vs
+  | .env tn => StateT.lift (c.call tn (.ptr q :: vs))
 
 section Exec
 
@@ -6816,6 +6890,19 @@ theorem monotone_liftCall {γ α : Type} [PartialOrder γ] (g : γ → M α) (hg
   show monotone (fun x => (g x) >>= fun a => pure (a, fr))
   exact monotone_bind _ _ _ hg (monotone_const _)
 
+/-- A call of a function is monotone in the call oracle, with its conversions. -/
+theorem monotone_callFn [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List Value)
+    (view : InstId → Option (Array Value)) (via : Option String) (name : String) (vs : List Value) :
+    monotone (fun o : Oracle M => callFn ⟨prog, f, args, o, view, slots⟩ via name vs) := by
+  have hcall (vs : List Value) : monotone (fun o : Oracle M => (StateT.lift (o name vs) : StateT Frame M Value)) :=
+    monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
+  unfold callFn
+  dsimp only
+  split
+  · exact hcall _
+  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ =>
+      monotone_bind _ _ _ (hcall _) (monotone_const _))
+
 /-- A direct call is monotone in the call oracle, with a bound one's calls back into the program. -/
 theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List Value)
     (view : InstId → Option (Array Value)) (env : Env) (name : String) (worker : Option String)
@@ -6827,7 +6914,8 @@ theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : Li
   unfold callValue
   dsimp only
   split
-  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => hcall _ _)
+  · exact monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ =>
+      monotone_callFn _ _ _ _ _ _ _)
   · refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun eager => ?_)
     split
     · split
@@ -6844,7 +6932,9 @@ theorem monotone_callPtr [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : List
   unfold callPtr
   dsimp only
   repeat refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => ?_)
-  exact monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
+  split
+  · exact monotone_callFn _ _ _ _ _ _ _
+  · exact monotone_liftCall _ (monotone_apply _ _ (monotone_apply _ _ monotone_id))
 
 /-- `Zig.monotone_loop` for a body over any monad. -/
 theorem monotone_loopOf {ε γ : Type} [PartialOrder γ] (f : γ → M ε) (again : ε → Bool)
@@ -7030,6 +7120,54 @@ theorem isModel_of_empty {p : Prog} (h : p.models = #[]) (name : String) : p.isM
 
 theorem NoModel.of_empty {p : Prog} {names : List String} (h : p.models = #[]) : NoModel p names :=
   List.all_eq_true.2 fun name _ => by rw [isModel_of_empty h name]; rfl
+
+/-! ## Calls of the environment
+
+A function type that the model registry opens (docs/interfaces.md) has implementations outside the program.
+What such a function does is the parameter `Environment.ext`, as a registry model's answer is `Models.ext`: the
+interpreter assumes nothing of it, and what a proof needs is the interface's contract (EXT-05). The oracle is
+in `ConcM`, since the environment's function can stop, spawn and run other threads' steps between. -/
+
+/-- What the environment's functions do in `p`: `ext tn (.ptr q :: args)` runs the one at `q`, of the open type
+`tn`. No default instance, as `Models`. -/
+class Environment (Tgt : Type) (p : Prog) where
+  ext : Oracle (ConcM Tgt)
+
+/-- The environment of a program without open types, which never asks it. -/
+@[instance_reducible] def Environment.empty {Tgt : Type} {p : Prog} (_ : p.funcs.all (·.openFnTys.isEmpty) = true) :
+    Environment Tgt p := ⟨fun _ _ => ConcM.liftMem (StateT.lift stuck)⟩
+
+/-- The value `v` if it is one of the result type of the open type `tn`. -/
+def openValue (p : Prog) (tn : String) (v : Value) : MemM Value :=
+  match p.openRet? tn with
+  | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
+  | none => StateT.lift stuck
+
+/-- A call of the environment's function of the open type `tn`, by its address and arguments. Any other name
+and a result that has not the type of the call are stuck. -/
+def openCall (Tgt : Type) (p : Prog) [Environment Tgt p] (tn : String) (args : List Value) : ConcM Tgt Value :=
+  if p.isOpen tn then Environment.ext p tn args >>= fun v => ConcM.liftMem (openValue p tn v)
+  else ConcM.liftMem (StateT.lift stuck)
+
+theorem isOpen_of_lookup {p : Prog} {name : String} {f : Func} (h : p.lookup name = some f) :
+    p.isOpen name = false := by
+  simp only [Program.isOpen, h, Option.isNone_some, Bool.and_false, Bool.false_and]
+
+theorem isOpen_of_isModel {p : Prog} {name : String} (h : p.isModel name = true) : p.isOpen name = false := by
+  simp only [Program.isOpen, h, Bool.not_true, Bool.and_false]
+
+theorem isModel_of_isOpen {p : Prog} {name : String} (h : p.isOpen name = true) : p.isModel name = false :=
+  Bool.eq_false_iff.mpr fun hm => by simp [isOpen_of_isModel hm] at h
+
+/-- A program without open types asks the environment nothing. -/
+theorem isOpen_of_empty {p : Prog} (h : p.funcs.all (·.openFnTys.isEmpty) = true) (tn : String) :
+    p.isOpen tn = false := by
+  have : p.funcs.any (·.openFnTys.contains tn) = false := by
+    rw [Array.any_eq_false]
+    intro i hi
+    have := Array.all_eq_true.1 h i hi
+    rw [Array.isEmpty_iff.1 this]; simp
+  simp only [Program.isOpen, this, Bool.false_and]
 
 /-- Does a direct call of `name` have a meaning in `p`? `name` has a body, or it is a registry model that
 the program calls (`modelValue`). -/
@@ -8021,7 +8159,7 @@ attribute [air_sem]
   valOk.eq_17 valOk.eq_18 valOk.eq_19 valOk.eq_20 valOk_undef
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
-  evalMem ptrOperand operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
+  evalMem ptrOperand ptrVal operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
@@ -8063,13 +8201,13 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
-  callValue_call callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
+  callValue_call callFn_plain abiCall_empty callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
   place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr Zig.optPtrIsNull
-  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
+  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPtrVal optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
   errCast? errCast errSubset errInt? Zig.errorIn List.all_toArray'
   coerces reprApplies reprSide Bool.false_and

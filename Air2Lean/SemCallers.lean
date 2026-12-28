@@ -602,6 +602,33 @@ theorem agreesS_iteration (prog : Prog) (f : Func) (args : List Value) {o₁ o�
   · exact agreesS_bind (agreesS_liftMem ReadCongr.tick.agrees) fun _ => h
   · exact h
 
+theorem ReadCongr.abiConv? (c : Option AbiPtrConv) (v : Value) : ReadCongr (abiConv? c v) := by
+  cases c with
+  | none => exact .pure _
+  | some c =>
+    show ReadCongr (abiConv c v)
+    unfold abiConv
+    refine .ite (.pure _) ((ReadCongr.lift _).bind fun p => .ite ?_ ?_)
+    · exact (ReadCongr.abiPtrOpt ..).bind fun _ => .pure _
+    · exact (ReadCongr.abiPtr ..).bind fun _ => .pure _
+
+theorem ReadCongr.abiArgs (a : AbiCall) : ∀ (vs : List Value) (k : Nat), ReadCongr (abiArgs a k vs)
+  | [], _ => .pure _
+  | _ :: vs, k => (ReadCongr.abiConv? ..).bind fun _ => (ReadCongr.abiArgs a vs (k + 1)).bind fun _ => .pure _
+
+/-- A call of a function, with its conversions. -/
+theorem agreesS_callFn (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
+    (slots : List (InstId × Zig.Ptr)) (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) (via : Option String)
+    (name : String) (vs : List Value) :
+    AgreesS E l r (callFn ⟨prog, f, args, o₁, fun _ => none, slots⟩ via name vs)
+      (callFn ⟨prog, f, args, o₂, fun _ => none, slots⟩ via name vs) := by
+  unfold callFn
+  dsimp only
+  split
+  · exact agreesS_lift (h _ _)
+  · exact agreesS_bind (agreesS_liftMem (ReadCongr.abiArgs ..).agrees) fun _ =>
+      agreesS_bind (agreesS_lift (h _ _)) fun _ => agreesS_liftMem (ReadCongr.abiConv? ..).agrees
+
 /-- **One body under two oracles.** When two oracles answer every call alike up to reads, the runs of a
 body do. -/
 theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
@@ -657,6 +684,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_evalOs ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
+      | with_reducible exact agreesS_callFn prog f args slots h _ _ _
       | with_reducible exact agreesS_lift (h _ _)
       | with_reducible refine agreesS_bind ?_ fun _ => ?_
       | (apply_assumption <;> first | rfl | assumption; done)

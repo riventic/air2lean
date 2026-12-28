@@ -1156,7 +1156,8 @@ MODEL_DEFINITIONS = {
 }
 # The functions of interfaces/air/<version>/pair that certify, and two of atomic-arms: in one program with
 # the open interface, they are concurrent and their generated definitions take the environment.
-OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'pair.swap']
+OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'mem.Allocator.destroy',
+                  'pair.swap', 'pair.take']
 OPEN_CONCURRENT = ['atomic_arms.addSub', 'atomic_arms.storeRelease']
 # Mutants of that program's generated module, as in `SPAWN_MUTANTS`.
 REGISTRY_MUTANTS = {

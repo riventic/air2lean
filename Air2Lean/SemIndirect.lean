@@ -16,9 +16,13 @@ vtable's field, a constant. This module is the lookup, from the program alone:
   (`FCtx.lowerCall`), and so is a function that the export cut at the `std.Io` interface
   (`ioCutFunctions`).
 
-Without an answer (stuck, `fnTypeReason` says why): a type that a model registry opens (`Func.openFnTys`),
-whose other functions are the environment's (EXT-05), and a type to which a bound extern call converts a
-function pointer (`AbiCall.via`), whose calls convert their arguments.
+A pointer that a bound extern call converted keeps the function's address, so a function is also behind the
+pointers of each type to which one converts it (`AbiCall.via`, as in `fnRefs`); the call then converts its
+arguments (`Sem.callFn`).
+
+A type that a model registry opens (`Func.openFnTys`, docs/interfaces.md) has other functions too, the
+environment's: at any other address the answer is `Callee.env`, and the call is one of the environment's
+functions at this pointer (`Sem.Environment`, EXT-05).
 -/
 
 namespace Air2Lean
@@ -35,46 +39,83 @@ def Program.fnRow? (p : Program) (f : Func) (g : Global) : Option FnRow :=
     some (tn, if f.ioModel == .translated && (p.lookup name).isNone then none else some name, g.block)
   | _, _ => none
 
-/-- Every function whose address the program has, once. -/
+/-- The conversions of the calls of `name` in `f`, if any: direct ones, or (`via`) through a pointer of that
+function type. -/
+def Func.abiCall? (f : Func) (name : String) (via : Option String) : Option AbiCall :=
+  AbiCall.of? f.abiCalls name via
+
+/-- The function type of a call in `f` through a pointer of the AIR type `ty`. -/
+def Func.viaTy? (f : Func) (ty : Option TyId) : Option String := ty.bind (fnPtrTyName? f.types)
+
+/-- The row of the calls `c` through a converted pointer: `c.callee` under the type `via`, at its block
+among the rows `taken`. -/
+def AbiCall.fnRow? (taken : List FnRow) (c : AbiCall) : Option FnRow :=
+  c.via.map fun tn => (tn, some c.callee, (taken.find? (·.2.1 == some c.callee)).bind (·.2.2))
+
+/-- Every function whose address the program has, once: under its own type, and then under each type to
+which a bound extern call converts a pointer to it. -/
 def Program.fnRows (p : Program) : List FnRow :=
-  (p.funcs.toList.flatMap fun f => f.globals.toList.filterMap (p.fnRow? f)).eraseDups
+  let taken := p.funcs.toList.flatMap fun f => f.globals.toList.filterMap (p.fnRow? f)
+  (taken ++ p.funcs.toList.flatMap fun f => f.abiCalls.toList.filterMap (·.fnRow? taken)).eraseDups
 
-/-- Does a bound extern call convert a function pointer to the function type `tn` (`AbiCall.via`)? -/
-def Program.converts (p : Program) (tn : String) : Bool :=
-  p.funcs.toList.any fun f => f.abiCalls.toList.any (·.via == some tn)
-
-/-- The functions of the type `tn` by their blocks; `none` if one has no block, or if a pointer of the
-type can be a function that is called with converted arguments. -/
+/-- The functions of the type `tn` by their blocks; `none` if one has no block. -/
 def Program.fnTable (p : Program) (tn : String) : Option (List (Nat × Option String)) :=
-  if p.converts tn then none else
-    (p.fnRows.filter (·.1 == tn)).mapM fun (_, name, block) => block.map (·, name)
+  (p.fnRows.filter (·.1 == tn)).mapM fun (_, name, block) => block.map (·, name)
 
-/-- The function that a call in `f` through the pointer `q`, of the AIR type `ty`, runs. -/
-def Program.fnAt (p : Program) (f : Func) (ty : Option TyId) (q : Zig.Ptr) : Zig.Result String :=
+/-- What a call through a pointer runs: a function of the program, or the function that the environment has at
+the pointer, of the open type `tn`. -/
+inductive Callee where
+  | fn (name : String)
+  | env (tn : String)
+  deriving DecidableEq, Repr
+
+/-- The name by which a call oracle knows the callee: an open type stands for the environment's functions. -/
+def Callee.name : Callee → String
+  | .fn name => name
+  | .env tn => tn
+
+/-- `tn` names the calls of the environment: a function type that the registry opens. It is no name of a
+function or of a registry model, so an oracle cannot take one for the other. -/
+def Program.isOpen (p : Program) (tn : String) : Bool :=
+  p.funcs.any (·.openFnTys.contains tn) && (p.lookup tn).isNone && !p.isModel tn
+
+/-- The result type of the calls of the open type `tn`, with the function whose type table it is of: the
+program's first call through a pointer of the type, as `Ext`'s field has it (`Emit.emitExt`). -/
+def Program.openRet? (p : Program) (tn : String) : Option (Func × TyId) :=
+  p.funcs.findSome? fun f => f.allInsts.findSome? fun i => match i.op with
+    | .call v _ => if f.calleeValFnTy? v == some tn then some (f, i.ty) else none
+    | _ => none
+
+/-- What a call in `f` through the pointer `q`, of the AIR type `ty`, runs. -/
+def Program.fnAt (p : Program) (f : Func) (ty : Option TyId) (q : Zig.Ptr) : Zig.Result Callee :=
   match (ty.bind (fnPtrTyName? f.types)).bind fun tn => (p.fnTable tn).map (tn, ·) with
   | none => ExceptT.mk none
   | some (tn, table) =>
     match (if q.off == 0 then q.block else none).bind (List.lookup · table) with
-    | some (some name) => pure name
+    | some (some name) => pure (.fn name)
     | some none => throw .illegal
-    | none => if f.openFnTys.contains tn then ExceptT.mk none else throw .illegal
+    | none =>
+      if f.openFnTys.contains tn then if p.isOpen tn then pure (.env tn) else ExceptT.mk none
+      else throw .illegal
 
 /-- Why a call in `f` through a pointer of the AIR type `ty` has no meaning, or `none`. -/
 def Program.fnTypeReason (p : Program) (f : Func) (ty : TyId) : Option String :=
   match fnPtrTyName? f.types ty with
   | none => some "an indirect call of a value that is no function pointer (no such Zig)"
   | some tn =>
-    if p.converts tn then
-      some "an indirect call of a function type to which an extern call converts a pointer: its arguments are converted (`Func.abiCalls`, not staged)"
-    else if f.openFnTys.contains tn then
-      some "an indirect call of an open interface: another function than the program's is the environment's (EXT-05, not staged)"
+    if f.openFnTys.contains tn && !p.isOpen tn then
+      some "an indirect call of an open interface whose function type is a function's name (no such Zig)"
     else match p.fnTable tn with
       | none => some "an indirect call in a program without the blocks of its globals (constants on a cycle; `withGlobals`, not staged)"
       | some table =>
         if table.all fun (_, name) => name.all fun n => (p.lookup n).isSome then none
         else some "an indirect call that can reach a function outside the program (a registry model, stage 6)"
 
-/-- The lookup reads the functions' globals, types, conversions and names only. -/
+/-- What the lookup reads of the program: the functions by type and block, and the open types. -/
+def Program.fnLookup (p : Program) : (String → Option (List (Nat × Option String))) × (String → Bool) :=
+  (p.fnTable, p.isOpen)
+
+/-- The table reads the functions' globals, types, conversions and names only. -/
 theorem Program.fnTable_map (p q : Program) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
     (hname : ∀ f, (g f).name = f.name) (hglobals : ∀ f, (g f).globals = f.globals)
     (htypes : ∀ f, (g f).types = f.types) (habi : ∀ f, (g f).abiCalls = f.abiCalls)
@@ -84,10 +125,21 @@ theorem Program.fnTable_map (p q : Program) (g : Func → Func) (hq : q.funcs = 
   have hr (f : Func) : q.fnRow? (g f) = p.fnRow? f := by
     funext x; simp only [Program.fnRow?, htypes, hio, hl]
   have hrows : q.fnRows = p.fnRows := by
-    simp only [Program.fnRows, hq, Array.toList_map, List.flatMap_map, hglobals, hr]
-  have hconv (tn : String) : q.converts tn = p.converts tn := by
-    simp only [Program.converts, hq, Array.toList_map, List.any_map, Function.comp_def, habi]
+    simp only [Program.fnRows, hq, Array.toList_map, List.flatMap_map, hglobals, hr, habi]
   funext tn
-  simp only [Program.fnTable, hrows, hconv]
+  simp only [Program.fnTable, hrows]
+
+/-- The lookup reads the functions' globals, types, conversions, open types and names, and the models. -/
+theorem Program.fnLookup_map (p q : Program) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
+    (hmodels : q.models = p.models)
+    (hname : ∀ f, (g f).name = f.name) (hglobals : ∀ f, (g f).globals = f.globals)
+    (htypes : ∀ f, (g f).types = f.types) (habi : ∀ f, (g f).abiCalls = f.abiCalls)
+    (hio : ∀ f, (g f).ioModel = f.ioModel) (hopen : ∀ f, (g f).openFnTys = f.openFnTys) :
+    q.fnLookup = p.fnLookup := by
+  refine Prod.ext (Program.fnTable_map p q g hq hname hglobals htypes habi hio) (funext fun tn => ?_)
+  have hl : (q.lookup tn).isNone = (p.lookup tn).isNone := by
+    simp only [Program.lookup, hq, Array.find?_map, Function.comp_def, hname, Option.isNone_map]
+  simp only [Program.fnLookup, Program.isOpen, Program.isModel, Program.modelNames, hmodels, hl, hq, Array.any_map,
+    Function.comp_def, hopen]
 
 end Air2Lean
