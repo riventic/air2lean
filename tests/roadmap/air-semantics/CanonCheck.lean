@@ -73,9 +73,10 @@ def fn (params : Array TyId) (ret : TyId) (body : Array Inst) : Func :=
     globals := #[], libmKey := profile.libmKey }
 
 /-- The safety check `%i` of the condition `%c`:
-`block { cond_br(%c) { br(%i) } else { unreach } }`. -/
+`block { cond_br(%c) { br(%i) } else { trap } }`. (A bare `unreach`
+is illegal when it runs, so it is no failing check.) -/
 def check (i c : InstId) : Inst :=
-  ⟨i, 0, .block #[⟨i + 1, 1, .condBr (.inst c) #[⟨i + 2, 1, .br i .void⟩] #[⟨i + 3, 1, .unreach⟩]⟩]⟩
+  ⟨i, 0, .block #[⟨i + 1, 1, .condBr (.inst c) #[⟨i + 2, 1, .br i .void⟩] #[⟨i + 3, 1, .trap⟩]⟩]⟩
 
 /-- What `x` does on the memory `m`: stuck (`none`), an error, or a value (`some none`). -/
 def outcome {α : Type} (x : Zig.MemM α) (m : Zig.Mem) : Option (Option Zig.Error) :=
@@ -94,7 +95,7 @@ theorem outcome_ub {α : Type} {x y : Zig.MemM α} (h : UbM x y) (m : Zig.Mem) :
 /-- A function that fails a check where another returns is not `≼` it (so no refinement and no
 equality either). -/
 theorem not_ub {α : Type} {x y : Zig.MemM α} (m : Zig.Mem)
-    (hx : outcome x m = some (some .unreachable)) (hy : outcome y m = some none) : ¬ UbM x y := by
+    (hx : outcome x m = some (some .panic)) (hy : outcome y m = some none) : ¬ UbM x y := by
   intro h
   rcases outcome_ub h m with h | h | h
   · rw [hx] at h; cases h
@@ -254,7 +255,7 @@ needs `x`'s static type unsigned and the `add` at that type. -/
 def addArgs : List Value := [.int true 8 127, .int true 8 1]
 
 theorem add_before (prog : Prog) (o : Oracle) :
-    outcome (execFunc prog o (addBeforeAt 6) addArgs) mem = some (some .unreachable) := by
+    outcome (execFunc prog o (addBeforeAt 6) addArgs) mem = some (some .panic) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
     simp only [outcome, execFunc, addBeforeAt, check, addArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
@@ -301,7 +302,7 @@ def swap : Oracle := fun _ _ => do
 def dupArgs : List Value := [.ptr ⟨some 0, 0⟩, .ptr ⟨some 1, 0⟩]
 
 theorem dup_before (prog : Prog) :
-    outcome (execFunc prog swap dupBefore dupArgs) mem = some (some .unreachable) := by
+    outcome (execFunc prog swap dupBefore dupArgs) mem = some (some .panic) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
     simp only [outcome, execFunc, dupBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
       air_sem] <;>
@@ -332,7 +333,7 @@ def orderAfter : Func :=
     ⟨2, 0, .call (.func "g" false) #[]⟩, check 5 4, ⟨9, 1, .ret (.inst 0)⟩]
 
 theorem order_before (prog : Prog) :
-    outcome (execFunc prog swap orderBefore dupArgs) mem = some (some .unreachable) := by
+    outcome (execFunc prog swap orderBefore dupArgs) mem = some (some .panic) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
     simp only [outcome, execFunc, orderBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
       air_sem] <;>
@@ -425,14 +426,14 @@ theorem pass_after_holds (prog : Prog) :
 
 set_option maxHeartbeats 3200000 in
 theorem pass_before_fails (prog : Prog) :
-    outcome (execFunc prog swap passBefore passArgs) memHigh = some (some .unreachable) := by
+    outcome (execFunc prog swap passBefore passArgs) memHigh = some (some .panic) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
     simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passBefore, check, passArgs, fn, types, layouts, argsOk, memHigh, ht, hf, air_sem] <;>
     decide +kernel
 
 set_option maxHeartbeats 3200000 in
 theorem pass_after_fails (prog : Prog) :
-    outcome (execFunc prog swap passAfter passArgs) memHigh = some (some .unreachable) := by
+    outcome (execFunc prog swap passAfter passArgs) memHigh = some (some .panic) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
     simp (config := { maxSteps := 400000 }) only [outcome, execFunc, passAfter, check, passArgs, fn, types, layouts, argsOk, memHigh, ht, hf, air_sem] <;>
     decide +kernel
@@ -445,8 +446,8 @@ theorem pass_holds (prog : Prog) :
 
 /-- Where it fails, both fail the first check. -/
 theorem pass_fails (prog : Prog) :
-    outcome (execFunc prog swap passBefore passArgs) memHigh = some (some .unreachable) ∧
-      outcome (execFunc prog swap passAfter passArgs) memHigh = some (some .unreachable) :=
+    outcome (execFunc prog swap passBefore passArgs) memHigh = some (some .panic) ∧
+      outcome (execFunc prog swap passAfter passArgs) memHigh = some (some .panic) :=
   ⟨pass_before_fails prog, pass_after_fails prog⟩
 
 /-- `x < y` of two `u8`s, a call of `g`, the same comparison and its check again. -/
@@ -466,9 +467,9 @@ theorem int_agree (prog : Prog) :
     outcome (execFunc prog swap intBefore [.int false 8 1, .int false 8 2]) mem = some none ∧
       outcome (execFunc prog swap intAfter [.int false 8 1, .int false 8 2]) mem = some none ∧
       outcome (execFunc prog swap intBefore [.int false 8 2, .int false 8 1]) mem =
-        some (some .unreachable) ∧
+        some (some .panic) ∧
       outcome (execFunc prog swap intAfter [.int false 8 2, .int false 8 1]) mem =
-        some (some .unreachable) := by
+        some (some .panic) := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
     simp only [outcome, execFunc, intBefore, intAfter, check, fn, types, layouts, argsOk, ht, hf, g_unbound,
       air_sem] <;>
@@ -491,7 +492,7 @@ def rawFn (params : Array TyId) (ret : TyId) (body : Array RawInst) : RawFunc :=
 def rawCheck (i c : InstId) : RawInst :=
   { inst i "block" 0 with body := #[{ inst (i + 1) "cond_br" 1 #[.inst c] with
       thenBody := #[{ inst (i + 2) "br" 1 #[.void] with target := some i }],
-      elseBody := #[inst (i + 3) "unreach" 1] }] }
+      elseBody := #[inst (i + 3) "trap" 1] }] }
 
 /-- `zeroBeforeAt 2` as raw AIR. -/
 def rawZero : RawFunc :=

@@ -50,9 +50,10 @@ def fn (params : Array TyId) (body : Array Inst) : Func :=
   { dialect := .ofVersion .v0_15_2, name := "canon.f", params, ret := 3, body, types, layouts,
     globals := #[], libmKey := profile.libmKey }
 
-/-- The safety check `%5` of the condition `%4`: `block { cond_br(%4) { br(%5) } else { unreach } }`. -/
+/-- The safety check `%5` of the condition `%4`: `block { cond_br(%4) { br(%5) } else { trap } }`. (A bare `unreach`
+is illegal when it runs, so it is no failing check.) -/
 def check : Inst :=
-  ⟨5, 0, .block #[⟨6, 1, .condBr (.inst 4) #[⟨7, 1, .br 5 .void⟩] #[⟨8, 1, .unreach⟩]⟩]⟩
+  ⟨5, 0, .block #[⟨6, 1, .condBr (.inst 4) #[⟨7, 1, .br 5 .void⟩] #[⟨8, 1, .trap⟩]⟩]⟩
 
 /-- `%3 = ptr_add(%0, %1)` of the type `t`. -/
 def formed (t : TyId) : Inst := ⟨3, t, .ptrAdd false (.inst 0) (.inst 1)⟩
@@ -117,7 +118,7 @@ theorem sink_before (prog : Prog) (o : Oracle) :
       hf, air_sem] <;> decide +kernel
 
 theorem sink_after (prog : Prog) (o : Oracle) :
-    outcome (execFunc prog o sinkAfter sinkArgs) mem = some (some .unreachable) := by
+    outcome (execFunc prog o sinkAfter sinkArgs) mem = some (some .panic) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
     simp only [outcome, execFunc, sinkAfter, sinkAfterAt, formed, check, sinkArgs, fn, types, layouts, argsOk, ht,
       hf, air_sem] <;> decide +kernel
@@ -125,7 +126,7 @@ theorem sink_after (prog : Prog) (o : Oracle) :
 open Lean.Order in
 /-- A function that is illegal where another panics is not `⊑` it. -/
 theorem not_refined {α : Type} {x y : Zig.MemM α} (hb : outcome x mem = some (some .illegal))
-    (ha : outcome y mem = some (some .unreachable)) : ¬ (x ⊑ y) := by
+    (ha : outcome y mem = some (some .panic)) : ¬ (x ⊑ y) := by
   intro h
   have hle : x.run mem ⊑ y.run mem := h mem
   have heq := Result.eq_of_le hle fun hs => by simp only [outcome, hs] at hb; cases hb
@@ -178,7 +179,7 @@ theorem cast_before (prog : Prog) (o : Oracle) :
     decide +kernel
 
 theorem cast_after (prog : Prog) (o : Oracle) :
-    outcome (execFunc prog o castAfter castArgs) mem = some (some .unreachable) := by
+    outcome (execFunc prog o castAfter castArgs) mem = some (some .panic) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
     simp only [outcome, execFunc, castAfter, check, castArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
@@ -257,7 +258,7 @@ def rawFn (params : Array TyId) (body : Array RawInst) : RawFunc :=
 def rawCheck : RawInst :=
   { inst 5 "block" 0 with body := #[{ inst 6 "cond_br" 1 #[.inst 4] with
       thenBody := #[{ inst 7 "br" 1 #[.void] with target := some 5 }],
-      elseBody := #[inst 8 "unreach" 1] }] }
+      elseBody := #[inst 8 "trap" 1] }] }
 
 /-- `sinkBeforeAt 6` as raw AIR: the base is a C pointer, which `Raw.sinkPastChecks` moves. -/
 def rawSink : RawFunc :=
