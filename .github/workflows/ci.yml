@@ -1175,6 +1175,7 @@ jobs:
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/indirect_certificates.py "$PWD/.lake/build/bin/air2lean"
+          python3 -I -B tests/roadmap/air-semantics/loop_certificates.py "$PWD/.lake/build/bin/air2lean"
           # The drop, sink, true-check, tag and copy theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.

@@ -765,6 +765,19 @@ theorem ptrProjectNonnull (p : Ptr) (f : Ptr → Ptr) : ReadCongr (Zig.ptrProjec
 theorem ptrToOptional (p : Ptr) : ReadCongr (Zig.ptrToOptional p) :=
   .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.pure _) (.pure _))
 
+/-- The check of a C-ABI conversion reads the bytes of the block without recording an access. -/
+theorem abiPtrCheck (r : AbiPtrReq) (p : Ptr) : ReadCongr (Zig.abiPtrCheck r p) :=
+  of_read (fun m => if m.abiPtrOk r p then Pure.pure () else MonadExcept.throw .illegal)
+    (fun m => by
+      simp only [Zig.abiPtrCheck, StateT.run_bind, StateT.run_get, pure_bind]
+      cases m.abiPtrOk r p <;> rfl)
+    fun _ _ _ => rfl
+
+theorem abiPtr (r : AbiPtrReq) (p : Ptr) : ReadCongr (Zig.abiPtr r p) := (abiPtrCheck r p).bind fun _ => .pure _
+
+theorem abiPtrOpt (r : AbiPtrReq) (p : Ptr) : ReadCongr (Zig.abiPtrOpt r p) :=
+  (abiPtrCheck r p).bind fun _ => ptrToOptional p
+
 theorem ptrFromAddrNullable (n : Nat) : ReadCongr (Zig.ptrFromAddrNullable n) :=
   .ite (.pure _) (ptrFromAddr n)
 

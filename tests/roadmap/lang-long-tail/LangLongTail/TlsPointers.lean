@@ -285,8 +285,8 @@ inductive perThreadExit where
   | ret (v : Except Zig.ErrName (BitVec 32))
 
 def perThread  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
-  let s2 ← Zig.allocStack 16 8
   let s0 ← Zig.allocStack 4 4
+  let s2 ← Zig.allocStack 16 8
   let e ← ((do
     let i0 ← pure (← get).a
     let _i1 ← Zig.store (α := BitVec 32) 4 i0 (0 : BitVec 32)
@@ -315,9 +315,9 @@ def perThread  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
       let i22 ← Zig.mul false i21 (100 : BitVec 32)
       let i23 ← Zig.add false i22 i17
       let i24 ← pure ((.ok i23) : Except Zig.ErrName (BitVec 32))
-      pure (.ret i24))) : Zig.CM Tgt perThreadLocals perThreadExit).run' { (default : perThreadLocals) with «local» := s2, a := s0 }
-  Zig.free s0
+      pure (.ret i24))) : Zig.CM Tgt perThreadLocals perThreadExit).run' { (default : perThreadLocals) with a := s0, «local» := s2 }
   Zig.free s2
+  Zig.free s0
   match e with
   | .ret v => pure v
 

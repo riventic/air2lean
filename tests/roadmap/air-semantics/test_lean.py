@@ -64,6 +64,7 @@ their panic handler calls back into the program with an argument, which no compi
     every Zig version, with the equation of each model that they call, and the fresh certificates of the last
     one check: over a program with models, and over one with an open interface, whose concurrent functions are
     for every environment (`Ext`). None of `REGISTRY_MUTANTS`, `MODEL_MUTANTS` and `MODEL_DEFINITIONS` checks.
+(u) casts/casts.zig and casts017.zig: `@bitCast` from and to packed structs, in the same way as (s) (`CAST_MUTANTS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -156,6 +157,31 @@ NULL_MUTATIONS = {
 NULL_GEN_MUTATIONS = {
     'null-pointer-dictionary': ('Zig.Enc.optionWith (Zig.nullablePtrEnc); Zig.load',
                                 'Zig.Enc.optionWith (inferInstance); Zig.load', 'optStoreLoad_step'),
+}
+
+# Values carried as bytes: the certified functions of tests/roadmap/undef-values, some reasons of the others, and the
+# functions whose certificates Lean checks here, with those of `carried_parts` (certificate_check.py checks the rest).
+CARRIED_CERTIFIED = [f'values.{name}' for name in sorted((
+    'array arrayOf badArray badArrayOf badBranch badCopies badFilled badNested badNestedOf badParam badPointerArg '
+    'badStruct badStructOf badThrough badTupleOf branch bufOf complete lenOf nested nestedOf okArray okArrayOf okBranch okFilled '
+    'okNested okNestedOf okParam okPointerArg okStruct okStructOf okThrough okTupleOf pass state stateOf through '
+    'tupleOf').split())]
+CARRIED_EXCLUDED = {'callBad': 'of which only some carry a value as bytes', 'okField': 'a byte local',
+                    'okChoice': '`unionTag` of a value carried as bytes',
+                    'whole': '`aggregateInit` of a value carried as bytes'}
+CARRIED_CHECKED = 'array badArray bufOf lenOf nested okNested okStruct okThrough state through'.split()
+# Mutants of those certificates, as in `MUTATIONS`: another field, and the flag of a carried optional inverted.
+CARRIED_MUTATIONS = {
+    'carried-field-index': ('(.structFieldVal (.inst 0) 2)', '(.structFieldVal (.inst 0) 0)', 'lenOf_step', 'def'),
+    'carried-flag-inverted': ('(.isNonNull (.inst 0))', '(.isNull (.inst 0))', 'optBuf_step', 'def'),
+}
+# As in `STRUCT_GEN_MUTATIONS`: a copy that is one value, so an undefined item makes all of it undefined; a part read
+# at another offset; and the flag of a carried error union inverted.
+CARRIED_GEN_MUTATIONS = {
+    'carried-copy-whole': ('Zig.Bytes.Copy.items 3 1 (Zig.Bytes.Copy.leaf (BitVec 8))',
+                           'Zig.Bytes.Copy.leaf (Vector (BitVec 8) 3)', 'array_step'),
+    'carried-part-offset': ('Zig.Bytes.get (BitVec 16) i0 16', 'Zig.Bytes.get (BitVec 16) i0 0', 'okNested_step'),
+    'carried-error-inverted': ('Zig.isNonErr <$> Zig.Bytes.errUnion', 'Zig.isErr <$> Zig.Bytes.errUnion', 'errLen_step'),
 }
 
 # CanonBinding.lean's wrong canonical functions, which the native binding must reject (V02's
@@ -386,6 +412,59 @@ def check_null_pointers(binary, tmp):
     together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in NULL_MUTATIONS.items()]
              + [(reject_generated_first, name, gen, cert, *mutation, tmp)
                 for name, mutation in NULL_GEN_MUTATIONS.items()])
+
+
+def carried_parts(air, out):
+    """AIR in which a function reads the parts of a carried optional and error union, from the export of undef-values:
+    the roots `badOptional` and `okResult` take as a parameter what they get from a call, and a caller passes a value
+    with an undefined part, so that the translator carries the parameter as bytes."""
+    def param(term):
+        if isinstance(term, dict):
+            return {'inst': 0} if term == {'inst': 4} else {k: param(v) for k, v in term.items()}
+        return [param(v) for v in term] if isinstance(term, list) else term
+    for source, name, whole, form in (('badOptional', 'optBuf', '?values.State', 'some'),
+                                      ('okResult', 'errLen', 'error{Big,Small}!values.State', 'payload')):
+        func = json.loads((air / f'values.{source}.json').read_text())
+        block = next(i for i in func['body'] if i['tag'] == 'block')
+        block['body'] = [i for i in block['body'] if i['tag'] != 'call']
+        assert func['body'][0]['tag'] == 'arg'
+        body = [{'id': 0, 'tag': 'arg', 'ty': 4, 'param': 0}, *param(func['body'][1:])]
+        func['types'][5]['name'] = f'fn ({whole}) u32'
+        del func['export']
+        s, buf, length = (field['ty'] for field in func['types'][3]['fields'])
+        state = {'ty': 3, 'elems': [{'ty': s, 'elems': [{'ty': 1, 'val': '1'}, {'ty': 1, 'val': '2'}]},
+                                    {'ty': buf, 'undef': True}, {'ty': length, 'val': '3'}]}
+        call = {'id': 0, 'tag': 'call', 'ty': 1, 'args': [{'ty': 4, form: state}],
+                'callee': {'ty': 5, 'func': f'values.{name}', 'module': 'root', 'noreturn': False}}
+        caller = [call, {'id': 1, 'tag': 'ret_safe', 'ty': 6, 'args': [{'inst': 0}]}]
+        for f in ({**func, 'name': f'values.{name}', 'params': [4], 'body': body},
+                  {**func, 'name': f'values.{name}Of', 'params': [], 'body': caller}):
+            (out / f"{f['name']}.json").write_text(json.dumps(f))
+
+
+def check_carried(binary, tmp):
+    """Certificates of functions with values that are carried as bytes (`Air2Lean/SemCarried.lean`)."""
+    air = ROOT / 'tests/roadmap/undef-values/air/0.17.1'
+    _, cert, certified = certify(binary, air, tmp, 'UndefValues', 'values.')
+    text = cert.read_text()
+    assert certified == CARRIED_CERTIFIED, certified
+    for name, reason in CARRIED_EXCLUDED.items():
+        assert re.search(rf'^\* `values\.{name}`: .*{re.escape(reason)}', text, re.M), (name, reason)
+    # The functions for which the certificate trusts `Sem.carryProgram`: `complete` has no carried value.
+    listed = text[text.index('Values with undefined parts, carried as bytes'):].split('\n\n')[1]
+    assert '* `values.through`' in listed and '`values.complete`' not in listed, listed
+    few = tmp / 'carried'
+    few.mkdir()
+    carried_parts(air, few)
+    for fn in CARRIED_CHECKED:
+        shutil.copy(air / f'values.{fn}.json', few)
+    gen, cert, certified = certify(binary, few, tmp, 'CarriedMutants', 'values.')
+    assert certified == [f'values.{fn}' for fn in sorted([*CARRIED_CHECKED, 'errLen', 'optBuf'])], certified
+    check_module(gen, cert, tmp)
+    print(f'carried values: {len(certified)} certified functions check')
+    together([(reject_mutant, name, cert.read_text(), *mutation, tmp) for name, mutation in CARRIED_MUTATIONS.items()]
+             + [(reject_generated_first, name, gen, cert, *mutation, tmp)
+                for name, mutation in CARRIED_GEN_MUTATIONS.items()])
 
 
 def check_slices(binary, tmp):
@@ -770,7 +849,7 @@ ARRAY_EXCLUDED = {
     'redAll': 'a constant that is no number',
 }
 # Of these, the ones that have a certificate before Zig 0.16, whose AIR loads the whole item and has no local.
-# Only its text is read here: Lean rejects that of `diagonal` at 0.14.1 (the ledger row certificates-not-elaborated).
+# Only its text is read here: loop_certificates.py elaborates that of `diagonal` at 0.14.1.
 ARRAY_BEFORE_16 = ['diagonal']
 # The certified ones in parts, each with its callees: array values, bulk operations, slicings and loops.
 ARRAY_PARTS = [
@@ -962,6 +1041,47 @@ def check_places(binary, tmp):
             reject_together(PLACE_CELL_MUTANTS, gen, cert, here)
 
 
+# The functions of casts/casts.zig without a certificate, and why: a word of the reason.
+CAST_EXCLUDED = {'toBytes': 'a type whose bits have no rule', 'fromChoice': 'the packed struct `casts.Choice`'}
+# Mutants of the generated modules of Zig 0.17.1 for x86_64, as in `BIT_MUTANTS`, per source: bits read without the
+# test of the enum, a NaN's bits determined in a cast from and to a float field, other bits, another `bool`, and an
+# enum's failed check as illegal behaviour in place of Sema's panic.
+CAST_MUTANTS = {
+    'casts': {
+        'cast-tag-untested': ('kindFromInt', 'Zig.Packed.ofBits? (α := P) p0', 'pure (Zig.Packed.ofBits (α := P) p0)'),
+        'cast-nan-determined': ('floatToRatio', 'Zig.Packed.bitCast (R) (p0 : Zig.F32)',
+                                'Zig.Packed.ofBits? (α := R) p0.bits'),
+        'cast-other-bits': ('bump', 'pure (Zig.Packed.toBits i1)', 'pure (~~~(Zig.Packed.toBits i1))'),
+        'cast-other-bool': ('toBool', 'Zig.Packed.bitCast (Bool) (p0 : B)', 'pure (p0.bit == 0)'),
+    },
+    'casts017': {
+        'cast-nan-bits-read': ('toMode', 'Zig.Packed.toBits? (p0)', 'pure (Zig.Packed.toBits (p0))'),
+        'cast-enum-unchecked': ('toKind', '(Kind.ofInt? (Zig.val false (bits)))',
+                                '(Kind.ofInt? (Zig.val false (bits))) (safe := false)'),
+    },
+}
+
+
+def check_casts(binary, tmp):
+    """`@bitCast` from and to packed structs: at every version, both byte orders and both pointer widths each
+    function of casts.zig and casts017.zig but the excluded ones has a certificate, and all check."""
+    for air in sorted((ROOT / 'tests/roadmap/air-semantics/fixtures').glob('casts*/*/*')):
+        source, version, target = air.parts[-3:]
+        here = tmp / f'{source}-{version}-{target}'
+        here.mkdir()
+        gen, cert, certified = certify(binary, air, here, 'Casts', f'{source}.')
+        excluded = CAST_EXCLUDED if source == 'casts' else {}
+        names = {path.stem.removeprefix(f'{source}.') for path in air.glob('*.json')}
+        assert set(certified) == {f'{source}.{name}' for name in names - set(excluded)}, (air, certified)
+        text = cert.read_text()
+        for name, reason in excluded.items():
+            assert re.search(rf'^\* `casts\.{name}`: .*{reason}', text, re.M), (air, name, reason)
+        check_module(gen, cert, here)
+        print(f'{source} {version} {target}: {len(certified)} certificates check')
+        if version == '0.17.1' and target == 'x86_64-linux':
+            reject_together(CAST_MUTANTS[source], gen, cert, here)
+
+
 # Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, another
 # operation on a packed struct, and another value that is stored in an optional pointer.
 ATOMIC_MUTANTS = {
@@ -1132,8 +1252,8 @@ def check_dispatcher(tmp):
 
 
 # The functions of env-boundaries/air/<version> that have a certificate, and the models that they call. Lean checks
-# those of the last version here; it rejects those of `readAll` and `writeAll` at 0.15.2 (the ledger row
-# certificates-not-elaborated). The names of `errno` have the number of an instance.
+# those of the last version here, and those of 0.15.2 in loop_certificates.py. The names of `errno` have the
+# number of an instance.
 FILES_CERTIFIED = ['fs.File.close', 'fs.File.read', 'fs.File.readAll', 'fs.File.write', 'fs.File.writeAll', 'posix.close',
                    'posix.errno', 'posix.read', 'posix.unexpectedErrno', 'posix.write', 'std_io15.readAllClose',
                    'std_io15.writeAllClose'], ['close', 'read', 'write']
@@ -1156,7 +1276,8 @@ MODEL_DEFINITIONS = {
 }
 # The functions of interfaces/air/<version>/pair that certify, and two of atomic-arms: in one program with
 # the open interface, they are concurrent and their generated definitions take the environment.
-OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'pair.swap']
+OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'mem.Allocator.destroy',
+                  'pair.swap', 'pair.take']
 OPEN_CONCURRENT = ['atomic_arms.addSub', 'atomic_arms.storeRelease']
 # Mutants of that program's generated module, as in `SPAWN_MUTANTS`.
 REGISTRY_MUTANTS = {
@@ -1205,7 +1326,7 @@ def equations(cert):
 
 def check_model_calls(binary, tmp):
     fixture = ROOT / 'tests/roadmap/extern-calls'
-    (tmp / 'ExternModel.lean').write_text((fixture / 'Model.lean').read_text())
+    shutil.copy(fixture / 'ExternModel.lean', tmp)
     compile_module(tmp / 'ExternModel.lean', tmp)
     air = tmp / 'model-calls-air'
     air.mkdir()
@@ -1293,9 +1414,9 @@ def main():
                     for name, (ex, *mutation) in MUTATIONS.items()]
                  + [(apart, check, args.binary) for check in (
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
-                     check_struct_values, check_union_values, check_array_values, check_bit_operations,
+                     check_carried, check_struct_values, check_union_values, check_array_values, check_bit_operations,
                      check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
-                     check_places, check_registry)])
+                     check_places, check_registry, check_casts)])
     print('AIR semantics Lean checks passed')
 
 

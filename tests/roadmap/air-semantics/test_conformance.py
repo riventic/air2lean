@@ -184,6 +184,25 @@ class Targets(unittest.TestCase):
         with self.assertRaises(SystemExit):
             conformance.named_cases('    p("a: {s}\\n", .{m.f(3)});\n', 32)
 
+    def test_the_guards_of_generated_code_are_read(self):
+        source = ('  def run (k : BitVec 32) := ((M.sort_case k).run)\n'
+                  '#guard ok (M.a_case 0#32 (-3 : BitVec 8)) 11#32\n'
+                  '#guard illegal (M.a_case 2#32)\n'
+                  '#guard [1, 2].all fun off => illegal (M.b_case off)\n'
+                  '#guard run 4 matches some (.ok 9)\n'
+                  '#guard run 5 matches some (.error .illegal)\n'
+                  '#guard row (c_case · 7) [3, -1]\n'
+                  '#guard row c_case [5]\n')
+        self.assertEqual(conformance.guard_cases(source), [
+            ('a_case', [0, -3], '11'), ('a_case', [2], 'illegal'), ('b_case', [1], 'illegal'),
+            ('b_case', [2], 'illegal'), ('sort_case', [4], '9'), ('sort_case', [5], 'illegal'),
+            ('c_case', [0, 7], '3'), ('c_case', [1, 7], '-1'), ('c_case', [0], '5')])
+
+    def test_a_guard_that_is_not_understood_is_refused(self):
+        for line in ('#guard ok (M.a_case 0) = 3', '#guard f 0 == 1', '#guard panics (M.a_case 0)'):
+            with self.assertRaises(SystemExit):
+                conformance.guard_cases(line)
+
 
 if __name__ == '__main__':
     unittest.main()
