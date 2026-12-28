@@ -1305,13 +1305,7 @@ graph, so that the walk meets each distinct node once. -/
 def internTerms (tbl : IO.Ref (PersistentHashSet ExprStructEq)) (e : Expr) : IO Expr := do
   internVisit tbl (← IO.mkRef {}) (ShareCommon.shareCommon' e)
 
-/-- `omega` proves `ty` from `facts` (proof terms), all of them; the state is kept clean.
-
-`omega` reads the **last fact first** (ledger #omega-far-facts). It numbers its variables as it meets
-them, and where several cost the same it eliminates the one with the lowest number. A context defines
-its newer names by its older ones (`v = u + 24`, `S ≤ v`), so with the newest facts first a name goes
-before those it is defined by, and few products of bounds arise: 5000 heartbeats where the oldest first
-takes 20000 to 70000 (65 facts of the arena's `alloc` step).
+/-- `omega` proves `ty` from `facts` (proof terms), as given; the state is kept clean.
 
 `omega`'s certificate is a tree: each step serializes its coefficient lists again, a constraint
 used twice is proved twice, and every call serializes its atoms and facts again. A walk's
@@ -1343,7 +1337,7 @@ where
           -- `omega`'s case splits on `/` and `%` by literals recurse deeply on a false goal
           withTheReader Core.Context
             (fun c => { c with maxRecDepth := Nat.max c.maxRecDepth 20000 }) do
-            Lean.Elab.Tactic.Omega.omega (neg ++ facts.reverse).toList g
+            Lean.Elab.Tactic.Omega.omega (neg ++ facts).toList g
       instantiateMVars m
     -- The facts that are not locals enter `omega` as locals and their proofs are substituted
     -- back (the term `omega` gives on the facts themselves): `omega`'s own term operations,
@@ -1375,6 +1369,63 @@ where
     let some pf ← if closed then proveClosed else some <$> prove facts | s.restore; return none
     return some (← internTerms (← caches).omegaTerms pf))
     fun _ => do s.restore; return none
+
+/-- `x` within `n` thousand heartbeats of its own, and within the context's limit (the smaller):
+`none` past its own, wherever in `x` the limit is hit (`omegaRaw` catches the heartbeat exception
+in `omega`; any other step, `mkAppM` or a rewrite, throws it to here), the state restored; what
+failed in `x` past it is not cached (`limitedRun`). Past the context's limit the exception is
+rethrown: that limit ends the run. -/
+def withBudget (n : Nat) (x : MetaM (Option α)) : MetaM (Option α) := do
+  let c ← readThe Core.Context
+  let used := (← IO.getNumHeartbeats) - c.initHeartbeats
+  -- (at least one heartbeat: a limit of `0` is none)
+  let lim := Nat.max 1 <|
+    if c.maxHeartbeats == 0 then n * 1000 else Nat.min (n * 1000) (c.maxHeartbeats - used)
+  let s ← saveState
+  tryCatchRuntimeEx
+    (withCurrHeartbeats <| withTheReader Core.Context (fun c => { c with maxHeartbeats := lim }) x)
+    fun ex => do
+      -- (the handler runs in the context's limit)
+      if !ex.isMaxHeartbeat || (← heartbeatsOut) then throw ex
+      s.restore; return none
+
+/-- The budgets of `omegaOrders`' tries, in thousand heartbeats (98 of 100 calls of the arena's `alloc`
+step end within the first), as far as all tries take at most a tenth of what is left of the context's
+limit: a probe's search (`probeCaseBudget`) keeps its budget for the order of the context. -/
+def orderBudgets : CoreM (List Nat) := do
+  let c ← read
+  let left := (c.maxHeartbeats - ((← IO.getNumHeartbeats) - c.initHeartbeats)) / 1000
+  return [5000, 40000].filter fun b => c.maxHeartbeats == 0 || 20 * b ≤ left
+
+/-- `omega` proves `ty` from `facts` (`omegaRaw`), in the order that costs less (ledger #omega-far-facts).
+`omega` numbers its variables as it meets them and eliminates, of several at one price, the one with the
+lowest number, so the order of the facts decides how many products of bounds arise: 65 facts of the
+arena's `alloc` step cost 19000 to 69000 heartbeats in the order of the context and 5000 newest first (a
+name goes before those that define it); in another step 52 facts cost 2000 and 208000. Neither order is
+the good one, so each gets a try within a small budget, then within a larger one.
+
+The last run, in the order of the context, has no budget: a proof that `omega` finds there is not lost.
+A question that no goal needs (`optional`: `extraFacts`) has no such run: where no try ends it stays
+open, and counts as a search out of fuel (`limitedRun`: not cached as a failure). -/
+def omegaOrders (facts : Array Expr) (ty : Expr) (optional := false) : MetaM (Option Expr) := do
+  -- the answer of one try, and whether it ended within its budget
+  let attempt (b : Nat) (facts : Array Expr) : MetaM (Option Expr × Bool) := do
+    let ended ← IO.mkRef false
+    let r ← withBudget b do
+      let r ← omegaRaw facts ty
+      ended.set (!(← heartbeatsOut))
+      return r
+    return (r, r.isSome || (← ended.get))
+  let budgets ← orderBudgets
+  for b in budgets do
+    let (r, ended) ← attempt b facts
+    if ended then return r
+    let (r, ended) ← attempt b facts.reverse
+    if r.isSome || (ended && optional) then return r
+    -- no proof in the other order: the order of the context decides
+    if ended then break
+  if optional && !budgets.isEmpty then outOfFuel; return none
+  omegaRaw facts ty
 
 /-- A proposition `omega` reads: relations of natural numbers and integers under `¬ ∧ ∨ → ↔`. -/
 partial def isArithProp (t : Expr) : MetaM Bool := do
@@ -1443,31 +1494,25 @@ partial def eraseReadProofs (e : Expr) : Expr :=
       else none
     | _ => none
 
-/-- The distance of each fact from `ty`: `0` where they share an atom (an item read is one atom
-whatever its in-bounds proof, `eraseReadProofs`) or the fact has none, `n + 1` where it shares one
-with a fact at `n`; `none` where no chain of atoms connects them. -/
-def factDistances (facts : Array (Expr × Expr)) (ty : Expr) : Array (Option Nat) := Id.run do
-  let atoms (t : Expr) : Array Expr := (arithAtoms t).toArray.map eraseReadProofs
-  let mut seen : Std.HashSet Expr := .ofArray (atoms ty)
-  let fa := facts.map fun (_, t) => atoms t
-  let mut dist := Array.replicate facts.size none
-  for n in [0:facts.size] do
-    let next := (Array.range facts.size).filter fun i =>
-      dist[i]!.isNone && (fa[i]!.isEmpty || fa[i]!.any seen.contains)
-    if next.isEmpty then break
-    for i in next do
-      dist := dist.set! i (some n)
-      seen := fa[i]!.foldl (·.insert ·) seen
-  return dist
-
-/-- The facts relevant to `ty`: those connected to it by shared atoms, transitively, and those
-without atoms (`factDistances`). All facts
+/-- The facts relevant to `ty`: those connected to it by shared atoms (transitively; an item read
+is one atom whatever its in-bounds proof, `eraseReadProofs`), and those without atoms. All facts
 for a goal without atoms (`False`: a refutation of the context, which is how an unreachable branch
 is closed; a side goal on an unreachable path whose contradiction does not touch its atoms is left
 to that refutation). -/
-def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Expr) :=
-  if (arithAtoms ty).isEmpty then facts
-  else (facts.zip (factDistances facts ty)).filterMap fun (f, d) => d.map fun _ => f
+def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Expr) := Id.run do
+  let atoms (t : Expr) : Array Expr := (arithAtoms t).toArray.map eraseReadProofs
+  let mut seen : Std.HashSet Expr := .ofArray (atoms ty)
+  if seen.isEmpty then return facts
+  let fa := facts.map fun (_, t) => atoms t
+  let mut used := Array.replicate facts.size false
+  let mut changed := true
+  while changed do
+    changed := false
+    for i in [0:facts.size] do
+      if used[i]! || !(fa[i]!.isEmpty || fa[i]!.any seen.contains) then continue
+      used := used.set! i true; changed := true
+      seen := fa[i]!.foldl (·.insert ·) seen
+  return (facts.zip used).filterMap fun (f, u) => if u then some f else none
 
 /-- `x` and `y` of a disequality `¬x = y` of natural numbers or integers, which `omega` splits into
 `x < y` and `y < x`, and whether they are integers. -/
@@ -1482,18 +1527,19 @@ linear facts decide become opaque atoms with linear defining facts (`subAtom`, `
 `minAtom`, `maxAtom`), and a disequality `¬x = y` whose side they decide (`x ≤ y` or `y ≤ x`, an
 undecided branch's `¬size = 24` where `24 ≤ size`) becomes the strict order (ledger
 #undecided-eq-branch-cost): `omega` explores no case split for them. (The facts: arithmetic, relevant
-to `ty`, `omegaFacts`.) -/
-def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr) := do
+to `ty`, `omegaFacts`; `optional`: `omegaOrders`.) -/
+def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) (optional := false) :
+    MetaM (Option Expr) := do
   let hasSplit := (arith.any fun (_, t) => (diseq? t).isSome || (t.find? isSplitTerm).isSome) ||
     (ty.find? isSplitTerm).isSome
-  unless hasSplit do return ← omegaRaw (arith.map (·.1)) ty
+  unless hasSplit do return ← omegaOrders (arith.map (·.1)) ty optional
   -- the linear facts, and the facts that the atoms make linear
   let linRef ← IO.mkRef ((arith.filter fun (_, t) => isLinearProp t).map (·.1))
   let atomsRef ← IO.mkRef (({} : Std.HashMap Expr Expr), (#[] : Array Expr))
   -- a proof of `prop`, a case of the split term or disequality `x`, from the linear facts so far
   let decide (x prop : Expr) : MetaM (Option Expr) := do
     let base := (← linRef.get) ++ (← atomsRef.get).2
-    detProbe (mkApp2 (mkConst `fsym.det) x prop) base (omegaRaw base prop)
+    detProbe (mkApp2 (mkConst `fsym.det) x prop) base (omegaOrders base prop)
   -- the strict order of a disequality `f : t` whose side the linear facts decide
   let order? (f t : Expr) : MetaM (Option (Expr × Expr)) := do
     let some (int, x, y) := diseq? t | return none
@@ -1555,7 +1601,7 @@ def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr
   let facts' := cur.map (·.1)
   let ty' ← rw ty
   let (_, defs) ← atomsRef.get
-  let some pf ← omegaRaw (facts' ++ defs) ty' | return none
+  let some pf ← omegaOrders (facts' ++ defs) ty' optional | return none
   return some (← mkExpectedTypeHint pf ty)
 
 /-- A fact that `omega` proves by cases: a disjunction, a negated conjunction (pairwise
@@ -1572,33 +1618,15 @@ partial def isCaseFact (t : Expr) : Bool :=
 (a search that succeeds takes a few hundred). -/
 def probeCaseBudget : Nat := 10000
 
-/-- `x` within `n` thousand heartbeats of its own, and within the context's limit (the smaller):
-`none` past its own, wherever in `x` the limit is hit (`omegaRaw` catches the heartbeat exception
-in `omega`; any other step, `mkAppM` or a rewrite, throws it to here), the state restored; what
-failed in `x` past it is not cached (`limitedRun`). Past the context's limit the exception is
-rethrown: that limit ends the run. -/
-def withBudget (n : Nat) (x : MetaM (Option α)) : MetaM (Option α) := do
-  let c ← readThe Core.Context
-  let used := (← IO.getNumHeartbeats) - c.initHeartbeats
-  -- (at least one heartbeat: a limit of `0` is none)
-  let lim := Nat.max 1 <|
-    if c.maxHeartbeats == 0 then n * 1000 else Nat.min (n * 1000) (c.maxHeartbeats - used)
-  let s ← saveState
-  tryCatchRuntimeEx
-    (withCurrHeartbeats <| withTheReader Core.Context (fun c => { c with maxHeartbeats := lim }) x)
-    fun ex => do
-      -- (the handler runs in the context's limit)
-      if !ex.isMaxHeartbeat || (← heartbeatsOut) then throw ex
-      s.restore; return none
-
 /-- `omega` proves `ty` from `facts`: the relevant arithmetic facts (`relevantFacts`), first
 without the facts it would split on (`isCaseFact`: each doubles its search, and most goals do
 not need them, ledger #53), then all unless `cases` is off or the plain facts refute `ty`. A
 probe (`budget`) searches the case facts within `probeCaseBudget`: a failing search is
 exponential in their number, and a probe may ask what no fact decides (two pointers' offsets in
-blocks of unknown addresses, ledger #probe-case-budget). -/
-def omegaFacts (facts : Array Expr) (ty : Expr) (cases := true) (budget := false) :
-    MetaM (Option Expr) := do
+blocks of unknown addresses, ledger #probe-case-budget). `optional`: no goal needs the answer
+(`omegaOrders`). -/
+def omegaFacts (facts : Array Expr) (ty : Expr) (cases := true) (budget := false)
+    (optional := false) : MetaM (Option Expr) := do
   let mut arith : Array (Expr × Expr) := #[]
   for f in facts do
     let t ← instantiateMVars (← inferType f)
@@ -1607,14 +1635,14 @@ def omegaFacts (facts : Array Expr) (ty : Expr) (cases := true) (budget := false
   arith := relevantFacts arith ty
   let plain := arith.filter fun (_, t) => !isCaseFact t
   if plain.size < arith.size then
-    if let some pf ← omegaFactsOn plain ty then return some pf
+    if let some pf ← omegaFactsOn plain ty optional then return some pf
     -- a goal that the plain facts refute (a planner's probe `p.off + 24 ≤ p.off`) follows only
     -- from contradictory facts: no search through the case facts, whose failing run is
     -- exponential in their number (a free in a large state, ledger #60)
     unless cases do return none
     if !ty.isFalse && (← omegaFactsOn plain (mkNot ty)).isSome then return none
-    if budget then return ← withBudget probeCaseBudget (omegaFactsOn arith ty)
-  omegaFactsOn arith ty
+    if budget then return ← withBudget probeCaseBudget (omegaFactsOn arith ty optional)
+  omegaFactsOn arith ty optional
 
 /-- The arithmetic proposition `ty` is refuted by the plain facts (`omegaFacts`). -/
 def refuted (facts : Array Expr) (ty : Expr) : MetaM Bool := do
@@ -1701,9 +1729,10 @@ which `omega` treats as atoms: `0 < 2 ^ x`; `2 ^ x < 2 ^ c` from `x < c` (`c` a 
 (`z = 2 ^ x`) where `omega` shows so; for a remainder `z % y` by another divisor that is not a
 literal (`symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y`. Returns the new
 facts. What `omega` is asked here (`ask`) no goal needs yet, and most of it no fact decides (`k ≤ 3`): it
-does not search the case facts (ledger #refuted-target-case-search). -/
+does not search the case facts (ledger #refuted-target-case-search), and a question that takes long stays
+open (`omegaOrders`, ledger #omega-far-facts). -/
 def extraFacts (facts : Array Expr) (tgt : Expr) : MetaM (Array Expr) := do
-  let ask (base : Array Expr) (q : Expr) := omegaFacts base q (cases := false)
+  let ask (base : Array Expr) (q : Expr) := omegaFacts base q (cases := false) (optional := true)
   let mut srcs := #[tgt]
   -- the facts that may bound a power or its exponent: each conjunct
   let mut bounds : Array (Expr × Expr) := #[]
