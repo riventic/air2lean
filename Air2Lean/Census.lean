@@ -44,7 +44,8 @@ reason of each function that gets no certificate. -/
 def certificates (program : Program) (ns : String) (parts : EmitParts)
     (canonFired : Array (String × Array String × Array String)) : String × Array (String × String) :=
   let all (reason : String) := program.funcs.map fun f => (f.name, reason)
-  let out := (Certificate.fragment (Certificate.withBlocks program parts.globalIds) parts.spawn parts.shapes canonFired).2
+  let out := (Certificate.fragment (Certificate.withBlocks program parts.globalIds) { ns, structNames := parts.structNames }
+    parts.spawn parts.shapes canonFired).2
   if parts.declGroups.any (·.recursive) then ("selected", out)
   else match Certificate.emit program ns parts "Census"
       (Json.mkObj [("fixpoint_groups", .arr #[])]) canonFired with
