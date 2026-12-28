@@ -1,4 +1,5 @@
 import Air2Lean.Certificate
+import Air2Lean.SemCarry
 
 /-!
 # Census of the AIR semantics (V01/V02)
@@ -32,7 +33,8 @@ def semReasons (p : Program) (f : Func) : List String :=
     (Sem.kindReason f (f.types.size + 1) t).map (s!"{what}: {·}")
   f.params.toList.filterMap (kind "parameter") ++ (kind "result" f.ret).toList ++
     all.toList.flatMap fun i =>
-      (Sem.unsupported f (Sem.cellPtr f (byId[·]?) (all.size + 1)) (types[·]?) (Sem.callOk p) i).map
+      (Sem.unsupported f (Sem.cellPtr f (byId[·]?) (all.size + 1)) (types[·]?) (Sem.callOk p)
+        (p.fnTypeReason f) i).map
         (s!"{i.op.ctorName}: {·}")
 
 /-- How far the certificate generator went for a translation: `built` (the whole file, not
@@ -42,7 +44,8 @@ reason of each function that gets no certificate. -/
 def certificates (program : Program) (ns : String) (parts : EmitParts)
     (canonFired : Array (String × Array String × Array String)) : String × Array (String × String) :=
   let all (reason : String) := program.funcs.map fun f => (f.name, reason)
-  let out := (Certificate.fragment (Certificate.withBlocks program parts.globalIds) parts.spawn parts.shapes).2
+  let out := (Certificate.fragment (Certificate.withBlocks program parts.globalIds) { ns, structNames := parts.structNames }
+    parts.spawn parts.shapes canonFired).2
   if parts.declGroups.any (·.recursive) then ("selected", out)
   else match Certificate.emit program ns parts "Census"
       (Json.mkObj [("fixpoint_groups", .arr #[])]) canonFired with
@@ -54,9 +57,10 @@ def certificates (program : Program) (ns : String) (parts : EmitParts)
 def report (program : Program) (files : Array (String × String)) (ns : String) (parts : EmitParts)
     (canonFired : Array (String × Array String × Array String)) : Json :=
   -- The interpreter's program: with its global blocks, else each pointer to a global has a reason.
-  let p := match Sem.withGlobals program with
+  -- Its values with undefined parts are carried as bytes (`Sem.carryProgram`).
+  let p := Sem.carryProgram (match Sem.withGlobals program with
     | .ok s => s.prog
-    | .error _ => program
+    | .error _ => program)
   let (stage, out) := certificates program ns parts canonFired
   let reasonOf : Std.HashMap String String := .ofList out.toList
   let firedOf : Std.HashMap String (Array String × Array String) := .ofList canonFired.toList

@@ -17,8 +17,8 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `variants.scale`: inst 9: an instruction outside the fragment
-* `variants.totalArea`: a slice parameter whose items hold a pointer or have a type outside the fragment
+* `variants.scale`: inst 9: an instruction outside the fragment: `setUnionTag`
+* `variants.totalArea`: inst 14: a tagged union from a call, or from the payload of another value
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -15674,6 +15674,19 @@ theorem union_variants'Shape.enc_ofSum : ∀ v, union_variants'Shape.enc (union_
   | (.inr (.inl _)) => rfl
   | (.inr (.inr (.inl _))) => rfl
   | (.inr (.inr (.inr _))) => rfl
+theorem union_variants'Shape.dec_ofSum : ∀ v, union_variants'Shape.dec (union_variants'Shape.enc (union_variants'Shape.ofSum v)) = union_variants'Shape.ofSum v
+  | (.inl _) => rfl
+  | (.inr (.inl _)) => rfl
+  | (.inr (.inr (.inl _))) => rfl
+  | (.inr (.inr (.inr _))) => rfl
+theorem union_variants'Shape.of_count : ∀ u, (union_variants'Shape.enc u).hasCount 2 = true → ∃ v, union_variants'Shape.ofSum v = u
+  | (.circle v), _ => ⟨(.inl v), rfl⟩
+  | (.rect v), _ => ⟨(.inr (.inl v)), rfl⟩
+  | (.square v), _ => ⟨(.inr (.inr (.inl v))), rfl⟩
+  | (.empty), _ => ⟨(.inr (.inr (.inr ()))), rfl⟩
+  | (.undef_circle _ _), h => by cases h
+  | (.undef_rect _ _), h => by cases h
+  | (.undef_square _ _), h => by cases h
 theorem union_variants'Shape.enc_0 (v : BitVec 32) :
     union_variants'Shape.enc (.circle v) = .aggCons (.int false 2 0#2) (.aggCons (Value.int false 32 v) .aggNil) := rfl
 theorem union_variants'Shape.dec_0 (x : Value) :
@@ -15696,6 +15709,10 @@ theorem union_variants'Shape.count (u : union_variants'Shape) (h : union_variant
   cases u <;> first | rfl | cases h
 theorem union_variants'Shape.noCell (u : union_variants'Shape) : (union_variants'Shape.enc u).noCell = true := by
   cases u <;> simp only [air_sem, ↓reduceIte, union_variants'Shape.enc]
+theorem union_variants'Shape.storeAs {motive : Type} (u : union_variants'Shape) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive)
+    (ptr : Zig.Ptr → motive) (other : Value → motive) :
+    storeAs.match_1 (motive := fun _ => motive) (union_variants'Shape.enc u) int bool ptr other = other (union_variants'Shape.enc u) := by
+  cases u <;> rfl
 theorem union_variants'Shape.field_0 {f : _root_.Air2Lean.Func} {t : TyId} {k : Nat}
     (hk : unionTagVal? f t k = some (.int false 2 0#2)) (u : union_variants'Shape) (h : union_variants'Shape.dec (union_variants'Shape.enc u) = u) :
     unionField f t k (union_variants'Shape.enc u) = (fun v => (Value.int false 32 v)) <$> Variants.Shape.get_circle u := by
@@ -15728,7 +15745,7 @@ theorem union_variants'Shape.tag_3 : Variants.Shape.tag (.empty) = Variants.Shap
 theorem union_variants'Shape.get_3 : Variants.Shape.get_empty (.empty) = pure () := rfl
 theorem union_variants'Shape.other_3 (u : union_variants'Shape) (h : Variants.Shape.tag u ≠ Variants.ShapeTag.empty) : Variants.Shape.get_empty u = throw .illegal := by
   cases u <;> first | rfl | exact absurd rfl h
-attribute [local air_sem] union_variants'Shape.enc_0 union_variants'Shape.dec_0 union_variants'Shape.enc_1 union_variants'Shape.dec_1 union_variants'Shape.enc_2 union_variants'Shape.dec_2 union_variants'Shape.enc_3 union_variants'Shape.dec_3 union_variants'Shape.tag union_variants'Shape.count union_variants'Shape.noCell union_variants'Shape.field_0 union_variants'Shape.field_1 union_variants'Shape.field_2 union_variants'Shape.field_3 union_variants'Shape.tag_0 union_variants'Shape.get_0 union_variants'Shape.other_0 union_variants'Shape.tag_1 union_variants'Shape.get_1 union_variants'Shape.other_1 union_variants'Shape.tag_2 union_variants'Shape.get_2 union_variants'Shape.other_2 union_variants'Shape.tag_3 union_variants'Shape.get_3 union_variants'Shape.other_3
+attribute [local air_sem] union_variants'Shape.enc_0 union_variants'Shape.dec_0 union_variants'Shape.enc_1 union_variants'Shape.dec_1 union_variants'Shape.enc_2 union_variants'Shape.dec_2 union_variants'Shape.enc_3 union_variants'Shape.dec_3 union_variants'Shape.tag union_variants'Shape.count union_variants'Shape.noCell union_variants'Shape.storeAs union_variants'Shape.field_0 union_variants'Shape.field_1 union_variants'Shape.field_2 union_variants'Shape.field_3 union_variants'Shape.tag_0 union_variants'Shape.get_0 union_variants'Shape.other_0 union_variants'Shape.tag_1 union_variants'Shape.get_1 union_variants'Shape.other_1 union_variants'Shape.tag_2 union_variants'Shape.get_2 union_variants'Shape.other_2 union_variants'Shape.tag_3 union_variants'Shape.get_3 union_variants'Shape.other_3
 
 theorem air_area_name : air_area.name = "variants.area" := rfl
 theorem air_area_dialect : air_area.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl

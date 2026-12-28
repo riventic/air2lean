@@ -500,7 +500,7 @@ end Reg
 a register local or a part of one (`Sem.regAlloc`). -/
 def SameUse (o o' : Op) : Prop := ∀ a, copyStore a o = copyStore a o' ∧ copyCast a o = copyCast a o' ∧
   otherUse a o = otherUse a o' ∧ readUse a o = readUse a o' ∧ regUse a o = regUse a o' ∧
-  fieldOf a o = fieldOf a o'
+  fieldOf a o = fieldOf a o' ∧ sliceLenOf a o = sliceLenOf a o'
 
 /-- A test of an instruction by its ID, its type and its uses of locals. -/
 def UseTest (P : Inst → Bool) : Prop :=
@@ -515,7 +515,7 @@ theorem sameUse_inst (g : List Inst → List Inst) (i : Inst) : SameUse (inst g 
         regUse a (.switchBr v cs e) := congrArg (clearOf a v && ·)
       (all_cases g (fun items ranges => items.toList.all (clearOf a ·) &&
         ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) cs.toList)
-    exact ⟨rfl, rfl, h, h, h, rfl⟩
+    exact ⟨rfl, rfl, h, h, h, rfl, rfl⟩
 
 section Count
 variable (g : List Inst → List Inst) (P : Inst → Bool) (hP : UseTest P)
@@ -564,19 +564,19 @@ end
 end Count
 
 /-- `notUse` is a test of the uses of locals, for each of the two kinds of uses. -/
-theorem useTest_notUse {u : InstId → Op → Bool} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u a x = u a y)
+theorem useTest_notUse {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)
     (f : Func) (n : Nat) (a : InstId) (t : TyId) : UseTest (notUse u f n a t) :=
   fun i j hid hty hu => by
-    simp only [notUse, cellStep, hv hu a, (hu a).2.2.2.2.2, hid, hty]
+    simp only [notUse, partStep, cellStep, copyStep, lenStep, hv hu a, (hu a).2.2.2.2.2.1, (hu a).2.2.2.2.2.2, hid, hty]
 
 /-- A rewrite that keeps the count of every test of the uses of locals keeps the uses of an address. -/
-theorem onlyUses_func {u : InstId → Op → Bool} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u a x = u a y)
+theorem onlyUses_func {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)
     (g : List Inst → List Inst) (f : Func)
     (hg : ∀ P, UseTest P → ∀ l, cntBody P (g l) = cntBody P l) :
     ∀ n a t, onlyUses u (func g f) n a t = onlyUses u f n a t :=
   onlyUses_congr f _ u fun n h a t => by
     simp only [show notUse u (func g f) n a t = notUse u f n a t from
-      funext fun i => by simp only [notUse, h, cellStep, func, cellField_withBody]]
+      funext fun i => by simp only [notUse, h, func, partStep_withBody]]
     exact cntBody_body g _ (useTest_notUse hv f n a t) (hg _ (useTest_notUse hv f n a t)) _
 
 /-- A rewrite that keeps the count of every test of the uses of locals keeps the read-only
@@ -589,9 +589,9 @@ theorem copyAlloc_func (g : List Inst → List Inst) (f : Func)
   have h1 := h (fun i => copyStore a i.op) fun _ _ _ _ hu => (hu a).1
   have h2 := h (fun i => !copyUse f a pt i) fun _ _ _ ht hu => by
     simp only [copyUse, (hu a).1, (hu a).2.1, (hu a).2.2.1, ht]
-  have h3 : ∀ n b t, onlyUses readUse (f.withBody (body g f.body.toList).toArray) n b t = onlyUses readUse f n b t :=
+  have h3 : ∀ n b t, onlyUses readUses (f.withBody (body g f.body.toList).toArray) n b t = onlyUses readUses f n b t :=
     onlyUses_func (fun hu a => (hu a).2.2.2.1) g f hg
-  have h4 := h (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
+  have h4 := h (fun i => copyCast a i.op && !onlyUses readUses f (f.types.size + 1) i.id i.ty)
     fun _ _ hi ht hu => by simp only [(hu a).2.1, hi, ht]
   have hu : (fun i => !copyUse (func g f) a pt i) = fun i => !copyUse f a pt i := rfl
   simp only [func, Func.withBody] at hu h3
@@ -849,20 +849,20 @@ theorem execBody_walk
     refine Rl.trans ?_ (hg _ env hI)
     simp only [execBody]
     exact ih hI hl.1 hl.2
-  case case32 =>
+  case case33 =>
     intro x el env ih hI _ hel
     simp only [cases, execSwitch]
     exact ih hI hel
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm hI hcs hel
     simp only [everyCases, Bool.and_eq_true] at hcs
     simp only [cases, execSwitch, wctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb hI hcs.1) (ihm hI hcs.2 hel)
-  case case34 =>
+  case case35 =>
     intro id bd env ih hI hbd
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (ih hI hbd))
-  case case31 =>
+  case case32 =>
     intro id cs el env ih hI hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
@@ -990,6 +990,13 @@ theorem execBody_walk
     have hq := everyInst_self hi
     simp only [inst, execInst, wctx, hn]
     exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
+  case case30 =>
+    intro i rest env callee args hnf hop ih hI hi hrest
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hq := everyInst_self hi
+    simp only [inst]
+    rw [execInst_call hnf, execInst_call hnf]
+    exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
   case case21 =>
     intro i rest env n hop ih hI _ hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -1041,17 +1048,13 @@ theorem execBody_walk
     case errOk x => exact ihr x (hset _ env x hi.1 hI) hrest
     case errErr n => exact ihe hI hi.2
     all_goals exact Rl.refl _
-  case case30 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih hI hi
+  case case31 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih hI hi
       hrest
     obtain ⟨id, ty, op⟩ := i
     have hq := everyInst_self hi
     cases op
-    case call cv args =>
-      cases cv <;> first
-        | exact (h14 _ _ _ _ rfl).elim
-        | (simp only [inst, execInst, wctx, evalStep_withBody]
-           exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
+    case call cv args => exact (h23 _ _ rfl).elim
     case sliceElemVal sv idx =>
       cases sv <;> first
         | exact (h18 _ _ rfl).elim

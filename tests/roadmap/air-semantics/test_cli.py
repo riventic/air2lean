@@ -60,7 +60,7 @@ CERTIFIED = {
                   'floatconv.toI32', 'floatconv.toU64'],
     'floats': ['floats.celsius', 'floats.clamp', 'floats.dot', 'floats.fitness', 'floats.hypot2', 'floats.isNan',
                'floats.lerp'],
-    'iogroup': ['debug.assert'],
+    'iogroup': ['Io.Mutex.lock', 'Io.Mutex.lockUncancelable', 'Io.Mutex.tryLock', 'Io.Mutex.unlock', 'debug.assert'],
     'options': ['options.find', 'options.findOr', 'options.firstIndexPlusOne'],
     'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf', 'pointers.maxPtr',
                  'pointers.same', 'pointers.setOpt', 'pointers.sumTo', 'pointers.swap'],
@@ -69,13 +69,13 @@ CERTIFIED = {
                'slices.copyWithin', 'slices.factorial', 'slices.failName', 'slices.fill', 'slices.indexOfScalar',
                'slices.lenOr', 'slices.localArr', 'slices.prevItem', 'slices.second', 'slices.sentinelArr',
                'slices.subZ', 'slices.sumMid', 'slices.sumSlice', 'slices.sumZ', 'slices.total'],
-    'threads': ['atomic.Value(threads.Phase).init', 'atomic.Value(u32).init', 'threads.bump', 'threads.disjoint',
-                'threads.race', 'threads.swapFlag', 'threads.writeFlag', 'threads.xchgRace'],
+    'threads': ['atomic.Value(threads.Phase).init', 'atomic.Value(u32).init', 'threads.bump', 'threads.claim',
+                'threads.claimOnce', 'threads.disjoint', 'threads.race', 'threads.swapFlag', 'threads.writeFlag', 'threads.xchgRace'],
     'variants': ['variants.advance', 'variants.area', 'variants.codeOf', 'variants.isRound', 'variants.isUrgent',
                  'variants.lightOf', 'variants.next', 'variants.prioValue', 'variants.radius', 'variants.severity'],
-    'vectors': ['vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
+    'vectors': ['vectors.addTo', 'vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
                 'vectors.orLanes', 'vectors.pick', 'vectors.reverse', 'vectors.sMod', 'vectors.sRem', 'vectors.satAdd',
-                'vectors.splatAdd', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',
+                'vectors.splatAdd', 'vectors.twiceInMem', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',
                 'vectors.vLess', 'vectors.vMinMax', 'vectors.vNarrow', 'vectors.vShift', 'vectors.xorLanes'],
 }
 
@@ -143,7 +143,7 @@ def claim_trusted(text, needs_le):
 # Concurrent functions that call certified functions: every behaviour of the AIR run is the generated
 # definition's, and no theorem has the other direction (docs/air-semantics.md, §Concurrent functions).
 SOUND_ONLY = {'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.sbRelaxed', 'atomics.stackPush', 'atomics.twoPlusTwoW',
-              'threads.xchgRace'}
+              'threads.claimOnce', 'threads.xchgRace'}
 
 
 def stem(ex, name):
@@ -178,6 +178,8 @@ def check_example(binary, ex, work):
     trusted = claim_trusted(text, needs_le=True)
     assert sorted(trusted) == names, ex
     assert not [name for name, passes in trusted.items() if 'renumber' in passes], ex
+    # No canonicalizer step is without a theorem (census.py checks every other committed export).
+    assert not any(trusted_canon(text).values()), (ex, trusted_canon(text))
     # The Canon trace (scripts/gen-integrity.py's rewrite coverage) leaves the Lean output alone
     # and names every rewrite that fired: the trusted ones (on either line) and the natively
     # bound ones (`CanonCertificate.bound`), which only a rewrite with a theorem in
@@ -458,12 +460,13 @@ def check_census(binary, work):
 
     base = census.counts(counted(lambda text: text))
     assert 'rejected' not in base or not base['rejected'], base['rejected']
-    outside = counted(lambda text: text.replace('"sqrt"', '"sin"'))
+    # Of a float: no later stage gives it a meaning.
+    outside = counted(lambda text: text.replace('"sqrt"', '"is_named_enum_value"'))
     rises, falls = census.compare(outside, base)
     assert not falls and [(t, g) for t, _, g, _, _ in rises] == \
         [('semantics', 'examples/floats'), ('certificates', 'examples/floats')], (rises, falls)
     (_, name, reason), = outside['semantics'][rises[0][1]]['examples/floats']
-    assert name == 'floats.hypot2.json' and reason.startswith('libm: float transcendental'), (name, reason)
+    assert name == 'floats.hypot2.json' and '`is_named_enum_value` of a value that is no enum' in reason, (name, reason)
     rejected = counted(lambda text: text.replace('"sqrt"', '"no_such_tag"'))
     assert [(code, [name for _, name, _ in groups['examples/floats']]) for code, groups in rejected['rejected'].items()] \
         == [('AIR_DECODE', ['floats.hypot2.json'])], rejected['rejected']

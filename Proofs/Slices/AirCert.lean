@@ -37,14 +37,14 @@ stays trusted:
 * `slices.failName` trusted-Canon: none
 * `slices.fill` trusted-Canon: none
 * `slices.indexOfScalar` trusted-Canon: none
-* `slices.lenOr` trusted-Canon: forwardReadOnlyCopies
+* `slices.lenOr` trusted-Canon: none
 * `slices.localArr` trusted-Canon: none
 * `slices.prevItem` trusted-Canon: none
-* `slices.reverse` trusted-Canon: forwardReadOnlyCopies
+* `slices.reverse` trusted-Canon: none
 * `slices.second` trusted-Canon: none
 * `slices.sentinelArr` trusted-Canon: none
 * `slices.subZ` trusted-Canon: none
-* `slices.sumMid` trusted-Canon: forwardReadOnlyCopies
+* `slices.sumMid` trusted-Canon: none
 * `slices.sumSlice` trusted-Canon: none
 * `slices.sumZ` trusted-Canon: none
 * `slices.total` trusted-Canon: none
@@ -39591,7 +39591,8 @@ theorem sumMid_fix (args : List Value) :
     · exact absurd ‹_› h
     · rfl
 
-theorem sumMid_calls : Walk.everyBody (callsIn (["slices.sumSlice"] : List String)) air_sumMid.body.toList = true := by
+theorem sumMid_calls : Walk.everyBody (callsIn (program.fnTargets air_sumMid) (["slices.sumSlice"] : List String)) air_sumMid.body.toList = true := by
+  generalize program.fnTargets air_sumMid = targets
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_sumMid, source_18, callee_0, callee_4, callee_6, bound_6]
 
 /-- `slices.sumMid` answers its callers as `callGen`. -/
@@ -39641,7 +39642,8 @@ theorem total_fix (args : List Value) :
     · exact absurd ‹_› h
     · rfl
 
-theorem total_calls : Walk.everyBody (callsIn (["slices.sumSlice"] : List String)) air_total.body.toList = true := by
+theorem total_calls : Walk.everyBody (callsIn (program.fnTargets air_total) (["slices.sumSlice"] : List String)) air_total.body.toList = true := by
+  generalize program.fnTargets air_total = targets
   simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_total, source_21, callee_6, bound_6]
 
 /-- `slices.total` answers its callers as `callGen`. -/

@@ -80,8 +80,9 @@ private instance : ToExpr Json where
 
 deriving instance ToExpr for ModelBinding
 
-/-- The items that a list keeps in one constructor term (`splitList`). -/
-private def listChunk : Nat := 128
+/-- The items that a list keeps in one constructor term (`splitList`): below the about 400 that Lean's compiler
+takes, and above the 134 error codes of Linux, whose list `rfl` then compares without evaluating an append. -/
+private def listChunk : Nat := 256
 
 /-- A list literal of more than `listChunk` items as the first of them, `List.append`ed to the rest: a constructor
 term is one level deeper for each item, and Lean's compiler has a recursion depth that no option raises. -/
