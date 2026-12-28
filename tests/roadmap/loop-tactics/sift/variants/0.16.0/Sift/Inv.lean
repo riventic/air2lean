@@ -1,4 +1,4 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","3b0b89e8b254cda99c9503d26a8b02857943f231b1103b160b0020d9c49f2c1e"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenHeap","73e37f1a49abaab1f640f141807812c39a0eee4edefbddbb4cc4992517e7a570"],["Air2Lean.InvGenIndexed","88e165d2db9662b4ca3b920ffb1c90b812800cf706720c63c01649b1609767ef"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","92459a9ea0d0c7b5eac7a90c718f2265c2c07d18b9411a8028bba5bda7123044"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","63a66d54b463e86e1e864465851a93e1930caea0c304747f739f5862401acba0"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"63acb931e8455d05cafbf1fa839416341395129463e14a16db70265248fa9efb"},"inputs":[["tests/roadmap/loop-tactics/sift/variants/0.16.0/Sift/Gen.lean","7577864b641731bd639e37b2c608769dfc216b15c269d68b56cf6767efc6d36d"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"d617772bfe746f89cb05d206392abade19acd6bcbdb02e2923b1fe6f8d80c671","function":"down","loop":"down.loop8","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"2285ad69f7528cf105707f3bc89bb1ef430f384e8cd7453e1318df97ae46c893","function":"downLeast","loop":"downLeast.loop8","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"d5af7b9ea4cbf24d92760e1ae7153caebf7450c4f74df52eec62debcdc40a6d6","function":"least","loop":"least.loop11","pruned":[]},{"fingerprint":"f2bcddd7f346325c2bc4ebe3963cca51527daa3465739bb65a71819aeac40f42","function":"leftOnly","loop":"leftOnly.loop8","none":"the tests of an iteration do not make its exchange one of a sift: `SiftedDown (lt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)` (postcondition_not_proved)"},{"fingerprint":"5f541a23c6fd58f814344c837f3ed377f8010e4c0a09730a688e6b6d9a55c76b","function":"lost","loop":"lost.loop9","none":"an iteration with 1 stores, not the two of an exchange"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"87ee1a4d1bc9347b44cabb1c99d28ba34dfcc3030fac852c09a185eb57a6da78","function":"upMax","loop":"upMax.loop9","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"48baf4b26cce6999d2a8c6774824b8d16a55c85191bb665f7165a36eb869390b","function":"upMin","loop":"upMin.loop9","pruned":[]},{"fingerprint":"4019b4019adf7835272d1fcf65136387d6d815e874f738890106bff1b8980973","function":"wide","loop":"wide.loop9","none":"a swap of the items `s.i` and `?m.90`, whose indices are not two locals"},{"fingerprint":"f65c5b467e5e64be26208a4303303ee977596a09aa53a4eac22dbe49a3f737e1","function":"wrongChild","loop":"wrongChild.loop8","none":"the tests of an iteration do not make its exchange one of a sift: `SiftedDown (gt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)` (postcondition_not_proved)"}],"module":"Sift.Gen","namespace":"Sift","output":"9046311c313f20f611caf1f5c43775b8734925b1a9ceedb7b36fb34d2cc283d0","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","dd7f891addc04edd51cb63f9bff41712313c948c7af29a634157fc0c9971427f"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenCalls","f19cf8d89727aff8052c11015bcf130ff2945a15071861d30c2cab00fadfded9"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenDigest","f8a4e52a7d80cce4b2ad7fa800c13ec6c6c44d8c295681c2d347d9b71776ded5"],["Air2Lean.InvGenHeap","f2874a5e6a1a441008871ca5dfcd588d82fe728c2ea5f68752f050221985824e"],["Air2Lean.InvGenIndexed","b3d01d1f24c985d26a358cc228b1703c216ac7d94b8bb702a6fdf7705fb8af8b"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","2861ad6cf939458962376a7bdae234bd73bd170a8d0c0a50a2bc658886147ce0"],["Air2Lean.InvGenOffer","aca177c6f5ae71f344a758354173192edb3db0b72c9cf23d65a26b53a6a6467b"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","2208aafb98d778318004785e3ebac3c7ad2234eb039cb076092d91d8b44bb02f"],["Air2Lean.InvGenValue","7d9cdab4e0e100a3f9cdf0e030bffa847df33b97191c29ab0c34d75b6f8240f4"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"7b945beaf1f2694a6a924536b6b11fee8751d8549719c160f027b60b57d37ee3"},"inputs":[["tests/roadmap/loop-tactics/sift/variants/0.16.0/Sift/Gen.lean","7577864b641731bd639e37b2c608769dfc216b15c269d68b56cf6767efc6d36d"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"d617772bfe746f89cb05d206392abade19acd6bcbdb02e2923b1fe6f8d80c671","function":"down","loop":"down.loop8","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"2285ad69f7528cf105707f3bc89bb1ef430f384e8cd7453e1318df97ae46c893","function":"downLeast","loop":"downLeast.loop8","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"d5af7b9ea4cbf24d92760e1ae7153caebf7450c4f74df52eec62debcdc40a6d6","function":"least","loop":"least.loop11","pruned":[]},{"fingerprint":"f2bcddd7f346325c2bc4ebe3963cca51527daa3465739bb65a71819aeac40f42","function":"leftOnly","loop":"leftOnly.loop8","none":"the tests of an iteration do not make its exchange one of a sift: `SiftedDown (lt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)` (postcondition_not_proved)"},{"fingerprint":"5f541a23c6fd58f814344c837f3ed377f8010e4c0a09730a688e6b6d9a55c76b","function":"lost","loop":"lost.loop9","none":"an iteration with 1 stores, not the two of an exchange"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"87ee1a4d1bc9347b44cabb1c99d28ba34dfcc3030fac852c09a185eb57a6da78","function":"upMax","loop":"upMax.loop9","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"48baf4b26cce6999d2a8c6774824b8d16a55c85191bb665f7165a36eb869390b","function":"upMin","loop":"upMin.loop9","pruned":[]},{"fingerprint":"4019b4019adf7835272d1fcf65136387d6d815e874f738890106bff1b8980973","function":"wide","loop":"wide.loop9","none":"a swap of the items `s.i` and `?m.85`, whose indices are not two locals"},{"fingerprint":"f65c5b467e5e64be26208a4303303ee977596a09aa53a4eac22dbe49a3f737e1","function":"wrongChild","loop":"wrongChild.loop8","none":"the tests of an iteration do not make its exchange one of a sift: `SiftedDown (gt false) i4.len.toNat (listAt h0) s0.i.toNat (listAt w0)` (postcondition_not_proved)"}],"module":"Sift.Gen","namespace":"Sift","output":"344cafe84285dbc65d86c884713ccfb687f745d2ae8403cd8f41ee00f4b94120","version":3}
 import Sift.Gen
 import ZigLean.Sep.Inv.Sift
 import ZigLean.Sep.Core.Ghost
@@ -37,7 +37,7 @@ Nothing is said of `m`, which an iteration changes. -/
     up (arr i4.ptr w0) ⋆
     unmetered
 
-/-- The measure of `down.loop8`. -/
+/-- The measure of `down.loop8`: how far the index can still go. -/
 @[fsym_inv] def down.loop8.meas (i4 : Slice) (s : downLocals) : Nat :=
   i4.len.toNat - s.i.toNat
 
@@ -63,7 +63,7 @@ Nothing is said of `c`, which an iteration changes. -/
     up (arr i4.ptr w0) ⋆
     unmetered
 
-/-- The measure of `downLeast.loop8`. -/
+/-- The measure of `downLeast.loop8`: how far the index can still go. -/
 @[fsym_inv] def downLeast.loop8.meas (i4 : Slice) (s : downLeastLocals) : Nat :=
   i4.len.toNat - s.i.toNat
 
@@ -94,7 +94,7 @@ Nothing is said of `c`, which an iteration changes. -/
     up (regionIn i2 A0 S0 K0 2 w0) ⋆
     unmetered
 
-/-- The measure of `least.loop11`. -/
+/-- The measure of `least.loop11`: how far the index can still go. -/
 @[fsym_inv] def least.loop11.meas (i2 : Ptr) (s : leastLocals) : Nat :=
   s.i.toNat
 
@@ -118,7 +118,7 @@ Nothing is said of `c`, which an iteration changes. -/
     up (arr i5.ptr w0) ⋆
     unmetered
 
-/-- The measure of `upMax.loop9`. -/
+/-- The measure of `upMax.loop9`: how far the index can still go. -/
 @[fsym_inv] def upMax.loop9.meas (i5 : Slice) (s : upMaxLocals) : Nat :=
   s.i.toNat
 
@@ -142,7 +142,7 @@ Nothing is said of `c`, which an iteration changes. -/
     up (arr i5.ptr w0) ⋆
     unmetered
 
-/-- The measure of `upMin.loop9`. -/
+/-- The measure of `upMin.loop9`: how far the index can still go. -/
 @[fsym_inv] def upMin.loop9.meas (i5 : Slice) (s : upMinLocals) : Nat :=
   s.i.toNat
 
