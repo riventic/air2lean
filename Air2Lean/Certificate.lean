@@ -817,30 +817,6 @@ partial def allInsts (body : Array Inst) : Array Inst :=
     | .switchBr _ cs e => allInsts e ++ cs.flatMap (allInsts ·.body)
     | _ => #[]
 
-/-- The arrays in the constant `v` that are in no other array. -/
-partial def constArrays (f : Func) (v : Val) : Array Val := match v with
-  | .agg t elems => if isArray f t then #[v] else elems.flatMap (constArrays f)
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constArrays f v
-  | _ => #[]
-
-/-- The array constants of `f` that need a generated term (`arrayFacts`). -/
-def arrayConsts (f : Func) : List Val :=
-  (((allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)).filter
-    fun v => (v.constTy?.bind (scalar? f)).isSome).toList.eraseDups
-
-/-- A pointer or a slice is in the constant `v`: its value is an address, so it has no generated term
-(`constTerm`). -/
-partial def addrConst : Val → Bool
-  | .ptrConst .. | .ptrNull _ | .ptrInt .. | .ptrOther .. | .sliceConst .. | .func .. => true
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => addrConst v
-  | .agg _ elems => elems.any addrConst
-  | _ => false
-
-/-- An array constant with an address in it is outside the fragment: `arrayFacts` cannot state its value. -/
-def arrayConstReason (f : Func) : Except String Unit := do
-  if (arrayConsts f).any addrConst then
-    throw "an operand outside the fragment: an array constant with a pointer"
-
 /-- The value of a captured tuple of constants (`Sem.constAgg`), integers and `bool`s. -/
 def constTuple? (f : Func) (v : Val) : Option String := do
   let some (.ok w) := (Sem.constAgg f.noBody v).run | none
@@ -2461,10 +2437,61 @@ def certModel (program : Program) (name : String) : Except String CertModel := d
   unless (lawTys func).isEmpty do throw "a registry model with an aggregate, optional or error union"
   return { index, source, func }
 
+/-- The generated code's term of the constant `v` of a type of the fragment (`FCtx.resolveVal`). -/
+partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
+  let typed (t : TyId) (s : String) := (fieldScalar? f t).map fun sc => s!"({s} : {sc.lean})"
+  let named (n : String) := (c.structNames.find? (·.1 == n)).map fun (_, lean) => s!"{c.ns}.{lean}"
+  let member (ty : Ty) := memberLookup ty (c.structNames.map (·.2))
+  match v with
+  | .int t n => match f.types[t]? with
+    | some (.int _ w) => some (tagLit w n)
+    | _ => none
+  | .float t bits => typed t s!"Zig.Float.ofBits ({bits} : BitVec {(← Sem.floatTy? f t).width})"
+  | .bool b => some (bool b)
+  | .void => some "()"
+  | .optNull _ => some "none"
+  | .optSome _ v => return s!"(some {← constTerm c f v})"
+  | .err _ n => some (str n)
+  | .errUnionErr t n => typed t s!".error {str n}"
+  | .errUnionOk t v => typed t s!".ok {← constTerm c f v}"
+  | .enumTag t n => do
+    let some ty@(.enum name _ _ fields) := f.types[t]? | none
+    return s!"{← named name}.{member ty (← fields.find? (·.2 == n)).1}"
+  | .unionVal t k v => do
+    let some ty@(.union name _ _ fields) := f.types[t]? | none
+    let (m, p) ← fields[k]?
+    let head := s!"{← named name}.{member ty m}"
+    if f.types[p]? matches some .void then head else s!"({head} {← constTerm c f v})"
+  | .agg t elems => do
+    let parts ← elems.mapM (constTerm c f)
+    match f.types[t]? with
+    | some (.array ..) => typed t (vectorLit parts)
+    | some ty@(.struct _ _ fields) =>
+      typed t s!"\{ {", ".intercalate ((c.fields ty fields).zipWith (s!"{·} := {·}") parts.toList)} }"
+    | _ => none
+  | _ => none
+
+/-- The arrays in the constant `v` that are in no other array. -/
+partial def constArrays (f : Func) (v : Val) : Array Val := match v with
+  | .agg t elems => if isArray f t then #[v] else elems.flatMap (constArrays f)
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constArrays f v
+  | _ => #[]
+
+/-- The array constants of `f` that `arrayFacts` states. -/
+def arrayConsts (f : Func) : List Val :=
+  (((allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)).filter
+    fun v => (v.constTy?.bind (scalar? f)).isSome).toList.eraseDups
+
+/-- An array constant without a generated term (`constTerm`: one with a pointer in it, whose value is an
+address) is outside the fragment: `arrayFacts` cannot state its value. -/
+def arrayConstReason (c : StructCtx) (f : Func) : Except String Unit := do
+  if (arrayConsts f).any (constTerm c f · |>.isNone) then
+    throw "an operand outside the fragment: an array constant without a generated term"
+
 /-- Split the functions into the certificate fragment (closed under calls, `calleesIn`) and the
 others, each with a reason. `canonFired`: as in `emit`. A certificate is over the canonical AIR, so a function
 that a Canon rewrite made without a theorem that binds it (`CanonCertificate.boundRel`) has none. -/
-def fragment (program : Program) (spawn : CertSpawn) (shapes : Array (String × CertShape))
+def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (shapes : Array (String × CertShape))
     (canonFired : Array (String × Array String × Array String)) :
     Array Func × Array (String × String) := Id.run do
   let funcs := program.funcs
@@ -2492,7 +2519,7 @@ def fragment (program : Program) (spawn : CertSpawn) (shapes : Array (String × 
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) >>= fun cs => do
             localsReason f sh (concFuncs.contains f.name)
-            arrayConstReason f
+            arrayConstReason structs f
             indirectReason program f
             pure (cs ++ indirectTargets program f)
     match reason with
@@ -3111,40 +3138,6 @@ def unionFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array 
       else s!"  enumCast_open (dec := {enumName n}.ofBits) rfl rfl (fun _ => rfl) (fun _ => rfl) (by decide) safe v"]
   if names.isEmpty then return #[]
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
-
-/-- The generated code's term of the constant `v` of a type of the fragment (`FCtx.resolveVal`). -/
-partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
-  let typed (t : TyId) (s : String) := (fieldScalar? f t).map fun sc => s!"({s} : {sc.lean})"
-  let named (n : String) := (c.structNames.find? (·.1 == n)).map fun (_, lean) => s!"{c.ns}.{lean}"
-  let member (ty : Ty) := memberLookup ty (c.structNames.map (·.2))
-  match v with
-  | .int t n => match f.types[t]? with
-    | some (.int _ w) => some (tagLit w n)
-    | _ => none
-  | .float t bits => typed t s!"Zig.Float.ofBits ({bits} : BitVec {(← Sem.floatTy? f t).width})"
-  | .bool b => some (bool b)
-  | .void => some "()"
-  | .optNull _ => some "none"
-  | .optSome _ v => return s!"(some {← constTerm c f v})"
-  | .err _ n => some (str n)
-  | .errUnionErr t n => typed t s!".error {str n}"
-  | .errUnionOk t v => typed t s!".ok {← constTerm c f v}"
-  | .enumTag t n => do
-    let some ty@(.enum name _ _ fields) := f.types[t]? | none
-    return s!"{← named name}.{member ty (← fields.find? (·.2 == n)).1}"
-  | .unionVal t k v => do
-    let some ty@(.union name _ _ fields) := f.types[t]? | none
-    let (m, p) ← fields[k]?
-    let head := s!"{← named name}.{member ty m}"
-    if f.types[p]? matches some .void then head else s!"({head} {← constTerm c f v})"
-  | .agg t elems => do
-    let parts ← elems.mapM (constTerm c f)
-    match f.types[t]? with
-    | some (.array ..) => typed t (vectorLit parts)
-    | some ty@(.struct _ _ fields) =>
-      typed t s!"\{ {", ".intercalate ((c.fields ty fields).zipWith (s!"{·} := {·}") parts.toList)} }"
-    | _ => none
-  | _ => none
 
 /-- The arrays that `f` makes, each as the encoding of a generated `Vector`: its constants, and per
 `aggregate_init` the items and the sentinel after them (`Air2Lean/SemArray.lean`). -/
@@ -5299,7 +5292,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let concFuncs := program.concFuncs
   let memFuncs := program.memFuncs ++ concFuncs
   let declNames := parts.declNames
-  let (frag, out) := fragment program parts.spawn shapes canonFired
+  let structs : StructCtx := { ns, structNames := parts.structNames }
+  let (frag, out) := fragment program structs parts.spawn shapes canonFired
   let leanDecl (n : String) : String := (declNames.find? (·.1 == n)).map (·.2) |>.getD n
   -- The stem of every certificate name derived from a function (`air_<d>`, `<d>_step`, …): the
   -- generated name without `«»` quoting, other characters as `_`, so a suffix keeps it valid.

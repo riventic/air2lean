@@ -693,6 +693,7 @@ undef-operands/air-args/0.14.1:args.argEnum
 undef-operands/air-args/0.14.1:args.argErrorSet
 undef-operands/air-args/0.14.1:args.argErrorUnion
 undef-operands/air-args/0.14.1:args.argFloat
+undef-operands/air-args/0.14.1:args.argIndirect
 undef-operands/air-args/0.14.1:args.argInt
 undef-operands/air-args/0.14.1:args.argOptPointer
 undef-operands/air-args/0.14.1:args.argOptional
@@ -718,6 +719,7 @@ undef-operands/air-args/0.15.2:args.argEnum
 undef-operands/air-args/0.15.2:args.argErrorSet
 undef-operands/air-args/0.15.2:args.argErrorUnion
 undef-operands/air-args/0.15.2:args.argFloat
+undef-operands/air-args/0.15.2:args.argIndirect
 undef-operands/air-args/0.15.2:args.argInt
 undef-operands/air-args/0.15.2:args.argOptPointer
 undef-operands/air-args/0.15.2:args.argOptional
@@ -743,6 +745,7 @@ undef-operands/air-args/0.16.0:args.argEnum
 undef-operands/air-args/0.16.0:args.argErrorSet
 undef-operands/air-args/0.16.0:args.argErrorUnion
 undef-operands/air-args/0.16.0:args.argFloat
+undef-operands/air-args/0.16.0:args.argIndirect
 undef-operands/air-args/0.16.0:args.argInt
 undef-operands/air-args/0.16.0:args.argOptPointer
 undef-operands/air-args/0.16.0:args.argOptional
@@ -768,6 +771,7 @@ undef-operands/air-args/0.17.1:args.argEnum
 undef-operands/air-args/0.17.1:args.argErrorSet
 undef-operands/air-args/0.17.1:args.argErrorUnion
 undef-operands/air-args/0.17.1:args.argFloat
+undef-operands/air-args/0.17.1:args.argIndirect
 undef-operands/air-args/0.17.1:args.argInt
 undef-operands/air-args/0.17.1:args.argOptPointer
 undef-operands/air-args/0.17.1:args.argOptional
@@ -798,6 +802,8 @@ undef-values/air/0.14.1:values.badNestedOf
 undef-values/air/0.14.1:values.badOptional
 undef-values/air/0.14.1:values.badOptionalOf
 undef-values/air/0.14.1:values.badParam
+undef-values/air/0.14.1:values.badPointer
+undef-values/air/0.14.1:values.badPointerArg
 undef-values/air/0.14.1:values.badRefs
 undef-values/air/0.14.1:values.badResult
 undef-values/air/0.14.1:values.badScalar
@@ -819,6 +825,8 @@ undef-values/air/0.14.1:values.okNestedOf
 undef-values/air/0.14.1:values.okOptional
 undef-values/air/0.14.1:values.okOptionalOf
 undef-values/air/0.14.1:values.okParam
+undef-values/air/0.14.1:values.okPointer
+undef-values/air/0.14.1:values.okPointerArg
 undef-values/air/0.14.1:values.okRefs
 undef-values/air/0.14.1:values.okResult
 undef-values/air/0.14.1:values.okStruct
@@ -839,6 +847,8 @@ undef-values/air/0.15.2:values.badNestedOf
 undef-values/air/0.15.2:values.badOptional
 undef-values/air/0.15.2:values.badOptionalOf
 undef-values/air/0.15.2:values.badParam
+undef-values/air/0.15.2:values.badPointer
+undef-values/air/0.15.2:values.badPointerArg
 undef-values/air/0.15.2:values.badRefs
 undef-values/air/0.15.2:values.badResult
 undef-values/air/0.15.2:values.badScalar
@@ -860,6 +870,8 @@ undef-values/air/0.15.2:values.okNestedOf
 undef-values/air/0.15.2:values.okOptional
 undef-values/air/0.15.2:values.okOptionalOf
 undef-values/air/0.15.2:values.okParam
+undef-values/air/0.15.2:values.okPointer
+undef-values/air/0.15.2:values.okPointerArg
 undef-values/air/0.15.2:values.okRefs
 undef-values/air/0.15.2:values.okResult
 undef-values/air/0.15.2:values.okStruct
@@ -880,6 +892,8 @@ undef-values/air/0.16.0:values.badNestedOf
 undef-values/air/0.16.0:values.badOptional
 undef-values/air/0.16.0:values.badOptionalOf
 undef-values/air/0.16.0:values.badParam
+undef-values/air/0.16.0:values.badPointer
+undef-values/air/0.16.0:values.badPointerArg
 undef-values/air/0.16.0:values.badRefs
 undef-values/air/0.16.0:values.badResult
 undef-values/air/0.16.0:values.badScalar
@@ -901,6 +915,8 @@ undef-values/air/0.16.0:values.okNestedOf
 undef-values/air/0.16.0:values.okOptional
 undef-values/air/0.16.0:values.okOptionalOf
 undef-values/air/0.16.0:values.okParam
+undef-values/air/0.16.0:values.okPointer
+undef-values/air/0.16.0:values.okPointerArg
 undef-values/air/0.16.0:values.okRefs
 undef-values/air/0.16.0:values.okResult
 undef-values/air/0.16.0:values.okStruct
@@ -921,6 +937,8 @@ undef-values/air/0.17.1:values.badNestedOf
 undef-values/air/0.17.1:values.badOptional
 undef-values/air/0.17.1:values.badOptionalOf
 undef-values/air/0.17.1:values.badParam
+undef-values/air/0.17.1:values.badPointer
+undef-values/air/0.17.1:values.badPointerArg
 undef-values/air/0.17.1:values.badRefs
 undef-values/air/0.17.1:values.badResult
 undef-values/air/0.17.1:values.badScalar
@@ -942,6 +960,8 @@ undef-values/air/0.17.1:values.okNestedOf
 undef-values/air/0.17.1:values.okOptional
 undef-values/air/0.17.1:values.okOptionalOf
 undef-values/air/0.17.1:values.okParam
+undef-values/air/0.17.1:values.okPointer
+undef-values/air/0.17.1:values.okPointerArg
 undef-values/air/0.17.1:values.okRefs
 undef-values/air/0.17.1:values.okResult
 undef-values/air/0.17.1:values.okStruct
