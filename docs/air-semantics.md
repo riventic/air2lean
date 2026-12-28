@@ -824,7 +824,7 @@ kind of field, and `PackedLaw.struct` for the struct, from the laws of its field
 per field). As a parameter, result and field (`Typed.packed`), in memory as its backing integer (`Stored.packed`, a
 NaN's bytes undefined), behind a bit-pointer, in an atomic op and as a constant that is written as its backing
 integer (`PackedLaw.const`) it follows from that one law. Outside: a packed struct with a packed union, an array or
-a vector, one without fields, and `==` of one.
+a vector, and one without fields.
 
 A `@bitCast` from or to such a packed struct is one rule, `Cert.packedBitCast_via` (`Air2Lean/CertPackedCast.lean`):
 from the laws of the two types, the interpreter's cast through its two dictionaries is the generated one, whatever
@@ -834,6 +834,11 @@ enum or another such packed struct. Bits that a NaN leaves undetermined are `.un
 that are no value of a packed struct illegal behaviour; for an enum result the check of the tag decides, as for
 `@enumFromInt`. `Certificate.packedCastFacts` states it per pair of types of the function. Outside: a cast between a
 packed struct and an array or a vector.
+
+`==`, `!=` and a `switch` on such a packed struct compare its bits in the semantics (`Air2Lean/CertPackedEq.lean`).
+With a float in it the generated code does the same (`Cert.packedEq_via`, `Zig.Packed.eq?`: a NaN makes the comparison
+`.unspecified`). Without one it compares the structures, which is equal because the bits give the value back
+(`PackedDict.Reads`, one rule per kind of field; `Cert.packedEq_det`).
 
 ### Canonicalization (V02)
 

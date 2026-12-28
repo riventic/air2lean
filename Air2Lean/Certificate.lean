@@ -997,9 +997,12 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     vals [a, b]
     unless (Sem.overflowTy? f i.ty).any (·.1.isNone) do
       throw s!"inst {i.id}: an overflow builtin on vectors"
-  | .cmp _ a b => do
-    unless (!(a matches .bool _) && typed (fun t => isIntTy f t || isEnumTy f t || isFloat t) a) || ((ptrOf a).isSome && (ptrOf b).isSome) do
-      throw s!"inst {i.id}: a comparison of values that are no integers, enums, floats or pointers"
+  | .cmp op a b => do
+    -- Two packed structs by `==` and `!=` only, which is all that Zig has (`packedEqFacts`).
+    let eq := op matches .eq | .ne
+    unless (!(a matches .bool _) && typed (fun t => isIntTy f t || isEnumTy f t || isFloat t || (eq && isPackedStruct f t)) a) ||
+        ((ptrOf a).isSome && (ptrOf b).isSome) do
+      throw s!"inst {i.id}: a comparison of values that are no integers, enums, floats, pointers or packed structs of the fragment"
     vals [a, b]
   | .load p => do
     if let some t := placeOf p then return ← placeVal t i.ty
@@ -1210,8 +1213,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .switchBr v cs _ => do
     match v with
     | .inst x =>
-      unless (tyOfInst x).any fun t => isIntTy f t || isEnumTy f t do
-        throw s!"inst {i.id}: a switch on a value that is no integer or enum"
+      unless (tyOfInst x).any fun t => isIntTy f t || isEnumTy f t || isPackedStruct f t do
+        throw s!"inst {i.id}: a switch on a value that is no integer, enum or packed struct of the fragment"
     | _ => throw s!"inst {i.id}: a switch on a constant"
     for c in cs do
       vals (c.items.toList ++ c.ranges.toList.flatMap fun (a, b) => [a, b])
@@ -2969,9 +2972,16 @@ def packedCasts (f : Func) : Array (TyId × TyId) :=
     | .bitcast _ a => ((valTy? tys a).filter (packedCast f · i.ty)).map (·, i.ty)
     | _ => none).toList.eraseDups.toArray
 
+/-- The packed structs that `f` compares: by `==` or `!=`, or as the selector of a `switch`. -/
+def packedEqTys (f : Func) : Array TyId :=
+  let tys := instTys f
+  ((allInsts f.body).filterMap fun i => match i.op with
+    | .cmp _ a _ | .switchBr a .. => (valTy? tys a).filter (isPackedStruct f)
+    | _ => none).toList.eraseDups.toArray
+
 /-- The types whose bits `f` reads, writes or casts, and its packed structs (`packedIn`). -/
 def packedTys (f : Func) : Array TyId :=
-  packedIn f (bitsTys f ++ atomicTys f ++ (packedCasts f).flatMap (fun (s, t) => #[s, t]) ++
+  packedIn f (bitsTys f ++ atomicTys f ++ (packedCasts f).flatMap (fun (s, t) => #[s, t]) ++ packedEqTys f ++
     (structTys f ++ readTys f ++ writtenTys f).filter (isPackedStruct f))
 
 /-- The packed structs in the constant `v` that are written as their backing integers. -/
@@ -3044,6 +3054,31 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
   -- After the arguments, as the operand's type and value are known then.
   return out ++ #[s!"attribute [local air_sem high] {" ".intercalate names}"] ++
     (if checks.isEmpty then #[] else #[s!"attribute [local air_sem ↓] {" ".intercalate checks}"]) ++ #[""]
+
+/-- The proof that the bits of `packedDict? f t` give a value back (`Sem.PackedDict.Reads`), for a type without
+undetermined bits. -/
+partial def packedReads (f : Func) (t : TyId) : String := match f.types[t]? with
+  | some (.int s w) => s!"(Cert.reads_int {bool s} {w})"
+  | some .bool => "Cert.reads_bool"
+  | some (.struct _ _ fields) =>
+    s!"(Cert.reads_struct {fields.toList.foldr (fun (_, p) rest => s!"(.cons {packedReads f p} {rest})") ".nil"})"
+  | _ => "(Cert.reads_enum _ _ _ _)"
+
+/-- What a step of `f` rewrites its comparisons of packed structs by (`Air2Lean/CertPackedEq.lean`): `Zig.Packed.eq?`
+where a bit can be undetermined, else the equality of the structure, as `FCtx.packedEq?` chooses. -/
+def packedEqFacts (f : Func) (air : String) : Array String := Id.run do
+  let mut names := ""
+  let mut out := #[]
+  for t in packedEqTys f do
+    let (some D, some sc) := (packedDict? f t, scalar? f t) | continue
+    let (g, proof) := if packedHasMask f.types t
+      then (s!"Zig.Packed.eq? ({sc.decF} w) ({sc.decF} w')", s!"Cert.packedEq_via {air}_packed{t}.via hw hw'")
+      else (s!"pure ({sc.decF} w == {sc.decF} w')",
+        s!"Cert.packedEq_det {air}_packed{t}.via {packedReads f t} (fun _ => rfl) hw hw'")
+    names := s!"{names} {air}_packedEq{t}"
+    out := out.push s!"theorem {air}_packedEq{t} (w w' : Value) (hw : Encodes {sc.encF} {sc.decF} w) (hw' : Encodes {sc.encF} {sc.decF} w') :\n    packedEq {D} w w' = {g} :=\n  {proof}"
+  if names.isEmpty then return #[]
+  return out ++ #[s!"attribute [local air_sem] itemEq Cert.not_beq{names}", ""]
 
 /-- What a step of `f` rewrites its accesses through places by (`Air2Lean/CertPlace.lean`): the place that each
 pointer type names (`Sem.place?`), which the kernel evaluates; a load from it and a store to it as the generated
@@ -3137,7 +3172,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   unless folded f do return packed
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air ++
-    bitPlaceFacts c f air ++ packedCastFacts c f air
+    bitPlaceFacts c f air ++ packedCastFacts c f air ++ packedEqFacts f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
@@ -5088,6 +5123,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any hasPlaces then "\nimport Air2Lean.CertPlace" else "") ++
       (if frag.any fun f => !(packedTys f).isEmpty then "\nimport Air2Lean.CertPacked" else "") ++
       (if frag.any fun f => !(packedCasts f).isEmpty then "\nimport Air2Lean.CertPackedCast" else "") ++
+      (if frag.any fun f => !(packedEqTys f).isEmpty then "\nimport Air2Lean.CertPackedEq" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
