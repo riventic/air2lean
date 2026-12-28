@@ -40,13 +40,14 @@ def indirectTargets (program : Program) (f : Func) : Array String :=
 def carriedSig (f : Func) : Array Bool := (f.params.push f.ret).map fun t => (Sem.carriedTy? f t).isSome
 
 /-- Why a call through a pointer in `f` has no certificate rule: it has no meaning (`Program.fnTypeReason`), or it
-reaches functions of which only some take or return bytes, where the generated call converts per function. -/
+reaches functions of which only some take or return bytes, where the generated call converts per function. The
+environment's functions of an open type take and return values. -/
 def indirectReason (program : Program) (f : Func) : Except String Unit :=
   (indirectTys f).forM fun (id, t) => do
     if let some why := program.fnTypeReason f t then throw s!"inst {id}: {why}"
-    let sigs := (((program.fnRowsAt f t).getD []).filterMap (·.2)).filterMap fun n =>
-      (program.funcs.find? (·.name == n)).map carriedSig
-    if sigs.any (· != sigs.headD #[]) then
+    let (rows, last) := (program.fnRowsAt f t).getD ([], none)
+    let sigs := (rows.filterMap (·.2)).filterMap fun n => (program.funcs.find? (·.name == n)).map carriedSig
+    if sigs.any (· != sigs.headD #[]) || (last.isSome && sigs.any (·.any id)) then
       throw s!"inst {id}: a call through a pointer of functions of which only some carry a value as bytes"
 
 /-- Per type of a called pointer, the lookup as the chain that the generated code is; and the functions that
