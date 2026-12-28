@@ -8240,7 +8240,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr Zig.optPtrIsNull
-  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPtrVal optPayloadTy? elemSigned_const elemSubSigned_const
+  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
   errCast? errCast errSubset errInt? Zig.errorIn List.all_toArray'
   coerces reprApplies reprSide Bool.false_and
@@ -8274,6 +8274,25 @@ attribute [air_sem] false_and
     optPtrOfAddr al n = (do Zig.checkAddr al false n; Value.ofOpt Value.ptr <$> Zig.optPtrFromAddr n) := by
   simp only [optPtrOfAddr, map_eq_pure_bind]
   exact bind_congr fun _ => bind_congr fun x => by cases x <;> rfl
+
+/-- The operand of a comparison of two `?*T`. -/
+@[air_sem] theorem optPtrVal_eq (f : Func) (env : Env) (v : Val) : optPtrVal f env v =
+    match (operandTy env v).bind (f.types[·]?) with
+    | some (.optional c) => (do let w ← operand f env v; if f.ptrTy c then w.asOptPtr else stuck)
+    | _ => stuck := by
+  unfold optPtrVal
+  cases h : (operandTy env v).bind (f.types[·]?) with
+  | none => rfl
+  | some t =>
+    cases t with
+    | optional c =>
+      refine bind_congr fun w => ?_
+      cases f.ptrTy c with
+      | false => rfl
+      | true => cases w with
+        | optSome y => cases y <;> rfl
+        | _ => rfl
+    | _ => rfl
 
 @[air_sem] theorem match_asOptPtr (v : Value) (a : Nat) :
     (match true, some a, v with
