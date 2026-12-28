@@ -1305,7 +1305,13 @@ graph, so that the walk meets each distinct node once. -/
 def internTerms (tbl : IO.Ref (PersistentHashSet ExprStructEq)) (e : Expr) : IO Expr := do
   internVisit tbl (← IO.mkRef {}) (ShareCommon.shareCommon' e)
 
-/-- `omega` proves `ty` from `facts` (proof terms), as given; the state is kept clean.
+/-- `omega` proves `ty` from `facts` (proof terms), all of them; the state is kept clean.
+
+`omega` reads the **last fact first** (ledger #omega-far-facts). It numbers its variables as it meets
+them, and where several cost the same it eliminates the one with the lowest number. A context defines
+its newer names by its older ones (`v = u + 24`, `S ≤ v`), so with the newest facts first a name goes
+before those it is defined by, and few products of bounds arise: 5000 heartbeats where the oldest first
+takes 20000 to 70000 (65 facts of the arena's `alloc` step).
 
 `omega`'s certificate is a tree: each step serializes its coefficient lists again, a constraint
 used twice is proved twice, and every call serializes its atoms and facts again. A walk's
@@ -1337,7 +1343,7 @@ where
           -- `omega`'s case splits on `/` and `%` by literals recurse deeply on a false goal
           withTheReader Core.Context
             (fun c => { c with maxRecDepth := Nat.max c.maxRecDepth 20000 }) do
-            Lean.Elab.Tactic.Omega.omega (neg ++ facts).toList g
+            Lean.Elab.Tactic.Omega.omega (neg ++ facts.reverse).toList g
       instantiateMVars m
     -- The facts that are not locals enter `omega` as locals and their proofs are substituted
     -- back (the term `omega` gives on the facts themselves): `omega`'s own term operations,
@@ -1437,25 +1443,31 @@ partial def eraseReadProofs (e : Expr) : Expr :=
       else none
     | _ => none
 
-/-- The facts relevant to `ty`: those connected to it by shared atoms (transitively; an item read
-is one atom whatever its in-bounds proof, `eraseReadProofs`), and those without atoms. All facts
+/-- The distance of each fact from `ty`: `0` where they share an atom (an item read is one atom
+whatever its in-bounds proof, `eraseReadProofs`) or the fact has none, `n + 1` where it shares one
+with a fact at `n`; `none` where no chain of atoms connects them. -/
+def factDistances (facts : Array (Expr × Expr)) (ty : Expr) : Array (Option Nat) := Id.run do
+  let atoms (t : Expr) : Array Expr := (arithAtoms t).toArray.map eraseReadProofs
+  let mut seen : Std.HashSet Expr := .ofArray (atoms ty)
+  let fa := facts.map fun (_, t) => atoms t
+  let mut dist := Array.replicate facts.size none
+  for n in [0:facts.size] do
+    let next := (Array.range facts.size).filter fun i =>
+      dist[i]!.isNone && (fa[i]!.isEmpty || fa[i]!.any seen.contains)
+    if next.isEmpty then break
+    for i in next do
+      dist := dist.set! i (some n)
+      seen := fa[i]!.foldl (·.insert ·) seen
+  return dist
+
+/-- The facts relevant to `ty`: those connected to it by shared atoms, transitively, and those
+without atoms (`factDistances`). All facts
 for a goal without atoms (`False`: a refutation of the context, which is how an unreachable branch
 is closed; a side goal on an unreachable path whose contradiction does not touch its atoms is left
 to that refutation). -/
-def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Expr) := Id.run do
-  let atoms (t : Expr) : Array Expr := (arithAtoms t).toArray.map eraseReadProofs
-  let mut seen : Std.HashSet Expr := .ofArray (atoms ty)
-  if seen.isEmpty then return facts
-  let fa := facts.map fun (_, t) => atoms t
-  let mut used := Array.replicate facts.size false
-  let mut changed := true
-  while changed do
-    changed := false
-    for i in [0:facts.size] do
-      if used[i]! || !(fa[i]!.isEmpty || fa[i]!.any seen.contains) then continue
-      used := used.set! i true; changed := true
-      seen := fa[i]!.foldl (·.insert ·) seen
-  return (facts.zip used).filterMap fun (f, u) => if u then some f else none
+def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Expr) :=
+  if (arithAtoms ty).isEmpty then facts
+  else (facts.zip (factDistances facts ty)).filterMap fun (f, d) => d.map fun _ => f
 
 /-- `x` and `y` of a disequality `¬x = y` of natural numbers or integers, which `omega` splits into
 `x < y` and `y < x`, and whether they are integers. -/
