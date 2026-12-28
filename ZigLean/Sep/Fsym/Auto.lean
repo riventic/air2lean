@@ -919,6 +919,8 @@ inductive FoldFacts where
 * `hyp`: the `fsym_arith` normal form of each hypothesis, by `FVarId` (a hypothesis' type only
   changes up to definitional equality): `none` if unchanged, else the new proposition and its
   proof (over the original hypotheses only).
+* `ownCases`: the solver's own questions search the case facts too (`arithCore`'s second pass), and `hypCases`:
+  the normal forms of the hypotheses in that pass.
 * `disch`: side conditions the discharger proved; a proof is reused where its free variables
   are in scope.
 * `dischFail`: side conditions the discharger failed on, with the fact sets it failed with
@@ -932,6 +934,8 @@ inductive FoldFacts where
   lose). -/
 structure RunCaches where
   hyp : IO.Ref (Std.HashMap FVarId (Option (Expr × Expr)))
+  hypCases : IO.Ref (Std.HashMap FVarId (Option (Expr × Expr)))
+  ownCases : IO.Ref Bool
   disch : IO.Ref (Std.HashMap Expr (Option Expr))
   dischFail : IO.Ref (Std.HashMap Expr (Array (Std.HashSet Expr)))
   facts : IO.Ref (Array Expr)
@@ -1064,7 +1068,7 @@ structure RunCaches where
   joinCount : IO.Ref Nat
 
 def RunCaches.new : IO RunCaches :=
-  return { hyp := ← IO.mkRef {}, disch := ← IO.mkRef {}, dischFail := ← IO.mkRef {},
+  return { hyp := ← IO.mkRef {}, hypCases := ← IO.mkRef {}, ownCases := ← IO.mkRef false, disch := ← IO.mkRef {}, dischFail := ← IO.mkRef {},
            facts := ← IO.mkRef #[],
            probe := ← IO.mkRef {}, ctx := ← IO.mkRef none, prog := ← IO.mkRef none,
            rules := ← IO.mkRef none, fold := ← IO.mkRef none, factLemmas := ← IO.mkRef none,
@@ -1090,6 +1094,7 @@ The simp contexts are prepared before backtracking and are not part of this stat
 def RunCaches.saveArith (c : RunCaches) (on := true) : IO (IO Unit) := do
   unless on do return pure ()
   let hyp ← c.hyp.get
+  let hypCases ← c.hypCases.get
   let disch ← c.disch.get
   let dischFail ← c.dischFail.get
   let facts ← c.facts.get
@@ -1097,6 +1102,7 @@ def RunCaches.saveArith (c : RunCaches) (on := true) : IO (IO Unit) := do
   let detFail ← c.detFail.get
   return do
     c.hyp.set hyp
+    c.hypCases.set hypCases
     c.disch.set disch
     c.dischFail.set dischFail
     c.facts.set facts
@@ -1259,13 +1265,17 @@ def probe (key : Expr) (n : Nat) (run : MetaM (Option Expr)) : MetaM (Option Exp
   return r
 
 /-- The search `run` for `key` from the facts `base`, its failures cached in `cache` (`detFail`,
-`dischFail`): not retried where it failed before with a superset of `base` (a search that proves
-nothing from fewer facts, plain `omega`), in any context (the facts are proofs: the same term is
-the same proposition). A failure under a limit is not recorded (`limitedRun`). -/
+`dischFail`): not retried where it failed before with a superset of `base` (`subset`: a search
+that proves nothing from fewer facts, plain `omega`), else with `base` itself, in any context
+(the facts are proofs: the same term is the same proposition). A failure under a limit is not
+recorded (`limitedRun`). -/
 def failCached (cache : RunCaches → IO.Ref (Std.HashMap Expr (Array (Std.HashSet Expr))))
-    (key : Expr) (base : Array Expr) (run : MetaM (Option Expr)) : MetaM (Option Expr) := do
+    (key : Expr) (base : Array Expr) (run : MetaM (Option Expr)) (subset := true) :
+    MetaM (Option Expr) := do
   let failed := ((← (cache (← caches)).get).get? key).getD #[]
-  if failed.any fun s => base.all s.contains then return none
+  -- (the number of distinct facts: an equal set has as many)
+  let n := if subset then 0 else (Std.HashSet.ofArray base).size
+  if failed.any fun s => (subset || s.size == n) && base.all s.contains then return none
   let (r, limited) ← limitedRun run
   if r.isNone && !limited then
     (cache (← caches)).modify (·.insert key (failed.push (Std.HashSet.ofArray base)))
@@ -1730,10 +1740,13 @@ which `omega` treats as atoms: `0 < 2 ^ x`; `2 ^ x < 2 ^ c` from `x < c` (`c` a 
 (`z = 2 ^ x`) where `omega` shows so; for a remainder `z % y` by another divisor that is not a
 literal (`symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y`. Returns the new
 facts. What `omega` is asked here (`ask`) no goal needs yet, and most of it no fact decides (`k ≤ 3`): it
-does not search the case facts (ledger #refuted-target-case-search), and a question that takes long stays
-open (`omegaOrders`). -/
+searches the case facts only in `arithCore`'s second pass (`ownCases`, ledger #refuted-target-case-search),
+within a probe's budget, and in the first one a question that takes long stays open (`omegaOrders`). -/
 def extraFacts (facts : Array Expr) (tgt : Expr) : MetaM (Array Expr) := do
-  let ask (base : Array Expr) (q : Expr) := omegaFacts base q (cases := false) (optional := true)
+  let own ← (← caches).ownCases.get
+  let ask (base : Array Expr) (q : Expr) := omegaFacts base q own (budget := own) (optional := !own)
+  -- (what failed in the first pass is asked again in the second)
+  let probe (key : Expr) := Auto.probe (if own then mkApp (mkConst `fsym.ownCases) key else key)
   let mut srcs := #[tgt]
   -- the facts that may bound a power or its exponent: each conjunct
   let mut bounds : Array (Expr × Expr) := #[]
@@ -1947,15 +1960,19 @@ where arithSimpCtxCore : MetaM (Simp.Context × Simp.SimprocsArray) := do
 a word, else the side goal in normal form by `omega` from the current facts (`dischFacts`);
 cached: a proof where it is in scope, a failure for the facts it failed with (`dischFail`, not
 under a limit: `failCached`): each failed `omega` asks the side conditions of every relevant
-fact again (`renormFacts`). No search through the case facts (ledger #refuted-target-case-search): a
-side condition only withholds a rewrite, one fails for most terms, and each hypothesis asks again. -/
+fact again (`renormFacts`). The case facts are searched only in `arithCore`'s second pass (`ownCases`, ledger
+#refuted-target-case-search): most side conditions fail, and each hypothesis asks again. There a failure is
+reused for the same facts only: `omegaFacts` is not monotone in them (the plain facts' refutation of the goal
+skips the search through the case facts, a probe's budget cuts it off). -/
 def omegaDisch : Simp.Discharge := fun e => do
   let r : MetaM (Option Expr) := do
     let e ← instantiateMVars e
     if let some (some pf) := (← (← caches).disch.get).get? e then
       if ← cachedFits pf then return some pf
     let facts ← (← caches).facts.get
-    let out ← failCached RunCaches.dischFail e facts do
+    let own ← (← caches).ownCases.get
+    let key := if own then mkApp (mkConst `fsym.ownCases) e else e
+    let out ← failCached RunCaches.dischFail key facts (subset := !own) do
       -- `x.toNat < 2 ^ w`
       let wordBound : MetaM (Option Expr) := do
         unless e.isAppOfArity ``LT.lt 4 do return none
@@ -1986,7 +2003,7 @@ def omegaDisch : Simp.Discharge := fun e => do
           | none => pure (some pf)
         else
           let extra ← extraFacts facts r.expr
-          match ← omegaFacts (facts ++ extra) r.expr (cases := false) with
+          match ← omegaFacts (facts ++ extra) r.expr own (budget := own) with
           | none => pure none
           | some pf => match r.proof? with
             | some eq => pure (some (← mkEqMPR eq pf))
@@ -2334,10 +2351,12 @@ def normFacts : MetaM (Array Expr × Option Expr) := do
   let inScope : Option (Expr × Expr) → MetaM Bool
     | some (_, pf) => cachedFits pf
     | none => pure true
+  let c ← caches
+  let cache := if ← c.ownCases.get then c.hypCases else c.hyp
   for d in ← propHyps do
-    let r ← match (← (← caches).hyp.get).get? d.fvarId with
-      | some r => if ← inScope r then pure r else normHyp ctx procs facts d
-      | none => normHyp ctx procs facts d
+    let r ← match (← cache.get).get? d.fvarId with
+      | some r => if ← inScope r then pure r else normHyp cache ctx procs facts d
+      | none => normHyp cache ctx procs facts d
     match r with
     | none =>
       facts := facts.push d.toExpr
@@ -2352,7 +2371,7 @@ def normFacts : MetaM (Array Expr × Option Expr) := do
     facts := facts.push pf
     typed := typed.push (pf, t)
   return (facts, ← ctorClash? typed)
-where normHyp (ctx : Simp.Context) (procs : Simp.SimprocsArray) (facts : Array Expr) (d : LocalDecl) :
+where normHyp (cache : IO.Ref (Std.HashMap FVarId (Option (Expr × Expr)))) (ctx : Simp.Context) (procs : Simp.SimprocsArray) (facts : Array Expr) (d : LocalDecl) :
     MetaM (Option (Expr × Expr)) := do
   let ty0 ← instantiateMVars d.type
   let ty ← numAliases ty0
@@ -2374,7 +2393,7 @@ where normHyp (ctx : Simp.Context) (procs : Simp.SimprocsArray) (facts : Array E
             Simp.dischargeEqnThmHypothesis? ty) then
           let hn := (out.map (·.2)).getD h
           out := some (mkConst ``False, mkApp refute hn)
-  (← caches).hyp.modify (·.insert d.fvarId out)
+  cache.modify (·.insert d.fvarId out)
   return out
 
 /-- Close `g` by a hypothesis whose type is the target up to reducible unfolding and instances
@@ -2396,11 +2415,9 @@ and masks (`extraFacts`) unless the plain facts decide it, then `omega`; unless 
 congruence of remainders (`modCongr`); unless a probe (`quick` or `budget`), `omega` again with the
 relevant facts each normalized against all the facts (`renormFacts`) and the congruence of atoms
 (`atomCongr`). Without `cases`, no search through the case facts (`omegaFacts`); a probe (`quick` or
-`budget`) searches them within `probeCaseBudget`. -/
-def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
-    (speculative := false) : TacticM Bool :=
+`budget`) searches them within `probeCaseBudget`. `some false`: a second pass (`arithCore`) may prove it. -/
+def arithPass (g : MVarId) (quick cases budget speculative : Bool) : TacticM (Option Bool) :=
     g.withContext do
-  if ← assumptionR g then return true
   let s ← saveState
   try
     let tgt0 ← numAliases (← instantiateMVars (← g.getType))
@@ -2408,7 +2425,7 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
     let (facts, ff) ← normFacts
     trace[fsym.prof] "normFacts {((← IO.getNumHeartbeats) - h0) / 1000}"
     if let some f := ff then
-      g.assign (← mkFalseElim tgt0 f); return true
+      g.assign (← mkFalseElim tgt0 f); return some true
     (← caches).facts.set facts
     let (ctx, procs) ← arithSimpCtx
     let (r, _) ← fsimp tgt0 (← itemEqCtx ctx).1 procs (discharge? := some omegaDisch)
@@ -2416,26 +2433,26 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
       match r.proof? with
       | some eq => g.assign (← mkEqMPR eq pf)
       | none => g.assign (← mkExpectedTypeHint pf tgt0)
-    if r.expr.isTrue then close (mkConst ``True.intro); return true
+    if r.expr.isTrue then close (mkConst ``True.intro); return some true
     -- an equation with an unknown side (a provider's `Enc.decode (bs.extract lo hi) = pure ?v`):
     -- the unknown is the other side's normal form (reducibly: no evaluation of a decoding that
     -- did not normalize)
     if let some (_, x, y) := r.expr.eq? then
       if r.expr.hasExprMVar && (!x.hasExprMVar || !y.hasExprMVar) then
-        if ← withReducible (isDefEq x y) then close (← mkEqRefl x); return true
+        if ← withReducible (isDefEq x y) then close (← mkEqRefl x); return some true
     -- a fact in normal form that is the target (`x0 = none` from `none = none → x0 = none`: no
     -- arithmetic for `omega`)
     unless r.expr.hasExprMVar do
       for f in facts do
-        if ← withReducible (isDefEq (← inferType f) r.expr) then close f; return true
+        if ← withReducible (isDefEq (← inferType f) r.expr) then close f; return some true
     -- the plain facts alone first: they decide most targets. The rest asks `omega` a question for each power,
     -- mask and remainder of the context, whatever the target (ledger #refuted-target-case-search)
-    if let some pf ← omegaFacts facts r.expr (cases := false) then close pf; return true
+    if let some pf ← omegaFacts facts r.expr (cases := false) then close pf; return some true
     -- a target that they refute (`8 ∣ 1`; equal offsets of one pointer, `¬p.off + 16 + 8 = p.off + 24`) follows
     -- only from contradictory facts: a probe stops there, an obligation goes on, as the contradiction may need
     -- the facts below (`0 < 2 ^ a`, `f i = f j`)
     if (quick || budget || speculative) && !tgt0.consumeMData.isFalse && (← refuted facts r.expr) then
-      s.restore; return false
+      s.restore; return none
     let h0 ← IO.getNumHeartbeats
     let extra ← extraFacts facts r.expr
     let all := facts ++ extra
@@ -2444,9 +2461,9 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
     let h1 ← IO.getNumHeartbeats
     let ok ← omegaFacts all r.expr cases (budget := quick || budget || speculative)
     trace[fsym.prof] "omegaT {((← IO.getNumHeartbeats) - h1) / 1000} {ok.isSome}"
-    if let some pf := ok then close pf; return true
+    if let some pf := ok then close pf; return some true
     unless quick do
-      if let some pf ← modCongr all r.expr cases then close pf; return true
+      if let some pf ← modCongr all r.expr cases then close pf; return some true
     -- not in a probe: the relevant facts each against all the facts, and the congruence of atoms
     unless quick || budget do
       let typed ← renormFacts facts r.expr
@@ -2462,11 +2479,28 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
         -- (the case facts as for the first `omega`; a refutation of the context, a target
         -- `False`, searches them within the probe's budget: this pass runs on every failed one)
         if let some pf ← omegaFacts all' r.expr cases (budget := r.expr.isFalse || speculative) then
-          close pf; return true
-    s.restore; return false
+          close pf; return some true
+    let more ← facts.anyM fun f => return isCaseFact (← instantiateMVars (← inferType f))
+    s.restore; return if more then some false else none
   catch ex =>
     trace[fsym.arith] "exception {ex.toMessageData}"
-    s.restore; return false
+    s.restore; return none
+
+/-- The arithmetic solver on one goal (`arithPass`): the questions that the solver asks itself, for its extra
+facts and the side conditions of its rewrites, search the case facts only in a second pass, where the first one
+proves nothing (ledger #refuted-target-case-search). Most goals do not need it, and a probe of a target that
+the plain facts refute has none. -/
+def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
+    (speculative := false) : TacticM Bool := do
+  if ← g.withContext (assumptionR g) then return true
+  let pass := arithPass g quick cases budget speculative
+  let some ok ← pass | return false
+  if ok || !cases then return ok
+  let own := (← caches).ownCases
+  -- (the solver within a pass, a pure lemma's premise, is in that pass)
+  if ← own.get then return false
+  own.set true
+  try return (← pass) == some true finally own.set false
 
 /-- `a` is the rest of the list `x = i :: a` (`congrEq`, `proveEqGoal`: a smaller term). -/
 def isListRest (x a : Expr) : Bool := x.isAppOfArity ``List.cons 3 && x.appArg! == a

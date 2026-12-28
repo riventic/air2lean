@@ -423,17 +423,20 @@ example (x : Nat) (y : Fin 12 → Nat) (hc : ∀ i, x ≤ 24 ∨ y i ≤ 5) (hl 
 
 /-! **The solver's own questions** (ledger #refuted-target-case-search). The alignments make it ask `3 ≤ k`,
 `(A + x0) % 8 = 0`, … for `extraFacts` and for each rewrite's side condition. No fact decides them, and a search
-through the case facts `x = 0 ∨ x = 3` meets only the last of its `2 ^ 7` cases. -/
+through the case facts `x = 0 ∨ x = 3` meets only the last of its `2 ^ 7` cases. So the first pass asks without them. -/
 
 set_option maxHeartbeats 20000 in
 set_option linter.unusedVariables false in
-/-- The target is false whatever the facts say: 97334 heartbeats with the questions and their searches. -/
+/-- A probe of a target that is false whatever the facts say: 97334 heartbeats with the questions and their
+searches. -/
 example (p : Ptr) (A k x0 x1 x2 x3 x4 x5 x6 : Nat) (hk : k < 64)
     (h0 : x0 = 0 ∨ x0 = 3) (h1 : x1 = 0 ∨ x1 = 3) (h2 : x2 = 0 ∨ x2 = 3) (h3 : x3 = 0 ∨ x3 = 3)
     (h4 : x4 = 0 ∨ x4 = 3) (h5 : x5 = 0 ∨ x5 = 3) (h6 : x6 = 0 ∨ x6 = 3)
     (hs : x0 + x1 + x2 + x3 + x4 + x5 + x6 = 21)
     (hm : (A + x0) % 2 ^ k = 0) (hn : (A + x1) % 8 = 0) : True := by
-  fail_if_success have : ((p.add 16).add 8).off ≠ (p.add 24).off := by fsym_arith
+  run_tac withMainContext do withRunCaches do
+    let ty ← Lean.Elab.Tactic.elabTerm (← `(((p.add 16).add 8).off ≠ (p.add 24).off)) (some (mkSort .zero))
+    if (← proveArith ty (quick := true)).isSome then throwError "a false target was proved"
   trivial
 
 set_option maxHeartbeats 50000 in
@@ -444,6 +447,15 @@ theorem from_cases (A k x0 x1 x2 x3 x4 x5 x6 : Nat) (hk : k < 64)
     (h4 : x4 = 0 ∨ x4 = 3) (h5 : x5 = 0 ∨ x5 = 3) (h6 : x6 = 0 ∨ x6 = 3)
     (hs : x0 + x1 + x2 + x3 + x4 + x5 + x6 = 21)
     (hm : (A + x0) % 2 ^ k = 0) (hn : (A + x1) % 8 = 0) : x0 ≤ 3 := by
+  fsym_arith
+
+/-- A question of the solver that only a disjunction decides, `x < 2 ^ k`: the second pass. -/
+theorem remainder_by_cases (x k : Nat) (h : x < 2 ^ k ∨ x + 1 < 2 ^ k) : x % 2 ^ k = x := by
+  fsym_arith
+
+/-- The same in a hypothesis and in an atom. -/
+theorem atom_by_cases (f : Nat → Nat) (x y k : Nat) (h : x < 2 ^ k ∨ x + 1 < 2 ^ k) (hy : y = f (x % 2 ^ k)) :
+    y = f x := by
   fsym_arith
 
 /-- A target that the plain facts refute (`b = 3`), in a context whose contradiction only the solver's own facts
