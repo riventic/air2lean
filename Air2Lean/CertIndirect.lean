@@ -36,11 +36,18 @@ def callsIndirect (f : Func) : Bool := f.allInsts.any fun i => match i.op with
 def indirectTargets (program : Program) (f : Func) : Array String :=
   if callsIndirect f then (program.fnTargets f).toArray else #[]
 
-/-- Why a call through a pointer in `f` has no certificate rule: it has no meaning (`Program.fnTypeReason`). -/
+/-- Which parameters of `f` and is its result carried as bytes (`Sem.carriedTy?`)? -/
+def carriedSig (f : Func) : Array Bool := (f.params.push f.ret).map fun t => (Sem.carriedTy? f t).isSome
+
+/-- Why a call through a pointer in `f` has no certificate rule: it has no meaning (`Program.fnTypeReason`), or it
+reaches functions of which only some take or return bytes, where the generated call converts per function. -/
 def indirectReason (program : Program) (f : Func) : Except String Unit :=
-  (indirectTys f).forM fun (id, t) => match program.fnTypeReason f t with
-    | some why => throw s!"inst {id}: {why}"
-    | none => pure ()
+  (indirectTys f).forM fun (id, t) => do
+    if let some why := program.fnTypeReason f t then throw s!"inst {id}: {why}"
+    let sigs := (((program.fnRowsAt f t).getD []).filterMap (·.2)).filterMap fun n =>
+      (program.funcs.find? (·.name == n)).map carriedSig
+    if sigs.any (· != sigs.headD #[]) then
+      throw s!"inst {id}: a call through a pointer of functions of which only some carry a value as bytes"
 
 /-- Per type of a called pointer, the lookup as the chain that the generated code is; and the functions that
 the calls can run. `air`: the AIR of `f` in the certificate. -/

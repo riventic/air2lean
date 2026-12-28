@@ -354,7 +354,8 @@ theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.n
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
     · exact noCell_of_valOk _ _ h
     -- A value carried as bytes.
-    · simp only [Bool.and_eq_true] at h; exact h.1
+    · rfl
+    · cases h
 
 theorem noCell_of_argsOk (f : Func) : ∀ ts args, argsOk f ts args = true → args.all Value.noCell = true
   | [], [], _ => rfl
@@ -1192,10 +1193,9 @@ theorem rok_carriedPart {f : Func} {E : Env} {a : Val} (h : OkR (Value.noCell ·
     OkR (Value.noCell · = true) (carriedPart f rt ot (operand f E a) p) :=
   noCell_inBytes.carriedPart h
 
-theorem rok_carriedMade {f : Func} {E : Env} {l : List Val}
-    (h : ∀ v ∈ l, OkR (Value.noCell · = true) (operand f E v)) (rt : TyId) (m : CarriedMade) (exact : Bool) :
-    OkR (Value.noCell · = true) (carriedMade f rt m (l.mapM (carriedOperand f E exact))) :=
-  noCell_partWise.carriedMade fun _ hl => Result.mapM_ok _ _ _ hl fun v hv => noCell_partWise.carriedOperand (h v hv)
+theorem rok_carriedMade (f : Func) (rt : TyId) (m : CarriedMade) (vs : Result (List Value)) :
+    OkR (Value.noCell · = true) (carriedMade f rt m vs) := fun _ hr => by
+  obtain ⟨_, rfl⟩ := carriedMade_bytes hr; rfl
 
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has
 none. -/
@@ -1211,8 +1211,7 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | with_reducible exact rok_reprCast _ _ _ _
     | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
     | with_reducible exact rok_carriedPart h _ _ _ | with_reducible exact rok_carriedPart h.1 _ _ _
-    | with_reducible exact rok_carriedMade h _ _ _
-    | with_reducible exact rok_carriedMade (fun _ hv => List.mem_singleton.1 hv ▸ h) _ _ _
+    | with_reducible exact rok_carriedMade _ _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     -- After the steps: at a bind or a match each of these unfolds the arm before it fails.
