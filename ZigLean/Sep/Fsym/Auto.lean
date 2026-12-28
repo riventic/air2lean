@@ -1398,7 +1398,7 @@ def orderBudgets : CoreM (List Nat) := do
   let left := (c.maxHeartbeats - ((← IO.getNumHeartbeats) - c.initHeartbeats)) / 1000
   return [5000, 40000].filter fun b => c.maxHeartbeats == 0 || 20 * b ≤ left
 
-/-- `omega` proves `ty` from `facts` (`omegaRaw`), in the order that costs less (ledger #omega-far-facts).
+/-- `omega` proves `ty` from `facts` (`omegaRaw`), in the order that costs less.
 `omega` numbers its variables as it meets them and eliminates, of several at one price, the one with the
 lowest number, so the order of the facts decides how many products of bounds arise: 65 facts of the
 arena's `alloc` step cost 19000 to 69000 heartbeats in the order of the context and 5000 newest first (a
@@ -1731,7 +1731,7 @@ which `omega` treats as atoms: `0 < 2 ^ x`; `2 ^ x < 2 ^ c` from `x < c` (`c` a 
 literal (`symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y`. Returns the new
 facts. What `omega` is asked here (`ask`) no goal needs yet, and most of it no fact decides (`k ≤ 3`): it
 does not search the case facts (ledger #refuted-target-case-search), and a question that takes long stays
-open (`omegaOrders`, ledger #omega-far-facts). -/
+open (`omegaOrders`). -/
 def extraFacts (facts : Array Expr) (tgt : Expr) : MetaM (Array Expr) := do
   let ask (base : Array Expr) (q : Expr) := omegaFacts base q (cases := false) (optional := true)
   let mut srcs := #[tgt]

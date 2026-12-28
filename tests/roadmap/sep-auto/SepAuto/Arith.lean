@@ -453,7 +453,7 @@ theorem item_bound (c : Array (BitVec 8)) (i n : Nat) (hi : i < c.size ∨ i + 1
 
 end Budget
 
-/-! ## The order of the facts (`omegaOrders`, ledger #omega-far-facts) -/
+/-! ## The order of the facts (`omegaOrders`) -/
 
 section Orders
 open Lean Meta Zig.Auto
@@ -515,7 +515,7 @@ def optional_ends : MetaM Unit := do
   if ok then throwError "optional_ends: a false target was proved"
   unless limited && n < 100000 do throwError "optional_ends: {n} heartbeats, limited: {limited}"
 
-/-- **The elimination keeps the limit** (`boundedOmega`, ledger #omega-unbounded): inequalities over 9
+/-- **The elimination keeps the limit** (`boundedOmega`): inequalities over 9
 variables that all hold at `0`, whose products multiply without a contradiction. Lean's `omega` checks no
 limit between them and does not end on this question in any time; here a budget of 5000 ends it. -/
 def elimination_ends : MetaM Unit := do

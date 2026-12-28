@@ -7,7 +7,7 @@ Lean's `omega` never checks the heartbeat limit while it eliminates variables: `
 builds every product of a lower with an upper bound in one pure loop, and `Problem.elimination` goes from
 one variable to the next without a check. Where the products multiply, neither `maxHeartbeats` nor a
 probe's budget ends the call: an undecided remainder `(A + off + i) % 2 = 0` among 80 facts ran 6.3M
-heartbeats in a budget of 5000, and the invariant generator did not end (ledger #omega-unbounded).
+heartbeats in a budget of 5000, and the invariant generator did not end.
 
 `boundedOmega` is the same procedure on the same data (`Lean.Elab.Tactic.Omega`: the facts' translation,
 the choice of the variable, the certificates), with the check in the loops. It also stops at the first

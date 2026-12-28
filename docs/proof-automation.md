@@ -1291,8 +1291,8 @@ Most large calls are 4 to 13 times cheaper with the newest fact first, a few are
 So each order gets a try of 5000 heartbeats, then of 40000, as far as the tries take at most a tenth
 of what is left of the limit, before the run in the order of the context without a budget: a call
 that ends within the first try is what it was, and no proof found there is lost. The solver's own
-questions (`extraFacts`) have only the tries: no goal needs their answer (ledger #omega-far-facts;
-regressions `cheaper_order`, `optional_ends` in `SepAuto/Arith.lean`).
+questions (`extraFacts`) have only the tries: no goal needs their answer.
+Regressions: `cheaper_order`, `optional_ends` in `SepAuto/Arith.lean`.
 
 A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
 become `decide`s, and an equation of two decisions the equivalence of their propositions
