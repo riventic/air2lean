@@ -19,7 +19,9 @@ A compiler-rt label lists the Zig versions it holds for, e.g.
 Every label also lists the target profiles whose float rules it holds for (`targets`, a
 sorted subset of `aarch64-linux`, `aarch64-macos`, `wasm32-freestanding`, `wasm32-wasi` and
 `x86_64-linux`; `docs/floats.md` §Targets). Only a theorem about a wasm32 translation needs a wasm32
-target; a library theorem's label may leave them out. A theorem
+target; a library theorem's label may leave them out. A theorem over a translation for a target
+outside this list (s390x-linux, mips64-linux: `tests/roadmap/big-endian`) lists the targets whose float
+rules its functions use, as its x86_64 counterpart does: the byte order is no float rule. A theorem
 about a model function used by both targets' translations, or about a translation for each
 target (e.g. `Floatops.Code.op16_spec`, stated for every `FloatTarget`, and the listed
 `op16_spec`, which every floatops case derives word for word), lists both. Each case theorem in

@@ -114,7 +114,13 @@ Only premise indexing needs references inside declaration bodies. Lean exits 0 o
 `declaration uses 'sorry'`, so `audit` compiles each indexed module outside the Lake targets
 to an olean under `--output-dir`, fails on any `sorry` warning (examples never reach an olean),
 and runs this audit (axiom policy, `sorryAx`, kernel replay) over all of them, packing modules
-that do not share declaration names into one extractor run. After the last run it compares the
+that do not share declaration names into one extractor run. A run has at most `BUNDLE_MODULES` modules
+with what they import, and the stages take as many workers as fit, so `audit` stays below `AUDIT_MIB`
+on any machine. `--part I/N` audits every Nth run, for several processes or hosts; `combine` requires that
+the parts are of this commit, pass, and together cover the universe. A negative control of a fixture
+(`assurance/lean-files.json`, [ci.md](ci.md#full-build)) is a source of the universe without a theorem:
+`audit` runs Lean on it beside the modules that it imports and fails unless each of its theorems is
+rejected with the stated error. After the last run it compares the
 compiled premises of every audited theorem with the premise index
 ([premises.md](premises.md#how-premises-are-derived)). `--shipped REPORT` also requires a
 passing, replayed all-shipped-modules report. A file that imports a module generated at gate

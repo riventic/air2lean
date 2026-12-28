@@ -1,5 +1,8 @@
--- Appended by check.sh to a freshly emitted translation of unfair_lock.zig: its runs, computed by the
--- kernel. The native program prints the same results (native.txt); `heldWord` has a value natively,
+import UnfairLock.Gen
+import ZigLean.Conc.RunResult
+
+-- The runs of the translation of unfair_lock.zig (UnfairLock/Gen.lean is 0.17.1's; check.sh runs this file
+-- over the fresh one of each version), computed by the kernel. The native program prints the same results (native.txt); `heldWord` has a value natively,
 -- which OSL-01 does not promise, and a refused case ends the native process.
 
 namespace UnfairLock.Runs
