@@ -140,6 +140,8 @@ calls with 20 to 30 facts.
   region into `arr`. `FTotalTriple.arr_slice` lifts a contract about a slice to the whole array. Pass the two
   `FTotalTriple` rules to `fsym` as arguments; what the caller says about the bytes is a pure lemma of its own
   (`padded` in the regression, the same file; `Buffered.done` in `tests/roadmap/std-sha2/StdSha2/Rules.lean`).
+* `ZigLean/Sep/Fsym/Omega.lean`: `boundedOmega`, Lean's `omega` with the heartbeat limit checked in its
+  elimination: Lean's own does not check it, and one question ran for hours in the invariant generator.
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws

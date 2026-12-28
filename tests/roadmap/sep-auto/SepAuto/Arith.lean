@@ -515,11 +515,35 @@ def optional_ends : MetaM Unit := do
   if ok then throwError "optional_ends: a false target was proved"
   unless limited && n < 100000 do throwError "optional_ends: {n} heartbeats, limited: {limited}"
 
+/-- **The elimination keeps the limit** (`boundedOmega`, ledger #omega-unbounded): inequalities over 9
+variables that all hold at `0`, whose products multiply without a contradiction. Lean's `omega` checks no
+limit between them and does not end on this question in any time; here a budget of 5000 ends it. -/
+def elimination_ends : MetaM Unit := do
+  let int := mkConst ``Int
+  let vars := (List.range 9).toArray.map fun i => (Name.mkSimple s!"x{i}", int)
+  withLocalDeclsDND vars fun xs => do
+    let mut facts := #[]
+    for i in [0:9] do for j in [0:i] do for k in [0:j] do
+      let term (c : Nat) (v : Nat) : MetaM Expr := mkMul (toExpr (Int.ofNat c)) xs[v]!
+      let sum ← mkAdd (← term (2 + (i + j) % 3) i) (← term (2 + (j + k) % 5) j)
+      let other ← term (3 + (i + k) % 4) k
+      facts := facts.push <| ← if (i + j + k) % 2 == 0 then mkLe sum (← mkAdd other (toExpr (5 : Int)))
+        else mkLe other (← mkAdd sum (toExpr (7 : Int)))
+    withLocalDeclsDND (facts.mapIdx fun i f => (Name.mkSimple s!"h{i}", f)) fun hs => do
+      let h0 ← IO.getNumHeartbeats
+      let r ← withBudget 5000 (omegaRaw hs (mkConst ``False))
+      let n := ((← IO.getNumHeartbeats) - h0) / 1000
+      unless r.isNone && 4000 < n && n < 8000 do
+        throwError "elimination_ends: {n} heartbeats, proved: {r.isSome}"
+
 set_option maxHeartbeats 2000000 in
 run_meta cheaper_order
 
 set_option maxHeartbeats 2000000 in
 run_meta optional_ends
+
+set_option maxHeartbeats 2000000 in
+run_meta elimination_ends
 
 end Orders
 

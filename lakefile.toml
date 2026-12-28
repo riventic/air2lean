@@ -115,6 +115,7 @@ globs = [
   "ZigLean.Sep.Fsym.AutoReport",
   "ZigLean.Sep.Fsym.AutoRules",
   "ZigLean.Sep.Fsym.AutoThread",
+  "ZigLean.Sep.Fsym.Omega",
   "ZigLean.Sep.Iface.Dispatch",
   "ZigLean.Sep.Mem.Arr",
   "ZigLean.Sep.Mem.Block",

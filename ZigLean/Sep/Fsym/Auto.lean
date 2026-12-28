@@ -5,6 +5,7 @@ import ZigLean.Sep.Core.ErrTriple
 import ZigLean.Sep.Mem.Typed
 import ZigLean.Sep.Mem.Parts
 import ZigLean.Sep.Fsym.AutoReport
+import ZigLean.Sep.Fsym.Omega
 import ZigLean.Sep.Mem.Struct
 import ZigLean.Sep.Mem.Tagged
 import ZigLean.PackedLayout
@@ -1337,7 +1338,7 @@ where
           -- `omega`'s case splits on `/` and `%` by literals recurse deeply on a false goal
           withTheReader Core.Context
             (fun c => { c with maxRecDepth := Nat.max c.maxRecDepth 20000 }) do
-            Lean.Elab.Tactic.Omega.omega (neg ++ facts).toList g
+            boundedOmega (neg ++ facts).toList g
       instantiateMVars m
     -- The facts that are not locals enter `omega` as locals and their proofs are substituted
     -- back (the term `omega` gives on the facts themselves): `omega`'s own term operations,
