@@ -324,9 +324,8 @@ the part for read-only copies of maintainer decision 3 of 2026-10-12
 Escaping locals are blocks on both sides, and both sides allocate all of a function's blocks at its
 entry, in the order of the `alloc`s in the body (`slotsOf`, `allocSlots`; an `alloc` in a nested
 body included); an `alloc` gives the address of its block (`Ctx.slots`). The frees at the return run
-in the opposite order. The generated code allocates in the same order (`Memory.escapingAllocs`), and a certificate checks that
-the two lists of blocks are the same. A register
-local's field starts at its default, and its cell starts undefined, so a register must be set by the
+in the opposite order. The generated code allocates in the same order (`Memory.escapingAllocs`), and a
+certificate checks that the two lists of blocks are the same. A register local's field starts at its default, and its cell starts undefined, so a register must be set by the
 instructions after its `alloc`: by one store of the whole, or by stores to all of its fields (`Certificate.setBy`). A function whose canonical AIR still has a read-only copy is excluded
 (`Certificate.localsReason`): the generated code has a local for it. The loop lemmas map every
 register into the frame and read every block's address from the environment, so both kinds of local
@@ -1875,7 +1874,7 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 ```
 
 On 2026-12-27: 21802 functions in 1447 translations, 716 of them rejected and 21086 accepted. `Sem` covers
-18682 of the accepted ones. The generator certifies 10159, 489 of them in modules with a recursive
+18682 of the accepted ones. The generator certifies 10272, 489 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. Of the other certificates only those that Lean accepts are
 counted ([below](#checked-certificates)); no run elaborates the 489.
@@ -2067,7 +2066,7 @@ structs and unions (and of tuples in memory) 164 (141), inline assembly 105 (97)
 arguments 105 (104). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 A global without a block keeps 24 (24) outside.
 
-Missing certificates, by the first reason of each function: a callee outside the fragment 2509, an instruction outside it
+Missing certificates, by the first reason of each function: a callee outside the fragment 2466, an instruction outside it
 1369, an access through a pointer outside it 1236, an operand outside it 1174, a store of a type outside it 905.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
