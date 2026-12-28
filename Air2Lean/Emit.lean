@@ -3333,7 +3333,10 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
         let (argsStr, nested) := fc.callArgs env true args
         let (call, _) := fc.callResult inst none s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))"
         (branch call nested, nested)
-      | none => ("throw .illegal", 0)
+      -- No arm calls a function: only the annotation says which type the result has.
+      | none => (if arms.any (·.refs.any (!·.isEmpty)) then "throw .illegal" else
+          let ty := fc.emitTyOf inst.ty
+          s!"throw (α := {if fc.raw.insts.contains inst.id then s!"Zig.Bytes ({ty})" else ty}) .illegal", 0)
     call (EmittedCode.combine s!"({String.join (arms.toList.map (·.code))}{last})" arms)
       (arms.foldl (· + ·.weight) nested)
   else
