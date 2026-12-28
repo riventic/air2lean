@@ -28,7 +28,7 @@ theorem reads_int (s : Bool) (w : Nat) : (intPacked s w).Reads := by
   | int s' w' x =>
     simp only [intPacked, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨rfl, rfl⟩ := h
-    simp [intPacked]
+    exact congrArg (Value.int s' w') (dif_pos rfl)
   | _ => cases (h : false = true)
 
 theorem reads_bool : boolPacked.Reads := by
@@ -45,7 +45,7 @@ theorem reads_enum (s : Bool) (w : Nat) (ex : Bool) (fields : Array (String × I
     have h' : (s' == s && w' == w && (!ex || (Value.int s' w' x).named fields)) = true := h
     simp only [Bool.and_eq_true, beq_iff_eq] at h'
     obtain ⟨⟨rfl, rfl⟩, _⟩ := h'
-    simp [enumPacked]
+    exact congrArg (Value.int s' w') (dif_pos rfl)
   | _ => cases (h : false = true)
 
 /-! ## The fields of a packed struct -/
@@ -112,7 +112,7 @@ theorem reads_struct {ds : List PackedDict} (h : ReadsAll ds) : (structPacked ds
       show ((List.map _ (List.zip _ ((Value.ofList vs).items?.getD []))).foldl _ _) = _
       rw [Value.items?_ofList]; rfl
     rw [hb]
-    exact congrArg Value.ofList (foldParts_get h vs 0 0 hv.1 (by simp [structPacked]) (by simp) hv.2)
+    exact congrArg Value.ofList (foldParts_get h vs 0 0 hv.1 (by simp) (by simp) hv.2)
 
 /-! ## The generated comparisons -/
 
