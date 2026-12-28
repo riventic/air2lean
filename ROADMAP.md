@@ -79,12 +79,10 @@ In the order in which it should be finished.
 - **Open:** the step of the patched arena's `alloc` needs three times the heartbeats the acceptance allows and has
   hand-written states where its paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612, the cost of
-  one walk is open, #1617). 64
-  hand-written loop invariants remain, listed by family in
-  [invariant synthesis](docs/invariant-synthesis.md).
+  one walk is open, #1617). 64 hand-written loop
+  invariants remain, listed by family in [invariant synthesis](docs/invariant-synthesis.md).
 - **In work:** `claude/p09-switch-heap` (heap order, labelled switches).
-- **Next families:** labelled
-  switches (3; only the tokenizer and `countdown` are real targets), heap order (32), concurrent protocol loops
+- **Next families:** labelled switches (3; only the tokenizer and `countdown` are real targets), heap order (32), concurrent protocol loops
   (18), loops that call through a function pointer.
 
 ### V01 and V02: certified translation
