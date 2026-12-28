@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Proofs.Asm.Gen
 
 set_option linter.unusedSimpArgs false
@@ -13,10 +14,10 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `asm.bswap32`: inst 1: an instruction outside the fragment
-* `asm.divmod`: inst 4: an instruction outside the fragment
-* `asm.lzcnt64`: inst 1: an instruction outside the fragment
-* `asm.popcnt64`: inst 1: an instruction outside the fragment
+* `asm.bswap32`: inst 1: an instruction outside the fragment: `asm`
+* `asm.divmod`: inst 4: an instruction outside the fragment: `asm`
+* `asm.lzcnt64`: inst 1: an instruction outside the fragment: `asm`
+* `asm.popcnt64`: inst 1: an instruction outside the fragment: `asm`
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).

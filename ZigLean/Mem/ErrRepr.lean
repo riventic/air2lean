@@ -1,5 +1,6 @@
 import ZigLean.Mem.ErrWidth
 import ZigLean.Mem.Repr
+import ZigLean.Endian
 
 /-!
 # Error storage in a representation cast (L07)
@@ -20,7 +21,8 @@ a corrupt value (`==` is false, `@intFromError` returns the code, a later `switc
 (`Error.nativeStops`; the same rule as an optional's flag, `Enc.optionRepr`). An error that has
 no code (outside the numbering, or the item's set) encodes as undefined bytes.
 
-`dom`: the item's declared error set, `none` for `anyerror` (every error of the numbering).
+`dom`: the item's declared error set, `none` for `anyerror` (every error of the numbering). `o`: the
+target's byte order, which the code's bytes have as every integer's (`intEncOf`).
 -/
 
 namespace Zig
@@ -37,62 +39,63 @@ def errOfCode (names : Array ErrName) (dom : Option ErrorDomain) (c : Nat) :
 
 /-- The error integer's bytes for `e` (`none`: code 0); undefined for an error without a code
 (`intFromErrorIn`) or outside `dom`. -/
-def codeBytes (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain) :
+def codeBytes (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain) (o : ByteOrder := .little) :
     Option ErrName → Array Byte
-  | none => Enc.encode (0 : BitVec bits)
+  | none => (intEncOf o bits).encode 0
   | some e => match dom.all (·.names.contains e), (intFromErrorIn bits names e).run with
-    | true, some (.ok c) => Enc.encode c
+    | true, some (.ok c) => (intEncOf o bits).encode c
     | _, _ => Array.replicate (errCodeSize bits) .undef
 
 /-- The error of the error integer's bytes `bs` (`errOfCode`); undefined bytes are
 `.unspecified` (`intOfBytes`). -/
 def errOfCodeBytes (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain)
-    (bs : Array Byte) : Result (Option ErrName) := do
-  let c : BitVec bits ← Enc.decode bs
+    (bs : Array Byte) (o : ByteOrder := .little) : Result (Option ErrName) := do
+  let c ← (intEncOf o bits).decode bs
   errOfCode names dom c.toNat
 
 /-- `?E` (`?anyerror`) as a cast operand: no flag, null is code 0. -/
-def optionalErrorCodeEnc (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain) :
-    Enc (Option ErrName) where
+def optionalErrorCodeEnc (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain)
+    (o : ByteOrder := .little) : Enc (Option ErrName) where
   size := errCodeSize bits
   align := errCodeAlign bits
-  encode := codeBytes bits names dom
-  decode := errOfCodeBytes bits names dom
+  encode := codeBytes bits names dom o
+  decode bs := errOfCodeBytes bits names dom bs o
 
 /-- `E` (`anyerror`) as a cast operand: code 0 is `.unspecified`. -/
-def errorCodeEnc (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain) : Enc ErrName where
+def errorCodeEnc (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain) (o : ByteOrder := .little) :
+    Enc ErrName where
   size := errCodeSize bits
   align := errCodeAlign bits
-  encode e := codeBytes bits names dom (some e)
+  encode e := codeBytes bits names dom o (some e)
   decode bs := do
-    match ← errOfCodeBytes bits names dom bs with
+    match ← errOfCodeBytes bits names dom bs o with
     | some e => pure e
     | none => throw .unspecified
 
 /-- `E!T` as a cast operand: the error integer and the payload at `errUnionOffsetsW`, code 0 for
 a payload (whose bytes are then decoded with `payload`), the payload bytes of an error undefined. -/
 def errorUnionCodeEnc {α : Type} (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain)
-    (payload : Enc α) : Enc (Except ErrName α) where
+    (payload : Enc α) (o : ByteOrder := .little) : Enc (Except ErrName α) where
   size := errUnionSizeW bits payload.size payload.align
   align := Nat.max payload.align (errCodeAlign bits)
   encode v :=
     let (eo, po) := errUnionOffsetsW bits payload.size payload.align
     let size := errUnionSizeW bits payload.size payload.align
     match v with
-    | .ok x => writeBytes (writeBytes (Array.replicate size .undef) eo (codeBytes bits names dom none))
+    | .ok x => writeBytes (writeBytes (Array.replicate size .undef) eo (codeBytes bits names dom o none))
         po (payload.encode x)
-    | .error e => writeBytes (Array.replicate size .undef) eo (codeBytes bits names dom (some e))
+    | .error e => writeBytes (Array.replicate size .undef) eo (codeBytes bits names dom o (some e))
   decode bs := do
     let (eo, po) := errUnionOffsetsW bits payload.size payload.align
-    match ← errOfCodeBytes bits names dom (bs.extract eo (eo + errCodeSize bits)) with
+    match ← errOfCodeBytes bits names dom (bs.extract eo (eo + errCodeSize bits)) o with
     | none => .ok <$> payload.decode (bs.extract po (po + payload.size))
     | some e => pure (.error e)
 
 /-- Code 0 is no error of an error set. -/
 theorem errorCodeEnc_decode_zero (bits : Nat) (names : Array ErrName) (dom : Option ErrorDomain)
-    (bs : Array Byte) (h : (Enc.decode bs : Result (BitVec bits)) = pure 0) :
-    (errorCodeEnc bits names dom).decode bs = throw .unspecified := by
-  show (do match ← errOfCodeBytes bits names dom bs with
+    (o : ByteOrder) (bs : Array Byte) (h : (intEncOf o bits).decode bs = pure 0) :
+    (errorCodeEnc bits names dom o).decode bs = throw .unspecified := by
+  show (do match ← errOfCodeBytes bits names dom bs o with
     | some e => pure e
     | none => throw .unspecified : Result ErrName) = _
   simp only [errOfCodeBytes, h, pure_bind, errOfCode, BitVec.toNat_zero, if_true]

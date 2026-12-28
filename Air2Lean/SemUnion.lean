@@ -190,7 +190,7 @@ theorem valOkIn_union {name layout : String} {tag : TyId} {fields : Array (Strin
       simp only [beq_iff_eq] at hg
       rw [valOkIn_unionTag h hg, Bool.true_and]
     | none =>
-      simp [valOkIn]
+      simp [valOkIn, carriedTy?]
 
 /-- A tagged union: the pair of its tag and its active field's payload. `enc` and `dec` are those of the
 sum of the fields, on the values without an undefined payload (`ofSum`). -/

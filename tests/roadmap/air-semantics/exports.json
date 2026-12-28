@@ -6,6 +6,27 @@
       "filter": "basic.",
       "versions": ["0.15.2"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/places/{version}/x86_64-linux",
+      "source": "places/places.zig",
+      "filter": "places.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/places/{version}/s390x-linux",
+      "source": "places/places.zig",
+      "filter": "places.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/places/{version}/wasm32-freestanding",
+      "source": "places/places.zig",
+      "filter": "places.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
     }
   ]
 }

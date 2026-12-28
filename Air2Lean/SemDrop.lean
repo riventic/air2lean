@@ -619,20 +619,20 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     intro i rest env ih
     exact ⟨fun henv hok => by simp only [execBody]; exact ih.1 henv hok,
       fun _ _ hl => by cases hl; exact ih.2⟩
-  case case32 =>
+  case case33 =>
     intro x el env ih henv _ hel
     simp only [dropCases, execSwitch]
     exact ih.1 henv hel
-  case case33 =>
+  case case34 =>
     intro x sc more el env ihb ihm henv hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [dropCases, execSwitch, dctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb.1 henv hcs.1) (ihm henv hcs.2 hel)
-  case case34 =>
+  case case35 =>
     intro id body env ih henv hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (ih.1 henv hok))
-  case case31 =>
+  case case32 =>
     intro id cs el env ih henv hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
@@ -872,7 +872,18 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     cases hD : D id
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
-      simp only [dropInst, execBody, execInst, dctx, hn]
+      simp only [dropInst, execBody, execInst, dctx, hn, callValue_withBody]
+      exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
+    · exact absurd hD (okBody_live hok rfl)
+  case case30 =>
+    intro i rest env callee args hnf hop ih
+    refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    cases hD : D id
+    · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
+      rw [dropBody_keep D F rest hD hF]
+      simp only [dropInst, execBody]
+      rw [execInst_call hnf, execInst_call hnf]
       exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
     · exact absurd hD (okBody_live hok rfl)
   case case21 =>
@@ -967,8 +978,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       case errErr n => exact ihe.1 henv hi.2
       all_goals exact Rl.refl _
     · exact absurd hD (okBody_live hok rfl)
-  case case30 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih
+  case case31 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih
     refine ⟨fun henv hok => ?_, fun p hp => (h12 p hp).elim⟩
     obtain ⟨id, ty, op⟩ := i
     cases hD : D id
@@ -982,7 +993,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           obtain ⟨hr, hform, hTx, hfree, hrest⟩ := okBody_alone hok hfu
           subst hr
           rw [dropBody_alone D F rest hD hF,
-            Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19
+            Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19
               h20 h21 h22]
           have he : (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
               liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
@@ -1015,11 +1026,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
         rw [dropBody_keep D F rest hD hF]
         clear ih hok hi hrest henv
         cases op
-        case call cv args =>
-          cases cv <;> first
-            | exact (h14 _ _ _ _ rfl).elim
-            | (simp only [dropInst, execBody, execInst, dctx, evalStep_withBody]
-               exact Rl.bind_right ih')
+        case call cv args => exact (h23 _ _ rfl).elim
         case sliceElemVal sv idx =>
           cases sv <;> first
             | exact (h18 _ _ rfl).elim
