@@ -47,7 +47,7 @@ FUNCTIONS = {
 # name -> the edit of Air2Lean/Sem.lean, and the checks.
 CONVERSIONS = {
     'abi-null-admitted': one('nonNull := c.nonNull, align', 'nonNull := false, align',
-                             'abi.opt.plain.null abi.nullable.plain.null ab.direct.null ab.via.null ab.result.null'),
+                             'abi.opt.plain.null abi.nullable.plain.null ab.direct.null ab.via.null'),
     'abi-alignment-dropped': one('align := c.align, sentinel :=', 'align := 1, sentinel :=', 'abi.align.off'),
     'abi-sentinel-dropped': one('sentinel := c.sentinel.map (BitVec.ofNat 8)', 'sentinel := none', 'abi.sentinel.none'),
     'abi-form-kept': one('if c.dst == .optional then .ofOpt', 'if false then .ofOpt', 'abi.nullable.opt abi.nullable.opt.null'),

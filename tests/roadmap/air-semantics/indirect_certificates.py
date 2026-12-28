@@ -55,6 +55,15 @@ CONVERSION_EXCLUDED = {
     'fnptr.same_case': OPTIONAL, 'fnptr.text_case': OPTIONAL, 'fnptr.withHalf': OPTIONAL,
     'fnptr_lib.lib_nest': 'can call `fnptr.withHalf`', 'fnptr.nest_case': 'calls `fnptr_lib.lib_nest`',
 }
+# Version or target of the export -> its further ones. 0.14.1 reads the table of `ops_case` at a constant address.
+CONVERSION_EXCLUDED_AT = {
+    '0.14.1': {'fnptr.ops_case': 'an access through a pointer outside the fragment: another constant'},
+    'wasm32-wasi': {
+        'fnptr.at_case': '(32-bit pointers)', 'fnptr.pick': '(32-bit pointers)', 'fnptr_lib.lib_at': '(32-bit pointers)',
+        'fnptr.length': 'item load', 'fnptr_lib.lib_text': 'can call `fnptr.length`',
+        'fnptr.pick_case': 'calls `fnptr_lib.lib_pick`', 'fnptr_lib.lib_drop': 'can call `fnptr.pick`',
+        'fnptr_lib.lib_pick': 'can call `fnptr.pick`'},
+}
 # Arguments with an alignment (`lib_at`) and a sentinel (`lib_text`), and a result that is not null
 # (`lib_pick`, and `lib_drop`, which does not read it).
 CONVERSION_PART = ['fnptr.address', 'fnptr.aligned', 'fnptr.at_case', 'fnptr.length', 'fnptr.pick',
@@ -117,7 +126,10 @@ def check_conversions(binary, tmp):
         _, cert, certified = test_lean.certify(binary, air, here, 'Conversions', '', CONVERSION_FLAG)
         text = cert.read_text()
         names = {p.stem for p in air.glob('*.json')}
-        excluded = {n: r for n, r in CONVERSION_EXCLUDED.items() if n in names}
+        reasons = CONVERSION_EXCLUDED.copy()
+        for key in (air.parent.name, air.name):
+            reasons |= CONVERSION_EXCLUDED_AT.get(key, {})
+        excluded = {n: r for n, r in reasons.items() if n in names}
         assert set(certified) == names - set(excluded), (air, certified)
         for name, reason in excluded.items():
             assert re.search(rf'^\* `{re.escape(name)}`: .*{re.escape(reason)}', text, re.M), (air, name, reason)
