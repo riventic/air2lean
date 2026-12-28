@@ -1524,7 +1524,7 @@
    "title": "arithmetic congruence of library atoms (counter-dependent sums)",
    "status": "closed",
    "requester": "invariant-synthesis (P09, S2c′: `counted.tri`, `nested`'s outer loop)",
-   "progress": "DONE (E5, 2026-11-05): `arithCore` runs `omega` again, unless a probe, with the relevant facts each normalized against all the facts (`renormFacts`: a conditional rewrite whose side condition a later fact proves, `tsum_sub_of_lt` under the loop test) and the congruence of atoms (`atomCongr`: an atom `f t` of a function the solver does not read, a constant or a local, with `t` containing the side `l` of a fact `l = r` that is itself an atom, equals `f t[r/l]` in `fsym_arith` normal form; one step per equation, at `Nat`/`Int`). The library sum is `Zig.tsum` (`ZigLean/Sep/Inv/TSum.lean`, imported by `AutoAll`) with `tsum_zero`, `tsumSucc` (a bound `n + 1`, not a numeral) and the non-recursive differences `tsumSubLt` (`tsum_sub_of_lt` where the term `g x` is not `0`, whose right side would normalize back) and `tsum_sub_of_le`. Regression `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean` (the side goals of `tri.loop5`'s step; negatives: a step of two, a bound, a missing loop test). Clients: `tri.loop5`'s step walks by bare `fsym` under `v + (tsum n id - tsum i id) = v₀ + (tsum n id - tsum i₀ id)` (checked in a scratch walk over counted's translation, not committed: the generator lane emits it); nested's outer loop is stated over `tsum` and `outer_step` is a bare `fsym [inner_loop]` (`cnt`, `cnt_mono` and the hand rewrite deleted; its hand invariant `outerI` stays until the generator emits it, S2c′ in docs/invariant-synthesis.md). Found by R1d (2026-11-05). The difference forms are non-recursive because a recursive conditional unfold (`x < b → S x b = x + S (x + 1) b`) hits the maximum recursion depth: in a context whose facts are contradictory the discharger proves every side condition.",
+   "progress": "DONE (E5, 2026-11-05): `arithCore` runs `omega` again, unless a probe, with the relevant facts each normalized against all the facts (`renormFacts`: a conditional rewrite whose side condition a later fact proves, `tsum_sub_of_lt` under the loop test) and the congruence of atoms (`atomCongr`: an atom `f t` of a function the solver does not read, a constant or a local, with `t` containing the side `l` of a fact `l = r` that is itself an atom, equals `f t[r/l]` in `fsym_arith` normal form; one step per equation, at `Nat`/`Int`). The library sum is `Zig.tsum` (`ZigLean/Sep/Inv/TSum.lean`, imported by `AutoAll`) with `tsum_zero`, `tsumSucc` (a bound `n + 1`, not a numeral) and the non-recursive differences `tsumSubLt` (`tsum_sub_of_lt` where the term `g x` is not `0`, whose right side would normalize back) and `tsum_sub_of_le`. Regression `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean` (the side goals of `tri.loop5`'s step; negatives: a step of two, a bound, a missing loop test). Clients: `tri.loop5`'s step walks by bare `fsym` under `v + (tsum n id - tsum i id) = v₀ + (tsum n id - tsum i₀ id)` (checked in a scratch walk over counted's translation, not committed: the generator lane emits it); nested's outer loop is stated over `tsum` and `outer_step` is a bare `fsym [inner_loop]` (`cnt`, `cnt_mono` and the hand rewrite deleted; its hand invariant `outerI` stays until the generator emits it, S2c′ in docs/invariant-synthesis.md). Found by R1d (2026-11-05). The difference forms are non-recursive because a recursive conditional unfold (`x < b → S x b = x + S (x + 1) b`) hits the maximum recursion depth: in a context whose facts are contradictory the discharger proves every side condition. EXTENDED (2026-12-27): a fact `x.toNat = r` of a word variable also rewrites `x` inside an operation that `omega` does not read (`y ^^^ x`, #1628).",
    "request": "**Congruence of the arithmetic's atoms, as `modCongr` does for remainders**: the counter's step leaves a fresh word `x` with the fact `x.toNat = s.i.toNat + 1`, and the invariant's atom `sumBelow x.toNat` is unrelated to `sumBelow (s.i.toNat + 1)` (which `fsym_arith` rewrites to `sumBelow s.i.toNat + s.i.toNat`), so `omega` leaves `v' + (sumBelow n - sumBelow x.toNat) = w + (sumBelow n - sumBelow i₀)`. Needed in `arithCore`: for an application `f a` of a `Nat`/`Int`-valued function in the target or the facts, an argument `a` that the facts equate to a term `b` (by `congrEq`), rewrite it to `f b` (or add `f a = f b`) before `omega`, so the `fsym_arith` lemmas of `f` apply.",
    "workaround_sites": [],
    "deletion_plan": ""
@@ -3203,38 +3203,32 @@
   {
    "id": "invgen-fold-by-crc",
    "title": "No generator family has the value of a fold by a specification function over the bytes passed",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, claude/p09-switch-loops (2026-12-26)",
-   "progress": "Not started. May become one row with `invgen-fold-by-call`.",
+   "progress": "Closed by #1628: loops that fold a value over the items passed have a generator family (Air2Lean/InvGenDigest.lean, rules in ZigLean/Sep/Inv/Fold.lean, fixture loop-tactics/digest). The 12 hand-written definitions of asm-crc32 are deleted.",
    "request": "The invariant is `state = bytes poly ones (bs.take i)`, `bytes` a function of the specification. In two loops the slice itself shrinks by 8 bytes per iteration, in two the state is a memory cell.",
-   "workaround_sites": [
-    "tests/roadmap/asm-crc32/Crc32/Proofs.lean"
-   ],
-   "deletion_plan": "Delete `hardInv` and `softInv` once the family generates them."
+   "workaround_sites": [],
+   "deletion_plan": "Done: `hardInv` and `softInv` are deleted."
   },
   {
    "id": "invgen-fold-by-call",
    "title": "No generator family has a value that a call folds block by block",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, claude/p09-indexed-fill (2026-12-26)",
-   "progress": "Not started; the generator refuses the loop today because the state behind the pointer is two translated structures.",
+   "progress": "Closed by #1635: loops whose value a call with a contract folds block by block have a generator family (Air2Lean/InvGenCalls.lean, fixture loop-tactics/blocks). The two `loop83.inv` of SHA-2's `update` are deleted.",
    "request": "The two `loop83.inv` of SHA-2 need `state = fold of round over the blocks passed`, where the step is a call.",
-   "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
-   ],
-   "deletion_plan": "Delete the two `loop83.inv` once the family generates them."
+   "workaround_sites": [],
+   "deletion_plan": "Done: the two `loop83.inv` are deleted."
   },
   {
    "id": "invgen-store-from-end",
    "title": "No generator family has an array written from its end, nor a stored value in a local that the loop changes",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, claude/p09-indexed-fill (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Closed by #1633: the digest family folds the bytes of an array that is written from its end, or with a local that the loop changes (Air2Lean/InvGenDigest.lean, rules in ZigLean/Sep/Inv/Fill.lean). `loop72.inv` and `loop75.inv` of SHA-2 are deleted, and `powers` of loop-tactics/indexed has a generated invariant.",
    "request": "`loop72.inv` and `loop75.inv` of SHA-2; also `powers` in the fixture loop-tactics/indexed of that branch.",
-   "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
-   ],
-   "deletion_plan": "Delete `loop72.inv` and `loop75.inv` once the family generates them."
+   "workaround_sites": [],
+   "deletion_plan": "Done: `loop72.inv` and `loop75.inv` are deleted."
   },
   {
    "id": "invgen-heap-order",
@@ -3360,7 +3354,7 @@
    "title": "A translation with a model registry gets no certificate",
    "status": "open",
    "requester": "V02, claude/v02-census (2026-12-26)",
-   "progress": "Not started. It is the largest reason in the census: 3550 of the 15060 accepted functions without a certificate.",
+   "progress": "PR #1630: a program with a model registry gets certificates; a function that calls a model has one equation per model (`CertModel`). Open: the functions that the census still leaves out for a model (`certModel`, Air2Lean/Certificate.lean), and a call through a pointer that can reach a model (`Program.fnTypeReason`).",
    "request": "Certificates in which a registry function is an explicit premise or a named external, as other calls outside the program are; then the refusal in Air2Lean/Main.lean goes.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3370,7 +3364,7 @@
    "title": "The interpreter has no arm for the OS rows",
    "status": "open",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). Open: a certificate rule (`instReason` refuses a function that calls a row, by name), and `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).",
    "request": "A call that `FCtx.osCall` emits is outside `Sem`, so no function over a futex, clock or lock row of the OS has a certificate.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3390,7 +3384,7 @@
    "title": "The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs",
    "status": "open",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "Not started. The flagged float operations (MTH-09) need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).",
+   "progress": "Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632). Open: assembly and the flagged fast-math operations. The latter (MTH-09) need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).",
    "request": "Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3591,9 +3585,9 @@
   {
    "id": "sem-aggregate-bitcast",
    "title": "The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16",
-   "status": "open",
+   "status": "closed",
    "requester": "V01, claude/v01-arms (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "DONE (PR #1621): `Sem.reprCast` encodes the operand and decodes the result with the dictionaries that the generated code uses, at either byte order; a cast that keeps the value (a larger error set, a pointer with fewer rights, at any depth) is `Sem.coerces`.",
    "request": "There the cast reinterprets memory. The cast reason keeps 568 functions outside (551 for nothing else); the count is not split by kind of cast. Reproducer: the `bitcast` arm of `shapeReasons` in Air2Lean/Sem.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3611,9 +3605,9 @@
   {
    "id": "aircert-copy-slice-length",
    "title": "`Sem` has no address for the length of a read-only copy of a slice",
-   "status": "open",
+   "status": "closed",
    "requester": "V01/V02, claude/v01-paths (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "DONE (PR #1622): `Sem.lenPart?` gives the length of a read-only copy of a slice, and no canonicalizer step is trusted any more (`trusted-canon` in tests/roadmap/air-semantics/census.json is empty and must stay so).",
    "request": "A `struct_field_ptr` into a copy is a value (`Value.ref`); a `ptr_slice_len_ptr` is stuck there, so the copy stays a memory block and `forwardReadOnlyCopies` stays trusted for the function. Reproducer: Air2Lean/Sem.lean, `evalMem`, arm `.sliceFieldPtr` (no `.ref` case).",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3633,7 +3627,7 @@
    "title": "No certificate rule for atomics on enum, packed and optional types",
    "status": "open",
    "requester": "V01/V02, claude/v01-paths (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Enums and optional pointers are done (PR #1639), packed structs too (PR #1647, `Cert.PackedLaw`). Open: an atomic op on an enum with a `_`.",
    "request": "Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` (\"an atomic op on a type outside the fragment\"); `threads.claimOnce` (\"inst 1: an operand outside the fragment\").",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3748,9 +3742,9 @@
   {
    "id": "cert-union-memory",
    "title": "No certificate for a tagged union in memory",
-   "status": "open",
+   "status": "closed",
    "requester": "V02, claude/v02-unions (2026-12-26)",
-   "progress": "Not started. The generated store of a union always writes the tag; `Sem.unionEnc` writes only undefined bytes where the payload is undefined. So `Sem.Stored` is false for unions as it stands: the law has to be restricted to values with `dec (enc x) = x`, over `Zig.Enc.Arms`. Unions as items of slices and arrays need the same law: `sides` in tests/roadmap/array-values/array_values.zig.",
+   "progress": "DONE (PR #1639) for tagged unions whose payloads hold no union: the law of the store is over Air2Lean/SemStored.lean. An `extern` or `packed` union stays outside the fragment with a reason of its own.",
    "request": "`Certificate.storable` has no union arm, although the interpreter loads and stores unions (`Sem.unionEnc`). Wanted: a law `Stored.union` beside `Typed.union`. Reproducers: `load` and `lefts` in tests/roadmap/union-values/union_values.zig; `variants.scale` and `variants.totalArea` of the examples.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3758,9 +3752,9 @@
   {
    "id": "cert-indirect-call",
    "title": "Indirect calls have no semantics in the interpreter and no certificate",
-   "status": "open",
+   "status": "closed",
    "requester": "V02, claude/v02-unions (2026-12-26)",
-   "progress": "Not started; design in the handoff claude__v02-unions.md, section 5b.",
+   "progress": "DONE. PR #1634: `Sem.callPtr` with `Program.fnAt`, the function table of the program. PR #1644: `Program.fnAt_rows`, `Program.fnAt_mem` and Air2Lean/CertIndirect.lean; 24 of the 25 functions of tests/roadmap/indirect-calls are certified. The last is `cert-fnptr-array-constant`; open interfaces and converted arguments have rows of their own.",
    "request": "Air2Lean/Sem.lean refuses them (\"indirect calls\"). Reproducers: `layout.applyTwice` and `layout.applyOp`.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3788,9 +3782,9 @@
   {
    "id": "cert-storage-dict",
    "title": "The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names",
-   "status": "open",
+   "status": "closed",
    "requester": "V02, claude/v02-arrays (2026-12-26)",
-   "progress": "Not started; the certificate refuses these types (`registeredEnc`, Air2Lean/Certificate.lean).",
+   "progress": "DONE (PR #1639): the facts of a certificate name the dictionary that the emitter prints (`StructCtx.dict`, Air2Lean/Certificate.lean; Air2Lean/SemStored.lean).",
    "request": "For an integer whose padding Zig 0.17 extends and for a nullable pointer the emitter names another dictionary at each access, so arrays of them, `@memset` of them and optionals over them are refused. Wanted: the facts name the dictionary that `emitStorageEnc` prints. Reproducers: `item` in tests/roadmap/array-values/array_values.zig at 0.17.1; `optStoreLoad` in tests/roadmap/null-pointers/nullpointers.zig.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3808,9 +3802,9 @@
   {
    "id": "sem-unchecked-unreachable",
    "title": "The interpreter and the generated code differ on an `unreachable` without a safety check",
-   "status": "open",
+   "status": "closed",
    "requester": "V02, claude/v02-arrays (2026-12-26)",
-   "progress": "The certificate refuses such a function (`localReason`), so no theorem is wrong.",
+   "progress": "DONE (PR #1621): an `unreachable` without a safety check is `.illegal` in `Sem.execInst` too (rows `flow.unreachable` of SemArms, mutant `unreach-as-panic`); the certificate generator refuses it no longer (`trustingCopy`).",
    "request": "`Sem.execInst` gives a panic, the generated code `.illegal` (`lowerTerminator`, Air2Lean/Emit.lean). Wanted: `.illegal` in `Sem` for an `.unreach` that no call of a panic handler precedes, with the row `flow.unreachable` of SemArms. Reproducer: `trustingCopy` in tests/roadmap/array-values/array_values.zig.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3842,7 +3836,7 @@
    "title": "A target that normalizes to False still searches the case facts",
    "status": "open",
    "requester": "P09, claude/p09-join-facts (2026-12-27)",
-   "progress": "In progress: `claude/p09-refuted-target`.",
+   "progress": "In progress: `claude/p09-refuted-target` (#1617). Open there: with that engine the invariant generator does not end on `loop-tactics/fold/Fold` (stopped after 2 h 16 min of CPU time; the engine before it writes the group of eight files that has it in 767 s).",
    "request": "`arithCore` (ZigLean/Sep/Fsym/Auto.lean) calls `extraFacts` with the case facts although the target is refuted already. In the one-walk step of the patched arena's `alloc` 29 probes of the false `((ctx.add 16).add 8).off ≠ (ctx.add 24).off` cost 6570000 of 12000000 heartbeats: about 5000 a probe at 61 facts, 1200000 at 100; `omega` takes 19000 of that. Wanted: a target that normalization decides is answered at once, and no question is searched twice in a walk. Without the search the cost moves to normalizing the hypotheses, so this alone may not bring the step below 4000000.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3852,7 +3846,7 @@
    "title": "`Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run",
    "status": "open",
    "requester": "V02, claude/v02-array-item (2026-12-27)",
-   "progress": "Not started.",
+   "progress": "PR #1640: the interpreter keeps the undefined parts of a loaded aggregate until one is used (`Sem.carryProgram`, `loadCarried`). Open: `--air-certificate` still refuses such a function; it needs certificates over the program after `carryProgram`.",
    "request": "A whole-array load in `Sem` succeeds only if every item decodes, while the translation carries an array that may have undefined items as bytes. The two disagree on such a run, so 14 functions of the fixtures undef-operands and lang-long-tail have no certificate. Needed: a loaded aggregate keeps its undefined items until one is used.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it; the functions are counted by the census."
@@ -3862,7 +3856,7 @@
    "title": "The census counts certificates that Lean does not check",
    "status": "open",
    "requester": "V02, coordinator (2026-12-27)",
-   "progress": "Not started. Two cases are known, both on main: `wide_align` of tests/roadmap/big-endian (Zig 0.17.1, x86_64-linux; the generated file does not check: names of the struct `SF` are used and not emitted, and the steps of `i128FromBytes`, `enumTag` and `structField` do not close), and `observe` of tests/roadmap/undef-operands (`inMemory_step`, `itemOfItem_step`).",
+   "progress": "PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. Open: the measurement on the tree with batch 39's rules (10159 certificates, running), a scheduled job for it, and the functions of modules with a recursive declaration group (489), which it does not elaborate.",
    "request": "`air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3874,6 +3868,36 @@
    "requester": "claude/v01-globals (2026-12-27)",
    "progress": "Fixed: `Zig.wordsEncOf` (ZigLean/Endian.lean) gives the bits of a constant in the words of `floatEncOf`, and `floatEncOf_decode_wordsEncOf` proves that a load gives the constant. The emitter uses it for a store, a global's initial value, a field and `@memset`, the interpreter's initial memory uses the same definition.",
    "request": "Zig 0.17 stores an `f80` at big endian as a 64-bit word and a 16-bit word, and the emitter wrote a NaN constant as one 80-bit integer. A program that looks at the bytes, or loads the constant, got another value than the native one. Reproducer: `nanStore`, `nanGlobal`, `nanField` and `nanMemset` of tests/roadmap/big-endian/f80.zig, with native observations for 0.14.1 to 0.17.1.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-open-interface-call",
+   "title": "The interpreter has no meaning for a call through a pointer of an open interface",
+   "status": "open",
+   "requester": "V01/V02, claude/v01-indirect-calls (2026-12-27)",
+   "progress": "Not started.",
+   "request": "At an address that is no function of the program the generated code calls the environment (`[Ext]`, EXT-05); `Sem` has no environment parameter, so it refuses the pointer types of `Func.openFnTys` (`Program.fnTypeReason`). Reproducer: tests/roadmap/interfaces.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-converted-indirect-call",
+   "title": "The interpreter refuses a call through a pointer whose type an extern call converts",
+   "status": "open",
+   "requester": "V01/V02, claude/v01-indirect-calls (2026-12-27)",
+   "progress": "Not started.",
+   "request": "The call converts its arguments (`AbiCall.via`), and `Sem` has no such conversion, so it refuses the type (`Program.fnTypeReason`). Reproducer: tests/roadmap/extern-abi.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "cert-fnptr-array-constant",
+   "title": "No certificate for a constant array with pointers in it",
+   "status": "open",
+   "requester": "V01/V02, claude/v01-indirect-calls (2026-12-27)",
+   "progress": "Not started; refused by a reason of its own.",
+   "request": "Such a constant has a value in `Sem` (`constAgg`), an address, but no generated term: `constTerm` (Air2Lean/Certificate.lean) has no arm for a pointer, so `arrayConstReason` refuses the function. Reproducers: `layout.applyOp` of the examples and `applyOp` in tests/roadmap/indirect-calls/indirect_calls.zig.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
   }

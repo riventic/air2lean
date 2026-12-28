@@ -21,14 +21,14 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     --prefix sha2. --profile abi64-le-v1
 done
 cmp "$work/0.17.1/StdSha2/Gen.lean" "$dir/StdSha2/Gen.lean"
-# The generated invariants of the loops that write an array by index.
-AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$dir"/StdSha2/{Inv,CallsInv}.lean
+# The generated invariants: of the loops that write an array, and of the ones that fold the blocks by `round`.
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$dir"/StdSha2/{Inv,CallsInv,BlocksInv}.lean
 python3 -B scripts/fixtures.py build StdSha2
 python3 -B scripts/fixtures.py audit StdSha2.Rules StdSha2.Proofs StdSha2.Stream StdSha2.Hash --declaration StdSha2.round256_spec \
   --declaration StdSha2.round512_spec --declaration StdSha2.hash256_spec --declaration StdSha2.hash512_spec
 # The same files over 0.16.0, with the invariants generated from its translation.
-cp "$dir"/StdSha2/{Calls,Rules,Proofs,Stream,Hash}.lean "$work/0.16.0/StdSha2/"
-for inv in Inv CallsInv; do
+cp "$dir"/StdSha2/{Calls,Rules,Proofs,Blocks,Stream,Hash}.lean "$work/0.16.0/StdSha2/"
+for inv in Inv CallsInv BlocksInv; do
   AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py retranslate "$dir/StdSha2/$inv.lean" "$dir/air/linux/0.16.0" \
     "$work/0.16.0"
 done

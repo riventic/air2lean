@@ -40,7 +40,9 @@ supported version, so one translation (and the proofs over it) serves all versio
    (`struct_field_ptr_index_N`, `ptr_slice_len_ptr`, then `load`), where 0.15.2
    reads the value (`struct_field_val`, `slice_len`). Nothing writes the copy,
    so a read through it equals the read of the value. The pass changes each such pointer
-   projection to the value read, and drops the copy, the `bitcast`s and the `load`s. An item
+   projection to the value read, and drops the copy, the `bitcast`s and the `load`s. A copy of the address
+   of another local stays where that local would be such a copy itself without it: the rewrite would take a
+   memory block from the function. An item
    of a slice is memory of its own, not part of the copy: a read of a part of one (`s[i].f`,
    `s[i].len`) keeps its pointers and its `load`, because a read of the whole item would read the
    other parts too. An item that is read as a whole is `itemReads`'.
@@ -412,10 +414,11 @@ def itemAligned (f : RawFunc) (tyOf : Val → Option TyId) (i : RawInst) : Bool 
   itemPtrAligned (((i.args[0]?).bind tyOf).bind (f.layouts[·]?)) (i.ty.bind (f.layouts[·]?))
     (item.bind (f.layouts[·]?))
 
-/-- `forwardReadOnlyCopies` (module doc). A copy is forwarded only if every use of every pointer
-derived from it is a `load`, another such projection, or a debug instruction; otherwise the
-function keeps its pointers, and `Check.lean` decides. -/
-def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
+/-- `f` with its read-only copies forwarded, but for those in `keep`, and the copies that it dropped, each with
+the value that it held. A copy is forwarded only if every use of every pointer derived from it is a `load`,
+another such projection, or a debug instruction; otherwise the function keeps its pointers, and `Check.lean`
+decides. -/
+def forwardCopies (keep : Std.HashSet InstId) (f : RawFunc) : RawFunc × Array (InstId × Val) := Id.run do
   let all := flatten f.body
   let mut users : Std.HashMap InstId (Array RawInst) := {}
   for i in all do
@@ -438,7 +441,7 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
   -- every read on every path, and the stored value (an SSA value) never changes.
   let mut copyVal : Std.HashMap InstId Val := {}
   for a in all do
-    if a.tag != "alloc" then continue
+    if a.tag != "alloc" || keep.contains a.id then continue
     let us := users.getD a.id #[]
     let stores := us.filter fun u =>
       (u.tag == "store" || u.tag == "store_safe") && u.args[0]? == some (.inst a.id) &&
@@ -508,7 +511,31 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
           some { i with tag, index := index.orElse fun _ => i.index, ty := child }
         else some i
       | none => some i
-  return { f with body }
+  return ({ f with body }, copyVal.toArray.filter (copies.contains ·.1))
+
+/-- `forwardReadOnlyCopies` (module doc). A copy that holds the address of another local (`const p = &x; p[0]`,
+where the address of `p` is taken too) stays if that local would be a read-only copy without it. Such a local is
+a memory block before the rewrite, since its address is stored, and none after it (`Sem.copyAlloc`): the two
+functions have other memories, so no theorem relates them (`Copies.fwdOk`). -/
+def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
+  let byId : Std.HashMap InstId RawInst := (flatten f.body).foldl (fun m i => m.insert i.id i) {}
+  -- The local that the address `v` points into.
+  let rec root (fuel : Nat) (v : Val) : Option InstId := match fuel, v with
+    | fuel + 1, .inst id => byId[id]?.bind fun i =>
+      if i.tag == "alloc" then some id
+      else if i.tag == "bitcast" || (projection? i).isSome then i.args[0]?.bind (root fuel) else none
+    | _, _ => none
+  let mut keep : Std.HashSet InstId := {}
+  let mut (g, copies) := forwardCopies keep f
+  repeat
+    let addrs := copies.filterMap fun (a, v) => (root byId.size v).map (a, ·)
+    if addrs.isEmpty then break
+    let made := (forwardCopies {} g).2.map (·.1)
+    let holds := addrs.filter (made.contains ·.2)
+    if holds.isEmpty then break
+    keep := holds.foldl (fun s (a, _) => s.insert a) keep
+    (g, copies) := forwardCopies keep f
+  return g
 
 /-- A safety check: `block { cond_br c then { br } else { … unreach } }`, whose `then` body only
 leaves the block and whose `else` body cannot branch out. After it, `c` is true. The condition

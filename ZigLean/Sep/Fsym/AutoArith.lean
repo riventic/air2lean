@@ -244,6 +244,15 @@ theorem toNat_max_false (a b : BitVec w) : (Zig.max false a b).toNat = Max.max a
 theorem toNat_trunc {m : Nat} (a : BitVec w) : (Zig.trunc m a).toNat = a.toNat % 2 ^ m :=
   BitVec.toNat_setWidth m a
 
+/-- `BitVec.toNat_mul`, by a proof: that one holds by unfolding, so `simp` states no step for it, and the kernel, which
+then compares the two sides itself, may count a constant factor down to 0 (16777619 of FNV-1a). -/
+theorem toNat_mul (a b : BitVec w) : (a * b).toNat = a.toNat * b.toNat % 2 ^ w := by
+  rw [BitVec.toNat_mul]
+
+/-- A word whose value is known (`atomCongr`). -/
+theorem eq_ofNat_of_toNat {x : BitVec w} {n : Nat} (h : x.toNat = n) : x = BitVec.ofNat w n := by
+  rw [← h, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+
 end Values
 
 /-! ## Comparisons and pointer offsets -/
@@ -353,7 +362,7 @@ simproc [fsym_arith] reduceLandMask ((_ : Nat) &&& _) := fun e => do
   let rhs ← mkAppM ``HMod.hMod #[x, mkNatLit n1]
   return .done { expr := rhs, proof? := some (← mkExpectedTypeHint pf (← mkEq e rhs)) }
 
-attribute [fsym_arith] LawfulEnc.size_encode Array.size_append Array.size_extract Array.size_map BitVec.ofNat_eq_ofNat BitVec.toNat_and BitVec.toNat_sub BitVec.toNat_mul Nat.one_mul Nat.mul_one
+attribute [fsym_arith] LawfulEnc.size_encode Array.size_append Array.size_extract Array.size_map BitVec.ofNat_eq_ofNat BitVec.toNat_and BitVec.toNat_sub toNat_mul Nat.one_mul Nat.mul_one
 
 attribute [fsym_arith] addWithOverflow_fst subWithOverflow_fst mulWithOverflow_fst addWithOverflow_snd
   subWithOverflow_snd mulWithOverflow_snd shl_eq BitVec.toNat_umod BitVec.toNat_udiv BitVec.toNat_not

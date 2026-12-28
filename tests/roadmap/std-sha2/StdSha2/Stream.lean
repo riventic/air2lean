@@ -1,4 +1,4 @@
-import StdSha2.Proofs
+import StdSha2.BlocksInv
 
 /-!
 # std's software SHA-2 `update` and `final` (A02)
@@ -21,37 +21,13 @@ namespace StdSha2
 
 namespace Sha256
 
-local notation "round" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round
 local notation "update" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update
-local notation "Locals" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_updateLocals
-local notation "Exit" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_updateExit
-
-/-- `round`'s contract in the form that `round_slice` and `round_buffer` take. -/
-theorem round_block {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 256 16 + stackCharge 32 4 ≤ k)
-    (p0 p : Ptr) (H : Vector (BitVec 32) 8) (bs : List (BitVec 8)) (_ : 0 ≤ p0.off) (h : bs.length = 64) :
-    FTotalTriple (up (pts p0 16 H) ⋆ up (arr p bs) ⋆ room κ k ⋆ unmetered) (round p0 p)
-      (fun _ => up (pts p0 16 (compress sha256 H (blockWord 32 bs))) ⋆ up (arr p bs) ⋆ room κ k ⋆ unmetered) :=
-  round256_spec hk p0 p H bs h
 
 attribute [local irreducible] crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round
 
 /-- The state at `p0` after the message `msg`. -/
 abbrev Hashing (p0 : Ptr) (H : Vector (BitVec 32) 8) (msg : List (BitVec 8)) : FAssn :=
   HashState sha256 16 64 8 p0 (p0.add 32) (p0.add 40) (p0.add 104) H msg
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update.loop83.inv (p0 : Ptr) (p1 : Slice) (H : Vector (BitVec 32) 8)
-    (xs bs : List (BitVec 8)) (κ : StackPos) (k : Nat) (s : Locals) : FAssn :=
-  FAssn.ex fun v : Vector (BitVec 32) 8 => ⟪s.off.toNat ≤ bs.length ∧ Upto sha256 H xs bs s.off.toNat v⟫ ⋆
-    up (pts p0 16 v) ⋆ up (arr p1.ptr bs) ⋆ room κ k ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update.loop83.meas (bs : List (BitVec 8)) (s : Locals) : Nat :=
-  bs.length - s.off.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update.loop83.post (p0 : Ptr) (p1 : Slice) (H : Vector (BitVec 32) 8)
-    (xs bs : List (BitVec 8)) (κ : StackPos) (k : Nat) (r : Exit × Locals) : FAssn :=
-  FAssn.ex fun v : Vector (BitVec 32) 8 =>
-    ⟪r.1 = .br82 ∧ r.2.off.toNat ≤ bs.length ∧ bs.length < r.2.off.toNat + 64 ∧ Upto sha256 H xs bs r.2.off.toNat v⟫ ⋆
-    up (pts p0 16 v) ⋆ up (arr p1.ptr bs) ⋆ room κ k ⋆ unmetered
 
 set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-256 `update`** adds the bytes `bs` to the message, however many they are and however full the
@@ -81,21 +57,6 @@ theorem _root_.StdSha2.update256_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (h
 /-! ### `final` -/
 
 local notation "final" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final
-local notation "FLocals" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalLocals
-local notation "FExit" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalExit
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop72.inv (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
-    (s : FLocals) : FAssn :=
-  FAssn.ex fun bd : Array Byte =>
-    ⟪1 ≤ s.i.toNat ∧ s.i.toNat ≤ 8 ∧ bd.size = 64 ∧ LengthFrom 32 pre msg bd s.i.toNat s.len.toNat⟫ ⋆
-    up (regionIn (p0.add 40) A S K 1 bd) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop72.meas (s : FLocals) : Nat := 8 - s.i.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop72.post (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
-    (r : FExit × FLocals) : FAssn :=
-  FAssn.ex fun bd : Array Byte => ⟪r.1 = .br71 ∧ bd.size = 64 ∧ Filled bd (pre ++ lengthBytes 32 msg.length)⟫ ⋆
-    up (regionIn (p0.add 40) A S K 1 bd) ⋆ unmetered
 
 set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-256 `final`** writes the digest of the message, however long it is. The output may be undefined
@@ -132,37 +93,13 @@ end Sha256
 
 namespace Sha512
 
-local notation "round" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round
 local notation "update" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update
-local notation "Locals" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_updateLocals
-local notation "Exit" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_updateExit
-
-/-- `round`'s contract in the form that `round_slice` and `round_buffer` take. -/
-theorem round_block {κ : StackPos} [κ.Budgeted] {k : Nat} (hk : stackCharge 640 8 + stackCharge 64 8 ≤ k)
-    (p0 p : Ptr) (H : Vector (BitVec 64) 8) (bs : List (BitVec 8)) (h0 : 0 ≤ p0.off) (h : bs.length = 128) :
-    FTotalTriple (up (pts (p0.add 16) 8 H) ⋆ up (arr p bs) ⋆ room κ k ⋆ unmetered) (round p0 p)
-      (fun _ => up (pts (p0.add 16) 8 (compress sha512 H (blockWord 64 bs))) ⋆ up (arr p bs) ⋆ room κ k ⋆ unmetered) :=
-  round512_spec hk p0 p H bs h h0
 
 attribute [local irreducible] crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round
 
 /-- The state at `p0` after the message `msg`. -/
 abbrev Hashing (p0 : Ptr) (H : Vector (BitVec 64) 8) (msg : List (BitVec 8)) : FAssn :=
   HashState sha512 8 128 16 (p0.add 16) p0 (p0.add 80) (p0.add 208) H msg
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update.loop83.inv (p0 : Ptr) (p1 : Slice) (H : Vector (BitVec 64) 8)
-    (xs bs : List (BitVec 8)) (κ : StackPos) (k : Nat) (s : Locals) : FAssn :=
-  FAssn.ex fun v : Vector (BitVec 64) 8 => ⟪s.off.toNat ≤ bs.length ∧ Upto sha512 H xs bs s.off.toNat v⟫ ⋆
-    up (pts (p0.add 16) 8 v) ⋆ up (arr p1.ptr bs) ⋆ room κ k ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update.loop83.meas (bs : List (BitVec 8)) (s : Locals) : Nat :=
-  bs.length - s.off.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update.loop83.post (p0 : Ptr) (p1 : Slice) (H : Vector (BitVec 64) 8)
-    (xs bs : List (BitVec 8)) (κ : StackPos) (k : Nat) (r : Exit × Locals) : FAssn :=
-  FAssn.ex fun v : Vector (BitVec 64) 8 =>
-    ⟪r.1 = .br82 ∧ r.2.off.toNat ≤ bs.length ∧ bs.length < r.2.off.toNat + 128 ∧ Upto sha512 H xs bs r.2.off.toNat v⟫ ⋆
-    up (pts (p0.add 16) 8 v) ⋆ up (arr p1.ptr bs) ⋆ room κ k ⋆ unmetered
 
 set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-512 `update`** adds the bytes `bs` to the message, however many they are and however full the
@@ -192,21 +129,6 @@ theorem _root_.StdSha2.update512_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (h
 /-! ### `final` -/
 
 local notation "final" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final
-local notation "FLocals" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalLocals
-local notation "FExit" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalExit
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop75.inv (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
-    (s : FLocals) : FAssn :=
-  FAssn.ex fun bd : Array Byte =>
-    ⟪1 ≤ s.i.toNat ∧ s.i.toNat ≤ 16 ∧ bd.size = 128 ∧ LengthFrom 64 pre msg bd s.i.toNat s.len.toNat⟫ ⋆
-    up (regionIn (p0.add 80) A S K 1 bd) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop75.meas (s : FLocals) : Nat := 16 - s.i.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop75.post (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
-    (r : FExit × FLocals) : FAssn :=
-  FAssn.ex fun bd : Array Byte => ⟪r.1 = .br74 ∧ bd.size = 128 ∧ Filled bd (pre ++ lengthBytes 64 msg.length)⟫ ⋆
-    up (regionIn (p0.add 80) A S K 1 bd) ⋆ unmetered
 
 set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-512 `final`** writes the digest of the message, however long it is. The output may be undefined

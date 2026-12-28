@@ -1,4 +1,4 @@
-import Interfaces.Kinds
+import Interfaces.KindsOld
 import ZigLean.Mem.WidthLemmas
 import ZigLean.Sep.Alloc.SentinelBuf
 import ZigLean.Sep.Alloc.Region

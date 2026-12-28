@@ -99,14 +99,6 @@ cmp "$root/CondLate/Gen.lean" "$here/CondLate/Gen.lean"
 # The claim beyond the contract fails with its own open goal (the file's doc).
 status=0
 "${lean_cmd[@]}" -R "$root" "$here/CondLate/Neg.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$work/neg.txt" "$status" "(G 3).snd.ph.hasR = true" <<'PY'
-import re, sys
-text, status, goals = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3:]
-errors = re.findall(r"^\S*Neg\.lean:\d+:\d+: error.*", text, re.M)
-found = [" ".join(g.split()) for g in re.findall(r"^⊢ (.*)$", text, re.M)]
-assert status != "0" and len(errors) == len(goals) and all("unsolved goals" in e for e in errors), text
-assert found == goals, text
-print(f"cond-late: Neg: no claim beyond the contract is provable ({len(goals)})")
-PY
+python3 -B scripts/theorem_universe.py rejected "$here/CondLate/Neg.lean" --status "$status" --log "$work/neg.txt"
 python3 -B "$here/mutations.py" run "$root"
 echo 'cond-late: ok'

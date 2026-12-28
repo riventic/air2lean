@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemUnion
@@ -16,8 +17,8 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `variants.scale`: inst 9: an instruction outside the fragment
-* `variants.totalArea`: a slice parameter whose items hold a pointer or have a type outside the fragment
+* `variants.scale`: inst 9: an instruction outside the fragment: `setUnionTag`
+* `variants.totalArea`: inst 14: a tagged union from a call, or from the payload of another value
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -15382,8 +15383,21 @@ theorem policies : program.tickPolicies =
       ("variants.radius", { loop := false, entry := false, frame := false }),
       ("variants.scale", { loop := false, entry := false, frame := false }),
       ("variants.severity", { loop := false, entry := false, frame := false }),
-      ("variants.totalArea", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("variants.totalArea", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 49
+    [⟨"variants.advance", #["variants.next"], #["variants.next"], #[], false, false, false, false⟩,
+      ⟨"variants.area", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.codeOf", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.isRound", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.isUrgent", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.lightOf", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.next", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.prioValue", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.radius", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.scale", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.severity", #[], #[], #[], false, false, false, false⟩,
+      ⟨"variants.totalArea", #["variants.area"], #["variants.area"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `variants.advance` in the original program. -/
 def air_advance : _root_.Air2Lean.Func := source_0
@@ -15508,6 +15522,11 @@ theorem enum_variants'Light.named (v : enum_variants'Light) :
 theorem enum_variants'Light.beq (a b : enum_variants'Light) : (a == b) = (enum_variants'Light.bits a == enum_variants'Light.bits b) := beq_bits enum_variants'Light.ofBits_bits a b
 theorem enum_variants'Light.bne (a b : enum_variants'Light) : (a != b) = (enum_variants'Light.bits a != enum_variants'Light.bits b) := congrArg not (enum_variants'Light.beq a b)
 theorem enum_variants'Light.toBits (v : enum_variants'Light) : Variants.Light.toBits v = enum_variants'Light.bits v := rfl
+theorem enum_variants'Light.ofTags :
+    enum_variants'Light.ofBits 0#8 = Variants.Light.red ∧
+    enum_variants'Light.ofBits 1#8 = Variants.Light.yellow ∧
+    enum_variants'Light.ofBits 2#8 = Variants.Light.green := ⟨rfl, rfl, rfl⟩
+attribute [local air_sem] enum_variants'Light.ofTags
 theorem enum_variants'Light.tags :
     enum_variants'Light.bits Variants.Light.red = 0#8 ∧
     enum_variants'Light.bits Variants.Light.yellow = 1#8 ∧
@@ -15528,6 +15547,12 @@ theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.beq (a b : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) : (a == b) = (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits a == enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits b) := beq_bits enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits_bits a b
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bne (a b : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) : (a != b) = (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits a != enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits b) := congrArg not (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.beq a b)
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.toBits (v : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) : Variants.ShapeTag.toBits v = enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits v := rfl
+theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofTags :
+    enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits 0#2 = Variants.ShapeTag.circle ∧
+    enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits 1#2 = Variants.ShapeTag.rect ∧
+    enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits 2#2 = Variants.ShapeTag.square ∧
+    enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits 3#2 = Variants.ShapeTag.empty := ⟨rfl, rfl, rfl, rfl⟩
+attribute [local air_sem] enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofTags
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.tags :
     enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits Variants.ShapeTag.circle = 0#2 ∧
     enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits Variants.ShapeTag.rect = 1#2 ∧
@@ -15545,10 +15570,17 @@ theorem enum_variants'Code.inv {tag : TyId} {v : Value}
     (h : (valOk (.int false 8) v && valOk (.enum "variants.Code" tag false #[("ok", (0 : Int)), ("warn", (1 : Int))]) v) = true) :
     v = .int false 8 (enum_variants'Code.bits (enum_variants'Code.ofBits (v.toBV 8))) := valOk_openEnum _ _ (fun _ => rfl) h
 theorem enum_variants'Code.named (v : enum_variants'Code) :
-    Value.named #[("ok", (0 : Int)), ("warn", (1 : Int))] (.int false 8 (enum_variants'Code.bits v)) = Variants.Code.isNamed v := named_tree Variants.Code.tags (by decide) (by decide) _
+    Value.named #[("ok", (0 : Int)), ("warn", (1 : Int))] (.int false 8 (enum_variants'Code.bits v)) = Variants.Code.isNamed v := named_tree Variants.Code.tags (by decide +kernel) (by decide +kernel) _
 theorem enum_variants'Code.beq (a b : enum_variants'Code) : (a == b) = (enum_variants'Code.bits a == enum_variants'Code.bits b) := beq_bits enum_variants'Code.ofBits_bits a b
 theorem enum_variants'Code.bne (a b : enum_variants'Code) : (a != b) = (enum_variants'Code.bits a != enum_variants'Code.bits b) := congrArg not (enum_variants'Code.beq a b)
 theorem enum_variants'Code.toBits (v : enum_variants'Code) : Variants.Code.toBits v = enum_variants'Code.bits v := rfl
+theorem enum_variants'Code.bits_ofBits (x : BitVec 8) : enum_variants'Code.bits (enum_variants'Code.ofBits x) = x := rfl
+theorem enum_variants'Code.bits_mk (x : BitVec 8) : enum_variants'Code.bits ⟨x⟩ = x := rfl
+attribute [local air_sem] enum_variants'Code.bits_ofBits enum_variants'Code.bits_mk BitVec.ofInt_ofNat
+theorem enum_variants'Code.ofTags :
+    enum_variants'Code.ofBits 0#8 = Variants.Code.ok ∧
+    enum_variants'Code.ofBits 1#8 = Variants.Code.warn := ⟨rfl, rfl⟩
+attribute [local air_sem] enum_variants'Code.ofTags
 theorem enum_variants'Code.tags :
     enum_variants'Code.bits Variants.Code.ok = 0#8 ∧
     enum_variants'Code.bits Variants.Code.warn = 1#8 := ⟨rfl, rfl⟩
@@ -15568,12 +15600,58 @@ theorem enum_variants'Prio.named (v : enum_variants'Prio) :
 theorem enum_variants'Prio.beq (a b : enum_variants'Prio) : (a == b) = (enum_variants'Prio.bits a == enum_variants'Prio.bits b) := beq_bits enum_variants'Prio.ofBits_bits a b
 theorem enum_variants'Prio.bne (a b : enum_variants'Prio) : (a != b) = (enum_variants'Prio.bits a != enum_variants'Prio.bits b) := congrArg not (enum_variants'Prio.beq a b)
 theorem enum_variants'Prio.toBits (v : enum_variants'Prio) : Variants.Prio.toBits v = enum_variants'Prio.bits v := rfl
+theorem enum_variants'Prio.ofTags :
+    enum_variants'Prio.ofBits 255#8 = Variants.Prio.low ∧
+    enum_variants'Prio.ofBits 0#8 = Variants.Prio.mid ∧
+    enum_variants'Prio.ofBits 5#8 = Variants.Prio.high := ⟨rfl, rfl, rfl⟩
+attribute [local air_sem] enum_variants'Prio.ofTags
 theorem enum_variants'Prio.tags :
     enum_variants'Prio.bits Variants.Prio.low = 255#8 ∧
     enum_variants'Prio.bits Variants.Prio.mid = 0#8 ∧
     enum_variants'Prio.bits Variants.Prio.high = 5#8 := ⟨rfl, rfl, rfl⟩
 attribute [local air_sem] enum_variants'Prio.tags
 attribute [local air_sem] enum_variants'Prio.beq enum_variants'Prio.bne enum_variants'Prio.toBits enum_variants'Prio.ofBits_bits enum_variants'Prio.named Variants.Prio.isNamed
+
+theorem air_advance_name : air_advance.name = "variants.advance" := rfl
+theorem air_advance_dialect : air_advance.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_advance_body : air_advance.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨23, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.inst 0))⟩,
+    ⟨24, 2, (.dbg (some "cur") (some (.inst 2)))⟩,
+    ⟨25, 2, (.line 3)⟩,
+    ⟨4, 4, .alloc⟩,
+    ⟨5, 2, (.store (.inst 4) (.int 1 (0 : Int)))⟩,
+    ⟨26, 2, (.dbg (some "i") (some (.inst 4)))⟩,
+    ⟨6, 2, (.block #[⟨7, 5, (.loop #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
+    ⟨9, 1, (.load (.inst 4))⟩,
+    ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
+    ⟨11, 5, (.condBr (.inst 10) #[⟨28, 2, (.line 4)⟩,
+    ⟨12, 0, (.load (.inst 2))⟩,
+    ⟨29, 2, (.line 4)⟩,
+    ⟨13, 0, (.call (.func "variants.next" false none) #[(.inst 12)])⟩,
+    ⟨14, 2, (.store (.inst 2) (.inst 13))⟩,
+    ⟨30, 2, (.line 4)⟩,
+    ⟨31, 2, (.dbg none none)⟩,
+    ⟨32, 2, (.line 4)⟩,
+    ⟨15, 1, (.load (.inst 4))⟩,
+    ⟨33, 2, (.line 4)⟩,
+    ⟨16, 1, (.arith .add .checked (.inst 15) (.int 1 (1 : Int)))⟩,
+    ⟨17, 2, (.store (.inst 4) (.inst 16))⟩,
+    ⟨18, 5, (.br 8 .void)⟩] #[⟨19, 5, (.br 6 .void)⟩])⟩])⟩,
+    ⟨20, 5, (.repeat 7)⟩])⟩])⟩,
+    ⟨34, 2, (.line 5)⟩,
+    ⟨21, 0, (.load (.inst 2))⟩,
+    ⟨35, 2, (.line 5)⟩,
+    ⟨22, 5, (.ret (.inst 21))⟩] := rfl
+theorem air_advance_types : air_advance.types = #[(.enum "variants.Light" 8 true #[("red", (0 : Int)), ("yellow", (1 : Int)), ("green", (2 : Int))]), (.int false 32), .void, (.ptr "one" false 0), (.ptr "one" false 1), .noreturn, .bool, (.other "fn (variants.Light) variants.Light"), (.int false 8)] := rfl
+theorem air_advance_layouts : air_advance.layouts = #[{ size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_advance_params : air_advance.params = #[0, 1] := rfl
+theorem air_advance_ioModel : air_advance.ioModel = .std := rfl
+attribute [local air_sem] air_advance_name air_advance_dialect air_advance_body air_advance_types air_advance_layouts air_advance_params air_advance_ioModel
+
 
 theorem air_advance_slots : slotsOf air_advance = [] := slotsOf_flat 5 (by decide +kernel)
 theorem air_advance_reg2 : regAlloc air_advance 2 3 = true := regAlloc_flat 5 (by decide +kernel)
@@ -15610,6 +15688,19 @@ theorem union_variants'Shape.enc_ofSum : ∀ v, union_variants'Shape.enc (union_
   | (.inr (.inl _)) => rfl
   | (.inr (.inr (.inl _))) => rfl
   | (.inr (.inr (.inr _))) => rfl
+theorem union_variants'Shape.dec_ofSum : ∀ v, union_variants'Shape.dec (union_variants'Shape.enc (union_variants'Shape.ofSum v)) = union_variants'Shape.ofSum v
+  | (.inl _) => rfl
+  | (.inr (.inl _)) => rfl
+  | (.inr (.inr (.inl _))) => rfl
+  | (.inr (.inr (.inr _))) => rfl
+theorem union_variants'Shape.of_count : ∀ u, (union_variants'Shape.enc u).hasCount 2 = true → ∃ v, union_variants'Shape.ofSum v = u
+  | (.circle v), _ => ⟨(.inl v), rfl⟩
+  | (.rect v), _ => ⟨(.inr (.inl v)), rfl⟩
+  | (.square v), _ => ⟨(.inr (.inr (.inl v))), rfl⟩
+  | (.empty), _ => ⟨(.inr (.inr (.inr ()))), rfl⟩
+  | (.undef_circle _ _), h => by cases h
+  | (.undef_rect _ _), h => by cases h
+  | (.undef_square _ _), h => by cases h
 theorem union_variants'Shape.enc_0 (v : BitVec 32) :
     union_variants'Shape.enc (.circle v) = .aggCons (.int false 2 0#2) (.aggCons (Value.int false 32 v) .aggNil) := rfl
 theorem union_variants'Shape.dec_0 (x : Value) :
@@ -15632,6 +15723,10 @@ theorem union_variants'Shape.count (u : union_variants'Shape) (h : union_variant
   cases u <;> first | rfl | cases h
 theorem union_variants'Shape.noCell (u : union_variants'Shape) : (union_variants'Shape.enc u).noCell = true := by
   cases u <;> simp only [air_sem, ↓reduceIte, union_variants'Shape.enc]
+theorem union_variants'Shape.storeAs {motive : Type} (u : union_variants'Shape) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive)
+    (ptr : Zig.Ptr → motive) (other : Value → motive) :
+    storeAs.match_1 (motive := fun _ => motive) (union_variants'Shape.enc u) int bool ptr other = other (union_variants'Shape.enc u) := by
+  cases u <;> rfl
 theorem union_variants'Shape.field_0 {f : _root_.Air2Lean.Func} {t : TyId} {k : Nat}
     (hk : unionTagVal? f t k = some (.int false 2 0#2)) (u : union_variants'Shape) (h : union_variants'Shape.dec (union_variants'Shape.enc u) = u) :
     unionField f t k (union_variants'Shape.enc u) = (fun v => (Value.int false 32 v)) <$> Variants.Shape.get_circle u := by
@@ -15664,7 +15759,7 @@ theorem union_variants'Shape.tag_3 : Variants.Shape.tag (.empty) = Variants.Shap
 theorem union_variants'Shape.get_3 : Variants.Shape.get_empty (.empty) = pure () := rfl
 theorem union_variants'Shape.other_3 (u : union_variants'Shape) (h : Variants.Shape.tag u ≠ Variants.ShapeTag.empty) : Variants.Shape.get_empty u = throw .illegal := by
   cases u <;> first | rfl | exact absurd rfl h
-attribute [local air_sem] union_variants'Shape.enc_0 union_variants'Shape.dec_0 union_variants'Shape.enc_1 union_variants'Shape.dec_1 union_variants'Shape.enc_2 union_variants'Shape.dec_2 union_variants'Shape.enc_3 union_variants'Shape.dec_3 union_variants'Shape.tag union_variants'Shape.count union_variants'Shape.noCell union_variants'Shape.field_0 union_variants'Shape.field_1 union_variants'Shape.field_2 union_variants'Shape.field_3 union_variants'Shape.tag_0 union_variants'Shape.get_0 union_variants'Shape.other_0 union_variants'Shape.tag_1 union_variants'Shape.get_1 union_variants'Shape.other_1 union_variants'Shape.tag_2 union_variants'Shape.get_2 union_variants'Shape.other_2 union_variants'Shape.tag_3 union_variants'Shape.get_3 union_variants'Shape.other_3
+attribute [local air_sem] union_variants'Shape.enc_0 union_variants'Shape.dec_0 union_variants'Shape.enc_1 union_variants'Shape.dec_1 union_variants'Shape.enc_2 union_variants'Shape.dec_2 union_variants'Shape.enc_3 union_variants'Shape.dec_3 union_variants'Shape.tag union_variants'Shape.count union_variants'Shape.noCell union_variants'Shape.storeAs union_variants'Shape.field_0 union_variants'Shape.field_1 union_variants'Shape.field_2 union_variants'Shape.field_3 union_variants'Shape.tag_0 union_variants'Shape.get_0 union_variants'Shape.other_0 union_variants'Shape.tag_1 union_variants'Shape.get_1 union_variants'Shape.other_1 union_variants'Shape.tag_2 union_variants'Shape.get_2 union_variants'Shape.other_2 union_variants'Shape.tag_3 union_variants'Shape.get_3 union_variants'Shape.other_3
 
 theorem air_area_name : air_area.name = "variants.area" := rfl
 theorem air_area_dialect : air_area.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
@@ -15709,7 +15804,7 @@ attribute [local air_sem] air_area_name air_area_dialect air_area_body air_area_
 
 theorem air_area_typed0 (n : Nat) : Typed air_area (n + 3) 0 union_variants'Shape.enc union_variants'Shape.dec :=
   ((Typed.union (f := air_area) (n := n + 1) (t := 0) (ofSum := union_variants'Shape.ofSum) rfl rfl union_variants'Shape.enc_ofSum (TypedAlts.cons (Typed.int (f := air_area) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.cons (Typed.struct (f := air_area) (n := n + 1) (t := 6) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 5), ("h", 5)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_area) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_area) (n := n + 0) (t := 5) (s := false) (w := 32) rfl)))) (TypedAlts.cons (Typed.int (f := air_area) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.last (Typed.void (f := air_area) (n := n + 1) (t := 2) rfl)))))) : _)
-theorem air_area_ok0 (w : Value) (h : union_variants'Shape.enc (union_variants'Shape.dec w) = w) : valOkIn air_area (air_area.types.size + 1) 0 w = true :=
+theorem air_area_ok0 (w : Value) (h : Encodes union_variants'Shape.enc union_variants'Shape.dec w) : valOkIn air_area (air_area.types.size + 1) 0 w = true :=
   (air_area_typed0 7).ok_of h
 attribute [local air_sem ↓] air_area_ok0
 
@@ -15763,7 +15858,7 @@ attribute [local air_sem] air_isRound_name air_isRound_dialect air_isRound_body 
 
 theorem air_isRound_typed0 (n : Nat) : Typed air_isRound (n + 3) 0 union_variants'Shape.enc union_variants'Shape.dec :=
   ((Typed.union (f := air_isRound) (n := n + 1) (t := 0) (ofSum := union_variants'Shape.ofSum) rfl rfl union_variants'Shape.enc_ofSum (TypedAlts.cons (Typed.int (f := air_isRound) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.cons (Typed.struct (f := air_isRound) (n := n + 1) (t := 6) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 5), ("h", 5)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_isRound) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_isRound) (n := n + 0) (t := 5) (s := false) (w := 32) rfl)))) (TypedAlts.cons (Typed.int (f := air_isRound) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.last (Typed.void (f := air_isRound) (n := n + 1) (t := 2) rfl)))))) : _)
-theorem air_isRound_ok0 (w : Value) (h : union_variants'Shape.enc (union_variants'Shape.dec w) = w) : valOkIn air_isRound (air_isRound.types.size + 1) 0 w = true :=
+theorem air_isRound_ok0 (w : Value) (h : Encodes union_variants'Shape.enc union_variants'Shape.dec w) : valOkIn air_isRound (air_isRound.types.size + 1) 0 w = true :=
   (air_isRound_typed0 6).ok_of h
 attribute [local air_sem ↓] air_isRound_ok0
 
@@ -15829,7 +15924,7 @@ attribute [local air_sem] air_radius_name air_radius_dialect air_radius_body air
 
 theorem air_radius_typed0 (n : Nat) : Typed air_radius (n + 3) 0 union_variants'Shape.enc union_variants'Shape.dec :=
   ((Typed.union (f := air_radius) (n := n + 1) (t := 0) (ofSum := union_variants'Shape.ofSum) rfl rfl union_variants'Shape.enc_ofSum (TypedAlts.cons (Typed.int (f := air_radius) (n := n + 1) (t := 1) (s := false) (w := 32) rfl) (TypedAlts.cons (Typed.struct (f := air_radius) (n := n + 1) (t := 7) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 1), ("h", 1)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_radius) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_radius) (n := n + 0) (t := 1) (s := false) (w := 32) rfl)))) (TypedAlts.cons (Typed.int (f := air_radius) (n := n + 1) (t := 1) (s := false) (w := 32) rfl) (TypedAlts.last (Typed.void (f := air_radius) (n := n + 1) (t := 2) rfl)))))) : _)
-theorem air_radius_ok0 (w : Value) (h : union_variants'Shape.enc (union_variants'Shape.dec w) = w) : valOkIn air_radius (air_radius.types.size + 1) 0 w = true :=
+theorem air_radius_ok0 (w : Value) (h : Encodes union_variants'Shape.enc union_variants'Shape.dec w) : valOkIn air_radius (air_radius.types.size + 1) 0 w = true :=
   (air_radius_typed0 7).ok_of h
 attribute [local air_sem ↓] air_radius_ok0
 
@@ -15847,7 +15942,7 @@ theorem air_severity_slots : slotsOf air_severity = [] := slotsOf_flat 3 (by dec
 attribute [local air_sem ↓] air_severity_slots
 
 theorem callee_0 : panicOf? "variants.next" = none := rfl
-theorem bound_0 : threadFn? "variants.next" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "variants.next" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).corruptSwitch" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37" = some .panic := rfl
 
@@ -15888,44 +15983,6 @@ def gen : Oracle
     StateT.lift ((fun v => (Value.int false 8 v)) <$> Variants.severity (enum_variants'Code.ofBits ((args.getD 0 .void).toBV 8)))
   | _, _ => StateT.lift stuck
 
-theorem air_advance_name : air_advance.name = "variants.advance" := rfl
-theorem air_advance_dialect : air_advance.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
-theorem air_advance_body : air_advance.body =
-  #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 1, (.arg 1)⟩,
-    ⟨23, 2, (.line 2)⟩,
-    ⟨2, 3, .alloc⟩,
-    ⟨3, 2, (.store (.inst 2) (.inst 0))⟩,
-    ⟨24, 2, (.dbg (some "cur") (some (.inst 2)))⟩,
-    ⟨25, 2, (.line 3)⟩,
-    ⟨4, 4, .alloc⟩,
-    ⟨5, 2, (.store (.inst 4) (.int 1 (0 : Int)))⟩,
-    ⟨26, 2, (.dbg (some "i") (some (.inst 4)))⟩,
-    ⟨6, 2, (.block #[⟨7, 5, (.loop #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
-    ⟨9, 1, (.load (.inst 4))⟩,
-    ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
-    ⟨11, 5, (.condBr (.inst 10) #[⟨28, 2, (.line 4)⟩,
-    ⟨12, 0, (.load (.inst 2))⟩,
-    ⟨29, 2, (.line 4)⟩,
-    ⟨13, 0, (.call (.func "variants.next" false none) #[(.inst 12)])⟩,
-    ⟨14, 2, (.store (.inst 2) (.inst 13))⟩,
-    ⟨30, 2, (.line 4)⟩,
-    ⟨31, 2, (.dbg none none)⟩,
-    ⟨32, 2, (.line 4)⟩,
-    ⟨15, 1, (.load (.inst 4))⟩,
-    ⟨33, 2, (.line 4)⟩,
-    ⟨16, 1, (.arith .add .checked (.inst 15) (.int 1 (1 : Int)))⟩,
-    ⟨17, 2, (.store (.inst 4) (.inst 16))⟩,
-    ⟨18, 5, (.br 8 .void)⟩] #[⟨19, 5, (.br 6 .void)⟩])⟩])⟩,
-    ⟨20, 5, (.repeat 7)⟩])⟩])⟩,
-    ⟨34, 2, (.line 5)⟩,
-    ⟨21, 0, (.load (.inst 2))⟩,
-    ⟨35, 2, (.line 5)⟩,
-    ⟨22, 5, (.ret (.inst 21))⟩] := rfl
-theorem air_advance_types : air_advance.types = #[(.enum "variants.Light" 8 true #[("red", (0 : Int)), ("yellow", (1 : Int)), ("green", (2 : Int))]), (.int false 32), .void, (.ptr "one" false 0), (.ptr "one" false 1), .noreturn, .bool, (.other "fn (variants.Light) variants.Light"), (.int false 8)] := rfl
-theorem air_advance_layouts : air_advance.layouts = #[{ size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
-theorem air_advance_params : air_advance.params = #[0, 1] := rfl
-theorem air_advance_ioModel : air_advance.ioModel = .std := rfl
 
 /-- The generated exits of `variants.advance` as AIR exits. -/
 def enc_advance : Variants.advanceExit → Exit
@@ -15934,6 +15991,7 @@ def enc_advance : Variants.advanceExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
+set_option maxHeartbeats 600000 in
 theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x1 : BitVec 32)
     (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Variants.advanceLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_advance, args, gen, (fun _ => none), slots⟩ (Array.toList #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
@@ -15955,7 +16013,7 @@ theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)
     ⟨20, 5, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))).run m =
       (fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Variants.advance.loop7 x1).run s := by
   conv => rhs; rw [Variants.advance.loop7]
-  simp only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, h1, h2, h4, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, h1, h2, h4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -16027,17 +16085,18 @@ theorem advance_loop7 (args : List Value) (slots : List (InstId × Zig.Ptr)) (en
   rw [lift_map_run]
   exact advance_loop7_comm args slots env st (Value.toBV 32 (env.val 1)) h1 h2 h4 { (default : Variants.advanceLocals) with cur := (enum_variants'Light.ofBits ((st.cell 2).toBV 8)), i := (Value.toBV 32 (st.cell 4)) } m
 
+set_option maxHeartbeats 800000 in
 /-- `variants.advance`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
 theorem advance_step (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_advance [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 := by
   conv => rhs; rw [Variants.advance]
-  simp only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => advance_loop7_exits _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -16053,11 +16112,11 @@ theorem advance_fix (args : List Value)
   rw [enum_variants'Light.inv h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_advance _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [advance_step (enum_variants'Light.ofBits (v0.toBV 8)) (v1.toBV 32)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 800000 in
 /-- `variants.area`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem area_step (call : Oracle) (p0 : union_variants'Shape) (u0 : (union_variants'Shape.dec (union_variants'Shape.enc p0)) = p0) (m : Zig.Mem) :
     (execFunc program call air_area [(union_variants'Shape.enc p0)]).run m =
@@ -16082,8 +16141,7 @@ theorem area_fix (args : List Value)
   have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_area_typed0 7).inv _ h0).symm
   rw [(air_area_typed0 7).inv _ h0]
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
-  funext m
-  show (execFunc program gen air_area _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [area_step gen p0 u0]
   simp only [gen, ↓u0, air_sem]
 
@@ -16092,7 +16150,7 @@ theorem codeOf_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program call air_codeOf [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Code.bits v)), m)) <$> Variants.codeOf p0 := by
   conv => rhs; rw [Variants.codeOf]
-  simp only [air_sem, policy_codeOf, entry_codeOf, frame_codeOf, source_2]
+  simp (maxSteps := 2000000) only [air_sem, policy_codeOf, entry_codeOf, frame_codeOf, source_2]
 
 theorem codeOf_fix (args : List Value)
     (h : argsOk air_codeOf air_codeOf.params.toList args = true) :
@@ -16102,8 +16160,7 @@ theorem codeOf_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_codeOf _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [codeOf_step gen (v0.toBV 8)]
   simp only [gen, air_sem]
 
@@ -16124,8 +16181,7 @@ theorem isRound_fix (args : List Value)
   have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_isRound_typed0 6).inv _ h0).symm
   rw [(air_isRound_typed0 6).inv _ h0]
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
-  funext m
-  show (execFunc program gen air_isRound _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isRound_step gen p0 u0]
   simp only [gen, ↓u0, air_sem]
 
@@ -16134,7 +16190,7 @@ theorem isUrgent_step (call : Oracle) (p0 : enum_variants'Prio) (m : Zig.Mem) :
     (execFunc program call air_isUrgent [(Value.int true 8 (enum_variants'Prio.bits p0))]).run m =
       (fun v => ((Value.bool v), m)) <$> Variants.isUrgent p0 := by
   conv => rhs; rw [Variants.isUrgent]
-  simp only [air_isUrgent, air_sem, policy_isUrgent, entry_isUrgent, frame_isUrgent, source_4]
+  simp (maxSteps := 2000000) only [air_isUrgent, air_sem, policy_isUrgent, entry_isUrgent, frame_isUrgent, source_4]
 
 theorem isUrgent_fix (args : List Value)
     (h : argsOk air_isUrgent air_isUrgent.params.toList args = true) :
@@ -16144,8 +16200,7 @@ theorem isUrgent_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int true 8) v0 && valOk (.enum "variants.Prio" 4 true #[("low", (-1 : Int)), ("mid", (0 : Int)), ("high", (5 : Int))]) v0) = true := h0
   rw [enum_variants'Prio.inv h0]
-  funext m
-  show (execFunc program gen air_isUrgent _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isUrgent_step gen (enum_variants'Prio.ofBits (v0.toBV 8))]
   simp only [gen, air_sem]
 
@@ -16154,7 +16209,7 @@ theorem lightOf_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program call air_lightOf [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.lightOf p0 := by
   conv => rhs; rw [Variants.lightOf]
-  simp only [air_sem, policy_lightOf, entry_lightOf, frame_lightOf, source_5]
+  simp (maxSteps := 2000000) only [air_sem, policy_lightOf, entry_lightOf, frame_lightOf, source_5]
 
 theorem lightOf_fix (args : List Value)
     (h : argsOk air_lightOf air_lightOf.params.toList args = true) :
@@ -16164,23 +16219,23 @@ theorem lightOf_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_lightOf _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [lightOf_step gen (v0.toBV 8)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `variants.next`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem next_step (call : Oracle) (p0 : enum_variants'Light) (m : Zig.Mem) :
     (execFunc program call air_next [(Value.int false 8 (enum_variants'Light.bits p0))]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.next p0 := by
   conv => rhs; rw [Variants.next.eq_def]
-  simp only [air_next, BitVec.reduceBEq, air_sem, policy_next, entry_next, frame_next, source_6, callee_1]
+  simp (maxSteps := 2000000) only [air_next, BitVec.reduceBEq, air_sem, policy_next, entry_next, frame_next, source_6, callee_1]
   all_goals refine Eq.symm ?_
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) only [*, air_next, BitVec.reduceBEq, air_sem, policy_next, entry_next, frame_next, source_6, callee_1])
+    | (split <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [*, air_next, BitVec.reduceBEq, air_sem, policy_next, entry_next, frame_next, source_6, callee_1])
     | rfl)
 
 theorem next_fix (args : List Value)
@@ -16191,8 +16246,7 @@ theorem next_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int false 8) v0 && valOk (.enum "variants.Light" 4 true #[("red", (0 : Int)), ("yellow", (1 : Int)), ("green", (2 : Int))]) v0) = true := h0
   rw [enum_variants'Light.inv h0]
-  funext m
-  show (execFunc program gen air_next _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [next_step gen (enum_variants'Light.ofBits (v0.toBV 8))]
   simp only [gen, air_sem]
 
@@ -16201,7 +16255,7 @@ theorem prioValue_step (call : Oracle) (p0 : enum_variants'Prio) (m : Zig.Mem) :
     (execFunc program call air_prioValue [(Value.int true 8 (enum_variants'Prio.bits p0))]).run m =
       (fun v => ((Value.int true 8 v), m)) <$> Variants.prioValue p0 := by
   conv => rhs; rw [Variants.prioValue]
-  simp only [air_prioValue, air_sem, policy_prioValue, entry_prioValue, frame_prioValue, source_7]
+  simp (maxSteps := 2000000) only [air_prioValue, air_sem, policy_prioValue, entry_prioValue, frame_prioValue, source_7]
 
 theorem prioValue_fix (args : List Value)
     (h : argsOk air_prioValue air_prioValue.params.toList args = true) :
@@ -16211,11 +16265,11 @@ theorem prioValue_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int true 8) v0 && valOk (.enum "variants.Prio" 1 true #[("low", (-1 : Int)), ("mid", (0 : Int)), ("high", (5 : Int))]) v0) = true := h0
   rw [enum_variants'Prio.inv h0]
-  funext m
-  show (execFunc program gen air_prioValue _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [prioValue_step gen (enum_variants'Prio.ofBits (v0.toBV 8))]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `variants.radius`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem radius_step (call : Oracle) (p0 : union_variants'Shape) (u0 : (union_variants'Shape.dec (union_variants'Shape.enc p0)) = p0) (m : Zig.Mem) :
     (execFunc program call air_radius [(union_variants'Shape.enc p0)]).run m =
@@ -16233,17 +16287,17 @@ theorem radius_fix (args : List Value)
   have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_radius_typed0 7).inv _ h0).symm
   rw [(air_radius_typed0 7).inv _ h0]
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
-  funext m
-  show (execFunc program gen air_radius _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [radius_step gen p0 u0]
   simp only [gen, ↓u0, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `variants.severity`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem severity_step (call : Oracle) (p0 : enum_variants'Code) (m : Zig.Mem) :
     (execFunc program call air_severity [(Value.int false 8 (enum_variants'Code.bits p0))]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Variants.severity p0 := by
   conv => rhs; rw [Variants.severity]
-  simp only [air_severity, air_sem, policy_severity, entry_severity, frame_severity, source_10]
+  simp (maxSteps := 2000000) only [air_severity, air_sem, policy_severity, entry_severity, frame_severity, source_10]
 
 theorem severity_fix (args : List Value)
     (h : argsOk air_severity air_severity.params.toList args = true) :
@@ -16253,8 +16307,7 @@ theorem severity_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int false 8) v0 && valOk (.enum "variants.Code" 1 false #[("ok", (0 : Int)), ("warn", (1 : Int))]) v0) = true := h0
   rw [enum_variants'Code.inv h0]
-  funext m
-  show (execFunc program gen air_severity _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [severity_step gen (enum_variants'Code.ofBits (v0.toBV 8))]
   simp only [gen, air_sem]
 

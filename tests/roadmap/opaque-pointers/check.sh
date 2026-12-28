@@ -78,8 +78,15 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   "${lean_cmd[@]}" --run "$work/Literal-$version.lean" | diff -u "$here/expected-literal.txt" -
   "$translator" "$here/air-roundtrip/$version" -o "$work/Roundtrip-$version.lean" \
     --namespace Roundtrip --prefix roundtrip. --profile abi64-le-v1
-  # The foreign read decided by the kernel (KernelRoundtrip.lean) rides in one run's file.
-  [ "$version" != 0.17.1 ] || cat "$here/KernelRoundtrip.lean" >> "$work/Roundtrip-$version.lean"
+  # The foreign read decided by the kernel (KernelRoundtrip.lean). A mutant is an edit of the
+  # translation: one file has it and the theorems, and that is the run's file.
+  if [ "$version" = 0.17.1 ]; then
+    cmp "$work/Roundtrip-$version.lean" "$here/Roundtrip/Gen.lean"
+    mkdir -p "$work/root/Roundtrip"
+    "${lean_cmd[@]}" -R "$here" -o "$work/root/Roundtrip/Gen.olean" "$here/Roundtrip/Gen.lean"
+    LEAN_PATH="$work/root${LEAN_PATH:+:$LEAN_PATH}" "${lean_cmd[@]}" "$here/KernelRoundtrip.lean"
+    grep -vx 'import Roundtrip.Gen' "$here/KernelRoundtrip.lean" >> "$work/Roundtrip-$version.lean"
+  fi
   cat "$here/RunnerRoundtrip.lean" >> "$work/Roundtrip-$version.lean"
   "${lean_cmd[@]}" --run "$work/Roundtrip-$version.lean" \
     | diff -u <(grep -v '^native ' "$here/expected-roundtrip.txt") -

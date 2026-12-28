@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -4286,8 +4287,12 @@ instance : Models program := .empty rfl
 theorem policies : program.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),
-      ("errors.sumDigits", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("errors.sumDigits", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 44
+    [⟨"errors.digitOrZero", #["errors.parseDigit"], #["errors.parseDigit"], #[], false, false, false, false⟩,
+      ⟨"errors.parseDigit", #[], #[], #[], false, false, false, false⟩,
+      ⟨"errors.sumDigits", #["errors.parseDigit"], #["errors.parseDigit"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `errors.digitOrZero` in the original program. -/
 def air_digitOrZero : _root_.Air2Lean.Func := source_0
@@ -4328,6 +4333,54 @@ attribute [local air_sem ↓] air_digitOrZero_slots
 theorem air_parseDigit_slots : slotsOf air_parseDigit = [] := slotsOf_flat 4 (by decide +kernel)
 attribute [local air_sem ↓] air_parseDigit_slots
 
+theorem air_sumDigits_name : air_sumDigits.name = "errors.sumDigits" := rfl
+theorem air_sumDigits_dialect : air_sumDigits.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_sumDigits_body : air_sumDigits.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨32, 2, (.line 2)⟩,
+    ⟨1, 3, .alloc⟩,
+    ⟨2, 2, (.store (.inst 1) (.int 4 (0 : Int)))⟩,
+    ⟨33, 2, (.dbg (some "total") (some (.inst 1)))⟩,
+    ⟨3, 5, .alloc⟩,
+    ⟨4, 2, (.store (.inst 3) (.int 6 (0 : Int)))⟩,
+    ⟨34, 2, (.line 3)⟩,
+    ⟨5, 6, (.sliceLen (.inst 0))⟩,
+    ⟨6, 2, (.block #[⟨7, 7, (.loop #[⟨8, 6, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 8, (.bitcast false (.inst 8))⟩,
+    ⟨11, 8, (.bitcast false (.inst 5))⟩,
+    ⟨12, 9, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 7, (.condBr (.inst 12) #[⟨14, 10, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨35, 2, (.dbg (some "c") (some (.inst 14)))⟩,
+    ⟨36, 2, (.line 4)⟩,
+    ⟨15, 4, (.load (.inst 1))⟩,
+    ⟨37, 2, (.line 4)⟩,
+    ⟨16, 11, (.call (.func "errors.parseDigit" false none) #[(.inst 14)])⟩,
+    ⟨17, 10, (.try (.inst 16) #[⟨18, 13, (.errCode (.inst 16))⟩,
+    ⟨38, 2, (.line 4)⟩,
+    ⟨19, 1, (.wrapErr (.inst 18))⟩,
+    ⟨20, 7, (.ret (.inst 19))⟩])⟩,
+    ⟨21, 4, (.intCast false (.inst 17))⟩,
+    ⟨39, 2, (.line 4)⟩,
+    ⟨22, 4, (.arith .add .checked (.inst 15) (.inst 21))⟩,
+    ⟨23, 2, (.store (.inst 1) (.inst 22))⟩,
+    ⟨40, 2, (.line 5)⟩,
+    ⟨41, 2, (.dbg none none)⟩,
+    ⟨24, 7, (.br 9 .void)⟩] #[⟨25, 7, (.br 6 .void)⟩])⟩])⟩,
+    ⟨26, 6, (.arith .add .unchecked (.inst 8) (.int 6 (1 : Int)))⟩,
+    ⟨27, 2, (.store (.inst 3) (.inst 26))⟩,
+    ⟨28, 7, (.repeat 7)⟩])⟩])⟩,
+    ⟨42, 2, (.line 6)⟩,
+    ⟨29, 4, (.load (.inst 1))⟩,
+    ⟨43, 2, (.line 6)⟩,
+    ⟨30, 1, (.wrapErrPayload (.inst 29))⟩,
+    ⟨31, 7, (.ret (.inst 30))⟩] := rfl
+theorem air_sumDigits_types : air_sumDigits.types = #[(.ptr "slice" true 10), (.errorUnion 13 4), .void, (.ptr "one" false 4), (.int false 32), (.ptr "one" false 6), (.int false 64), .noreturn, (.int false 64), .bool, (.int false 8), (.errorUnion 13 10), (.other "fn (u8) error{NotDigit}!u8"), (.errorSet (some #["NotDigit"]))] := rfl
+theorem air_sumDigits_layouts : air_sumDigits.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_sumDigits_params : air_sumDigits.params = #[0] := rfl
+theorem air_sumDigits_ioModel : air_sumDigits.ioModel = .std := rfl
+attribute [local air_sem] air_sumDigits_name air_sumDigits_dialect air_sumDigits_body air_sumDigits_types air_sumDigits_layouts air_sumDigits_params air_sumDigits_ioModel
+
+
 theorem air_sumDigits_slots : slotsOf air_sumDigits = [] := slotsOf_flat 6 (by decide +kernel)
 theorem air_sumDigits_reg1 : regAlloc air_sumDigits 1 3 = true := regAlloc_flat 6 (by decide +kernel)
 theorem air_sumDigits_reg3 : regAlloc air_sumDigits 3 5 = true := regAlloc_flat 6 (by decide +kernel)
@@ -4335,7 +4388,7 @@ attribute [local air_sem ↓] air_sumDigits_slots air_sumDigits_reg1 air_sumDigi
 attribute [local air_sem] air_sumDigits_reg1 air_sumDigits_reg3
 
 theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
-theorem bound_0 : threadFn? "errors.parseDigit" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "errors.parseDigit" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -4350,12 +4403,13 @@ def gen : Oracle
     StateT.lift ((fun v => (Value.ofExcept (fun x => (Value.int false 8 x)) v)) <$> Errors.parseDigit ((args.getD 0 .void).toBV 8))
   | _, _ => StateT.lift stuck
 
+set_option maxHeartbeats 400000 in
 /-- `errors.digitOrZero`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
 theorem digitOrZero_step (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program gen air_digitOrZero [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Errors.digitOrZero p0 := by
   conv => rhs; rw [Errors.digitOrZero]
-  simp only [air_digitOrZero, air_sem, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0, gen]
+  simp (maxSteps := 2000000) only [air_digitOrZero, air_sem, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0, gen]
 
 theorem digitOrZero_fix (args : List Value)
     (h : argsOk air_digitOrZero air_digitOrZero.params.toList args = true) :
@@ -4365,17 +4419,17 @@ theorem digitOrZero_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_digitOrZero _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [digitOrZero_step (v0.toBV 8)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 800000 in
 /-- `errors.parseDigit`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem parseDigit_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program call air_parseDigit [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.ofExcept (fun x => (Value.int false 8 x)) v), m)) <$> Errors.parseDigit p0 := by
   conv => rhs; rw [Errors.parseDigit]
-  simp only [air_parseDigit, air_sem, policy_parseDigit, entry_parseDigit, frame_parseDigit, source_1]
+  simp (maxSteps := 2000000) only [air_parseDigit, air_sem, policy_parseDigit, entry_parseDigit, frame_parseDigit, source_1]
 
 theorem parseDigit_fix (args : List Value)
     (h : argsOk air_parseDigit air_parseDigit.params.toList args = true) :
@@ -4385,8 +4439,7 @@ theorem parseDigit_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 8) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_parseDigit _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [parseDigit_step gen (v0.toBV 8)]
   simp only [gen, air_sem]
 
@@ -4493,7 +4546,7 @@ theorem viewGen_sumDigits (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by
+    Walk.everyBody (callsIn (program.fnTargets f) table) f.body.toList) = true := by
   simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_digitOrZero, air_digitOrZero, source_0, callee_0, bound_0, lookup_parseDigit, air_parseDigit, source_1]
 
 theorem parseDigit_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
@@ -4527,51 +4580,6 @@ def view_sumDigits (a0 : Array (BitVec 8)) : InstId → Option (Array Value) :=
 def viewTy_sumDigits : InstId → TyId :=
   fun k => if k = 0 then 10 else 0
 
-theorem air_sumDigits_name : air_sumDigits.name = "errors.sumDigits" := rfl
-theorem air_sumDigits_dialect : air_sumDigits.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
-theorem air_sumDigits_body : air_sumDigits.body =
-  #[⟨0, 0, (.arg 0)⟩,
-    ⟨32, 2, (.line 2)⟩,
-    ⟨1, 3, .alloc⟩,
-    ⟨2, 2, (.store (.inst 1) (.int 4 (0 : Int)))⟩,
-    ⟨33, 2, (.dbg (some "total") (some (.inst 1)))⟩,
-    ⟨3, 5, .alloc⟩,
-    ⟨4, 2, (.store (.inst 3) (.int 6 (0 : Int)))⟩,
-    ⟨34, 2, (.line 3)⟩,
-    ⟨5, 6, (.sliceLen (.inst 0))⟩,
-    ⟨6, 2, (.block #[⟨7, 7, (.loop #[⟨8, 6, (.load (.inst 3))⟩,
-    ⟨9, 2, (.block #[⟨10, 8, (.bitcast false (.inst 8))⟩,
-    ⟨11, 8, (.bitcast false (.inst 5))⟩,
-    ⟨12, 9, (.cmp .lt (.inst 10) (.inst 11))⟩,
-    ⟨13, 7, (.condBr (.inst 12) #[⟨14, 10, (.sliceElemVal (.inst 0) (.inst 8))⟩,
-    ⟨35, 2, (.dbg (some "c") (some (.inst 14)))⟩,
-    ⟨36, 2, (.line 4)⟩,
-    ⟨15, 4, (.load (.inst 1))⟩,
-    ⟨37, 2, (.line 4)⟩,
-    ⟨16, 11, (.call (.func "errors.parseDigit" false none) #[(.inst 14)])⟩,
-    ⟨17, 10, (.try (.inst 16) #[⟨18, 13, (.errCode (.inst 16))⟩,
-    ⟨38, 2, (.line 4)⟩,
-    ⟨19, 1, (.wrapErr (.inst 18))⟩,
-    ⟨20, 7, (.ret (.inst 19))⟩])⟩,
-    ⟨21, 4, (.intCast false (.inst 17))⟩,
-    ⟨39, 2, (.line 4)⟩,
-    ⟨22, 4, (.arith .add .checked (.inst 15) (.inst 21))⟩,
-    ⟨23, 2, (.store (.inst 1) (.inst 22))⟩,
-    ⟨40, 2, (.line 5)⟩,
-    ⟨41, 2, (.dbg none none)⟩,
-    ⟨24, 7, (.br 9 .void)⟩] #[⟨25, 7, (.br 6 .void)⟩])⟩])⟩,
-    ⟨26, 6, (.arith .add .unchecked (.inst 8) (.int 6 (1 : Int)))⟩,
-    ⟨27, 2, (.store (.inst 3) (.inst 26))⟩,
-    ⟨28, 7, (.repeat 7)⟩])⟩])⟩,
-    ⟨42, 2, (.line 6)⟩,
-    ⟨29, 4, (.load (.inst 1))⟩,
-    ⟨43, 2, (.line 6)⟩,
-    ⟨30, 1, (.wrapErrPayload (.inst 29))⟩,
-    ⟨31, 7, (.ret (.inst 30))⟩] := rfl
-theorem air_sumDigits_types : air_sumDigits.types = #[(.ptr "slice" true 10), (.errorUnion 13 4), .void, (.ptr "one" false 4), (.int false 32), (.ptr "one" false 6), (.int false 64), .noreturn, (.int false 64), .bool, (.int false 8), (.errorUnion 13 10), (.other "fn (u8) error{NotDigit}!u8"), (.errorSet (some #["NotDigit"]))] := rfl
-theorem air_sumDigits_layouts : air_sumDigits.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
-theorem air_sumDigits_params : air_sumDigits.params = #[0] := rfl
-theorem air_sumDigits_ioModel : air_sumDigits.ioModel = .std := rfl
 
 /-- The generated exits of `errors.sumDigits` as AIR exits. -/
 def enc_sumDigits : Errors.sumDigitsExit → Exit
@@ -4580,6 +4588,7 @@ def enc_sumDigits : Errors.sumDigitsExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
+set_option maxHeartbeats 600000 in
 theorem sumDigits_loop7_body (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (6, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (5, .cell 3 5 [])) (s : Errors.sumDigitsLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumDigits, args, (viewGen m₀), (view_sumDigits a0), slots⟩ (Array.toList #[⟨8, 6, (.load (.inst 3))⟩,
@@ -4608,13 +4617,13 @@ theorem sumDigits_loop7_body (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.
     ⟨28, 7, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3)))).run m =
       (fun r => ((enc_sumDigits r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.total))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Errors.sumDigits.loop7 a0 x5).run s := by
   conv => rhs; rw [Errors.sumDigits.loop7]
-  simp only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 theorem sumDigits_loop7_comm (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
@@ -4701,16 +4710,16 @@ theorem sumDigits_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 8))
     (execFuncV program (viewGen m₀) (view_sumDigits a0) air_sumDigits [Value.slice p0]).run m =
       (fun v => ((Value.ofExcept (fun x => (Value.int false 32 x)) v), m)) <$> Errors.sumDigits a0 := by
   conv => rhs; rw [Errors.sumDigits]
-  simp only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumDigits_loop7_exits m₀ a0 p0 hs0 r0 _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk])
+    | (split <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk])
     | rfl)
 
 /-- `errors.sumDigits` at a caller: when its calls answer as `viewGen`, so does the function. -/
@@ -4737,16 +4746,16 @@ theorem sumDigits_call (le : Bool) (call : Oracle)
     obtain ⟨a0, r0⟩ := hr _ rfl
     obtain ⟨m0, l0⟩ := readAt_ok r0
     obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_sumDigits) (t := 10) (a := 1)
-      (fun x => (Value.int false 8 x)) l0 hwf (fun q al => by simp only [air_sumDigits, air_sem, source_2, callee_0, bound_0])
+      (fun x => (Value.int false 8 x)) l0 hwf (fun q al => by simp only [air_sem, source_2, callee_0, bound_0])
       (fun size al h => by
-        simp only [air_sumDigits, air_sem, source_2, callee_0, bound_0, Option.some.injEq, Prod.mk.injEq] at h
+        simp only [air_sem, source_2, callee_0, bound_0, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         decide)
     rw [viewGen_sumDigits m₀ p0 a0 r0]
     refine RelLe.answer ?_ (by intro v; first | rfl | (cases v <;> rfl))
     rw [← sumDigits_view m₀ p0 a0 hs0 r0 m₀]
     refine execFunc_viewCalls le program air_sumDigits _ call (viewGen m₀) (view_sumDigits a0) viewTy_sumDigits [⟨"errors.parseDigit", []⟩]
-      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sumDigits, air_sem, source_2, callee_0, bound_0, view_sumDigits, viewTy_sumDigits,
+      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sem, source_2, callee_0, bound_0, view_sumDigits, viewTy_sumDigits,
           List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some, List.any_cons, List.any_nil, Option.any_some])
       ⟨by simp [Value.noPtr], ?_⟩ policy_sumDigits (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
     ·

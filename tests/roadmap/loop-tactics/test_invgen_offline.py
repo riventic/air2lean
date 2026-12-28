@@ -235,5 +235,20 @@ class LostInvariantTest(unittest.TestCase):
             self.write({'A.lean': self.file(loop1='none: a call')})
 
 
+class OverlayNativeTest(unittest.TestCase):
+    def test_the_library_is_reached_through_the_fixture_s_modules(self):
+        import lean_overlay
+        fixture = ROOT / 'tests/roadmap/std-sha2'
+        with tempfile.TemporaryDirectory() as out:
+            overlay = lean_overlay.Overlay(['tests/roadmap/std-sha2'], out)
+            deps = lean_overlay.deps()
+            # Proofs.lean imports modules of the fixture only, and Rules.lean among them the engine.
+            self.assertFalse([m for m in deps.imports(fixture / 'StdSha2/Proofs.lean') if m.startswith('ZigLean')])
+            with mock.patch.object(deps, 'native_code', lambda modules: modules), \
+                    mock.patch.object(lean_overlay, 'precompiled_modules', lambda: {'ZigLean.Sep.Fsym.Auto'}):
+                self.assertEqual(overlay._native(fixture / 'StdSha2/Proofs.lean'), ['ZigLean.Sep.Fsym.Auto'])
+                self.assertEqual(overlay._native(fixture / 'StdSha2/Gen.lean'), [])
+
+
 if __name__ == '__main__':
     unittest.main()

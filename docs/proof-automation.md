@@ -1258,7 +1258,9 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    relate itself (elsewhere the fact is linear, and `omega` reads it as it is); the sum
    `a.toNat * w` is still `(d.toNat + b.toNat) * w`. Atoms that facts equate
    (`x.toNat = y.toNat`, `y.toNat = xs[i].toNat`) are one atom in a product: the one that has an equation, else the one
-   that reads an item, stands for all of them. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
+   that reads an item, stands for all of them. A word variable inside an operation that `omega` does not read
+   (`x ^^^ w`) is rewritten by what a fact says of it: `w.toNat = r` gives `w = BitVec.ofNat n r`, in a second pass
+   beside the one above (the byte that a checksum widens). The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
    non-recursive normal forms for a counter-dependent invariant (`tsumSubLt` where the term is not
    `0`, `tsum_sub_of_le`; a bound `n + 1` by `tsumSucc`, a numeral bound kept). Regression: `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean`
    (the side goals of `counted.tri`'s step; ledger #arith-atom-congruence).

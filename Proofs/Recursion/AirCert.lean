@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.ProgramFacts
 import Proofs.Recursion.Gen
 
 set_option linter.unusedSimpArgs false
@@ -3797,8 +3798,13 @@ theorem policies : program.tickPolicies =
     #[("recursion.fact", { loop := false, entry := false, frame := false }),
       ("recursion.gcd", { loop := false, entry := false, frame := false }),
       ("recursion.isEven", { loop := false, entry := false, frame := false }),
-      ("recursion.isOdd", { loop := false, entry := false, frame := false })] := by
-  decide +kernel
+      ("recursion.isOdd", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Program.tickPolicies_of_facts 21
+    [⟨"recursion.fact", #["recursion.fact"], #["recursion.fact"], #[], false, false, false, false⟩,
+      ⟨"recursion.gcd", #["recursion.gcd"], #["recursion.gcd"], #[], false, false, false, false⟩,
+      ⟨"recursion.isEven", #["recursion.isOdd"], #["recursion.isOdd"], #[], false, false, false, false⟩,
+      ⟨"recursion.isOdd", #["recursion.isEven"], #["recursion.isEven"], #[], false, false, false, false⟩]
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- The decoded canonical AIR of `recursion.fact` in the original program. -/
 def air_fact : _root_.Air2Lean.Func := source_0
@@ -3857,14 +3863,14 @@ theorem air_isOdd_slots : slotsOf air_isOdd = [] := slotsOf_flat 3 (by decide +k
 attribute [local air_sem ↓] air_isOdd_slots
 
 theorem callee_0 : panicOf? "recursion.fact" = none := rfl
-theorem bound_0 : threadFn? "recursion.fact" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "recursion.fact" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
 theorem callee_2 : panicOf? "recursion.gcd" = none := rfl
-theorem bound_2 : threadFn? "recursion.gcd" .std = none := (rfl)
+theorem bound_2 : boundStdFn? "recursion.gcd" .std = none := (rfl)
 theorem callee_3 : panicOf? "recursion.isOdd" = none := rfl
-theorem bound_3 : threadFn? "recursion.isOdd" .std = none := (rfl)
+theorem bound_3 : boundStdFn? "recursion.isOdd" .std = none := (rfl)
 theorem callee_4 : panicOf? "recursion.isEven" = none := rfl
-theorem bound_4 : threadFn? "recursion.isEven" .std = none := (rfl)
+theorem bound_4 : boundStdFn? "recursion.isEven" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -3885,12 +3891,13 @@ def gen : Oracle
     StateT.lift ((fun v => (Value.bool v)) <$> Recursion.isOdd ((args.getD 0 .void).toBV 32))
   | _, _ => StateT.lift stuck
 
+set_option maxHeartbeats 600000 in
 /-- `recursion.fact`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
 theorem fact_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_fact [(Value.int false 32 p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Recursion.fact p0 := by
   conv => rhs; rw [Recursion.fact]
-  simp only [air_fact, air_sem, policy_fact, entry_fact, frame_fact, source_0, callee_0, bound_0, gen]
+  simp (maxSteps := 2000000) only [air_fact, air_sem, policy_fact, entry_fact, frame_fact, source_0, callee_0, bound_0, gen]
 
 theorem fact_fix (args : List Value)
     (h : argsOk air_fact air_fact.params.toList args = true) :
@@ -3900,17 +3907,17 @@ theorem fact_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_fact _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [fact_step (v0.toBV 32)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 800000 in
 /-- `recursion.gcd`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
 theorem gcd_step (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_gcd [(Value.int false 32 p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Recursion.gcd p0 p1 := by
   conv => rhs; rw [Recursion.gcd]
-  simp only [air_gcd, air_sem, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, bound_2, gen]
+  simp (maxSteps := 2000000) only [air_gcd, air_sem, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, bound_2, gen]
 
 theorem gcd_fix (args : List Value)
     (h : argsOk air_gcd air_gcd.params.toList args = true) :
@@ -3923,17 +3930,17 @@ theorem gcd_fix (args : List Value)
   rw [valOk_int h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
-  funext m
-  show (execFunc program gen air_gcd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [gcd_step (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `recursion.isEven`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
 theorem isEven_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_isEven [(Value.int false 32 p0)]).run m =
       (fun v => ((Value.bool v), m)) <$> Recursion.isEven p0 := by
   conv => rhs; rw [Recursion.isEven]
-  simp only [air_isEven, air_sem, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, bound_3, gen]
+  simp (maxSteps := 2000000) only [air_isEven, air_sem, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, bound_3, gen]
 
 theorem isEven_fix (args : List Value)
     (h : argsOk air_isEven air_isEven.params.toList args = true) :
@@ -3943,17 +3950,17 @@ theorem isEven_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_isEven _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isEven_step (v0.toBV 32)]
   simp only [gen, air_sem]
 
+set_option maxHeartbeats 400000 in
 /-- `recursion.isOdd`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
 theorem isOdd_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_isOdd [(Value.int false 32 p0)]).run m =
       (fun v => ((Value.bool v), m)) <$> Recursion.isOdd p0 := by
   conv => rhs; rw [Recursion.isOdd]
-  simp only [air_isOdd, air_sem, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, bound_4, gen]
+  simp (maxSteps := 2000000) only [air_isOdd, air_sem, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, bound_4, gen]
 
 theorem isOdd_fix (args : List Value)
     (h : argsOk air_isOdd air_isOdd.params.toList args = true) :
@@ -3963,8 +3970,7 @@ theorem isOdd_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.int false 32) v0 = true := h0
   rw [valOk_int h0]
-  funext m
-  show (execFunc program gen air_isOdd _).run m = (gen _ _).run m
+  refine StateT.ext fun m => ?_
   rw [isOdd_step (v0.toBV 32)]
   simp only [gen, air_sem]
 
