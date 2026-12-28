@@ -9715,10 +9715,10 @@ theorem air_weightedTardiness_slots : slotsOf air_weightedTardiness = [] := slot
 attribute [local air_sem ↓] air_weightedTardiness_slots
 
 theorem callee_0 : panicOf? "basic.tardiness" = none := rfl
-theorem bound_0 : threadFn? "basic.tardiness" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "basic.tardiness" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_2 : panicOf? "basic.weightedTardiness" = none := rfl
-theorem bound_2 : threadFn? "basic.weightedTardiness" .std = none := (rfl)
+theorem bound_2 : boundStdFn? "basic.weightedTardiness" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

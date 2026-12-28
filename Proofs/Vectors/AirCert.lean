@@ -24260,7 +24260,7 @@ attribute [local air_sem ↓] air_xorLanes_slots
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
 theorem callee_1 : panicOf? "vectors.addTo" = none := rfl
-theorem bound_1 : threadFn? "vectors.addTo" .std = none := (rfl)
+theorem bound_1 : boundStdFn? "vectors.addTo" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

@@ -1,5 +1,6 @@
 //! Accesses through pointers whose type names bits (`Sem.place?`): one function per certificate rule
-//! (`Air2Lean/CertPlace.lean`) and kind of type. The backing integers have 24 bits in 4 bytes, so Zig 0.17
+//! (`Air2Lean/CertPlace.lean`) and kind of type, and packed structs as values and in memory
+//! (`Air2Lean/CertPacked.lean`). The backing integers have 24 bits in 4 bytes, so Zig 0.17
 //! accesses the host with its padding at big endian (`Zig.loadBitsExt`). Exported at both byte orders and
 //! both pointer widths (exports.json); `test_lean.py`'s `check_places` elaborates the certificates.
 
@@ -10,6 +11,9 @@ const P = packed struct(u24) { flag: bool, kind: Kind, mode: Mode, count: u5, de
 const F = packed struct(u24) { low: u4, ratio: f16, high: u4 };
 const Inner = packed struct(u13) { c: u4, d: u9 };
 const Outer = packed struct(u24) { x: u3, in: Inner, y: u8 };
+const first: P = .{ .flag = true, .kind = .mid, .mode = .on, .count = 9, .delta = -3, .rest = 65 };
+const second: P = .{ .flag = false, .kind = .high, .mode = @enumFromInt(3), .count = 1, .delta = 2, .rest = 0 };
+const Choice = packed struct(u24) { rest: u16, last: packed union { count: u8, delta: i8 } };
 
 /// A bit-pointer as a value in memory.
 const CountPtr = blk: {
@@ -84,12 +88,40 @@ pub fn setFloatLane(p: *@Vector(4, f32), v: f32) void {
     p[2] = v;
 }
 
-/// Not certified: the bits of a packed struct have no rule, nor has a result of its type.
+/// A packed struct in a packed struct: its bits, and its backing integer in memory.
 pub fn moveInner(p: *Outer, q: *const Outer) void {
     p.in = q.in;
 }
 pub fn wholeInner(p: *const Outer) Inner {
     return p.in;
+}
+pub fn getOuter(p: *const Outer) Outer {
+    return p.*;
+}
+/// Bits that are no value of the enum: illegal behaviour.
+pub fn getParts(p: *const P) P {
+    return p.*;
+}
+pub fn setParts(p: *P, v: P) void {
+    p.* = v;
+}
+/// The bytes of a NaN are not determined.
+pub fn setRatios(p: *F, v: F) void {
+    p.* = v;
+}
+/// Constants that are written as their backing integers.
+pub fn firstParts(p: *P) P {
+    p.* = first;
+    return second;
+}
+/// A packed struct as an argument and as the result of a call.
+pub fn copyParts(p: *P, q: *const P) void {
+    setParts(p, getParts(q));
+}
+
+/// Not certified: a packed struct with a packed union.
+pub fn getChoice(p: *const Choice) Choice {
+    return p.*;
 }
 
 comptime {
@@ -114,4 +146,11 @@ comptime {
     _ = &setFloatLane;
     _ = &moveInner;
     _ = &wholeInner;
+    _ = &getOuter;
+    _ = &getParts;
+    _ = &setParts;
+    _ = &setRatios;
+    _ = &firstParts;
+    _ = &copyParts;
+    _ = &getChoice;
 }
