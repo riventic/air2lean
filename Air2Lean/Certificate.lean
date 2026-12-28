@@ -3660,7 +3660,8 @@ def packedEqFacts (f : Func) (air : String) : Array String := Id.run do
     names := s!"{names} {air}_packedEq{t}"
     out := out.push s!"theorem {air}_packedEq{t} (w w' : Value) (hw : Encodes {sc.encF} {sc.decF} w) (hw' : Encodes {sc.encF} {sc.decF} w') :\n    packedEq {D} w w' = {g} :=\n  {proof}"
   if names.isEmpty then return #[]
-  return out ++ #[s!"attribute [local air_sem] itemEq Cert.not_beq{names}", ""]
+  -- `List.isEmpty_nil`: such a `switch` has no ranges (`Sem.caseHit`).
+  return out ++ #[s!"attribute [local air_sem] itemEq List.isEmpty_nil Cert.not_beq{names}", ""]
 
 /-- What a step of `f` rewrites its accesses through places by (`Air2Lean/CertPlace.lean`): the place that each
 pointer type names (`Sem.place?`), which the kernel evaluates; a load from it and a store to it as the generated
