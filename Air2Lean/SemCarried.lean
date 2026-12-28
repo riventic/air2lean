@@ -299,13 +299,6 @@ theorem structEncOf_decode {free : TyId → Bool} {l : Option Layout} {k : Nat} 
     · cases h
   · cases h
 
-/-- The types of the fields of the struct (not a `packed` one) or tuple type `t`. -/
-def partTys? (f : Func) (t : TyId) : Option (List TyId) :=
-  match f.types[t]? with
-  | some (.struct _ layout fields) => if layout == "packed" then none else some (fields.toList.map (·.2))
-  | some (.tuple fields) => some fields.toList
-  | _ => none
-
 theorem opened_fields {cs : List TyId} (h : partTys? f t = some cs) (hs : (shell? f t).isSome = true)
     (bs : Array Zig.Byte) : opened f t (.bytes bs) =
       pure (.ofList ((((f.layouts[t]?).getD {}).offsets.toList.zip cs).map fun (o, c) =>

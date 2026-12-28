@@ -2738,14 +2738,20 @@ inductive CarriedMade where
   | union (idx : Nat)
   | aggregate
 
-/-- The types of the parts of a value of the type `t` that `aggregate_init` makes: the fields of a struct or tuple,
-the items of an array. `none` for another type, and for a `packed` struct, whose parts have no bytes of their own. -/
-def aggTys? (f : Func) (t : TyId) : Option (List TyId) :=
+/-- The types of the fields of the struct or tuple type `t`. `none` for another type, and for a `packed` struct, whose
+fields have no bytes of their own. -/
+def partTys? (f : Func) (t : TyId) : Option (List TyId) :=
   match f.types[t]? with
   | some (.struct _ layout fields) => if layout == "packed" then none else some (fields.toList.map (·.2))
   | some (.tuple fields) => some fields.toList
-  | some (.array len c _) => some (List.replicate len c)
   | _ => none
+
+/-- The types of the parts of a value of the type `t` that `aggregate_init` makes: the fields of a struct or tuple
+(`partTys?`), the items of an array without its sentinel (`initCount?` says whether that has a value). -/
+def aggTys? (f : Func) (t : TyId) : Option (List TyId) :=
+  match f.types[t]? with
+  | some (.array len c _) => some (List.replicate len c)
+  | _ => partTys? f t
 
 /-- Is `v` a part of the type `t` for a value carried as bytes: the bytes of one, or a value of the type? -/
 def partOk (f : Func) (t : TyId) (v : Value) : Bool :=
@@ -2782,7 +2788,9 @@ def carriedMade (f : Func) (rt : TyId) (m : CarriedMade) (vs : Result (List Valu
         | _, _ => if layout == "extern" then rawInit f t idx v else stuck
       | none, _ => stuck
     | .aggregate, vs, _ =>
-      if (aggTys? f t).any (fun ts => ts.length == vs.length && (ts.zip vs).all fun (c, v) => partOk f c v) then
+      -- `initCount?`: as many operands as parts, and the sentinel of an array has a value.
+      if initCount? f t == some vs.length &&
+          (aggTys? f t).any (fun ts => (ts.zip vs).all fun (c, v) => partOk f c v) then
         made (.ofList (vs ++ (sentinelValue? f t).toList))
       else stuck
     | _, _, _ => stuck
@@ -6272,8 +6280,8 @@ def carriedReasons (f : Func) (tyOf : InstId → Option TyId) (i : Inst) : Optio
             -- `carriedMade` takes no pointer's byte of a carried operand.
             (base a).isNone || !tyHoldsPtr f.types ft
         | _ => false
-  | .aggregateInit elems => made fun t => shelled t && (aggTys? f t).any fun ts =>
-      ts.length == elems.size && (ts.zip elems.toList).all fun (c, a) => held a c
+  | .aggregateInit elems => made fun t => shelled t && initCount? f t == some elems.size &&
+      (aggTys? f t).any fun ts => (ts.zip elems.toList).all fun (c, a) => held a c
   | .arg _ | .ret _ | .br .. | .call .. | .block _ | .dbg .. => none
   | op => if (carriedTy? f i.ty).isSome || (opVals op).any fun v => (base v).isSome
       then some ["an operation on a value carried as bytes that reads no part of it (no such translation)"] else none

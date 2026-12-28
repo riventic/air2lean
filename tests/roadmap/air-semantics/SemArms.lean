@@ -4969,6 +4969,10 @@ def carriedChecks : List Check := [
   -- The constant's sentinel is an item of the value.
   good "carried.make.sentinel" (crMk (cr tArrZv) (.aggregateInit #[cU8 3, .undef tU8])) []
     (mix [some 3, none, some 5]),
+  -- A sentinel without a value makes no array: its bytes would all be undefined.
+  stuckOn "carried.make.sentinel.unknown" (crMk (cr tArrZ) (.aggregateInit #[cU8 3, .undef tU8])) [],
+  coverage "carried.make.sentinel.unknown.outside" (crMk (cr tArrZ) (.aggregateInit #[cU8 3, .undef tU8])) 0 true,
+  coverage "carried.make.sentinel.inside" (crMk (cr tArrZv) (.aggregateInit #[cU8 3, .undef tU8])) 0 false,
   stuckOn "carried.make.plain" (crMk tP (.aggregateInit #[cU8 3, .undef tU32])) [],
   -- A NaN constant is its bits, where a value of the model has one NaN.
   good "carried.make.nan" (crMk (cr crFP) (.aggregateInit #[.float tF32 0x7fc00001, .undef tU8])) []
