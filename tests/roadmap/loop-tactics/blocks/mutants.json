@@ -1,0 +1,104 @@
+[
+ {
+  "name": "blocks-other-block",
+  "def": "blocks.loop6.inv",
+  "old": "s0.i.toNat + (4 : Nat) * u",
+  "new": "s0.i.toNat + (4 : Nat) * u + 1",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-shorter-block",
+  "def": "blocks.loop6.inv",
+  "old": "List.take (4 : Nat)",
+  "new": "List.take (3 : Nat)",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-other-start",
+  "def": "blocks.loop6.inv",
+  "old": " 0 h (",
+  "new": " 1 h (",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-one-block-more",
+  "def": "blocks.loop6.inv",
+  "old": "/ 4) w0",
+  "new": "/ 4 + 1) w0",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-one-item-more-owned",
+  "def": "blocks.loop6.inv",
+  "old": "p2.toNat ≤ xs.length",
+  "new": "p2.toNat + 1 ≤ xs.length",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-stride-forgotten",
+  "def": "blocks.loop6.inv",
+  "old": "(s.i.toNat - s0.i.toNat) % 4 = 0",
+  "new": "True",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-exit-one-block-less",
+  "def": "blocks.loop6.post",
+  "old": "/ 4) w0",
+  "new": "/ 4 - 1) w0",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-measure-constant",
+  "def": "blocks.loop6.meas",
+  "old": "p2.toNat - s.i.toNat",
+  "new": "p2.toNat",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-other-item",
+  "def": "items_air2lean1.loop7.inv",
+  "old": "xs[s0.i.toNat + u]!",
+  "new": "xs[s0.i.toNat + u + 1]!",
+  "in": ["items_total"]
+ },
+ {
+  "name": "blocks-second-state-behind",
+  "def": "lanes.loop7.inv",
+  "old": "/ 4) w1",
+  "new": "/ 4 - 1) w1",
+  "in": ["lanes_total"]
+ },
+ {
+  "name": "blocks-program-same-block",
+  "inv": "Blocks/Gen.lean",
+  "def": "blocks.loop6",
+  "old": "p1 (·.elem 1 i14)",
+  "new": "p1 (·.elem 1 (0 : BitVec 64))",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-program-skips-a-block",
+  "inv": "Blocks/Gen.lean",
+  "def": "blocks.loop6",
+  "old": "Zig.add false i17 (4 : BitVec 64)",
+  "new": "Zig.add false i17 (8 : BitVec 64)",
+  "in": ["blocks_total"]
+ },
+ {
+  "name": "blocks-program-old-value",
+  "inv": "Blocks/Gen.lean",
+  "def": "items_air2lean1.loop7",
+  "old": "mix i14 i16",
+  "new": "mix (7 : BitVec 32) i16",
+  "in": ["items_total"]
+ },
+ {
+  "name": "blocks-program-second-state-same-block",
+  "inv": "Blocks/Gen.lean",
+  "def": "lanes.loop7",
+  "old": "p2 (·.elem 1 i18)",
+  "new": "p2 (·.elem 1 (0 : BitVec 64))",
+  "in": ["lanes_total"]
+ }
+]

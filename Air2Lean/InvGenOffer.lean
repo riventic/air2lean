@@ -302,8 +302,14 @@ where
     if (← instantiateMVars m) != m then return ← go ms vars
     let ty ← instantiateMVars (← inferType m)
     if (← isClass? ty).isSome then
-      m.mvarId!.assign (← synthInstance ty)
-      return ← go ms vars
+      if let some i ← synthInstance? ty then
+        m.mvarId!.assign i
+        return ← go ms vars
+      -- (an instance that the rule assumes, of a variable of it)
+      if ty.hasExprMVar || !ty.hasFVar then throwError "no instance of `{ty}`"
+      return ← withLocalDecl (← mkFreshUserName `inst).eraseMacroScopes .instImplicit ty fun v => do
+        m.mvarId!.assign v
+        go ms (vars.push v)
     let mut n := (← m.mvarId!.getDecl).userName
     if n.hasMacroScopes || n.isAnonymous then throwError "a variable of the contract without a name: {ty}"
     while taken.contains n || (← vars.anyM fun v => return (← v.fvarId!.getUserName) == n) do

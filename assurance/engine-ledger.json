@@ -1524,7 +1524,7 @@
    "title": "arithmetic congruence of library atoms (counter-dependent sums)",
    "status": "closed",
    "requester": "invariant-synthesis (P09, S2c′: `counted.tri`, `nested`'s outer loop)",
-   "progress": "DONE (E5, 2026-11-05): `arithCore` runs `omega` again, unless a probe, with the relevant facts each normalized against all the facts (`renormFacts`: a conditional rewrite whose side condition a later fact proves, `tsum_sub_of_lt` under the loop test) and the congruence of atoms (`atomCongr`: an atom `f t` of a function the solver does not read, a constant or a local, with `t` containing the side `l` of a fact `l = r` that is itself an atom, equals `f t[r/l]` in `fsym_arith` normal form; one step per equation, at `Nat`/`Int`). The library sum is `Zig.tsum` (`ZigLean/Sep/Inv/TSum.lean`, imported by `AutoAll`) with `tsum_zero`, `tsumSucc` (a bound `n + 1`, not a numeral) and the non-recursive differences `tsumSubLt` (`tsum_sub_of_lt` where the term `g x` is not `0`, whose right side would normalize back) and `tsum_sub_of_le`. Regression `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean` (the side goals of `tri.loop5`'s step; negatives: a step of two, a bound, a missing loop test). Clients: `tri.loop5`'s step walks by bare `fsym` under `v + (tsum n id - tsum i id) = v₀ + (tsum n id - tsum i₀ id)` (checked in a scratch walk over counted's translation, not committed: the generator lane emits it); nested's outer loop is stated over `tsum` and `outer_step` is a bare `fsym [inner_loop]` (`cnt`, `cnt_mono` and the hand rewrite deleted; its hand invariant `outerI` stays until the generator emits it, S2c′ in docs/invariant-synthesis.md). Found by R1d (2026-11-05). The difference forms are non-recursive because a recursive conditional unfold (`x < b → S x b = x + S (x + 1) b`) hits the maximum recursion depth: in a context whose facts are contradictory the discharger proves every side condition.",
+   "progress": "DONE (E5, 2026-11-05): `arithCore` runs `omega` again, unless a probe, with the relevant facts each normalized against all the facts (`renormFacts`: a conditional rewrite whose side condition a later fact proves, `tsum_sub_of_lt` under the loop test) and the congruence of atoms (`atomCongr`: an atom `f t` of a function the solver does not read, a constant or a local, with `t` containing the side `l` of a fact `l = r` that is itself an atom, equals `f t[r/l]` in `fsym_arith` normal form; one step per equation, at `Nat`/`Int`). The library sum is `Zig.tsum` (`ZigLean/Sep/Inv/TSum.lean`, imported by `AutoAll`) with `tsum_zero`, `tsumSucc` (a bound `n + 1`, not a numeral) and the non-recursive differences `tsumSubLt` (`tsum_sub_of_lt` where the term `g x` is not `0`, whose right side would normalize back) and `tsum_sub_of_le`. Regression `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean` (the side goals of `tri.loop5`'s step; negatives: a step of two, a bound, a missing loop test). Clients: `tri.loop5`'s step walks by bare `fsym` under `v + (tsum n id - tsum i id) = v₀ + (tsum n id - tsum i₀ id)` (checked in a scratch walk over counted's translation, not committed: the generator lane emits it); nested's outer loop is stated over `tsum` and `outer_step` is a bare `fsym [inner_loop]` (`cnt`, `cnt_mono` and the hand rewrite deleted; its hand invariant `outerI` stays until the generator emits it, S2c′ in docs/invariant-synthesis.md). Found by R1d (2026-11-05). The difference forms are non-recursive because a recursive conditional unfold (`x < b → S x b = x + S (x + 1) b`) hits the maximum recursion depth: in a context whose facts are contradictory the discharger proves every side condition. EXTENDED (2026-12-27): a fact `x.toNat = r` of a word variable also rewrites `x` inside an operation that `omega` does not read (`y ^^^ x`, #1628).",
    "request": "**Congruence of the arithmetic's atoms, as `modCongr` does for remainders**: the counter's step leaves a fresh word `x` with the fact `x.toNat = s.i.toNat + 1`, and the invariant's atom `sumBelow x.toNat` is unrelated to `sumBelow (s.i.toNat + 1)` (which `fsym_arith` rewrites to `sumBelow s.i.toNat + s.i.toNat`), so `omega` leaves `v' + (sumBelow n - sumBelow x.toNat) = w + (sumBelow n - sumBelow i₀)`. Needed in `arithCore`: for an application `f a` of a `Nat`/`Int`-valued function in the target or the facts, an argument `a` that the facts equate to a term `b` (by `congrEq`), rewrite it to `f b` (or add `f a = f b`) before `omega`, so the `fsym_arith` lemmas of `f` apply.",
    "workaround_sites": [],
    "deletion_plan": ""
@@ -3203,38 +3203,32 @@
   {
    "id": "invgen-fold-by-crc",
    "title": "No generator family has the value of a fold by a specification function over the bytes passed",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, claude/p09-switch-loops (2026-12-26)",
-   "progress": "Not started. May become one row with `invgen-fold-by-call`.",
+   "progress": "Closed by #1628: loops that fold a value over the items passed have a generator family (Air2Lean/InvGenDigest.lean, rules in ZigLean/Sep/Inv/Fold.lean, fixture loop-tactics/digest). The 12 hand-written definitions of asm-crc32 are deleted.",
    "request": "The invariant is `state = bytes poly ones (bs.take i)`, `bytes` a function of the specification. In two loops the slice itself shrinks by 8 bytes per iteration, in two the state is a memory cell.",
-   "workaround_sites": [
-    "tests/roadmap/asm-crc32/Crc32/Proofs.lean"
-   ],
-   "deletion_plan": "Delete `hardInv` and `softInv` once the family generates them."
+   "workaround_sites": [],
+   "deletion_plan": "Done: `hardInv` and `softInv` are deleted."
   },
   {
    "id": "invgen-fold-by-call",
    "title": "No generator family has a value that a call folds block by block",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, claude/p09-indexed-fill (2026-12-26)",
-   "progress": "Not started; the generator refuses the loop today because the state behind the pointer is two translated structures.",
+   "progress": "Closed by #1635: loops whose value a call with a contract folds block by block have a generator family (Air2Lean/InvGenCalls.lean, fixture loop-tactics/blocks). The two `loop83.inv` of SHA-2's `update` are deleted.",
    "request": "The two `loop83.inv` of SHA-2 need `state = fold of round over the blocks passed`, where the step is a call.",
-   "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
-   ],
-   "deletion_plan": "Delete the two `loop83.inv` once the family generates them."
+   "workaround_sites": [],
+   "deletion_plan": "Done: the two `loop83.inv` are deleted."
   },
   {
    "id": "invgen-store-from-end",
    "title": "No generator family has an array written from its end, nor a stored value in a local that the loop changes",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, claude/p09-indexed-fill (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Closed by #1633: the digest family folds the bytes of an array that is written from its end, or with a local that the loop changes (Air2Lean/InvGenDigest.lean, rules in ZigLean/Sep/Inv/Fill.lean). `loop72.inv` and `loop75.inv` of SHA-2 are deleted, and `powers` of loop-tactics/indexed has a generated invariant.",
    "request": "`loop72.inv` and `loop75.inv` of SHA-2; also `powers` in the fixture loop-tactics/indexed of that branch.",
-   "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
-   ],
-   "deletion_plan": "Delete `loop72.inv` and `loop75.inv` once the family generates them."
+   "workaround_sites": [],
+   "deletion_plan": "Done: `loop72.inv` and `loop75.inv` are deleted."
   },
   {
    "id": "invgen-heap-order",
@@ -3842,7 +3836,7 @@
    "title": "A target that normalizes to False still searches the case facts",
    "status": "open",
    "requester": "P09, claude/p09-join-facts (2026-12-27)",
-   "progress": "In progress: `claude/p09-refuted-target`.",
+   "progress": "In progress: `claude/p09-refuted-target` (#1617). Open there: with that engine the invariant generator does not end on `loop-tactics/fold/Fold` (stopped after 2 h 16 min of CPU time; the engine before it writes the group of eight files that has it in 767 s).",
    "request": "`arithCore` (ZigLean/Sep/Fsym/Auto.lean) calls `extraFacts` with the case facts although the target is refuted already. In the one-walk step of the patched arena's `alloc` 29 probes of the false `((ctx.add 16).add 8).off ≠ (ctx.add 24).off` cost 6570000 of 12000000 heartbeats: about 5000 a probe at 61 facts, 1200000 at 100; `omega` takes 19000 of that. Wanted: a target that normalization decides is answered at once, and no question is searched twice in a walk. Without the search the cost moves to normalizing the hypotheses, so this alone may not bring the step below 4000000.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."

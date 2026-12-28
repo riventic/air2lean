@@ -146,4 +146,38 @@ theorem sum_of_tested_items (xs : Array Item) (i i' v w : BitVec 64) (h : i.toNa
     w.toNat = tsum i'.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0 := by
   fsym_arith
 
+/-! ## A word inside an operation
+
+A byte that a checksum widens is a word `w` with `w.toNat = b.toNat`; the step mixes `w` into its state by an operation
+that `omega` does not read. -/
+
+theorem widened_word (x w : BitVec 32) (b : BitVec 8) (hw : w.toNat = b.toNat) :
+    (x ^^^ w).toNat = (x ^^^ BitVec.ofNat 32 b.toNat).toNat := by fsym_arith
+
+/-- The widened byte is an item, read at another name of the place. -/
+theorem widened_item (xs : List (BitVec 8)) (x w : BitVec 32) (i k : Nat) (h : i < xs.length) (hk : k = i)
+    (hw : w.toNat = xs[i].toNat) : (x ^^^ w).toNat = (x ^^^ BitVec.ofNat 32 xs[k]!.toNat).toNat := by fsym_arith
+
+set_option linter.unusedVariables false in
+/-- Another byte, and a word that is only bounded, say nothing. -/
+example (x w : BitVec 32) (b c : BitVec 8) (hw : w.toNat = c.toNat) : True := by
+  fail_if_success
+    have : (x ^^^ w).toNat = (x ^^^ BitVec.ofNat 32 b.toNat).toNat := by fsym_arith
+  trivial
+
+set_option linter.unusedVariables false in
+example (x w : BitVec 32) (b : BitVec 8) (hw : w.toNat ≤ b.toNat) : True := by
+  fail_if_success
+    have : (x ^^^ w).toNat = (x ^^^ BitVec.ofNat 32 b.toNat).toNat := by fsym_arith
+  trivial
+
+/-- Two reads of a list at places that are equal by arithmetic (`getElem_eq_getElem_list`). -/
+theorem same_item (xs : List (BitVec 16)) (n k : Nat) (h : n < xs.length) (hk : k = n + 3) : xs[n] = xs[k - 3]! := by
+  fsym_arith
+
+set_option linter.unusedVariables false in
+example (xs : List (BitVec 16)) (n k : Nat) (h : n < xs.length) (hk : k = n + 2) : True := by
+  fail_if_success have : xs[n] = xs[k - 3]! := by fsym_arith
+  trivial
+
 end SepAuto.AtomCongr
