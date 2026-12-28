@@ -798,12 +798,19 @@
       },
       "entry_sha256": "c1a6aa24cecfb864826cd170da228c8457aa2c0921bdb3a9bc3fa44095d3adff"
     },
+    "tests/roadmap/air-semantics/carry_mutations.py#made-count-covered": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/carry_mutations.py"
+      },
+      "entry_sha256": "bcbfcc8076d5b5e79759bd31e6f9cfb67bc9dd31e8fe5e4747f8642c648410d4"
+    },
     "tests/roadmap/air-semantics/carry_mutations.py#made-count-unchecked": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/carry_mutations.py"
       },
-      "entry_sha256": "5a5780783c596e8082039cc25dcb9362714e8000de28af849dc3fd295fd5b22d"
+      "entry_sha256": "518bf1dc737507bf3538f0062d813ff3d90f631e50d88645f7cf7df4537979fa"
     },
     "tests/roadmap/air-semantics/carry_mutations.py#made-errunion-unchecked": {
       "killed_by": {
