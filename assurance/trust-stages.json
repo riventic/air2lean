@@ -103,6 +103,15 @@
       "evidence": ["tests/roadmap/air-semantics/RenumberOracle.lean", "docs/air-semantics.md"]
     },
     {
+      "id": "carried-values",
+      "name": "Values with undefined parts carried as bytes (input of an AIR certificate)",
+      "components": ["Air2Lean/SemCarry.lean"],
+      "class": "unverified-assumption",
+      "premises": ["TRU-02"],
+      "summary": "For a function with a value that the translator carries as bytes, an AIR certificate is over the AIR that Sem.carryProgram writes from the translator's decision (Func.raw), not over the canonical AIR. That the pass preserves the meaning of the canonical AIR is unproved. The certificate's report lists each such function; the AIR of every other function is unchanged. Evidence is the interpreter checks of the pass, its mutation tests and the bounded native conformance runs.",
+      "evidence": ["tests/roadmap/air-semantics/SemArms.lean", "tests/roadmap/air-semantics/carry_mutations.py", "tests/roadmap/air-semantics/conformance.py", "docs/air-semantics.md"]
+    },
+    {
       "id": "normalization",
       "name": "Per-version tag normalization",
       "components": ["Air2Lean/Air/Normalize.lean", "Air2Lean/Air/Compat.lean"],

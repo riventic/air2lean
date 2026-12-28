@@ -2358,10 +2358,10 @@
         ],
         "accepted_output": {
           "bytes": 28636,
-          "sha256": "f1ac9c5467f2690549187c8953e3db2dc9524c57adf8c8d816c614dfc5f5c1f7",
+          "sha256": "00173d09bac0536e99ea5b644a6947e6bc35e3e53007cf4ba930ea582556fea1",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"none\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"apple_m1\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"aarch64-macos.13.0...15.6-none\",\"zig_version\":\"0.16.0\"}}"
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"none\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"apple_m1\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"aarch64-macos.13.0...15.6-none\",\"zig_version\":\"0.16.0\"}}",
+          "revision": "48a8edd0378e7a188321c4d6475138cea4a9ac22"
         }
       }
     },
@@ -3749,10 +3749,10 @@
         },
         "accepted_output": {
           "bytes": 28084,
-          "sha256": "193cf47e26f5d2c0dc53a8d09b7d9650cca987a8e646ed7fd9b8505803d55338",
+          "sha256": "dbcb3036bc367413f418adf0a4ef76870ad917ec2e615d22a40a7d232f08c8fc",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}",
+          "revision": "48a8edd0378e7a188321c4d6475138cea4a9ac22"
         }
       }
     },
@@ -4617,6 +4617,18 @@
       ],
       "workloads": [
         "slices"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "#1656",
+      "effect": "`parallelCounter` allocates the stack blocks of its escaping locals in the order of their `alloc`s (the counter before the thread contexts) and frees them in reverse; the same blocks with the same sizes and alignments",
+      "commits": [
+        "710cd04dd703a4ac6b4a9b10cb41bd3e69a19a1b"
+      ],
+      "workloads": [
+        "threads",
+        "threads-0.17.1"
       ]
     }
   ]

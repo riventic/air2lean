@@ -2296,7 +2296,7 @@
    "peak_mib": 817,
    "sha256": "26368c71e938bd021bb5f8a54582263b916722118305917a0c1e4260a6dc19d5"
   },
-  "tests/roadmap/extern-calls/Model.lean": {
+  "tests/roadmap/extern-calls/ExternModel.lean": {
    "peak_mib": 485,
    "sha256": "ec11b008b2b9942c64b85864b546a297d40fe75350912c9585c4610d94f5f3e6"
   },

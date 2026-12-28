@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 368 rows, 92 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 370 rows, 92 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -113,8 +113,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [refuted-target-case-search](#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | P09, claude/p09-join-facts (2026-12-27) | - | None: nothing works around it. |
 | [sem-undefined-array-items](#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | V02, claude/v02-array-item (2026-12-27) | - | None: nothing works around it; the functions are counted by the census. |
 | [certificates-not-elaborated](#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | V02, coordinator (2026-12-27) | - | None: nothing works around it. |
-| [sem-open-interface-call](#row-sem-open-interface-call) | The interpreter has no meaning for a call through a pointer of an open interface | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
-| [sem-converted-indirect-call](#row-sem-converted-indirect-call) | The interpreter refuses a call through a pointer whose type an extern call converts | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
+| [sem-model-behind-pointer](#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
+| [cert-open-aggregate](#row-cert-open-aggregate) | No certificate for a call of an open function type with an aggregate, optional or error union | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
 | [cert-fnptr-array-constant](#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
 
 ## Closed rows
@@ -397,6 +397,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names |
 | [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check |
 | [emit-f80-nan-constant-words](#row-emit-f80-nan-constant-words) | A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17 |
+| [sem-open-interface-call](#row-sem-open-interface-call) | The interpreter has no meaning for a call through a pointer of an open interface |
+| [sem-converted-indirect-call](#row-sem-converted-indirect-call) | The interpreter refuses a call through a pointer whose type an extern call converts |
 
 ## Shared mechanisms
 
@@ -4157,9 +4159,9 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
 
-Progress: Not started.
+Progress: PR #1656: a function without a loop gets its certificate (61 of 82). Open: the 21 functions with a loop. Sampled new certificates that Lean does not accept yet: 6 of asm-crc32 `Crc(...).final` (recursion depth in `lookup_`) and 2 of wasm-correspondence `kernels.int_mix` (0.16.0 and 0.17.1, above 12000 MiB).
 
-Request: The loop step exceeds the limits of `simp`, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig.
+Request: `simp` takes time exponential in the steps after a store through a pointer in a loop, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig. Needed: the store rule of Air2Lean/SemLocals.lean gives a normal form that later steps do not reopen.
 
 Deletion plan: None: nothing works around it.
 
@@ -4247,7 +4249,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V02, claude/v02-array-item (2026-12-27).
 
-Progress: PR #1640: the interpreter keeps the undefined parts of a loaded aggregate until one is used (`Sem.carryProgram`, `loadCarried`). Open: `--air-certificate` still refuses such a function; it needs certificates over the program after `carryProgram`.
+Progress: `Sem` keeps undefined parts until one is used (`carryProgram`, PR #1640), and certificates cover functions that load, store, pass, return and read such values (Air2Lean/SemCarried.lean, PR #1648). Open: instructions that make a carried value of operands, parts of unions, byte locals, and calls through a pointer of functions of which only some carry bytes.
 
 Request: A whole-array load in `Sem` succeeds only if every item decodes, while the translation carries an array that may have undefined items as bytes. The two disagree on such a run, so 14 functions of the fixtures undef-operands and lang-long-tail have no certificate. Needed: a loaded aggregate keeps its undefined items until one is used.
 
@@ -4258,7 +4260,7 @@ Deletion plan: None: nothing works around it; the functions are counted by the c
 
 Status: **open**. Requester: V02, coordinator (2026-12-27).
 
-Progress: PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. Open: the measurement on the tree with batch 39's rules (10159 certificates, running), a scheduled job for it, and the functions of modules with a recursive declaration group (489), which it does not elaborate.
+Progress: PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. PR #1654 fixes the certificates of batch 39 that were generated and rejected (array items, loops with a bound around a `try`, a call through a pointer that no function fits) and gives the checker the registries' Lean modules. Measured with the rules of batches 40 and 41 (2026-12-28): undef-values/air 127 of 127 functions check; interfaces/air 263 of 461, 198 rejected and not pinned, because `update` needs the result of every certificate, so `certificate_check.py run --only interfaces/air` exits 1 until the next complete `update`. The 198: (a) all 166 functions of interfaces/air/*/kinds, whose certificates need more than 12000 MiB; main at 8ebca70691 is no better: all 76 functions that had a certificate there are rejected for the same reason; (b) 32 functions of lists, pair, scalars and wide on Zig 0.14.1 and 0.15.2, certified since PR #1649, whose shared theorem `runConc_le_gen` reaches the recursion depth (lists, pair) or 200000 heartbeats (scalars, wide); smallest example interfaces/air/0.15.2/lists, a concurrent table of two functions (`lists.freeAll`, `mem.Allocator.destroy`). Open: these two causes, a complete run over the 11522 functions that the generator certifies (sampled ones that Lean does not accept: row cert-late-register; one certificate of undef-values/air/0.16.0 with 35 functions and the one of io-open/air/0.17.1 need more memory than their lanes had and were not run), a scheduled job for it, and the functions of modules with a recursive declaration group (498), which it does not elaborate.
 
 Request: `air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.
 
@@ -4278,9 +4280,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-sem-open-interface-call"></a>
 ### #sem-open-interface-call The interpreter has no meaning for a call through a pointer of an open interface
 
-Status: **open**. Requester: V01/V02, claude/v01-indirect-calls (2026-12-27).
+Status: **closed**. Requester: V01/V02, claude/v01-indirect-calls (2026-12-27).
 
-Progress: Not started.
+Historical note: DONE (PR #1649): a call at an address that is no function of the program asks `Sem.Environment`, about which nothing is assumed; a certificate is for every `Ext`.
 
 Request: At an address that is no function of the program the generated code calls the environment (`[Ext]`, EXT-05); `Sem` has no environment parameter, so it refuses the pointer types of `Func.openFnTys` (`Program.fnTypeReason`). Reproducer: tests/roadmap/interfaces.
 
@@ -4289,11 +4291,33 @@ Deletion plan: None: nothing works around it.
 <a id="row-sem-converted-indirect-call"></a>
 ### #sem-converted-indirect-call The interpreter refuses a call through a pointer whose type an extern call converts
 
-Status: **open**. Requester: V01/V02, claude/v01-indirect-calls (2026-12-27).
+Status: **closed**. Requester: V01/V02, claude/v01-indirect-calls (2026-12-27).
+
+Historical note: DONE (PR #1649): `Sem.callFn` converts the arguments and the result by the caller's row (`Func.abiCall?`), for direct calls too, which ran without the conversion and its check before.
+
+Request: The call converts its arguments (`AbiCall.via`), and `Sem` has no such conversion, so it refuses the type (`Program.fnTypeReason`). Reproducer: tests/roadmap/extern-abi.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-model-behind-pointer"></a>
+### #sem-model-behind-pointer The interpreter refuses a call through a pointer that can reach a registry model
+
+Status: **open**. Requester: V01/V02, claude/v01-open-calls (2026-12-28).
 
 Progress: Not started.
 
-Request: The call converts its arguments (`AbiCall.via`), and `Sem` has no such conversion, so it refuses the type (`Program.fnTypeReason`). Reproducer: tests/roadmap/extern-abi.
+Request: A function pointer whose type a registry model has can hold the model's address, and `Program.fnTypeReason` refuses the call (20 functions). Needed: `Program.fnAt` gives the model, and the call runs `Sem.modelCall`. Reproducer: tests/roadmap/callbacks.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-open-aggregate"></a>
+### #cert-open-aggregate No certificate for a call of an open function type with an aggregate, optional or error union
+
+Status: **open**. Requester: V01/V02, claude/v01-open-calls (2026-12-28).
+
+Progress: Not started.
+
+Request: `Certificate.certOpen` refuses an open type whose parameters or result need typing laws, because the equation of the environment's call (`<d>_call`) holds for every value of the Lean type only where those laws compute. Reproducer: tests/roadmap/cond-timeout.
 
 Deletion plan: None: nothing works around it.
 
