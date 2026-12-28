@@ -1169,6 +1169,34 @@
       },
       "entry_sha256": "9afdf67845fad99d642f45f9dd16d0849a7f971c61495071aaf3f625304ca0c6"
     },
+    "tests/roadmap/air-semantics/loop_certificates.py#fnptr-no-target-returns": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/loop_certificates.py"
+      },
+      "entry_sha256": "e58f52428a3539f7d193ca66ac05a602c6e8ee4dd56aca93e143527dc41768b9"
+    },
+    "tests/roadmap/air-semantics/loop_certificates.py#loop-array-other-item": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/loop_certificates.py"
+      },
+      "entry_sha256": "6a7847bf08fb1050bd388a6cfa02c8f2b62b230d83239bb49d4f45e62296f448"
+    },
+    "tests/roadmap/air-semantics/loop_certificates.py#loop-bound-other-end": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/loop_certificates.py"
+      },
+      "entry_sha256": "ef683a7c7fe2813e94c767c2192f849da38b4c232a9a4c233cf648c663dca14e"
+    },
+    "tests/roadmap/air-semantics/loop_certificates.py#loop-try-other-sum": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/loop_certificates.py"
+      },
+      "entry_sha256": "52359517f4e44404555636371d1e9ae0b1bbb71f1f7d6cd6dcecf5e304d47303"
+    },
     "tests/roadmap/air-semantics/mutations.py#abs-int-identity": {
       "killed_by": {
         "kind": "check",

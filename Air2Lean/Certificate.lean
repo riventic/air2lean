@@ -2755,7 +2755,7 @@ def boundsStep (f : Func) : Array String :=
     s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [StateT.run_pure, pure_bind])"
   #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
     "    | (refine (memcpy_count (by omega) ..).trans ?_)",
-    s!"    | (refine bind_congr_result fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}) | clear h)",
+    s!"    | (refine bind_congr_result fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
@@ -4210,7 +4210,8 @@ def illTyped : Array String :=
 def noPtrSet (f : Func) : String :=
   let encs := (structTys f).toList.filterMap fun (t : TyId) =>
     match f.types[t]? with | some (.struct n ..) => some s!"{structName n}.enc" | _ => none
-  ", ".intercalate ("Value.noPtr" :: if encs.isEmpty then [] else ["noPtr_ofOpt"] ++ encs)
+  ", ".intercalate <| "Value.noPtr" :: (if encs.isEmpty then [] else ["noPtr_ofOpt"] ++ encs) ++
+    if (arrayTys f).isEmpty then [] else ["noPtr_ofArr", "arrAll_true"]
 
 /-- The proof parts of a view function's run at a caller (`viewCert`, `viewCliqueCert`). -/
 structure ViewProof where

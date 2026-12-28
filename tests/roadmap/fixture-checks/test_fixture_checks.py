@@ -198,6 +198,43 @@ class FocusedLibraries(unittest.TestCase):
                             {"checks": []}, dict(parent, error="unknown")):
                 self.assertEqual(fc.focused_libraries([parent, unknown], package), ())
 
+    def test_scripts_that_a_unit_or_a_check_runs_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve()
+            package = repo / "tests/roadmap"
+            files = {
+                "tests/roadmap/lakefile.toml": "".join(
+                    f'[[lean_lib]]\nname="{name.title()}"\nsrcDir="{name}"\n' for name in ("alpha", "beta", "gamma")),
+                "scripts/gate.sh": "",
+                "tests/roadmap/alpha/check.sh": "",
+                "tests/roadmap/beta/extra.sh": "scripts/fixtures.py build Beta",
+                "tests/roadmap/beta/native.sh": "echo no library",
+                "tests/roadmap/gamma/step.sh": 'bash "$repo/tests/roadmap/beta/extra.sh"',
+                "tests/roadmap/dynamic/step.sh": 'scripts/fixtures.py build "$1"',
+                "tests/roadmap/chain/check.sh": 'bash "$here/first.sh"\nbash "$repo/scripts/gate.sh"',
+                "tests/roadmap/chain/first.sh": "bash tests/roadmap/gamma/step.sh\nbash ${here}/first.sh",
+                "tests/roadmap/lost/check.sh": 'bash "$here/missing.sh"',
+            }
+            for name, text in files.items():
+                (repo / name).parent.mkdir(parents=True, exist_ok=True)
+                (repo / name).write_text(text)
+
+            def libraries(run, *checks):
+                return fc.focused_libraries([{"run": run, "checks": [f"tests/roadmap/{c}/check.sh" for c in checks]}],
+                                            package)
+            for run, checks, expected in (
+                    ("bash tests/roadmap/beta/extra.sh", ["alpha"], ("Alpha", "Beta")),
+                    ("# bash tests/roadmap/beta/extra.sh", ["alpha"], ("Alpha",)),
+                    ("bash tests/roadmap/beta/native.sh", ["alpha"], ("Alpha",)),
+                    ("", ["chain"], ("Beta",)),
+                    ("bash tests/roadmap/dynamic/step.sh", ["alpha"], ()),
+                    ("bash tests/roadmap/gone.sh", ["alpha"], ()),
+                    ("", ["lost"], ())):
+                self.assertEqual(libraries(run, *checks), expected, (run, checks))
+        unit = next(u for u in fc.discover(fc.Tree()) if "tests/roadmap/big-endian/concurrency.sh" in u["run"]
+                    and "tests/roadmap/big-endian/check.sh" not in u["checks"])
+        self.assertIn("BigEndian", fc.focused_libraries([unit]))
+
 
 class RootModules(unittest.TestCase):
     """The shared build makes every root module a unit names, so that no unit's `lake build` adds

@@ -2,7 +2,7 @@
   "source_sha256": {
     "extern_calls.zig": "a3b2623b6ec44732a94c42bd9adeec4b5b1c8710d5283232901318620342c5c0",
     "libc_ref.zig": "fab8a2a56bb80a188a19429ae2eb15db8de252e1bc89c7daede0c66a96aef19f",
-    "trusted.zig": "80df9e4b16f1729a84b614975125437ee7ac4420f322cced37922b3bc1594c48",
+    "trusted.zig": "9f5daa2556b0fbf12b49dfbe67e7ff39a06b82a27fad6ae3ea83817e27ba4262",
     "weak_exports.zig": "615e2999dcaa95826d6abefd3d4f25efa7a0a1283ecd36dcf156e4cfe76d1e5f"
   },
   "air": {
