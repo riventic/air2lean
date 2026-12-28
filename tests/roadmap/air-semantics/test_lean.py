@@ -166,9 +166,9 @@ NULL_GEN_MUTATIONS = {
 # functions whose certificates Lean checks here, with those of `carried_parts` (certificate_check.py checks the rest).
 CARRIED_CERTIFIED = [f'values.{name}' for name in sorted((
     'array arrayOf badArray badArrayOf badBranch badCopies badFilled badNested badNestedOf badParam badPointerArg '
-    'badStruct badStructOf badThrough badTupleOf branch bufOf complete lenOf nested nestedOf okArray okArrayOf okBranch okFilled '
-    'okNested okNestedOf okParam okPointerArg okStruct okStructOf okThrough okTupleOf pass state stateOf through '
-    'tupleOf').split())]
+    'badRefs badStruct badStructOf badThrough badTupleOf branch bufOf complete lenOf nested nestedOf okArray okArrayOf okBranch '
+    'okFilled okNested okNestedOf okParam okPointerArg okRefs okStruct okStructOf okThrough okTupleOf pass refs state stateOf '
+    'through tupleOf').split())]
 CARRIED_EXCLUDED = {'callBad': 'of which only some carry a value as bytes', 'okField': 'a byte local',
                     'okChoice': '`unionTag` of a value carried as bytes',
                     'whole': '`aggregateInit` of a value carried as bytes'}
@@ -990,6 +990,8 @@ PART_MUTANTS = {
     'threadlocal-other-global': ('uLocalB', 'Zig.tlsPtr 2', 'Zig.tlsPtr 1'),
     'union-other-tag-written': ('unionByte', '(i3.add 4) UTag.b', '(i3.add 4) UTag.a'),
     'array-to-vector-reversed': ('toVecI16', '(⟨p0⟩ : Zig.Vec (BitVec 16) 3)', '(⟨p0.reverse⟩ : Zig.Vec (BitVec 16) 3)'),
+    'vector-to-array-reversed': ('lanesToBytes', '(p0 : Zig.Vec (BitVec 8) 4).lanes', '(p0 : Zig.Vec (BitVec 8) 4).lanes.reverse'),
+    'array-to-vector-sentinel-as-lane': ('toVecZ16', '(p0 : Vector (BitVec 16) 4).pop', '(p0 : Vector (BitVec 16) 4).tail'),
 }
 
 

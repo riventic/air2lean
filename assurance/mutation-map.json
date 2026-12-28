@@ -7417,6 +7417,8 @@
         {"name": "threadlocal-other-global", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "union-other-tag-written", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "array-to-vector-reversed", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "vector-to-array-reversed", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "array-to-vector-sentinel-as-lane", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
         {"name": "array-items-swapped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
         {"name": "array-other-sentinel", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
         {"name": "array-constant-items-swapped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
