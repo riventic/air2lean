@@ -729,7 +729,7 @@ theorem inv_rmw {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {p : Ptr} {i c
         (RmwOp.add.apply false old 1)).threads = (m.recordAt 0 0 4 .atomicWrite).threads := by
       rw [hth', hth1]
     refine ⟨?_, ?_, ?_, ?_, ?_, s', J', w', by rw [Conc.upd_ne _ _ (Ne.symm ht0)]; exact hG', ?_⟩
-    · obtain ⟨blk0, hb, r⟩ := B0; exact ⟨blk0, by rw [hbR 0 (by omega)]; exact hb, r⟩
+    · obtain ⟨blk0, hb, r⟩ := B0; exact ⟨blk0, by rw [hbR 1 (by omega)]; exact hb, r⟩
     · obtain ⟨blk1, hb, hl, hs, hk, ha⟩ := B1
       obtain ⟨blk'', hb'', hl', hs', hk', ha'⟩ := hblk1' blk1 (by rw [hbl1]; exact hb)
       exact ⟨blk'', hb'', hl' ▸ hl, hs' ▸ hs, hk' ▸ hk, ha' ▸ ha⟩
@@ -805,7 +805,7 @@ theorem ctx_off (k j : Nat) : ((ctxPtr k).add (j : Int)).off.toNat = 16 * k + j 
 theorem load_n {G : ThreadId → Gh} {m m₁ : Mem} {u : ThreadId} {p : Ptr} {c : Nat} {d : Bool}
     {a : BitVec 32} (hi : Inv n G m) (he : Ex G m) (hg : G u = .bump p c d)
     (h : ((load (BitVec 32) 4 (p.add 8)).run m).run = some (.ok (a, m₁))) :
-    a = n ∧ ∃ o, m₁ = m.recordAt 0 o 4 .read := by
+    a = n ∧ ∃ o, m₁ = m.recordAt 1 o 4 .read := by
   obtain ⟨-, -, hk4, rfl⟩ := inv_kid n hi hg
   obtain ⟨b, blk, o, ha, -, hd, rfl⟩ := Proto.load_ok h
   obtain ⟨hb, hblk, -, -, -, -, ho⟩ := access_eq ha
@@ -825,7 +825,7 @@ theorem load_n {G : ThreadId → Gh} {m m₁ : Mem} {u : ThreadId} {p : Ptr} {c 
 theorem load_cnt {G : ThreadId → Gh} {m m₁ : Mem} {u : ThreadId} {p : Ptr} {c : Nat} {d : Bool}
     {a : Ptr} (hi : Inv n G m) (he : Ex G m) (hg : G u = .bump p c d)
     (h : ((load Ptr 8 p).run m).run = some (.ok (a, m₁))) :
-    a = counterPtr ∧ ∃ o, m₁ = m.recordAt 0 o 8 .read := by
+    a = counterPtr ∧ ∃ o, m₁ = m.recordAt 1 o 8 .read := by
   obtain ⟨-, -, hk4, rfl⟩ := inv_kid n hi hg
   obtain ⟨b, blk, o, ha, -, hd, rfl⟩ := Proto.load_ok h
   obtain ⟨hb, hblk, -, -, -, -, ho⟩ := access_eq ha
