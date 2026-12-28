@@ -106,11 +106,17 @@ def main(exe):
         # Another program's interface opens nothing here.
         rejects(run(exe, rnd, out, "--prefix", "rnd.", "--model-registry", registry(tmp, ALLOC)),
                 "names no struct of the program")
-        # The generated proof lemmas and certificates do not take `Ext` (yet): rejected.
-        for flag, message in ((["--proof-api"], "does not support open interfaces"),
-                              (["--air-certificate", str(Path(tmp) / "C.lean"),
-                                "--air-certificate-import", "T"], "cannot be combined with model registries")):
-            rejects(run(exe, lists, out, *base, "--model-registry", registry(tmp, ALLOC), *flag), message)
+        # The generated proof lemmas do not take `Ext` (yet): rejected.
+        rejects(run(exe, lists, out, *base, "--model-registry", registry(tmp, ALLOC), "--proof-api"),
+                "does not support open interfaces")
+        # A certificate does (test_lean.py `check_registry` lets Lean check one): it leaves the generated module alone.
+        opened = [*base, "--model-registry", registry(tmp, ALLOC)]
+        cert, texts = Path(tmp) / "C.lean", []
+        for flags in ([], ["--air-certificate", str(cert), "--air-certificate-import", "T"]):
+            result = run(exe, lists, out, *opened, *flags)
+            assert result.returncode == 0, result.stderr
+            texts.append(out.read_text())
+        assert texts[0] == texts[1] and "\ndef program : _root_.Air2Lean.Program := " in cert.read_text(), cert
         checks += 3
     print(f"interfaces test_cli: {checks} checks passed")
 
