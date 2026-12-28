@@ -382,11 +382,11 @@ example (z : MemM Unit) (b : Bool) (A : FAssn) (u v : BitVec 64) (hu : u.toNat =
     let claim := (← Lean.Meta.inferType (← Lean.Meta.getLocalDeclFromUserName `h).toExpr).bindingDomain!
     let g ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar claim
     let gs ← Lean.Elab.Tactic.evalTacticAt (← `(tactic| (repeat unfold codes); fsym [$(Lean.mkIdent `hz)])) g.mvarId!
-    let [m] := gs | Lean.throwError "expected the false side goal alone: {gs}"
-    unless (← m.getType).isAppOfArity ``Dvd.dvd 4 do Lean.throwError "expected the false side goal: {m}"
+    let [m] := gs | Lean.throwError m!"expected the false side goal alone: {gs}"
+    unless (← m.getType).isAppOfArity ``Dvd.dvd 4 do Lean.throwError m!"expected the false side goal: {m}"
     let kept := (← m.getDecl).lctx.foldl (init := #[]) fun kept d =>
       if Zig.Auto.isDisequality d.type then kept.push d.type else kept
-    unless kept.isEmpty do Lean.throwError "disequalities kept: {kept}"
+    unless kept.isEmpty do Lean.throwError m!"disequalities kept: {kept}"
   trivial
 
 /-! ## A step that no case gets past (ledger #stuck-step-tried-per-case) -/
