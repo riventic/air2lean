@@ -38321,7 +38321,7 @@ theorem callee_3 : panicOf? "debug.FullPanic((function 'defaultPanic')).memcpyAl
 theorem callee_4 : panicOf? "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd" = some .outOfBounds := rfl
 theorem callee_5 : panicOf? "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_1459dd027f9d" = some .panic := rfl
 theorem callee_6 : panicOf? "slices.sumSlice" = none := rfl
-theorem bound_6 : threadFn? "slices.sumSlice" .std = none := (rfl)
+theorem bound_6 : boundStdFn? "slices.sumSlice" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

@@ -168,9 +168,9 @@ theorem whole_not_ubC (prog : Prog) (hf : prog.framed "canon.f" = false)
 `DupCheck.execFunc_dupTyped` asks for still instructions between two comparisons of pointers. An atomic
 op is not one: the thread stops there, and goes on from a memory that another thread left. -/
 
-/-- The safety check `%i` of the condition `%c`. -/
+/-- The safety check `%i` of the condition `%c`. It fails with a `trap`: a bare `unreach` is illegal. -/
 def check (i c : InstId) : Inst :=
-  ⟨i, 0, .block #[⟨i + 1, 1, .condBr (.inst c) #[⟨i + 2, 1, .br i .void⟩] #[⟨i + 3, 1, .unreach⟩]⟩]⟩
+  ⟨i, 0, .block #[⟨i + 1, 1, .condBr (.inst c) #[⟨i + 2, 1, .br i .void⟩] #[⟨i + 3, 1, .trap⟩]⟩]⟩
 
 /-- `%4 = cmp_lt(%0, %1)` and its check, an atomic load, then the same comparison and its check. -/
 def syncBefore : Func :=
@@ -204,7 +204,7 @@ def resumed {α : Type} (x : Zig.ConcM Empty α) (m m' : Zig.Mem) : Option (Opti
   | _ => none
 
 theorem ended_ub {α : Type} {n : Nat} {a b : Zig.CoN Empty (α × Zig.Mem) n} (h : cutTree a ⊑ b)
-    (ha : ended a = some (some .unreachable)) : ended b = some (some .unreachable) := by
+    (ha : ended a = some (some .panic)) : ended b = some (some .panic) := by
   cases a with
   | sync => cases ha
   | leaf r =>
@@ -218,7 +218,7 @@ theorem ended_ub {α : Type} {n : Nat} {a b : Zig.CoN Empty (α × Zig.Mem) n} (
 
 /-- `≼` holds on every branch of the tree: a check that fails after the sync op fails in both. -/
 theorem not_ubC {α : Type} {x y : Zig.ConcM Empty α} (m m' : Zig.Mem)
-    (hx : resumed x m m' = some (some .unreachable)) (hy : resumed y m m' = some none) : ¬ UbM x y := by
+    (hx : resumed x m m' = some (some .panic)) (hy : resumed y m m' = some none) : ¬ UbM x y := by
   intro h
   have h := h 1 m
   rw [run_noIllegalC] at h
@@ -238,7 +238,7 @@ theorem not_ubC {α : Type} {x y : Zig.ConcM Empty α} (m m' : Zig.Mem)
       cases h'.symm.trans hy
 
 theorem sync_resumed (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle (Zig.ConcM Empty)) :
-    resumed (execFunc prog o syncBefore syncArgs) (memAt 4096) (memAt 16384) = some (some .unreachable) ∧
+    resumed (execFunc prog o syncBefore syncArgs) (memAt 4096) (memAt 16384) = some (some .panic) ∧
       resumed (execFunc prog o syncAfter syncArgs) (memAt 4096) (memAt 16384) = some none := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
     simp only [resumed, execFunc, syncBefore, syncAfter, check, syncArgs, fn, argsOk, ht, hf, air_sem,
@@ -267,7 +267,7 @@ def rawFn (params : Array TyId) (ret : TyId) (body : Array RawInst) : RawFunc :=
 def rawCheck (i c : InstId) : RawInst :=
   { inst i "block" 0 with body := #[{ inst (i + 1) "cond_br" 1 #[.inst c] with
       thenBody := #[{ inst (i + 2) "br" 1 #[.void] with target := some i }],
-      elseBody := #[inst (i + 3) "unreach" 1] }] }
+      elseBody := #[inst (i + 3) "trap" 1] }] }
 
 def arg (i : Nat) (t : TyId) : RawInst := { inst i "arg" t with param := some i }
 

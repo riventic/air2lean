@@ -1458,13 +1458,16 @@ def Func.sliceTy (f : Func) (t : TyId) : Bool := f.plainSlice t || f.nullSlice t
 of a slice, is an index of an item too. -/
 def Func.sentinelTy (f : Func) (t : TyId) : Bool := (f.layouts[t]?).any (·.sentinel)
 
-/-- The byte offset of field `idx` of the non-`packed` struct that a pointer of type `t` points
-to (shared by `Air2Lean.Sem` and its certificate fragment). -/
+/-- The byte offset of field `idx` of the non-`packed` struct, the tuple or the opaque std handle
+(docs/std-models.md §Opaque std handles) that a pointer of type `t` points to (shared by
+`Air2Lean.Sem` and its certificate fragment). -/
 def Func.fieldOffset? (f : Func) (t : TyId) (idx : Nat) : Option Nat :=
   match f.types[t]? with
   | some (.ptr _ _ s) =>
     match f.types[s]?, f.layouts[s]? with
     | some (.struct _ layout _), some l => if layout == "packed" then none else l.offsets[idx]?
+    | some (.tuple _), some l | some .thread, some l | some .io, some l | some .ioGroup, some l
+    | some (.future _), some l => l.offsets[idx]?
     | _, _ => none
   | _ => none
 

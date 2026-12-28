@@ -12673,9 +12673,9 @@ theorem air_swap_slots : slotsOf air_swap = [] := slotsOf_flat 1 (by decide +ker
 attribute [local air_sem ↓] air_swap_slots
 
 theorem callee_0 : panicOf? "pointers.addDown" = none := rfl
-theorem bound_0 : threadFn? "pointers.addDown" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "pointers.addDown" .std = none := (rfl)
 theorem callee_1 : panicOf? "pointers.addTo" = none := rfl
-theorem bound_1 : threadFn? "pointers.addTo" .std = none := (rfl)
+theorem bound_1 : boundStdFn? "pointers.addTo" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

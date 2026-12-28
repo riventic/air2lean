@@ -41,7 +41,7 @@
  "src": {
   "file": "places.zig",
   "module": "places",
-  "decl_line": 20
+  "decl_line": 24
  },
  "params": [
   0

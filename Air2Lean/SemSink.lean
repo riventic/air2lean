@@ -988,7 +988,7 @@ theorem execBody_walk
     intro i rest env name nr sp args hop hn ih hI hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hq := everyInst_self hi
-    simp only [inst, execInst, wctx, hn]
+    simp only [inst, execInst, wctx, hn, callValue_withBody]
     exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
   case case30 =>
     intro i rest env callee args hnf hop ih hI hi hrest

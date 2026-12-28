@@ -151,10 +151,18 @@ theorem callPtr_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (ca
     (callPtr { c with func := c.func.withBody b raw } env callee args : StateT Frame M Value) =
       callPtr c env callee args := rfl
 
+/-- By cases, so that `rfl` compares one row and not the table. -/
+theorem evalOs_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (fn : OsFn) (args : List Val) :
+    (evalOs (f.withBody b raw) env fn args : StateT Frame M Value) = evalOs f env fn args := by
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, _ | ⟨x, _ | ⟨y, _ | ⟨z, l⟩⟩⟩⟩⟩⟩⟩ <;> cases fn <;> rfl
+
 theorem callValue_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
     (worker : Option String) (args : Array Val) :
     (callValue { c with func := c.func.withBody b raw } env name worker args : StateT Frame M Value) =
-      callValue c env name worker args := rfl
+      callValue c env name worker args := by
+  unfold callValue
+  simp only [evalOs_withBody]
+  rfl
 
 end WithBody
 
@@ -222,6 +230,15 @@ theorem evalBound_congr (T : SpawnTargets Tgt) {f : Func} {E₁ E₂ : Env} (fn 
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true] at h <;>
     cases fn <;> simp only [List.map_cons, List.map_nil, evalBound, packedOperand, h]
 
+/-- A call of an OS row runs it on the values of its operands. -/
+theorem evalOs_congr [Monad M] [BodyMonad M Tgt] {f : Func} {E₁ E₂ : Env} (fn : OsFn) (g : Val → Val) (l : List Val)
+    (h : ∀ v ∈ l, SameVal f E₁ E₂ (g v) v) :
+    (evalOs f E₁ fn (l.map g) : StateT Frame M Value) = evalOs f E₂ fn l := by
+  unfold SameVal at h
+  rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, _ | ⟨x, _ | ⟨y, _ | ⟨z, l⟩⟩⟩⟩⟩⟩⟩ <;>
+    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true] at h <;>
+    cases fn <;> simp only [List.map_cons, List.map_nil, evalOs, bits32, packedOperand, h]
+
 /-- A direct call reads the environment only through its operands. -/
 theorem callValue_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env} (name : String)
     (worker : Option String) (g : Val → Val) (args : Array Val)
@@ -232,19 +249,22 @@ theorem callValue_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env
   unfold callValue
   cases hb : boundFn? c.func name with
   | none => simp only [mapM_same g l h]
-  | some fn =>
-    by_cases hg : fn = .groupAsync
-    · subst hg
-      rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩ <;>
-        first
-        | (simp only [SameVal, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
-            and_true] at h
-           simp only [List.map_cons, List.map_nil, h]
-           done)
-        | exact congrArg liftC (evalBound_congr _ _ _ g _ h)
-    · cases fn <;> first
-        | exact absurd rfl hg
-        | exact congrArg liftC (evalBound_congr _ _ _ g l h)
+  | some row =>
+    cases row with
+    | os fn => exact evalOs_congr fn g l h
+    | thread fn =>
+      by_cases hg : fn = .groupAsync
+      · subst hg
+        rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩ <;>
+          first
+          | (simp only [SameVal, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+              and_true] at h
+             simp only [List.map_cons, List.map_nil, h]
+             done)
+          | exact congrArg liftC (evalBound_congr _ _ _ g _ h)
+      · cases fn <;> first
+          | exact absurd rfl hg
+          | exact congrArg liftC (evalBound_congr _ _ _ g l h)
 
 /-- A call through a pointer reads the environment only through its callee and operands. -/
 theorem callPtr_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env} (g : Val → Val) (callee : Val)
