@@ -163,8 +163,9 @@ NULL_GEN_MUTATIONS = {
 # functions whose certificates Lean checks here, with those of `carried_parts` (certificate_check.py checks the rest).
 CARRIED_CERTIFIED = [f'values.{name}' for name in sorted((
     'array arrayOf badArray badArrayOf badBranch badCopies badFilled badNested badNestedOf badParam badPointerArg '
-    'badStruct badStructOf badThrough branch bufOf complete lenOf nested nestedOf okArray okArrayOf okBranch okFilled '
-    'okNested okNestedOf okParam okPointerArg okStruct okStructOf okThrough pass state stateOf through').split())]
+    'badStruct badStructOf badThrough badTupleOf branch bufOf complete lenOf nested nestedOf okArray okArrayOf okBranch okFilled '
+    'okNested okNestedOf okParam okPointerArg okStruct okStructOf okThrough okTupleOf pass state stateOf through '
+    'tupleOf').split())]
 CARRIED_EXCLUDED = {'callBad': 'of which only some carry a value as bytes', 'okField': 'a byte local',
                     'okChoice': '`unionTag` of a value carried as bytes',
                     'whole': '`aggregateInit` of a value carried as bytes'}
