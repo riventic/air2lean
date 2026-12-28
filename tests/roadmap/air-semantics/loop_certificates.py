@@ -30,10 +30,10 @@ FILES = 'env-boundaries/air/0.15.2', 'env-boundaries/registry/std15.json'
 # name -> (its part, text of the generated module, its replacement, the theorem that fails first).
 MUTANTS = {
     'loop-array-other-item': ('ArrayItems', 'Zig.vindex i14 (1 : BitVec 64)', 'Zig.vindex i14 (0 : BitVec 64)',
-                              'diagonal_loop7_step'),
+                              'diagonal_loop7_body'),
     'loop-bound-other-end': ('Offers', 'Zig.checkSliceEnd p1.len i14 i24 0', 'Zig.checkSliceEnd p1.len i14 i17 0',
-                             'spendAllE_loop5_step'),
-    'loop-try-other-sum': ('Offers', 'Zig.add false i13 v34', 'Zig.add false i13 i24', 'spendAllE_loop5_step'),
+                             'spendAllE_loop5_body'),
+    'loop-try-other-sum': ('Offers', 'Zig.add false i13 v34', 'Zig.add false i13 i24', 'spendAllE_loop5_body'),
     'fnptr-no-target-returns': ('NoTarget', '(throw (α := BitVec 8) .illegal)', '(pure (0 : BitVec 8))', 'nest_step'),
 }
 
