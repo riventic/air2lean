@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 370 rows, 92 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 371 rows, 93 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -116,6 +116,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-model-behind-pointer](#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
 | [cert-open-aggregate](#row-cert-open-aggregate) | No certificate for a call of an open function type with an aggregate, optional or error union | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
 | [cert-fnptr-array-constant](#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
+| [omega-hard-equality-lookup](#row-omega-hard-equality-lookup) | `ZigLean/Sep/Fsym/Omega.lean` copies the driver of Lean's `omega` because of two faults in it | P09, claude/p09-far-facts (2026-12-28) | `ZigLean/Sep/Fsym/Omega.lean` | At each toolchain update, let `omegaRaw` (ZigLean/Sep/Fsym/Auto.lean) call `Lean.Elab.Tactic.Omega.omega` in place of `boundedOmega` and run `hard_equalities` and `elimination_ends` (tests/roadmap/sep-auto/SepAuto/Arith.lean): the first fails on fault 1, the second on fault 2. When both pass, keep that call, delete ZigLean/Sep/Fsym/Omega.lean with its entries in lakefile.toml and docs/proof-automation.md, and close this row. If only fault 1 is fixed, delete `solveHard` alone. |
 
 ## Closed rows
 
@@ -4331,3 +4332,16 @@ Progress: Not started; refused by a reason of its own.
 Request: Such a constant has a value in `Sem` (`constAgg`), an address, but no generated term: `constTerm` (Air2Lean/Certificate.lean) has no arm for a pointer, so `arrayConstReason` refuses the function. Reproducers: `layout.applyOp` of the examples and `applyOp` in tests/roadmap/indirect-calls/indirect_calls.zig.
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-omega-hard-equality-lookup"></a>
+### #omega-hard-equality-lookup `ZigLean/Sep/Fsym/Omega.lean` copies the driver of Lean's `omega` because of two faults in it
+
+Status: **open**. Requester: P09, claude/p09-far-facts (2026-12-28).
+
+Progress: Workaround: `boundedOmega` (about 130 lines over Lean's own data structures and certificates), used by `omegaRaw`, so by all of `fsym`. Upstream draft docs/upstream/lean-omega-hard-equality.md (not filed).
+
+Request: Lean 4.34.0's `omega` has two faults. (1) `Problem.dealWithHardEquality` looks up the atom of its new variable, which contains the list of all atoms before it; `Canonicalizer.mkKey` returns for an application before it stores the key, so the atom is hashed as a tree, with more than `2 ^ n` nodes after `n` equalities without a coefficient `±1` (measured: n = 18 takes 2.1 s, 19 takes 4.3 s, 20 exceeds the default limit). (2) `omega` checks the heartbeat limit neither in `solveEqualities` nor in the elimination of a variable: with `maxHeartbeats 5000`, 84 inequalities over nine names passed 9 GB of memory. With #1617 alone, a question of the first kind kept `invgen.py write` of loop-tactics/fold running past 900 s. Wanted: a Lean whose `omega` has neither.
+
+Workaround sites: `ZigLean/Sep/Fsym/Omega.lean`
+
+Deletion plan: At each toolchain update, let `omegaRaw` (ZigLean/Sep/Fsym/Auto.lean) call `Lean.Elab.Tactic.Omega.omega` in place of `boundedOmega` and run `hard_equalities` and `elimination_ends` (tests/roadmap/sep-auto/SepAuto/Arith.lean): the first fails on fault 1, the second on fault 2. When both pass, keep that call, delete ZigLean/Sep/Fsym/Omega.lean with its entries in lakefile.toml and docs/proof-automation.md, and close this row. If only fault 1 is fixed, delete `solveHard` alone.

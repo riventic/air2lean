@@ -258,4 +258,5 @@ Compiler:
 [`@errorName` sign extension (0.14.1)](upstream/zig-0.14.1-error-name-sign-extension.md).
 
 Tooling:
-[Lake concurrent `needs`](upstream/lake-concurrent-needs.md).
+[Lake concurrent `needs`](upstream/lake-concurrent-needs.md),
+[Lean `omega` on hard equalities](upstream/lean-omega-hard-equality.md).

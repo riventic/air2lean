@@ -13,10 +13,13 @@ variable to eliminate), with two differences:
   application), and the atom after `n` others of its kind has more than `2 ^ n` nodes as a tree. The
   invariant generator did not end on such a question. The atom is new by construction, so `solveHard`
   numbers it without the lookup.
-* **The heartbeat limit holds.** Lean's `omega` checks it neither while it solves equalities nor while it
-  eliminates variables, where the products of lower and upper bounds multiply; so neither `maxHeartbeats`
-  nor a probe's budget ended a call. Here each equality and each lower bound checks it. The elimination
-  also stops at the first contradiction, where Lean's builds the products that are left.
+* **The heartbeat limit holds.** Lean's `omega` has no check of its own, neither while it solves equalities
+  nor while it eliminates variables, where the products of lower and upper bounds multiply: with
+  `maxHeartbeats 5000`, 84 inequalities over nine names passed 9 GB. Here each equality and each lower bound
+  checks it. The elimination also stops at the first contradiction, where Lean's builds the products that are
+  left.
+
+Ledger #omega-hard-equality-lookup says when this file goes.
 -/
 
 namespace Zig.Auto
