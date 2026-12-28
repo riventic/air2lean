@@ -64,6 +64,7 @@ their panic handler calls back into the program with an argument, which no compi
     every Zig version, with the equation of each model that they call, and the fresh certificates of the last
     one check: over a program with models, and over one with an open interface, whose concurrent functions are
     for every environment (`Ext`). None of `REGISTRY_MUTANTS`, `MODEL_MUTANTS` and `MODEL_DEFINITIONS` checks.
+(u) casts/casts.zig and casts017.zig: `@bitCast` from and to packed structs, in the same way as (s) (`CAST_MUTANTS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -962,6 +963,47 @@ def check_places(binary, tmp):
             reject_together(PLACE_CELL_MUTANTS, gen, cert, here)
 
 
+# The functions of casts/casts.zig without a certificate, and why: a word of the reason.
+CAST_EXCLUDED = {'toBytes': 'a type whose bits have no rule', 'fromChoice': 'the packed struct `casts.Choice`'}
+# Mutants of the generated modules of Zig 0.17.1 for x86_64, as in `BIT_MUTANTS`, per source: bits read without the
+# test of the enum, a NaN's bits determined in a cast from and to a float field, other bits, another `bool`, and an
+# enum's failed check as illegal behaviour in place of Sema's panic.
+CAST_MUTANTS = {
+    'casts': {
+        'cast-tag-untested': ('kindFromInt', 'Zig.Packed.ofBits? (α := P) p0', 'pure (Zig.Packed.ofBits (α := P) p0)'),
+        'cast-nan-determined': ('floatToRatio', 'Zig.Packed.bitCast (R) (p0 : Zig.F32)',
+                                'Zig.Packed.ofBits? (α := R) p0.bits'),
+        'cast-other-bits': ('bump', 'pure (Zig.Packed.toBits i1)', 'pure (~~~(Zig.Packed.toBits i1))'),
+        'cast-other-bool': ('toBool', 'Zig.Packed.bitCast (Bool) (p0 : B)', 'pure (p0.bit == 0)'),
+    },
+    'casts017': {
+        'cast-nan-bits-read': ('toMode', 'Zig.Packed.toBits? (p0)', 'pure (Zig.Packed.toBits (p0))'),
+        'cast-enum-unchecked': ('toKind', '(Kind.ofInt? (Zig.val false (bits)))',
+                                '(Kind.ofInt? (Zig.val false (bits))) (safe := false)'),
+    },
+}
+
+
+def check_casts(binary, tmp):
+    """`@bitCast` from and to packed structs: at every version, both byte orders and both pointer widths each
+    function of casts.zig and casts017.zig but the excluded ones has a certificate, and all check."""
+    for air in sorted((ROOT / 'tests/roadmap/air-semantics/fixtures').glob('casts*/*/*')):
+        source, version, target = air.parts[-3:]
+        here = tmp / f'{source}-{version}-{target}'
+        here.mkdir()
+        gen, cert, certified = certify(binary, air, here, 'Casts', f'{source}.')
+        excluded = CAST_EXCLUDED if source == 'casts' else {}
+        names = {path.stem.removeprefix(f'{source}.') for path in air.glob('*.json')}
+        assert set(certified) == {f'{source}.{name}' for name in names - set(excluded)}, (air, certified)
+        text = cert.read_text()
+        for name, reason in excluded.items():
+            assert re.search(rf'^\* `casts\.{name}`: .*{reason}', text, re.M), (air, name, reason)
+        check_module(gen, cert, here)
+        print(f'{source} {version} {target}: {len(certified)} certificates check')
+        if version == '0.17.1' and target == 'x86_64-linux':
+            reject_together(CAST_MUTANTS[source], gen, cert, here)
+
+
 # Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, another
 # operation on a packed struct, and another value that is stored in an optional pointer.
 ATOMIC_MUTANTS = {
@@ -1296,7 +1338,7 @@ def main():
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_struct_values, check_union_values, check_array_values, check_bit_operations,
                      check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
-                     check_places, check_registry)])
+                     check_places, check_registry, check_casts)])
     print('AIR semantics Lean checks passed')
 
 
