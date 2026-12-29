@@ -53,12 +53,13 @@ instance {left : Nat} {x : BitVec 64} {seq : BitVec 32} : Respects List.Perm (fi
 @[fsym_arith] theorem drained_nil {last : Option Event} {hash : BitVec 64} : drained last hash [] = hash := by
   simp [drained, drainFrom, popKeys]
 
-/-- A least event is popped: the word that the program hashes is its key. -/
+/-- A least event is popped: the word that the program hashes is its key. (A word that the program casts or computes with
+checked arithmetic is written by its value here and in `filled_next`: so arithmetic knows it.) -/
 @[fsym_arith] theorem drained_least {last : Option Event} {hash : BitVec 64} {e : Event} {c : List Event}
     (hl : Least (byKey key) e c) : drained last hash (e :: c) = if lastKey key last ≤ key e then
-      drained (some e) (Zig.mulWrap (hash ^^^ (Zig.shl e.time 32#6 ||| e.seq.setWidth 64)) 0x100000001b3#64) c
+      drained (some e) (Zig.mulWrap (hash ^^^ (Zig.shl e.time 32#6 ||| BitVec.ofNat 64 e.seq.toNat)) 0x100000001b3#64) c
     else 0xffffffffffffffff#64 := by
-  rw [drained, drainFrom_least hl, key, ← eventWord]; rfl
+  rw [drained, drainFrom_least hl, key, BitVec.ofNat_toNat, ← eventWord]; rfl
 
 /-- Nothing is left to push. -/
 @[fsym_arith] theorem filled_none {left : Nat} {x : BitVec 64} {seq : BitVec 32} {c : List Event} (h : left = 0) :
@@ -66,8 +67,13 @@ instance {left : Nat} {x : BitVec 64} {seq : BitVec 32} : Respects List.Perm (fi
 
 /-- One more event is pushed. -/
 @[fsym_arith] theorem filled_next {left : Nat} {x : BitVec 64} {seq : BitVec 32} {c : List Event} (h : 0 < left) :
-    filled left x seq c = filled (left - 1) (xorshift x) (seq + 1#32) (⟨xorshift x % 8#64, seq⟩ :: c) := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt h); rfl
+    filled left x seq c = filled (left - 1) (xorshift x) (.ofNat 32 (seq.toNat + 1))
+      (⟨.ofNat 64 ((xorshift x).toNat % 8), seq⟩ :: c) := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt h)
+  have e1 : BitVec.ofNat 32 (seq.toNat + 1) = seq + 1#32 := BitVec.eq_of_toNat_eq (by simp)
+  have e2 : BitVec.ofNat 64 ((xorshift x).toNat % 8) = xorshift x % 8#64 :=
+    BitVec.eq_of_toNat_eq (by simp; omega)
+  rw [e1, e2]; rfl
 
 /-- The whole program's result. -/
 @[fsym_arith] theorem queueDrain_filled (seed n : BitVec 64) :

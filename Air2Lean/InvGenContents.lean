@@ -206,7 +206,7 @@ def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
     | some (_, U) => mkAppM ``List #[U]
     | none => pure (.const ``Unit [])
   withLocalDeclD `s0 σ fun s0 => withLocalDeclD `r resT fun r => withLocalDeclD `xs inputT fun xs => do
-  let left? := m.index?.map fun (j, n) => fun (e : Expr) => do mkAppM ``HSub.hSub #[← nat n, ← nat (← field e j)]
+  let left? := m.index?.map fun (j, n) => fun (e : Expr) => do mkAppM `Zig.leftFrom #[← nat n, ← nat (← field e j)]
   let rest? := match m.input?, m.index? with
     | some (_, U), some (j, _) => some (U, fun (e : Expr) => do mkAppM `Zig.listFrom #[xs, ← nat (← field e j)])
     | _, _ => none

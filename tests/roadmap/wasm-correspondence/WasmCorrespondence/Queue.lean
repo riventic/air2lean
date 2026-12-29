@@ -15,10 +15,15 @@ namespace WasmCorrespondence
 /-! ## The contract -/
 
 /-- One xorshift step on `u64`. -/
-@[fsym_arith] def xorshift (x : BitVec 64) : BitVec 64 :=
+def xorshift (x : BitVec 64) : BitVec 64 :=
   let a := x ^^^ x <<< 13
   let b := a ^^^ a >>> 7
   b ^^^ b <<< 17
+
+/-- The step with the program's shifts. -/
+@[fsym_arith] theorem xorshift_eq (x : BitVec 64) : xorshift x =
+    x ^^^ Zig.shl x 13#6 ^^^ Zig.shr false (x ^^^ Zig.shl x 13#6) 7#6 ^^^
+      Zig.shl (x ^^^ Zig.shl x 13#6 ^^^ Zig.shr false (x ^^^ Zig.shl x 13#6) 7#6) 17#6 := rfl
 
 /-- The generator's state after `n` steps from `x`. -/
 def xorshifts (x : BitVec 64) : Nat → BitVec 64

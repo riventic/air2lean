@@ -48,6 +48,8 @@ class Respects (R : List T → List T → Prop) (g : List T → β) : Prop where
 
 instance {g : List T → β} : Respects Eq g := ⟨congrArg g⟩
 
+instance {R : List T → List T → Prop} {v : β} : Respects R fun _ => v := ⟨fun _ => rfl⟩
+
 /-- `g` of the first `n` items of `f` is `r`, whichever list the contents are by `R`. A structure: `fsym` keeps the fact
 folded. -/
 structure Contents (R : List T → List T → Prop) (g : List T → β) (f : Nat → T) (n : Nat) (r : β) : Prop where
@@ -100,35 +102,40 @@ theorem stackOf_root (h0 : f₁ 0 = f n) (h : ∀ k, k < n → k ≠ 0 → f₁ 
   subst hn; exact ⟨fun _ h => congrArg g (SameContents.nil h)⟩
 
 /-- A step that leaves the contents alone, and the entry of a loop after another one. -/
-@[fsym] theorem Contents.stay (h : Contents R g f n r) (hm : m = n) (e : ∀ c, g' c = g c) : Contents R g' f m r := by
-  subst hm; exact ⟨fun c hc => (e c).trans (h.eq c hc)⟩
+@[fsym] theorem Contents.stay [SameContents R] [Respects R g'] (h : Contents R g f n r) (hm : m = n)
+    (e : g' (stackOf f n) = g (stackOf f n)) : Contents R g' f m r := by
+  subst hm; exact ⟨fun c hc => (Respects.eq hc).trans (e.trans (h.eq _ (SameContents.refl _)))⟩
 
 /-- **The exit**: the value does not depend on the contents. -/
 @[fsym_arith] theorem contents_const [SameContents R] {v : β} : Contents R (fun _ => v) f n r = (v = r) :=
   propext ⟨fun h => h.eq _ (SameContents.refl _), fun h => ⟨fun _ _ => h⟩⟩
 
 theorem Contents.push [SameContents R] [Respects R g'] (h : Contents R g f n r) (hf : ∀ k, k < n → f₁ k = f k)
-    (hp : R (stackOf f' (n + 1)) (stackOf f₁ (n + 1))) (e : ∀ c, g' (f₁ n :: c) = g c) :
+    (hp : R (stackOf f' (n + 1)) (stackOf f₁ (n + 1))) (e : g' (f₁ n :: stackOf f n) = g (stackOf f n)) :
     Contents R g' f' (n + 1) r := by
   refine ⟨fun c hc => ?_⟩
-  rw [Respects.eq (g := g') (SameContents.trans hc hp), stackOf, e, stackOf_congr hf]
+  rw [Respects.eq (g := g') (SameContents.trans hc hp), stackOf, stackOf_congr hf, e]
   exact h.eq _ (SameContents.refl _)
 
 /-- **A pop of the last item.** -/
-@[fsym] theorem Contents.pop [SameContents R] (h : Contents R g f m r) (hm : m = n + 1) (e : ∀ c, g (f n :: c) = g' c) :
-    Contents R g' f n r := by
-  subst hm; exact ⟨fun c hc => (e c).symm.trans (h.eq _ (SameContents.cons hc))⟩
+@[fsym] theorem Contents.pop [SameContents R] [Respects R g'] (h : Contents R g f m r) (hm : m = n + 1)
+    (e : g (f n :: stackOf f n) = g' (stackOf f n)) : Contents R g' f n r := by
+  subst hm; exact ⟨fun c hc => (Respects.eq hc).trans (e.symm.trans (h.eq _ (SameContents.refl _)))⟩
 
-theorem Contents.pop_root [WeakOrder lt] (h : Contents List.Perm g f (n + 1) r) (ho : HeapOrder lt f (n + 1))
+theorem Contents.pop_root [WeakOrder lt] [Respects List.Perm g'] (h : Contents List.Perm g f (n + 1) r) (ho : HeapOrder lt f (n + 1))
     (hu : SiftedDown lt n f₁ i f') (h0 : f₁ 0 = f n) (hf : ∀ k, k < n → k ≠ 0 → f₁ k = f k)
-    (e : ∀ c, Least lt (f 0) c → g (f 0 :: c) = g' c) : Contents List.Perm g' f' n r := by
+    (e : Least lt (f 0) (stackOf f' n) → g (f 0 :: stackOf f' n) = g' (stackOf f' n)) :
+    Contents List.Perm g' f' n r := by
   refine ⟨fun c hc => ?_⟩
-  have hp : (f 0 :: c).Perm (stackOf f (n + 1)) :=
-    ((hc.trans (stackOf_perm hu.perm)).cons _).trans (stackOf_root h0 hf).symm
-  rw [← e c ⟨fun b hb => ?_⟩]
+  have hp : (f 0 :: stackOf f' n).Perm (stackOf f (n + 1)) :=
+    ((stackOf_perm hu.perm).cons _).trans (stackOf_root h0 hf).symm
+  rw [Respects.eq (g := g') hc, ← e ⟨fun b hb => ?_⟩]
   · exact h.eq _ hp
   · obtain ⟨k, hk, rfl⟩ := mem_stackOf (hp.mem_iff.mp (List.mem_cons_of_mem _ hb))
     exact ho.root_le hk
+
+/-- A rule whose conclusion does not name the comparison asks for its order by a premise. -/
+@[fsym_arith] theorem weakOrder_eq [h : WeakOrder lt] : WeakOrder lt = True := eq_true h
 
 /-! ## The items of the input -/
 
@@ -142,6 +149,18 @@ def listFrom (xs : List T) (i : Nat) : List T := xs.drop i
 
 @[fsym_arith] theorem listFrom_nil {xs : List T} {i : Nat} (h : xs.length ≤ i) : listFrom xs i = [] :=
   List.drop_eq_nil_of_le h
+
+/-- How many of the indices below `n` are left from `i` on: the iterations left. Arithmetic counts one down where the
+function of the specification does. -/
+def leftFrom (n i : Nat) : Nat := n - i
+
+@[fsym_arith] theorem leftFrom_zero {n : Nat} : leftFrom n 0 = n := rfl
+
+@[fsym_arith] theorem leftFrom_pred {n i : Nat} : leftFrom n i - 1 = leftFrom n (i + 1) := Nat.sub_sub _ _ _
+
+@[fsym_arith] theorem leftFrom_pos {n i : Nat} : (0 < leftFrom n i) = (i < n) := propext Nat.sub_pos_iff_lt
+
+@[fsym_arith] theorem leftFrom_eq_zero {n i : Nat} : (leftFrom n i = 0) = (n ≤ i) := propext Nat.sub_eq_zero_iff_le
 
 /-! ## The items that a program stores
 
@@ -241,6 +260,22 @@ theorem Enc.Parts.Held.reads {N : Nat} : ∀ {τ : Type} {ps : Enc.Parts τ} {d 
   | _, .last _ _, _, hf, h => .last ((Enc.decodeAt_extract rfl hf).trans (HasField.decode h))
   | _, .cons _ _ _, _, hf, h => .cons ((Enc.decodeAt_extract rfl hf.1).trans (HasField.decode h.1)) (h.2.reads hf.2)
 
+theorem Enc.Parts.held_of_decode {N : Nat} {σ : Type} {v : σ} : ∀ {τ : Type} {ps : Enc.Parts τ} {k : τ → Result σ},
+    ps.Fits N → ps.decode (bs.extract o (o + N)) k = pure v → ps.Held bs o := by
+  have first {α : Type} {x : Result α} {k : α → Result σ} (h : (x >>= k) = pure v) : ∃ a, x = pure a ∧ k a = pure v := by
+    match x, h with
+    | some (.ok a), h => exact ⟨a, rfl, h⟩
+  intro τ ps
+  induction ps with
+  | last off enc =>
+    intro k hf h
+    obtain ⟨a, ha, _⟩ := first h
+    exact ⟨a, (Enc.decodeAt_extract rfl hf).symm.trans ha⟩
+  | cons off enc rest ih =>
+    intro k hf h
+    obtain ⟨a, ha, h⟩ := first h
+    exact ⟨⟨a, (Enc.decodeAt_extract rfl hf.1).symm.trans ha⟩, ih hf.2 h⟩
+
 /-- `T` is stored as the fields `ps` of `mk`'s arguments. -/
 class RecordItem (T : Type) [Enc T] {τ : outParam Type} (ps : outParam (Enc.Parts τ)) (mk : outParam (τ → T)) : Prop where
   decode_eq : ∀ bs, (Enc.decode bs : Result T) = ps.decode bs fun t => pure (mk t)
@@ -257,11 +292,11 @@ noncomputable def storedAt (T : Type) [Enc T] [Inhabited T] (bs : Array Byte) (i
 /-- There is an item `i` of `bs`, by the stores that wrote it. -/
 def HasStored (T : Type) [Enc T] (bs : Array Byte) (i : Nat) : Prop := HasItem T bs i
 
-@[fsym_arith] theorem storedAt_write [Inhabited T] [LawfulEnc T] {v : T} (ho : o = Enc.size T * i)
+@[fsym_arith high] theorem storedAt_write [Inhabited T] [LawfulEnc T] {v : T} (ho : o = Enc.size T * i)
     (hfit : o + Enc.size T ≤ bs.size) : storedAt T (writeBytes bs o (Enc.encode v)) i = v :=
   itemAt_of_decode (decode_itemBytes_write ho hfit)
 
-@[fsym_arith] theorem hasStored_write [LawfulEnc T] {v : T} (ho : o = Enc.size T * i)
+@[fsym_arith high] theorem hasStored_write [LawfulEnc T] {v : T} (ho : o = Enc.size T * i)
     (hfit : o + Enc.size T ≤ bs.size) : HasStored T (writeBytes bs o (Enc.encode v)) i = True :=
   eq_true (.of_decode (decode_itemBytes_write ho hfit))
 
@@ -271,14 +306,20 @@ theorem RecordItem.decode_item {τ : Type} {ps : Enc.Parts τ} {mk : τ → T} [
   rw [RecordItem.decode_eq (ps := ps) (mk := mk)]
   exact (h.reads hf).decode_eq _
 
-@[fsym_arith] theorem storedAt_record [Inhabited T] {τ : Type} [Inhabited τ] {ps : Enc.Parts τ} {mk : τ → T}
-    [RecordItem T ps mk] (hf : ps.Fits (Enc.size T)) (h : ps.Held bs (Enc.size T * i)) :
-    storedAt T bs i = mk (ps.valueAt bs (Enc.size T * i) default) :=
-  itemAt_of_decode (RecordItem.decode_item hf h)
+/-- There is a struct where there are its fields. -/
+@[fsym_arith] theorem hasStored_record {τ : Type} {ps : Enc.Parts τ} {mk : τ → T} [RecordItem T ps mk] [Inhabited τ]
+    (hf : ps.Fits (Enc.size T)) : HasStored T bs i = ps.Held bs (Enc.size T * i) := by
+  refine propext ⟨fun ⟨v, h⟩ => ?_, fun h => .of_decode (RecordItem.decode_item (d := default) hf h)⟩
+  rw [RecordItem.decode_eq (ps := ps) (mk := mk)] at h
+  exact Enc.Parts.held_of_decode hf h
 
-@[fsym_arith] theorem hasStored_record {τ : Type} [Inhabited τ] {ps : Enc.Parts τ} {mk : τ → T}
-    [RecordItem T ps mk] (hf : ps.Fits (Enc.size T)) (h : ps.Held bs (Enc.size T * i)) : HasStored T bs i = True :=
-  eq_true (.of_decode (RecordItem.decode_item (d := default) hf h))
+open Classical in
+@[fsym_arith] theorem storedAt_record [Inhabited T] {τ : Type} {ps : Enc.Parts τ} {mk : τ → T} [RecordItem T ps mk]
+    [Inhabited τ] (hf : ps.Fits (Enc.size T)) : storedAt T bs i =
+      if ps.Held bs (Enc.size T * i) then mk (ps.valueAt bs (Enc.size T * i) default) else default := by
+  split
+  · exact itemAt_of_decode (RecordItem.decode_item hf ‹_›)
+  · next h => rw [← hasStored_record hf] at h; exact dite_eq_right h
 
 /-- The items of `bs₁` from `lo` on and before `hi` are those of `bs`. -/
 structure SameItems (T : Type) [Enc T] (bs bs₁ : Array Byte) (lo hi : Nat) : Prop where
@@ -324,6 +365,16 @@ private theorem sameItems_write [LawfulEnc V] {v : V} (hfit : o + Enc.size V ≤
   · subst h0; exact hf
   · unfold HasItem; rw [hs.item k (by omega) hk]; exact h.item k (by omega)
 
+/-- An item stored after the last one, and then only exchanges. -/
+@[fsym] theorem HasItems.push_up (h : HasItems T bs n) (hk : KeepsItems T bs₁ bs') (hm : m = n + 1)
+    (hs : SameItems T bs bs₁ 0 n) (hf : HasStored T bs₁ n) : HasItems T bs' m :=
+  hk.hasItems (h.push hm hs hf) (Nat.le_refl _)
+
+/-- An item stored in the place of the first one, and then only exchanges. -/
+@[fsym] theorem HasItems.pop_root (h : HasItems T bs n) (hk : KeepsItems T bs₁ bs') (hm : m ≤ n)
+    (hs : SameItems T bs bs₁ 1 m) (hf : HasStored T bs₁ 0) : HasItems T bs' m :=
+  hk.hasItems (h.root hm hs hf) (Nat.le_refl _)
+
 @[fsym] theorem HasItems.at (h : HasItems T bs n) (hi : i < n) : HasItem T bs i := h.item i hi
 
 @[fsym] theorem HasItems.le (h : HasItems T bs n) (hm : m ≤ n) : HasItems T bs m :=
@@ -333,14 +384,14 @@ variable [Inhabited T]
 
 /-- A push that needs no repair. -/
 @[fsym] theorem Contents.region_push [SameContents R] [Respects R g'] (h : Contents R g (itemAt T bs) n r)
-    (hm : m = n + 1) (hs : SameItems T bs bs₁ 0 n) (e : ∀ c, g' (storedAt T bs₁ n :: c) = g c) :
+    (hm : m = n + 1) (hs : SameItems T bs bs₁ 0 n) (e : g' (storedAt T bs₁ n :: stackOf (itemAt T bs) n) = g (stackOf (itemAt T bs) n)) :
     Contents R g' (itemAt T bs₁) m r := by
   subst hm; exact h.push (fun k hk => itemAt_congr (hs.item k (Nat.zero_le _) hk)) (SameContents.refl _) e
 
 /-- A push on a heap: the item stored after the last one has gone up. -/
 @[fsym] theorem Contents.region_push_up [Respects List.Perm g'] (h : Contents List.Perm g (itemAt T bs) n r)
     (hu : SiftedUp lt (itemAt T bs₁) i (itemAt T bs')) (hi : i = n) (hm : m = n + 1) (hs : SameItems T bs bs₁ 0 n)
-    (e : ∀ c, g' (storedAt T bs₁ n :: c) = g c) : Contents List.Perm g' (itemAt T bs') m r := by
+    (e : g' (storedAt T bs₁ n :: stackOf (itemAt T bs) n) = g (stackOf (itemAt T bs) n)) : Contents List.Perm g' (itemAt T bs') m r := by
   subst hm hi
   exact h.push (fun k hk => itemAt_congr (hs.item k (Nat.zero_le _) hk))
     (stackOf_perm (hu.perm (Nat.lt_succ_self i))) e
@@ -352,10 +403,11 @@ variable [Inhabited T]
   exact hu.heap (h.push fun k hk => itemAt_congr (hs.item k (Nat.zero_le _) hk)) (Nat.lt_succ_self i)
 
 /-- A pop from a heap: the first item is taken out, a least one, and the last one stored in its place has gone down. -/
-@[fsym] theorem Contents.region_pop_root [WeakOrder lt] (h : Contents List.Perm g (itemAt T bs) m r)
-    (ho : HeapOrder lt (itemAt T bs) m) (hu : SiftedDown lt n (itemAt T bs₁) i (itemAt T bs')) (hm : m = n + 1)
+@[fsym] theorem Contents.region_pop_root [Respects List.Perm g'] (h : Contents List.Perm g (itemAt T bs) m r)
+    (ho : HeapOrder lt (itemAt T bs) m) (hu : SiftedDown lt n (itemAt T bs₁) i (itemAt T bs')) (_ : WeakOrder lt) (hm : m = n + 1)
     (hs : SameItems T bs bs₁ 1 n) (h0 : storedAt T bs₁ 0 = itemAt T bs n)
-    (e : ∀ c, Least lt (itemAt T bs 0) c → g (itemAt T bs 0 :: c) = g' c) :
+    (e : Least lt (itemAt T bs 0) (stackOf (itemAt T bs') n) →
+      g (itemAt T bs 0 :: stackOf (itemAt T bs') n) = g' (stackOf (itemAt T bs') n)) :
     Contents List.Perm g' (itemAt T bs') n r := by
   subst hm
   exact h.pop_root ho hu h0 (fun k hk h0 => itemAt_congr (hs.item k (Nat.pos_of_ne_zero h0) hk)) e
@@ -388,14 +440,14 @@ theorem listAt_set_other {k : Nat} (h : k ≠ n) : listAt (xs.set n v) k = listA
 
 /-- A push that needs no repair. -/
 @[fsym] theorem Contents.list_push [SameContents R] [Respects R g'] (h : Contents R g (listAt xs) n r) (hm : m = n + 1)
-    (hn : n < xs.length) (e : ∀ c, g' (v :: c) = g c) : Contents R g' (listAt (xs.set n v)) m r := by
+    (hn : n < xs.length) (e : g' (v :: stackOf (listAt xs) n) = g (stackOf (listAt xs) n)) : Contents R g' (listAt (xs.set n v)) m r := by
   subst hm
   exact h.push (fun k hk => listAt_set_other (Nat.ne_of_lt hk)) (SameContents.refl _) (by rwa [listAt_set_last hn])
 
 /-- A push on a heap: the item stored after the last one has gone up. -/
 @[fsym] theorem Contents.list_push_up [Respects List.Perm g'] (h : Contents List.Perm g (listAt xs) n r)
     (hu : SiftedUp lt (listAt (xs.set n v)) i (listAt ys)) (hi : i = n) (hm : m = n + 1) (hn : n < xs.length)
-    (e : ∀ c, g' (v :: c) = g c) : Contents List.Perm g' (listAt ys) m r := by
+    (e : g' (v :: stackOf (listAt xs) n) = g (stackOf (listAt xs) n)) : Contents List.Perm g' (listAt ys) m r := by
   subst hm hi
   exact h.push (fun k hk => listAt_set_other (Nat.ne_of_lt hk)) (stackOf_perm (hu.perm (Nat.lt_succ_self i)))
     (by rwa [listAt_set_last hn])
@@ -406,10 +458,11 @@ theorem listAt_set_other {k : Nat} (h : k ≠ n) : listAt (xs.set n v) k = listA
   exact hu.heap (h.push fun k hk => listAt_set_other (Nat.ne_of_lt hk)) (Nat.lt_succ_self i)
 
 /-- A pop from a heap: the first item is taken out, a least one, and the last one stored in its place has gone down. -/
-@[fsym] theorem Contents.list_pop_root [WeakOrder lt] (h : Contents List.Perm g (listAt xs) m r)
-    (ho : HeapOrder lt (listAt xs) m) (hu : SiftedDown lt n (listAt (xs.set 0 v)) i (listAt ys)) (hm : m = n + 1)
-    (hn : m ≤ xs.length) (hv : v = listAt xs n)
-    (e : ∀ c, Least lt (listAt xs 0) c → g (listAt xs 0 :: c) = g' c) : Contents List.Perm g' (listAt ys) n r := by
+@[fsym] theorem Contents.list_pop_root [Respects List.Perm g'] (h : Contents List.Perm g (listAt xs) m r)
+    (ho : HeapOrder lt (listAt xs) m) (hu : SiftedDown lt n (listAt (xs.set 0 v)) i (listAt ys)) (_ : WeakOrder lt)
+    (hm : m = n + 1) (hn : m ≤ xs.length) (hv : v = listAt xs n)
+    (e : Least lt (listAt xs 0) (stackOf (listAt ys) n) →
+      g (listAt xs 0 :: stackOf (listAt ys) n) = g' (stackOf (listAt ys) n)) : Contents List.Perm g' (listAt ys) n r := by
   subst hm hv
   exact h.pop_root ho hu (listAt_set_last (by omega)) (fun k _ h0 => listAt_set_other h0) e
 

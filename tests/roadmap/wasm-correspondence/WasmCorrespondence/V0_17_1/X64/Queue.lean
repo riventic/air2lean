@@ -22,7 +22,7 @@ abbrev R := @List.Perm Event
     (s0 s : des_queue_drainLocals) : FAssn :=
   FAssn.ex fun bs => ⟪16 * 32 ≤ bs.size ∧ s.seq.toNat ≤ i10.toNat ∧ s.len.toNat + (i10.toNat - s.seq.toNat) ≤ 32 ∧
       HasItems Event bs s.len.toNat ∧ HeapOrder (byKey key) (itemAt Event bs) s.len.toNat ∧
-      Contents List.Perm (filled (i10.toNat - s.seq.toNat) s.x s.seq) (itemAt Event bs) s.len.toNat r⟫ ⋆
+      Contents List.Perm (filled (leftFrom i10.toNat s.seq.toNat) s.x s.seq) (itemAt Event bs) s.len.toNat r⟫ ⋆
     (up (regionIn i2 A S K 8 bs) ⋆ unmetered)
 @[fsym_inv] def des_queue_drain.loop14.meas (i10 : BitVec 32) (s : des_queue_drainLocals) : Nat :=
   i10.toNat - s.seq.toNat
@@ -30,7 +30,7 @@ abbrev R := @List.Perm Event
     (s0 : des_queue_drainLocals) (x : des_queue_drainExit × des_queue_drainLocals) : FAssn :=
   FAssn.ex fun bs => ⟪x.1 = .br13 ∧ 16 * 32 ≤ bs.size ∧ i10.toNat ≤ x.2.seq.toNat ∧ x.2.len.toNat ≤ 32 ∧
       HasItems Event bs x.2.len.toNat ∧ HeapOrder (byKey key) (itemAt Event bs) x.2.len.toNat ∧
-      Contents List.Perm (filled (i10.toNat - x.2.seq.toNat) x.2.x x.2.seq) (itemAt Event bs) x.2.len.toNat r⟫ ⋆
+      Contents List.Perm (filled (leftFrom i10.toNat x.2.seq.toNat) x.2.x x.2.seq) (itemAt Event bs) x.2.len.toNat r⟫ ⋆
     (up (regionIn i2 A S K 8 bs) ⋆ unmetered)
 
 set_option fsym.report true in
@@ -52,7 +52,7 @@ theorem pushes (i2 : Ptr) (i10 : BitVec 32) (A S : Nat) (K : BlockKind) (r : Bit
 @[fsym_inv] def des_queue_drain.loop131.meas (s : des_queue_drainLocals) : Nat := s.len.toNat
 @[fsym_inv] def des_queue_drain.loop131.post (i2 : Ptr) (A S : Nat) (K : BlockKind) (r : BitVec 64)
     (x : des_queue_drainExit × des_queue_drainLocals) : FAssn :=
-  FAssn.ex fun bs => ⟪(match x.1 with
+  FAssn.ex fun bs => ⟪16 * 32 ≤ bs.size ∧ (match x.1 with
       | .ret v => Contents List.Perm (fun _ => v) (itemAt Event bs) x.2.len.toNat r
       | .br130 => Contents List.Perm (drained x.2.last x.2.hash) (itemAt Event bs) x.2.len.toNat r ∧ x.2.len.toNat = 0
       | _ => False)⟫ ⋆
