@@ -863,7 +863,7 @@ def Func.wholeTy (f : Func) : Nat → TyId → Bool
 /-- The result type of the function type `tn` in the type table of `f`, from its exported signature (`Func.fnTypes`).
 There is none for the calling convention `auto`, or if the table does not have the type whole. -/
 def Func.sigRet? (f : Func) (tn : String) : Option TyId :=
-  ((f.fnTypes.find? fun s => match f.types[s.ty]? with | some (.other n) => n == tn | _ => false).bind (·.ret)).filter
+  ((f.fnTypes.find? fun (s : FnSig) => match f.types[s.ty]? with | some (.other n) => n == tn | _ => false).bind (·.ret)).filter
     (f.wholeTy (f.types.size + 1))
 
 /-- `--io-model translated`: the slots of `Io.VTable` without a contract (`ioSlotContracts`),
