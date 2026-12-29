@@ -609,6 +609,8 @@ theorem encIn_encOf (f : Func) :
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
     · split at he <;> cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
+    · split at he <;> cases he
+      exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
     · split at he
       · obtain ⟨pw, rfl⟩ := ptrValEnc_some he
         refine encIn_via _ _ _ fun v a hv ha => ?_

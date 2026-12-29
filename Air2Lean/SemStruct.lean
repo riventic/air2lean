@@ -725,7 +725,8 @@ theorem optCast_ofOptSlice {motive : Type} (o : Option Zig.Slice) (ptr : Zig.Ptr
 
 /-- `constAgg` at an array of parts as the certificate writes it. -/
 theorem constAgg_agg (f : Func) (t : TyId) (elems : List Val) : constAgg f (.agg t elems.toArray) =
-    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck := rfl
+    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems))
+    else groupInit f t elems.length := rfl
 
 /-- `undefIn` at an array of parts as the certificate writes it. -/
 theorem undefIn_agg (t : TyId) (elems : List Val) : undefIn (.agg t elems.toArray) = undefInAny elems := rfl

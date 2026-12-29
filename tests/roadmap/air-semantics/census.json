@@ -7,8 +7,6 @@
    {"noreturn-variants": 1},
   "`std.Io.Future` values (stage 6)":
    {"futures": 26, "opaque-pointers": 16},
-  "`std.Io.Group` values (stage 6)":
-   {"cond-cancel": 2, "examples/iogroup": 6, "opaque-pointers": 26, "perf-budgets": 2, "spawn-failure": 2, "thread-tuples": 4},
   "`volatile` pointers: an access is a device's (`Zig.vload`, `Zig.vstore`; not staged)":
    {"examples/layout": 4, "perf-budgets": 1, "volatile-effects": 5},
   "a float in memory under an alignment cap or at a target without its encoding (not staged)":
@@ -39,8 +37,6 @@
    {"asm-a64": 42, "asm-crc32": 12, "asm-effects": 24, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
   "optionals in memory (stage 4)":
    {"examples/layout": 4, "perf-budgets": 1},
-  "pointers to a global without a block in the interpreter's initial memory: its initial value has a part, or points to a global with one, without a memory encoding (`withGlobals`, not staged)":
-   {"opaque-pointers": 2},
   "the address of a pointer to a function, whose type has no alignment in the export (not staged)":
    {"pointer-bytes": 6},
   "vectors of lanes that are no integer, float or `bool` (not staged)":
@@ -210,8 +206,6 @@
    {"pointer-width": 16},
   "an item of a value that is no array of the fragment":
    {"big-endian": 21, "lang-long-tail": 14, "pointer-width": 10, "undef-operands": 4, "vector-layouts": 30},
-  "an operand outside the fragment: a pointer to a global without a block":
-   {"opaque-pointers": 2},
   "an operand outside the fragment: a slice constant":
    {"alloc-arena": 37, "alloc-budget": 8, "alloc-fba": 48, "alloc-pools": 1, "alloc-slots": 4, "alloc-translated": 32, "alloc-wrappers": 2, "const-bases": 5, "examples/lists": 2, "global-init": 4, "interfaces": 98, "io-open": 2, "lang-long-tail": 7, "pointer-width": 2, "tuple-memory": 3, "union-bases": 4},
   "an operand outside the fragment: a union constant":
