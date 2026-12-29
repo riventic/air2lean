@@ -56,6 +56,10 @@ private def printPolicy (p : TickPolicy) : String := s!"⟨{bool p.loop}, {bool 
 private def heartbeats (size : Nat) : String :=
   if size == 0 then "" else s!"set_option maxHeartbeats {200000 * (1 + size)} in\n"
 
+/-- The recursion depth of a proof that goes through a list with an item for each of the program's `size` functions. -/
+def depth (size : Nat) : String :=
+  if size ≤ 60 then "" else s!"set_option maxRecDepth {512 + 16 * size} in\n"
+
 /-- The lines of the theorem `name` about `program`, which the certificate calls `prog` and whose functions it calls
 `<source>_<i>`. -/
 def write (name prog source : String) (program : Program) (base : Option Base := none) : Array String × Written := Id.run do
@@ -119,7 +123,7 @@ def write (name prog source : String) (program : Program) (base : Option Base :=
   let codesOf := (base.map (·.written.name)).getD name
   if base.isNone then
     lines := lines.push s!"theorem {name}_order : {eval}increasing {codes} = true := by decide +kernel\n"
-  let deep := if table.size ≤ 60 then "" else s!"set_option maxRecDepth {512 + 16 * table.size} in\n"
+  let deep := depth table.size
   lines := lines.push (s!"{deep}theorem {name}_all : {eval}Rows {codes} {refsOf} {prog}.funcs.toList {owner}_rows :=\n" ++
     s!"  ⟨{", ".intercalate (proofs.push "trivial").toList}⟩\n")
   if base.isNone then
