@@ -46,14 +46,19 @@ def closes : List (BitVec 8) → List (BitVec 8) → Bool
 
 @[fsym_arith] theorem closes_end : closes [] = List.isEmpty := rfl
 
-/-- A character on an empty stack. -/
-@[fsym_arith] theorem closes_empty {x : BitVec 8} {xs : List (BitVec 8)} :
-    closes (x :: xs) [] = if x = 40#8 ∨ x = 91#8 then closes xs [x] else false := rfl
+/-- An opening bracket is pushed. -/
+@[fsym_arith] theorem closes_push {x : BitVec 8} {xs c : List (BitVec 8)} (h : x = 40#8 ∨ x = 91#8) :
+    closes (x :: xs) c = closes xs (x :: c) := by cases c <;> exact ite_eq_left h
 
-/-- A character on a stack whose last bracket is `o`. -/
-@[fsym_arith] theorem closes_open {x o : BitVec 8} {xs c : List (BitVec 8)} : closes (x :: xs) (o :: c) =
-    if x = 40#8 ∨ x = 91#8 then closes xs (x :: o :: c)
-    else if o = 40#8 ∧ x ≠ 41#8 then false else if o = 91#8 ∧ x ≠ 93#8 then false else closes xs c := rfl
+/-- Another character is left and no bracket is open. -/
+@[fsym_arith] theorem closes_empty {x : BitVec 8} {xs : List (BitVec 8)} (h : ¬(x = 40#8 ∨ x = 91#8)) :
+    closes (x :: xs) [] = false := ite_eq_right h
+
+/-- The last open bracket is popped. -/
+@[fsym_arith] theorem closes_pop {x o : BitVec 8} {xs c : List (BitVec 8)} (h : ¬(x = 40#8 ∨ x = 91#8)) :
+    closes (x :: xs) (o :: c) =
+      if o = 40#8 ∧ x ≠ 41#8 then false else if o = 91#8 ∧ x ≠ 93#8 then false else closes xs c :=
+  ite_eq_right h
 
 /-! ## A heap: the greatest item first -/
 

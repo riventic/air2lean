@@ -89,17 +89,17 @@ structure Held where
   size : Nat
   len : Name
 
-/-- The structure that a path pushes on or pops from: it stores at the length and raises it by 1, or it lowers it by 1 and
-loads there. -/
+/-- The structure that a path pushes on or pops from: it stores at the length and raises it, or it lowers it and loads
+there. -/
 def held? (structName : Name) (words : Array Name) (s : Expr) (fixed : Expr → Bool) (r : Run) : MetaM (Option Held) :=
   words.findSomeM? fun f => do
     let (old, new) := (← fieldAt structName s f, ← fieldAt structName r.locals f)
-    let d ← delta? r old new
-    unless d == some 1 || d == some (-1) do return none
+    let some d ← delta? r old new | return none
+    if d == 0 then return none
     return (touches r).findSome? fun t => do
-      guard (t.store == (d == some 1))
+      guard (t.store == decide (d > 0))
       let a ← slot? t.ptr
-      guard (fixed a.base && a.k == (if d == some 1 then old else new))
+      guard (fixed a.base && a.k == (if d > 0 then old else new))
       return { base := a.base, size := a.stride, len := f }
 
 /-- The test `c` (with the outcome `o`) says that the length `len` is 0 (`some true`) or not 0 (`some false`). -/
@@ -110,20 +110,18 @@ def saysEmpty? (len : Expr) (c : Expr) (o : Bool) : MetaM (Option Bool) := do
   if c.isAppOf ``bne || (c.isAppOf `Zig.gt && args[1]!.isConstOf ``Bool.false) then return some !o
   return none
 
-/-- A function of the specification with where its parameters come from: at the locals `e` and the input `xs` left,
-it is a function of the contents. -/
+/-- A function of the specification with where its parameters come from: at the locals `e` it is a function of the
+contents. -/
 structure Reference where
-  fn : Name
   at_ : (e : Expr) → MetaM Expr
   /-- The type of its values. -/
   ty : Expr
   /-- It reads the list of the input's items. -/
   input : Bool
 
-/-- The function `fn` of the contents, items of the type `T`. `moved`: the
-locals that an iteration changes, `left?` the number of iterations left at the given locals, and `input?` the type of the
-input's items and the list of those left. -/
-def reference (structName : Name) (s T : Expr) (moved : Array Name) (left? : Option (Expr → MetaM Expr))
+/-- The function `fn` of the contents. `moved`: the locals that an iteration changes, `left?` the number of iterations
+left at the given locals, and `input?` the type of the input's items and the list of those left. -/
+def reference (structName : Name) (s : Expr) (moved : Array Name) (left? : Option (Expr → MetaM Expr))
     (input? : Option (Expr × (Expr → MetaM Expr))) (fn : Name) : MetaM Reference := do
   forallTelescope (← getConstInfo fn).type fun ps ty => do
     if ty.hasFVar then throwError "the type of its value depends on its parameters"
@@ -146,7 +144,7 @@ def reference (structName : Name) (s T : Expr) (moved : Array Name) (left? : Opt
           | throwError "a parameter of the type `{t}`, and the loop changes no other local of it: it changes {moved}"
         used := used.push f
         froms := froms.push (fieldAt structName · f)
-    return { fn, ty, input, at_ := fun e => return mkAppN (.const fn []) (← froms.mapM (· e)) }
+    return { ty, input, at_ := fun e => return mkAppN (.const fn []) (← froms.mapM (· e)) }
 
 /-- The loop, as its definitions are written from it. -/
 structure Moves where
@@ -206,13 +204,16 @@ def output (m : Moves) (T : Expr) (fn : Name) : MetaM LoopOut := do
   let inputT ← match m.input? with
     | some (_, U) => mkAppM ``List #[U]
     | none => pure (.const ``Unit [])
-  withLocalDeclD `s0 σ fun s0 => withLocalDeclD `r resT fun r => withLocalDeclD `xs inputT fun xs => do
+  withLocalDeclD `r resT fun r => withLocalDeclD `xs inputT fun xs => do
   let left? := m.index?.map fun (j, n) => fun (e : Expr) => do mkAppM `Zig.leftFrom #[← nat n, ← nat (← field e j)]
   let rest? := match m.input?, m.index? with
     | some (_, U), some (j, _) => some (U, fun (e : Expr) => do mkAppM `Zig.listFrom #[xs, ← nat (← field e j)])
     | _, _ => none
-  let F ← withNewMCtxDepth <| reference m.structName s T (changed.filter (· != m.held.len)) left? rest? fn
+  let F ← withNewMCtxDepth <| reference m.structName s (changed.filter (· != m.held.len)) left? rest? fn
   if m.input?.isSome && !F.input then throwError "it has no parameter for the input that the loop reads"
+  if lt?.isSome && (← synthInstance? (← mkAppM `Zig.Respects #[← mkAppOptM ``List.Perm #[T], ← F.at_ s])).isNone then
+    throwError "the structure is a heap, and no instance `Respects List.Perm` says that its value does not depend on the \
+      order of the contents"
   -- the names
   let ghosts := #["A0", "S0", "Z0", "K0", "r0", "ws"]
   let mut (binders, args) := ("", "")

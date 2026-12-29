@@ -58,6 +58,22 @@ folded. -/
 structure Contents (R : List T → List T → Prop) (g : List T → β) (f : Nat → T) (n : Nat) (r : β) : Prop where
   eq : ∀ c, R c (stackOf f n) → g c = r
 
+open Classical in
+/-- Whether `x` is `y`, as a number. -/
+noncomputable def isValue (y x : β) : Nat := if x = y then 1 else 0
+
+/-- Two values of the specification's function are the same. The rules state it for `fsym` in this form: the values are of
+any type, and arithmetic relates the arguments of two calls (`xs` from `i.toNat` on, with `i.toNat = j.toNat + 1` known)
+in a number. -/
+structure SameValue (x y : β) : Prop where
+  eq : x = y
+
+@[fsym] theorem SameValue.of_number {x y : β} (h : isValue y x = isValue y y) : SameValue x y := by
+  refine ⟨Classical.byContradiction fun hn => ?_⟩
+  rw [isValue, isValue, ite_eq_right hn, ite_eq_left rfl] at h; exact absurd h (by decide)
+
+@[fsym] theorem SameValue.of_eq {x y : β} (h : x = y) : SameValue x y := ⟨h⟩
+
 /-- `a` is a least one: no item of `c` is before it. -/
 structure Least (lt : T → T → Bool) (a : T) (c : List T) : Prop where
   le : ∀ b ∈ c, lt b a = false
@@ -106,14 +122,15 @@ theorem stackOf_root (h0 : f₁ 0 = f n) (h : ∀ k, k < n → k ≠ 0 → f₁ 
 
 /-- A step that leaves the contents alone, and the entry of a loop after another one. -/
 @[fsym] theorem Contents.stay [SameContents R] [Respects R g'] (h : Contents R g f n r) (hm : m = n)
-    (e : g' (stackOf f n) = g (stackOf f n)) : Contents R g' f m r := by
-  subst hm; exact ⟨fun c hc => (Respects.eq hc).trans (e.trans (h.eq _ (SameContents.refl _)))⟩
+    (e : SameValue (g' (stackOf f n)) (g (stackOf f n))) : Contents R g' f m r := by
+  subst hm; exact ⟨fun c hc => (Respects.eq hc).trans (e.eq.trans (h.eq _ (SameContents.refl _)))⟩
 
 /-- **The exit**: the value does not depend on the contents. -/
 @[fsym_arith] theorem contents_const [SameContents R] {v : β} : Contents R (fun _ => v) f n r = (v = r) :=
   propext ⟨fun h => h.eq _ (SameContents.refl _), fun h => ⟨fun _ _ => h⟩⟩
 
-instance : Respects List.Perm (List.isEmpty (α := T)) := ⟨fun h => by rw [Bool.eq_iff_iff]; simp [List.isEmpty_iff, ← List.length_eq_zero_iff, h.length_eq]⟩
+instance : Respects List.Perm (List.isEmpty (α := T)) := ⟨fun h => by
+  rw [Bool.eq_iff_iff]; simp [List.isEmpty_iff, ← List.length_eq_zero_iff, h.length_eq]⟩
 
 /-- An exit whose value says whether the structure is empty. -/
 @[fsym_arith] theorem contents_isEmpty [SameContents R] [Respects R (List.isEmpty (α := T))] {v : Bool} :
@@ -123,28 +140,51 @@ instance : Respects List.Perm (List.isEmpty (α := T)) := ⟨fun h => by rw [Boo
     fun h => ⟨fun c hc => (Respects.eq (g := List.isEmpty) hc).trans (e.trans h.symm)⟩⟩
 
 theorem Contents.push [SameContents R] [Respects R g'] (h : Contents R g f n r) (hf : ∀ k, k < n → f₁ k = f k)
-    (hp : R (stackOf f' (n + 1)) (stackOf f₁ (n + 1))) (e : g' (f₁ n :: stackOf f n) = g (stackOf f n)) :
+    (hp : R (stackOf f' (n + 1)) (stackOf f₁ (n + 1))) (e : SameValue (g' (f₁ n :: stackOf f n)) (g (stackOf f n))) :
     Contents R g' f' (n + 1) r := by
   refine ⟨fun c hc => ?_⟩
-  rw [Respects.eq (g := g') (SameContents.trans hc hp), stackOf, stackOf_congr hf, e]
+  rw [Respects.eq (g := g') (SameContents.trans hc hp), stackOf, stackOf_congr hf, e.eq]
   exact h.eq _ (SameContents.refl _)
 
 /-- **A pop of the last item.** -/
 @[fsym] theorem Contents.pop [SameContents R] [Respects R g'] (h : Contents R g f m r) (hm : m = n + 1)
-    (e : g (f n :: stackOf f n) = g' (stackOf f n)) : Contents R g' f n r := by
-  subst hm; exact ⟨fun c hc => (Respects.eq hc).trans (e.symm.trans (h.eq _ (SameContents.refl _)))⟩
+    (e : SameValue (g (f n :: stackOf f n)) (g' (stackOf f n))) : Contents R g' f n r := by
+  subst hm; exact ⟨fun c hc => (Respects.eq hc).trans (e.eq.symm.trans (h.eq _ (SameContents.refl _)))⟩
 
-theorem Contents.pop_root [WeakOrder lt] [Respects List.Perm g'] (h : Contents List.Perm g f (n + 1) r) (ho : HeapOrder lt f (n + 1))
+theorem Contents.pop_root [WeakOrder lt] [Respects List.Perm g'] (h : Contents List.Perm g f (n + 1) r)
+    (ho : HeapOrder lt f (n + 1))
     (hu : SiftedDown lt n f₁ i f') (h0 : f₁ 0 = f n) (hf : ∀ k, k < n → k ≠ 0 → f₁ k = f k)
-    (e : Least lt (f 0) (stackOf f' n) → g (f 0 :: stackOf f' n) = g' (stackOf f' n)) :
+    (e : Least lt (f 0) (stackOf f' n) → SameValue (g (f 0 :: stackOf f' n)) (g' (stackOf f' n))) :
     Contents List.Perm g' f' n r := by
   refine ⟨fun c hc => ?_⟩
   have hp : (f 0 :: stackOf f' n).Perm (stackOf f (n + 1)) :=
     ((stackOf_perm hu.perm).cons _).trans (stackOf_root h0 hf).symm
-  rw [Respects.eq (g := g') hc, ← e ⟨fun b hb => ?_⟩]
+  rw [Respects.eq (g := g') hc, ← (e ⟨fun b hb => ?_⟩).eq]
   · exact h.eq _ hp
   · obtain ⟨k, hk, rfl⟩ := mem_stackOf (hp.mem_iff.mp (List.mem_cons_of_mem _ hb))
     exact ho.root_le hk
+
+/-- An exit that has read the last item and leaves it. -/
+@[fsym] theorem Contents.peek [SameContents R] [Respects R g'] (h : Contents R g f n r) (hn : 0 < n)
+    (e : SameValue (g (f (n - 1) :: stackOf f (n - 1))) (g' (f (n - 1) :: stackOf f (n - 1)))) : Contents R g' f n r := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hn)
+  exact ⟨fun c hc => (Respects.eq hc).trans (e.eq.symm.trans (h.eq _ (SameContents.refl _)))⟩
+
+/-- The first `n` items of a heap without the first one. -/
+def belowRoot (f : Nat → T) (n : Nat) : List T := stackOf (fun k => if k = 0 then f (n - 1) else f k) (n - 1)
+
+/-- An exit that has read the first item of a heap, a least one, and leaves it. -/
+@[fsym] theorem Contents.peek_root [Respects List.Perm g'] (h : Contents List.Perm g f n r) (ho : HeapOrder lt f n)
+    (_ : WeakOrder lt) (hn : 0 < n)
+    (e : Least lt (f 0) (belowRoot f n) → SameValue (g (f 0 :: belowRoot f n)) (g' (f 0 :: belowRoot f n))) :
+    Contents List.Perm g' f n r := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hn)
+  have hp : (stackOf f (m + 1)).Perm (f 0 :: belowRoot f (m + 1)) :=
+    stackOf_root (ite_eq_left rfl) fun k _ h0 => ite_eq_right h0
+  have hl : Least lt (f 0) (belowRoot f (m + 1)) := ⟨fun b hb => by
+    obtain ⟨k, hk, rfl⟩ := mem_stackOf (hp.symm.mem_iff.mp (List.mem_cons_of_mem _ hb))
+    exact ho.root_le hk⟩
+  exact ⟨fun c hc => (Respects.eq (hc.trans hp)).trans ((e hl).eq.symm.trans (h.eq _ hp.symm))⟩
 
 /-- A rule whose conclusion does not name the comparison asks for its order by a premise. -/
 @[fsym_arith] theorem weakOrder_eq [h : WeakOrder lt] : WeakOrder lt = True := eq_true h
@@ -154,6 +194,8 @@ theorem Contents.pop_root [WeakOrder lt] [Respects List.Perm g'] (h : Contents L
 /-- The items of `xs` from `i` on: the input left. Arithmetic takes the first one out where the walk knows that there is one
 or that there is none. -/
 def listFrom (xs : List T) (i : Nat) : List T := xs.drop i
+
+@[fsym_arith] theorem listFrom_zero {xs : List T} : listFrom xs 0 = xs := rfl
 
 @[fsym_arith] theorem listFrom_cons [Inhabited T] {xs : List T} {i : Nat} (h : i < xs.length) :
     listFrom xs i = xs[i]! :: listFrom xs (i + 1) := by
@@ -396,14 +438,16 @@ variable [Inhabited T]
 
 /-- A push that needs no repair. -/
 @[fsym] theorem Contents.region_push [SameContents R] [Respects R g'] (h : Contents R g (itemAt T bs) n r)
-    (hm : m = n + 1) (hs : SameItems T bs bs₁ 0 n) (e : g' (storedAt T bs₁ n :: stackOf (itemAt T bs) n) = g (stackOf (itemAt T bs) n)) :
+    (hm : m = n + 1) (hs : SameItems T bs bs₁ 0 n)
+    (e : SameValue (g' (storedAt T bs₁ n :: stackOf (itemAt T bs) n)) (g (stackOf (itemAt T bs) n))) :
     Contents R g' (itemAt T bs₁) m r := by
   subst hm; exact h.push (fun k hk => itemAt_congr (hs.item k (Nat.zero_le _) hk)) (SameContents.refl _) e
 
 /-- A push on a heap: the item stored after the last one has gone up. -/
 @[fsym] theorem Contents.region_push_up [Respects List.Perm g'] (h : Contents List.Perm g (itemAt T bs) n r)
     (hu : SiftedUp lt (itemAt T bs₁) i (itemAt T bs')) (hi : i = n) (hm : m = n + 1) (hs : SameItems T bs bs₁ 0 n)
-    (e : g' (storedAt T bs₁ n :: stackOf (itemAt T bs) n) = g (stackOf (itemAt T bs) n)) : Contents List.Perm g' (itemAt T bs') m r := by
+    (e : SameValue (g' (storedAt T bs₁ n :: stackOf (itemAt T bs) n)) (g (stackOf (itemAt T bs) n))) :
+    Contents List.Perm g' (itemAt T bs') m r := by
   subst hm hi
   exact h.push (fun k hk => itemAt_congr (hs.item k (Nat.zero_le _) hk))
     (stackOf_perm (hu.perm (Nat.lt_succ_self i))) e
@@ -416,10 +460,10 @@ variable [Inhabited T]
 
 /-- A pop from a heap: the first item is taken out, a least one, and the last one stored in its place has gone down. -/
 @[fsym] theorem Contents.region_pop_root [Respects List.Perm g'] (h : Contents List.Perm g (itemAt T bs) m r)
-    (ho : HeapOrder lt (itemAt T bs) m) (hu : SiftedDown lt n (itemAt T bs₁) i (itemAt T bs')) (_ : WeakOrder lt) (hm : m = n + 1)
-    (hs : SameItems T bs bs₁ 1 n) (h0 : storedAt T bs₁ 0 = itemAt T bs n)
+    (ho : HeapOrder lt (itemAt T bs) m) (hu : SiftedDown lt n (itemAt T bs₁) i (itemAt T bs')) (_ : WeakOrder lt)
+    (hm : m = n + 1) (hs : SameItems T bs bs₁ 1 n) (h0 : storedAt T bs₁ 0 = itemAt T bs n)
     (e : Least lt (itemAt T bs 0) (stackOf (itemAt T bs') n) →
-      g (itemAt T bs 0 :: stackOf (itemAt T bs') n) = g' (stackOf (itemAt T bs') n)) :
+      SameValue (g (itemAt T bs 0 :: stackOf (itemAt T bs') n)) (g' (stackOf (itemAt T bs') n))) :
     Contents List.Perm g' (itemAt T bs') n r := by
   subst hm
   exact h.pop_root ho hu h0 (fun k hk h0 => itemAt_congr (hs.item k (Nat.pos_of_ne_zero h0) hk)) e
@@ -452,14 +496,16 @@ theorem listAt_set_other {k : Nat} (h : k ≠ n) : listAt (xs.set n v) k = listA
 
 /-- A push that needs no repair. -/
 @[fsym] theorem Contents.list_push [SameContents R] [Respects R g'] (h : Contents R g (listAt xs) n r) (hm : m = n + 1)
-    (hn : n < xs.length) (e : g' (v :: stackOf (listAt xs) n) = g (stackOf (listAt xs) n)) : Contents R g' (listAt (xs.set n v)) m r := by
+    (hn : n < xs.length) (e : SameValue (g' (v :: stackOf (listAt xs) n)) (g (stackOf (listAt xs) n))) :
+    Contents R g' (listAt (xs.set n v)) m r := by
   subst hm
   exact h.push (fun k hk => listAt_set_other (Nat.ne_of_lt hk)) (SameContents.refl _) (by rwa [listAt_set_last hn])
 
 /-- A push on a heap: the item stored after the last one has gone up. -/
 @[fsym] theorem Contents.list_push_up [Respects List.Perm g'] (h : Contents List.Perm g (listAt xs) n r)
     (hu : SiftedUp lt (listAt (xs.set n v)) i (listAt ys)) (hi : i = n) (hm : m = n + 1) (hn : n < xs.length)
-    (e : g' (v :: stackOf (listAt xs) n) = g (stackOf (listAt xs) n)) : Contents List.Perm g' (listAt ys) m r := by
+    (e : SameValue (g' (v :: stackOf (listAt xs) n)) (g (stackOf (listAt xs) n))) :
+    Contents List.Perm g' (listAt ys) m r := by
   subst hm hi
   exact h.push (fun k hk => listAt_set_other (Nat.ne_of_lt hk)) (stackOf_perm (hu.perm (Nat.lt_succ_self i)))
     (by rwa [listAt_set_last hn])
@@ -474,7 +520,8 @@ theorem listAt_set_other {k : Nat} (h : k ≠ n) : listAt (xs.set n v) k = listA
     (ho : HeapOrder lt (listAt xs) m) (hu : SiftedDown lt n (listAt (xs.set 0 v)) i (listAt ys)) (_ : WeakOrder lt)
     (hm : m = n + 1) (hn : m ≤ xs.length) (hv : v = listAt xs n)
     (e : Least lt (listAt xs 0) (stackOf (listAt ys) n) →
-      g (listAt xs 0 :: stackOf (listAt ys) n) = g' (stackOf (listAt ys) n)) : Contents List.Perm g' (listAt ys) n r := by
+      SameValue (g (listAt xs 0 :: stackOf (listAt ys) n)) (g' (stackOf (listAt ys) n))) :
+    Contents List.Perm g' (listAt ys) n r := by
   subst hm hv
   exact h.pop_root ho hu (listAt_set_last (by omega)) (fun k _ h0 => listAt_set_other h0) e
 

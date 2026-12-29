@@ -1253,6 +1253,58 @@ each with its reason in the record: a child that is not compared (`leftOnly`), t
 moved and not exchanged (`lost`), and a heap with four children an item (`wide`). Zig 0.15.2 and 0.14.1 read each item of a
 local array through a copy of the whole array, so `least` has an invariant from 0.16.0 on only.
 
+### Implemented: the contents of a structure (ledger #invgen-heap-order)
+
+A loop that moves items: it pushes the items of its input on a structure, or pops them off, or both
+(`Air2Lean/InvGenContents.lean`). The **structure** is an array with its length in a local; the items below the length are
+the **contents**. All of this is read off the body's paths:
+
+* the length: a local that a path raises by 1 where it stores an item at the old length (a **push**), or lowers by 1
+  where it loads one at the new length (a **pop**, of that item or of the first one, whose place it takes);
+* the order: an inner loop of the heap family makes the structure a **heap** by that loop's comparison. Without one it is a
+  **stack**;
+* the input: an index that goes up by 1 below a bound, and the items of one other array that are loaded at it;
+* the measure: the iterations left if there is an index, else the length;
+* the bound of the length: from the program's own test, else from the iterations left.
+
+What the loop computes comes from the specification: **a function of the contents**, given by `--contract`. It says what the
+program's result is from there on. Its last parameter is the list of the contents. The others are, by their types, the
+items of the input that are left (a list), the number of iterations left (a `Nat`), and locals that the iterations move, in
+order. The invariant says that its value has not changed since the entry (`ZigLean/Sep/Inv/Contents.lean`):
+
+    F.loopN.inv … r0 s0 s = ∃ ws, ⟪… ∧ HeapOrder lt (itemAt T ws) s.n ∧ Contents R (f (listFrom xs s.i) s.x) (itemAt T ws) s.n r0⟫ ⋆ up (regionIn p A S K al ws) ⋆ …
+
+`Contents R g items n r0` says that `g` has the value `r0` at every list that is the contents by `R`: the items themselves
+for a stack, the last one first (`Eq`), and any order of them for a heap (`List.Perm`). An exit says the same of the value
+returned; where the loop's test has found the structure empty, `f` is taken at no contents. So the function is the only
+link between the loops of a function: the exit of the loop that pushes is the entry of the one that pops.
+
+`fsym` checks the step by one library rule for each way of moving an item (a push, a push that a sift up repairs, a pop of the
+last item, a pop of the first one that a sift down repairs), over a region of bytes and over a list. Each leaves an equation
+between two values of the specification's function, which the client's own equations decide (`@[fsym_arith]`: one for each
+way of moving an item). A pop from a heap may use that the item is a least one (`Least lt x c`), and the client says
+that its function does not depend on the order (`Respects List.Perm f`). The generator knows no function, no element type and
+no comparison: it takes the first given function whose parameters fit and with which `fsym` checks the step.
+
+Clients: the two outer loops of `des_queue_drain` (`tests/roadmap/wasm-correspondence`, 8 translations: events in a local array,
+pushed from a generator's state and popped into a hash), whose hand-written invariants and lemmas are deleted, and
+`tests/roadmap/loop-tactics/moves` (Zig 0.17.1 and 0.16.0: a stack in a slice, a stack that one loop pushes on and pops
+from with exits in between, and a heap in a slice whose first item is a greatest one). Outside, each with its reason in the
+record:
+
+* an iteration that moves two items (`twice`), or a length that is computed;
+* a pop where no test and no index says that there is an item (`blind`), and pushes that nothing bounds;
+* a store outside the structure (`unload`: popped items that go to another array), two input arrays, and an input read at
+  another place than the index;
+* a program that computes another value than the function (`skewed`): the record has the equation that `fsym` could not
+  prove.
+
+Not covered: a queue that takes items out at a second index (first in, first out: the contents then start at that index), and
+a structure behind functions (`push(q, x)` as a call, whose contract says what becomes of the contents). Both change what the
+contents are read from, not the invariant's shape. The arithmetic compares a word argument of the function as it is written
+(ledger #arith-word-argument), so a client writes a word that the program computes by checked arithmetic or a cast by
+its value (`Order.lean`: `BitVec.ofNat 64 e.seq.toNat`).
+
 ### Implemented: loops of a labelled `switch` (ledger #invgen-switch-loop)
 
 The translation of a labelled `switch` is a loop whose selector is the local `dispatchValueN` and whose exit
@@ -1932,17 +1984,15 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
-| `tests/roadmap/wasm-correspondence` `des_queue_drain`, the 2 outer loops in 8 translations | 16 | none | the loops that push and pop the events: their invariants say which events the heap holds and what the hash has read (`Filled`, `Draining`), which is the function's specification. The 2 loops that repair the order are generated ("The order of a binary heap") |
 | `tests/roadmap/dispatch` `countdown` | 2 | none | a labelled `switch` whose next state is computed: the inner selector is the counter, and the invariant relates it to two locals, which no function of a state says |
 | `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 44 loops keep a hand-written invariant: 18 concurrent and 26 sequential, 16 of these in the
-translations of `des_queue_drain` (written once; the other translations have the same text).
+So 28 loops keep a hand-written invariant: 18 concurrent and 10 sequential.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
-themselves. Without them it was 45, and the tokenizer's loop makes it 44. Two entries of the concurrent row changed and
+themselves. Without them it was 45. The tokenizer's loop made it 44, and the 2 outer loops of `des_queue_drain` in 8 translations make it 28. Two entries of the concurrent row changed and
 its sum did not: `cond-timeout` instantiates the invariants of `Proofs/Shared`, which has 6, and `event-reuse` has 1.
 
 ### Engine ledger rows

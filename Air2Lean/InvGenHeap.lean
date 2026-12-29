@@ -253,9 +253,11 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     | none =>
       binders := s!"{binders}(h0 : List {T}) "
       args := s!"{args}h0 "
+      -- (the bounds are the list's that the loop holds: at the entry its atom says which one it is, and a bound of `h0` would
+      -- take any list with the bound)
       pure (s!"FAssn.ex fun w0 : List {T} =>\n  ", s!"up (arr {base} w0)", fun x => s!"(listAt {x})",
-        #[s!"{n0} ≤ h0.length"] ++ lens.map (fun l => s!"{n0} ≤ {l}") ++
-          (if up then #[] else #[s!"2 * h0.length < 2 ^ {w}"]),
+        #[s!"{n0} ≤ w0.length"] ++ lens.map (fun l => s!"{n0} ≤ {l}") ++
+          (if up then #[] else #[s!"2 * w0.length < 2 ^ {w}"]),
         #["w0.length = h0.length"])
   let (now, done, place, measure, says) ← match bound? with
     | none => pure (s!"SiftUp {ltText} {items "h0"} {i0} {items "w0"} {i}",
@@ -278,7 +280,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
 def read (ns body again : Name) (contracts : Array (Name × Name)) : MetaM (Option (LoopOut × Repair)) := do
   let some (.defnInfo d) := (← getEnv).find? body | return none
   let eqs ← Value.equations contracts
-  lambdaTelescope (nameInsts 0 d.value) fun xs code => define ns body again xs code eqs (!contracts.isEmpty)
+  lambdaTelescope (nameInsts 0 d.value) fun xs code => define ns body again xs code eqs (!eqs.isEmpty)
 
 end Heap
 
