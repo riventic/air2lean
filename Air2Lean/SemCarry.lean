@@ -329,7 +329,9 @@ termination_by rules.length
 decreasing_by
   obtain ⟨r, hr, h⟩ := List.any_eq_true.1 h
   refine List.length_filter_lt_length_iff_exists.2 ⟨r, hr, ?_⟩
-  simp [h]
+  show ¬ (!runs r) = true
+  rw [h]
+  decide
 
 /-- The parameters that are carried: those of the type `Zig.Bytes T` (`Func.raw`), and with `closed` those that an
 argument without a value reaches, which no function reads (`Zig.undefArg`), and those of the functions that share a
