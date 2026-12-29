@@ -116,13 +116,21 @@ lookup and derived classification. For each selected function `f`, `air_f` names
 function; native round-trip checks compare the complete program to the decoded golden AIR.
 One theorem `policies` states the step-policy table `program.tickPolicies` (every function's
 loop and entry ticks, the call groups and classifications computed once); each function's
-`policy_f`/`entry_f` reads its entry (`Program.tickPolicy_of_tickPolicies`). The emitter reads the
-same table. Its proof (`Eval.tickPolicies_of`, `Air2Lean/PolicyEval.lean`) is one kernel evaluation of
-the analyses with evaluated lists, each proven equal to the original; the original definitions, written for the
-compiler, take more than 12 GB in the kernel for a program of 25 functions, the evaluated ones 2.4 GB. The
-kernel's work on a string literal grows with the square of its length, and the name of a function type can have
-hundreds of characters: a theorem of its own (`policies_targets_i`) states the targets of each type of an
-indirect call. `Certificate.policiesCert` writes these theorems for any quoted program.
+`tick_f` reads its entry (`Program.tickPolicy_of_tickPolicies`), and `policy_f`/`entry_f`/`frame_f` are
+projections of that. The emitter reads the same table.
+
+The kernel evaluates no analysis on the whole program. Its work on a string literal grows with the square of
+the length, arrays are lists to it, and it keeps what it has computed until the end of a declaration. So the proof
+(`Eval.tickPolicies_of`, `Air2Lean/PolicyTable.lean`) is split:
+
+* `policies_codes` gives each name a number, and `policies_targets_i` the targets of each type of an indirect call.
+* `policies_row_i` states what the analyses read of function `i` (its flags, callees, tasks and call edges, by
+  number). This is the only part that reads function bodies, a declaration for each.
+* `policies_table` evaluates the closures and the call groups on these rows. Sets of names are the bits of a number,
+  which the kernel computes with directly.
+
+`Air2Lean.PolicyCert.write` writes these theorems for any quoted program. The exported program (`rawPolicies`) takes
+the rows of the functions that no rewrite changed from `policies`, and the table too if all rows are equal.
 
 A requested certificate that cannot be built at all (the compiler metadata of a recursive
 group, an inconsistent proof clique) fails the

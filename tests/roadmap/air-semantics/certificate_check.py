@@ -173,7 +173,7 @@ def verdict(cert, result):
     for theorem in declared:
         own = theorem.removeprefix('completeHelpers.')
         for name, stem in by_length:
-            if re.match(rf'(?:air_|lookup_|policy_|entry_|frame_)?{re.escape(stem)}(?:[_.]|$)', own):
+            if re.match(rf'(?:air_|lookup_|tick_|policy_|entry_|frame_)?{re.escape(stem)}(?:[_.]|$)', own):
                 owned[name].add(own.partition(stem)[2])
                 if theorem in bad:
                     out[name].append(theorem)
