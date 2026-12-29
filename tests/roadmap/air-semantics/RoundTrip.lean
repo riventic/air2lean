@@ -54,7 +54,7 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
   IO.println s!"{dir}: {program.funcs.size} original AIR terms and {table.length} certified names bound"
 
 /-- `raw` is the program of the AIR files, each decoded as exported (`normalizeCanonical`, no rewrite). A function
-whose certificate is over values carried as bytes (another type table) has them here too, and no `_raw` theorem. -/
+with values carried as bytes (`Certificate.hasCarried`) has them here too: `beforeProgram` has it without them. -/
 def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
   let entries ← dir.readDir
   let texts ← (entries.filter (·.fileName.endsWith ".json")).mapM (IO.FS.readFile ·.path)
@@ -68,8 +68,8 @@ def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
   let source ← match Sem.withGlobals ⟨source, raw.models⟩ with
     | .ok s =>
       let carried := (Certificate.carriedInput s.prog #[]).1.funcs
-      pure <| ((s.prog.funcs.zip carried).zip raw.funcs).map fun ((g, c), f) =>
-        if f.types.size == g.types.size then g else c
+      pure <| (s.prog.funcs.zip carried).map fun (g, c) =>
+        if Certificate.hasCarried c then c else g
     | .error e => throw (IO.userError s!"{dir}: {e}")
   for f in raw.funcs, g in source do
     unless Certificate.printFunc f == Certificate.printFunc g && (Certificate.printFunc g).isSome do

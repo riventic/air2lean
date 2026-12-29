@@ -263,7 +263,8 @@ def flatInst (i : Inst) : M (Array Inst) := do
   match i.op with
   | .load _ => return #[{ i with ty := if c.unused.contains i.id then c.carriedTy (c.bytesOf i.ty) else ty }]
   | .alloc =>
-    if c.blocks.contains i.id && (regAlloc c.f i.id i.ty || copyAlloc c.f i.id i.ty) then return (← emit #[i] i.ty (.bitcast false (.inst i.id))).1
+    if c.blocks.contains i.id && (regAlloc c.f i.id i.ty || copyAlloc c.f i.id i.ty) then
+      return (← emit #[i] i.ty (.bitcast false (.inst i.id))).1
     else return #[i]
   | .ret v => if c.facts.rets.contains c.f.name then place true v .ret else return #[i]
   | .br t v => if c.carried.contains t then place true v (.br t) else return #[i]

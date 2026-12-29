@@ -197,9 +197,9 @@ private def definedTheorem (f : Func) (plan : Sem.Retype.Plan) (d : String) (t :
     | none => "none"
   return #[s!"/-- `{f.name}`, as exported, for runs whose loaded values have no undefined part (`Sem.Retype.EndsAlike`). -/",
     s!"theorem {d}_raw_defined{values} {drop t.binders} :", s!"{bytes}    Retype.EndsAlike {ret}",
-    s!"      ((run beforeProgram {str f.name} [{args}]).run m)", s!"      ({t.rhs}) := by",
-    "  intro" ++ String.join (shapes.map fun (_, k) => s!" p{k}"),
-    s!"  have h : {t.stmt (canon t.encArgs)} := by"] ++ (t.bridge.map (s!"    rw [{·}]")).toArray ++
+    s!"      ((run beforeProgram {str f.name} [{args}]).run m)", s!"      ({t.rhs}) := by"] ++
+    (if shapes.isEmpty then #[] else #["  intro" ++ String.join (shapes.map fun (_, k) => s!" p{k}")]) ++
+    #[s!"  have h : {t.stmt (canon t.encArgs)} := by"] ++ (t.bridge.map (s!"    rw [{·}]")).toArray ++
     #[s!"    exact {t.proof}", s!"  exact .of_run (raw_carried (n := {str f.name}) rfl ({held})) ({bound}) ({below})", ""]
 
 /-- A list of functions as a proof of `Linked`. -/
@@ -413,12 +413,16 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     groups := match groups.back? with
       | some (n, fs) => if n + size ≤ 200 then groups.pop.push (n + size, fs ++ facts) else groups.push (size, facts)
       | none => #[(size, facts)]
-  -- The certificate's facts about the panic handlers: `cbv` takes seconds for a name in the table (`panicTable?`).
-  let handlers := (body.splitOn "\ntheorem callee_").tail.filterMap fun s => match (s.splitOn "\n").head? with
-    | some line => if (line.splitOn " = some ").length == 2 then (line.splitOn " ").head?.map ("callee_" ++ ·) else none
+  -- The certificate's facts about the names that functions call: `cbv` takes seconds for a name in a table
+  -- (`panicTable?`), and `Retype.ok` reads that of the panic handlers and that of `std`'s bound functions.
+  let known := (body.splitOn "\ntheorem ").tail.filterMap fun s => match (s.splitOn "\n").head? with
+    | some line =>
+      let handler := line.startsWith "callee_" && (line.splitOn " = some ").length == 2
+      let name := line.startsWith "callee_" || line.startsWith "bound_" && (line.splitOn " : boundStdFn? ").length == 2
+      if handler || name && !alike.isEmpty then (line.splitOn " ").head? else none
     | none => none
-  unless handlers.isEmpty do
-    lines := lines ++ #[s!"attribute [local cbv_eval] {" ".intercalate handlers}", ""]
+  unless known.isEmpty do
+    lines := lines ++ #[s!"attribute [local cbv_eval] {" ".intercalate known}", ""]
   let mut proofs : Std.HashMap String String := {}
   for (size, facts) in groups, k in [:groups.size] do
     lines := lines ++ #[s!"set_option maxHeartbeats {400000 + 4000 * size} in",
