@@ -121,31 +121,6 @@ theorem lift {x : Result α} {y : Result β} (h : DefR R x y) :
 
 theorem stuck (y : MemM β) : DefM R (StateT.lift Sem.stuck : MemM α) y := fun _ => .stuck
 
-/-- What refines the run before (`⊑`, `≼`) comes first, and what the run after refines comes last. -/
-theorem trans_ub {x x' : MemM α} {y : MemM β} (hx : UbM x x') (h : DefM R x' y) : DefM R x y := fun m => by
-  have hx : UbOut (x.run m).run (x'.run m).run := ubM_memM.1 hx m
-  rcases hx with hx | hx | hx
-  · exact .of_undefined _ (.inl hx)
-  · exact .of_undefined _ (.inr (.inl hx))
-  · unfold DefR
-    rw [hx]
-    exact h m
-
-theorem trans_le {x : MemM α} {y y' : MemM β} (h : DefM R x y) (hy : y ⊑ y') : DefM R x y' := fun m => by
-  have hy : FlatOrder.rel (b := none) (y.run m).run (y'.run m).run := hy m
-  have h := h m
-  unfold DefR at h ⊢
-  generalize (x.run m).run = r at h
-  generalize (y.run m).run = r' at h hy
-  generalize (y'.run m).run = r'' at hy
-  cases hy with
-  | refl => exact h
-  | bot =>
-    cases h with
-    | stuck => exact .stuck
-    | illegal => exact .illegal
-    | unspecified => exact .unspecified
-
 theorem admissible_left (y : MemM β) : admissible fun x : MemM α => DefM R x y := by
   refine admissible_pi_apply (fun m (r : Result (α × Zig.Mem)) =>
     DefR (fun p q => R p.1 q.1 ∧ p.2 = q.2) r (y.run m)) fun m => ?_

@@ -10001,27 +10001,6 @@ def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 49)
-(@_root_.instOfNatNat
-(nat_lit 49)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3)))
-(@_root_.Air2Lean.Op.bitcast
-@_root_.Bool.false
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
 (nat_lit 37)
 (@_root_.instOfNatNat
 (nat_lit 37)))
@@ -11206,7 +11185,7 @@ def source_9 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 2))))))
 (@_root_.List.nil
-@_root_.Air2Lean.Inst)))))))))))))
+@_root_.Air2Lean.Inst))))))))))))
 (@_root_.List.toArray
 @_root_.Air2Lean.Ty
 (@_root_.List.cons
@@ -18750,7 +18729,6 @@ def raw_9 : Func :=
     ⟨1, 1, (.arg 1)⟩,
     ⟨2, 2, (.line 2)⟩,
     ⟨3, 3, .alloc⟩,
-    ⟨49, 3, (.bitcast false (.inst 3))⟩,
     ⟨4, 2, (.line 2)⟩,
     ⟨5, 4, (.unionTag (.inst 0))⟩,
     ⟨6, 2, (.block #[⟨45, 5, (.switchBr (.inst 5) #[{ items := #[(.enumTag 4 (0 : Int))], ranges := #[], body := #[⟨7, 1, (.structFieldVal (.inst 0) 0)⟩,

@@ -11,8 +11,8 @@ no step.
 
 `execFunc_step` is the theorem about one function and `run_carried` the one about two programs: where the run before
 ends with a value or an error other than `.illegal` and `.unspecified`, the run after ends alike (`≾`,
-`Air2Lean/CarryRel.lean`). Of a run before that is stuck or does not terminate they say nothing. A run that loads a value with an undefined part is `.unspecified` before the step and a
-value after it, so no stronger relation holds.
+`Air2Lean/CarryRel.lean`). Of a run before that is stuck or does not terminate they say nothing. A run that loads a
+value with an undefined part is `.unspecified` before the step and a value after it, so no stronger relation holds.
 -/
 
 namespace Air2Lean.Sem
