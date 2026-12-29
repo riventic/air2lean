@@ -40,8 +40,8 @@ CHAIN = {
                                      'def shell (f : Func) : Func := { f.withBody #[] {} with types := #[] }',
                                      '', proof=['fnLookup_shell']),
     # Two programs whose calls of an open type have other result types.
-    'chain-open-calls-unchecked': one('''∨ q.funcs.toList.map (callTys (openKey (openTys p))) =
-      p.funcs.toList.map (callTys (openKey (openTys p))) ∧''', '∨ True ∧', '', proof=['openCall_of_shells']),
+    'chain-open-calls-unchecked': one('''∨
+      sameCalls (openKeyK (openTys p)) q.funcs.toList p.funcs.toList = true ∧''', '∨ True ∧', '', proof=['openCall_of_shells']),
 }
 
 # mutations.py's runner over this family alone.

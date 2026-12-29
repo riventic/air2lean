@@ -2,6 +2,7 @@ import Air2Lean.CanonBoolOps
 import Air2Lean.CanonDebug
 import Air2Lean.CanonDupCheck
 import Air2Lean.CanonLanes
+import Air2Lean.PolicyEval
 import Air2Lean.RenumberProgram
 import Air2Lean.SemCheck
 import Air2Lean.SemCopies
@@ -362,6 +363,80 @@ def openKey (ts : List String) (f : Func) (c : Val) : Option String := (f.callee
 /-- The function types that a registry opens in the program. -/
 def openTys (p : Prog) : List String := p.funcs.toList.flatMap (·.openFnTys.toList)
 
+/-! A certificate compares the calls of two programs in the kernel: with the functions of `PolicyEval.lean`. -/
+
+/-- `modelKey`, evaluated. -/
+def modelKeyK (ms : List String) (_ : Func) : Val → Option String
+  | .func n .. => if ms.any (Eval.sameName n) then some n else none
+  | _ => none
+
+theorem modelKeyK_eq (ms : Array String) : modelKey ms = modelKeyK ms.toList := by
+  funext f c
+  cases c <;> try rfl
+  simp only [modelKey, modelKeyK, ← Array.contains_toList, Eval.names_contains]
+
+/-- `openKey`, evaluated. -/
+def openKeyK (ts : List String) (f : Func) (c : Val) : Option String :=
+  match (Eval.calleeFnTy f c).1 with
+  | some tn => if ts.any (Eval.sameText tn) then some tn else none
+  | none => none
+
+theorem openKeyK_eq (ts : List String) : openKey ts = openKeyK ts := by
+  funext f c
+  rw [openKey, openKeyK, Eval.calleeFnTy_eq]
+  cases (Eval.calleeFnTy f c).1 with
+  | none => rfl
+  | some tn =>
+    have h : ts.contains tn = ts.any (Eval.sameText tn) := by
+      rw [List.contains_eq_any_beq]
+      simp only [Eval.text_eq]
+    simp only [Option.filter_some, h]
+
+/-- `callTys`, evaluated. -/
+def callTysK (key : Func → Val → Option String) (f : Func) : List (String × TyId) :=
+  (Eval.insts f.body.toList).toList.filterMap fun i => match i.op with
+    | .call c _ => match key f c with
+      | some n => some (n, i.ty)
+      | none => none
+    | _ => none
+
+theorem callTysK_eq (key : Func → Val → Option String) : callTys key = callTysK key := by
+  funext f
+  rw [callTys, callTysK, Eval.allInsts_eq]
+  congr 1
+  funext i
+  cases i.op <;> try rfl
+  next c _ => cases key f c <;> rfl
+
+/-- Two lists of calls are the same. -/
+def sameTys : List (String × TyId) → List (String × TyId) → Bool
+  | [], [] => true
+  | a :: as, b :: bs => Nat.beq a.2 b.2 && Eval.sameText a.1 b.1 && sameTys as bs
+  | _, _ => false
+
+theorem sameTys_eq : ∀ {a b : List (String × TyId)}, sameTys a b = true → a = b
+  | [], [], _ => rfl
+  | a :: as, b :: bs, h => by
+    simp only [sameTys, ← Eval.text_eq, Bool.and_eq_true, beq_iff_eq] at h
+    rw [show a = b from Prod.ext h.1.2 (Nat.eq_of_beq_eq_true h.1.1), sameTys_eq h.2]
+  | [], _ :: _, h => by cases h
+  | _ :: _, [], h => by cases h
+
+/-- The functions of two programs make the same calls with a name by `key`, one by one. -/
+def sameCalls (key : Func → Val → Option String) : List Func → List Func → Bool
+  | [], [] => true
+  | f :: fs, g :: gs => sameTys (callTysK key f) (callTysK key g) && sameCalls key fs gs
+  | _, _ => false
+
+theorem sameCalls_eq {key : Func → Val → Option String} : ∀ {fs gs : List Func}, sameCalls key fs gs = true →
+    fs.map (callTys key) = gs.map (callTys key)
+  | [], [], _ => rfl
+  | f :: fs, g :: gs, h => by
+    have h := Bool.and_eq_true_iff.1 h
+    rw [List.map_cons, List.map_cons, sameCalls_eq h.2, callTysK_eq, sameTys_eq h.1]
+  | [], _ :: _, h => by cases h
+  | _ :: _, [], h => by cases h
+
 /-- Two programs with one meaning of the functions outside their bodies: the registry's models and the functions
 behind the pointers. -/
 structure Alike (p q : Prog) [Models p] [Models q] : Prop where
@@ -500,8 +575,8 @@ theorem shells_calls {p q : Prog} {key : Func → Val → Option String}
 and the same direct calls of the models. -/
 theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.map shell = p.funcs.toList.map shell)
     (hm : q.models = p.models)
-    (hr : p.models = #[] ∨ q.funcs.toList.map (callTys (modelKey p.modelNames)) =
-      p.funcs.toList.map (callTys (modelKey p.modelNames)) ∧ Models.ext q = Models.ext p) :
+    (hr : p.models = #[] ∨ sameCalls (modelKeyK p.modelNames.toList) q.funcs.toList p.funcs.toList = true ∧
+      Models.ext q = Models.ext p) :
     Alike p q := by
   have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
   have hi (name) : q.isModel name = p.isModel name := by
@@ -512,6 +587,8 @@ theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.m
   · cases hn : p.isModel name with
     | false => rw [modelCall_stuck ((hi name).trans hn), modelCall_stuck hn]
     | true =>
+      have hc := sameCalls_eq hc
+      rw [← modelKeyK_eq] at hc
       have hn' := (Bool.and_eq_true_iff.1 hn).1
       simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', shells_calls h hc]
 
@@ -519,8 +596,8 @@ theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.m
 have the same environment and the same calls of the open types. -/
 theorem openCall_of_shells {Tgt : Type} {p q : Prog} [Environment Tgt p] [Environment Tgt q]
     (h : q.funcs.toList.map shell = p.funcs.toList.map shell) (hm : q.models = p.models)
-    (ho : p.funcs.all (·.openFnTys.isEmpty) = true ∨ q.funcs.toList.map (callTys (openKey (openTys p))) =
-      p.funcs.toList.map (callTys (openKey (openTys p))) ∧
+    (ho : p.funcs.all (·.openFnTys.isEmpty) = true ∨
+      sameCalls (openKeyK (openTys p)) q.funcs.toList p.funcs.toList = true ∧
       Environment.ext (Tgt := Tgt) q = Environment.ext p) :
     openCall Tgt q = openCall Tgt p := by
   funext tn args
@@ -530,7 +607,9 @@ theorem openCall_of_shells {Tgt : Type} {p q : Prog} [Environment Tgt p] [Enviro
   | true =>
     rcases ho with he | ⟨hc, hx⟩
     · exact absurd hn (Bool.eq_false_iff.mp (isOpen_of_empty he tn))
-    · have ht : (openTys p).contains tn = true := by
+    · have hc := sameCalls_eq hc
+      rw [← openKeyK_eq] at hc
+      have ht : (openTys p).contains tn = true := by
         have hn := (Bool.and_eq_true_iff.1 (Bool.and_eq_true_iff.1 hn).1).1
         obtain ⟨i, hi, hf⟩ := Array.any_eq_true.1 hn
         exact List.contains_iff_mem.2 (List.mem_flatMap.2 ⟨p.funcs[i], Array.mem_toList_iff.2 (Array.getElem_mem hi),

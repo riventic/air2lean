@@ -171,10 +171,6 @@ private def called (fact : String → String) (side : String) (functions : Array
   functions.foldr (init := "trivial") fun (i, ptrs) t =>
     s!"⟨⟨{side}_{i}, {bool ptrs}, _, rfl, {fact s!"{side}_calls_{i}"}, {if ptrs then ".inr (by decide +kernel)" else ".inl rfl"}, by decide +kernel⟩, {t}⟩"
 
-/-- The two programs make the same calls with a name by `key` (`Sem.callTys`), evaluated. -/
-private def sameCalls (key : Func → Val → Option String) (p q : Program) : Bool :=
-  p.funcs.map (Sem.callTys key) == q.funcs.map (Sem.callTys key)
-
 /-- The section's report, a line per function. -/
 private def note (lines : Array String) : String := "\n".intercalate
   (["/-! ## The exported functions", "", "`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:", ""] ++
@@ -197,10 +193,10 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   for f in program.funcs, g in raw.funcs do
     unless CanonCertificate.sameFunction (Sem.shell f) (Sem.shell g) do
       throw s!"the exported `{g.name}` differs from the canonical one outside its body"
-  if registry && !sameCalls (Sem.modelKey program.modelNames) raw program then
+  if registry && !Sem.sameCalls (Sem.modelKeyK program.modelNames.toList) raw.funcs.toList program.funcs.toList then
     throw "other calls of the registry's models before the rewrites"
   let opens := Certificate.openTypes program
-  let sameOpens := sameCalls (Sem.openKey (Sem.openTys program)) raw program
+  let sameOpens := Sem.sameCalls (Sem.openKeyK (Sem.openTys program)) raw.funcs.toList program.funcs.toList
   let callsIn := Certificate.calleesIn program
   let (rawPolicies, policies) := (raw.tickPolicies, program.tickPolicies)
   let index (n : String) : Nat := (program.funcs.findIdx? (·.name == n)).getD 0
