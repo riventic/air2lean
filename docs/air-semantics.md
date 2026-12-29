@@ -2258,8 +2258,8 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 ## Next fragments
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-29 (a function counts
-under each of its reasons; in parentheses: by this reason only): inline assembly 105 (105), flagged float operations 63 (47),
-futures 42 (0) and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
+under each of its reasons; in parentheses: by this reason only): inline assembly 105 (105), flagged float operations 63 (47)
+and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2650, an operand outside it 1265,
 a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 957, a local that
