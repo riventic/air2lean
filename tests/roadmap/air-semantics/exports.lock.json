@@ -769,6 +769,6 @@
     "places/places.zig": "83b2a4752115d6cb6ff67a5772b0a878e39ae15b187dcd020be95bf450270b2d",
     "poison/probe.zig": "02f5a7e2385011ec5d380bfbfe90bab6dacfc1f3872fc96544b265a1cc74de8f",
     "switches/recursive.zig": "6dcabfcb9e5cd09d5771aa7c610ec065532f8487654bb94a5c95bd54cee6f1fd",
-    "switches/switches.zig": "4833d797ac153be07f79355c52592f0028cdc684eff05008957a1815c5567c4c"
+    "switches/switches.zig": "0d91663aaa029a8d78b533a757032b1e26e82e91fc2033cdb099efb9f6b10370"
   }
 }
