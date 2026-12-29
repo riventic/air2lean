@@ -69,16 +69,16 @@ def Blind (D : InstId → Bool) {α : Type} (x : StateT Frame M α) : Prop :=
 
 variable {D : InstId → Bool}
 
-theorem blind_still {α : Type} {x : StateT Frame M α} (h : Still x) : Blind D x := by
+theorem blind_offFrame {α : Type} {x : StateT Frame M α} (h : OffFrame x) : Blind D x := by
   obtain ⟨y, h⟩ := h
   intro s s' hs
   simp only [h, Functor.map_map, mapRes, hs]
 
-theorem blind_liftR {α : Type} (x : Result α) : Blind D (liftR x : StateT Frame M α) := blind_still (still_lift _)
+theorem blind_liftR {α : Type} (x : Result α) : Blind D (liftR x : StateT Frame M α) := blind_offFrame (offFrame_lift _)
 
-theorem blind_liftMem {α : Type} (x : MemM α) : Blind D (liftMem x : StateT Frame M α) := blind_still (still_lift _)
+theorem blind_liftMem {α : Type} (x : MemM α) : Blind D (liftMem x : StateT Frame M α) := blind_offFrame (offFrame_lift _)
 
-theorem blind_pure {α : Type} (a : α) : Blind D (pure a : StateT Frame M α) := blind_still (still_pure a)
+theorem blind_pure {α : Type} (a : α) : Blind D (pure a : StateT Frame M α) := blind_offFrame (offFrame_pure a)
 
 theorem blind_bind' {α β : Type} {Q : α → Prop} {x : StateT Frame M α} {k : α → StateT Frame M β}
     (hx : Blind D x) (hok : Ok Q x) (hk : ∀ a, Q a → Blind D (k a)) : Blind D (x >>= k) := by
@@ -301,7 +301,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
     simp only [execInst, hn]
-    exact blind_bind' (blind_still (still_callValue c env name sp args))
+    exact blind_bind' (blind_offFrame (offFrame_callValue c env name sp args))
       (ok_callValue c (hcf.oracle (BodyOk.cons hreg).1) name sp fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
   case case30 =>
@@ -309,7 +309,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
     rw [execInst_call hnf]
-    exact blind_bind' (blind_still (still_callPtr c env callee args))
+    exact blind_bind' (blind_offFrame (offFrame_callPtr c env callee args))
       (ok_callPtr c (hcf.oracle (BodyOk.cons hreg).1) callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
   case case21 | case22 =>
@@ -381,7 +381,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       (fun n e => h15 n e) (fun n v e => h16 n v e) (fun v b e => h17 v b e)
       (fun k idx e => h18 k idx e) (fun p e => h19 p e) (fun p b e => h20 p b e)
       (fun v cs el e => h21 v cs el e) (fun t v e => h22 t v e)]
-    exact blind_bind' (blind_still (still_evalStep c.func env _))
+    exact blind_bind' (blind_offFrame (offFrame_evalStep c.func env _))
       (evalStep_slotOk hinv (BodyOk.cons hreg).1 (fun p e => h12 p e) fun p v e => h13 p v e) fun v hv =>
       ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2 D hD
 

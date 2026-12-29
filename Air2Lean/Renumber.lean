@@ -3130,44 +3130,44 @@ theorem sim_liftR_eq {α : Type} {x₁ x₂ : Result α} (h : x₁ = x₂) :
     Sim (M := M) ρ id (liftR x₁) (liftR x₂) := h ▸ sim_lift _
 
 /-- `x` neither reads nor writes the frame: one computation, whatever the frame is. -/
-def Still {α : Type} (x : StateT Frame M α) : Prop := ∃ y : M α, ∀ s, x.run s = (·, s) <$> y
+def OffFrame {α : Type} (x : StateT Frame M α) : Prop := ∃ y : M α, ∀ s, x.run s = (·, s) <$> y
 
-theorem still_lift {α : Type} (x : M α) : Still (StateT.lift x) :=
+theorem offFrame_lift {α : Type} (x : M α) : OffFrame (StateT.lift x) :=
   ⟨x, fun s => by simp only [StateT.run_lift, map_eq_pure_bind]⟩
 
-theorem still_pure {α : Type} (a : α) : Still (M := M) (pure a) :=
+theorem offFrame_pure {α : Type} (a : α) : OffFrame (M := M) (pure a) :=
   ⟨pure a, fun s => by simp only [StateT.run_pure, map_pure]⟩
 
-theorem still_bind {α β : Type} {x : StateT Frame M α} {k : α → StateT Frame M β} (hx : Still x)
-    (hk : ∀ a, Still (k a)) : Still (x >>= k) := by
+theorem offFrame_bind {α β : Type} {x : StateT Frame M α} {k : α → StateT Frame M β} (hx : OffFrame x)
+    (hk : ∀ a, OffFrame (k a)) : OffFrame (x >>= k) := by
   obtain ⟨y, hy⟩ := hx
   obtain ⟨z, hz⟩ := Classical.axiomOfChoice hk
   exact ⟨y >>= z, fun s => by simp only [StateT.run_bind, hy, hz, bind_map_left, map_bind]⟩
 
 /-- A step on the memory and the scheduler does not depend on the frame. -/
-theorem still_liftC {α : Type} {x : Zig.CM Tgt Frame α} (h : FrameFree x) : Still (M := M) (liftC x) := by
+theorem offFrame_liftC {α : Type} {x : Zig.CM Tgt Frame α} (h : FrameFree x) : OffFrame (M := M) (liftC x) := by
   obtain ⟨y, e, -⟩ := h
   have hrun : ∀ s, x.run s = (·, s) <$> y := fun s => by rw [e, StateT.run_lift, map_eq_pure_bind]
   exact ⟨BodyMonad.conc y, fun s => by simp only [run_liftC, hrun, LawfulBody.conc_map]⟩
 
-theorem sim_still {α : Type} {x : StateT Frame M α} (h : Still x) : Sim ρ id x x := by
+theorem sim_offFrame {α : Type} {x : StateT Frame M α} (h : OffFrame x) : Sim ρ id x x := by
   obtain ⟨y, h⟩ := h
   intro s
   simp only [h, Functor.map_map, mapRes, id]
 
 /-- An instruction's step neither reads nor writes the frame. -/
-theorem still_evalStep (f : Func) (E : Env) (i : Inst) : Still (evalStep f E i : StateT Frame M Value) := by
+theorem offFrame_evalStep (f : Func) (E : Env) (i : Inst) : OffFrame (evalStep f E i : StateT Frame M Value) := by
   unfold evalStep
   split
-  · exact still_liftC (evalAtomic_frameFree f E i)
-  · exact still_lift _
+  · exact offFrame_liftC (evalAtomic_frameFree f E i)
+  · exact offFrame_lift _
 
 /-- An instruction's step on operands that agree: an atomic op does not depend on the frame either. -/
 theorem sim_evalStep {f f' : Func} {E E' : Env} {i i' : Inst}
     (h : (evalStep f' E' i' : StateT Frame M Value) = evalStep f E i) :
     Sim (M := M) ρ id (evalStep f' E' i') (evalStep f E i) := by
   rw [h]
-  exact sim_still (still_evalStep f E i)
+  exact sim_offFrame (offFrame_evalStep f E i)
 
 theorem sim_stuck {α β : Type} {g : β → α} : Sim (M := M) ρ g (liftR (stuck : Result α)) (liftR stuck) :=
   sim_liftR (x := stuck) g
@@ -3184,42 +3184,42 @@ theorem sim_ite {α β : Type} {g : β → α} {c : Prop} [Decidable c] {x₁ x�
   · simp only [if_neg hc]; exact h₂
 
 /-- A call of a function reads nothing of the frame. -/
-theorem still_callFn (c : Ctx M) (via : Option String) (name : String) (vs : List Value) :
-    Still (callFn c via name vs) := by
+theorem offFrame_callFn (c : Ctx M) (via : Option String) (name : String) (vs : List Value) :
+    OffFrame (callFn c via name vs) := by
   unfold callFn
   split
-  · exact still_lift _
-  · exact still_bind (still_lift _) fun _ => still_bind (still_lift _) fun _ => still_lift _
+  · exact offFrame_lift _
+  · exact offFrame_bind (offFrame_lift _) fun _ => offFrame_bind (offFrame_lift _) fun _ => offFrame_lift _
 
 /-- A direct call reads its operands, and nothing of the frame. -/
-theorem still_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
-    Still (callValue c env name worker args) := by
+theorem offFrame_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
+    OffFrame (callValue c env name worker args) := by
   unfold callValue
   split
-  · exact still_bind (still_lift _) fun _ => still_callFn c _ _ _
-  · refine still_bind (still_liftC ?_) fun o => ?_
+  · exact offFrame_bind (offFrame_lift _) fun _ => offFrame_callFn c _ _ _
+  · refine offFrame_bind (offFrame_liftC ?_) fun o => ?_
     · exact .bind (.lift _) fun _ => .bind (.lift _) fun _ => .bind (.lift _) fun _ =>
         groupAsyncStep_frameFree _ _ _
     · split
       · split
-        · exact still_bind (still_lift _) fun _ => still_pure _
-        · exact still_lift _
-      · exact still_pure _
-  · exact still_liftC (evalBound_frameFree _ _ _ _ _ _)
+        · exact offFrame_bind (offFrame_lift _) fun _ => offFrame_pure _
+        · exact offFrame_lift _
+      · exact offFrame_pure _
+  · exact offFrame_liftC (evalBound_frameFree _ _ _ _ _ _)
   · unfold evalOs osRun
     dsimp only
     repeat' (first
-      | exact still_lift _
-      | exact still_bind (still_lift _) fun _ => still_lift _
+      | exact offFrame_lift _
+      | exact offFrame_bind (offFrame_lift _) fun _ => offFrame_lift _
       | split)
 
 /-- So does a call through a function pointer. -/
-theorem still_callPtr (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
-    Still (callPtr c env callee args) :=
-  still_bind (still_lift _) fun _ => still_bind (still_lift _) fun _ => still_bind (still_lift _) fun callee => by
+theorem offFrame_callPtr (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
+    OffFrame (callPtr c env callee args) :=
+  offFrame_bind (offFrame_lift _) fun _ => offFrame_bind (offFrame_lift _) fun _ => offFrame_bind (offFrame_lift _) fun callee => by
     cases callee with
-    | fn name => exact still_callFn c _ _ _
-    | env tn => exact still_lift _
+    | fn name => exact offFrame_callFn c _ _ _
+    | env tn => exact offFrame_lift _
 
 theorem sim_iteration {α β : Type} {g : β → α} (c : Ctx M) {x : StateT Frame M α} {y : StateT Frame M β}
     (h : Sim ρ g x y) :
@@ -3550,7 +3550,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       exact callValue_congr c name sp (renVal ρ) args fun v hv =>
         agree_of_clear hρ hinv v fun b hb => hc b hb v (List.mem_cons_of_mem _ hv)
     simp only [renInst, renFlat, renVal, execInst, hn, hcall]
-    exact sim_bind (sim_still (still_callValue c env name sp args))
+    exact sim_bind (sim_offFrame (offFrame_callValue c env name sp args))
       (ok_callValue c hcf name sp fun v hv => operand_noCell hinv v fun b hb =>
         hc b hb v (List.mem_cons_of_mem _ hv)) fun v hv =>
       sim_env (renEnv_set_cf hρ hv) (ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2)
@@ -3567,7 +3567,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         hv v (List.mem_cons_of_mem _ h)
     simp only [renInst, renFlat]
     rw [execInst_call hnf, execInst_call (renVal_not_func hnf), hcall]
-    exact sim_bind (sim_still (still_callPtr c env callee args))
+    exact sim_bind (sim_offFrame (offFrame_callPtr c env callee args))
       (ok_callPtr c hcf callee fun v hv => operand_noCell hinv v fun b hb =>
         hc b hb v (List.mem_cons_of_mem _ hv)) fun v hv =>
       sim_env (renEnv_set_cf hρ hv) (ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2)
