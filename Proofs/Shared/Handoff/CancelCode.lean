@@ -1,4 +1,5 @@
 import Proofs.Shared.Handoff.ThreadCode
+import ZigLean.Sep.Inv.Protocol
 
 /-!
 # The hand-off with a wait that can end with an error, once for every translation and implementation
@@ -298,6 +299,22 @@ theorem receive_wp {rM : Res} (hT : T rM) {G : ThreadId → Gh} {m : Mem} {d : N
     wp_holdRun (Lo := X.lo b V tls) (prodOf := prodOf), vOf_ready,
     wp_unlockRun (Lo := X.lo b V tls) (prodOf := prodOf) M rfl rfl io hM, hpl,
     loopInv, loopPost, X.k_stop, X.k_ret, readOf, X.fin_ret]
+
+theorem receive_wp' {rM : Res} (hT : T rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+    (hi : (proto (X.lo b V tls) prodOf).inv (upd G 0 (gO rM { ph := .run })) m) :
+    (proto (X.lo b V tls) prodOf).WP 0 (X.receive (X.lo b V tls).st.ptr io)
+      (fun r G' m' _ => (r = val 7 ∨ ∃ x, r = out x ∧ leave x = true ∧ W x) ∧ m'.current = 0 ∧
+        ∃ rM', T rM' ∧ (proto (X.lo b V tls) prodOf).inv (upd G' 0 (gO rM' { ph := .run })) m')
+      G m d := by
+  rw [X.receive_eq, receiveOf]
+  fsym [WP.liftMem_pure (projI (Lo := X.lo b V tls) (prodOf := prodOf) _ _) rfl,
+    (fitsL (Lo := X.lo b V tls) (prodOf := prodOf)).wp_tick_plain,
+    wp_lockM (Lo := X.lo b V tls) (prodOf := prodOf) M rfl rfl io hM,
+    WP.loop_on _ _ (loopInv (proto (X.lo b V tls) prodOf) T),
+    wp_holdRun (Lo := X.lo b V tls) (prodOf := prodOf), vOf_ready, hw,
+    wp_unlockRun (Lo := X.lo b V tls) (prodOf := prodOf) M rfl rfl io hM, hpl,
+    X.body_eq, loopOf, X.after_eq, X.again_rep, X.again_stop, X.again_ret,
+    loopInv, X.k_stop, X.k_ret, readOf, X.fin_ret]
 
 end ReceiverCode
 
