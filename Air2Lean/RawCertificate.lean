@@ -273,7 +273,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       (Certificate.usesIn program f).any fun c => bytesIn.any (·.name == c)
   -- The step of each one from its exported form, and of all the functions that they call.
   let sigs := before.funcs.toList.map fun f => (f.name, Sem.Retype.sigOf f)
-  let mut steps : Array (Except String Sem.Retype.Plan) := (before.funcs.zip raw.funcs).map fun (f, g) => do
+  let mut plans : Array (Except String Sem.Retype.Plan) := (before.funcs.zip raw.funcs).map fun (f, g) => do
     unless frag.any (·.name == f.name) do throw "a function without a certificate"
     if conc.any (·.name == f.name) then throw "bytes in a concurrent function"
     if reaching.contains f.name || views.any (·.name == f.name) then throw "bytes and a viewed slice"
@@ -281,13 +281,13 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let plan := Sem.Retype.planOf sigs f
     unless (Sem.Retype.step plan f g.raw).any (CanonCertificate.sameFunction · g) do throw (Sem.Retype.reason plan f)
     return plan
-  let planOf (steps : Array (Except String Sem.Retype.Plan)) (n : String) : Option Sem.Retype.Plan := do
-    (← steps[← program.funcs.findIdx? (·.name == n)]?).toOption
+  let planOf (plans : Array (Except String Sem.Retype.Plan)) (n : String) : Option Sem.Retype.Plan := do
+    (← plans[← program.funcs.findIdx? (·.name == n)]?).toOption
   for _ in frag do
     for f in frag do
-      let bad := (callsIn f).find? fun c => !(Sem.panicOf? c).isSome && (planOf steps c).isNone
-      if let (some c, some _) := (bad, planOf steps f.name) then
-        steps := steps.set! (index f.name) (.error s!"calls `{c}`")
+      let bad := (callsIn f).find? fun c => !(Sem.panicOf? c).isSome && (planOf plans c).isNone
+      if let (some c, some _) := (bad, planOf plans f.name) then
+        plans := plans.set! (index f.name) (.error s!"calls `{c}`")
   -- Each function's chain, then up to the calls: a function runs in the weakest relation of its callees.
   let mut status : Array (Except String Chain) := #[]
   for f in program.funcs, i in [:program.funcs.size] do
@@ -295,7 +295,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     unless g.name == f.name do throw s!"the exported function of {f.name} is {g.name}"
     status := status.push (e.steps.bind fun (steps, back) => do
       if bytesIn.any (·.name == f.name) then
-        if let .error e := steps[i]! then
+        if let .error e := plans[i]! then
           throw s!"values with undefined parts, which `Sem.carryProgram` writes into the AIR without a theorem: {e}"
       unless rawPolicies[i]? == policies[i]? do throw "another step policy before the rewrites"
       if concFuncs.contains f.name then
@@ -375,14 +375,14 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       s!"def beforeProgram : Program := \{ program with funcs := {Certificate.arr source (Array.range raw.funcs.size)} }", "",
       "instance : Models beforeProgram := .empty rfl", "",
       "/-- The arguments and the results that are values before and bytes after, by function. -/",
-      s!"def rawSigs : List (String × Retype.Sig) := {list (fun f => s!"({str f.name}, {repr ((planOf steps f.name).map (·.me) |>.getD ⟨[], none⟩)})") alike}", ""]
+      s!"def rawSigs : List (String × Retype.Sig) := {list (fun f => s!"({str f.name}, {repr ((planOf plans f.name).map (·.me) |>.getD ⟨[], none⟩)})") alike}", ""]
   -- The facts that `cbv` evaluates, with the size of their functions. It prepares its equations again for each
   -- proof (about 4 s), so small functions share one; a proof of many large ones takes too much memory.
   let mut groups : Array (Nat × Array (String × String)) := #[]
   let mut bounds : Array (Nat × Rel × Bool) := #[]
   let callsFact (side : String) (f g : Func) : String × String :=
     (s!"{side}_calls_{index f.name}",
-      s!"Walk.everyBody (callsTo {bool (Certificate.callsIndirect g)} {list str (Certificate.callsIn g).toList.eraseDups.toArray}) {side}_{index f.name}.body.toList = true")
+      s!"Walk.everyBody (callsTo {Certificate.bool (Certificate.callsIndirect g)} {list str (Certificate.callsIn g).toList.eraseDups.toArray}) {side}_{index f.name}.body.toList = true")
   for f in frag do
     let i := index f.name
     let isMem := mems.any (·.name == f.name)
@@ -401,7 +401,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       unless c.back.isEmpty do
         facts := facts.push (s!"raw_end_{i}", s!"(Step.chain .eq {back} source_{i}).isSome = true")
       if isMem then facts := facts.push (callsFact "raw" f g)
-      if let (true, some plan, some b) := (alike.any (·.name == f.name), planOf steps f.name, before.funcs[i]?) then
+      if let (true, some plan, some b) := (alike.any (·.name == f.name), planOf plans f.name, before.funcs[i]?) then
         size := size + 2 * b.allInsts.size
         lines := lines ++ #[s!"/-- The values of `{source i}` that `raw_{i}` has as bytes. -/", s!"def plan_{i} : Retype.Plan :=",
           s!"  \{ ids := {repr plan.ids}, ptrs := {repr plan.ptrs}, sigs := rawSigs,", s!"    me := {repr plan.me} }", ""]
@@ -486,7 +486,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let (belowStmt, belowProof) := t.below x
     let bound := s!"raw_run_{relName r} (n := {str f.name}) (by decide) [{t.encArgs}]"
     if isBytes f then
-      let some plan := planOf steps f.name | continue
+      let some plan := planOf plans f.name | continue
       lines := lines ++ (← definedTheorem f plan d t (bound := s!"raw_run_{relName r} (n := {str f.name}) (by decide) _")
         (canon := fun args => s!"(run program {str f.name} [{args}]).run m"))
       continue

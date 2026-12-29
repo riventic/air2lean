@@ -48,10 +48,12 @@ def read (t : Ty) (size : Nat) (load : TyId) : Func :=
 
 /-- `var s: S = p.*; return s.a;`. `block`: a cast makes the local a stack block, as the pass does. -/
 def viaLocal (load : TyId) (block : Bool) : Func :=
-  fn (.int false 8) 1 0 { insts := #[1, 4], locals := #[2] } (#[⟨0, 3, .arg 0⟩, ⟨2, 5, .alloc⟩] ++
-    (if block then #[⟨7, 5, .bitcast false (.inst 2)⟩] else #[]) ++
-    #[⟨1, load, .load (.inst 0)⟩, ⟨3, 4, .store (.inst 2) (.inst 1)⟩, ⟨4, load, .load (.inst 2)⟩,
-      ⟨5, 0, .structFieldVal (.inst 4) 0⟩, ⟨6, 4, .ret (.inst 5)⟩])
+  fn (.int false 8) 1 0 { insts := #[1, 4], locals := #[2] } <| match block with
+    | true => #[⟨0, 3, .arg 0⟩, ⟨2, 5, .alloc⟩, ⟨7, 5, .bitcast false (.inst 2)⟩, ⟨1, load, .load (.inst 0)⟩,
+      ⟨3, 4, .store (.inst 2) (.inst 1)⟩, ⟨4, load, .load (.inst 2)⟩, ⟨5, 0, .structFieldVal (.inst 4) 0⟩,
+      ⟨6, 4, .ret (.inst 5)⟩]
+    | false => #[⟨0, 3, .arg 0⟩, ⟨2, 5, .alloc⟩, ⟨1, load, .load (.inst 0)⟩, ⟨3, 4, .store (.inst 2) (.inst 1)⟩,
+      ⟨4, load, .load (.inst 2)⟩, ⟨5, 0, .structFieldVal (.inst 4) 0⟩, ⟨6, 4, .ret (.inst 5)⟩]
 
 /-- `S` carried as bytes (`carriedId`): 6 types. -/
 def bytesOfS : TyId := 9
