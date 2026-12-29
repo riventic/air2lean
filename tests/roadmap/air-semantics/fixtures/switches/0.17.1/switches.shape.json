@@ -48,7 +48,7 @@
  "src": {
   "file": "switches.zig",
   "module": "switches",
-  "decl_line": 155
+  "decl_line": 164
  },
  "params": [
   0

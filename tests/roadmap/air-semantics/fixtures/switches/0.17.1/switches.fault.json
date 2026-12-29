@@ -67,35 +67,87 @@
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
+   "column": 21
+  },
+  {
+   "id": 2,
+   "tag": "block",
+   "ty": 3,
+   "body": [
+    {
+     "id": 5,
+     "tag": "cond_br",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 0
+      }
+     ],
+     "then": [
+      {
+       "id": 3,
+       "tag": "br",
+       "ty": 4,
+       "target": 2,
+       "args": [
+        {
+         "ty": 3,
+         "err": "Late"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 4,
+       "tag": "br",
+       "ty": 4,
+       "target": 2,
+       "args": [
+        {
+         "ty": 3,
+         "err": "Lost"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
    "column": 17
   },
   {
-   "id": 9,
+   "id": 14,
    "tag": "loop_switch_br",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
-     "inst": 0
+     "inst": 2
     }
    ],
    "cases": [
     {
      "items": [
       {
-       "ty": 0,
+       "ty": 3,
        "err": "Late"
       }
      ],
      "ranges": [],
      "body": [
       {
-       "id": 3,
+       "id": 8,
        "tag": "switch_dispatch",
-       "ty": 3,
-       "target": 9,
+       "ty": 4,
+       "target": 14,
        "args": [
         {
-         "ty": 0,
+         "ty": 3,
          "err": "Lost"
         }
        ]
@@ -105,23 +157,23 @@
     {
      "items": [
       {
-       "ty": 0,
+       "ty": 3,
        "err": "Lost"
       }
      ],
      "ranges": [],
      "body": [
       {
-       "id": 4,
+       "id": 9,
        "tag": "dbg_stmt",
        "ty": 2,
        "line": 4,
        "column": 23
       },
       {
-       "id": 5,
+       "id": 10,
        "tag": "ret_safe",
-       "ty": 3,
+       "ty": 4,
        "args": [
         {
          "ty": 1,
@@ -134,18 +186,18 @@
    ],
    "else": [
     {
-     "id": 6,
+     "id": 11,
      "tag": "dbg_stmt",
      "ty": 2,
      "line": 2,
      "column": 17
     },
     {
-     "id": 7,
+     "id": 12,
      "tag": "call",
-     "ty": 3,
+     "ty": 4,
      "callee": {
-      "ty": 4,
+      "ty": 5,
       "func": "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
       "module": "std",
       "noreturn": true
@@ -153,22 +205,18 @@
      "args": []
     },
     {
-     "id": 8,
+     "id": 13,
      "tag": "unreach",
-     "ty": 3
+     "ty": 4
     }
    ]
   }
  ],
  "types": [
   {
-   "k": "error_set",
-   "errors": [
-    "Late",
-    "Lost"
-   ],
-   "abi_size": 2,
-   "abi_align": 2
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
   },
   {
    "k": "int",
@@ -183,6 +231,15 @@
    "abi_align": 1
   },
   {
+   "k": "error_set",
+   "errors": [
+    "Late",
+    "Lost"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
    "k": "noreturn"
   },
   {
@@ -192,7 +249,7 @@
  ],
  "fn_types": [
   {
-   "ty": 4,
+   "ty": 5,
    "cc": "auto",
    "c": false,
    "varargs": false

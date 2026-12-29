@@ -3137,6 +3137,11 @@ def LoopCertData.exitsOk (info : LoopCertData) : String :=
   if info.labelled then s!"(execDispatch_ok _ {info.inst.id} _ _ env {info.blocks} {info.parents} {wf} {wf})"
   else s!"(execLoop_ok _ {info.inst.id} _ env {info.blocks} {info.parents} {wf})"
 
+/-- In a prong with a loop of a `switch` on an enum, the state is the generated one with the case's selector: `split` puts
+the case into the state only if its fields are variables. -/
+def LoopCertData.openState (info : LoopCertData) (f : Func) (inner : Bool) : Array String :=
+  if info.labelled && inner && enumSwitch f then #["  cases s"] else #[]
+
 /-- The write that an exit of the loop stands for (`Sem.settle`), if there is an enclosing labelled switch. -/
 def LoopCertData.pend? (info : LoopCertData) (d : String) : Option String :=
   if info.outer.isEmpty then none else some s!"pend_{d}_{info.inst.id}"
@@ -3989,6 +3994,7 @@ the theorem that the oracle's answers name no cell, for a function that calls ot
 def startSelectors (f : Func) (sh : CertShape) (L oracle cellFree air d : String) (viewed : Bool) : Array String :=
   let sels := selectorTys f
   if sels.isEmpty then #[] else
+  let oracle := if oracle.contains ' ' then s!"({oracle})" else oracle
   let sel := list (fun ((k, t) : InstId × TyId) => s!"({k}, {((scalar? f t).getD (sig f).ret).enc s!"(default : {L}).{loopField sh k}"})") sels.reverse
   let depth := ((List.range 256).find? fun n => (Sem.flat n f.body.toList).isSome).getD 0
   let zero := s!"(Renumber.cntBody_zero {depth} (by decide +kernel))"
@@ -4152,7 +4158,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       s!"    {hyps (s!"x{·}")} (s : {L}){if rm.conc.isSome then "" else " (m : Zig.Mem)"} :",
       (let run := s!"{info.round ctx}.run {F "st" "s"}"
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
-      s!"      {bodyRhs} := by",
+      s!"      {bodyRhs} := by"] ++ info.openState f !inner.isEmpty ++ #[
       s!"  conv => rhs; rw [{unfoldName f s!"{gen}.loop{n}"}]",
       s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
     let bodyArgs := s!"{callArg}{va}args slots env st {" ".intercalate ownXs.toList} {hNames}"
@@ -4726,12 +4732,14 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   let adapters := available.toList.filterMap fun (member, head, _) =>
     if head == s!"b_{member.stem}" then some s!"e_{member.stem}" else none
   let air := e.air decl.source
+  let inner := available.filterMap fun (helper, _, _) => if helper.source.name == decl.source.name then helper.loop else none
+  if let some info := decl.loop then out := out ++ (info.openState decl.source !inner.isEmpty).map (indent 2)
   -- With a loop the function stays folded, as in `loopCert`.
   let definitions := ["air_sem", "id_map'"] ++
     (if decl.shape.loops.isEmpty then openAir decl.source air else
       fieldLemmas decl.source air ++ [s!"enc_{sd}"] ++ switchRules decl.source) ++
     [s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++
-    dispatchSet (available.filterMap fun (helper, _, _) => if helper.source.name == decl.source.name then helper.loop else none) sd ++ e.lemmasOf decl.source ++ e.answers decl ++ views ++
+    dispatchSet (decl.loop.toArray ++ inner) sd ++ e.lemmasOf decl.source ++ e.answers decl ++ views ++
     decl.loopHypNameArray.toList ++ adapters ++ ["Env.val", "Frame.cell"]
   let simpSet := ", ".intercalate definitions
   let simplify := s!"simp (config := \{ failIfUnchanged := false }) only [{simpSet}]"
