@@ -450,7 +450,7 @@ theorem modelValue_shell (p : Prog) {ms : Array String} {name : String} (hm : ms
     | call c _ => cases c with
       | func n nr sp =>
         have h : (modelKey ms f (.func n nr sp) == some name) = (n == name) := by
-          unfold modelKey
+          show ((if ms.contains n = true then some n else none) == some name) = _
           by_cases h : n = name
           · subst h; simp only [hm, ite_true, beq_self_eq_true]
           · rw [beq_eq_false_iff_ne.2 h]
@@ -483,7 +483,7 @@ theorem openValue_shell (p : Prog) {ts : List String} {tn : String} (ht : ts.con
           rw [Option.filter_some]
           split
           · rfl
-          · next hn => exact (beq_eq_false_iff_ne.2 fun e => hn (Option.some.inj e ▸ ht)).symm
+          · next hn => exact (beq_eq_false_iff_ne.2 fun e => hn (by cases e; exact ht)).symm
       simp only [h]
     | _ => rfl
   rw [← valueOf_shell, ← hp]
