@@ -224,7 +224,7 @@ theorem carriedTy?_carriedId (h : t < f.types.size) : carriedTy? f (carriedId f 
   have h2 : f.types.size + 1 + t ≤ 2 * f.types.size := by omega
   simp only [h1, h2, decide_true, Bool.and_self, ↓reduceIte, Option.some.injEq]
   rw [Nat.sub_sub]
-  exact Nat.add_sub_cancel_left
+  exact Nat.add_sub_cancel_left _ _
 
 theorem types_carriedId : f.types[carriedId f t]? = none := Array.getElem?_eq_none (by unfold carriedId; omega)
 
@@ -461,8 +461,10 @@ theorem storeAs_inst (h : ShapeOf f t s) {E : Env} {x : InstId} {v : Value} (hE 
     cases v <;> simp only [Shape.ok, Bool.false_eq_true] at hv
     have hw : ∀ k : Zig.Enc Bool → MemM Unit, withBoolEnc f k = k (boolEnc f) := fun k => by
       unfold boolEnc withBoolEnc; split <;> rfl
-    simp only [hw, boolDict_eq, Zig.store]
+    simp only [hw, Zig.store]
     congr 1
+    show (boolEnc f).encode _ = _
+    rw [boolDict_eq]
     exact (encVia_encode (inj := Value.bool) (proj := boolLane) rfl).symm
   | enum name tag ex names sg w x' ht hg hs he =>
     subst hs
