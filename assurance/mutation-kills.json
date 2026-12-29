@@ -1141,13 +1141,6 @@
       },
       "entry_sha256": "9bacd7455b09c8de152fccd50b9b58538e893f5f43d6ffaf88654a2e50d43cab"
     },
-    "tests/roadmap/air-semantics/future_mutations.py#future-task-head-unchecked": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/air-semantics/future_mutations.py"
-      },
-      "entry_sha256": "986743f0d125a1e7c8ef1df8786128b37af6967211106ea113e3897ea61682ec"
-    },
     "tests/roadmap/air-semantics/future_mutations.py#future-task-result-dropped": {
       "killed_by": {
         "kind": "check",

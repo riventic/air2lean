@@ -4289,8 +4289,8 @@ inductive ST where
   | other
   deriving DecidableEq
 
-/-- `head` is the head of `c.child` for the tasks of `Io.async`. -/
-@[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) (head : Option Func := none) : SpawnTargets ST := .ofTask policy
+/-- `res` is the result type of `c.child` for the tasks of `Io.async`. -/
+@[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) (res : Option ResultTy := none) : SpawnTargets ST := .ofTask policy
   (fun
     | .child _ _ p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
     | .other => none)
@@ -4304,7 +4304,7 @@ inductive ST where
     | .child _ s .. => s
     | .other => none)
   (fun s => childOf none (some s))
-  (fun name => if name == "c.child" then head else none)
+  (fun name => if name == "c.child" then res else none)
 where
   childOf (g s : Option Zig.Ptr) : String → List Value → Option ST
     | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g s p (x.setWidth 32))
@@ -4356,13 +4356,13 @@ def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect :
 
 /-- A run of `c.main(p, g, io)` with the child's body `cb` and result type `cr` under the schedule `o`, and its
 option counts, both functions with the globals `gs`. `p` is a `u32` 0 and `g` an `Io.Group.init`. The targets give
-the child's head changed by `head`, or none. A call of any other function gives the byte 9. -/
+the child's result type changed by `res`, or none. A call of any other function gives the byte 9. -/
 def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io : IoModel)
-    (cb mb : Array Inst) (gs : Array Global) (cr : TyId) (head : Option (Func → Func)) (o : Nat → Nat) : Outcome × Array Nat :=
+    (cb mb : Array Inst) (gs : Array Global) (cr : TyId) (res : Option (ResultTy → ResultTy)) (o : Nat → Nat) : Outcome × Array Nat :=
   let main := { bfn "c.main" #[tPU32, tPGroup, tIo] mb d io with globals := gs }
   let child := { bfn "c.child" #[tPU32, tU32, tIo] cb d with globals := gs, ret := cr }
   let s := (withGlobals { funcs := #[main, child] }).toOption.getD ⟨{ funcs := #[] }, []⟩
-  letI : SpawnTargets ST := childTargets policy (head.map (· (s.prog.funcs.getD 1 child).noBody))
+  letI : SpawnTargets ST := childTargets policy (res.map (· (s.prog.funcs.getD 1 child).resultTy))
   let none' : Oracle (Zig.ConcM ST) := fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
   let G : Oracle (Zig.ConcM ST) := fun name args =>
     if name == "c.child" then
@@ -4406,10 +4406,10 @@ structure Whole where
   io : IoModel := .std
   globals : Array Global := #[]
   cret : TyId := tU8
-  head : Option (Func → Func) := some id
+  res : Option (ResultTy → ResultTy) := some id
 
 def Whole.passes (c : Whole) : Bool :=
-  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main c.globals c.cret c.head)
+  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main c.globals c.cret c.res)
   got.all c.want.contains && c.want.all got.contains
 
 def bcall (id : InstId) (t : TyId) (name : String) (args : Array Val) (worker : Option String := none) : Inst :=
@@ -4633,12 +4633,12 @@ def boundChecks : List Whole := [
       awaitI 14 (p := .inst 21), ret 91 (.inst 14)] },
   { name := "bound.future.undefined", cret := tU32, child := childX, want := [.err .unspecified],
     main := #[⟨12, tPFut, .alloc⟩, awaitI 14, ret 91 (.inst 14)] },
-  -- The head that the targets give is the program's, and the child's result has its type.
-  { name := "bound.future.head.none", cret := tU32, child := childX, head := none, want := [.stuck],
+  -- The result type that the targets give is the program's, and the child's result has its type.
+  { name := "bound.future.res.none", cret := tU32, child := childX, res := none, want := [.stuck],
     main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
-  { name := "bound.future.head.other", cret := tU32, child := childX, head := some ({ · with name := "c.other" }), want := [.stuck],
+  { name := "bound.future.res.other", cret := tU32, child := childX, res := some fun r => { r with types := r.types.push .void }, want := [.stuck],
     env := .threaded 8, main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
-  { name := "bound.future.head.ret", cret := tU32, child := childX, head := some ({ · with ret := at' 22 }), want := [.stuck],
+  { name := "bound.future.res.ret", cret := tU32, child := childX, res := some ({ · with ret := at' 22 }), want := [.stuck],
     env := .threaded 8, main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
   { name := "bound.future.result.type", cret := tU32, child := childRet, want := [.stuck], env := .threaded 8,
     main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },

@@ -832,8 +832,8 @@ is the scheduler's part, outside the function's meaning.
   stuck. A task of `Io.async` has the runtime record of its result in its target too (`slot`; `future?` makes the
   target), and its last step writes the result there (`Zig.Future.complete`), through the dictionary of the worker's
   result type. The spawner and the task both need that dictionary, and the oracle gives them values, not types, so the
-  targets name the worker's head (`worker`: the function without its body). `Sem.dispatch` compares it with the program
-  (`checkedTask`): a task with another head is stuck.
+  targets give the worker's result type (`worker`, a `ResultTy`: the type with its tables). `Sem.dispatch` compares it
+  with the program (`checkedTask`): a task with another result type is stuck.
 * **Whole programs** (`Air2Lean/SemSched.lean`). A tree says which target it spawns, not what the child
   does. `program_le` states the rest once, for every program: if the semantics is below the generated
   oracle and the generated dispatcher runs the generated function of each target, then each run of the

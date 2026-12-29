@@ -1,4 +1,3 @@
-import Air2Lean.Air.FuncEq
 import Air2Lean.SemUb
 import Air2Lean.SemGlobals
 
@@ -72,13 +71,13 @@ theorem group_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Opt
   exact Option.filter_eq_some_iff.mpr
     ⟨rfl, Bool.and_eq_true_iff.2 ⟨Bool.and_eq_true_iff.2 ⟨beq_iff_eq.mpr ht, beq_iff_eq.mpr hg⟩, rfl⟩⟩
 
-/-- The last step of a task of `Io.async`: its result `r`, a value of the result type of the function with the
-head `w`, goes into the runtime record `slot` (`Zig.Future.complete`). -/
-def completeTask (slot : Zig.Ptr) (w : Option Func) (r : Value) : MemM Unit :=
+/-- The last step of a task of `Io.async`: its result `r`, a value of the function's result type `w`,
+goes into the runtime record `slot` (`Zig.Future.complete`). -/
+def completeTask (slot : Zig.Ptr) (w : Option ResultTy) (r : Value) : MemM Unit :=
   match w with
   | none => StateT.lift stuck
   | some w => match resultEnc? w with
-    | some e => if valOkIn w.noBody (w.types.size + 1) w.ret r then @Zig.Future.complete Value e slot r
+    | some e => if valOkIn w.func (w.types.size + 1) w.ret r then @Zig.Future.complete Value e slot r
       else StateT.lift stuck
     | none => StateT.lift stuck
 
@@ -94,14 +93,14 @@ def runTask (G : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
   | some (name, args), some g => ConcM.groupTask g (discard (G name args))
   | none, _ => ConcM.liftMem (StateT.lift stuck)
 
-/-- Is the head of the function `name` that the targets give (`SpawnTargets.worker`) the one of `p`? -/
+/-- Is the result type of the function `name` that the targets give (`SpawnTargets.worker`) the one of `p`? -/
 def workerOk (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (name : String) : Bool :=
   match SpawnTargets.worker Tgt name, p.lookup name with
-  | some w, some f => w.same f.noBody
+  | some w, some f => w == f.resultTy
   | _, _ => false
 
-/-- `x`, the run of the target `t`, in the program `p`: a task of `Io.async` writes its result by the head of its
-function, which the targets give, so it is stuck if that is not the head in `p`. -/
+/-- `x`, the run of the target `t`, in the program `p`: a task of `Io.async` writes its result by the result
+type of its function, which the targets give, so it is stuck if that is not the one in `p`. -/
 def checkedTask (p : Prog) (t : Tgt) (x : ConcM Tgt Unit) : ConcM Tgt Unit :=
   match SpawnTargets.slot t with
   | none => x
@@ -125,7 +124,7 @@ generated one uses these. -/
     SpawnTargets AnyTask :=
   .ofTask policy (fun t => some (t.name, t.args)) (fun name args => some { name, args }) (·.group)
     (fun g name args => some { group := g, name, args }) osEnv (·.slot) (fun s name args => some { slot := s, name, args })
-    fun name => (p.lookup name).map Func.noBody
+    fun name => (p.lookup name).map Func.resultTy
 
 theorem runTask_mono {G H : Oracle (ConcM Tgt)} (h : G ⊑ H) (t : Tgt) : runTask G t ⊑ runTask H t := by
   unfold runTask

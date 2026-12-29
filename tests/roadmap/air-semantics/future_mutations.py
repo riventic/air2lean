@@ -38,8 +38,8 @@ FUTURES = {
 
 # The same for Air2Lean/SemTree.lean: the task's head against the program, and its last step.
 TASKS = {
-    'future-task-head-unchecked': one('  | some w, some f => w.same f.noBody\n', '  | some _, some _ => true\n',
-                                      'bound.future.head.other'),
+    'future-task-type-unchecked': one('  | some w, some f => w == f.resultTy\n', '  | some _, some _ => true\n',
+                                      'bound.future.res.other'),
     'future-task-result-dropped': one('then @Zig.Future.complete Value e slot r\n',
                                       'then let _ := (e, slot); pure ()\n', 'bound.future.await'),
 }

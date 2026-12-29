@@ -236,6 +236,24 @@ concurrent call (`Thread.spawn`, `Thread.join`, a futex call: `boundFn?`) is a s
 the ZigLean operation that the emitted code runs, through `BodyMonad.conc`. A spawn holds its child as
 data, a `Tgt`; `SpawnTargets` ties that data to a function of the program and its arguments. -/
 
+/-- The result type of a function as data: the type `ret` with the tables that give it a meaning. A task of `Io.async`
+writes its result by it. -/
+structure ResultTy where
+  dialect : Dialect
+  types : Array Ty
+  layouts : Array Layout
+  ret : TyId
+  deriving Repr, Inhabited, BEq
+
+/-- The result type of `f`. -/
+def _root_.Air2Lean.Func.resultTy (f : Func) : ResultTy :=
+  { dialect := f.dialect, types := f.types, layouts := f.layouts, ret := f.ret }
+
+/-- A function with the result type `r` and nothing else, for the operations that read a type of a function. -/
+def ResultTy.func (r : ResultTy) : Func :=
+  { dialect := r.dialect, name := "", params := #[], ret := r.ret, body := #[], types := r.types, layouts := r.layouts,
+    globals := #[] }
+
 /-- What a spawn target of a program stands for: `task t` is the function of the program and its
 captured arguments, `group t` the `Io.Group` that it is a task of (`none`: a thread of its own).
 `target?` is the target that a spawn of a function on arguments makes, in a group or not. `task` and
@@ -243,16 +261,16 @@ captured arguments, `group t` the `Io.Group` that it is a task of (`none`: a thr
 stuck. A stuck run is below every other, so a certificate of a spawner is an equation of trees, never only `⊑`.
 
 A task of `Io.async` writes its result into a runtime record: `slot t` is the record (`none`: the result is
-dropped), `future?` the target that `Io.async` makes for a record. `worker n` is the head of the function `n`, the
-function without its body: its result type, with the tables, gives the dictionary of the result.
+dropped), `future?` the target that `Io.async` makes for a record. `worker n` is the result type of the
+function `n`, which gives the dictionary of the result.
 
 Where each field is checked:
 * `policy` (the program's spawn policy, `--spawn-policy`) and `target?`: by the certificate. The step
   equation of a spawner has the generated spawns on its other side, and holds at no other policy or target.
 * `task_target`, `slot_target` and `future_target`: here, by whoever builds the structure (`ofTask` by a check at
   each spawn).
-* `worker`: by the interpreter's dispatcher (`Sem.dispatch`), against the program. A task whose head is not the
-  program's is stuck.
+* `worker`: by the interpreter's dispatcher (`Sem.dispatch`), against the program. A task whose result
+  type is not the program's is stuck.
 * `task`, `group` and `slot`, as what the scheduler runs for `t`: by nothing here. The scheduler runs a dispatcher, and that the
   generated one runs `task t` is a hypothesis of the whole-program theorems (`hd` of `program_le` and
   `program_eq`, `Air2Lean/SemSched.lean`). A certificate proves it (`dispatch_<fn>`). -/
@@ -270,7 +288,7 @@ class SpawnTargets (Tgt : Type) where
   future? : Zig.Ptr → String → List Value → Option Tgt := fun _ _ _ => none
   future_target : ∀ {p name args t}, future? p name args = some t →
     task t = some (name, args) ∧ group t = none ∧ slot t = some p := by exact nofun
-  worker : String → Option Func := fun _ => none
+  worker : String → Option ResultTy := fun _ => none
 
 /-- The targets that decode from a function and its arguments (`dec`, `groupDec` for a task of a group and
 `futureDec` for a task of `Io.async` with its record) and stand for exactly them. -/
@@ -280,7 +298,7 @@ class SpawnTargets (Tgt : Type) where
     (groupDec : Zig.Ptr → String → List Value → Option Tgt := fun _ _ _ => none)
     (osEnv : Option Zig.Os.Env := none) (slot : Tgt → Option Zig.Ptr := fun _ => none)
     (futureDec : Zig.Ptr → String → List Value → Option Tgt := fun _ _ _ => none)
-    (worker : String → Option Func := fun _ => none) : SpawnTargets Tgt where
+    (worker : String → Option ResultTy := fun _ => none) : SpawnTargets Tgt where
   policy := policy
   osEnv := osEnv
   target? g name args := (g.elim (dec name args) (groupDec · name args)).filter fun t =>
@@ -5784,9 +5802,8 @@ def spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Option Str
     | none => stuck
   | _, _ => stuck
 
-/-- The dictionary of the result of the function with the head `w` (`SpawnTargets.worker`), in the runtime record
-of its task. -/
-def resultEnc? (w : Func) : Option (Zig.Enc Value) := itemEnc? w w.ret
+/-- The dictionary of a result of the type `r` (`SpawnTargets.worker`) in the runtime record of its task. -/
+def resultEnc? (r : ResultTy) : Option (Zig.Enc Value) := itemEnc? r.func r.ret
 
 /-- `Io.async` of the function `name` on `vs` up to the task that the caller runs itself: the pending future, or
 `none` if the caller runs the task. It is `Zig.asyncWithPolicyC` up to there (`callValue_futureAsync`). -/
