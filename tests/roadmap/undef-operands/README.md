@@ -66,6 +66,18 @@ one, `realArrayItem` a defined one, and `*ItemOfItem` with an index that is such
 0.15.2 load the whole array before the index is checked; the translation carries it as bytes and decodes
 only the item (`itemLoads`, [audit](../../../docs/architecture-audit/2026-12-24-narrowed-reads.md)).
 
+## The words that `undefined` pointers read
+
+Each `undefined` pointer of an operand reads one word of the oracle (`Zig.undefPtr`), in operand order.
+`words.zig` has one root per operand position (call arguments, also inside a struct, array or union, results,
+block results, the items of an indexed constant array), and roots whose pointers read no word: an argument that is
+carried as bytes or that no function reads, and a stored constant. `air-words/` and `air-words-wasm32/` are its
+exports at both pointer widths. `EvalWords.lean` prints which word each pointer of the result is and how many
+were read; `expected-words.txt` also checks the AIR interpreter ([docs/air-semantics.md](../../../docs/air-semantics.md),
+Conformance), as `expected-observe.txt` does.
+
+## Native results
+
 Where the native results of an `undef*` root differ (Debug / ReleaseSafe, 2026-12-24):
 
 | Root | x86_64-linux-musl | aarch64-macos (0.16.0, 0.17.1) |

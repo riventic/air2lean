@@ -478,7 +478,8 @@ def collectProgram (units : Array FileResult) (initial : Log)
   -- collection above already reports is skipped when that call site already has a
   -- program-phase diagnostic, so one blocker is not reported twice.
   if !funcs.isEmpty then
-    let issues := programIssues (UndefFlow.apply funcs)
+    let carried := UndefFlow.apply funcs
+    let issues := programIssues carried
     let reported := log.programAnchors
     let mut fileOf : Std.HashMap String String := {}
     for u in safe do
@@ -545,10 +546,11 @@ def collectProgram (units : Array FileResult) (initial : Log)
     -- The CLI's emission gates (`EmitParts.checkGroupLimits`, `checkPlaceholders`), so that
     -- both modes agree. Like the CLI, it runs only once every check has passed. Diagnostics
     -- mode takes no emission flags, so this is the default emission (IEEE floats, no std
-    -- models, no proof API, the default `SplitBound`) under the declared device, which the
-    -- lowering reads; the namespace and prefix only name declarations.
+    -- models, no proof API, the default `SplitBound`) of the program with its carried values
+    -- (`UndefFlow.apply`) under the declared device, which the lowering reads; the namespace and
+    -- prefix only name declarations.
     if !log.failed && units.all (·.localPassed) then
-      let parts := emitParts funcs "" #[] spawnPolicy (device := device)
+      let parts := emitParts carried "" #[] spawnPolicy (device := device)
       log := log.record {
         code := .recursiveGroupLimit
         phase := .program
