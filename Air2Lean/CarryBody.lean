@@ -577,12 +577,10 @@ theorem fieldVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {k : N
       unfold partTys? at hc
       unfold structTy
       split at hc
-      · next hty =>
-        rw [hty]
-        split at hc
+      · split at hc
         · cases hc
         · next hl => simp only [bne, hl, Bool.not_false, Bool.true_or]
-      · next hty => rw [hty]
+      · rfl
       · cases hc
   rcases he with ⟨h₁, -⟩ | ⟨v, h₁, hv, h₂⟩
   · simp only [evalPure, operandTy, operand, h₁, Option.map_none, Option.getD_none]
@@ -632,7 +630,635 @@ theorem itemVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {idx : 
       rw [pure_bind]
       exact item_held hs (shape?_of hrt) hk hv i _
 
+/-- **A call** of a function of values with values. -/
+theorem call_plain {c : Ctx MemM} (hc : c.func = f) {q : Prog} {o' : Oracle} {ws : List Value} {b : Array Inst}
+    {ps : Array TyId} {r : TyId} {raw : RawValues} {name : String} {sp : Option String} {args : Array Val}
+    (ho : ∀ vs, DefM (· = ·) (c.call name vs) (o' name vs)) (ha : args.toList.all P.plain = true) :
+    DefS (· = ·) (callValue c E name sp args)
+      (callValue { c with prog := q, func := c.func.withCarried b ps r raw, args := ws, call := o' } E' name sp args) := by
+  subst hc
+  rw [callValue_memM, callValue_memM]
+  simp only [show boundFn? (c.func.withCarried b ps r raw) name = boundFn? c.func name from rfl]
+  split
+  · have hop : args.toList.mapM (operand (c.func.withCarried b ps r raw) E') = args.toList.mapM (operand c.func E) :=
+      operands_plain h ha
+    rw [hop]
+    refine .bind_same fun vs => ?_
+    unfold callFn
+    simp only [show (c.func.withCarried b ps r raw).abiCall? name none = c.func.abiCall? name none from rfl]
+    split
+    · exact .lift (ho vs)
+    · exact .bind_same fun vs => .bind (.lift (ho vs)) fun _ _ hv => hv ▸ .refl _
+  · exact .stuck _
+  · rw [evalOs_withCarried]
+    have := evalOs_congr (M := MemM) (f := c.func) (E₁ := E') (E₂ := E) ‹OsFn› _root_.id args.toList fun v hv =>
+      same_plain h (List.all_eq_true.1 ha v hv)
+    rw [List.map_id] at this
+    rw [this]
+    exact .refl _
+
+/-- **An instruction** without an arm of its own in `execInst`. -/
+theorem step_held (hwf : P.wf f = true) {g : Func} {id : InstId} {ty : TyId} {op : Op}
+    (hk : ok P f g ⟨id, ty, op⟩ = true)
+    (hn : (∀ k, op ≠ .arg k) ∧ (∀ b, op ≠ .block b) ∧ (∀ t v, op ≠ .br t v) ∧ (∀ v, op ≠ .ret v) ∧ op ≠ .alloc ∧
+      (∀ p, op ≠ .load p) ∧ (∀ p v, op ≠ .store p v) ∧ (∀ v as, op ≠ .call v as) ∧ (∀ p, op ≠ .retLoad p) ∧
+      (∀ v cs e, op ≠ .switchBr v cs e) ∧ ∀ v cs e, op ≠ .loopSwitchBr v cs e) :
+    DefS (HeldAs (P.sh f id)) (evalStep f E ⟨id, ty, op⟩ : SM Value) (evalStep f E' ⟨id, P.ty f id ty, op⟩) := by
+  have ht : ∀ u, P.at? id = some u → u = ty := fun u hu => by
+    simp only [ok, hu, Bool.and_eq_true, beq_iff_eq] at hk
+    exact hk.1.1
+  have plain (hi : (P.at? id).isNone = true) (hv : (Renumber.topVals op).all P.plain = true) :
+      DefS (HeldAs (P.sh f id)) (evalStep f E ⟨id, ty, op⟩ : SM Value) (evalStep f E' ⟨id, P.ty f id ty, op⟩) := by
+    have h₁ : P.sh f id = none := by simp only [Plan.sh, Option.isNone_iff_eq_none.1 hi, Option.bind_none]
+    have h₂ : P.ty f id ty = ty := by
+      simp only [Plan.ty, Option.isNone_iff_eq_none.1 hi, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+    rw [h₁, h₂, evalStep_plain h id ty hv]
+    exact .refl _
+  obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11⟩ := hn
+  simp only [ok, Bool.and_eq_true] at hk
+  have hk := hk.2
+  cases op
+  case structFieldVal a k =>
+    cases ha : P.of? a with
+    | none =>
+      simp only [ha] at hk
+      exact plain hk (by simp [Renumber.topVals, Plan.plain, ha])
+    | some t =>
+      simp only [ha] at hk
+      cases a with
+      | inst x => exact fieldVal_held h hwf ha ht hk
+      | _ => cases ha
+  case arrayElemVal a idx =>
+    cases ha : P.of? a with
+    | none =>
+      simp only [ha, Bool.and_eq_true] at hk
+      exact plain hk.1 (by simp [Renumber.topVals, Plan.plain, ha]; exact hk.2)
+    | some t =>
+      simp only [ha, Bool.and_eq_true] at hk
+      cases a with
+      | inst x => exact itemVal_held h hwf ha ht hk.1 hk.2
+      | _ => cases ha
+  all_goals first
+    | exact (n1 _ rfl).elim | exact (n2 _ rfl).elim | exact (n3 _ _ rfl).elim | exact (n4 _ rfl).elim
+    | exact (n5 rfl).elim | exact (n6 _ rfl).elim | exact (n7 _ _ rfl).elim | exact (n8 _ _ rfl).elim
+    | exact (n9 _ rfl).elim | exact (n10 _ _ _ rfl).elim | exact (n11 _ _ _ rfl).elim
+    | (simp only [Bool.and_eq_true] at hk; exact plain hk.1 hk.2)
+
 end Held
+
+/-! ## The body -/
+
+theorem retypeInst_flat {P : Plan} {f : Func} (id : InstId) (ty : TyId) {op : Op}
+    (h2 : ∀ b, op ≠ .block b) (h3 : ∀ b, op ≠ .loop b) (h9 : ∀ v t e, op ≠ .condBr v t e)
+    (h10 : ∀ v cs e, op ≠ .switchBr v cs e) (h17 : ∀ v b, op ≠ .«try» v b) (h20 : ∀ p b, op ≠ .tryPtr p b)
+    (h21 : ∀ v cs e, op ≠ .loopSwitchBr v cs e) :
+    retypeInst P f ⟨id, ty, op⟩ = ⟨id, P.ty f id ty, op⟩ := by
+  cases op <;> first
+    | (rw [retypeInst])
+    | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
+    | exact (h17 _ _ rfl).elim | exact (h20 _ _ rfl).elim | exact (h21 _ _ _ rfl).elim
+
+/-- An instruction of the plan has the type of the plan. -/
+theorem ok_ty {P : Plan} {f g : Func} {i : Inst} (h : ok P f g i = true) : ∀ u, P.at? i.id = some u → u = i.ty := by
+  intro u hu
+  simp only [ok, hu, Bool.and_eq_true, beq_iff_eq] at h
+  exact h.1.1
+
+theorem ok_ptr {P : Plan} {f g : Func} {i : Inst} (h : ok P f g i = true) (hp : P.ptrs.contains i.id = true) :
+    f.ptrTy i.ty = true ∧ ((∃ k, i.op = .arg k) ∨ i.op = .alloc) := by
+  simp only [ok, hp, Bool.not_true, Bool.false_or, Bool.and_eq_true] at h
+  refine ⟨h.1.2.1.2, ?_⟩
+  have := h.1.2.2
+  split at this
+  · next k hk => exact .inl ⟨k, hk⟩
+  · next hk => exact .inr hk
+  · cases this
+
+theorem ok_op {P : Plan} {f g : Func} {id : InstId} {ty : TyId} {op : Op} (h : ok P f g ⟨id, ty, op⟩ = true)
+    (hp : (∃ k, op = .arg k) ∨ op = .alloc → False) : P.ptrs.contains id = false := by
+  cases hc : P.ptrs.contains id with
+  | false => rfl
+  | true => exact (hp (ok_ptr h hc).2).elim
+
+theorem sh_none {P : Plan} {f : Func} {x : InstId} (h : (P.at? x).isNone = true) : P.sh f x = none := by
+  simp only [Plan.sh, Option.isNone_iff_eq_none.1 h, Option.bind_none]
+
+theorem ty_none {P : Plan} {f : Func} {x : InstId} (h : (P.at? x).isNone = true) (t : TyId) : P.ty f x t = t := by
+  simp only [Plan.ty, Option.isNone_iff_eq_none.1 h, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+
+/-- An instruction whose operands and result are values. -/
+theorem EnvRel.set_plain {P : Plan} {f : Func} {E E' : Env} (h : EnvRel P f E E') {x : InstId} {t : TyId} {v : Value}
+    (hn : (P.at? x).isNone = true) (hp : P.ptrs.contains x = false) : EnvRel P f (E.set x t v) (E'.set x t v) := by
+  have := h.set (x := x) (t := t) (v := v) (w := v)
+    (fun u hu => by rw [Option.isNone_iff_eq_none.1 hn] at hu; cases hu) (by rw [sh_none hn]; rfl)
+    (fun hc => by rw [hp] at hc; cases hc)
+  rwa [ty_none hn] at this
+
+theorem everyBody_cons {Q : Inst → Bool} {i : Inst} {rest : List Inst} (h : everyBody Q (i :: rest) = true) :
+    everyInst Q i = true ∧ everyBody Q rest = true := by
+  simpa only [everyBody, Bool.and_eq_true] using h
+
+theorem everyInst_self {Q : Inst → Bool} {i : Inst} (h : everyInst Q i = true) : Q i = true := by
+  unfold everyInst at h
+  exact (Bool.and_eq_true_iff.1 h).1
+
+section Sim
+variable {P : Plan} {c : Ctx MemM} {q : Prog} {o' : Oracle} {ws : List Value} {b : Array Inst} {ps : Array TyId}
+  {r : TyId} {raw : RawValues}
+
+theorem iteration_sim {α β : Type} {R : α → β → Prop} (htick : q.ticked c.func.name = c.prog.ticked c.func.name)
+    {x : SM α} {y : SM β} (h : DefS R x y) : DefS R (iteration c x)
+      (iteration { c with prog := q, func := c.func.withCarried b ps r raw, args := ws, call := o' } y) := by
+  have hn : (c.func.withCarried b ps r raw).name = c.func.name := rfl
+  simp only [iteration, hn, htick]
+  split
+  · exact .bind_same fun _ => h
+  · exact h
+
+theorem again_rel {f : Func} {id : InstId} : ∀ e e', ExitRel P f e e' → Exit.again id e = Exit.again id e'
+  | .br .., .br .., _ => rfl
+  | .rep t, .rep t', h => by cases h; rfl
+  | .ret _, .ret _, _ => rfl
+
+/-- **The body after the step** ends as the body before it, with the bytes of the carried values. -/
+theorem body_sim (hwf : P.wf c.func = true) (hargs : HeldAll P.me.params c.args ws)
+    (hnc : ∀ v ∈ c.args, v.noCell = true) (hcall : OracleRel P c.call o')
+    (htick : q.ticked c.func.name = c.prog.ticked c.func.name) :
+    ∀ l E, ∀ E', EnvRel P c.func E E' → everyBody (ok P c.func (c.func.withCarried b ps r raw)) l = true →
+      DefS (ExitRel P c.func) (execBody c l E)
+        (execBody { c with prog := q, func := c.func.withCarried b ps r raw, args := ws, call := o' }
+          (retypeBody P c.func l) E') := by
+  let c' : Ctx MemM := { c with prog := q, func := c.func.withCarried b ps r raw, args := ws, call := o' }
+  let Q := ok P c.func (c.func.withCarried b ps r raw)
+  apply execBody.induct c
+    (motive2 := fun i rest E => ∀ E', EnvRel P c.func E E' → everyBody Q (i :: rest) = true →
+      DefS (ExitRel P c.func) (execInst c i rest E)
+        (execInst c' (retypeInst P c.func i) (retypeBody P c.func rest) E'))
+    (motive4 := fun x cs el E => ∀ E', EnvRel P c.func E E' → cs.all (caseOk P) = true → everyCases Q cs = true →
+      everyBody Q el.toList = true → DefS (ExitRel P c.func) (execSwitch c x cs el E)
+        (execSwitch c' x (retypeCases P c.func cs) (retypeBody P c.func el.toList).toArray E'))
+    (motive5 := fun id body E => ∀ E', EnvRel P c.func E E' → everyBody Q body.toList = true →
+      DefS (ExitRel P c.func) (execLoop c id body E)
+        (execLoop c' id (retypeBody P c.func body.toList).toArray E'))
+    (motive3 := fun id cs el E => ∀ E', EnvRel P c.func E E' → cs.toList.all (caseOk P) = true →
+      everyCases Q cs.toList = true → everyBody Q el.toList = true →
+      DefS (ExitRel P c.func) (execDispatch c id cs el E)
+        (execDispatch c' id (retypeCases P c.func cs.toList).toArray (retypeBody P c.func el.toList).toArray E'))
+  case case1 => intro E E' _ _; simp only [retypeBody, execBody]; exact .stuck _
+  case case2 => intro i rest E ih E' h hk; simp only [retypeBody, execBody]; exact ih E' h hk
+  case case33 =>
+    intro x el E ih E' h _ _ hel
+    simp only [retypeCases, execSwitch]
+    exact ih E' h hel
+  case case34 =>
+    intro x sc more el E ihb ihm E' h hcs hc hel
+    simp only [List.all_cons, Bool.and_eq_true] at hcs
+    simp only [everyCases, Bool.and_eq_true] at hc
+    simp only [retypeCases, execSwitch]
+    rw [show caseHit c'.func E' x { sc with body := (retypeBody P c.func sc.body.toList).toArray } =
+      caseHit c.func E x sc from caseHit_plain h x hcs.1 _]
+    refine .bind_same fun hit => ?_
+    cases hit
+    · exact ihm E' h hcs.2 hc.2 hel
+    · exact ihb E' h hc.1
+  case case35 =>
+    intro id body E ih E' h hk
+    simp only [execLoop]
+    exact .loop (iteration_sim htick (ih E' h hk)) again_rel
+  case case32 =>
+    intro id cs el E ih E' h hcs hc hel
+    simp only [execDispatch]
+    refine .loop (iteration_sim htick (.bind_same fun fr => ?_)) again_rel
+    cases fr.cells id with
+    | none => exact .stuck _
+    | some x => exact ih x E' h hcs hc hel
+  case case3 =>
+    intro i rest E index hop v hv ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hi := everyInst_self hi
+    have ha : P.me.params[index]? = some (P.sh c.func id) := by
+      have := hi
+      simp only [Q, ok, Bool.and_eq_true, beq_iff_eq] at this
+      exact this.2
+    rcases hargs.get ha with ⟨h₁, -⟩ | ⟨v', w, h₁, h₂, hh⟩
+    · rw [h₁] at hv; cases hv
+    · rw [h₁] at hv; cases hv
+      rw [retypeInst]
+      simp only [execInst, h₁, show c'.args[index]? = some w from h₂]
+      exact ih _ (h.set (ok_ty hi) hh fun hp => ⟨(ok_ptr hi hp).1, hnc _ (List.mem_of_getElem? h₁)⟩) hrest
+  case case4 =>
+    intro i rest E index hop hv E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, hv]
+    exact .stuck _
+  case case5 =>
+    intro i rest E body hop ihb ihr E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hq := everyInst_self hi
+    unfold everyInst at hi
+    simp only [Bool.and_eq_true] at hi
+    rw [retypeInst]
+    simp only [execInst]
+    refine .bind (ihb E' h hi.2) fun e e' he => ?_
+    cases e <;> cases e' <;> try exact he.elim
+    · next t v t' w =>
+      obtain ⟨rfl, hh⟩ := he
+      by_cases ht : t = id
+      · subst ht
+        simp only [↓reduceIte]
+        refine ihr _ _ rfl _ (h.set (ok_ty hq) hh fun hp => ?_) hrest
+        rw [ok_op hq (by rintro (⟨_, h⟩ | h) <;> cases h)] at hp; cases hp
+      · simp only [ht, ↓reduceIte]
+        exact .pure ⟨rfl, hh⟩
+    · exact .pure he
+    · exact .pure he
+  case case6 =>
+    intro i rest E body hop ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    unfold everyInst at hi
+    simp only [Bool.and_eq_true] at hi
+    rw [retypeInst]
+    simp only [execInst]
+    exact ih E' h hi.2
+  case case7 =>
+    intro i rest E t v hop E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hi := everyInst_self (everyBody_cons hk).1
+    simp only [Q, ok, Bool.and_eq_true, beq_iff_eq] at hi
+    rw [retypeInst]
+    simp only [execInst]
+    refine .bind (.result (operand_held h v)) fun v w hv => .pure ⟨rfl, ?_⟩
+    rw [Plan.shOf, hi.2] at hv
+    exact hv
+  case case8 =>
+    intro i rest E t hop E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    rw [retypeInst]
+    simp only [execInst]
+    exact .pure rfl
+  case case9 =>
+    intro i rest E v hop E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hi := everyInst_self (everyBody_cons hk).1
+    simp only [Q, ok, Bool.and_eq_true, beq_iff_eq] at hi
+    rw [retypeInst]
+    simp only [execInst]
+    refine .bind (.result (operand_held h v)) fun v w hv => .pure ?_
+    rw [hi.2] at hv
+    exact hv
+  case case10 =>
+    intro i rest E hop E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    rw [retypeInst]
+    simp only [execInst]
+    exact .result .illegal
+  case case11 =>
+    intro i rest E hop E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    rw [retypeInst]
+    simp only [execInst]
+    exact .result (.error _)
+  case case12 =>
+    intro i rest E cv th el hop iht ihe E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hq := everyInst_self hi
+    simp only [Q, ok, Renumber.topVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hq
+    unfold everyInst at hi
+    simp only [Bool.and_eq_true] at hi
+    rw [retypeInst]
+    simp only [execInst, show operand c'.func E' cv = operand c.func E cv from operand_plain h hq.2.2]
+    refine .bind_same fun w => .bind_same fun bv => ?_
+    cases bv
+    · exact ihe E' h hi.2.2
+    · exact iht E' h hi.2.1
+  case case13 =>
+    intro i rest E v cs el hop ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hq := everyInst_self hi
+    simp only [Q, ok, Bool.and_eq_true] at hq
+    unfold everyInst at hi
+    simp only [Bool.and_eq_true] at hi
+    rw [retypeInst]
+    simp only [execInst, show selectorOf c'.func E' v = selectorOf c.func E v from
+      selectorOf_congr (f := c.func) (same_plain h hq.2.1.2)]
+    exact .bind_same fun xv => ih xv E' h hq.2.2 hi.2.1 hi.2.2
+  case case28 =>
+    intro i rest E v cs el hop ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hq := everyInst_self hi
+    simp only [Q, ok, Bool.and_eq_true] at hq
+    unfold everyInst at hi
+    simp only [Bool.and_eq_true] at hi
+    rw [retypeInst]
+    simp only [execInst, show selectorOf c'.func E' v = selectorOf c.func E v from
+      selectorOf_congr (f := c.func) (same_plain h hq.2.1.2)]
+    exact .bind_same fun xv => .bind_same fun _ => ih E' h hq.2.2 hi.2.1 hi.2.2
+  case case29 =>
+    intro i rest E t v hop E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hq := everyInst_self (everyBody_cons hk).1
+    simp only [Q, ok, Renumber.topVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hq
+    rw [retypeInst]
+    simp only [execInst, show selectorOf c'.func E' v = selectorOf c.func E v from
+      selectorOf_congr (f := c.func) (same_plain h hq.2.2)]
+    exact .bind_same fun xv => .bind_same fun _ => .pure rfl
+  case case14 =>
+    intro i rest E hop hr ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only at hr
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hq := everyInst_self hi
+    simp only [Q, ok, Bool.and_eq_true, beq_iff_eq] at hq
+    have hr' : regAlloc c'.func id ty = true := hq.2.1.1.2.trans hr
+    have hp : P.ptrs.contains id = false := by
+      cases hp : P.ptrs.contains id with
+      | false => rfl
+      | true => simp [hp, hr] at hq
+    rw [retypeInst, ty_none hq.2.1.1.1]
+    simp only [execInst, hr, hr', ↓reduceIte]
+    exact .bind_same fun _ => ih _ (h.set_plain hq.2.1.1.1 hp) hrest
+  case case15 =>
+    intro i rest E hop hr v hv ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only at hr hv
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hi := everyInst_self hi
+    have hq := hi
+    simp only [Q, ok, Bool.and_eq_true, beq_iff_eq] at hq
+    have hr' : ¬regAlloc c'.func id ty = true := fun e => hr (hq.2.1.1.2.symm.trans e)
+    have hv' : allocVal? c'.func c'.slots ⟨id, ty, .alloc⟩ = some v := by
+      rw [← hv]
+      simp only [allocVal?]
+      rw [show copyAlloc c'.func id ty = copyAlloc c.func id ty from hq.2.1.2]
+    rw [retypeInst, ty_none hq.2.1.1.1]
+    simp only [execInst, hr, hr', Bool.false_eq_true, ↓reduceIte, hv, hv']
+    have := h.set (x := id) (t := ty) (v := v) (w := v) (ok_ty hi) (by rw [sh_none hq.2.1.1.1]; rfl) fun hp => by
+      refine ⟨(ok_ptr hi hp).1, ?_⟩
+      have hc : copyAlloc c.func id ty = false := by
+        have := hq.2.2
+        simp only [hp, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true'] at this
+        exact this.2
+      simp only [allocVal?, hc, Bool.false_eq_true, ↓reduceIte] at hv
+      obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 hv
+      rfl
+    rw [ty_none hq.2.1.1.1] at this
+    exact ih _ this hrest
+  case case16 =>
+    intro i rest E hop hr hv E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only at hr hv
+    simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, hv]
+    exact .stuck _
+  case case17 =>
+    intro i rest E p hop ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hi := everyInst_self hi
+    have hq := hi
+    simp only [Q, ok, Bool.and_eq_true, Bool.or_eq_true] at hq
+    have hnp := ok_op hi (by rintro (⟨_, h⟩ | h) <;> cases h)
+    rw [retypeInst]
+    simp only [execInst]
+    cases hat : P.at? id with
+    | none =>
+      have hat' : (P.at? id).isNone = true := by rw [hat]; rfl
+      rw [ty_none hat']
+      simp only [show operand c'.func E' p = operand c.func E p from operand_plain h hq.2.1,
+        show evalMem c'.func E' ⟨id, ty, .load p⟩ = evalMem c.func E ⟨id, ty, .load p⟩ from
+          (evalMem_withCarried ..).trans (evalMem_plain h id ty (by simpa [Renumber.topVals] using hq.2.1))]
+      exact .bind_same fun v => ih v _ (h.set_plain hat' hnp) hrest
+    | some u =>
+      cases ok_ty hi u hat
+      have hpp : P.isPtr p = true := hq.2.2.resolve_left (by rw [hat]; exact Bool.false_ne_true)
+      cases p with
+      | inst x =>
+        obtain ⟨s, hst, hs, -⟩ := held_shape h hwf hat
+        have hty : P.ty c.func id ty = carriedId c.func ty := by simp [Plan.ty, hat]
+        rw [hty]
+        have he : ∀ t, evalMem c'.func E' ⟨id, t, .load (.inst x)⟩ = evalMem c.func E' ⟨id, t, .load (.inst x)⟩ :=
+          fun t => evalMem_withCarried ..
+        simp only [he]
+        refine .bind (load_held h hpp hq.2.1 id hs) fun v w hv => ?_
+        have := h.set (x := id) (t := ty) (v := v) (w := w) (ok_ty hi)
+          (by simp only [Plan.sh, hat, Option.bind_some, hst]; exact hv) (fun hp => by rw [hnp] at hp; cases hp)
+        rw [hty] at this
+        exact ih v _ this hrest
+      | _ => exact absurd hpp Bool.false_ne_true
+  case case18 =>
+    intro i rest E p v hop ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hi := everyInst_self hi
+    have hq := hi
+    simp only [Q, ok, Bool.and_eq_true, Bool.or_eq_true] at hq
+    have hnp := ok_op hi (by rintro (⟨_, h⟩ | h) <;> cases h)
+    have hn := hq.2.1.1
+    rw [retypeInst, ty_none hn]
+    simp only [execInst]
+    by_cases hv : P.plain v = true
+    · simp only [show operand c'.func E' p = operand c.func E p from operand_plain h hq.2.1.2,
+        show cellVal c'.func E' v = cellVal c.func E v from cellVal_plain h hv,
+        show cellWrite c'.func = cellWrite c.func from cellWrite_withCarried ..,
+        show refStore c'.func E' p v = refStore c.func E p v from refStore_plain h hq.2.1.2 hv,
+        show evalMem c'.func E' ⟨id, ty, .store p v⟩ = evalMem c.func E ⟨id, ty, .store p v⟩ from
+          (evalMem_withCarried ..).trans (evalMem_plain h id ty (by simp [Renumber.topVals, hq.2.1.2, hv]))]
+      cases hpp : P.isPtr p with
+      | false => exact .bind_same fun held => ih held _ ((h.hold hq.2.1.2 fun _ _ => hpp).set_plain hn hnp) hrest
+      | true =>
+        cases p with
+        | inst x =>
+          cases hx : E x with
+          | none =>
+            simp only [operand, hx]
+            exact DefS.bind (R := fun _ _ => False) (.bind (R := fun _ _ => False) (.stuck _) fun _ _ h => h.elim)
+              fun _ _ h => h.elim
+          | some z =>
+            obtain ⟨tp, z⟩ := z
+            obtain ⟨ht, hz⟩ := h.ptr x hpp tp z hx
+            rw [store_ptr hx ht hz]
+            simp only [bind_assoc, pure_bind]
+            exact .bind_same fun _ => ih none _ (h.set_plain hn hnp) hrest
+        | _ => exact absurd hpp Bool.false_ne_true
+    · have hpp := hq.2.2.resolve_left hv
+      cases p with
+      | inst x =>
+        cases v with
+        | inst y =>
+          cases hy : P.at? y with
+          | none => exact absurd (by simp only [Plan.plain, Plan.of?, hy, Option.isNone_none]) hv
+          | some t =>
+            have he : evalMem c'.func E' ⟨id, ty, .store (.inst x) (.inst y)⟩ =
+                evalMem c.func E' ⟨id, ty, .store (.inst x) (.inst y)⟩ := evalMem_withCarried ..
+            simp only [he, show cellWrite c'.func = cellWrite c.func from cellWrite_withCarried ..]
+            refine .bind (store_held h hwf hpp hq.2.1.2 hy id ty) fun u w hu => ?_
+            obtain ⟨rfl, rfl⟩ := hu
+            exact ih none _ (h.set_plain hn hnp) hrest
+        | _ => exact absurd rfl hv
+      | _ => exact absurd hpp Bool.false_ne_true
+  case case19 =>
+    intro i rest E name nr sp args hop e he E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    rw [retypeInst]
+    simp only [execInst, he]
+    exact .result (.error _)
+  case case20 =>
+    intro i rest E name nr sp args hop hn ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hi := everyInst_self hi
+    have hq := hi
+    simp only [Q, ok, hn, Option.isSome_none, Bool.false_or, Bool.and_eq_true] at hq
+    have hnp := ok_op hi (by rintro (⟨_, h⟩ | h) <;> cases h)
+    have ho := hcall name
+    rw [retypeInst]
+    simp only [execInst, hn]
+    cases hs : P.sigs.lookup name with
+    | none =>
+      simp only [hs] at ho
+      simp only [hs, Bool.and_eq_true] at hq
+      rw [ty_none hq.2.1]
+      refine .bind (R := (· = ·)) (call_plain h rfl ho hq.2.2) fun v w hv => ?_
+      subst hv
+      exact ih v _ (h.set_plain hq.2.1 hnp) hrest
+    | some s =>
+      simp only [hs] at ho
+      simp only [hs, Bool.and_eq_true, beq_iff_eq] at hq
+      have hb := Option.isNone_iff_eq_none.1 hq.2.1.1.1
+      have ha := Option.isNone_iff_eq_none.1 hq.2.1.1.2
+      rw [callValue_call hb, callValue_call (c := c') (show boundFn? c'.func name = none from hb)]
+      simp only [callFn_plain ha, callFn_plain (c := c') (show c'.func.abiCall? name none = none from ha), bind_assoc]
+      refine .bind (.result (operands_held h args.toList)) fun vs ws' hvs => ?_
+      rw [hq.2.1.2] at hvs
+      refine .bind (.lift (ho vs ws' hvs)) fun v w hv => ?_
+      rw [← hq.2.2] at hv
+      exact ih v _ (h.set (ok_ty hi) hv fun hp => by rw [hnp] at hp; cases hp) hrest
+  case case30 =>
+    intro i rest E callee args hnf hop ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hq := everyInst_self (everyBody_cons hk).1
+    simp only [Q, ok, Bool.and_eq_true] at hq
+    have := hq.2
+    split at this <;> first | (rename_i he; cases he; exact (hnf _ _ _ rfl).elim) | cases this
+  case case21 =>
+    intro i rest E n hop ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    rw [retypeInst]
+    simp only [execInst]
+    exact ih E' h (everyBody_cons hk).2
+  case case22 =>
+    intro i rest E n v hop ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    rw [retypeInst]
+    simp only [execInst]
+    exact ih E' h (everyBody_cons hk).2
+  case case23 =>
+    intro i rest E v eb hop ihr ihe E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hq := everyInst_self hi
+    have hnp := ok_op hq (by rintro (⟨_, h⟩ | h) <;> cases h)
+    simp only [Q, ok, Renumber.topVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hq
+    unfold everyInst at hi
+    simp only [Bool.and_eq_true] at hi
+    rw [retypeInst, ty_none hq.2.1]
+    have he : errUnionOperand c'.func E' v = errUnionOperand c.func E v := by
+      show errUnionOperand c.func E' v = _
+      simp only [errUnionOperand, operand_plain h hq.2.2, operandTy_plain h hq.2.2]
+    simp only [execInst, he]
+    refine .bind_same fun w => ?_
+    cases w
+    case errOk xv => exact ihr xv _ (h.set_plain hq.2.1 hnp) hrest
+    case errErr n => exact ihe E' h hi.2
+    all_goals exact .stuck _
+  case case24 =>
+    intro i rest E k idx hop items hv ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hq := everyInst_self hi
+    have hnp := ok_op hq (by rintro (⟨_, h⟩ | h) <;> cases h)
+    simp only [Q, ok, Renumber.topVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hq
+    rw [retypeInst, ty_none hq.2.1]
+    have he : sliceOperand c'.func E' (.inst k) = sliceOperand c.func E (.inst k) := by
+      show sliceOperand c.func E' (.inst k) = _
+      simp only [sliceOperand, operand_plain h hq.2.2.1, operandTy_plain h hq.2.2.1]
+    have hj : indexOperand c'.func E' idx = indexOperand c.func E idx := by
+      show indexOperand c.func E' idx = _
+      simp only [indexOperand, operand_plain h hq.2.2.2]
+    simp only [execInst, hv, show c'.view k = some items from hv, he, hj]
+    refine .bind_same fun sa => .bind_same fun j => ?_
+    have hl : itemLayout c'.func ty sa.2 = itemLayout c.func ty sa.2 := rfl
+    rw [hl]
+    cases itemLayout c.func ty sa.2 with
+    | none => exact .stuck _
+    | some lay => exact .bind_same fun v => ih v _ (h.set_plain hq.2.1 hnp) hrest
+  case case25 =>
+    intro i rest E k idx hop hv ih E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hq := everyInst_self hi
+    have hnp := ok_op hq (by rintro (⟨_, h⟩ | h) <;> cases h)
+    simp only [Q, ok, Bool.and_eq_true] at hq
+    rw [retypeInst, ty_none hq.2.1]
+    simp only [execInst, hv, show c'.view k = none from hv,
+      show evalMem c'.func E' ⟨id, ty, .sliceElemVal (.inst k) idx⟩ = evalMem c.func E ⟨id, ty, .sliceElemVal (.inst k) idx⟩
+        from (evalMem_withCarried ..).trans (evalMem_plain h id ty hq.2.2)]
+    exact .bind_same fun v => ih v _ (h.set_plain hq.2.1 hnp) hrest
+  case case26 =>
+    intro i rest E p hop E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hq := everyInst_self (everyBody_cons hk).1
+    simp only [Q, ok, Bool.and_eq_true] at hq
+    have hl (t : TyId) : evalMem c.func E' ⟨id, t, .load p⟩ = evalMem c.func E ⟨id, t, .load p⟩ :=
+      evalMem_plain h id t (by simpa [Renumber.topVals] using hq.2.2)
+    have hr : (retLoadVal c'.func E' id p : SM Value) = retLoadVal c.func E id p := by
+      show retLoadVal c.func E' id p = _
+      simp only [retLoadVal, operand_plain h hq.2.2, operandTy_plain h hq.2.2, hl]
+    rw [retypeInst]
+    simp only [execInst, hr]
+    refine .bind_same fun v => .pure ?_
+    simp only [ExitRel, Option.isNone_iff_eq_none.1 hq.2.1, HeldAs]
+  case case27 =>
+    intro i rest E p eb hop ihr ihe E' h hk
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hq := everyInst_self hi
+    have hnp := ok_op hq (by rintro (⟨_, h⟩ | h) <;> cases h)
+    simp only [Q, ok, Bool.and_eq_true] at hq
+    unfold everyInst at hi
+    simp only [Bool.and_eq_true] at hi
+    rw [retypeInst, ty_none hq.2.1]
+    have he : evalMem c'.func E' ⟨id, ty, .tryPtr p (retypeBody P c.func eb.toList).toArray⟩ =
+        evalMem c.func E ⟨id, ty, .tryPtr p eb⟩ := (evalMem_withCarried ..).trans
+      ((evalMem_plain h id ty (op := .tryPtr p (retypeBody P c.func eb.toList).toArray) hq.2.2).trans rfl)
+    simp only [execInst, he]
+    refine .bind_same fun w => ?_
+    cases w
+    case errOk xv => exact ihr xv _ (h.set_plain hq.2.1 hnp) hrest
+    case errErr n => exact ihe E' h hi.2
+    all_goals exact .stuck _
+  case case31 =>
+    intro i rest E h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23 ih
+      E' h hk
+    obtain ⟨id, ty, op⟩ := i
+    obtain ⟨hi, hrest⟩ := everyBody_cons hk
+    have hi := everyInst_self hi
+    have hnp := ok_op hi (by rintro (⟨_, h⟩ | h); exacts [h1 _ h, h11 h])
+    rw [retypeInst_flat id ty h2 h3 h9 h10 h17 h20 h21]
+    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
+      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
+      show (evalStep c'.func E' ⟨id, P.ty c.func id ty, op⟩ : SM Value) = evalStep c.func E' ⟨id, P.ty c.func id ty, op⟩
+        from evalStep_withCarried ..]
+    refine .bind (step_held h hwf hi ?_) fun v w hv =>
+      ih v _ (h.set (ok_ty hi) hv fun hp => by rw [hnp] at hp; cases hp) hrest
+    exact ⟨h1, h2, h4, h6, h11, h12, h13, h23, h19, h10, h21⟩
+
+end Sim
 
 end Retype
 
