@@ -81,7 +81,6 @@ GROUPS = {
     'bool': ('Air2Lean/CanonBoolOps.lean', LINES),
     'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
     'reads': (READS, 'tests/roadmap/air-semantics/ReadCongr.lean'),
-    'tree': ('Air2Lean/SemTree.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
 COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW, CONC, SCHED]))
@@ -1634,24 +1633,6 @@ SEM = {
     'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),
     'valok-group-any-handle': one('  | .ioGroup, .handle .ioGroup => true\n', '  | .ioGroup, .handle _ => true\n',
                                   'bound.arg.group.wrong'),
-    # `Io.async`, and `await` and `cancel` of its future.
-    'future-async-policy-ignored': one('    if choice = 1 then pure none\n', '    if choice = 7 then pure none\n',
-                                       'bound.future.unawaited'),
-    'future-async-eager-result-dropped': one('pure (futureVal { task := none, result := some r })',
-                                             'let _ := r; pure (futureVal { task := none, result := none })',
-                                             'bound.future.await bound.future.void'),
-    'future-async-id-unwritten': one('        Zig.callMC (Zig.store 8 slot tid)\n', '        let _ := tid\n', 'bound.future.await'),
-    'future-await-cancels': one('do @Zig.awaitC Tgt Frame Value e', 'do @Zig.cancelC Tgt Frame Value e',
-                                'bound.future.await.no.cancel'),
-    'future-cancel-awaits': one('do @Zig.cancelC Tgt Frame Value e', 'do @Zig.awaitC Tgt Frame Value e', 'bound.future.cancel'),
-    'future-mem-any-width': one('  if f.dialect.ptrBytes == 8 then\n    (e.map futureEnc)', '  if true then\n    (e.map futureEnc)',
-                                'handle.mem.future.w32'),
-    'valok-future-result-unchecked': one('      | .aggCons _ (.aggCons (.optSome x) _) => valOkIn f n c x\n',
-                                         '      | .aggCons _ (.aggCons (.optSome x) _) => let _ := (n, c, x); true\n',
-                                         'bound.arg.future.result.wrong'),
-    'valok-future-any-handle': one('  | .future _, .aggCons (.handle (.future _)) (.aggCons .optNone .aggNil) => true\n',
-                                   '  | .future _, .aggCons (.handle _) (.aggCons .optNone .aggNil) => true\n',
-                                   'bound.arg.future.task.wrong'),
     # Registry models: a name that the registry does not have, and a value of another type.
     'model-name-unchecked': one('  if p.isModel name then do modelValue p name (← Models.ext p name args) else StateT.lift stuck\n',
                                 '  do modelValue p name (← Models.ext p name args)\n', '', proof=['modelCall_stuck']),
@@ -1925,16 +1906,8 @@ READ_CONGR = {
         'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['raceAt_none_of']),
 }
 
-# The task of an `Io.async` in the interpreter's dispatcher.
-TREE = {
-    'future-task-head-unchecked': one('  | some w, some f => instBEqFunc.beq w f.noBody\n', '  | some _, some _ => true\n',
-                                      'bound.future.head.other'),
-    'future-task-result-dropped': one('then @Zig.Future.complete Value e slot r\n',
-                                      'then let _ := (e, slot); pure ()\n', 'bound.future.await'),
-}
-
 FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'drop': DROP, 'cast': CAST, 'bool': BOOL,
-            'view': VIEWS, 'reads': READ_CONGR, 'tree': TREE}
+            'view': VIEWS, 'reads': READ_CONGR}
 MUTANTS = {name: (group, mutant) for group, mutants in FAMILIES.items() for name, mutant in mutants.items()}
 assert len(MUTANTS) == sum(map(len, FAMILIES.values())), 'a mutant name occurs in two groups'
 

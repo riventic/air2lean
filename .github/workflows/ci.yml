@@ -1206,6 +1206,7 @@ jobs:
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/start_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/future_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/carry_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/indirect_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/chain_mutations.py --jobs 2

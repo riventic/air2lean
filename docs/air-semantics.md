@@ -2193,7 +2193,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   obligation of a step, the relation of a rewrite, a called name); the module's proof must fail.
 * `tests/roadmap/air-semantics/start_mutations.py`: the same for the memory at program start
   (`Air2Lean/SemGlobals.lean`, row *Globals*) and the bytes of a constant (`constBytes`,
-  `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`.
+  `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`. `future_mutations.py`: the same for
+  `Io.async`, `Io.Future` and a future's task in the dispatcher.
 * `tests/roadmap/air-semantics/carry_mutations.py`: the same for the values carried as bytes (row *Values with
   undefined parts*), in the arms and in the passes `Air2Lean/SemCarry.lean` and `Air2Lean/SemUndefPtr.lean` (the
   words of `undefined` pointers: their number, order and value). `indirect_mutations.py`: the same for
