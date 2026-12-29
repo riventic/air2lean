@@ -416,8 +416,8 @@ example : (topoVisit #[graphFunc "caller" #[graphCall "external"]] #["caller", "
       #["external"] := by decide +kernel
 
 private def graphChain : Program :=
-  ⟨(Array.range 9).map fun i => graphFunc s!"chain{i}"
-    (if i == 8 then #[.retAddr] else #[graphCall s!"chain{i + 1}"]), #[]⟩
+  { funcs := (Array.range 9).map fun i => graphFunc s!"chain{i}"
+    (if i == 8 then #[.retAddr] else #[graphCall s!"chain{i + 1}"]) }
 
 example : graphChain.memFuncs =
     #["chain8", "chain7", "chain6", "chain5", "chain4", "chain3", "chain2", "chain1", "chain0"] := by
@@ -431,12 +431,12 @@ example : graphChain.ticked "chain0" = true ∧ graphChain.entryTicked "chain0" 
     graphChain.ticked "absent" = false := by decide +kernel
 
 private def graphSelf : Program :=
-  ⟨#[graphFunc "self" #[graphCall "self", .retAddr]], #[]⟩
+  { funcs := #[graphFunc "self" #[graphCall "self", .retAddr]] }
 
 example : graphSelf.recursive "self" = true ∧ graphSelf.entryTicked "self" = true := by decide +kernel
 
 private def graphPureSelf : Program :=
-  ⟨#[graphFunc "pureSelf" #[graphCall "pureSelf"]], #[]⟩
+  { funcs := #[graphFunc "pureSelf" #[graphCall "pureSelf"]] }
 
 example : graphPureSelf.recursive "pureSelf" = true ∧
     graphPureSelf.ticked "pureSelf" = false ∧ graphPureSelf.entryTicked "pureSelf" = false := by
@@ -449,7 +449,7 @@ private def graphApply : Func :=
   graphFunc "apply" #[.call (.func "apply" false (some "step")) #[], .retAddr]
 
 private def graphGenericSelf : Program :=
-  ⟨#[graphApply, graphFunc "step" #[.retAddr]], #[]⟩
+  { funcs := #[graphApply, graphFunc "step" #[.retAddr]] }
 
 example : graphGenericSelf.recursive "apply" = true ∧ graphGenericSelf.entryTicked "apply" = true ∧
     graphGenericSelf.recursive "step" = false ∧
@@ -479,9 +479,9 @@ example : calleesOf #["caller", "worker"] #[]
   decide +kernel
 
 private def graphMutual : Program :=
-  ⟨#[graphFunc "first" #[graphCall "second"],
+  { funcs := #[graphFunc "first" #[graphCall "second"],
      graphFunc "second" #[graphCall "first", .retAddr],
-     graphFunc "outside" #[graphCall "first"]], #[]⟩
+     graphFunc "outside" #[graphCall "first"]] }
 
 example : graphMutual.entryTicked "first" = true ∧
     graphMutual.entryTicked "second" = true ∧ graphMutual.entryTicked "outside" = false := by
@@ -510,15 +510,15 @@ private def graphIndirectCaller : Func :=
     globals := #[graphIndirectGlobal] }
 
 private def graphIndirect : Program :=
-  ⟨#[graphIndirectCaller, graphFunc "target" #[graphCall "indirect"]], #[]⟩
+  { funcs := #[graphIndirectCaller, graphFunc "target" #[graphCall "indirect"]] }
 
 example : (calleesOf (graphIndirect.funcs.map (·.name)) (fnRefs graphIndirect.funcs)
     graphIndirectCaller) = #["target"] ∧ graphIndirect.recursive "indirect" = true ∧
     graphIndirect.recursive "target" = true := by decide +kernel
 
 private def graphSpawn : Program :=
-  ⟨#[graphFunc "spawner" #[.call (.func "Thread.spawn" false (some "worker")) #[]],
-     graphFunc "worker"], #[]⟩
+  { funcs := #[graphFunc "spawner" #[.call (.func "Thread.spawn" false (some "worker")) #[]],
+     graphFunc "worker"] }
 
 /-- The worker edge is original source context; the absent std wrapper is not invented. -/
 example : (topoOrder graphSpawn.funcs).map (·.name) = #["worker", "spawner"] ∧

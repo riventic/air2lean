@@ -665,6 +665,97 @@
       },
       "block_sha256": "61fb0f9325f58139bbf734c98be62ddfaba0e7c55c2d40d4e20044e249d3301f"
     },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-alias-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "2b71347dd989da4f4b14fc2b1d2e3b8deeb63c4f9fcd6f1cbe41dc8f5b35bdb0"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-backend-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "b24702a9f50ae35d17f7af63d738ec6e7cb402ae43d7b6d0de4a72effd9249bc"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-clobber-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "402ae62c45afe8477c018d5911761172646b717d881bbd4ced41f4c4b88fe504"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-env-any-system": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "75c76a52224648216efec70f0bb44a2f468a285e539a48ae356f94878fa98489"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-env-words-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "0590792d8a701db4fb83a2ddfbb035916291e01ea442acda865ad669cc333e95"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-fault-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "a54616aa2c9ba73dc59785d2d459ddc658b6c14b7f027cf043e9146d5b4a39bc"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-old-values-first": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "254f968f934a7a95fad581bd11e6819c807357b701804f2d463de22bdc3ea2fa"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-operands-reversed": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "5067bb6d09937e5f4cf3a136ef749143f7865fc677f18e31ae102b5170fa7c44"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-output-not-stored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "41b8485257ff51143d0679a779f8698b10803e3dea0c6482dddaa900922a45f6"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-pointer-not-moved": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "4b3ab7ee37284bc51fb529427933eb7f343f7127688635ffb450b516d7ab56e7"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-region-alias-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "49ef0423696740e32ca37e501104591aa4961146d6fea85fbcc2d6a945b7924e"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-region-not-written": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "a3fda74f84afca4fce9aabbc69ab13ba624599810d5260604e43b941423d5fc9"
+    },
+    "tests/roadmap/air-semantics/asm_mutations.py#asm-wide-integer": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_mutations.py"
+      },
+      "entry_sha256": "7841d9f757476702d4b4de62470d3fcdd5d1e778c793f47ac76a2fb9208675ac"
+    },
     "tests/roadmap/air-semantics/carry_mutations.py#carried-id-unbounded": {
       "killed_by": {
         "kind": "check",
