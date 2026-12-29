@@ -32,7 +32,7 @@ def AsmRun.isa : AsmRun := fun s vals bytes =>
   match asmIsaBlock s.dialect.arch s.source s.outputs s.inputs s.outBits s.inBits s.clobbers s.regions with
   | .ok b => match checkAsmIsaBackend (some s.dialect) s.source s.outputs s.inputs b with
     | .ok _ => b.run vals bytes
-    | .error _ => ExceptT.mk none
-  | .error _ => ExceptT.mk none
+    | .error _ => ExceptT.mk Option.none
+  | .error _ => ExceptT.mk Option.none
 
 end Air2Lean

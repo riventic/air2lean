@@ -774,7 +774,7 @@ private def run (args : List String) : IO UInt32 := do
                 throw (IO.userError s!"writing Canon trace {path}: {e}")
             if let some path := a.semanticsCensusJson then
               let files := funcs.zipWith (fun f path => (f.name, path.fileName.getD "")) jsonPaths
-              let census := Census.report program files a.ns parts canonFired
+              let census := Census.report program device files a.ns parts canonFired
               try IO.FS.writeFile path (census.compress ++ "\n") catch e =>
                 throw (IO.userError s!"writing semantics census {path}: {e}")
             if let some path := a.sourceMapJson then

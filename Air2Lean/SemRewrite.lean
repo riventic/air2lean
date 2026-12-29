@@ -302,6 +302,11 @@ theorem callPtr_prog (c : Ctx M) (q : Prog) (h : q.fnLookup = c.prog.fnLookup) (
   simp only [callPtr, Program.fnAt, h₁, h₂]
   rfl
 
+omit [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] in
+theorem evalStep_prog (c : Ctx M) (q : Prog) (h : q.fnLookup = c.prog.fnLookup) (env : Env) (i : Inst) :
+    (evalStep q.asm c.func env i : StateT Frame M Value) = evalStep c.prog.asm c.func env i := by
+  rw [show q.asm = c.prog.asm from congrArg (·.2.2) h]
+
 /-- A body runs the same in every program with the same loop-tick policy for its function, the same
 functions behind the function pointers and the same assembly blocks. -/
 theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.ticked c.func.name)
@@ -331,9 +336,6 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
   case case32 =>
     intro id cs el env ih
     simp only [execDispatch, iteration_prog c q h, ih]
-  have hstep : ∀ env i, (evalStep q.asm c.func env i : StateT Frame M Value) = evalStep c.prog.asm c.func env i := by
-    intro env i
-    rw [show q.asm = c.prog.asm from congrArg (·.2.2) hfn]
   all_goals
     intro i
     obtain ⟨id, ty, op⟩ := i
@@ -341,7 +343,7 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
     intros
     simp only at *
     subst_vars
-    simp_all only [execInst, callPtr_prog c q hfn, ite_true, ite_false, Bool.false_eq_true]
+    simp_all only [execInst, callPtr_prog c q hfn, evalStep_prog c q hfn, ite_true, ite_false, Bool.false_eq_true]
     try rfl
 
 /-- A function runs the same in every program with the same tick policy for it and the same functions

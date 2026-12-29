@@ -5701,6 +5701,10 @@ def evalAsm (run : AsmRun) (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | none => StateT.lift stuck
   | _ => StateT.lift stuck
 
+/-- Why a block that a device contract declares has no meaning here. -/
+def deviceAsmReason : String :=
+  "assembly outside the allowlist: a device event of a device contract, whose meaning is its trace (not staged)"
+
 def asmOp : Op → Bool
   | .asm .. => true
   | _ => false
@@ -6699,7 +6703,7 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
   | .arrayToSlice p => operand p (fun t => (countOf? f t).isSome)
       "`array_to_slice` of a pointer that is no array pointer (not staged)"
   | .asm _ _ _ outs ins => match i.op.asmAllowEntry? f.dialect.arch with
-    | none => ["assembly outside the allowlist: a device event of a device contract, whose meaning is its trace (not staged)"]
+    | none => [deviceAsmReason]
     | some entry => match entry.semantics with
       | .spinHint => ["a spin hint: a scheduling point of the thread model (`Zig.spinLoopHintC`, not staged)"]
       | .opaque => ["an assembly block that the instruction model does not cover (premise ASM-01: any function)"]
