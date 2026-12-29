@@ -572,7 +572,6 @@ def define (ns body again : Name) (m : Machine) (rank : Array Nat) (items? : Opt
         {q name}.inv {args}s0 r.2 else {q name}.post {args}s0 r) := by\n  \
       unfold {q name} {q name}.inv {q name}.post {q name}.meas\n  \
       fsym [{", ".intercalate (uses.map (s!"_root_.{·}")).toList}]\n"
-  if let some dir ← IO.getEnv "SWITCH_DBG" then IO.FS.writeFile s!"{dir}/{name}.{relName ns F.fn}.txt" check -- DBG
   let residuals ← stepResiduals ns check
   if let some res := residuals[0]? then
     let part (k f : String) := ((res.getObjValD k).getObjValAs? String f).toOption.getD ""
