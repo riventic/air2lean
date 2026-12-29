@@ -20,7 +20,7 @@ def Func.withCarried (f : Func) (b : Array Inst) (ps : Array TyId) (r : TyId) (r
 
 namespace Sem
 
-open Zig
+open Zig Walk
 
 /-! ## A function reads its body and its signature only where it starts and ends -/
 
@@ -676,7 +676,7 @@ theorem step_held (hwf : P.wf f = true) {g : Func} {id : InstId} {ty : TyId} {op
     exact .refl _
   obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11⟩ := hn
   simp only [ok, Bool.and_eq_true] at hk
-  have hk := hk.2
+  replace hk := hk.2
   cases op
   case structFieldVal a k =>
     cases ha : P.of? a with
@@ -698,11 +698,18 @@ theorem step_held (hwf : P.wf f = true) {g : Func} {id : InstId} {ty : TyId} {op
       cases a with
       | inst x => exact itemVal_held h hwf ha ht hk.1 hk.2
       | _ => cases ha
-  all_goals first
-    | exact (n1 _ rfl).elim | exact (n2 _ rfl).elim | exact (n3 _ _ rfl).elim | exact (n4 _ rfl).elim
-    | exact (n5 rfl).elim | exact (n6 _ rfl).elim | exact (n7 _ _ rfl).elim | exact (n8 _ _ rfl).elim
-    | exact (n9 _ rfl).elim | exact (n10 _ _ _ rfl).elim | exact (n11 _ _ _ rfl).elim
-    | (simp only [Bool.and_eq_true] at hk; exact plain hk.1 hk.2)
+  case arg => exact (n1 _ rfl).elim
+  case block => exact (n2 _ rfl).elim
+  case br => exact (n3 _ _ rfl).elim
+  case ret => exact (n4 _ rfl).elim
+  case alloc => exact (n5 rfl).elim
+  case load => exact (n6 _ rfl).elim
+  case store => exact (n7 _ _ rfl).elim
+  case call => exact (n8 _ _ rfl).elim
+  case retLoad => exact (n9 _ rfl).elim
+  case switchBr => exact (n10 _ _ _ rfl).elim
+  case loopSwitchBr => exact (n11 _ _ _ rfl).elim
+  all_goals exact plain (Bool.and_eq_true_iff.1 hk).1 (Bool.and_eq_true_iff.1 hk).2
 
 end Held
 
@@ -714,7 +721,7 @@ theorem retypeInst_flat {P : Plan} {f : Func} (id : InstId) (ty : TyId) {op : Op
     (h21 : ∀ v cs e, op ≠ .loopSwitchBr v cs e) :
     retypeInst P f ⟨id, ty, op⟩ = ⟨id, P.ty f id ty, op⟩ := by
   cases op <;> first
-    | (rw [retypeInst])
+    | (simp only [retypeInst]; done)
     | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
     | exact (h17 _ _ rfl).elim | exact (h20 _ _ rfl).elim | exact (h21 _ _ _ rfl).elim
 
@@ -1248,7 +1255,7 @@ theorem body_sim (hwf : P.wf c.func = true) (hargs : HeldAll P.me.params c.args 
     obtain ⟨id, ty, op⟩ := i
     obtain ⟨hi, hrest⟩ := everyBody_cons hk
     have hi := everyInst_self hi
-    have hnp := ok_op hi (by rintro (⟨_, h⟩ | h); exacts [h1 _ h, h11 h])
+    have hnp := ok_op hi fun hc => hc.elim (fun ⟨_, h⟩ => h1 _ h) h11
     rw [retypeInst_flat id ty h2 h3 h9 h10 h17 h20 h21]
     rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
       Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
