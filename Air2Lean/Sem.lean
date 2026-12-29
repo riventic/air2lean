@@ -6060,12 +6060,14 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
       | none => liftR stuck
     | none => pure .void
   | some (.thread .futureAsync), [io, capture] => do
-    let _ ← liftR (do (← operand c.func env io).asIo)
-    let (name, vs) ← liftR (do captured worker (← operand c.func env capture))
-    match ← liftC (futureAsyncStep T name vs) with
+    let step ← liftC (do
+      let _ ← Zig.callRC (do (← operand c.func env io).asIo)
+      let task ← Zig.callRC (do captured worker (← operand c.func env capture))
+      pure (task, ← futureAsyncStep T task.1 task.2))
+    match step.2 with
     | some v => pure v
     | none => do
-      let r ← StateT.lift (c.call name vs)
+      let r ← StateT.lift (c.call step.1.1 step.1.2)
       pure (futureVal { task := none, result := some r })
   | some (.thread fn), vals => liftC (evalBound T c.func env fn worker vals)
   | some (.os fn), vals => evalOs c.func env fn vals
@@ -7077,9 +7079,7 @@ theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : Li
       · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)
       · exact monotone_const _
     · exact monotone_const _
-  · refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ =>
-      monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ =>
-        monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun r => ?_)))
+  · refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => ?_)
     split
     · exact monotone_const _
     · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)

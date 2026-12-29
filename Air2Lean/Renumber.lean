@@ -2489,12 +2489,14 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
         · exact ok_stuck
       · exact ok_pure rfl
   · rename_i io capture _ hargs
-    refine ok_bind fun _ => ok_bind' (Q := fun a : String × List Value => a.2.all Value.noCell = true)
-      (ok_lift (rok_bind fun v hv => rok_captured _ (ho capture (by simp [hargs]) v hv))) fun a ha => ?_
-    refine ok_bind' (ok_liftC (ok_futureAsyncStep _ _ _)) fun o hq => ?_
+    refine ok_bind' (Q := fun a : (String × List Value) × Option Value =>
+      a.1.2.all Value.noCell = true ∧ ∀ v, a.2 = some v → v.noCell = true)
+      (ok_liftC (ok_bind fun _ => ok_bind' (Q := fun a : String × List Value => a.2.all Value.noCell = true)
+        (ok_callMC (mok_lift (rok_bind fun v hv => rok_captured _ (ho capture (by simp [hargs]) v hv)))) fun _ ha =>
+        ok_bind' (ok_futureAsyncStep _ _ _) fun _ hq => ok_pure ⟨ha, hq⟩)) fun a ha => ?_
     split
-    · exact ok_pure (hq _ rfl)
-    · exact ok_bind' (ok_call (hcf _ _ ha)) fun r hr => ok_pure (by
+    · next hv => exact ok_pure (ha.2 _ hv)
+    · exact ok_bind' (ok_call (hcf _ _ ha.1)) fun r hr => ok_pure (by
         simp only [futureVal, Value.noCell, Bool.true_and, Bool.and_true]; exact hr)
   · exact ok_liftC (evalBound_cf _ _ _ _ _ _)
   · exact ok_evalOs _ _ _ _
@@ -3242,8 +3244,8 @@ theorem sim_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option S
         · exact sim_bind (sim_lift _) (ok_true _) fun _ _ => sim_pure rfl
         · exact sim_stuck
       · exact sim_pure rfl
-  · refine sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ =>
-      sim_bind (sim_liftC (futureAsyncStep_frameFree _ _ _)) (ok_true _) fun o _ => ?_
+  · refine sim_bind (sim_liftC (.bind (.lift _) fun _ => .bind (.lift _) fun _ =>
+      .bind (futureAsyncStep_frameFree _ _ _) fun _ => .pure _)) (ok_true _) fun o _ => ?_
     dsimp only [id]
     split
     · exact sim_pure rfl

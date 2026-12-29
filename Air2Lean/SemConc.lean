@@ -76,14 +76,13 @@ theorem callValue_futureAsync [SpawnTargets Tgt] {c : Ctx (ConcM Tgt)} {name : S
     (he : (SpawnTargets.worker Tgt n).bind resultEnc? = some e) (hm : ∀ p, SpawnTargets.future? p n vs = some (mk p)) :
     (callValue c env name worker #[io, capture] : StateT Frame (ConcM Tgt) Value) =
       futureVal <$> @Zig.asyncWithPolicyC Tgt Frame Value e (SpawnTargets.policy Tgt) mk (c.call n vs) := by
-  have hr {α : Type} (a : α) : (liftR (pure a) : StateT Frame (ConcM Tgt) α) = pure a := rfl
   have hp {α : Type} (a : α) : (Zig.callRC (pure a) : Zig.CM Tgt Frame α) = pure a := rfl
   have lift {α : Type} (x : Zig.CM Tgt Frame α) : (liftC x : StateT Frame (ConcM Tgt) α) = x := rfl
   have he' : ((BodyMonad.targets (ConcM Tgt) : SpawnTargets Tgt).worker n).bind resultEnc? = some e := he
   have hm' : ∀ p, (BodyMonad.targets (ConcM Tgt) : SpawnTargets Tgt).future? p n vs = some (mk p) := hm
   unfold callValue
   rw [h]
-  simp only [hi, hc, hr, pure_bind, lift, futureAsyncStep, he', hm', hp, Zig.asyncWithPolicyC, bind_assoc, map_eq_pure_bind]
+  simp only [hi, hc, pure_bind, lift, futureAsyncStep, he', hm', hp, Zig.asyncWithPolicyC, bind_assoc, map_eq_pure_bind]
   refine bind_congr fun choice => ?_
   by_cases h1 : choice = 1
   · simp only [h1, ite_true, Zig.asyncOutcomeC, Zig.asyncEagerC, Zig.callC, bind_assoc, pure_bind]
