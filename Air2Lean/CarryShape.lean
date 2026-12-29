@@ -62,7 +62,7 @@ def size : Shape → Nat
 mutual
 
 /-- The memory dictionary of the type (`Sem.encOf`). -/
-def enc : Shape → Zig.Enc Value
+@[instance_reducible] def enc : Shape → Zig.Enc Value
   | .int o x c s w => encVia (intDict o x c s w) (.int s w) (intLane w)
   | .bool x => encVia (boolDict x) .bool boolLane
   | .enum o x c s w ex names => enumEnc s w (intDict o x c s w) ex names
@@ -151,8 +151,6 @@ theorem exposeBytes_eq (blocks : Array Block) (bs : Array Byte) :
     exposeBytes blocks bs = bs.map (exposeByte blocks) := by
   unfold exposeBytes
   congr 1
-  funext b
-  cases b <;> rfl
 
 theorem exposeBytes_extract (blocks : Array Block) (bs : Array Byte) (a b : Nat) :
     (exposeBytes blocks bs).extract a b = exposeBytes blocks (bs.extract a b) := by
@@ -265,7 +263,7 @@ theorem intOfBytesOf_exposed (o : ByteOrder) (blocks : Array Block) (n : Nat) (t
   | little => exact intOfBytes_exposed blocks n trunc bs
   | big =>
     have h := intOfBytes_exposed blocks n trunc (bs.extract 0 ((n + 7) / 8)).reverse
-    rw [← Array.map_reverse, ← Array.map_extract] at h
+    rw [Array.map_reverse, Array.map_extract] at h
     exact h
 
 theorem Exposed.intDict (o : ByteOrder) (ext : Bool) (cap : Option Nat) (s : Bool) (w : Nat) :
@@ -280,33 +278,25 @@ theorem Exposed.boolDict (ext : Bool) : Exposed (Shape.boolDict ext) := by
   intro blocks bs
   have hb : (exposeBytes blocks bs)[0]? = (bs[0]?).map (exposeByte blocks) := by
     rw [exposeBytes_eq, Array.getElem?_map]
-  cases ext with
-  | false =>
-    show (match (bs[0]? : Option Byte) with
-      | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
-      | some (.mask d x) =>
-        if d ≠ 1 then throw .unspecified
-        else if x = 0 then pure false else if x = 1 then pure true else throw .illegal
-      | _ => throw .unspecified : Result Bool) = _ ∨ _ = (match ((exposeBytes blocks bs)[0]? : Option Byte) with
-      | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
-      | some (.mask d x) =>
-        if d ≠ 1 then throw .unspecified
-        else if x = 0 then pure false else if x = 1 then pure true else throw .illegal
-      | _ => throw .unspecified : Result Bool)
-    rw [hb]
-    rcases bs[0]? with _ | b
-    · exact .inl rfl
-    · cases b <;> first | exact .inr rfl | exact .inl rfl
-  | true =>
-    show (match (bs[0]? : Option Byte) with
-      | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
-      | _ => throw .unspecified : Result Bool) = _ ∨ _ = (match ((exposeBytes blocks bs)[0]? : Option Byte) with
-      | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
-      | _ => throw .unspecified : Result Bool)
-    rw [hb]
-    rcases bs[0]? with _ | b
-    · exact .inl rfl
-    · cases b <;> first | exact .inr rfl | exact .inl rfl
+  have he : ∃ g : Option Byte → Result Bool, (∀ bs, (Shape.boolDict ext).decode bs = g bs[0]?) ∧ g none = throw .unspecified ∧
+      ∀ q i, g (some (.ptrFrag q i)) = throw .unspecified := by
+    cases ext
+    · exact ⟨fun b => match b with
+        | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
+        | some (.mask d x) =>
+          if d ≠ 1 then throw .unspecified
+          else if x = 0 then pure false else if x = 1 then pure true else throw .illegal
+        | _ => throw .unspecified, fun _ => rfl, rfl, fun _ _ => rfl⟩
+    · exact ⟨fun b => match b with
+        | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
+        | _ => throw .unspecified, fun _ => rfl, rfl, fun _ _ => rfl⟩
+  obtain ⟨g, he, hn, hp⟩ := he
+  rw [he, he, hb]
+  rcases bs[0]? with _ | b
+  · exact .inl hn
+  · cases b with
+    | ptrFrag q i => exact .inl (hp q i)
+    | _ => exact .inr rfl
 
 /-! ## The laws of a type -/
 
@@ -323,7 +313,7 @@ theorem CopyOk.load {ok : Value → Bool} {d : Zig.Enc Value} {c : Zig.Bytes.Cop
     {blocks : Array Block} {bs : Array Byte} {v : Value} (hd : @decodeLoad Value d blocks bs = pure v) :
     ok v = true ∧ c blocks bs = pure (d.encode v) := by
   have hd : d.decode bs = pure v ∨ d.decode (exposeBytes blocks bs) = pure v := by
-    rcases @decodeLoad_ok Value d _ _ _ (Result.run_of_eq_pure hd) with h | ⟨-, -, h⟩
+    rcases @decodeLoad_ok Value d _ _ _ (by rw [hd]; rfl) with h | ⟨-, h⟩
     · exact .inl (Result.eq_pure_of_run h)
     · exact .inr (Result.eq_pure_of_run h)
   exact ⟨hd.elim h.typed h.typed, h.copy hd⟩
@@ -362,24 +352,20 @@ theorem CopyOk.int {o : ByteOrder} {ext : Bool} {cap : Option Nat} (h : capValid
   refine .leaf (fun {v} hv => ?_) (fun {bs v} hd => ?_) fun blocks bs => ?_
   · cases v <;> simp only [Shape.ok, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at hv
     obtain ⟨rfl, rfl⟩ := hv
-    simp only [Shape.enc]
+    show RoundTrips (encVia _ (.int _ _) (intLane _)) _
     exact .via (by simp [intLane]) (readsBack_of_lawful (intDict_lawful h _ _) _)
-  · simp only [Shape.enc] at hd
-    obtain ⟨x, -, rfl⟩ := map_eq_pure hd
+  · obtain ⟨x, -, rfl⟩ := map_eq_pure (g := Value.int s w) hd
     simp [Shape.ok]
-  · simp only [Shape.enc]
-    exact Exposed.map _ (Exposed.intDict o ext cap s w blocks bs)
+  · exact Exposed.map (Value.int s w) (Exposed.intDict o ext cap s w blocks bs)
 
 theorem CopyOk.bool (ext : Bool) : CopyOk (Shape.bool ext).ok (Shape.bool ext).enc (Shape.bool ext).copy := by
   refine .leaf (fun {v} hv => ?_) (fun {bs v} hd => ?_) fun blocks bs => ?_
   · cases v <;> simp only [Shape.ok, Bool.false_eq_true] at hv
-    simp only [Shape.enc]
+    show RoundTrips (encVia _ .bool boolLane) _
     exact .via rfl (readsBack_of_lawful (boolDict_lawful _) _)
-  · simp only [Shape.enc] at hd
-    obtain ⟨x, -, rfl⟩ := map_eq_pure hd
+  · obtain ⟨x, -, rfl⟩ := map_eq_pure (g := Value.bool) hd
     simp [Shape.ok]
-  · simp only [Shape.enc]
-    exact Exposed.map _ (Exposed.boolDict ext blocks bs)
+  · exact Exposed.map Value.bool (Exposed.boolDict ext blocks bs)
 
 theorem CopyOk.enum {o : ByteOrder} {ext : Bool} {cap : Option Nat} (h : capValid cap = true) (s : Bool) (w : Nat)
     (ex : Bool) (names : Array (String × Int)) : CopyOk (Shape.enum o ext cap s w ex names).ok
@@ -387,30 +373,28 @@ theorem CopyOk.enum {o : ByteOrder} {ext : Bool} {cap : Option Nat} (h : capVali
   refine .leaf (fun {v} hv => ?_) (fun {bs v} hd => ?_) fun blocks bs => ?_
   · cases v <;> simp only [Shape.ok, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at hv
     obtain ⟨⟨rfl, rfl⟩, hn⟩ := hv
-    simp only [Shape.enc]
     exact enumEnc_roundTrips (intDict_lawful h _ _) hn
-  · simp only [Shape.enc] at hd
-    obtain ⟨x, -, hd⟩ := result_bind_eq_pure hd
+  · obtain ⟨x, -, hd⟩ := result_bind_eq_pure (f := fun x =>
+      if !ex || (Value.int s w x).named names then pure (Value.int s w x) else throw .illegal) hd
     split at hd
     · next hn =>
       obtain rfl := Result.pure_inj hd
       simpa [Shape.ok] using hn
     · exact (throw_ne_pure hd).elim
-  · simp only [Shape.enc]
-    exact Exposed.bind _ (Exposed.intDict o ext cap s w blocks bs)
+  · exact Exposed.bind (fun x =>
+      if !ex || (Value.int s w x).named names then pure (Value.int s w x) else throw .illegal) (Exposed.intDict o ext cap s w blocks bs)
 
 /-! ## Arrays -/
 
+theorem encVia_encode {α : Type} {e : Zig.Enc α} {inj : α → Value} {proj : Value → Option α} {a : α}
+    (h : proj (inj a) = some a) : (encVia e inj proj).encode (inj a) = e.encode a := by
+  show (match proj (inj a) with | some a => e.encode a | none => _) = _
+  rw [h]
+
 theorem arrayEnc_encode {n : Nat} {d : Zig.Enc Value} (x : Vector Value n) :
-    (arrayEnc n d).encode (.ofList x.toList) = (x.toArray.map d.encode).flatten := by
-  show (match (match (Value.ofList x.toList).items? with
-    | some vs => if h : vs.length = n then some (⟨vs.toArray, by simpa using h⟩ : Vector Value n) else none
-    | none => none) with
-    | some a => (Enc.vectorWith n d).encode a
-    | none => _) = _
-  rw [Value.items?_ofList]
-  simp only [Vector.length_toList, ↓reduceDIte]
-  rfl
+    (arrayEnc n d).encode (.ofList x.toList) = (x.toArray.map d.encode).flatten :=
+  encVia_encode (e := Zig.Enc.vectorWith n d) (inj := fun v => Value.ofList v.toList) (a := x)
+    (by simp only [Value.items?_ofList, Vector.length_toList, ↓reduceDIte]; rfl)
 
 theorem CopyOk.items {ok : Value → Bool} {d : Zig.Enc Value} {c : Zig.Bytes.Copy} (h : CopyOk ok d c) (n : Nat) :
     CopyOk (fun v => v.hasCount n && (v.items?.getD []).all ok) (arrayEnc n d) (Zig.Bytes.Copy.items n d.size c) where
@@ -530,37 +514,40 @@ theorem PartsOk.cons {o : Nat} {s r : Shape} (hs : s.Good) (hr : PartsOk r) : Pa
   ranges := by
     simp only [Shape.ranges, Shape.parts, partRanges, List.map_cons, hs.2, hr.ranges]
 
+theorem structDecode {size align : Nat} {ps : List (Nat × Zig.Enc Value)} {bs : Array Byte} {v : Value}
+    (h : (structEnc size align ps).decode bs = pure v) :
+    ∃ vs, (ps.mapM fun part => (@Zig.Enc.decodeAt Value part.2 bs part.1 : Result Value)) = pure vs ∧
+      (pure (Value.ofList vs) : Result Value) = pure v :=
+  result_bind_eq_pure h
+
 theorem CopyOk.fields {ps : Shape} (h : PartsOk ps) {size align : Nat} (hl : LayoutOk size ps.ranges = true) :
     CopyOk (Shape.fields size align ps).ok (Shape.fields size align ps).enc (Shape.fields size align ps).copy where
   rt {v} hv := by
     simp only [Shape.ok] at hv
-    obtain ⟨vs, hi, hv⟩ := Option.any_eq_true.1 hv
+    obtain ⟨vs, hi, hv⟩ := (Option.any_eq_true _ _).1 hv
     obtain ⟨hn, hx⟩ := h.rt hv
-    simp only [Shape.enc]
     exact structEnc_roundTrips hi hn hx (h.ranges ▸ hl)
   typed {bs v} hd := by
-    simp only [Shape.enc] at hd
-    obtain ⟨vs, hv, hd⟩ := result_bind_eq_pure hd
+    obtain ⟨vs, hv, hd⟩ := structDecode hd
     obtain rfl := Result.pure_inj hd
     simp only [Shape.ok, Value.items?_ofList, Option.any_some]
     exact h.typed hv
   copy {blocks bs v} hd := by
-    simp only [Shape.enc] at hd ⊢
     have : ∃ vs, v = .ofList vs ∧ ((ps.parts.mapM fun part =>
         (@Zig.Enc.decodeAt Value part.2 bs part.1 : Result Value)) = pure vs ∨ (ps.parts.mapM fun part =>
         (@Zig.Enc.decodeAt Value part.2 (exposeBytes blocks bs) part.1 : Result Value)) = pure vs) := by
       rcases hd with hd | hd
-      · obtain ⟨vs, hv, hd⟩ := result_bind_eq_pure hd
+      · obtain ⟨vs, hv, hd⟩ := structDecode hd
         exact ⟨vs, (Result.pure_inj hd).symm, .inl hv⟩
-      · obtain ⟨vs, hv, hd⟩ := result_bind_eq_pure hd
+      · obtain ⟨vs, hv, hd⟩ := structDecode hd
         exact ⟨vs, (Result.pure_inj hd).symm, .inr hv⟩
     obtain ⟨vs, rfl, hv⟩ := this
     have he : (structEnc size align ps.parts).encode (.ofList vs) = Zig.Enc.fields size (encodedParts ps.parts vs) := by
       show (match (Value.ofList vs).items? with | some vs => Zig.Enc.fields size _ | none => _) = _
       rw [Value.items?_ofList]
       rfl
+    show Zig.Bytes.Copy.fields size ps.copies blocks bs = pure ((structEnc size align ps.parts).encode (.ofList vs))
     rw [he]
-    simp only [Shape.copy]
     exact h.copy hv _
 
 /-- **The laws of a shape**: its values are their bytes. -/
@@ -576,7 +563,7 @@ theorem Shape.good_both (s : Shape) : (s.wf = true → s.Good) ∧ (s.wfParts = 
     · have := hc.items n
       rw [← hz] at this
       exact this
-    · simp only [size, enc, hz]
+    · simp only [size, hz]
       rfl
   | fields size align ps ih =>
     refine ⟨fun h => ?_, fun h => by simp [wfParts] at h⟩
@@ -589,5 +576,390 @@ theorem Shape.good_both (s : Shape) : (s.wf = true → s.Good) ∧ (s.wfParts = 
     exact .cons (ihs.1 h.1) (ihr.2 h.2)
 
 theorem Shape.good {s : Shape} (h : s.wf = true) : s.Good := s.good_both.1 h
+
+/-! ## Reads of a part -/
+
+namespace Shape
+
+/-- The offset and the shape of the field `k` among the fields. -/
+def get : Shape → Nat → Option (Nat × Shape)
+  | .cons o s _, 0 => some (o, s)
+  | .cons _ _ r, k + 1 => r.get k
+  | _, _ => none
+
+/-- The shape of the field `k` of a struct or tuple. -/
+def field? : Shape → Nat → Option Shape
+  | .fields _ _ ps, k => (ps.get k).map (·.2)
+  | _, _ => none
+
+/-- The shape of the items of an array. -/
+def item? : Shape → Option Shape
+  | .items _ s => some s
+  | _ => none
+
+end Shape
+
+theorem Shape.get_wf : ∀ {ps : Shape} {k o : Nat} {s : Shape}, ps.wfParts = true → ps.get k = some (o, s) → s.wf = true
+  | .cons _ _ _, 0, _, _, h, hg => by
+    simp only [Shape.get, Option.some.injEq, Prod.mk.injEq] at hg
+    simp only [Shape.wfParts, Bool.and_eq_true] at h
+    exact hg.2 ▸ h.1
+  | .cons _ _ _, _ + 1, _, _, h, hg => by
+    simp only [Shape.wfParts, Bool.and_eq_true] at h
+    exact Shape.get_wf h.2 hg
+
+/-- The field `k` of values of the fields is a value of its shape, and its bytes are at its offset. -/
+theorem Shape.get_value {size : Nat} : ∀ {ps : Shape} {k : Nat} {vs : List Value} {v : Value}
+    (pre : List (Nat × Array Byte)), ps.wfParts = true → ps.okParts vs = true → vs[k]? = some v →
+    LayoutOk size (Zig.partSizes (pre ++ encodedParts ps.parts vs)) = true →
+    ∃ o s, ps.get k = some (o, s) ∧ s.ok v = true ∧
+      (Zig.Enc.fields size (pre ++ encodedParts ps.parts vs)).extract o (o + s.size) = s.enc.encode v
+  | .cons o s r, 0, w :: vs, v, pre, hw, hv, hk, hl => by
+    simp only [Shape.wfParts, Bool.and_eq_true] at hw
+    simp only [Shape.okParts, Bool.and_eq_true] at hv
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hk
+    subst hk
+    refine ⟨o, s, rfl, hv.1, ?_⟩
+    have hx := Zig.fields_extract (N := size) (o := o) (cs := s.enc.encode w) (pre := pre)
+      (post := encodedParts r.parts vs) (by simpa [encodedParts, Shape.parts] using hl)
+    rw [(Shape.good hw.1).2, ← ((Shape.good hw.1).1.rt hv.1).size_encode]
+    simpa [encodedParts, Shape.parts] using hx
+  | .cons o s r, k + 1, w :: vs, v, pre, hw, hv, hk, hl => by
+    simp only [Shape.wfParts, Bool.and_eq_true] at hw
+    simp only [Shape.okParts, Bool.and_eq_true] at hv
+    simp only [List.getElem?_cons_succ] at hk
+    have e : pre ++ encodedParts (Shape.cons o s r).parts (w :: vs) =
+        (pre ++ [(o, s.enc.encode w)]) ++ encodedParts r.parts vs := by simp [encodedParts, Shape.parts]
+    rw [e] at hl ⊢
+    exact Shape.get_value _ hw.2 hv.2 hk hl
+  | .nil, _, [], _, _, _, _, hk, _ => by simp at hk
+  | .nil, _, _ :: _, _, _, _, hv, _, _ => by simp [Shape.okParts] at hv
+  | .cons .., _, [], _, _, _, _, hk, _ => by simp at hk
+  | .int .., _, _, _, _, hw, _, _, _ | .bool _, _, _, _, _, hw, _, _, _ | .enum .., _, _, _, _, hw, _, _, _
+  | .items .., _, _, _, _, hw, _, _, _ | .fields .., _, _, _, _, hw, _, _, _ => by simp [Shape.wfParts] at hw
+
+theorem Value.field_pure : ∀ {k : Nat} {vs : List Value} {v : Value}, (Value.ofList vs).field k = pure v → vs[k]? = some v
+  | 0, [], _, h | _ + 1, [], _, h => by cases congrArg (fun r : Result Value => r.run) h
+  | 0, _ :: _, _, h => by
+    obtain rfl := Result.pure_inj h
+    rfl
+  | k + 1, _ :: vs, _, h => Value.field_pure (k := k) (vs := vs) h
+
+/-- **A field of a struct or tuple**: the bytes at its place are its value's. -/
+theorem Shape.field_value {size align : Nat} {ps : Shape} (hw : (Shape.fields size align ps).wf = true) {v w : Value}
+    (hv : (Shape.fields size align ps).ok v = true) {k : Nat} (hf : v.field k = pure w) :
+    ∃ o s, ps.get k = some (o, s) ∧ s.ok w = true ∧
+      ((Shape.fields size align ps).enc.encode v).extract o (o + s.size) = s.enc.encode w := by
+  simp only [Shape.wf, Bool.and_eq_true] at hw
+  simp only [Shape.ok] at hv
+  obtain ⟨vs, hi, hvs⟩ := (Option.any_eq_true _ _).1 hv
+  clear hv
+  have hv := hvs
+  obtain rfl := ofList_of_items? hi
+  have hp :=(Shape.good_both ps).2 hw.1
+  have hl : LayoutOk size (Zig.partSizes ([] ++ encodedParts ps.parts vs)) = true := by
+    rw [List.nil_append, partSizes_encodedParts (hp.rt hv).1 (hp.rt hv).2, ← hp.ranges]
+    exact hw.2
+  have he : (Shape.fields size align ps).enc.encode (.ofList vs) =
+      Zig.Enc.fields size ([] ++ encodedParts ps.parts vs) := by
+    show (match (Value.ofList vs).items? with | some vs => Zig.Enc.fields size _ | none => _) = _
+    rw [Value.items?_ofList]
+    rfl
+  rw [he]
+  exact Shape.get_value [] hw.1 hv (Value.field_pure hf) hl
+
+/-- **An item of an array**: the bytes at its place are its value's. -/
+theorem Shape.item_value {n : Nat} {s : Shape} (hw : s.wf = true) {v w : Value} (hv : (Shape.items n s).ok v = true)
+    {k : BitVec 64} (hf : v.item k = pure w) :
+    k.toNat < n ∧ s.ok w = true ∧
+      ((Shape.items n s).enc.encode v).extract (k.toNat * s.size) (k.toNat * s.size + s.size) = s.enc.encode w := by
+  simp only [Shape.ok, Value.hasCount, Bool.and_eq_true, beq_iff_eq] at hv
+  obtain ⟨vs, hi, hn⟩ := Option.map_eq_some_iff.1 hv.1
+  obtain ⟨-, hv⟩ := hv
+  rw [hi, Option.getD_some, List.all_eq_true] at hv
+  simp only [Value.item, hi, Zig.index, List.size_toArray, List.getElem_toArray] at hf
+  split at hf
+  · next hk =>
+    obtain rfl := Result.pure_inj hf
+    subst hn
+    obtain rfl := ofList_of_items? hi
+    refine ⟨hk, hv _ (List.getElem_mem hk), ?_⟩
+    let x : Vector Value vs.length := ⟨vs.toArray, by simp⟩
+    have he : (Shape.items vs.length s).enc.encode (.ofList vs) = (x.toArray.map s.enc.encode).flatten := by
+      have := arrayEnc_encode (d := s.enc) x
+      simpa [x] using this
+    have hs : ∀ a ∈ x.toArray.map s.enc.encode, a.size = s.size := fun a ha => by
+      obtain ⟨y, hy, rfl⟩ := Array.mem_map.1 ha
+      rw [(Shape.good hw).2]
+      exact ((Shape.good hw).1.rt (hv y (by simpa [x] using hy))).size_encode
+    have hc := Zig.flatten_chunk (x.toArray.map s.enc.encode) k.toNat hs (by simpa [x] using hk)
+    rw [he, show k.toNat * s.size + s.size = (k.toNat + 1) * s.size from (Nat.succ_mul ..).symm, hc]
+    simp [x]
+  · exact (throw_ne_pure hf).elim
+
+/-! ## The shape of a type of a function -/
+
+/-- The shape `k` of an integer type at the function's dialect (`Sem.intEnc`). -/
+def intShape? (f : Func) (w : Nat) (k : ByteOrder → Bool → Option Nat → Shape) : Option Shape :=
+  let c := intCap f w
+  if w == 8 * intSizeAt c w then some (k (byteOrder f) false c)
+  else match f.dialect.intPadding with
+    | .extended => some (k (byteOrder f) true c)
+    | .loose => some (k (byteOrder f) false c)
+    | .unknown => none
+
+/-- The fields at the offsets, each with its shape. -/
+def partShapes : List Nat → List (Option Shape) → Option Shape
+  | [], [] => some .nil
+  | o :: os, some s :: ss => (partShapes os ss).map (.cons o s)
+  | _, _ => none
+
+/-- The struct or tuple type `t` with fields of the shapes `ss`. -/
+def fieldsShape? (f : Func) (t : TyId) (ss : List (Option Shape)) : Option Shape :=
+  match f.layouts[t]? with
+  | some l => match l.size, l.align with
+    | some size, some align => (partShapes l.offsets.toList ss).map (.fields size align)
+    | _, _ => none
+  | none => none
+
+/-- The shape of the type `t`, with the exported size; `none` for a type outside the class. The fuel bounds the
+nesting. -/
+def shapeIn (f : Func) : Nat → TyId → Option Shape
+  | 0, _ => none
+  | n + 1, t =>
+    (match f.types[t]? with
+      | some (.int s w) => intShape? f w (.int · · · s w)
+      | some .bool => some (.bool (f.dialect.intPadding == Dialect.IntPadding.extended))
+      | some (.enum _ tag ex names) => match f.types[tag]? with
+        | some (.int s w) => intShape? f w (.enum · · · s w ex names)
+        | _ => none
+      | some (.array len c sentinel) => (shapeIn f n c).map (.items (len + if sentinel then 1 else 0))
+      | some (.struct _ layout fields) =>
+        if layout == "packed" then none else fieldsShape? f t (fields.toList.map fun ft : String × TyId => shapeIn f n ft.2)
+      | some (.tuple fields) => fieldsShape? f t (fields.toList.map (shapeIn f n))
+      | _ => none).filter fun s => byteSize f t == s.size
+
+/-- The shape of the type `t` of `f`: its values are their bytes. -/
+def shape? (f : Func) (t : TyId) : Option Shape :=
+  if hasDicts f then (shapeIn f.noBody (f.types.size + 1) t).filter Shape.wf else none
+
+theorem intEncAt_eq (f : Func) (w : Nat) (c : Option Nat) : intEncAt f w c = intEncOf (byteOrder f) w c := by
+  unfold intEncAt byteOrder
+  cases f.dialect.endian <;> cases c <;> rfl
+
+theorem intShape?_eq {f : Func} {w : Nat} {k : ByteOrder → Bool → Option Nat → Shape} {s : Shape}
+    (h : intShape? f w k = some s) : ∃ x, s = k (byteOrder f) x (intCap f w) ∧
+      ∀ b, intEnc f b w = some (Shape.intDict (byteOrder f) x (intCap f w) b w) := by
+  unfold intShape? at h
+  unfold intEnc
+  simp only [withIntCap_eq, intEncAt_eq]
+  dsimp only at h
+  split at h
+  · next hw =>
+    cases h
+    exact ⟨false, rfl, fun b => by rw [ite_eq_left hw]; rfl⟩
+  · next hw =>
+    simp only [hw, Bool.false_eq_true, ↓reduceIte]
+    split at h
+    · next hp => cases h; exact ⟨true, rfl, fun b => by rw [hp]; rfl⟩
+    · next hp => cases h; exact ⟨false, rfl, fun b => by rw [hp]; rfl⟩
+    · cases h
+
+theorem boolDict_eq (f : Func) :
+    boolEnc f = Shape.boolDict (f.dialect.intPadding == Dialect.IntPadding.extended) := by
+  unfold boolEnc withBoolEnc
+  cases f.dialect.intPadding <;> rfl
+
+/-- What a shape says of the type `t` of `f` at the fuel `n`. -/
+structure ShapedIn (f : Func) (n : Nat) (t : TyId) (s : Shape) : Prop where
+  enc : encOf f n t = some s.enc
+  ok : ∀ v, valOkIn f n t v = s.ok v
+  size : byteSize f t = s.size
+  free : sliceFree f n t = true
+
+/-- The fields' dictionaries, values, sizes and copies, from their shapes. -/
+theorem partShapes_spec {f : Func} {n : Nat} (ih : ∀ t s, shapeIn f n t = some s → ShapedIn f n t s) :
+    ∀ {os : List Nat} {cs : List TyId} {ps : Shape}, partShapes os (cs.map (shapeIn f n)) = some ps →
+      os.length = cs.length ∧ (∃ encs, cs.mapM (encOf f n) = some encs ∧ os.zip encs = ps.parts) ∧
+      (∀ vs : List Value, ps.okParts vs = (vs.length == cs.length && (cs.zip vs).all fun (c, x) => valOkIn f n c x)) ∧
+      cs.all (sliceFree f n) = true ∧
+      ∀ k c, cs[k]? = some c → ∃ o s, os[k]? = some o ∧ ps.get k = some (o, s) ∧ shapeIn f n c = some s
+  | [], [], _, h => by
+    cases h
+    exact ⟨rfl, ⟨[], rfl, rfl⟩, fun vs => by cases vs <;> rfl, rfl, fun k c h => by simp at h⟩
+  | [], _ :: _, _, h | _ :: _, [], _, h => by cases h
+  | o :: os, c :: cs, _, h => by
+    simp only [List.map_cons] at h
+    cases hc : shapeIn f n c with
+    | none => rw [hc] at h; cases h
+    | some s =>
+      rw [hc] at h
+      obtain ⟨ps, hp, rfl⟩ := Option.map_eq_some_iff.1 h
+      obtain ⟨hl, ⟨encs, he, hz⟩, hv, hf, hk⟩ := partShapes_spec ih hp
+      have hs := ih c s hc
+      refine ⟨by simp [hl], ⟨s.enc :: encs, ?_, ?_⟩, fun vs => ?_, ?_, fun k d hd => ?_⟩
+      · rw [List.mapM_cons, hs.enc, he]; rfl
+      · simp only [List.zip_cons_cons, hz, Shape.parts]
+      · cases vs with
+        | nil => rfl
+        | cons v vs =>
+          simp only [Shape.okParts, hv vs, List.length_cons, List.zip_cons_cons, List.all_cons, hs.ok]
+          rw [← Bool.and_assoc, ← Bool.and_assoc, Bool.and_comm (s.ok v)]
+          congr 2
+          exact Bool.eq_iff_iff.2 (by simp)
+      · simp only [List.all_cons, hs.free, hf, Bool.and_self]
+      · cases k with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at hd
+          subst hd
+          exact ⟨o, s, rfl, rfl, hc⟩
+        | succ k => exact hk k d hd
+
+theorem fieldsShape?_eq {f : Func} {t : TyId} {ss : List (Option Shape)} {s : Shape} (h : fieldsShape? f t ss = some s) :
+    ∃ l size align ps, f.layouts[t]? = some l ∧ l.size = some size ∧ l.align = some align ∧
+      partShapes l.offsets.toList ss = some ps ∧ s = .fields size align ps := by
+  unfold fieldsShape? at h
+  split at h
+  · next l hl =>
+    split at h
+    · next size align hs ha =>
+      obtain ⟨ps, hp, rfl⟩ := Option.map_eq_some_iff.1 h
+      exact ⟨l, size, align, ps, hl, hs, ha, hp, rfl⟩
+    · cases h
+  · cases h
+
+/-- The dictionary and the values of a struct or tuple, from its fields'. -/
+theorem fieldsShape_spec {f : Func} {n : Nat} (ih : ∀ t s, shapeIn f n t = some s → ShapedIn f n t s) {t : TyId}
+    {cs : List TyId} {s : Shape} (h : fieldsShape? f t (cs.map (shapeIn f n)) = some s) :
+    structEncOf f.layouts[t]? cs.length (cs.mapM (encOf f n)) = some s.enc ∧
+      (∀ v, s.ok v = (v.hasCount cs.length && (cs.zip (v.items?.getD [])).all fun (c, x) => valOkIn f n c x)) ∧
+      cs.all (sliceFree f n) = true := by
+  obtain ⟨l, size, align, ps, hl, hs, ha, hp, rfl⟩ := fieldsShape?_eq h
+  obtain ⟨hn, ⟨encs, he, hz⟩, hv, hf, -⟩ := partShapes_spec ih hp
+  refine ⟨?_, fun v => ?_, hf⟩
+  · have hn : l.offsets.size = cs.length := by simpa using hn
+    simp only [structEncOf, hl, he, hs, ha, hn, beq_self_eq_true, ↓reduceIte, hz]
+    rfl
+  · simp only [Shape.ok, Value.hasCount]
+    cases v.items? with
+    | none => simp
+    | some vs => simp only [Option.any_some, hv, Option.map_some, Option.getD_some]; rfl
+
+theorem shapeIn_spec (f : Func) : ∀ n t s, shapeIn f n t = some s → ShapedIn f n t s
+  | 0, _, _, h => by cases h
+  | n + 1, t, s, h => by
+    have ih := shapeIn_spec f n
+    unfold shapeIn at h
+    obtain ⟨h, hz⟩ := Option.filter_eq_some_iff.1 h
+    have hz : byteSize f t = s.size := by simpa using hz
+    split at h
+    · next sg w ht =>
+      obtain ⟨x, rfl, he⟩ := intShape?_eq h
+      refine ⟨?_, fun v => ?_, hz, by simp only [sliceFree, ht]⟩
+      · simp only [encOf, ht, he, Option.map_some]; rfl
+      · cases v <;> simp only [valOkIn, ht, valOk, Shape.ok]
+    · next ht =>
+      cases h
+      refine ⟨?_, fun v => ?_, hz, by simp only [sliceFree, ht]⟩
+      · simp only [encOf, ht, boolDict_eq]; rfl
+      · cases v <;> simp only [valOkIn, ht, valOk, Shape.ok]
+    · next ex names ht =>
+      split at h
+      · next sg w hg =>
+        obtain ⟨x, rfl, he⟩ := intShape?_eq h
+        refine ⟨?_, fun v => ?_, hz, by simp only [sliceFree, ht]⟩
+        · simp only [encOf, ht, hg, he, Option.map_some]; rfl
+        · cases v <;> simp [valOkIn, ht, hg, valOk, Shape.ok]
+      · cases h
+    · next len c st ht =>
+      obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.1 h
+      have hc := ih c s hs
+      refine ⟨?_, fun v => ?_, hz, by simp only [sliceFree, ht, hc.free]⟩
+      · simp only [encOf, ht, hc.enc, Option.map_some]; rfl
+      · simp only [valOkIn, ht, Shape.ok, funext hc.ok]
+    · next layout fields ht =>
+      split at h
+      · cases h
+      · next hp =>
+        have h : fieldsShape? f t ((fields.toList.map (·.2)).map (shapeIn f n)) = some s := by
+          rw [List.map_map]; exact h
+        obtain ⟨he, hv, hf⟩ := fieldsShape_spec ih h
+        refine ⟨?_, fun v => ?_, hz, ?_⟩
+        · simp only [List.length_map, Array.length_toList, List.mapM_map] at he
+          simp only [encOf, ht, hp, Bool.false_eq_true, ↓reduceIte]
+          exact he
+        · rw [hv]
+          simp only [valOkIn, ht, hp, Bool.false_eq_true, ↓reduceIte, List.length_map, Array.length_toList]
+          rw [List.zip_map_left, List.all_map]
+          rfl
+        · simp only [sliceFree, ht]
+          rw [← Array.all_toList]
+          rw [List.all_map] at hf
+          exact hf
+    · next fields ht =>
+      obtain ⟨he, hv, hf⟩ := fieldsShape_spec ih h
+      refine ⟨?_, fun v => ?_, hz, ?_⟩
+      · simp only [Array.length_toList] at he
+        simp only [encOf, ht]
+        exact he
+      · rw [hv]
+        simp only [valOkIn, ht, Array.length_toList]
+      · simp only [sliceFree, ht]
+        rw [← Array.all_toList]
+        exact hf
+    · cases h
+
+theorem partShapes_mono {g g' : TyId → Option Shape} (h : ∀ t s, g t = some s → g' t = some s) :
+    ∀ {os : List Nat} {cs : List TyId} {ps : Shape}, partShapes os (cs.map g) = some ps → partShapes os (cs.map g') = some ps
+  | [], [], _, hp => hp
+  | [], _ :: _, _, hp | _ :: _, [], _, hp => by cases hp
+  | o :: os, c :: cs, _, hp => by
+    simp only [List.map_cons] at hp ⊢
+    cases hc : g c with
+    | none => rw [hc] at hp; cases hp
+    | some s =>
+      rw [hc] at hp
+      obtain ⟨ps, hq, rfl⟩ := Option.map_eq_some_iff.1 hp
+      rw [h c s hc]
+      simp only [partShapes, partShapes_mono h hq, Option.map_some]
+
+theorem fieldsShape?_mono {f : Func} {t : TyId} {g g' : TyId → Option Shape} (h : ∀ t s, g t = some s → g' t = some s)
+    {cs : List TyId} {s : Shape} (hs : fieldsShape? f t (cs.map g) = some s) : fieldsShape? f t (cs.map g') = some s := by
+  obtain ⟨l, size, align, ps, hl, hz, ha, hp, rfl⟩ := fieldsShape?_eq hs
+  simp only [fieldsShape?, hl, hz, ha, partShapes_mono h hp, Option.map_some]
+
+/-- More fuel finds the same shape. -/
+theorem shapeIn_succ (f : Func) : ∀ n t s, shapeIn f n t = some s → shapeIn f (n + 1) t = some s
+  | 0, _, _, h => by cases h
+  | n + 1, t, s, h => by
+    have ih := shapeIn_succ f n
+    unfold shapeIn at h ⊢
+    obtain ⟨h, hz⟩ := Option.filter_eq_some_iff.1 h
+    refine Option.filter_eq_some_iff.2 ⟨?_, hz⟩
+    split at h
+    · exact h
+    · exact h
+    · exact h
+    · next c st ht =>
+      obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.1 h
+      simp only [ih _ s hs, Option.map_some]
+    · next fields ht =>
+      split at h
+      · cases h
+      · next hp =>
+        simp only [hp, Bool.false_eq_true, ↓reduceIte]
+        have h : fieldsShape? f t ((fields.toList.map (·.2)).map (shapeIn f n)) = some s := by
+          rw [List.map_map]; exact h
+        have := fieldsShape?_mono ih h
+        rw [List.map_map] at this
+        exact this
+    · exact fieldsShape?_mono ih h
+    · cases h
+
+theorem shapeIn_mono {f : Func} {n m : Nat} (h : n ≤ m) {t : TyId} {s : Shape} (hs : shapeIn f n t = some s) :
+    shapeIn f m t = some s := by
+  induction h with
+  | refl => exact hs
+  | step _ ih => exact shapeIn_succ f _ t s ih
 
 end Air2Lean.Sem
