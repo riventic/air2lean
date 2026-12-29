@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(375 rows: 97 open, 278 closed); the open rows are [below](#open-engine-rows).
+(378 rows: 99 open, 279 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -237,12 +237,14 @@ request, a reproducer and the deletion plan of its workarounds.
 | [raw-theorem-gaps](docs/engine-ledger.md#row-raw-theorem-gaps) | Certified functions without a theorem about their exported form | - |
 | [certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | - |
 | [kernel-long-type-names](docs/engine-ledger.md#row-kernel-long-type-names) | The kernel's comparison of long type names costs the square of their length | - |
-| [sem-model-behind-pointer](docs/engine-ledger.md#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | - |
 | [cert-open-aggregate](docs/engine-ledger.md#row-cert-open-aggregate) | No certificate for a call of an open function type with an aggregate, optional or error union | - |
 | [cert-fnptr-array-constant](docs/engine-ledger.md#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | - |
 | [joined-fact-once](docs/engine-ledger.md#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | - |
 | [local-array-literal-store](docs/engine-ledger.md#row-local-array-literal-store) | A store at a literal index of a local array finds no rule | - |
 | [arith-word-argument](docs/engine-ledger.md#row-arith-word-argument) | A word argument of a specification function is compared only as it is written | - |
+| [sem-model-auto-result](docs/engine-ledger.md#row-sem-model-auto-result) | The interpreter refuses a registry model of a Zig function that is reached through its address alone | - |
+| [sem-model-beside-bytes](docs/engine-ledger.md#row-sem-model-beside-bytes) | The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes | - |
+| [sem-translated-model-cut](docs/engine-ledger.md#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions
