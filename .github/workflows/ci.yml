@@ -1597,6 +1597,8 @@ jobs:
           bash tests/roadmap/loop-tactics/sift/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Sift.log"
           # Loops of a labelled `switch`: state machines, by what each state has still to compute (P09).
           bash tests/roadmap/loop-tactics/switch/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Switch.log"
+          # Loops that move items in and out of a structure, a stack or a heap, by its contents (P09).
+          bash tests/roadmap/loop-tactics/moves/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Moves.log"
           # Loops that fold a value over the items they pass: checksums, hashes, digests (P09).
           bash tests/roadmap/loop-tactics/digest/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Digest.log"
           # Loops that fold a value by a call with a contract, block by block (P09).

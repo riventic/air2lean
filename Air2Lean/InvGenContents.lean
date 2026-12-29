@@ -48,8 +48,11 @@ def afterRepairs? (structName : Name) (inner : Array Heap.Repair) (r : Run) : Me
       if e == res && res.isMVar then some m.exit
       else if e.isApp && e.appArg! == after then (kept.find? fun (f, _) => e.getAppFn.isConstOf f).map (·.2)
       else none
+    let locals ← if r.locals != after then pure r.locals else
+      mkAppM (getStructureCtor (← getEnv) structName).name
+        ((getStructureFields (← getEnv) structName).map fun f => mkApp (.const (structName ++ f) []) after)
     r := { r with
-      locals := sub r.locals, res := sub r.res
+      locals := sub locals, res := sub r.res
       conds := r.conds.map fun (c, o) => (sub c, o)
       ops := r.ops.map fun (x, op, a, b) => (x, op, sub a, sub b)
       stores := r.stores.map fun (T, al, p, v) => (T, al, sub p, sub v)
@@ -117,34 +120,33 @@ structure Reference where
   /-- It reads the list of the input's items. -/
   input : Bool
 
-/-- The function `fn` of the contents, items of the type `T`; `none` if its parameters are of other types. `moved`: the
+/-- The function `fn` of the contents, items of the type `T`. `moved`: the
 locals that an iteration changes, `left?` the number of iterations left at the given locals, and `input?` the type of the
 input's items and the list of those left. -/
-def reference? (structName : Name) (s T : Expr) (moved : Array Name) (left? : Option (Expr → MetaM Expr))
-    (input? : Option (Expr × (Expr → MetaM Expr))) (fn : Name) : MetaM (Option Reference) := do
+def reference (structName : Name) (s T : Expr) (moved : Array Name) (left? : Option (Expr → MetaM Expr))
+    (input? : Option (Expr × (Expr → MetaM Expr))) (fn : Name) : MetaM Reference := do
   forallTelescope (← getConstInfo fn).type fun ps ty => do
-    let some c := ps.back? | return none
-    unless ← isDefEq (← inferType c) (← mkAppM ``List #[T]) do return none
-    if ty.hasFVar then return none
+    if ty.hasFVar then throwError "the type of its value depends on its parameters"
     let mut froms : Array (Expr → MetaM Expr) := #[]
     let mut used : Array Name := #[]
     let mut input := false
     for p in ps.pop do
       let t ← inferType p
       if t.isAppOfArity ``List 1 then
-        let some (U, l) := input? | return none
-        unless !input && (← isDefEq t.appArg! U) do return none
+        let some (U, l) := input? | throwError "a parameter of the type `{t}`, and the loop reads no input"
+        if input || !(← isDefEq t.appArg! U) then throwError "a parameter of the type `{t}`, and the input is one of `{U}`"
         froms := froms.push l
         input := true
       else if t.isConstOf ``Nat then
-        let some left := left? | return none
+        let some left := left? | throwError "a parameter of the type `Nat`, and no index counts the iterations"
         froms := froms.push left
       else
         let some f ← moved.findM? fun f => return !used.contains f &&
-            (← isDefEq (← inferType (← fieldAt structName s f)) t) | return none
+            (← isDefEq (← inferType (← fieldAt structName s f)) t)
+          | throwError "a parameter of the type `{t}`, and the loop changes no other local of it: it changes {moved}"
         used := used.push f
         froms := froms.push (fieldAt structName · f)
-    return some { fn, ty, input, at_ := fun e => return mkAppN (.const fn []) (← froms.mapM (· e)) }
+    return { fn, ty, input, at_ := fun e => return mkAppN (.const fn []) (← froms.mapM (· e)) }
 
 /-- The loop, as its definitions are written from it. -/
 structure Moves where
@@ -179,15 +181,14 @@ def Moves.place? (m : Moves) (q : Expr) : Option Expr :=
   if q == m.held.base then some (mkConst ``Nat.zero)
   else (slot? q).bind fun a => if a.base == m.held.base then some a.k else none
 
-/-- The definitions of the loop `m` whose structure holds items of the type `T`, for the function `fn`, checked; `none` if
-the function's parameters are of other types. -/
-def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
+/-- The definitions of the loop `m` whose structure holds items of the type `T`, for the function `fn`, checked. -/
+def output (m : Moves) (T : Expr) (fn : Name) : MetaM LoopOut := do
   let (ns, σ, s) := (m.ns, m.σ, m.s)
   let text := show' ns
   let name := relName ns m.body
   let field := fieldAt m.structName
   let fields := getStructureFields (← getEnv) m.structName
-  let some w := bitVecWidth? (← whnfR (← inferType (← field s m.held.len))) | return none
+  let some w := bitVecWidth? (← whnfR (← inferType (← field s m.held.len))) | throwError "the length is no word"
   let nat (e : Expr) : MetaM Expr := do
     if let some n ← Swept.bvLit? e then return mkNatLit n
     mkAppM ``BitVec.toNat #[e]
@@ -210,9 +211,8 @@ def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
   let rest? := match m.input?, m.index? with
     | some (_, U), some (j, _) => some (U, fun (e : Expr) => do mkAppM `Zig.listFrom #[xs, ← nat (← field e j)])
     | _, _ => none
-  let some F ← withNewMCtxDepth <| reference? m.structName s T (changed.filter (· != m.held.len)) left? rest? fn
-    | return none
-  if m.input?.isSome && !F.input then return none
+  let F ← withNewMCtxDepth <| reference m.structName s T (changed.filter (· != m.held.len)) left? rest? fn
+  if m.input?.isSome && !F.input then throwError "it has no parameter for the input that the loop reads"
   -- the names
   let ghosts := #["A0", "S0", "Z0", "K0", "r0", "ws"]
   let mut (binders, args) := ("", "")
@@ -257,7 +257,9 @@ def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
   -- the bounds of the length: what the program does not test follows from the iterations left
   let tests (r : Run) : MetaM (Array (Expr × Bool × Option Bool)) := do
     let len ← field s m.held.len
-    r.conds.filterMapM fun (c, o) => return if c.getAppArgs.contains len then some (c, o, ← saysEmpty? len c o) else none
+    r.conds.filterMapM fun (c, o) => do
+      unless c.getAppArgs.contains len do return none
+      return some (c, o, ← saysEmpty? len c o)
   let tested ← all.mapM tests
   let full := tested.any fun ts => ts.any fun (c, o, e) => e.isNone && tested.any (·.any fun (c', o', _) => c' == c && o' != o)
   let pushes := m.rep.any (·.2 == 1)
@@ -287,8 +289,8 @@ def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
   let new (f : Name) : Name := f.appendAfter "'"
   let pins (at_ : String) : Array String := if pinned.isEmpty then #[] else
     #[s!"{at_} = \{ s0 with {", ".intercalate (changed.map fun f => s!"{f} := {new f}").toList} }"]
-  let movedText := if pinned.isEmpty then "" else String.join (← changed.mapM fun f => do
-    return s!"FAssn.ex fun {new f} : {← text (← inferType (← field s f))} =>\n  ").toList
+  let opened ← changed.mapM fun f => do return s!"FAssn.ex fun {new f} : {← text (← inferType (← field s f))} =>\n  "
+  let movedText := if pinned.isEmpty then "" else String.join opened.toList
   let assn (fs : Array String) := s!"{movedText}{hidden}{" ⋆\n    ".intercalate (s!"⟪{" ∧\n      ".intercalate fs.toList}⟫" :: atoms.toList)}"
   let inv := assn (given ++ (← place s) ++ pins "s" ++ (← holds s) ++ #[← value (← text (← F.at_ s)) s])
   -- the exits, by their constructor
@@ -306,8 +308,9 @@ def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
       let ended ← match m.index? with
         | some (j, n) => do
           let i ← field s j
-          pure <| (← same.allM fun r => return (← field r.locals j) == i && r.conds.any fun (c, o) =>
-            c.isAppOfArity `Zig.lt 4 && c.getArg! 2 == i && c.getArg! 3 == n && !o)
+          let past (r : Run) : Bool := r.conds.any fun (c, o) =>
+            c.isAppOfArity `Zig.lt 4 && c.getArg! 2 == i && c.getArg! 3 == n && !o
+          same.allM fun r => return (← field r.locals j) == i && past r
         | none => pure false
       let mut says ← holds s'
       if ended then if let some (j, n) := m.index? then says := says.push s!"{← num s' j} = {← text (← nat n)}"
@@ -319,7 +322,7 @@ def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
       else says := says ++ #[s!"{← num s' m.held.len} ≤ {room}", ← value (← text f) s']
       arms := arms.push (c, short, says)
     | #[v] =>
-      unless ← isDefEq (← inferType v) F.ty do throwError "an exit with a value that `{fn}` does not say"
+      unless ← isDefEq (← inferType v) F.ty do throwError "an exit with a value of another type"
       arms := arms.push (c, s!"{short} v", #[← value "fun _ => v" s'])
     | _ => throwError "an exit with more than one value"
   let conj (fs : Array String) := " ∧\n      ".intercalate fs.toList
@@ -360,8 +363,8 @@ def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
     let part (k f : String) := ((res.getObjValD k).getObjValAs? String f).toOption.getD ""
     let goal := part "goal" "text"
     let goal := if goal.length ≤ Swept.maxGoal then goal else s!"{goal.take Swept.maxGoal}…"
-    throwError "`{fn}` is not kept by an iteration: `{goal}` ({part "origin" "reason"})"
-  return some { family := "contents", text := out, pruned := #[],
+    throwError "not kept by an iteration: `{goal}` ({part "origin" "reason"})"
+  return { family := "contents", text := out, pruned := #[],
                 credits := Json.mkObj [("none", "the contracts of the calls state no count of steps")],
                 imports := #[`ZigLean.Sep.Inv.Contents] }
 
@@ -405,9 +408,9 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
       | throwError "the length `{held.len}` of the structure is computed"
     unless d.natAbs ≤ 1 do throwError "an iteration changes the length `{held.len}` by {d}"
     return (r, d)
-  let found ← rep.mapM (Swept.indexOf? structName s)
+  let found ← rep.mapM (Swept.indexOf? structName s · held.len)
   let index? := match found[0]? with
-    | some (some (j, i, n)) => if found.all (· == some (j, i, n)) && fixed n && j != held.len then some (j, n) else none
+    | some (some (j, i, n)) => if found.all (· == some (j, i, n)) && fixed n then some (j, n) else none
     | _ => none
   let m : Moves := { ns, body, again, xs, σ, ε, structName, s, held, rep := moves, exits, repairs, deps, index?,
                      input? := none, uses := ← (← Value.equations contracts).filterM fun rule => do
@@ -427,16 +430,14 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
       if input?.any (· != (a.base, t.ty)) then throwError "items of two arrays are read"
       input? := some (a.base, t.ty)
   let m := { m with input? }
-  let mut why : Option String := none
+  let mut why : Array String := #[]
   for (f, T) in typed do
     let st ← saveState
-    try
-      if let some out ← output? m T f then return some out
-      why := why <|> some s!"the parameters of `{f}` are of other types than what the loop moves"
+    try return some (← output m T f)
     catch ex =>
       st.restore
-      why := why <|> some (← reasonOf ex)
-  throwError (why.getD "no function")
+      why := why.push s!"`{f.componentsRev.head!}`: {← reasonOf ex}"
+  throwError "{"; ".intercalate why.toList}"
 
 end Contents
 

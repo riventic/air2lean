@@ -98,6 +98,7 @@ FIRST = [
     ('tests/roadmap/loop-tactics/sift/Sift/Inv.lean', 'tests/roadmap/loop-tactics/sift', 'Sift.Gen', 'Sift'),
     ('tests/roadmap/loop-tactics/switch/Switch/Inv.lean', 'tests/roadmap/loop-tactics/switch',
      'Switch.Gen', 'Switch'),
+    ('tests/roadmap/loop-tactics/moves/Moves/Inv.lean', 'tests/roadmap/loop-tactics/moves', 'Moves.Gen', 'Moves'),
     ('tests/roadmap/dispatch-templates/Tok/Inv.lean', 'tests/roadmap/dispatch-templates', 'Tok.Gen', 'Tok'),
     ('tests/roadmap/loop-tactics/digest/Digest/Inv.lean', 'tests/roadmap/loop-tactics/digest',
      'Digest.Gen', 'Digest'),
@@ -170,6 +171,8 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/switch/Switch/Inv.lean': (
         'SwitchSpec', [f'Switch.{f}' for f in ('wordsLeft', 'accepted', 'sumFrom', 'stringsLeft', 'stringLeft',
                                               'doubleLeft')]),
+    'tests/roadmap/loop-tactics/moves/Moves/Inv.lean': (
+        'MovesSpec', [f'Moves.{f}' for f in ('popSum', 'pushSum', 'closes', 'rankSum', 'fillRank')]),
     'tests/roadmap/dispatch-templates/Tok/Inv.lean': (
         'TokenizerSpec', ['Tok.Proof.tokens', 'Tok.Proof.isAlpha_eq', 'Tok.Proof.isDigit_eq']),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
@@ -232,6 +235,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/indexed': ('tests/roadmap/loop-tactics/indexed/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/sift': ('tests/roadmap/loop-tactics/sift/variants', ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/switch': ('tests/roadmap/loop-tactics/switch/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/moves': ('tests/roadmap/loop-tactics/moves/variants', ['0.16.0']),
     'tests/roadmap/dispatch-templates': ('tests/roadmap/dispatch-templates/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/digest': ('tests/roadmap/loop-tactics/digest/variants',
                                           ['0.16.0', '0.15.2', '0.14.1']),
