@@ -1115,8 +1115,9 @@ meaning, and an `unreachable` without a safety check is illegal behaviour ([PR16
 the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637); open: `sched_getaffinity`). A call
 of an open interface asks the environment, for every environment (`Sem.Environment`), and a call with C-ABI conversions converts
 its pointers as the generated code does (`Sem.callFn`, [PR1649](https://github.com/riventic/air2lean/pull/1649)). The
-interpreter covers 21,512 of 21,858 accepted functions (2026-12-29). An `undefined` pointer in an operand reads the oracle word that
-the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet. Open by function count: inline assembly, flagged float operations, `std.Io.Group` values and futures, and a registry model behind a pointer
+interpreter covers 21,556 of 21,858 accepted functions (2026-12-29). An `undefined` pointer in an operand reads the oracle word that
+the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet.
+`Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Open by function count: inline assembly, flagged float operations, futures, and a registry model behind a pointer
 (ledger `sem-model-behind-pointer`).
 
 ## V02 — Normalization and emission preservation

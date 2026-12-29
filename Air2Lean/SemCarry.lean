@@ -34,6 +34,60 @@ reads stays as it is there (`closed := false`).
 
 namespace Air2Lean.Sem
 
+/-- A pass that writes instructions for each one of a body: `flat i` for an instruction without a body, `onTry i v e`
+for a `try` on `v` whose error's body becomes `e`, and any other one with its bodies rewritten and the type `ty i`. -/
+structure Expand (m : Type → Type) where
+  ty : Inst → TyId
+  flat : Inst → m (Array Inst)
+  onTry : Inst → Val → m (Array Inst) → m (Array Inst)
+
+namespace Expand
+variable {m : Type → Type} [Monad m]
+
+mutual
+
+/-- The instructions for those of a body, in order. -/
+def body (x : Expand m) : List Inst → m (Array Inst)
+  | [] => return #[]
+  | i :: rest => return (← x.inst i) ++ (← x.body rest)
+termination_by l => (sizeOf l, 0)
+
+/-- The instructions for `i`. -/
+def inst (x : Expand m) (i : Inst) : m (Array Inst) :=
+  let bodies (op : m Op) : m (Array Inst) := return #[{ i with ty := x.ty i, op := ← op }]
+  match _h : i.op with
+  | .block b => bodies (.block <$> x.body b.toList)
+  | .loop b => bodies (.loop <$> x.body b.toList)
+  | .condBr v t e => bodies (.condBr v <$> x.body t.toList <*> x.body e.toList)
+  | .switchBr v cs e => bodies (.switchBr v <$> x.cases cs.toList <*> x.body e.toList)
+  | .loopSwitchBr v cs e => bodies (.loopSwitchBr v <$> x.cases cs.toList <*> x.body e.toList)
+  | .«try» v e => x.onTry i v (x.body e.toList)
+  | .tryPtr p e => bodies (.tryPtr p <$> x.body e.toList)
+  | _ => x.flat i
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals
+    obtain ⟨id, ty, op⟩ := i
+    simp only at _h
+    subst _h
+    simp_wf
+    try simp only [sizeOf_toList]
+    omega
+
+/-- The cases of a `switch`. -/
+def cases (x : Expand m) : List SwitchCase → m (Array SwitchCase)
+  | [] => return #[]
+  | sc :: more => return #[{ sc with body := ← x.body sc.body.toList }] ++ (← x.cases more)
+termination_by l => (sizeOf l, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+end Expand
+
 namespace Carry
 
 /-- What the pass reads of the program: the carried parameters, and the functions that a call runs. -/
@@ -121,40 +175,52 @@ def viaTuple (is : Array Inst) (t : TyId) (v : Val) (raw : Bool) (id : Option In
     | none => fresh
   return (is.push ⟨id, if raw then c.carriedTy t else t, .structFieldVal x 0⟩, .inst id)
 
+/-- The part `e` of a carried constant, that `make` makes: an `undefined` part and a float stay, for
+`carriedOperand`, and so does a part that is a value. `exact`: as in `build`. -/
+def part (is : Array Inst) (e : Val) (exact : Bool) (make : M (Array Inst × Val)) : M (Array Inst × Val) := do
+  match e with
+  | .undef _ | .float .. => return (is, e)
+  | e => if anyUndef e || exact && (← read).exactNan e then make else return (is, e)
+
+mutual
+
 /-- The constant `v` as a carried value: `is` with the instructions that make it, and the operand. A constant that
 no instruction makes of parts (a `packed` struct, a vector, a slice with one undefined part) stays. `exact`: a NaN
 in it has its exact bits where `exactNan` says so, and undefined ones elsewhere. -/
-partial def build (is : Array Inst) (v : Val) (exact : Bool) : M (Array Inst × Val) := do
-  let c ← read
-  -- An `undefined` part and a float stay, for `carriedOperand`.
-  let part (is : Array Inst) (exact : Bool) (e : Val) : M (Array Inst × Val) :=
-    match e with
-    | .undef _ | .float .. => pure (is, e)
-    | e => if anyUndef e || exact && c.exactNan e then build is e exact else pure (is, e)
+def build (is : Array Inst) (v : Val) (exact : Bool) : M (Array Inst × Val) :=
   match v with
   | .undef t | .float t _ => viaTuple is t v true
   | .optSome t e => do
-    let (is, e) ← part is false e
-    emit is (c.carriedTy t) (.wrapOptional e)
+    let (is, e) ← part is e false (build is e false)
+    emit is ((← read).carriedTy t) (.wrapOptional e)
   | .errUnionOk t e => do
-    let (is, e) ← part is false e
-    emit is (c.carriedTy t) (.wrapErrPayload e)
+    let (is, e) ← part is e false (build is e false)
+    emit is ((← read).carriedTy t) (.wrapErrPayload e)
   | .unionVal t k e => do
-    let (is, e) ← part is false e
-    emit is (c.carriedTy t) (.unionInit k e)
-  | .agg t elems =>
+    let (is, e) ← part is e false (build is e false)
+    emit is ((← read).carriedTy t) (.unionInit k e)
+  | .agg t ⟨elems⟩ => do
+    let c ← read
     if (aggTys? c.f t).isNone then return (is, v)
-    let mut is := is
-    let mut es := #[]
-    for e in elems do
-      -- `aggregate_init` keeps a NaN constant's exact bits, but not those of a value.
-      let (is', e') ← match e with
-        | .float t _ => if !exact && c.exactNan e then viaTuple is t e false else pure (is, e)
-        | e => part is exact e
-      is := is'
-      es := es.push e'
-    emit is (c.carriedTy t) (.aggregateInit es)
+    let (is, es) ← buildParts is elems exact
+    emit is (c.carriedTy t) (.aggregateInit es.toArray)
   | v => return (is, v)
+termination_by structural v
+
+/-- The operands of the `aggregate_init` of a carried constant with the parts `es`. -/
+def buildParts (is : Array Inst) (es : List Val) (exact : Bool) : M (Array Inst × List Val) :=
+  match es with
+  | [] => return (is, [])
+  | e :: es => do
+    -- `aggregate_init` keeps a NaN constant's exact bits, but not those of a value.
+    let (is, e) ← match e with
+      | .float t _ => if !exact && (← read).exactNan e then viaTuple is t e false else pure (is, e)
+      | _ => part is e exact (build is e exact)
+    let (is, es) ← buildParts is es exact
+    return (is, e :: es)
+termination_by structural es
+
+end
 
 /-- `v` for an operand that can be a carried value or a plain one. `nan`: the operand takes the exact bits of a NaN
 (`exactNan`) of a constant without an undefined part too. `exact`: as in `build`. `ptrs`: the generated code takes the
@@ -174,13 +240,14 @@ def carryTo (is : Array Inst) (v : Val) (nan : Bool := true) : M (Array Inst × 
   | some t => viaTuple is t v true
   | none => return (is, v)
 
-mutual
+/-- The type of the instruction `i` after the pass. -/
+def Ctx.instTy (c : Ctx) (i : Inst) : TyId := if c.carried.contains i.id then c.carriedTy i.ty else i.ty
 
-/-- The instructions for `i`. -/
-partial def inst (i : Inst) : M (Array Inst) := do
+/-- The instructions for `i`, which has no body. -/
+def flatInst (i : Inst) : M (Array Inst) := do
   let c ← read
   let raw := c.carried.contains i.id
-  let ty := if raw then c.carriedTy i.ty else i.ty
+  let ty := c.instTy i
   -- `i` with one operand carried.
   let one (a : Val) (op : Val → Op) (made := false) : M (Array Inst) := do
     let (is, a) ← carry #[] a (exact := !made) (ptrs := made)
@@ -189,18 +256,6 @@ partial def inst (i : Inst) : M (Array Inst) := do
   let place (to : Bool) (a : Val) (op : Val → Op) : M (Array Inst) := do
     let (is, a) ← if to then carryTo #[] a else carry #[] a
     return is.push { i with ty, op := op a }
-  let bodies (i : Inst) : M Inst := do
-    let cases (cs : Array SwitchCase) := cs.mapM fun sc => return { sc with body := ← body sc.body }
-    let op : Op ← match i.op with
-      | .block b => .block <$> body b
-      | .loop b => .loop <$> body b
-      | .condBr x t e => .condBr x <$> body t <*> body e
-      | .switchBr v cs e => .switchBr v <$> cases cs <*> body e
-      | .loopSwitchBr v cs e => .loopSwitchBr v <$> cases cs <*> body e
-      | .«try» v e => .«try» v <$> body e
-      | .tryPtr p e => .tryPtr p <$> body e
-      | op => pure op
-    return { i with ty, op }
   match i.op with
   | .load _ => return #[{ i with ty := if c.unused.contains i.id then c.carriedTy (c.bytesOf i.ty) else ty }]
   | .alloc =>
@@ -236,15 +291,6 @@ partial def inst (i : Inst) : M (Array Inst) := do
       is := is'
       es := es.push e'
     return is.push { i with ty, op := .aggregateInit es }
-  | .«try» v e =>
-    let (is, v) ← if raw then carryTo #[] v else carry #[] v
-    if !c.isCarried v && is.isEmpty then return #[← bodies i]
-    -- The error's body ends in an exit, so the payload is the block's only result.
-    let (inner, err) ← emit #[] c.boolTy (.isErr v)
-    let (ok, payload) ← emit #[] ty (.errPayload v)
-    let ok := ok.push ⟨← fresh, c.noreturnTy, .br i.id payload⟩
-    let inner := inner.push ⟨← fresh, c.noreturnTy, .condBr err (← body e) ok⟩
-    return is.push { i with ty, op := .block inner }
   | .call callee args =>
     -- A panic handler evaluates no argument, and `Thread.spawn` not its configuration.
     let bound := match callee with
@@ -268,54 +314,70 @@ partial def inst (i : Inst) : M (Array Inst) := do
     if raw == rawRet then return is.push { i with ty, op := .call callee as }
     let (is', r) ← emit is (if rawRet then c.carriedTy i.ty else i.ty) (.call callee as)
     return (← viaTuple is' i.ty r raw (some i.id)).1
-  | _ => return #[← bodies i]
+  | _ => return #[{ i with ty }]
 
-partial def body (b : Array Inst) : M (Array Inst) := do
-  let mut out := #[]
-  for i in b do out := out ++ (← inst i)
-  return out
+/-- The instructions for `i`, a `try` on `v` with the error's body `onErr`. -/
+def tryInst (i : Inst) (v : Val) (onErr : M (Array Inst)) : M (Array Inst) := do
+  let c ← read
+  let ty := c.instTy i
+  let (is, a) ← if c.carried.contains i.id then carryTo #[] v else carry #[] v
+  if !c.isCarried a && is.isEmpty then return #[{ i with ty, op := .«try» v (← onErr) }]
+  -- The error's body ends in an exit, so the payload is the block's only result.
+  let (inner, err) ← emit #[] c.boolTy (.isErr a)
+  let (ok, payload) ← emit #[] ty (.errPayload a)
+  let ok := ok.push ⟨← fresh, c.noreturnTy, .br i.id payload⟩
+  let inner := inner.push ⟨← fresh, c.noreturnTy, .condBr err (← onErr) ok⟩
+  return is.push { i with ty, op := .block inner }
 
-end
+set_option wf.preprocess false in
+/-- The least set with `s` that has all of `to` for each of the `rules` `(on, to)` of which it has one of `on`. A
+rule runs once, so the rules that are left are fewer in every round. -/
+def close {α : Type} [BEq α] [Hashable α] (s : Std.HashSet α) (rules : List (Array α × Array α)) : Std.HashSet α :=
+  let runs (r : Array α × Array α) : Bool := r.1.any s.contains
+  if h : rules.any runs = true then
+    close ((rules.filter runs).foldl (fun s r => s.insertMany r.2) s) (rules.filter (!runs ·))
+  else s
+termination_by rules.length
+decreasing_by
+  obtain ⟨r, hr, h⟩ := List.any_eq_true.1 h
+  refine List.length_filter_lt_length_iff_exists.2 ⟨r, hr, ?_⟩
+  show ¬ (!runs r) = true
+  rw [h]
+  decide
 
 /-- The parameters that are carried: those of the type `Zig.Bytes T` (`Func.raw`), and with `closed` those that an
 argument without a value reaches, which no function reads (`Zig.undefArg`), and those of the functions that share a
 call with one of these. -/
-partial def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String)
-    (closed : Bool) : Std.HashSet (String × Nat) := Id.run do
-  let mut ps : Std.HashSet (String × Nat) := .ofArray (funcs.flatMap fun f => f.raw.params.map (f.name, ·))
-  unless closed do return ps
-  repeat
-    let mut next := ps
-    for (f, is) in funcs.zip insts do
-      let mut carried : Std.HashSet InstId := .ofArray f.raw.insts
-      for i in is do
-        if let .arg k := i.op then if ps.contains (f.name, k) then carried := carried.insert i.id
-      for i in is do
-        if let .call callee args := i.op then
-          for (a, k) in args.zipIdx do
-            let ns := targets f callee
-            -- All the functions of one call take the same: bytes if one of them does.
-            if a.hasUndefExcept f.admitsUndefPtr || a.insts.any carried.contains ||
-                ns.any (fun n => next.contains (n, k)) then
-              for n in ns do next := next.insert (n, k)
-    if next.size == ps.size then break
-    ps := next
-  return ps
+def params (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String)
+    (closed : Bool) : Std.HashSet (String × Nat) :=
+  let own : Std.HashSet (String × Nat) := .ofArray (funcs.flatMap fun f => f.raw.params.map (f.name, ·))
+  if !closed then own else
+  -- Each argument of a call: is it carried in any case, the parameters of its own that carry it, and those it reaches.
+  let args := (funcs.zip insts).flatMap fun (f, is) =>
+    let carried : Std.HashSet InstId := .ofArray f.raw.insts
+    let arg : Std.HashMap InstId Nat := is.foldl (init := {}) fun m i => match i.op with
+      | .arg k => m.insert i.id k
+      | _ => m
+    is.flatMap fun i => match i.op with
+      | .call callee args =>
+        let ns := targets f callee
+        args.zipIdx.map fun (a, k) =>
+          (a.hasUndefExcept f.admitsUndefPtr || a.insts.any carried.contains,
+            a.insts.filterMap fun x => (arg[x]?).map (f.name, ·), ns.map (·, k))
+      | _ => #[]
+  let start := args.foldl (init := own) fun s (always, _, to) => if always then s.insertMany to else s
+  -- All the functions of one call take the same: bytes if one of them does.
+  close start (args.toList.map fun (_, own, to) => (own ++ to, to))
 
 /-- The functions with a carried result: those that return a `Zig.Bytes T` (`Func.raw`), and with `closed` those that
 share a call with one of them (the generated call through a pointer encodes the result of each). -/
-partial def rets (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String)
-    (closed : Bool) : Std.HashSet String := Id.run do
-  let mut rs : Std.HashSet String := .ofArray (funcs.filterMap fun f => if f.raw.ret then some f.name else none)
-  unless closed do return rs
-  let shared := (funcs.zip insts).flatMap fun (f, is) => is.filterMap fun i => match i.op with
-    | .call callee _ => let ns := targets f callee; if ns.size > 1 then some ns else none
+def rets (funcs : Array Func) (insts : Array (Array Inst)) (targets : Func → Val → Array String)
+    (closed : Bool) : Std.HashSet String :=
+  let own : Std.HashSet String := .ofArray (funcs.filterMap fun f => if f.raw.ret then some f.name else none)
+  if !closed then own else
+  close own <| (funcs.zip insts).toList.flatMap fun (f, is) => is.toList.filterMap fun i => match i.op with
+    | .call callee _ => let ns := targets f callee; if ns.size > 1 then some (ns, ns) else none
     | _ => none
-  repeat
-    let next := shared.foldl (fun rs ns => if ns.any rs.contains then rs.insertMany ns else rs) rs
-    if next.size == rs.size then break
-    rs := next
-  return rs
 
 /-- The function with its carried values, or itself without any. -/
 def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
@@ -361,7 +423,7 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
   let g := extend f
   let c : Ctx := { facts, f, tys, carried, unused, blocks := .ofArray (f.raw.locals ++ loaded) }
   { g with
-    body := ((body f.body).run c |>.run (firstFresh insts)).1
+    body := ((Expand.body ⟨c.instTy, flatInst, tryInst⟩ f.body.toList).run c |>.run (firstFresh insts)).1
     params := ps.map fun (t, raw) => if raw then c.carriedTy t else t
     ret := if facts.rets.contains f.name then c.carriedTy f.ret else f.ret }
 
