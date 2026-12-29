@@ -209,10 +209,11 @@ class Targets(unittest.TestCase):
             ('fill', {'args': ['&1', '2', '7'], 'mem': '0a14', 'words': []}, 'null | 0a07'),
             ('ticks', {'args': [], 'mem': '', 'words': [9, 14]}, '9 | ')])
 
-    def test_every_export_of_the_assembly_fixtures_has_a_program(self):
+    def test_every_assembly_export_that_the_exporter_decodes_has_a_program(self):
         programs = {p['name']: {c['fn'] for c in p['cases']} for p in conformance.asm_programs()}
-        self.assertEqual(programs['asm-a64/air/linux/0.14.1'],
-                         {f'limbs_014.{fn}' for fn in ('add256', 'between', 'mul128', 'rem32', 'rgb565')})
+        exports = {str(p.parent.relative_to(conformance.ROOT / 'tests/roadmap')) for fixture in conformance.ASM
+                   for p in (conformance.ROOT / 'tests/roadmap' / fixture).glob('air*/**/*.json')}
+        self.assertEqual(exports - set(programs), {'asm-a64/air/linux/0.14.1', 'asm-a64/air/macos/0.14.1'})
         self.assertIn('asm_env.copy', programs['asm-effects/air-env/0.15.2'])
 
 

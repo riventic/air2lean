@@ -331,7 +331,8 @@ UNDEFINED = [('undef-operands', 'air-args', 'expected-args.txt', 'args'),
 
 
 # The fixtures with assembly blocks: their rows (asm-semantics/Rows.lean), which their check.sh compares with the
-# generated code, run on every export of a function, of each Zig version and target.
+# generated code, run on every export of a function, of each Zig version and target. The exporter refuses the
+# assembly of Zig 0.14.1 (it marks the instruction `unsupported`), so that version has no program.
 ASM = ['asm-effects', 'asm-a64', 'asm-crc32']
 
 
@@ -346,12 +347,28 @@ def asm_rows(text):
     return rows
 
 
+def refused_export(air):
+    """Whether the exporter marked an instruction of the directory as one that it does not decode."""
+    return any(inst.get('unsupported') for path in air.glob('*.json')
+               for inst in objects(json.loads(path.read_text())))
+
+
+def objects(value):
+    """Every JSON object in `value`, itself included."""
+    if isinstance(value, dict):
+        yield value
+    for item in value.values() if isinstance(value, dict) else value if isinstance(value, list) else ():
+        yield from objects(item)
+
+
 def asm_programs():
     programs = []
     for fixture in ASM:
         here = ROOT / 'tests/roadmap' / fixture
         rows = asm_rows((here / 'rows.txt').read_text())
         for air in sorted({path.parent for path in here.glob('air*/**/*.json')}):
+            if refused_export(air):
+                continue
             names = {p.name.split('.')[-2]: p.name[:-len('.json')] for p in air.glob('*.json') if not p.name.startswith('~')}
             mine = [(names[fn], case, native) for fn, case, native in rows if fn in names]
             if not mine:
