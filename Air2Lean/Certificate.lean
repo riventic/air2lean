@@ -5959,7 +5959,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   unless carried.isEmpty do
     lines := lines ++ #["", "Values with undefined parts, carried as bytes: the certificates of these functions are over the",
       "AIR that `Sem.carryProgram` writes for them, so this pass is trusted (docs/air-semantics.md",
-      "§Values with undefined parts), but not by a theorem `_raw_defined`:", ""] ++ carried.map (s!"* `{·.name}`")
+      "§Values with undefined parts):", ""] ++ carried.map (s!"* `{·.name}`")
   lines := lines ++ #["", "The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate",
     "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not",
     "by a theorem about an exported function (`_raw`).",

@@ -4,8 +4,8 @@ import Air2Lean.CarryTheorem
 # The plan of the carry step (V02)
 
 `Retype.planOf` reads the plan of a function's carry step (`Air2Lean/CarryTheorem.lean`) from the translator's record
-of its carried values (`Func.raw`), and `Retype.reason` says why a function has no step. Both are hints: a certificate
-evaluates `Retype.step` at the plan.
+of its carried values (`Func.raw`), and `Retype.reason` says why a function has no step. Both are hints:
+`Retype.step` decides at the plan.
 -/
 
 namespace Air2Lean.Sem.Retype

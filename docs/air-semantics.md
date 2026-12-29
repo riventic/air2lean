@@ -486,8 +486,7 @@ Excluded, each with its reason:
 The certificate of a function with a value that is carried as bytes (`Func.raw`) is over the AIR that
 `Sem.carryProgram` writes (`Certificate.carriedInput`), with `closed := false`: a function takes and returns bytes
 exactly where its generated definition does. The certificate's report lists these functions, since the pass is
-trusted for them ([§Trusted base](#trusted-base-of-a-certificate)), but not by a theorem `<f>_raw_defined`
-([§Exported functions with values carried as bytes](#exported-functions-with-values-carried-as-bytes)). The AIR of every other function is unchanged.
+trusted for them ([§Trusted base](#trusted-base-of-a-certificate)). The AIR of every other function is unchanged.
 
 `Air2Lean/SemCarried.lean` states the rules once, for every type of the fragment. The encoding of a carried value is
 `Value.bytes`, so passing, returning and joining one needs no rule of its own:
@@ -1041,45 +1040,44 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
 
 A function has no `_raw` theorem, and the section says why, where a rewrite of it or of a callee has no
 binding (its `trusted-Canon` line), or where the rewrites changed a step policy. Neither has one whose values with
-undefined parts are carried as bytes: it can have the weaker `_raw_defined`
-([below](#exported-functions-with-values-carried-as-bytes)), and `rawProgram` holds that function after
-`Sem.carryProgram`. Nor has a function outside `Zig.ConcM` that can call the environment through a pointer. A program where
-`rawAlike` does not hold has that reason for each function. The section never costs a certificate its other theorems
+undefined parts are carried as bytes: `Sem.carryProgram` is in no relation that `_raw` could state
+([below](#the-theorem-about-values-carried-as-bytes)), so `rawProgram` holds that function after the pass. Nor
+has a function outside `Zig.ConcM` that can call the environment through a pointer. A program where `rawAlike` does
+not hold has that reason for each function. The section never costs a certificate its other theorems
 (`tests/roadmap/air-semantics/RawReasons.lean`, `lake env lean --run`). The theorems over all schedules
 (`whole_sound`) are about the canonical program.
 
-#### Exported functions with values carried as bytes
+#### The theorem about values carried as bytes
 
 `Sem.carryProgram` gives an instruction the bytes of a value in place of the value ([§Values with undefined
 parts](#values-with-undefined-parts)). The run before the pass is in none of the relations `=`, `⊑` and `≼` to the run
-after it: a load of a struct with an undefined field is `.unspecified` before, and a value after. So these functions and
-their callers have no `_raw`. Their theorem about the exported program before the pass (`beforeProgram`) has a name and a
-relation of its own, `<f>_raw_defined` and `Sem.Retype.EndsAlike`, and the certificate's report lists it apart:
+after it: a load of a struct with an undefined field is `.unspecified` before, and a value after.
 
-* where the exported function's run is a value, or an error other than `.illegal` and `.unspecified` (so a panic or a
-  stack overflow), the generated definition ends with the same error, or with the same value and the same memory. A value
-  that the generated code has as bytes is given by its encoding;
-* where that run is stuck, does not terminate, is `.illegal` or `.unspecified`, the theorem says nothing. That includes
-  every run in which a loaded value has an undefined part. **It is no theorem about undefined values**, and for a function
-  that loads such a value on every run (`observe.arrayItem` of `undef-operands`) it says nothing at all.
+`Sem.Retype.run_carried` (`Air2Lean/CarryTheorem.lean`) states what does hold, in a relation of its own, `x ≾[R] y`
+(`Sem.DefM`, `Air2Lean/CarryRel.lean`), for every two programs whose functions are related by `Retype.step`: only the
+types of instructions, of parameters and of the result change.
 
-`Retype.run_carried` (`Air2Lean/CarryTheorem.lean`) proves this once, for every program whose functions have a step
-`Retype.step`: the pass changes the types of the instructions, of the parameters and of the result only. The certificate
-evaluates the step of each function with a plan that the generator writes (`plan_<i>`, `raw_carry_<i>`), and gives the
-reason where there is none:
+* Where the run before the pass is a value, or an error other than `.illegal` and `.unspecified` (so a panic or a stack
+  overflow), the run after it ends with the same error, or with the same memory and the same value or its bytes.
+* Where the run before is stuck, does not terminate, is `.illegal` or `.unspecified`, the theorem says nothing. That
+  includes every run in which a loaded value has an undefined part. **It is no theorem about undefined values.**
+
+`Retype.step` evaluates to `none`, and `Retype.reason` names the cause, for
 
 * bytes of a type without a `Sem.shape?`: only integers, `bool`, enums, and structs, tuples and arrays of these have
   one. Optionals, error unions, tagged unions and pointers have none yet. For a float the relation is false: a load of
   a struct gives a value of a NaN, and its bytes have undefined bits;
 * a register local or a read-only copy of bytes: the pass makes it a stack block, so the run after it has one more
   block, and a stack overflow where the budget has no room for that block;
-* instructions that the pass adds, or that make bytes of a constant with an undefined part. The run before the pass is
-  stuck at such a constant, so this theorem would say nothing there;
-* a call through a pointer or of a registry model, a viewed slice, and a concurrent function.
+* instructions that the pass adds, or that make bytes of a constant with an undefined part, at which the run before
+  the pass is stuck;
+* a call through a pointer.
 
 The two false cases and the undefined field are kernel-checked on small functions, and so is a function on which the
-theorem gives a value (`tests/roadmap/air-semantics/CanonCarry.lean`). What is open is in the
-[ledger](engine-ledger.md#row-raw-theorem-gaps).
+theorem gives a value (`tests/roadmap/air-semantics/CanonCarry.lean`). **No certificate uses the theorem**, and the pass
+stays trusted for the functions that the report lists. It would reach 22 functions of the census, and none of these has
+a conformance case whose exported run is defined
+([ledger](engine-ledger.md#row-raw-theorem-gaps)).
 
 #### Live-ID and memory boundaries
 
@@ -2280,7 +2278,7 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 * `Sem.panicOf?`, the literal panic-handler table (the translator's `panicErrorFor?` for the
   same names);
 * `Sem.carryProgram`, for the functions that the report lists as carrying a value with undefined parts
-  ([§Values with undefined parts](#values-with-undefined-parts)), but not for a function's `_raw_defined` theorem.
+  ([§Values with undefined parts](#values-with-undefined-parts)).
 
 `Check.lean` and `Emit.lean` are not trusted for a certified function.
 

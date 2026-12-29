@@ -14,7 +14,8 @@ with the same error, or with values in the relation `R` and the same memory. It 
 states it says nothing of a run that loads a value with an undefined part. As with `⊑`, it says nothing of a run
 before that diverges either: the run after may end.
 
-The relation compares two runs of a certificate. It is no program logic, and no client proof uses it.
+The relation compares two runs of one function, before and after a pass. It is no program logic, and no client proof
+uses it.
 -/
 
 namespace Air2Lean.Sem

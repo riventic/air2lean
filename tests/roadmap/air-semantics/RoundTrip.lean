@@ -54,7 +54,7 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
   IO.println s!"{dir}: {program.funcs.size} original AIR terms and {table.length} certified names bound"
 
 /-- `raw` is the program of the AIR files, each decoded as exported (`normalizeCanonical`, no rewrite). A function
-with values carried as bytes (`Certificate.hasCarried`) has them here too: `beforeProgram` has it without them. -/
+with values carried as bytes (`Certificate.hasCarried`) has them here too, and no `_raw` theorem. -/
 def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
   let entries ← dir.readDir
   let texts ← (entries.filter (·.fileName.endsWith ".json")).mapM (IO.FS.readFile ·.path)
