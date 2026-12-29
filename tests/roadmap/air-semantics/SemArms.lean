@@ -4535,8 +4535,8 @@ def boundChecks : List Whole := [
     globals := #[gNamed "g" false tGroup (some groupInitV)], main := groupAt (gptr tPGroup 0) ++ retCell },
   { name := "bound.group.copy", child := childStore ++ childRet, want := [.val (u32 7)],
     main := #[load 20 tGroup 1, store 21 1 (.inst 20)] ++ groupAt (.inst 1) ++ retCell },
-  -- A group with a task is no value: the load is `.unspecified`, or a race with the task that leaves.
-  { name := "bound.group.busy", child := childRet, want := [.err .unspecified, .err .illegal],
+  -- A group with a task is no value. No sync op is before the load, so the task has not left yet.
+  { name := "bound.group.busy", child := childRet, want := [.err .unspecified],
     main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[load 20 tGroup 1, groupCall 11 tEUV "Io.Group.await"] ++
       retCell },
   { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
