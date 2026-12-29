@@ -444,6 +444,29 @@ theorem store_ptr {f : Func} {E : Env} {x : InstId} {tp : TyId} {q : Value} (hx 
   simp only [operand, hx]
   cases q <;> first | exact absurd hq Bool.false_ne_true | (funext fr m; rfl)
 
+/-- A store through a pointer that is no local holds nothing back. -/
+theorem store_ptr_none {f : Func} {E : Env} {x : InstId} {tp : TyId} {q : Value} (hx : E x = some (tp, q))
+    (ht : f.ptrTy tp = true) (hq : q.noCell = true) (id : InstId) (ty : TyId) (v : Val) :
+    DefS (fun u w => u = none ∧ w = none)
+      (do match ← liftR (operand f E (.inst x)) with
+        | .cell k pt path => do
+          let x ← liftR (cellVal f E v)
+          let w ← liftR (cellWrite f pt ((← get).cells k) x path)
+          modify (·.setCell k w)
+          pure none
+        | .refNew => some <$> liftR (refStore f E (.inst x) v)
+        | _ => do let _ ← liftMem (evalMem f E ⟨id, ty, .store (.inst x) v⟩); pure none : SM (Option Value))
+      (do match ← liftR (operand f E (.inst x)) with
+        | .cell k pt path => do
+          let x ← liftR (cellVal f E v)
+          let w ← liftR (cellWrite f pt ((← get).cells k) x path)
+          modify (·.setCell k w)
+          pure none
+        | .refNew => some <$> liftR (refStore f E (.inst x) v)
+        | _ => do let _ ← liftMem (evalMem f E ⟨id, ty, .store (.inst x) v⟩); pure none : SM (Option Value)) := by
+  rw [store_ptr hx ht hq]
+  exact .bind_same fun _ => .pure ⟨rfl, rfl⟩
+
 theorem storeAs_none {f : Func} {E : Env} {x : InstId} (hx : E x = none) (q : Zig.Ptr) (a : Nat) :
     storeAs f E q a (.inst x) = StateT.lift stuck := by
   simp only [storeAs, operand, operandTy, hx, undefIn, nanIn, Bool.and_false, Bool.or_false, Bool.false_eq_true,
@@ -692,7 +715,7 @@ theorem step_held (hwf : P.wf f = true) {g : Func} {id : InstId} {ty : TyId} {op
     cases ha : P.of? a with
     | none =>
       simp only [ha, Bool.and_eq_true] at hk
-      exact plain hk.1 (by simp [Renumber.topVals, Plan.plain, ha]; exact hk.2)
+      exact plain hk.1 (by simpa [Renumber.topVals, Plan.plain, ha] using hk.2)
     | some t =>
       simp only [ha, Bool.and_eq_true] at hk
       cases a with
@@ -986,7 +1009,10 @@ theorem body_sim (hwf : P.wf c.func = true) (hargs : HeldAll P.me.params c.args 
     have hp : P.ptrs.contains id = false := by
       cases hp : P.ptrs.contains id with
       | false => rfl
-      | true => simp [hp, hr] at hq
+      | true =>
+        have := hq.2.2
+        simp only [hp, hr, Bool.not_true, Bool.false_or, Bool.false_and] at this
+        cases this
     rw [retypeInst, ty_none hq.2.1.1.1]
     simp only [execInst, hr, hr', ↓reduceIte]
     exact .bind_same fun _ => ih _ (h.set_plain hq.2.1.1.1 hp) hrest
@@ -1088,9 +1114,9 @@ theorem body_sim (hwf : P.wf c.func = true) (hargs : HeldAll P.me.params c.args 
           | some z =>
             obtain ⟨tp, z⟩ := z
             obtain ⟨ht, hz⟩ := h.ptr x hpp tp z hx
-            rw [store_ptr hx ht hz]
-            simp only [bind_assoc, pure_bind]
-            exact .bind_same fun _ => ih none _ (h.set_plain hn hnp) hrest
+            refine .bind (store_ptr_none hx ht hz id ty v) fun u w hu => ?_
+            obtain ⟨rfl, rfl⟩ := hu
+            exact ih none _ (h.set_plain hn hnp) hrest
         | _ => exact absurd hpp Bool.false_ne_true
     · have hpp := hq.2.2.resolve_left hv
       cases p with
@@ -1150,8 +1176,7 @@ theorem body_sim (hwf : P.wf c.func = true) (hargs : HeldAll P.me.params c.args 
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hq := everyInst_self (everyBody_cons hk).1
     simp only [Q, ok, Bool.and_eq_true] at hq
-    have := hq.2
-    split at this <;> first | (rename_i he; cases he; exact (hnf _ _ _ rfl).elim) | cases this
+    exact absurd hq.2 Bool.false_ne_true
   case case21 =>
     intro i rest E n hop ih E' h hk
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
