@@ -315,7 +315,9 @@ def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) (base : 
     | _ => #[]
   | .agg ty ⟨elems⟩ =>
     match aggParts? types layouts ty elems.length with
-    | some parts => if parts.size != elems.length then #[] else nanConstPartsAt types layouts elems (parts.toList.map (base + ·.2))
+    | some parts =>
+      if parts.size != elems.length then #[] else
+      nanConstPartsAt types layouts elems (parts.toList.map (base + ·.2))
     | none => #[]
   | _ => #[]
 termination_by structural v
