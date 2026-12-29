@@ -317,7 +317,7 @@ theorem noCell_of_valOk (t : Ty) (v : Value) (h : valOk t v = true) : v.noCell =
       exact h.2
   case future =>
     unfold valOk at h
-    split at h <;> first | rfl | (simpa [Value.noCell] using h) | contradiction
+    split at h <;> first | rfl | contradiction | simpa [Value.noCell] using h
   all_goals cases v <;> first | rfl | exact h | simp [valOk] at h
 
 theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.noCell = true := by
@@ -1771,11 +1771,11 @@ theorem evalBound_cf (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : ThreadFn)
     · exact h _
   unfold evalBound
   repeat' (first
+    | (with_reducible exact ok_awaitC (futureResult_cf (by assumption)) _ _)
+    | (with_reducible exact ok_cancelC (futureResult_cf (by assumption)) _ _)
     | exact ok_callMC (mok_lift rok_stuck)
     | exact ok_pure rfl
     | exact ok_pure (hexc _ (fun _ => rfl) _)
-    | exact ok_awaitC (futureResult_cf (by assumption)) _ _
-    | exact ok_cancelC (futureResult_cf (by assumption)) _ _
     | (refine ok_bind fun _ => ?_)
     | (unfold futexWait)
     | exact ok_map (Q := fun _ => True) (fun _ => LoopMonad.returns_true _) fun _ _ => rfl
@@ -1876,8 +1876,8 @@ theorem evalBound_frameFree (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : Th
     Cert.futexWakeC_tree, Cert.groupConcurrentWithPolicyC_tree, Cert.groupAwaitC_tree, Cert.groupCancelC_tree,
     Cert.checkCancelC_tree]
   repeat' (first
-    | exact awaitC_same _ _
-    | exact cancelC_same _ _
+    | (with_reducible exact awaitC_same _ _)
+    | (with_reducible exact cancelC_same _ _)
     | exact .pure _
     | exact .lift _
     | (with_reducible refine .bind ?_ fun _ => ?_)
