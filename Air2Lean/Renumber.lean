@@ -2554,15 +2554,28 @@ theorem rok_index {items : Array Value} (h : items.all Value.noCell = true) (j :
   · exact rok_pure (Array.all_eq_true'.mp h _ (Array.getElem_mem _))
   · exact rok_throw
 
-/-- No call of the run has a value with a cell's name: the oracle has none, or the function calls nothing. -/
+/-- Does the instruction ask the oracle? A call of a panic handler throws. -/
+def asks (i : Inst) : Bool :=
+  match i.op with
+  | .call (.func name _ _) _ => (panicOf? name).isNone
+  | .call .. => true
+  | _ => false
+
+/-- No call of the run has a value with a cell's name: the oracle has none, or the function does not ask it. -/
 def CallsFree {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
     [BodyMonad M Tgt] [LoopMonad M] (c : Ctx M) : Prop :=
-  Oracle.CellFree c.call ∨ cntBody (fun i => i.op matches .call ..) c.func.body.toList = 0
+  Oracle.CellFree c.call ∨ cntBody asks c.func.body.toList = 0
 
 theorem CallsFree.oracle {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)]
     [Lean.Order.MonoBind M] [BodyMonad M Tgt] [LoopMonad M] {c : Ctx M} (h : CallsFree c) {id : InstId} {ty : TyId}
-    {callee : Val} {args : Array Val} (hi : InstOk c.func ⟨id, ty, .call callee args⟩) : Oracle.CellFree c.call :=
-  h.elim _root_.id fun h => by simpa using hi.head h
+    {callee : Val} {args : Array Val} (hi : InstOk c.func ⟨id, ty, .call callee args⟩)
+    (ha : asks ⟨id, ty, .call callee args⟩ = true) : Oracle.CellFree c.call :=
+  h.elim _root_.id fun h => by rw [hi.head h] at ha; cases ha
+
+/-- A call through a pointer asks the oracle. -/
+theorem asks_ptr {id : InstId} {ty : TyId} {callee : Val} {args : Array Val} (h : ∀ n r s, callee ≠ .func n r s) :
+    asks ⟨id, ty, .call callee args⟩ = true := by
+  cases callee <;> first | rfl | exact absurd rfl (h _ _ _)
 
 section Flow
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
@@ -2729,14 +2742,14 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
     simp only [execInst, hn]
-    exact ok_bind' (ok_callValue c (hcf.oracle (BodyOk.cons hreg).1) name _ fun v hv => ho v (List.mem_cons_of_mem _ hv))
+    exact ok_bind' (ok_callValue c (hcf.oracle (BodyOk.cons hreg).1 (by simp [asks, hn])) name _ fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
   case case30 =>
     intro i rest env callee args hnf hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
     rw [execInst_call hnf]
-    exact ok_bind' (ok_callPtr c (hcf.oracle (BodyOk.cons hreg).1) callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
+    exact ok_bind' (ok_callPtr c (hcf.oracle (BodyOk.cons hreg).1 (asks_ptr hnf)) callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
   case case21 =>
     intro i rest env n hop ih hinv hreg

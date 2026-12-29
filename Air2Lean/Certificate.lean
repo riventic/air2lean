@@ -2459,6 +2459,13 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   -- The loop lemmas do not have the hypotheses of `Sig`.
   if hasLoop then if let some why := restricted? f then throw s!"a loop in a function with a parameter of {why}"
   if hasLoop && (insts.map (·.ty)).any (hasUnion f) then throw "a loop in a function with a tagged union"
+  for (k, t) in selectorTys f do
+    unless (scalar? f t).isSome do throw s!"inst {k}: a selector of a type outside the fragment"
+  -- `Renumber.execFunc_selectors`: the oracle that answers a call must name no cell.
+  let asks (i : Inst) : Bool := match i.op with
+    | .call (.func n ..) _ => (Sem.panicOf? n).isNone
+    | op => op matches .call ..
+  if !(selectorTys f).isEmpty && insts.any asks then throw "a labelled switch in a function that calls another one"
   unless sh.byteLocals.isEmpty do throw "a byte local (`Zig.Bytes`)"
   unless Sem.wfBody [] [] f.body.toList do throw "a `br` or `repeat` that leaves no enclosing block or loop"
   let regs := registers f
@@ -3972,14 +3979,15 @@ def dispatchSet (loops : Array LoopCertData) (d : String) : List String :=
 
 /-- The first step of a function with labelled switches: the run starts from the default selectors of the generated
 locals `L` (`Renumber.execFunc_selectors`), so that the frame is that of a generated state from the start. -/
-def startSelectors (f : Func) (sh : CertShape) (L oracle air : String) (viewed : Bool) : Array String :=
+def startSelectors (f : Func) (sh : CertShape) (L oracle air d : String) (viewed : Bool) : Array String :=
   let sels := selectorTys f
   if sels.isEmpty then #[] else
   let sel := list (fun ((k, t) : InstId × TyId) => s!"({k}, {((scalar? f t).getD (sig f).ret).enc s!"(default : {L}).{loopField sh k}"})") sels.reverse
   let depth := ((List.range 256).find? fun n => (Sem.flat n f.body.toList).isSome).getD 0
   let zero := s!"(Renumber.cntBody_zero {depth} (by decide +kernel))"
   #[if viewed then s!"  rw [Renumber.execFuncV_selectors {sel} program {oracle} _ {air} _ (.inr {zero}) {zero}\n" ++
-      "    (by TODO)]"
+      s!"    (by intro k items h; simp only [view_{d}] at h; (repeat' split at h) <;> cases h <;>\n" ++
+      "      exact Renumber.all_noCell (by intro v; first | rfl | (cases v <;> rfl)) _)]"
     else s!"  rw [Renumber.execFunc_selectors {sel} program {oracle} {air} _ (.inr {zero}) {zero}]"]
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
@@ -4220,7 +4228,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   -- A loop after another one is rewritten once the first one's exit is known.
   let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"]
-  pure (out, startSelectors f sh L oracle air (!rm.views.isEmpty) ++
+  pure (out, startSelectors f sh L oracle air d (!rm.views.isEmpty) ++
     #[s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
 
 /-- How a completeness proof runs the functions of its clique. -/
@@ -6044,6 +6052,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyEval" ++
+      (if frag.any (!(selectorTys ·).isEmpty) then "\nimport Air2Lean.SemDispatch\nimport Air2Lean.SemSelector" else "") ++
       (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
       (if frag.any fun f => concFuncs.contains f.name && !f.openFnTys.isEmpty then "\nimport Air2Lean.SemOpen" else "") ++
       (if frag.any (!·.abiCalls.isEmpty) then "\nimport Air2Lean.CertAbi" else "") ++

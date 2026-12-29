@@ -309,7 +309,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
     simp only [execInst, hn]
     exact blind_bind' (blind_offFrame (offFrame_callValue c env name sp args))
-      (ok_callValue c (hcf.oracle (BodyOk.cons hreg).1) name sp fun v hv => ho v (List.mem_cons_of_mem _ hv))
+      (ok_callValue c (hcf.oracle (BodyOk.cons hreg).1 (by simp [asks, hn])) name sp fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
   case case30 =>
     intro i rest env callee args hnf hop ih hinv hreg D hD
@@ -317,7 +317,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
     rw [execInst_call hnf]
     exact blind_bind' (blind_offFrame (offFrame_callPtr c env callee args))
-      (ok_callPtr c (hcf.oracle (BodyOk.cons hreg).1) callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
+      (ok_callPtr c (hcf.oracle (BodyOk.cons hreg).1 (asks_ptr hnf)) callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
   case case21 | case22 =>
     intro i; obtain ⟨id, ty, op⟩ := i; intros; rename_i hop ih hinv hreg D hD
@@ -402,6 +402,11 @@ def selFrame : List (InstId × Value) → Frame
   | [] => {}
   | (k, v) :: rest => (selFrame rest).setCell k (some v)
 
+/-- The items of a view, each the encoding of a value, hold no cell name. -/
+theorem all_noCell {α : Type} {enc : α → Value} (h : ∀ x, (enc x).noCell = true) (a : Array α) :
+    (a.map enc).all Value.noCell = true := by
+  simp only [Array.all_map, Function.comp_def, h, Array.all_eq_true, implies_true]
+
 /-- None of the cells `sel` is a local of `f`. -/
 abbrev noLocals (f : Func) (sel : List (InstId × Value)) : Prop :=
   cntBody (fun i => i.op matches .alloc && sel.any (·.1 == i.id)) f.body.toList = 0
@@ -478,7 +483,7 @@ theorem run_selectors {c : Ctx M} (hcf : CallsFree c) (hargs : c.args.all Value.
 /-- **A run does not depend on the selectors it starts with**: `execFunc` from the empty frame is the run from any
 values `sel` in cells that are no locals of `f`. -/
 theorem execFunc_selectors (sel : List (InstId × Value)) (prog : Prog) (call : Oracle M) (f : Func) (args : List Value)
-    (hcf : Oracle.CellFree call ∨ cntBody (fun i => i.op matches .call ..) f.body.toList = 0) (h : noLocals f sel) :
+    (hcf : Oracle.CellFree call ∨ cntBody asks f.body.toList = 0) (h : noLocals f sel) :
     execFunc prog call f args = execFuncAt (selFrame sel) prog call f args := by
   unfold execFunc execFuncAt
   by_cases ha : argsOk f f.params.toList args = true
@@ -496,7 +501,7 @@ theorem execFunc_selectors (sel : List (InstId × Value)) (prog : Prog) (call : 
 /-- `execFunc_selectors` for a run with a view. -/
 theorem execFuncV_selectors (sel : List (InstId × Value)) (prog : Prog) (call : Oracle)
     (view : InstId → Option (Array Value)) (f : Func) (args : List Value)
-    (hcf : Oracle.CellFree call ∨ cntBody (fun i => i.op matches .call ..) f.body.toList = 0) (h : noLocals f sel)
+    (hcf : Oracle.CellFree call ∨ cntBody asks f.body.toList = 0) (h : noLocals f sel)
     (hview : ∀ k items, view k = some items → items.all Value.noCell = true) :
     execFuncV prog call view f args = execFuncVAt (selFrame sel) prog call view f args := by
   unfold execFuncV execFuncVAt
