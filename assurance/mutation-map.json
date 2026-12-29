@@ -8040,6 +8040,7 @@
         {"name": "asm-pointer-not-moved", "path": "tests/roadmap/air-semantics/asm_mutations.py", "category": "other"},
         {"name": "asm-env-words-swapped", "path": "tests/roadmap/air-semantics/asm_mutations.py", "category": "other"},
         {"name": "asm-env-any-system", "path": "tests/roadmap/air-semantics/asm_mutations.py", "category": "other"},
+        {"name": "asm-backend-unchecked", "path": "tests/roadmap/air-semantics/asm_mutations.py", "category": "other"},
         {"name": "asm-fault-dropped", "path": "tests/roadmap/air-semantics/asm_mutations.py", "category": "other"},
         {"name": "asm-clobber-unchecked", "path": "tests/roadmap/air-semantics/asm_mutations.py", "category": "other"}
       ],

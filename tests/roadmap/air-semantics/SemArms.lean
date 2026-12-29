@@ -5829,6 +5829,8 @@ def isaProg : Prog := { funcs := #[], asm := .isa }
 def runs (f : Func) (args : List Value) : Zig.MemM Value := exec f args isaProg
 
 def x86 : Dialect := x86At .v0_17_1
+/-- The self-hosted backend, which has the read-write memory operands. -/
+def x86Self : Dialect := x86At .v0_17_1 "stage2_x86_64"
 def a64 : Dialect := aarch64Debug
 
 /-- `f(args)` on the target `d`. -/
@@ -5836,14 +5838,14 @@ def asmCheck (name : String) (d : Dialect) (params : Array TyId) (body : Array I
     (want : Outcome) : Check :=
   ⟨name, runs (withDialect d (fn params body)) args, want⟩
 
-/-- `f(p, args)` on x86_64, where `p` points to the bytes `bytes`, 8-byte aligned; `ptrs` makes the pointer
+/-- `f(p, args)` on the x86_64 target `d`, where `p` points to the bytes `bytes`, 8-byte aligned; `ptrs` makes the pointer
 parameters from it. -/
 def asmMem (name : String) (bytes : List Nat) (params : Array TyId) (ptrs : Zig.Ptr → List Value) (body : Array Inst)
-    (want : Outcome) : Check :=
+    (want : Outcome) (d : Dialect := x86) : Check :=
   ⟨name, do
     let p ← Zig.allocStack bytes.length 8
     for (b, i) in bytes.zipIdx do Zig.store 1 (p.elem 1 (BitVec.ofNat 64 i)) (BitVec.ofNat 8 b)
-    runs (withDialect x86 (fn params body)) (ptrs p), want⟩
+    runs (withDialect d (fn params body)) (ptrs p), want⟩
 
 def bswap (id : InstId) (x : Val) : Inst := asmI id tU32 "bswap %[ret]" #[] #[opd "=r" "ret"] #[opd "0" "x" x]
 
@@ -5870,6 +5872,9 @@ def rem32 (clobbers : Array String) : Array Inst := #[
 def mul128 : Array Inst := #[⟨2, tPU64, .alloc⟩, ⟨3, tPU64, .alloc⟩,
   asmI 4 tVoid "mul %[lo], %[a], %[b]\numulh %[hi], %[a], %[b]" #[]
     #[opd "=&r" "lo" (Val.inst 2), opd "=r" "hi" (Val.inst 3)] #[opd "r" "a" (Val.inst 0), opd "r" "b" (Val.inst 1)]]
+
+/-- The word behind `%0` plus one. -/
+def incl : Inst := asmI 1 tVoid "incl %[x]" #["cc"] #[opd "+m" "x" (Val.inst 0)] #[]
 
 /-- The swap of the words behind `%0` and `%1`. -/
 def swapm : Inst := asmI 2 tVoid "movl %[a], %%eax\n\txchgl %%eax, %[b]\n\tmovl %%eax, %[a]" #["rax"]
@@ -5927,19 +5932,21 @@ def asmChecks : List Check := [
   asmCheck "asm.a64.clobber.missing" a64 #[tU32, tU32] (rem32 #[]) [u32 17, u32 5] .stuck,
   -- Memory operands: read and written, written, read, and two at once.
   asmMem "asm.mem.readwrite" [255, 1, 0, 0] #[tPU32] (fun p => [.ptr p]) #[
-    asmI 1 tVoid "incl %[x]" #["cc"] #[opd "+m" "x" (Val.inst 0)] #[], load 2 tU32 0, ret 3 (.inst 2)] (.val (u32 512)),
+    incl, load 2 tU32 0, ret 3 (.inst 2)] (.val (u32 512)) x86Self,
+  -- No probe shows that the LLVM backend assembles it as the model's instruction.
+  asmMem "asm.backend" [255, 1, 0, 0] #[tPU32] (fun p => [.ptr p]) #[incl, ret 2 (cU8 0)] .stuck,
   asmMem "asm.mem.output" [0, 0, 0, 0, 0, 0, 0, 0] #[tPU64] (fun p => [.ptr p]) #[
     asmI 1 tVoid "movq %[v], %[x]" #[] #[opd "=m" "x" (Val.inst 0)] #[opd "r" "v" (cIdx 77)], load 2 tU64 0,
     ret 3 (.inst 2)] (.val (u64 77)),
   asmCheck "asm.mem.input" x86 #[tU64] #[asmI 1 tU64 "movq %[x], %[ret]" #[] #[opd "=r" "ret"]
     #[opd "m" "x" (Val.inst 0)], ret 2 (.inst 1)] [u64 88] (.val (u64 88)),
   asmMem "asm.mem.swap.first" [1, 0, 0, 0, 2, 0, 0, 0] #[tPU32, tPU32] (fun p => [.ptr p, .ptr (p.elem 4 1)])
-    #[swapm, load 3 tU32 0, ret 4 (.inst 3)] (.val (u32 2)),
+    #[swapm, load 3 tU32 0, ret 4 (.inst 3)] (.val (u32 2)) x86Self,
   asmMem "asm.mem.swap.second" [1, 0, 0, 0, 2, 0, 0, 0] #[tPU32, tPU32] (fun p => [.ptr p, .ptr (p.elem 4 1)])
-    #[swapm, load 3 tU32 1, ret 4 (.inst 3)] (.val (u32 1)),
+    #[swapm, load 3 tU32 1, ret 4 (.inst 3)] (.val (u32 1)) x86Self,
   -- Two outputs at one place: the order of the two stores is not the block's contract.
   asmMem "asm.mem.alias" [1, 0, 0, 0, 2, 0, 0, 0] #[tPU32, tPU32] (fun p => [.ptr p, .ptr p])
-    #[swapm, ret 4 (cU8 0)] (.err .unspecified),
+    #[swapm, ret 4 (cU8 0)] (.err .unspecified) x86Self,
   -- Regions: the bytes written and not written, the pointer moved, the count.
   fillMem "asm.region.write" 3 (itemAt 6 0 2) (.val (u8 7)),
   fillMem "asm.region.write.end" 3 (itemAt 6 0 3) (.val (u8 40)),

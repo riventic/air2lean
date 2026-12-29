@@ -25,7 +25,7 @@ WRAPPER = {
                                 'asm.a64.readwrite'),
     # An output that is not stored.
     'asm-output-not-stored': one('| some (p, a, _) => O.store o.ty p a v\n', '| some _ => pure ()\n',
-                                 'asm.outputs.stored asm.a64.outputs.high asm.mem.output asm.region.count'),
+                                 'asm.outputs.stored asm.a64.outputs.high asm.mem.output asm.mem.readwrite asm.region.count'),
     # Without the locations behind pointers, two memory operands may be one place.
     'asm-alias-unchecked': one('asmGuard entry.regions.isEmpty locs', 'asmGuard entry.regions.isEmpty []', 'asm.mem.alias'),
     'asm-region-alias-unchecked': one('(locs ++ writes ++ reads)', '(locs ++ writes)', 'asm.region.overlap'),
@@ -41,6 +41,9 @@ WRAPPER = {
 # The same of Air2Lean/SemAsmIsa.lean.
 BLOCK = {
     'asm-operands-reversed': one('.map (b.out vals) }', '.map (b.out vals.reverse) }', 'asm.a64.order asm.a64.readwrite'),
+    # Without the rule of the backends (premise ASM-08) a block runs that the translator refuses.
+    'asm-backend-unchecked': one('  | .ok b => match checkAsmIsaBackend (some s.dialect) s.source s.outputs s.inputs b with\n    | .ok _',
+                                 '  | .ok b => match (.ok () : Except String Unit) with\n    | .ok _', 'asm.backend'),
     'asm-fault-dropped': one('Zig.Asm.isaFault (b.fault vals)', 'Zig.Asm.isaFault none', 'asm.fault'),
     # The translator refuses a block that writes a register which it does not name.
     'asm-clobber-unchecked': one('s.inBits s.clobbers s.regions', 's.inBits (s.clobbers.push "x17") s.regions',
