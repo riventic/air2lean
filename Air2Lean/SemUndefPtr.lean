@@ -110,47 +110,8 @@ def flatInst (i : Inst) : M (Array Inst) := do
     return is.push { i with op := .call callee as }
   | _ => return #[i]
 
-mutual
-
-/-- The instructions for those of a body, in order. -/
-def body : List Inst → M (Array Inst)
-  | [] => return #[]
-  | i :: rest => return (← inst i) ++ (← body rest)
-termination_by l => (sizeOf l, 0)
-
-/-- The instructions for `i`. -/
-def inst (i : Inst) : M (Array Inst) :=
-  let bodies (op : M Op) : M (Array Inst) := return #[{ i with op := ← op }]
-  match _h : i.op with
-  | .block b => bodies (.block <$> body b.toList)
-  | .loop b => bodies (.loop <$> body b.toList)
-  | .condBr x t e => bodies (.condBr x <$> body t.toList <*> body e.toList)
-  | .switchBr v cs e => bodies (.switchBr v <$> cases cs.toList <*> body e.toList)
-  | .loopSwitchBr v cs e => bodies (.loopSwitchBr v <$> cases cs.toList <*> body e.toList)
-  | .«try» v e => bodies (.«try» v <$> body e.toList)
-  | .tryPtr p e => bodies (.tryPtr p <$> body e.toList)
-  | _ => flatInst i
-termination_by (sizeOf i, 1)
-decreasing_by
-  all_goals
-    obtain ⟨id, ty, op⟩ := i
-    simp only at _h
-    subst _h
-    simp_wf
-    try simp only [sizeOf_toList]
-    omega
-
-/-- The cases of a `switch`. -/
-def cases : List SwitchCase → M (Array SwitchCase)
-  | [] => return #[]
-  | sc :: more => return #[{ sc with body := ← body sc.body.toList }] ++ (← cases more)
-termination_by l => (sizeOf l, 0)
-decreasing_by
-  all_goals simp_wf
-  all_goals try simp only [sizeOf_toList]
-  all_goals (try have := sizeOf_case_body sc); omega
-
-end
+/-- The pass on each instruction. -/
+def pass : Expand M := { ty := (·.ty), flat := flatInst, onTry := fun i v e => return #[{ i with op := .«try» v (← e) }] }
 
 end UndefPtr
 
@@ -161,6 +122,7 @@ def undefPtrProgram (p : Program) : Program :=
   { p with funcs := p.funcs.map fun f =>
       let insts := f.allInsts
       if !insts.any (fun i => f.readsUndefPtr i.op) then f else
-      { f with body := ((UndefPtr.body f.body.toList).run { f, targets := targets f } |>.run (Carry.firstFresh insts)).1 } }
+      let c : UndefPtr.Ctx := { f, targets := targets f }
+      { f with body := ((UndefPtr.pass.body f.body.toList).run c |>.run (Carry.firstFresh insts)).1 } }
 
 end Air2Lean.Sem

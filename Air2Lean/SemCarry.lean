@@ -34,6 +34,60 @@ reads stays as it is there (`closed := false`).
 
 namespace Air2Lean.Sem
 
+/-- A pass that writes instructions for each one of a body: `flat i` for an instruction without a body, `onTry i v e`
+for a `try` on `v` whose error's body becomes `e`, and any other one with its bodies rewritten and the type `ty i`. -/
+structure Expand (m : Type → Type) where
+  ty : Inst → TyId
+  flat : Inst → m (Array Inst)
+  onTry : Inst → Val → m (Array Inst) → m (Array Inst)
+
+namespace Expand
+variable {m : Type → Type} [Monad m]
+
+mutual
+
+/-- The instructions for those of a body, in order. -/
+def body (x : Expand m) : List Inst → m (Array Inst)
+  | [] => return #[]
+  | i :: rest => return (← x.inst i) ++ (← x.body rest)
+termination_by l => (sizeOf l, 0)
+
+/-- The instructions for `i`. -/
+def inst (x : Expand m) (i : Inst) : m (Array Inst) :=
+  let bodies (op : m Op) : m (Array Inst) := return #[{ i with ty := x.ty i, op := ← op }]
+  match _h : i.op with
+  | .block b => bodies (.block <$> x.body b.toList)
+  | .loop b => bodies (.loop <$> x.body b.toList)
+  | .condBr v t e => bodies (.condBr v <$> x.body t.toList <*> x.body e.toList)
+  | .switchBr v cs e => bodies (.switchBr v <$> x.cases cs.toList <*> x.body e.toList)
+  | .loopSwitchBr v cs e => bodies (.loopSwitchBr v <$> x.cases cs.toList <*> x.body e.toList)
+  | .«try» v e => x.onTry i v (x.body e.toList)
+  | .tryPtr p e => bodies (.tryPtr p <$> x.body e.toList)
+  | _ => x.flat i
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals
+    obtain ⟨id, ty, op⟩ := i
+    simp only at _h
+    subst _h
+    simp_wf
+    try simp only [sizeOf_toList]
+    omega
+
+/-- The cases of a `switch`. -/
+def cases (x : Expand m) : List SwitchCase → m (Array SwitchCase)
+  | [] => return #[]
+  | sc :: more => return #[{ sc with body := ← x.body sc.body.toList }] ++ (← x.cases more)
+termination_by l => (sizeOf l, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+end Expand
+
 namespace Carry
 
 /-- What the pass reads of the program: the carried parameters, and the functions that a call runs. -/
@@ -275,48 +329,6 @@ def tryInst (i : Inst) (v : Val) (onErr : M (Array Inst)) : M (Array Inst) := do
   let inner := inner.push ⟨← fresh, c.noreturnTy, .condBr err (← onErr) ok⟩
   return is.push { i with ty, op := .block inner }
 
-mutual
-
-/-- The instructions for those of a body, in order. -/
-def body : List Inst → M (Array Inst)
-  | [] => return #[]
-  | i :: rest => return (← inst i) ++ (← body rest)
-termination_by l => (sizeOf l, 0)
-
-/-- The instructions for `i`. -/
-def inst (i : Inst) : M (Array Inst) :=
-  let bodies (op : M Op) : M (Array Inst) := return #[{ i with ty := (← read).instTy i, op := ← op }]
-  match _h : i.op with
-  | .block b => bodies (.block <$> body b.toList)
-  | .loop b => bodies (.loop <$> body b.toList)
-  | .condBr x t e => bodies (.condBr x <$> body t.toList <*> body e.toList)
-  | .switchBr v cs e => bodies (.switchBr v <$> cases cs.toList <*> body e.toList)
-  | .loopSwitchBr v cs e => bodies (.loopSwitchBr v <$> cases cs.toList <*> body e.toList)
-  | .«try» v e => tryInst i v (body e.toList)
-  | .tryPtr p e => bodies (.tryPtr p <$> body e.toList)
-  | _ => flatInst i
-termination_by (sizeOf i, 1)
-decreasing_by
-  all_goals
-    obtain ⟨id, ty, op⟩ := i
-    simp only at _h
-    subst _h
-    simp_wf
-    try simp only [sizeOf_toList]
-    omega
-
-/-- The cases of a `switch`. -/
-def cases : List SwitchCase → M (Array SwitchCase)
-  | [] => return #[]
-  | sc :: more => return #[{ sc with body := ← body sc.body.toList }] ++ (← cases more)
-termination_by l => (sizeOf l, 0)
-decreasing_by
-  all_goals simp_wf
-  all_goals try simp only [sizeOf_toList]
-  all_goals (try have := sizeOf_case_body sc); omega
-
-end
-
 set_option wf.preprocess false in
 /-- The least set with `s` that has all of `to` for each of the `rules` `(on, to)` of which it has one of `on`. A
 rule runs once, so the rules that are left are fewer in every round. -/
@@ -411,7 +423,7 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
   let g := extend f
   let c : Ctx := { facts, f, tys, carried, unused, blocks := .ofArray (f.raw.locals ++ loaded) }
   { g with
-    body := ((body f.body.toList).run c |>.run (firstFresh insts)).1
+    body := ((Expand.body ⟨c.instTy, flatInst, tryInst⟩ f.body.toList).run c |>.run (firstFresh insts)).1
     params := ps.map fun (t, raw) => if raw then c.carriedTy t else t
     ret := if facts.rets.contains f.name then c.carriedTy f.ret else f.ret }
 
