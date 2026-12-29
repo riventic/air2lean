@@ -4,15 +4,14 @@ import Air2Lean.PolicyEvalAttr
 /-!
 # The step policies, evaluated in the kernel
 
-An AIR certificate states `Program.tickPolicies` of its program (`Program.lean`) by one kernel
-evaluation. The analyses of `Memory.lean` are written for the compiler and for proofs. The kernel
+An AIR certificate states what the step policies (`Program.tickPolicies`) read of each function by a kernel
+evaluation (`Eval.row_of`, `PolicyTable.lean`). The analyses of `Memory.lean` are written for the compiler and for proofs. The kernel
 passes arguments unevaluated and keeps every result, so on them it repeats work: a fold's
 accumulator stays a chain of calls that each use walks again, `Func.allInsts` unfolds a well-founded
 recursion, and an array built by `push` is walked once for each of its elements.
 
 This module has the same functions with evaluated lists (`Eval.force`), each proved equal to the
-original. `Eval.tickPolicies` is the whole table; its terms come from the originals by rewriting
-(`Subtype`s), so nothing is stated twice.
+original. The terms come from the originals by rewriting (`Subtype`s), so nothing is stated twice.
 -/
 
 namespace Air2Lean.Eval
@@ -304,10 +303,6 @@ theorem text_eq (a b : String) : (a == b) = sameText a b := by
   rw [Bool.eq_iff_iff, beq_iff_eq, sameText, sameBytes_iff]
   exact ⟨fun h => h ▸ rfl, fun h => String.toByteArray_inj.mp (ByteArray.ext (Array.toList_inj.mp h))⟩
 
-/-- `name_eq` for the functions that take the comparison as an instance. -/
-theorem name_inst : (instBEqOfDecidableEq : BEq String) = ⟨sameName⟩ := by
-  exact congrArg BEq.mk (funext fun a => funext fun b => name_eq a b)
-
 theorem names_contains (l : List String) (x : String) : l.contains x = l.any (sameName x) := by
   rw [← List.any_beq]; simp only [name_eq]
 theorem nats_contains (l : List Nat) (x : Nat) : l.contains x = l.any (Nat.beq x) := by
@@ -414,11 +409,11 @@ theorem modelled_eq (name : String) (io : IoModel) : modelledStdFn name io = mod
   rw [modelledK, ← kind_eq]; rfl
 
 theorem boundStdFn?_none {name : String} {io : IoModel}
-    (h : (match kind name io with | some (.thread _) | some (.os _) => false | _ => true) = true) :
-    boundStdFn? name io = none := by
+    (h : modelledK name io = false) : boundStdFn? name io = none := by
   have : boundStdFn? name io = match kind name io with
       | some (.thread fn) => some (.thread fn) | some (.os fn) => some (.os fn) | _ => none := by rw [← kind_eq]; rfl
   rw [this]
+  rw [modelledK] at h
   split at h
   · cases h
   · cases h

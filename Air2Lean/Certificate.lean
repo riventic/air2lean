@@ -6036,8 +6036,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines.push s!"theorem callee_{k} : panicOf? {str n} = {rhs} := rfl"
     panicLemmas := panicLemmas.push (n, s!"callee_{k}")
     -- A call that is no panic handler: bound to a row of the thread model, or a function's.
-    -- `(rfl)` (as the evaluation in the kernel) keeps the fact out of `dsimp`: a definitional step would leave `simp` with a proof of
-    -- `none = none`, which does not discharge the premise of `Sem.callValue_call`.
+    -- `(rfl)` keeps the fact out of `dsimp`: a definitional step would leave `simp` with a proof of
+    -- `none = none`, which does not discharge the premise of `Sem.callValue_call`. The kernel evaluates `none` on
+    -- numbers: `rfl` compares the text with every modelled name, minutes for a long function type.
     if (panicCallee? n).isNone then if let some f := funcs[0]? then
       let row := match Sem.boundFn? f n with
         | some (.thread fn) => s!"some (.thread .{((repr fn).pretty.splitOn ".").getLastD ""})"
