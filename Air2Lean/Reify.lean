@@ -80,6 +80,23 @@ private instance : ToExpr Json where
 
 deriving instance ToExpr for ModelBinding
 
+/-- The items that a list keeps in one constructor term (`splitList`): below the about 400 that Lean's compiler
+takes, and above the 134 error codes of Linux, whose list `rfl` then compares without evaluating an append. -/
+private def listChunk : Nat := 256
+
+/-- A list literal of more than `listChunk` items as the first of them, `List.append`ed to the rest: a constructor
+term is one level deeper for each item, and Lean's compiler has a recursion depth that no option raises. -/
+private def splitList (e : Expr) : Option Expr := Id.run do
+  let mut items := #[]
+  let mut rest := e
+  while items.size < listChunk do
+    unless rest.isAppOfArity ``List.cons 3 do return none
+    items := items.push rest.appFn!
+    rest := rest.appArg!
+  unless rest.isAppOf ``List.cons do return none
+  let α := e.appFn!.appFn!.appArg!
+  return mkApp3 (mkConst ``List.append [0]) α (items.foldr mkApp (mkApp (mkConst ``List.nil [0]) α)) rest
+
 /-- Render constructor quotations with all term arguments explicit. The quotation API
 supplies constructors, applications and literals; any unexpected expression is rejected,
 not replaced by an inhabited value. Universe arguments are inferred from the explicit
@@ -91,7 +108,8 @@ parser). On one line a function's term was up to 324 000 characters long, and Le
 writer, which Lake runs for every module, converts each identifier's position by scanning its
 line from the start: `Proofs/Iogroup/AirCert.lean` took 31 s to elaborate and 420 s with
 `-i` (2026-11-24, x86_64-linux), 34 s with the same term one argument per line. -/
-private def term (e : Expr) (inApp : Bool := false) : Except String String :=
+private partial def term (e : Expr) (inApp : Bool := false) : Except String String :=
+  if let some split := splitList e then term split inApp else
   match e with
   | .const n _ => pure ("@_root_." ++ n.toString)
   | .app f a => do

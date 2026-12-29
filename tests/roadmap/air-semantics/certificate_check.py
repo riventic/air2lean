@@ -348,9 +348,11 @@ def command_of(directory, output, limit_mib=MEMORY_MIB):
 
 def elaborate_all(units, state, jobs, mem_mib, unit_mib=MEMORY_MIB):
     """Elaborate the units without a result, small ones first: most functions are in them. Then again those that
-    needed more than their estimate (a proof that fails may take several times it), each with `MEMORY_MIB`. Lake
-    builds the library modules before."""
-    par, deps = census.load('par'), census.load('lean-deps')
+    needed more than their estimate (a proof that fails may take several times it), with twice that and then
+    with `MEMORY_MIB`. Lake builds the library modules before. Under an elastic build guard each elaboration is a
+    part with slots of its own."""
+    par, deps, checks = census.load('par'), census.load('lean-deps'), census.load('fixture-checks')
+    grant = checks.elastic_grant()
     todo = [unit for unit in units if not (state / f'{unit.key}.json').is_file()]
     print(f'certificate-check: {len(todo)} of {len(units)} units to elaborate', flush=True)
     if not todo:
@@ -378,13 +380,19 @@ def elaborate_all(units, state, jobs, mem_mib, unit_mib=MEMORY_MIB):
             output.parent.mkdir(parents=True, exist_ok=True)
             subprocess.run([env['AIR2LEAN_LEAN_BIN'], f'--root={place}', '-o', str(output), str(module_file(place, module))],
                            env=env, check=True, stdout=sys.stderr)
-        for limit in (estimate_mib, lambda unit: MEMORY_MIB):
+
+        def job(unit, directory, output, mib):
+            command = command_of(directory, output, mib)
+            if grant:  # room for the process that watches Lean
+                command = checks.admitted(command, min(mib + 256, checks.GUARD.PROCESS_MIB), grant)
+            return par.Job(f'{unit.key[:16]} {unit.users[0][0].label}'[:110], command, cwd=str(ROOT), env=env, mem_mib=mib)
+
+        for limit in (estimate_mib, lambda unit: min(2 * estimate_mib(unit), MEMORY_MIB), lambda unit: MEMORY_MIB):
             work = [(unit, directory, state / f'{unit.key}.json') for unit, directory in zip(todo, directories)
                     if limit(unit) <= unit_mib and not (state / f'{unit.key}.json').is_file()]
             work.sort(key=lambda item: item[0].size)
-            par.run([par.Job(f'{unit.key[:16]} {unit.users[0][0].label}'[:110], command_of(directory, output, limit(unit)),
-                             cwd=str(ROOT), env=env, mem_mib=limit(unit)) for unit, directory, output in work],
-                    par.workers(jobs), mem_budget_mib=mem_mib, progress=sys.stderr)
+            par.run([job(*item, limit(item[0])) for item in work], par.workers(jobs), mem_budget_mib=mem_mib,
+                    progress=sys.stderr)
 
 
 def failures_of(units, state):

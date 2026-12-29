@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(371 rows: 93 open, 278 closed); the open rows are [below](#open-engine-rows).
+(372 rows: 94 open, 278 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -236,6 +236,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | - |
 | [sem-undefined-array-items](docs/engine-ledger.md#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | - |
 | [certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | - |
+| [kernel-long-type-names](docs/engine-ledger.md#row-kernel-long-type-names) | The kernel's comparison of long type names costs the square of their length | - |
 | [sem-model-behind-pointer](docs/engine-ledger.md#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | - |
 | [cert-open-aggregate](docs/engine-ledger.md#row-cert-open-aggregate) | No certificate for a call of an open function type with an aggregate, optional or error union | - |
 | [cert-fnptr-array-constant](docs/engine-ledger.md#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | - |

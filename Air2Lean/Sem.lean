@@ -8145,6 +8145,39 @@ theorem shrChk_const {n m : Nat} (s : Bool) (a : BitVec n) (k : Nat) (h : k % 2 
     Zig.shrChk s a (BitVec.ofNat m k) = pure (Zig.shr s a (BitVec.ofNat m k)) := by
   simp [Zig.shrChk, Zig.shiftCountOk, h]
 
+/-! The kernel evaluates `x * c` with a literal `c` by a recursion of `c` steps as soon as it unfolds a
+multiplication, and a comparison of two terms that hold one unfolds it when the terms are not the same at once. So
+no step of `simp` may leave such a comparison to the kernel. A step of a state monad gives the next state itself:
+by `StateT.run_bind` the state would be the second component of a pair, whose projections `simp` reduces without a
+proof. `cast_self` is `BitVec.cast_eq` with a proof that is no `rfl`, for the same reason. -/
+
+section
+variable {σ α β : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
+
+theorem run_modify_bind (f : σ → σ) (k : PUnit → StateT σ m β) (s : σ) :
+    (modify f >>= k).run s = (k ⟨⟩).run (f s) := by simp
+
+theorem run_get_bind (k : σ → StateT σ m β) (s : σ) : (get >>= k).run s = (k s).run s := by simp
+
+theorem run_set_bind (t : σ) (k : PUnit → StateT σ m β) (s : σ) : (set t >>= k).run s = (k ⟨⟩).run t := by simp
+
+theorem run_lift_bind (x : m α) (k : α → StateT σ m β) (s : σ) :
+    (StateT.lift x >>= k).run s = x >>= fun a => (k a).run s := by simp
+
+end
+
+theorem cast_self {w : Nat} (h : w = w) (x : BitVec w) : BitVec.cast h x = x := BitVec.eq_of_toNat_eq (by simp)
+
+/-- `Zig.isNonErr` unfolded, with a proof that is no `rfl`: a step without a proof in the condition of an `if` keeps
+the instance `Decidable` of the old condition, and `bind_ite` no longer applies. -/
+theorem isNonErr_eq {α : Type} (e : Except Zig.ErrName α) : Zig.isNonErr e = !Zig.isErr e := by cases e <;> rfl
+
+attribute [air_sem high] run_modify_bind run_get_bind run_set_bind run_lift_bind
+
+/-- The size of an integer under the target's alignment cap is evaluated down to literals (`wide_align` on s390x). -/
+theorem capAlign_some (c a : Nat) : Zig.capAlign (some c) a = if a ≤ c then a else c := by
+  simp only [Zig.capAlign, Nat.min_def]
+
 /-! An `if` before the rest of a body (`alloc`: `regAlloc`, `copyAlloc`) has both branches normalized before the
 condition is decided, so `reduceIte` runs first (`↓`). A pointer's value selects the arm of a `load`, a `store` and a
 field pointer in the same way: `Air2Lean/SemLocals.lean`, §Steps through a pointer. -/
@@ -8160,7 +8193,7 @@ attribute [air_sem]
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand ptrVal operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
-  sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none signedIndex
+  sliceFits ptrWidth? withPtrEnc withIntCap intCap intAlignCap_none Zig.intSizeAt_none Zig.intSizeAt Zig.intAlignAt Zig.capAlign_none capAlign_some signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
@@ -8172,7 +8205,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   operand constVal plainOpt optTy ptrOpt isErrorUnion errUnionOperand Value.optIsSome_some Value.optIsSome_ptr Value.optIsSome_slice Value.optIsSome_none Value.optGet_some
   Value.optGet_none Value.errIsErr_ok Value.errIsErr_err Value.errGet_ok Value.errGet_err
   Value.errGetErr_ok Value.errGetErr_err Value.errWrap_name Env.set Value.asInt Value.asBool ofOpt_some ofOpt_none ofExcept_ok
-  ofExcept_error Option.not_isSome optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr
+  ofExcept_error Option.not_isSome optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept isNonErr_eq
   isErr_ok isErr_error unwrapPayload_ok unwrapPayload_error unwrapErr_ok unwrapErr_error optPayload_some
   optPayload_none arithFn divFn cmpFn bitFn countFn permuteFn shiftFn Value.withCount
   overflowFn overflowBits overflowVal overflowOf overflowTy? shlChk_log2 shrChk_log2 shlChk_const shrChk_const
@@ -8182,7 +8215,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   List.getElem_cons_zero StateT.run'_eq StateT.run_bind StateT.run_pure StateT.run_map
   StateT.run_lift StateT.run_monadLift StateT.run_get StateT.run_modify liftM monadLift
   MonadLift.monadLift bind_assoc pure_bind map_pure map_bind bind_map_left Functor.map_map
-  BitVec.cast_eq dite_true ite_true ite_false decide_eq_true_eq List.getElem?_cons_zero
+  cast_self dite_true ite_true ite_false decide_eq_true_eq List.getElem?_cons_zero
   List.getElem?_cons_succ Nat.reduceEqDiff reduceIte reduceDIte Bool.or_false Bool.false_or
   Int.reduceLT Int.reduceNeg Int.reduceToNat BitVec.ofNat_eq_ofNat List.cons_append
   List.nil_append List.foldr_cons List.foldr_nil true_and and_true Bool.and_true
@@ -8207,7 +8240,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr Zig.optPtrIsNull
-  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPtrVal optPayloadTy? elemSigned_const elemSubSigned_const
+  optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
   errCast? errCast errSubset errInt? Zig.errorIn List.all_toArray'
   coerces reprApplies reprSide Bool.false_and
@@ -8224,6 +8257,51 @@ theorem match_isPtr {β : Type} (p : Zig.Ptr → β) (o : Value → β) :
   intro v h
   cases v <;> first | rfl | cases h
 attribute [air_sem] match_isPtr
+
+/-! The value of a `?*T` need not be a constructor: `Value.asOptPtr` stays folded until it is one, or the encoding of
+an `Option Zig.Ptr`, and the operand of a cast or a comparison (`optPtrOperand`) is read by it. -/
+
+@[air_sem] theorem asOptPtr_ofOpt (x : Option Zig.Ptr) : (Value.ofOpt Value.ptr x).asOptPtr = pure x := by
+  cases x <;> rfl
+@[air_sem] theorem asOptPtr_none : Value.optNone.asOptPtr = pure none := rfl
+@[air_sem] theorem asOptPtr_some (p : Zig.Ptr) : (Value.optSome (.ptr p)).asOptPtr = pure (some p) := rfl
+
+-- `usizeOf?` at a 32-bit target: its test for the 64-bit width is false in both parts.
+attribute [air_sem] false_and
+
+/-- `@ptrFromInt` to a `?*T` gives the encoding of the generated `Option Zig.Ptr`. -/
+@[air_sem] theorem optPtrOfAddr_eq (al n : Nat) :
+    optPtrOfAddr al n = (do Zig.checkAddr al false n; Value.ofOpt Value.ptr <$> Zig.optPtrFromAddr n) := by
+  simp only [optPtrOfAddr, map_eq_pure_bind]
+  exact bind_congr fun _ => bind_congr fun x => by cases x <;> rfl
+
+/-- The operand of a comparison of two `?*T`. -/
+@[air_sem] theorem optPtrVal_eq (f : Func) (env : Env) (v : Val) : optPtrVal f env v =
+    match (operandTy env v).bind (f.types[·]?) with
+    | some (.optional c) => (do let w ← operand f env v; if f.ptrTy c then w.asOptPtr else stuck)
+    | _ => stuck := by
+  unfold optPtrVal
+  cases h : (operandTy env v).bind (f.types[·]?) with
+  | none => rfl
+  | some t =>
+    cases t with
+    | optional c =>
+      refine bind_congr fun w => ?_
+      cases f.ptrTy c with
+      | false => rfl
+      | true => cases w with
+        | optSome y => cases y <;> rfl
+        | _ => rfl
+    | _ => rfl
+
+@[air_sem] theorem match_asOptPtr (v : Value) (a : Nat) :
+    (match true, some a, v with
+      | true, some a, .optSome (.ptr p) => (pure (some p, a) : Result (Option Zig.Ptr × Nat))
+      | true, some a, .optNone => pure (none, a)
+      | _, _, _ => stuck) = (do let o ← v.asOptPtr; pure (o, a)) := by
+  cases v with
+  | optSome y => cases y <;> rfl
+  | _ => rfl
 
 /-- `packedCast?`, once the type of the operand is known: before that the match on the dictionaries is stuck, and the
 fact of a certificate no longer applies. -/

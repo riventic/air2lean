@@ -117,11 +117,12 @@ function; native round-trip checks compare the complete program to the decoded g
 One theorem `policies` states the step-policy table `program.tickPolicies` (every function's
 loop and entry ticks, the call groups and classifications computed once); each function's
 `policy_f`/`entry_f` reads its entry (`Program.tickPolicy_of_tickPolicies`). The emitter reads the
-same table. The kernel evaluates the bodies once, for the facts that the analyses read (callees,
-memory, sync and shared steps: `FuncFacts`, `Air2Lean/ProgramFacts.lean`), which the proof gives as
-a literal table, and then evaluates the analyses on that table (`Program.tickPolicies_of_facts`).
-Evaluated on the bodies, the analyses take more than 12 GB for a program of 46 functions with
-2,800 instructions; on the table the certificate checks in 5.5 GB.
+same table. Its proof (`Eval.tickPolicies_of`, `Air2Lean/PolicyEval.lean`) is one kernel evaluation of
+the analyses with evaluated lists, each proven equal to the original; the original definitions, written for the
+compiler, take more than 12 GB in the kernel for a program of 25 functions, the evaluated ones 2.4 GB. The
+kernel's work on a string literal grows with the square of its length, and the name of a function type can have
+hundreds of characters: a theorem of its own (`policies_targets_i`) states the targets of each type of an
+indirect call. `Certificate.policiesCert` writes these theorems for any quoted program.
 
 A requested certificate that cannot be built at all (the compiler metadata of a recursive
 group, an inconsistent proof clique) fails the
@@ -190,7 +191,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Memory through pointers | `load`/`store` of integers, `bool`, pointers; `struct_field_ptr` of a non-`packed` struct, a tuple or an opaque std handle (`Func.fieldOffset?`); pointer `bitcast`; pointer `==`/`!=`/order | `Zig.load`/`Zig.store`, `Zig.ptrProject p (·.add off)` (`pure p` at offset 0), `Zig.ptrEqAddr` | normalization over the same `Zig.MemM` (equal memory) | **done** (plain single/many pointers, bit-pointers and lane pointers; not `allowzero`, `volatile`) |
 | Pointer arithmetic and slices | `ptr_add`/`ptr_sub`, `ptr_elem_ptr`/`slice_elem_ptr`, `ptr_elem_val`, `slice_elem_val`, `slice_len`, `slice_ptr`; slice parameters | `Zig.ptrProject p (·.elem size i)` (`·.elemSub`), `Zig.load … (p.elem size i)`, `Zig.checkIndex` then the item load; `Zig.Slice` | normalization; an item projection by zero bytes is `pure p` (`ptrProject_elem_zero`) | **done** for functions in `Zig.MemM` (plain slices, with or without a sentinel: not `volatile`, not `allowzero`); slicing (`slice`, `array_to_slice`), `@memset`/`@memcpy`/`@memmove`, `@fieldParentPtr` and slice field pointers in `Sem` (§Bulk memory, slicing and parent pointers of `Air2Lean/Sem.lean`; the certificates still exclude slicing, whose bounds the translator checks from the operand's definition, and `for`-length checks); `slice_elem_ptr`, and items of an array or vector pointer, check their index against the item count on both sides (`Zig.checkIndex`; `Sem.checkCount`, which a constant in-range index normalizes away, as the translator omits it) |
 | Pure-function slices | a `[]const T` parameter of a function without memory | an `Array` that the caller read (`Zig.readSlice`); `Zig.index`, `Zig.len` | a view ([§Pure-function slices](#pure-function-slices)): `_view` by normalization, `_step` up to read entries | **done** for integer and `bool` items, a function that reads memory only through its slices and passes only its own slice parameters to the functions it calls (`_call`, `_run` or `_sound`), and a caller in `Zig.MemM` (`_callee`, `_run` or `_sound`; [§Callers with memory](#callers-with-memory)) |
-| Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (parameters, struct and union fields, registers, returns, calls) for a payload of each value kind here; an optional loaded and stored whole; not an error union with a declared set as a parameter or in a store, not a comparison of two optionals, not through a pointer into the payload (`is_null_ptr`, `optional_payload_ptr`, …) |
+| Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (parameters, struct and union fields, registers, returns, calls) for a payload of each value kind here; an optional loaded and stored whole; not an error union with a declared set as a parameter or in a store; through a pointer: [§Parts behind a pointer](#parts-behind-a-pointer) |
 | Enums and names | enum parameters, results, constants and register locals; `==`, `!=`, `switch_br`, `@intFromEnum`, `@enumFromInt`; `is_named_enum_value`, `tag_name`, `error_name` | the generated inductive type (a structure for a non-exhaustive enum) with `toBits`, `ofInt?`, `isNamed`, `tagName`; `errorNameOf` | per enum, lemmas that relate a value to its tag (`<E>.ofBits_bits`, `<E>.inv`, `<E>.named`, `<E>.beq`, `<E>.tags`, `<E>.tagName`), and per function `enumCast` as the generated `ofInt?`; a `switch` is split into the generated code's cases; `errorName` for the error names; then normalization. The generic parts are in `Air2Lean/SemNames.lean` (`valOk_enum`, `beq_bits`, `enumCast_tree`, `enumCast_open`, `tagNameIn_tree`, `errorNameIn_idxOf`) | **done** for an integer tag; a certificate's program has the name blocks (`Sem.withNames`), not the global blocks |
 | Error sets | error parameters and results; `bitcast` between error sets, `@intFromError`, `@errorFromInt`, `cmp_lte_errors_len` | `Zig.ErrName`; `Zig.errorIn`, `Zig.intFromErrorIn`, `Zig.errorFromIntIn` on `errorTable` | normalization. The Lean type `Zig.ErrName` has every name, so a parameter of a declared set adds a hypothesis `e<i>` to `f_step`, `f_run` and `f_complete`: the argument is one of the set's errors (`valOk_err_contains`). `f_fix` and `f_sound` need none | **done**; with a parameter of a declared set, a function that has a loop or a slice parameter is excluded, and one that makes certified calls has no `_complete`; a cast of an error union and a comparison of errors are excluded |
 | Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done**; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
@@ -201,8 +202,8 @@ Per instruction family, the emission strategy and its proof obligation:
 | Words of the oracle | `ret_addr`; `sin` … `log10` of a float or of each lane of a vector | `Zig.returnAddress`, `Zig.returnAddressOf`; `Zig.Float.libmCall` | none: both sides are the same call, whose next word of `Mem.arbitrary` moves the oracle | **done** |
 | Vectors | parameters, results, constants and registers of a vector type; the lane-wise operations, `splat`, `select`, `shuffle`, `reduce` | `Zig.Vec α n`; `Zig.Vec.mapM`, `map2M`, `map3M` of the scalar operation | a lane-wise operation is one instance of a library theorem, whose scalar arm then normalizes under the lane's binder ([§Vectors](#vectors)) | **done** for lanes that are integers or `bool` (float lanes go by the same theorems, but no committed example has any); not constant vectors as operands, overflow builtins or vectors in memory |
 | Structs | parameters, results, register locals, call arguments and slice items of a struct type; `struct_field_val`, `aggregate_init`, struct constants; `load`/`store` of a struct | the generated structure, its projections and constructor; the `Zig.Enc` instance `Zig.Enc.record …` | per structure type, `<S>.enc`/`<S>.dec` and one instance each of the library's typing, storage and memory lemmas ([§Structs](#structs)); then normalization | **done** for a struct that is not `packed`, with any number of fields of the value kinds above, nested; a result written through `ret_ptr` field by field is excluded ([§Structs](#structs)) |
-| Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; in memory whole; not in an optional or another union, not from a call, not built field by field |
-| Globals | a pointer constant into a global with a block, as the operand of an access | `⟨some b, off⟩`, with `b` the block in `mem0` | normalization: `Global.block` is part of the certificate's program, whose blocks the generator compares with the emitter's table first (`Certificate.withBlocks`; tables that differ leave every global without a block) | **done** for every global that has a block (row *Globals* above); not `runtime_nav_ptr`, nor a function with a slice parameter that names a global (its view is over every memory) |
+| Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; in memory whole, by its tag and by its fields; not in an optional or another union, not from a call, not a register local built field by field |
+| Globals | a pointer constant into a global with a block, as the operand of an access | `⟨some b, off⟩`, with `b` the block in `mem0` | normalization: `Global.block` is part of the certificate's program, whose blocks the generator compares with the emitter's table first (`Certificate.withBlocks`; tables that differ leave every global without a block) | **done** for every global that has a block (row *Globals* above), and for the calling thread's instance of a `threadlocal` one (`runtime_nav_ptr`); not a function with a slice parameter that names a global (its view is over every memory) |
 | Byte locals, arrays, unions in memory, enums in memory, threads, external models, asm | — | — | each needs its values in `Sem.Value` first | outside |
 | Calls through a pointer | a call of a pointer value: a parameter, a load, a field of a vtable, an optional's payload, a register | the chain of comparisons with the program's function addresses (`FCtx.lowerCall`) | the lookup of the address in the program's table is that chain (`Program.fnAt_rows`, `Air2Lean/SemTargets.lean`, instantiated once per function and called type, `Air2Lean/CertIndirect.lean`); each arm is then a direct call. The calls can run only the functions of `Program.fnTargets` (`fnAt_mem`), which must have certificates too (`Sem.callsIn`) | **done** for every pointer type that the interpreter calls (row *Calls through a pointer* above) |
 
@@ -433,6 +434,27 @@ Excluded, each with its reason:
 * a union built in place (`set_union_tag`, then a store through a field pointer): the translator holds it
   in a register, the interpreter in a block;
 * a payload whose kind is no value of the fragment (a `packed` struct).
+
+### Parts behind a pointer
+
+`is_null_ptr`, `optional_payload_ptr`, `is_err_ptr`, `unwrap_errunion_err_ptr`, `errunion_payload_ptr`, their `_set`
+forms and `try_ptr` are ZigLean's operations on both sides: the interpreter's at its own dictionary of the payload,
+over `Value`, the generated code's at the payload's Lean type. Such an operation reads of the dictionary only the size
+and the alignment, which `Stored` says are the same. `Air2Lean/SemPayloadPtr.lean` has one rule per operation, for
+every payload that memory holds in the fragment, every width of the error integer and both byte orders
+(`Cert.optIsSomeAt_of`, `Cert.errIsErrAt_of`, `Cert.tryPayloadAt_of`, …); `Certificate.payloadFacts` states its instance
+per type and operation.
+
+A pointer to a part of a slice, a tag written by `set_union_tag`, a pointer to a field of a union, or of a packed
+struct whose field starts at a byte, a parent pointer and the address of a `threadlocal` global differ only by what the
+interpreter reads from the type table: offsets, the parent's check and the key. `Certificate.pointerFacts` states each
+once, by `rfl`, and the step normalizes.
+
+A `?*T` as the operand of a cast or a comparison is its value whatever it is (`Sem.match_asOptPtr`). A cast between
+an array and a vector of its items is one rule per direction (`Air2Lean/SemLaneCast.lean`).
+
+Excluded, with its reason: a payload whose type has no rule in memory, and Zig 0.17's `@bitCast` between an array and
+a vector, which goes through their logical bits.
 
 ### Arrays, bulk memory and slicings
 
@@ -880,7 +902,7 @@ kind of field, and `PackedLaw.struct` for the struct, from the laws of its field
 per field). As a parameter, result and field (`Typed.packed`), in memory as its backing integer (`Stored.packed`, a
 NaN's bytes undefined), behind a bit-pointer, in an atomic op and as a constant that is written as its backing
 integer (`PackedLaw.const`) it follows from that one law. Outside: a packed struct with a packed union, an array or
-a vector, one without fields, and `==` of one.
+a vector, and one without fields.
 
 A `@bitCast` from or to such a packed struct is one rule, `Cert.packedBitCast_via` (`Air2Lean/CertPackedCast.lean`):
 from the laws of the two types, the interpreter's cast through its two dictionaries is the generated one, whatever
@@ -890,6 +912,11 @@ enum or another such packed struct. Bits that a NaN leaves undetermined are `.un
 that are no value of a packed struct illegal behaviour; for an enum result the check of the tag decides, as for
 `@enumFromInt`. `Certificate.packedCastFacts` states it per pair of types of the function. Outside: a cast between a
 packed struct and an array or a vector.
+
+`==`, `!=` and a `switch` on such a packed struct compare its bits in the semantics (`Air2Lean/CertPackedEq.lean`).
+With a float in it the generated code does the same (`Cert.packedEq_via`, `Zig.Packed.eq?`: a NaN makes the comparison
+`.unspecified`). Without one it compares the structures, which is equal because the bits give the value back
+(`PackedDict.Reads`, one rule per kind of field; `Cert.packedEq_det`).
 
 ### Model registries
 
@@ -1950,12 +1977,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-28: 22218 functions in 1475 translations, 716 of them rejected and 21502 accepted. `Sem` covers
-20983 of the accepted ones. The generator writes a certificate for 11522. That is an upper bound, not the number that
+On 2026-12-29: 22338 functions in 1491 translations, 716 of them rejected and 21622 accepted. `Sem` covers
+21103 of the accepted ones. The generator writes a certificate for 12538. That is an upper bound, not the number that
 Lean accepts: 966 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
-since which the rules have grown. Two fixtures have been checked whole
-with these rules, 588 of the 11522 functions, and Lean accepts 390 of them ([below](#checked-certificates)). 498 of the
-11522 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+since which the rules have grown. Four fixtures have been checked whole
+with these rules, 657 of the 12538 functions, and Lean accepts 402 of them ([below](#checked-certificates)). 557 of the
+12538 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 Of the 199 AIR tags that decode to an operation, 176 have an arm in `Sem` and 23 a reason
@@ -1995,16 +2022,18 @@ Four of the 970 check since then (`opaque_ptrs.optErase` at each version) and ar
 | the big-endian encoding of an integer with excess alignment stays an unreduced `if` | 2 | 1 |
 | step of a loop body: heartbeat timeout | 2 | 1 |
 
-On 2026-12-28, with the rules of batches 40 and 41, two fixtures were checked whole:
+On 2026-12-28, with the rules of batches 40 and 41 and `PolicyEval`, these fixtures were checked whole:
 
 | Fixture | Functions with a certificate | Lean accepts | Lean rejects |
 |---|---|---|---|
 | `undef-values/air` | 127 | 127 | 0 |
-| `interfaces/air` | 461 | 263 | 198 |
+| `interfaces/air` | 473 | 275 | 198 |
+| `std-sha2` | 12 | 0 | 12 |
+| `emit-large` | 45 | 0 | 45 |
 
 The 198 are not in `certificate-failures.json`: `update` needs the result of every certificate, and that complete run,
-over the 11522 functions, is owed. Until its `update`, `run --only interfaces/air` exits 1. There are two causes
-(ledger `certificates-not-elaborated`):
+over all functions that the generator certifies, is owed. Until its `update`, `run --only interfaces/air` exits 1. There
+are two causes (ledger `certificates-not-elaborated`), which `PolicyEval` does not remove:
 
 * 166 functions, all those of `interfaces/air/*/kinds`: the certificate needs more than 12000 MiB. 76 of them
   had a certificate before batch 41, which Lean rejects for the same reason.
@@ -2012,6 +2041,11 @@ over the 11522 functions, is owed. Until its `update`, `run --only interfaces/ai
   their callers), which have a certificate since #1649: the theorem that the functions of the concurrent table share,
   `runConc_le_gen`, reaches the recursion depth or the heartbeat limit. The smallest example is `lists` on 0.15.2, whose
   table has two functions.
+
+No certificate of `std-sha2` and `emit-large` checks, and memory and time are not the reason (at most 9110 MiB and 750 s
+for one). Lean's compiler reaches its recursion depth on the definition of a long quoted function: `source_3` and
+`source_8` of `std-sha2`, `source_9`, `source_7` and `source_12` of `emit-large/air/fuzz_e108`, `fuzz_e127` and
+`fuzz_e140`. `program` depends on it, and every theorem on `program`.
 
 Samples of other fixtures found 8 more that Lean rejects: 6 of `asm-crc32`'s `Crc(...).final` and 2 of
 `kernels.int_mix` (ledger `cert-late-register`).
