@@ -1030,14 +1030,17 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
   loops and calls of a function decide where a run costs a step). The two programs also need the same functions
   behind their pointers and the same answers of the registry's models (`rawAlike`, `Sem.Alike.of_shells`): their
   functions differ in the bodies only, and with a registry both have the same models, the same oracle and the same
-  direct calls of them with the same types.
+  direct calls of them with the same types. Concurrent functions need the same environment behind the open types too,
+  and the same calls of these types (`rawOpen`, `Sem.openCall_of_shells`).
 * **The statement** is the canonical theorem's with `rawProgram` for `program`, in the weakest relation of the
   function and its callees: the same statement for `=`; `⊑` where a check or a copy was dropped; and for `≼`
   "the exported function's run is illegal, or `⊑`". The section lists the relation of each function.
 
 A function has no `_raw` theorem, and the section says why, where a rewrite of it or of a callee has no
-binding (its `trusted-Canon` line), or where the rewrites changed a step policy. A program where `rawAlike` does
-not hold has that reason for each function. The section never costs a certificate its other theorems
+binding (its `trusted-Canon` line), or where the rewrites changed a step policy. Neither has one whose values with
+undefined parts are carried as bytes: `Sem.carryProgram` has no theorem, so `rawProgram` holds that function after the
+pass. Nor has a function outside `Zig.ConcM` that can call the environment through a pointer. A program where
+`rawAlike` does not hold has that reason for each function. The section never costs a certificate its other theorems
 (`tests/roadmap/air-semantics/RawReasons.lean`, `lake env lean --run`). The theorems over all schedules
 (`whole_sound`) are about the canonical program.
 
