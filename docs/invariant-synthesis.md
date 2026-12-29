@@ -1222,6 +1222,37 @@ Clients: `update` of SHA-2 (SHA-256 and SHA-512: `StdSha2/BlocksInv.lean` from `
 definitions are deleted), and `tests/roadmap/loop-tactics/blocks` (`blocks.zig`, Zig 0.17.1 to 0.14.1: a value in a cell, a
 value in a local, two values over the same blocks).
 
+### Implemented: the order of a binary heap (ledger #invgen-heap-order)
+
+A loop that exchanges item `i` of an array with another one and goes on from there (`Air2Lean/InvGenHeap.lean`): with its
+parent, the item at `(i - 1) / 2`, until it is not before it (**sift up**), or with a least child, at `2 * i + 1` or
+`2 * i + 2` below a bound, until none is before it (**sift down**). The paths of the body say which one it is. The
+comparison `lt` is read off the test of the two items on a path that repeats: an operation on the items or their
+fields, or a call whose value an equation says (`--contract`).
+
+The invariant says what the exchanges have done, not that there is a heap (`ZigLean/Sep/Inv/Sift.lean`):
+
+    F.loopN.inv … h s0 s = ∃ w, ⟪… ∧ SiftUp lt (itemAt T h) s0.i (itemAt T w) s.i ∧ s = { s0 with i := i' }⟫ ⋆ up (regionIn p A S K al w) ⋆ …
+
+So it holds for any comparison function and any items, and it asks nothing about the order of the caller, who does not
+have to name the length of its heap either. The exit post says that the item is in its place (`SiftedUp`, `SiftedDown`). A
+client gets a heap from it by a pure rule: `SiftedUp.heap` and `SiftedDown.heap`, for a weak order (`WeakOrder lt`) and items
+that were a heap but for the one at `s0.i` (`HeapUp`, `HeapDown`), at any length above `s0.i`; `SiftedUp.perm` and
+`SiftedDown.perm` say that the items are the same ones.
+
+The items are a function of their index, in two forms. Where the indices are checked against a literal, the array is a region
+of bytes, whose items may be undefined from some index on; the invariant asks for the ones that the loop may read
+(`HasItems`). Otherwise it is the list behind a slice (`listAt`). `fsym` checks that the tests of an iteration make its child a
+least one, by one rule for each way of comparing: each child against the least item so far, or the children first and the
+lesser one against the item.
+
+Clients: the event queue of `tests/roadmap/wasm-correspondence` (`des_queue_drain`, two of its four loops in 8 translations:
+events of 16 bytes in a local array, ordered by a call), and `tests/roadmap/loop-tactics/sift` (Zig 0.17.1 to 0.14.1; both
+directions, both ways of comparing, signed and unsigned words, a greatest item first, a local array). Outside,
+each with its reason in the record: a child that is not compared (`leftOnly`), the greater child (`wrongChild`), an item that is
+moved and not exchanged (`lost`), and a heap with four children an item (`wide`). Zig 0.15.2 and 0.14.1 read each item of a
+local array through a copy of the whole array, so `least` has an invariant from 0.16.0 on only.
+
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
 A loop of the family is `while (true)` around an attempt that returns when it succeeds and goes round
@@ -1853,12 +1884,12 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
-| `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, a cell that is a struct; all four invariants also carry the heap order (`Rising`, `Sinking`, `Filled`, `Draining`), which no numeric fact gives |
+| `tests/roadmap/wasm-correspondence` `des_queue_drain`, the 2 outer loops in 8 translations | 16 | none | the loops that push and pop the events: their invariants say which events the heap holds and what the hash has read (`Filled`, `Draining`), which is the function's specification. The 2 loops that repair the order are generated ("The order of a binary heap") |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
 | `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 64 loops keep a hand-written invariant: 18 concurrent and 46 sequential, 32 of these in the
+So 48 loops keep a hand-written invariant: 18 concurrent and 30 sequential, 16 of these in the
 translations of `des_queue_drain` (written once; the other translations have the same text).
 
 ### Engine ledger rows

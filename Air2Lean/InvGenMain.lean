@@ -4,6 +4,7 @@ import Air2Lean.InvGenConsume
 import Air2Lean.InvGenKeep
 import Air2Lean.InvGenSwept
 import Air2Lean.InvGenIndexed
+import Air2Lean.InvGenHeap
 import Air2Lean.InvGenDigest
 import Air2Lean.InvGenCalls
 import Air2Lean.InvGenRetry
@@ -106,7 +107,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
           { module := `ZigLean.Sep.Inv.NodeBump }, { module := `ZigLean.Sep.Inv.Walked },
           { module := `ZigLean.Sep.Inv.Swept }, { module := `ZigLean.Sep.Inv.Consumed },
           { module := `ZigLean.Sep.Inv.Fold }, { module := `ZigLean.Sep.Inv.Fill },
-          { module := `ZigLean.Sep.Inv.Prefix },
+          { module := `ZigLean.Sep.Inv.Prefix }, { module := `ZigLean.Sep.Inv.Sift },
           { module := `ZigLean.Sep.Inv.TSum }] ++
         specNames.map fun (m : Name) => ({ module := m } : Import)
     let env ← importModules imports {} (loadExts := true)
@@ -120,7 +121,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
           specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
           #[Air2Lean.InvGen.retryFamily, Air2Lean.InvGen.sweptFamily, Air2Lean.InvGen.keepFamily,
             Air2Lean.InvGen.offerFamily, Air2Lean.InvGen.consumeFamily,
-            Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily,
+            Air2Lean.InvGen.heapFamily, Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily,
             Air2Lean.InvGen.indexedFamily, Air2Lean.InvGen.callsFamily]
           (last := #[Air2Lean.InvGen.digestFamily])).run'.toIO
         -- (the depth: a loop's code may have a table of some hundred items, which is a nested term)

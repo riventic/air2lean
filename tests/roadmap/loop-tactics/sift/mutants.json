@@ -1,0 +1,113 @@
+[
+ {
+  "name": "sift-other-order",
+  "def": "upMin.loop*.inv",
+  "old": "SiftUp (lt false)",
+  "new": "SiftUp (gt false)",
+  "in": [
+   "upMin_total"
+  ]
+ },
+ {
+  "name": "sift-other-signedness",
+  "def": "upMax.loop*.inv",
+  "old": "SiftUp (gt true)",
+  "new": "SiftUp (gt false)",
+  "in": [
+   "upMax_total"
+  ]
+ },
+ {
+  "name": "sift-place-forgotten",
+  "def": "upMin.loop*.inv",
+  "old": "(listAt w0) s.i.toNat⟫",
+  "new": "(listAt w0) s0.i.toNat⟫",
+  "in": [
+   "upMin_total"
+  ]
+ },
+ {
+  "name": "sift-index-bound-dropped",
+  "def": "upMin.loop*.inv",
+  "old": "s.i.toNat ≤ s0.i.toNat",
+  "new": "True",
+  "in": [
+   "upMin_total"
+  ]
+ },
+ {
+  "name": "sift-length-dropped",
+  "def": "down.loop*.inv",
+  "old": "w0.length = h0.length",
+  "new": "True",
+  "in": [
+   "down_total"
+  ]
+ },
+ {
+  "name": "sift-down-other-order",
+  "def": "down.loop*.inv",
+  "old": "SiftDown (lt false)",
+  "new": "SiftDown (gt false)",
+  "in": [
+   "down_total"
+  ]
+ },
+ {
+  "name": "sift-smaller-bound",
+  "def": "downLeast.loop*.inv",
+  "old": "2 * h0.length < 2 ^ 64",
+  "new": "2 * h0.length < 2 ^ 32",
+  "in": [
+   "downLeast_total"
+  ]
+ },
+ {
+  "name": "sift-exit-other-order",
+  "def": "downLeast.loop*.post",
+  "old": "SiftedDown (lt false)",
+  "new": "SiftedDown (gt false)",
+  "in": [
+   "downLeast_total"
+  ]
+ },
+ {
+  "name": "sift-measure-constant",
+  "def": "down.loop*.meas",
+  "old": " - s.i.toNat",
+  "new": "",
+  "in": [
+   "down_total"
+  ]
+ },
+ {
+  "name": "sift-program-other-order",
+  "inv": "Sift/Gen.lean",
+  "def": "upMin.loop*",
+  "old": "Zig.ge false",
+  "new": "Zig.le false",
+  "in": [
+   "upMin_total"
+  ]
+ },
+ {
+  "name": "sift-program-other-parent",
+  "inv": "Sift/Gen.lean",
+  "def": "upMin.loop*",
+  "old": "(2 : BitVec 64)",
+  "new": "(4 : BitVec 64)",
+  "in": [
+   "upMin_total"
+  ]
+ },
+ {
+  "name": "sift-program-other-child",
+  "inv": "Sift/Gen.lean",
+  "def": "down.loop*",
+  "old": "Zig.mul false (2 : BitVec 64)",
+  "new": "Zig.mul false (1 : BitVec 64)",
+  "in": [
+   "down_total"
+  ]
+ }
+]

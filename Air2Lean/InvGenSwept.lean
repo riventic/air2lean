@@ -249,9 +249,10 @@ structure Parts where
   /-- The number of items, and the bound of the index, as the text names them. -/
   len : String
   bound : String := len
-  /-- Where the loop is at the exit `r`, and the measure at the locals `s`. -/
+  /-- Where the loop is at the exit `r`; the measure at the locals `s`, and what it is, in words. -/
   exitPlace : Array String := #[s!"r.2.{index}.toNat = {len}"]
   meas : String := s!"{bound} - s.{index}.toNat"
+  measSays : String := "the items left"
   /-- The local that the handled items' assertions depend on, and other changed locals that the text states. -/
   flag? : Option Name := none
   said : Array Name := #[]
@@ -335,7 +336,7 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
     s!"F{if o.thread then "T" else ""}{if o.total then "Total" else ""}Triple"
   let bodyBinders := String.join (← o.xs.mapM fun x => do
     return s!"({← x.fvarId!.getUserName} : {← text (← inferType x)}) ").toList
-  let out := if !o.total then out else s!"{out}\n/-- The measure of `{name}`: the items left. -/\n\
+  let out := if !o.total then out else s!"{out}\n/-- The measure of `{name}`: {o.measSays}. -/\n\
     @[fsym_inv] def {name}.meas {bodyBinders}(s : {loc}) : Nat :=\n  {o.meas}\n"
   let less := if o.total then s!"⟪{q name}.meas {bodyArgs}r.2 < {q name}.meas {bodyArgs}s⟫ ⋆ " else ""
   let residuals ← stepResiduals ns s!"{out}\n\
