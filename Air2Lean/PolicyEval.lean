@@ -780,151 +780,22 @@ def callees (f : Func) {refs : List (String × String)} (table : Targets refs) :
 theorem callees_eq (f : Func) {refs : List (String × String)} (table : Targets refs) :
     f.callees ⟨nub [] refs⟩ = (callees f table).1 := (callees f table).2
 
-attribute [local policy_eval] dedupNames Graph.dedupKeys fnPtrTyName? Func.calleeFnTy? Func.calleeValFnTy?
-  Func.indirectCallees calleesOf in
-/-- `calleesOf`, evaluated. -/
-def inner (names : Array String) {refs : List (String × String)} (table : Targets refs) (f : Func) :
-    { x // calleesOf names ⟨nub [] refs⟩ f = x } := ⟨_, by simp only [↓targets_eq table, policy_eval]; rfl⟩
+/-- The calls of `f` in the call graph (`calleesOf`), before the names without a function and the repeated ones go. -/
+def edges (f : Func) (refs : Array (String × String)) : Array String :=
+  f.allInsts.flatMap (fun i => match i.op with
+    | .call (.func nm _ spawnFn) _ => #[nm] ++ spawnFn.toArray
+    | _ => #[]) ++ f.indirectCallees refs
 
-theorem inner_eq (names : Array String) {refs : List (String × String)} (table : Targets refs) (f : Func) :
-    calleesOf names ⟨nub [] refs⟩ f = (inner names table f).1 := (inner names table f).2
+theorem calleesOf_eq (names : Array String) (refs : Array (String × String)) (f : Func) :
+    calleesOf names refs f = dedupNames ((edges f refs).filter names.contains) := by
+  rw [calleesOf, edges, Array.filter_append (by rw [Array.size_append]), Array.filter_flatMap]
+  congr 3; funext ⟨_, _, op⟩
+  cases op <;> try rfl
+  rename_i callee _; cases callee <;> rfl
 
-/-! ## The whole program -/
-
-/-- `mem` with `next mem` until that adds nothing, at most `n` times. -/
-def closure (next : List String → List String) : Nat → List String → List String
-  | 0, mem => mem
-  | n + 1, mem => force mem fun mem =>
-    match next mem with
-    | [] => mem
-    | name :: names => closure next n (mem ++ name :: names)
-
-theorem closure_loop (next : List String → List String) (next' : Array String → Array String)
-    (h : ∀ mem, next' mem = ⟨next mem.toList⟩) : ∀ (l : List Nat) (mem : Array String),
-    let out : Option (Array String) × Array String := Id.run <| forIn l (none, mem) fun _ s =>
-      if (next' s.2).isEmpty = true then pure (.done (some s.2, s.2)) else pure (.yield (none, s.2 ++ next' s.2))
-    out.1.getD out.2 = ⟨closure next l.length mem.toList⟩
-  | [], mem => rfl
-  | _ :: l, mem => by
-    rw [List.length_cons, closure, force_eq]
-    simp only [List.forIn_cons, h]
-    cases hn : next mem.toList with
-    | nil => simp
-    | cons name names =>
-      have := closure_loop next next' h l (mem ++ ⟨name :: names⟩)
-      simp only [h, Array.toList_append] at this
-      simpa using this
-
-/-- The end of a `for` loop with a `return` in it. -/
-theorem early_exit {α : Type} (x : Id (Option α × α)) :
-    Id.run (do let s ← x; match s.1 with | some r => pure r | none => pure s.2) = (Id.run x).1.getD (Id.run x).2 := by
-  change (match (Id.run x).1 with | some r => pure r | none => pure (Id.run x).2 : Id α) = _
-  cases (Id.run x).1 <;> rfl
-
-/-- One round of `memoryFunctions`. -/
-def memoryRound (funcs : List Func) {refs : List (String × String)} (table : Targets refs) (mem : List String) : List String :=
-  funcs.filterMap fun f =>
-    if !(mem.any (sameName f.name)) && (callees f table).1.toList.any (fun x => mem.any (sameName x))
-    then some f.name else none
-
-theorem memoryFunctions_eq (funcs : Array Func) (table : Targets (refs funcs)) (ext : Array String) :
-    memoryFunctions funcs ext = ⟨closure (memoryRound funcs.toList table) funcs.size
-      (ext.toList ++ (funcs.toList.filterMap fun f => if (memory f).1 then some f.name else none))⟩ := by
-  have h := closure_loop (memoryRound funcs.toList table)
-    (fun mem => funcs.filterMap fun f =>
-      if (!mem.contains f.name && (f.callees (fnRefs funcs)).any mem.contains) = true then some f.name else none)
-    (fun mem => by
-      simp only [memoryRound, filterMap_eq, contains_eq, names_contains, any_eq, refs_eq, callees_eq _ table])
-    (List.range' 0 funcs.size) (ext ++ funcs.filterMap fun f => if f.usesMemoryLocally = true then some f.name else none)
-  rw [List.length_range', Array.toList_append, Array.toList_filterMap] at h
-  simp only [memory_eq] at h
-  rw [← h]
-  simp only [memoryFunctions, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, memory_eq,
-    Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
-  exact early_exit _
-
-/-- `Func.runs` as a list; an open call can run every function of `taken`. -/
-def runs (f : Func) (taken : List String) {refs : List (String × String)} (table : Targets refs) : List String :=
-  (callees f table).1.toList ++ if (openCall f).1 then taken else []
-
-/-- `concClosure`, evaluated. -/
-def concurrent (funcs : List Func) (models taken : List String) {refs : List (String × String)} (table : Targets refs) :
-    Nat → List String → List String → List String
-  | 0, conc, _ => conc
-  | n + 1, conc, reached => force conc fun conc => force reached fun reached =>
-    force (funcs.flatMap fun f =>
-      if conc.any (sameName f.name) || reached.any (sameName f.name) then runs f taken table else []) fun run =>
-    force (funcs.filterMap fun f =>
-      if !reached.any (sameName f.name) && run.any (sameName f.name) then some f.name else none) fun nextReached =>
-    force (funcs.filterMap fun f =>
-      if !conc.any (sameName f.name) && ((callees f table).1.toList.any (fun x => conc.any (sameName x)) ||
-          ((reached.any (sameName f.name) || nextReached.any (sameName f.name)) &&
-            ((shared f).1 || (callees f table).1.toList.any (fun x => models.any (sameName x)))))
-      then some f.name else none) fun nextConc =>
-    if nextReached.isEmpty && nextConc.isEmpty then conc
-    else concurrent funcs models taken table n (conc ++ nextConc) (reached ++ nextReached)
-
-theorem concClosure_eq (funcs : Array Func) (models : Array String) {refs : List (String × String)}
-    (table : Targets refs) (taken : List String) (h : ∀ p, ((nub [] refs).map (·.2)).any p = taken.any p) :
-    ∀ (n : Nat) (conc reached : Array String), concClosure funcs models ⟨nub [] refs⟩ n conc reached =
-      ⟨concurrent funcs.toList models.toList taken table n conc.toList reached.toList⟩
-  | 0, _, _ => rfl
-  | n + 1, conc, reached => by
-    have hr (c r : List String) (q : String → Bool) :
-        (funcs.toList.flatMap fun f => if (c.any (sameName f.name) || r.any (sameName f.name)) = true then
-          (callees f table).1.toList ++ (if (openCall f).1 = true then (nub [] refs).map (·.2) else []) else []).any q =
-        (funcs.toList.flatMap fun f => if (c.any (sameName f.name) || r.any (sameName f.name)) = true then
-          (callees f table).1.toList ++ (if (openCall f).1 = true then taken else []) else []).any q := by
-      rw [List.any_flatMap, List.any_flatMap]
-      congr 1; funext f
-      split
-      · rw [List.any_append, List.any_append]
-        congr 1; split
-        · exact h q
-        · rfl
-      · rfl
-    simp only [concClosure, concurrent, force_eq, concClosure_eq funcs models table taken h n, Func.runs, runs, flatMap_eq,
-      filterMap_eq, contains_eq, names_contains, any_eq, map_eq, append_eq, callees_eq _ table, hr, openCall_eq, shared_eq,
-      apply_ite Array.toList, List.isEmpty_toArray]
-    split <;> rfl
-
-theorem concFunctions_eq (funcs : Array Func) (table : Targets (refs funcs)) (models : Array String) : concFunctions funcs models =
-    let conc := funcs.toList.filterMap fun f => if (sync f).1 then some f.name else none
-    let started := funcs.toList.flatMap fun f => (tasks f).1.toList
-    if conc.isEmpty && started.isEmpty then #[]
-    else ⟨concurrent funcs.toList models.toList ((refs funcs).map (·.2)) table (2 * funcs.size) conc started⟩ := by
-  simp only [concFunctions, concClosure_eq _ _ table _ (nub_any · _ _), List.nil_append, refs_eq, filterMap_eq, flatMap_eq, sync_eq, tasks_eq, List.isEmpty_toArray]
-
-theorem callGroups_eq (funcs : Array Func) (table : Targets (refs funcs)) : callGroups funcs =
-    @Graph.callGroupsBy _ _ ⟨sameName⟩ funcs (·.name)
-      fun f => (inner (funcs.map (·.name)) table f).1 := by
-  have h : calleesOf (funcs.map (·.name)) (fnRefs funcs) =
-      fun f => (inner (funcs.map (·.name)) table f).1 := by
-    rw [refs_eq]; exact funext (inner_eq _ table)
-  rw [callGroups, h]
-  exact congrArg (@Graph.callGroupsBy _ _ · funcs (·.name) _) name_inst
-
-/-- `Program.tickPolicies`, evaluated. -/
-def tickPolicies (p : Program) (table : Targets (refs p.funcs)) : { x // p.tickPolicies = x } := ⟨_, by
-  simp only [Program.tickPolicies, Program.groups, Program.memFuncs, Program.concFuncs, Program.modelNames,
-    memoryFunctions_eq _ table, concFunctions_eq _ table, callGroups_eq _ table, recursiveIn, map_eq, any_eq, name_eq, contains_eq, names_contains]
-  rfl⟩
-
-/-- The two tables are the same. -/
-def sameTable : List (String × TickPolicy) → List (String × TickPolicy) → Bool
-  | [], [] => true
-  | (a, p) :: as, (b, q) :: bs => sameName a b && p == q && sameTable as bs
-  | _, _ => false
-
-theorem sameTable_eq : ∀ {a b : List (String × TickPolicy)}, sameTable a b = true → a = b
-  | [], [], _ => rfl
-  | (a, p) :: as, (b, q) :: bs, h => by
-    simp only [sameTable, ← name_eq, Bool.and_eq_true, beq_iff_eq] at h
-    rw [h.1.1, h.1.2, sameTable_eq h.2]
-
-/-- **The step policy table of a certificate**, from one evaluation in the kernel. -/
-theorem tickPolicies_of {p : Program} {xs : Array (String × TickPolicy)} (table : Targets (refs p.funcs))
-    (h : sameTable (tickPolicies p table).1.toList xs.toList = true) : p.tickPolicies = xs :=
-  (tickPolicies p table).2.trans (Array.toList_inj.mp (sameTable_eq h))
+attribute [local policy_eval] fnPtrTyName? Func.calleeFnTy? Func.calleeValFnTy? Func.indirectCallees edges in
+/-- `edges`, evaluated. -/
+def edgesK (f : Func) {refs : List (String × String)} (table : Targets refs) : { x // edges f ⟨nub [] refs⟩ = x } :=
+  ⟨_, by simp only [↓targets_eq table, policy_eval]; rfl⟩
 
 end Air2Lean.Eval
