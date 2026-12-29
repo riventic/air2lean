@@ -492,7 +492,8 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let bound := s!"raw_run_{relName r} (n := {str f.name}) (by decide) [{t.encArgs}]"
     if isBytes f then
       let some plan := planOf plans f.name | continue
-      lines := lines ++ (← definedTheorem f plan d t (bound := s!"raw_run_{relName r} (n := {str f.name}) (by decide) _")
+      let run := s!"raw_run_{relName r} (n := {str f.name}) (by decide) _"
+      lines := lines ++ (← definedTheorem f plan d t (bound := if r == .eq then s!"RlM.of_eq (r := .eq) ({run})" else run)
         (canon := fun args => s!"(run program {str f.name} [{args}]).run m"))
       continue
     let (stmt, proof) := match r with
