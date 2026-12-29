@@ -113,6 +113,15 @@ theorem stackOf_root (h0 : f₁ 0 = f n) (h : ∀ k, k < n → k ≠ 0 → f₁ 
 @[fsym_arith] theorem contents_const [SameContents R] {v : β} : Contents R (fun _ => v) f n r = (v = r) :=
   propext ⟨fun h => h.eq _ (SameContents.refl _), fun h => ⟨fun _ _ => h⟩⟩
 
+instance : Respects List.Perm (List.isEmpty (α := T)) := ⟨fun h => by rw [Bool.eq_iff_iff]; simp [List.isEmpty_iff, ← List.length_eq_zero_iff, h.length_eq]⟩
+
+/-- An exit whose value says whether the structure is empty. -/
+@[fsym_arith] theorem contents_isEmpty [SameContents R] [Respects R (List.isEmpty (α := T))] {v : Bool} :
+    Contents R List.isEmpty f n v = (v = decide (n = 0)) := by
+  have e : (stackOf f n).isEmpty = decide (n = 0) := by cases n <;> simp [stackOf]
+  exact propext ⟨fun h => (h.eq _ (SameContents.refl _)).symm.trans e,
+    fun h => ⟨fun c hc => (Respects.eq (g := List.isEmpty) hc).trans (e.trans h.symm)⟩⟩
+
 theorem Contents.push [SameContents R] [Respects R g'] (h : Contents R g f n r) (hf : ∀ k, k < n → f₁ k = f k)
     (hp : R (stackOf f' (n + 1)) (stackOf f₁ (n + 1))) (e : g' (f₁ n :: stackOf f n) = g (stackOf f n)) :
     Contents R g' f' (n + 1) r := by

@@ -26,6 +26,15 @@ def pushSum : List (BitVec 32) → List (BitVec 32) → BitVec 32
   | [], c => popSum 0#32 c
   | x :: xs, c => pushSum xs (x :: c)
 
+@[fsym_arith] theorem popSum_nil {sum : BitVec 32} : popSum sum [] = sum := rfl
+
+@[fsym_arith] theorem popSum_cons {sum x : BitVec 32} {c : List (BitVec 32)} :
+    popSum sum (x :: c) = popSum (sum * 31#32 + x) c := rfl
+
+@[fsym_arith] theorem pushSum_nil {c : List (BitVec 32)} : pushSum [] c = popSum 0#32 c := rfl
+
+@[fsym_arith] theorem pushSum_cons {x : BitVec 32} {xs c : List (BitVec 32)} : pushSum (x :: xs) c = pushSum xs (x :: c) := rfl
+
 /-- Whether the input left closes the brackets that are open, the last one first, and its own. -/
 def closes : List (BitVec 8) → List (BitVec 8) → Bool
   | [], c => c.isEmpty
@@ -36,6 +45,15 @@ def closes : List (BitVec 8) → List (BitVec 8) → Bool
       | o :: c => if o = 40#8 ∧ x ≠ 41#8 then false else if o = 91#8 ∧ x ≠ 93#8 then false else closes xs c
 
 @[fsym_arith] theorem closes_end : closes [] = List.isEmpty := rfl
+
+/-- A character on an empty stack. -/
+@[fsym_arith] theorem closes_empty {x : BitVec 8} {xs : List (BitVec 8)} :
+    closes (x :: xs) [] = if x = 40#8 ∨ x = 91#8 then closes xs [x] else false := rfl
+
+/-- A character on a stack whose last bracket is `o`. -/
+@[fsym_arith] theorem closes_open {x o : BitVec 8} {xs c : List (BitVec 8)} : closes (x :: xs) (o :: c) =
+    if x = 40#8 ∨ x = 91#8 then closes xs (x :: o :: c)
+    else if o = 40#8 ∧ x ≠ 41#8 then false else if o = 91#8 ∧ x ≠ 93#8 then false else closes xs c := rfl
 
 /-! ## A heap: the greatest item first -/
 
