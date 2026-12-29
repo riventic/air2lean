@@ -111,7 +111,8 @@ def flatInst (i : Inst) : M (Array Inst) := do
   | _ => return #[i]
 
 /-- The pass on each instruction. -/
-def pass : Expand M := { ty := (·.ty), flat := flatInst, onTry := fun i v e => return #[{ i with op := .«try» v (← e) }] }
+def pass : Expand M :=
+  { ty := (·.ty), flat := flatInst, onTry := fun i v e => return #[{ i with op := .«try» v (← e) }] }
 
 end UndefPtr
 
