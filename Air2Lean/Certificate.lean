@@ -2461,11 +2461,6 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   if hasLoop && (insts.map (·.ty)).any (hasUnion f) then throw "a loop in a function with a tagged union"
   for (k, t) in selectorTys f do
     unless (scalar? f t).isSome do throw s!"inst {k}: a selector of a type outside the fragment"
-  -- `Renumber.execFunc_selectors`: the oracle that answers a call must name no cell.
-  let asks (i : Inst) : Bool := match i.op with
-    | .call (.func n ..) _ => (Sem.panicOf? n).isNone
-    | op => op matches .call ..
-  if !(selectorTys f).isEmpty && insts.any asks then throw "a labelled switch in a function that calls another one"
   unless sh.byteLocals.isEmpty do throw "a byte local (`Zig.Bytes`)"
   unless Sem.wfBody [] [] f.body.toList do throw "a `br` or `repeat` that leaves no enclosing block or loop"
   let regs := registers f
@@ -2750,6 +2745,11 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (shap
   let opens : Std.HashMap String (Except String CertModel) := .ofList <|
     (openTypes program).toList.map fun tn => (tn, certOpen program tn)
   let trustedOf : Std.HashMap String (Array String) := .ofList (canonFired.toList.map fun (n, fired, _) => (n, fired))
+  -- `CompleteEnv.least` is over every oracle, `Renumber.execFunc_selectors` over one whose answers name no cell.
+  let leasts := funcs.filter fun f => isView f memFuncs || memFuncs.contains f.name && !concFuncs.contains f.name
+  let cliques := if funcs.all (selectorTys · |>.isEmpty) then #[] else
+    (Graph.callGroupsBy leasts (·.name) (calleesIn program)).flatMap fun (group, recursive) =>
+      if recursive then group.map (·.name) else #[]
   let mut out : Array (String × String) := #[]
   let mut cands : Array (Func × Array String) := #[]
   for f in funcs do
@@ -2765,6 +2765,10 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (shap
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) >>= fun cs => do
             localsReason f sh (concFuncs.contains f.name)
+            if cliques.contains f.name && !(selectorTys f).isEmpty then
+              throw "a labelled switch in a recursive function with memory or slices"
+            if cs.isEmpty && !concFuncs.contains f.name && asksOracle f && !(selectorTys f).isEmpty then
+              throw "a labelled switch in a function with a call that no function of the program answers"
             arrayConstReason structs f
             indirectReason program f
             pure (cs ++ indirectTargets program f)
@@ -3977,18 +3981,45 @@ def dispatchSet (loops : Array LoopCertData) (d : String) : List String :=
     ["execRound", "Renumber.execFuncAt", "Renumber.execFuncVAt", "Renumber.selFrame"] ++
       match (loops.filterMap (·.pend? d)).toList with | [] => [] | ps => "exitRes" :: ps
 
+/-- Does `f` call a function? A panic handler's call does not ask the oracle (`Renumber.asks`). -/
+def asksOracle (f : Func) : Bool := (allInsts f.body).any fun i => match i.op with
+  | .call (.func n ..) _ => (Sem.panicOf? n).isNone
+  | op => op matches .call ..
+
 /-- The first step of a function with labelled switches: the run starts from the default selectors of the generated
-locals `L` (`Renumber.execFunc_selectors`), so that the frame is that of a generated state from the start. -/
-def startSelectors (f : Func) (sh : CertShape) (L oracle air d : String) (viewed : Bool) : Array String :=
+locals `L` (`Renumber.execFunc_selectors`), so that the frame is that of a generated state from the start. `cellFree`:
+the theorem that the oracle's answers name no cell, for a function that calls others. -/
+def startSelectors (f : Func) (sh : CertShape) (L oracle cellFree air d : String) (viewed : Bool) : Array String :=
   let sels := selectorTys f
   if sels.isEmpty then #[] else
   let sel := list (fun ((k, t) : InstId × TyId) => s!"({k}, {((scalar? f t).getD (sig f).ret).enc s!"(default : {L}).{loopField sh k}"})") sels.reverse
   let depth := ((List.range 256).find? fun n => (Sem.flat n f.body.toList).isSome).getD 0
   let zero := s!"(Renumber.cntBody_zero {depth} (by decide +kernel))"
-  #[if viewed then s!"  rw [Renumber.execFuncV_selectors {sel} program {oracle} _ {air} _ (.inr {zero}) {zero}\n" ++
+  let calls := if asksOracle f then s!"(.inl {cellFree})" else s!"(.inr {zero})"
+  #[if viewed then s!"  rw [Renumber.execFuncV_selectors {sel} program {oracle} _ {air} _ {calls} {zero}\n" ++
       s!"    (by intro k items h; simp only [view_{d}] at h; (repeat' split at h) <;> cases h <;>\n" ++
       "      exact Renumber.all_noCell (by intro v; first | rfl | (cases v <;> rfl)) _)]"
-    else s!"  rw [Renumber.execFunc_selectors {sel} program {oracle} {air} _ (.inr {zero}) {zero}]"]
+    else s!"  rw [Renumber.execFunc_selectors {sel} program {oracle} {air} _ {calls} {zero}]"]
+
+/-- The theorem that the answers of the oracle `oracle` name no cell, where a function of `callers` starts from its default
+selectors (`startSelectors`). `binders`, `args`: the parameters of the oracle. -/
+def cellFreeCert (callers : Array Func) (oracle : String) (binders args : String := "") : Array String :=
+  if !callers.any fun f => !(selectorTys f).isEmpty && asksOracle f then #[] else
+  #[s!"/-- No answer of `{oracle}` names a register cell. -/",
+    s!"theorem {oracle}_cellFree {binders}: Renumber.Oracle.CellFree {if args.isEmpty then oracle else s!"({oracle} {args})"} := by",
+    "  intro name args h", s!"  unfold {oracle}", "  repeat' first",
+    "    | exact Renumber.returns_enc_lift (by intro v; first | rfl | (cases v <;> rfl) | simp only [air_sem]) _",
+    "    | exact Renumber.returns_enc (by intro v; first | rfl | (cases v <;> rfl) | simp only [air_sem]) _",
+    "    | exact Renumber.modelCall_cellFree program _ _ h",
+    "    | exact Renumber.returns_stuck (M := Zig.MemM)"] ++
+    (if oracle == "genC" then #[
+      "    | exact LoopMonad.returns_mem (gen_cellFree _ _ h)",
+      "    | exact Renumber.returns_shared (Renumber.modelCall_cellFree program _ _ h)",
+      "    | exact Renumber.returns_shared (gen_cellFree _ _ h)",
+      "    | exact Renumber.openCall_cellFree _ program _ _ h"] else #[]) ++ #[
+    "    | (refine Renumber.returns_lift_bind fun _ => ?_)",
+    "    | (refine LoopMonad.returns_bind (LoopMonad.returns_true _) fun _ _ => ?_)",
+    "    | split", ""]
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
 lemmas, the exit encoding, and per loop (innermost first) the one-iteration lemma, the loop
@@ -4228,7 +4259,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   -- A loop after another one is rewritten once the first one's exit is known.
   let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"]
-  pure (out, startSelectors f sh L oracle air d (!rm.views.isEmpty) ++
+  pure (out, startSelectors f sh L oracle (if rm.viewCalls then "(viewGen_cellFree m₀)" else s!"{oracle}_cellFree") air d (!rm.views.isEmpty) ++
     #[s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
 
 /-- How a completeness proof runs the functions of its clique. -/
@@ -4684,7 +4715,9 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   -- application. Delta expansion opens that exact nonrecursive body without asking
   -- equation rewriting to match through the approximation's lambda.
   unless role?.isSome do out := out.push s!"    conv => lhs; delta {e.ns}.{decl.emitted.name}"
-  if decl.loop.isNone then out := out ++ e.openRun decl
+  if decl.loop.isNone then
+    out := out ++ e.openRun decl ++ (startSelectors decl.source decl.shape s!"{e.ns}.{decl.shape.localsName}" decl.mode.oracle
+      "(Renumber.runOn_cellFree program table)" (e.air decl.source) sd decl.mode.viewed).map (indent 2)
   for (helper, head, hyp) in available do
     if helper.loop.isSome then
       out := out ++ (← helper.loopClosure head hyp e.ns (e.gen helper.source) (e.air helper.source) (e.stem helper.source))
@@ -5225,7 +5258,8 @@ def answerDefs (answered : Array Func) (gen air stem : Func → String) : Except
       s!"theorem viewGen_{d} (m₀ : Zig.Mem) {vs.readBinders} (m : Zig.Mem) :",
       s!"    (viewGen m₀ {str f.name} [{vs.encArgs}]).run m = (fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen f} {vs.genArgs} := by",
       s!"  simp only [{", ".intercalate (["viewGen", s!"typed_{d}_ok"] ++ (vs.views.toList.map fun v => s!"r{v.idx}") ++ ["air_sem"])}]", ""]
-  pure (typed ++ ready ++ #["  | _, _ => True", ""] ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ lemmas)
+  pure (typed ++ ready ++ #["  | _, _ => True", ""] ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++
+    cellFreeCert answered "viewGen" "(m₀ : Zig.Mem) " "m₀" ++ lemmas)
 
 /-- The certificates of the view functions `views`, callees first (`viewCert`), and the answers that
 their calls get (`answerDefs`): `<d>_answer` states that `Sem.run` of the program answers as
@@ -5533,7 +5567,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
     lemmas := lemmas ++ #[
       s!"theorem callGen_{d} {vs.params} :",
       s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := {byDecode f [] ["callGen", s!"typed_{d}_ok"]}", ""]
-  out := out ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ lemmas
+  out := out ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ cellFreeCert callers "callGen" ++ lemmas
   let related (plain exact : Bool) (run gen : String) : String :=
     if !plain then s!"Agrees ReadErr {bool !exact} false {run} {gen}"
     else if exact then s!"{run} = {gen}" else s!"Lean.Order.PartialOrder.rel {run} {gen}"
@@ -5876,12 +5910,14 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
   out := out.push <| "  | name, args => " ++ (if registry || open_ then "if program.isModel name then Zig.ConcM.shared (gen name args) else " else "") ++
     (if open_ then s!"if program.isOpen name then openCall {T} program name args else " else "") ++
     "Zig.ConcM.liftMem (gen name args)\n"
+  out := out ++ cellFreeCert conc "gen" ++ cellFreeCert conc "genC"
   let mut fixes : Array String := #[]
   for f in conc do
     let d := declOf f
     let s := sig f
     let callees := callsIn f
-    let calls := answered callees
+    -- The answers of an arbitrary oracle can name a cell (`startSelectors`).
+    let calls := answered callees || !(selectorTys f).isEmpty && asksOracle f
     let oracle := if calls then "genC" else "call"
     -- The AIR stays opaque: a step rewrites its fields and the facts of `concFacts` only.
     let (factNames, facts) := concFacts c f (airName f)
@@ -6234,6 +6270,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       if frag.any (callsIn · |>.contains m.func.name) then
         lines := lines.push s!"  | {str m.func.name}, args => models {str m.func.name} args"
   lines := lines.push <| if registry then "  | name, args => models name args\n" else "  | _, _ => StateT.lift stuck\n"
+  if !conc.any fun f => !(selectorTys f).isEmpty && asksOracle f then lines := lines ++ cellFreeCert frag "gen"
   let mut fixes : Array String := #[]
   for f in frag do
     let d := declOf f.name

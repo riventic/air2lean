@@ -531,4 +531,36 @@ theorem execFuncV_selectors (sel : List (InstId × Value)) (prog : Prog) (call :
 
 end Functions
 
+/-! ## The oracles of a certificate
+
+The generated definitions as answers to calls (`gen`, `callGen`, `viewGen`, `genC`): each is an encoding of a generated
+result, and no encoding has a cell. -/
+
+section Answers
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [BodyMonad M Tgt] [LoopMonad M] {α : Type} {enc : α → Value}
+
+theorem returns_enc (h : ∀ a, (enc a).noCell = true) (x : M α) : Returns (Value.noCell · = true) (enc <$> x) := by
+  rw [map_eq_pure_bind]
+  exact LoopMonad.returns_bind (LoopMonad.returns_true x) fun a _ => LoopMonad.returns_pure (h a)
+
+theorem returns_enc_lift (h : ∀ a, (enc a).noCell = true) (x : Result α) :
+    Returns (Value.noCell · = true) (StateT.lift (enc <$> x) : MemM Value) := by
+  rw [show (StateT.lift (enc <$> x) : MemM Value) = enc <$> (StateT.lift x : MemM α) from by
+    apply StateT.ext; intro m; simp only [StateT.run_lift, StateT.run_map, map_eq_pure_bind, bind_assoc, pure_bind]]
+  exact returns_enc (M := MemM) h _
+
+theorem returns_lift_bind {β : Type} {P : β → Prop} {x : Result α} {f : α → Result β}
+    (h : ∀ a, Returns P (StateT.lift (f a) : MemM β)) : Returns P (StateT.lift (x >>= f) : MemM β) := by
+  rw [show (StateT.lift (x >>= f) : MemM β) = StateT.lift x >>= fun a => StateT.lift (f a) from by
+    apply StateT.ext; intro m; simp only [StateT.run_lift, StateT.run_bind, bind_assoc, pure_bind]]
+  exact LoopMonad.returns_bind (M := MemM) (LoopMonad.returns_true _) fun a _ => h a
+
+theorem returns_shared {P : α → Prop} [SpawnTargets Tgt] {x : MemM α} (h : Returns P x) :
+    Returns P (Zig.ConcM.shared x : Zig.ConcM Tgt α) :=
+  LoopMonad.returns_bind (M := Zig.ConcM Tgt) (LoopMonad.returns_true _) fun _ _ =>
+    LoopMonad.returns_mem (M := Zig.ConcM Tgt) h
+
+end Answers
+
 end Air2Lean.Renumber
