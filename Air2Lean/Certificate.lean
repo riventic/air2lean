@@ -2510,6 +2510,11 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     for (k, _) in caps do
       unless (tys[k]?.bind (scalar? f)).isSome do throw s!"inst {l}: a loop capture outside the fragment"
 
+/-- Does `f` call a function? A panic handler's call does not ask the oracle (`Renumber.asks`). -/
+def asksOracle (f : Func) : Bool := (allInsts f.body).any fun i => match i.op with
+  | .call (.func n ..) _ => (Sem.panicOf? n).isNone
+  | op => op matches .call ..
+
 /-- A function without memory with a slice parameter: certified through a view of its items. -/
 def isView (f : Func) (memFuncs : Array String) : Bool :=
   !memFuncs.contains f.name && f.params.any f.plainSlice
@@ -3980,11 +3985,6 @@ def dispatchSet (loops : Array LoopCertData) (d : String) : List String :=
   if !loops.any (·.labelled) then [] else
     ["execRound", "Renumber.execFuncAt", "Renumber.execFuncVAt", "Renumber.selFrame"] ++
       match (loops.filterMap (·.pend? d)).toList with | [] => [] | ps => "exitRes" :: ps
-
-/-- Does `f` call a function? A panic handler's call does not ask the oracle (`Renumber.asks`). -/
-def asksOracle (f : Func) : Bool := (allInsts f.body).any fun i => match i.op with
-  | .call (.func n ..) _ => (Sem.panicOf? n).isNone
-  | op => op matches .call ..
 
 /-- The first step of a function with labelled switches: the run starts from the default selectors of the generated
 locals `L` (`Renumber.execFunc_selectors`), so that the frame is that of a generated state from the start. `cellFree`:
