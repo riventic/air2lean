@@ -64,7 +64,8 @@ their panic handler calls back into the program with an argument, which no compi
     every Zig version, with the equation of each model that they call, and the fresh certificates of the last
     one check: over a program with models, and over one with an open interface, whose concurrent functions are
     for every environment (`Ext`). None of `REGISTRY_MUTANTS`, `MODEL_MUTANTS` and `MODEL_DEFINITIONS` checks.
-(u) casts/casts.zig and casts017.zig: `@bitCast` from and to packed structs, in the same way as (s) (`CAST_MUTANTS`).
+(u) casts/casts.zig and casts017.zig: `@bitCast` from and to packed structs, in the same way as (s) (`CAST_MUTANTS`);
+    compares/compares.zig and compares016.zig: `==`, `!=` and a `switch` (`COMPARE_MUTANTS`).
 (v) The same as (l) for the functions on parts of a value behind a pointer (`PART_FUNCTIONS`, `PART_MUTANTS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
@@ -1119,24 +1120,53 @@ CAST_MUTANTS = {
 }
 
 
+def check_packed(binary, tmp, excluded, mutants):
+    """The sources of `mutants`, about packed structs: at every version, byte order and pointer width of its fixtures
+    each function but the `excluded` ones (source -> name -> reason) has a certificate, and all check; the
+    `mutants` (per source) of Zig 0.17.1 for x86_64 are rejected."""
+    for source in mutants:
+        for air in sorted((ROOT / 'tests/roadmap/air-semantics/fixtures' / source).glob('*/*')):
+            version, target = air.parts[-2:]
+            here = tmp / f'{source}-{version}-{target}'
+            here.mkdir()
+            gen, cert, certified = certify(binary, air, here, 'Packed', f'{source}.')
+            out = excluded.get(source, {})
+            names = {path.stem.removeprefix(f'{source}.') for path in air.glob('*.json')}
+            assert set(certified) == {f'{source}.{name}' for name in names - set(out)}, (air, certified)
+            text = cert.read_text()
+            for name, reason in out.items():
+                assert re.search(rf'^\* `{source}\.{name}`: .*{reason}', text, re.M), (air, name, reason)
+            check_module(gen, cert, here)
+            print(f'{source} {version} {target}: {len(certified)} certificates check')
+            if version == '0.17.1' and target == 'x86_64-linux':
+                reject_together(mutants[source], gen, cert, here)
+
+
 def check_casts(binary, tmp):
-    """`@bitCast` from and to packed structs: at every version, both byte orders and both pointer widths each
-    function of casts.zig and casts017.zig but the excluded ones has a certificate, and all check."""
-    for air in sorted((ROOT / 'tests/roadmap/air-semantics/fixtures').glob('casts*/*/*')):
-        source, version, target = air.parts[-3:]
-        here = tmp / f'{source}-{version}-{target}'
-        here.mkdir()
-        gen, cert, certified = certify(binary, air, here, 'Casts', f'{source}.')
-        excluded = CAST_EXCLUDED if source == 'casts' else {}
-        names = {path.stem.removeprefix(f'{source}.') for path in air.glob('*.json')}
-        assert set(certified) == {f'{source}.{name}' for name in names - set(excluded)}, (air, certified)
-        text = cert.read_text()
-        for name, reason in excluded.items():
-            assert re.search(rf'^\* `casts\.{name}`: .*{reason}', text, re.M), (air, name, reason)
-        check_module(gen, cert, here)
-        print(f'{source} {version} {target}: {len(certified)} certificates check')
-        if version == '0.17.1' and target == 'x86_64-linux':
-            reject_together(CAST_MUTANTS[source], gen, cert, here)
+    """`@bitCast` from and to packed structs."""
+    check_packed(binary, tmp, {'casts': CAST_EXCLUDED}, CAST_MUTANTS)
+
+
+# The functions of compares/ without a certificate, and why: a word of the reason.
+COMPARE_EXCLUDED = {'compares': {'sameChoice': 'the packed struct `compares.Choice`'}}
+# Mutants as in `CAST_MUTANTS`: the other comparison, a NaN's bits compared as the model's, a constant with another
+# field, and an item of a `switch` that is missed.
+COMPARE_MUTANTS = {
+    'compares': {
+        'compare-inverted': ('differ', '(p0 != p1)', '(p0 == p1)'),
+        'compare-nan-determined': ('differRatio', '(do pure (!(← Zig.Packed.eq? p0 p1)))', 'pure (p0 != p1)'),
+        # The lowest bit of `rest`.
+        'compare-constant-field': ('isStart', '(46335 : BitVec 24)', '(38143 : BitVec 24)'),
+    },
+    'compares016': {
+        'compare-item-dropped': ('pick', ' || p0 == (Zig.Packed.ofBits (18 : BitVec 8) : P)', ''),
+    },
+}
+
+
+def check_compares(binary, tmp):
+    """`==` and `!=` of packed structs, and a `switch` on one."""
+    check_packed(binary, tmp, COMPARE_EXCLUDED, COMPARE_MUTANTS)
 
 
 # Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, another
@@ -1485,7 +1515,7 @@ def main():
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_carried, check_struct_values, check_union_values, check_array_values, check_bit_operations,
                      check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
-                     check_places, check_registry, check_casts, check_parts)])
+                     check_places, check_registry, check_casts, check_compares, check_parts)])
     print('AIR semantics Lean checks passed')
 
 
