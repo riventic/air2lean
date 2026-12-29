@@ -308,12 +308,13 @@ def Program.tickPolicies (p : Program) : Array (String × TickPolicy) :=
     (f.name, TickPolicy.of (recursiveIn groups f.name) (mem.contains f.name) (conc.contains f.name))
 
 /-- Every entry of the table is the policy of its name (`Program.tickPolicy`), whatever the
-table was computed to be (`h`, by one kernel evaluation in a certificate). -/
+table was computed to be (`h`, in a certificate). -/
 theorem Program.tickPolicy_of_tickPolicies {p : Program} {xs : Array (String × TickPolicy)}
-    (h : p.tickPolicies = xs) (i : Nat) (hi : i < xs.size) :
-    p.tickPolicy xs[i].1 = xs[i].2 := by
+    (h : p.tickPolicies = xs) (i : Nat) {name : String} {policy : TickPolicy} (hi : xs.toList[i]? = some (name, policy)) :
+    p.tickPolicy name = policy := by
   subst h
-  simp only [tickPolicies, Array.getElem_map]
+  simp only [tickPolicies, Array.toList_map, List.getElem?_map, Option.map_eq_some_iff, Prod.mk.injEq] at hi
+  obtain ⟨f, -, rfl, rfl⟩ := hi
   rfl
 
 /-! ## Global blocks

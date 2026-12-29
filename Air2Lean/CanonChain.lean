@@ -2,7 +2,7 @@ import Air2Lean.CanonBoolOps
 import Air2Lean.CanonDebug
 import Air2Lean.CanonDupCheck
 import Air2Lean.CanonLanes
-import Air2Lean.PolicyEval
+import Air2Lean.PolicyTable
 import Air2Lean.RenumberProgram
 import Air2Lean.SemCheck
 import Air2Lean.SemCopies
@@ -454,6 +454,13 @@ theorem fnLookup_of_shells {p q : Prog} (h : q.funcs.toList.map shell = p.funcs.
   have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
   rw [← fnLookup_shell p, ← fnLookup_shell q, ha]
   exact congrArg (fun ms => Program.fnLookup ⟨p.funcs.map shell, ms⟩) hm
+
+/-- The address-taken functions are none of the bodies' (`Eval.tickPolicies_of`). -/
+theorem refs_of_shells {p q : Prog} (h : q.funcs.toList.map shell = p.funcs.toList.map shell) :
+    Eval.refs q.funcs = Eval.refs p.funcs := by
+  have shells (funcs : Array Func) : Eval.refs ⟨funcs.toList.map shell⟩ = Eval.refs funcs := by
+    simp only [Eval.refs, List.flatMap_map]; rfl
+  rw [← shells, h, shells]
 
 theorem isNone_shell (p : Prog) (name : String) :
     (p.lookup name).isNone = ((p.funcs.map shell).find? (·.name == name)).isNone := by

@@ -413,6 +413,17 @@ theorem threadFn_eq (name : String) (io : IoModel) : threadFn? name io = threadF
 theorem modelled_eq (name : String) (io : IoModel) : modelledStdFn name io = modelledK name io := by
   rw [modelledK, ← kind_eq]; rfl
 
+theorem boundStdFn?_none {name : String} {io : IoModel}
+    (h : (match kind name io with | some (.thread _) | some (.os _) => false | _ => true) = true) :
+    boundStdFn? name io = none := by
+  have : boundStdFn? name io = match kind name io with
+      | some (.thread fn) => some (.thread fn) | some (.os fn) => some (.os fn) | _ => none := by rw [← kind_eq]; rfl
+  rw [this]
+  split at h
+  · cases h
+  · cases h
+  · rfl
+
 /-! The fields of `Op.effectsIn` that ask for the model of a callee. -/
 
 def memoryOnlyK (op : Op) (io : IoModel) : Bool :=

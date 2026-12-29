@@ -10,6 +10,7 @@ import Air2Lean.CertAbi
 import Air2Lean.SemCarry
 import Air2Lean.SemCarried
 import Air2Lean.Reify
+import Air2Lean.PolicyCert
 
 /-!
 # AIR semantics certificates (`--air-certificate`)
@@ -5822,32 +5823,6 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
         s!"  rw [runConc_of_lookup (by decide) lookup_{d}]", s!"  exact {d}_step _ {s.argNames}{s.hypArgs}", ""]
   return if open_ then out ++ #["end", ""] else out
 
-/-- The theorem `name`: the step policy table (`Program.tickPolicies`: the call groups and
-classifications computed once) of the program that the certificate calls `prog`, in ONE kernel
-evaluation (`Eval.tickPolicies_of`, `PolicyEval.lean`), after one (`name_targets_i`) for the targets of
-each type of an indirect call. The table is `funcs.map`: a function's index in it is its index in
-`funcs`. -/
-def policiesCert (name prog : String) (program : Program) : Array String := Id.run do
-  let table := program.tickPolicies
-  let refs := fnRefs program.funcs
-  let calleeTys := (program.funcs.flatMap fun f => f.allInsts.filterMap fun i => match i.op with
-    | .call callee _ => f.calleeValFnTy? callee | _ => none).toList.eraseDups
-  -- The cost of the evaluation grows with the number of functions.
-  let heartbeats := if table.size < 16 then "" else
-    s!"set_option maxHeartbeats {200000 * (1 + table.size / 16)} in\n"
-  let mut lines := #[]
-  for (ty, index) in calleeTys.zipIdx do
-    let names := (refs.filter (·.1 == ty)).map (str ·.2)
-    lines := lines.push (s!"{heartbeats}theorem {name}_targets_{index} :\n    _root_.Air2Lean.Eval.targetsIn " ++
-      s!"(_root_.Air2Lean.Eval.refs {prog}.funcs) {str ty} =\n      [{", ".intercalate names.toList}] :=\n" ++
-      "  _root_.Air2Lean.Eval.targets_of (by decide +kernel)\n")
-  let targets := (List.range calleeTys.length).foldr (fun index rest => s!"(.cons {name}_targets_{index} {rest})") ".nil"
-  let entry (p : String × TickPolicy) : String :=
-    s!"({str p.1}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry}, frame := {bool p.2.frame} })"
-  return lines.push (s!"{heartbeats}theorem {name} : {prog}.tickPolicies =\n    #[" ++
-    ",\n      ".intercalate (table.toList.map entry) ++
-    s!"] :=\n  _root_.Air2Lean.Eval.tickPolicies_of {targets} (by decide +kernel)\n")
-
 /-- The certificate file for the complete original `program` and the actual emitted
 declaration plan. Native effects/costs remain derived from `program`; declaration names,
 capture shapes and executable proof cliques come from the same emitter's `parts`.
@@ -5917,7 +5892,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "-- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.",
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
-      "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyEval" ++
+      "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyTable" ++
       (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
       (if frag.any fun f => concFuncs.contains f.name && !f.openFnTys.isEmpty then "\nimport Air2Lean.SemOpen" else "") ++
       (if frag.any (!·.abiCalls.isEmpty) then "\nimport Air2Lean.CertAbi" else "") ++
@@ -6000,7 +5975,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   -- whose functions call a model, `fragment` leaves out those that need it.
   if !callers.isEmpty && models.isEmpty then
     lines := lines.push s!"instance : ModelsCongr program := {if registry then ".of_stuck fun _ _ => rfl" else ".of_empty rfl"}\n"
-  lines := lines ++ policiesCert "policies" "program" program
+  lines := lines ++ (PolicyCert.write "policies" "program" "source" program).1
   let table := program.tickPolicies
   let mut sourceLemmas : Array (String × String) := #[]
   for f in frag do
@@ -6009,14 +5984,15 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     sourceLemmas := sourceLemmas.push (f.name, s!"source_{index}")
     let d := declOf f.name
     let policy := table[index]!.2
-    let read := s!"(_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies {index} (by decide))"
     lines := lines ++ #[
       s!"/-- The decoded canonical AIR of `{f.name}` in the original program. -/",
       s!"def {airName f} : _root_.Air2Lean.Func := source_{index}\n",
       s!"theorem lookup_{d} : program.lookup {str f.name} = some {airName f} := rfl",
-      s!"theorem policy_{d} : program.ticked {str f.name} = {bool policy.loop} :=\n  congrArg _root_.Air2Lean.TickPolicy.loop {read}",
-      s!"theorem entry_{d} : program.entryTicked {str f.name} = {bool policy.entry} :=\n  congrArg _root_.Air2Lean.TickPolicy.entry {read}",
-      s!"theorem frame_{d} : program.framed {str f.name} = {bool policy.frame} :=\n  congrArg _root_.Air2Lean.TickPolicy.frame {read}\n"]
+      s!"theorem tick_{d} : program.tickPolicy {str f.name} = ⟨{bool policy.loop}, {bool policy.entry}, {bool policy.frame}⟩ :=",
+      s!"  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies {index} rfl",
+      s!"theorem policy_{d} : program.ticked {str f.name} = {bool policy.loop} := congrArg _root_.Air2Lean.TickPolicy.loop tick_{d}",
+      s!"theorem entry_{d} : program.entryTicked {str f.name} = {bool policy.entry} := congrArg _root_.Air2Lean.TickPolicy.entry tick_{d}",
+      s!"theorem frame_{d} : program.framed {str f.name} = {bool policy.frame} := congrArg _root_.Air2Lean.TickPolicy.frame tick_{d}\n"]
   for (_, f, t) in enums do lines := lines ++ (← enumDecls f t ns parts.structNames)
   let structs : StructCtx := { ns, structNames := parts.structNames }
   let mut declared : Array String := #[]
@@ -6059,14 +6035,15 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines.push s!"theorem callee_{k} : panicOf? {str n} = {rhs} := rfl"
     panicLemmas := panicLemmas.push (n, s!"callee_{k}")
     -- A call that is no panic handler: bound to a row of the thread model, or a function's.
-    -- `(rfl)` keeps the fact out of `dsimp`: a definitional step would leave `simp` with a proof of
+    -- `(rfl)` (as the evaluation in the kernel) keeps the fact out of `dsimp`: a definitional step would leave `simp` with a proof of
     -- `none = none`, which does not discharge the premise of `Sem.callValue_call`.
     if (panicCallee? n).isNone then if let some f := funcs[0]? then
       let row := match Sem.boundFn? f n with
         | some (.thread fn) => s!"some (.thread .{((repr fn).pretty.splitOn ".").getLastD ""})"
         | some (.os fn) => s!"some (.os .{((repr fn).pretty.splitOn ".").getLastD ""})"
         | none => "none"
-      lines := lines.push s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = {row} := (rfl)"
+      let proof := if row == "none" then "_root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)" else "(rfl)"
+      lines := lines.push s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = {row} := {proof}"
       panicLemmas := panicLemmas.push (n, s!"bound_{k}")
   lines := lines.push ""
   let reductionLemmasOf (f : Func) :=

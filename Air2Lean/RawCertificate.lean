@@ -338,7 +338,12 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   for (i, rel, whole) in bounds do
     lines := lines ++ #[s!"theorem raw_bound_{i} : Bound .{relName rel} raw_{i} source_{i} :=",
       s!"  Step.bound_of_chain _ _ {fact s!"raw_chain_{i}"} {if whole then "rfl" else fact s!"raw_end_{i}"}", ""]
-  lines := lines.push "-- The exported program's step policy." ++ Certificate.policiesCert "rawPolicies" "rawProgram" raw
+  let same (i : Nat) : Bool := match raw.funcs[i]?, program.funcs[i]? with
+    | some g, some f => CanonCertificate.sameFunction g f | _, _ => false
+  lines := lines ++ #["theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=",
+      "  refs_of_shells rawShells", "", "-- The exported program's step policy."] ++
+    (PolicyCert.write "rawPolicies" "rawProgram" "raw" raw (some {
+      written := (PolicyCert.write "policies" "program" "source" program).2, same, refs := "rawRefs" })).1
   let run := "run rawProgram"
   for r in [Rel.eq, .le, .ub] do
     unless used r mems do continue
