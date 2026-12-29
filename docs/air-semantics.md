@@ -2214,10 +2214,11 @@ A function without calls costs one normalization; a function with calls adds an 
 normalization and its callees' argument inversions (completeness), so recursion costs more per
 instruction. Each theorem unfolds only its own function.
 
-The theorems about the exported functions add, on the same machine (2026-12-27, whole certificate before and
-after): `Basic` (8 functions) 18.5 s to 18.6 s, `Iogroup` 11 s to 18 s, `Slices` (19 of its 21) 84 s to 113 s. The
-certificates of concurrent functions need about 1 GB more (`Threads`: 5.1 GB before): the kernel evaluates the step
-policies of the second program too. What makes `cbv` affordable: small functions share a proof (`raw_steps_<k>`; each
+The theorems about the exported functions cost about as much again. Over 247 certificates of 233 translations (2764
+functions, `certificate_check.py`'s elaboration on a shared Linux host, 2026-12-29) Lean needs 36208 s with them and
+19236 s without, and none of the 2492 functions accepted without them is rejected with them. The largest
+certificates need about 1 GB more (`io-threaded/air-linux/0.17.1`: 9.5 GiB to 10.5 GiB, near the limit of 11000 MiB for one
+process), those of `global-init` up to 2.8 GB more: the kernel evaluates the second program too. What makes `cbv` affordable: small functions share a proof (`raw_steps_<k>`; each
 costs seconds for its preparation), the tests with an `&&` over the uses of a local decide its first side first
 (`Cert.notUse_inst`, `Cert.castUsed_inst`; it evaluates both sides otherwise, once per depth), and a panic handler's
 row comes from the certificate's own fact (`callee_<k>`), not from the table of names.
