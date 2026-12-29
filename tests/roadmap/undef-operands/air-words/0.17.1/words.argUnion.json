@@ -125,7 +125,7 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (words.Choice) *u32"
+   "name": "fn (words.Choice) *u32"
   },
   {
    "k": "union",

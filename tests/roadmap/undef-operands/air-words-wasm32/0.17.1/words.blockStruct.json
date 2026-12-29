@@ -272,7 +272,7 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (words.Three, *u32) words.Three"
+   "name": "fn (words.Three, *u32) words.Three"
   }
  ],
  "fn_types": [

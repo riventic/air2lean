@@ -177,7 +177,7 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (words.Nest) words.Two"
+   "name": "fn (words.Nest) words.Two"
   },
   {
    "k": "struct",

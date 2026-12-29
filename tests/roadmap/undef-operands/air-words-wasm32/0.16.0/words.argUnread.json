@@ -128,7 +128,7 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (words.Part, *u32) *u32"
+   "name": "fn (words.Part, *u32) *u32"
   },
   {
    "k": "struct",

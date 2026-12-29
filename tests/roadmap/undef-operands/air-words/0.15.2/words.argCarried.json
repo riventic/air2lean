@@ -293,7 +293,7 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (words.Part, *u32) words.Three"
+   "name": "fn (words.Part, *u32) words.Three"
   }
  ],
  "fn_types": [

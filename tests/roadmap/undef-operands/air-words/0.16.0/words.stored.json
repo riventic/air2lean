@@ -276,7 +276,7 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (*words.Three) void"
+   "name": "fn (*words.Three) void"
   },
   {
    "k": "struct",
@@ -300,7 +300,7 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (*u32, *u32) words.Two"
+   "name": "fn (*u32, *u32) words.Two"
   },
   {
    "k": "ptr",

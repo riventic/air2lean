@@ -366,7 +366,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 12,
+   "child": 11,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -379,7 +379,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 13,
+   "child": 12,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -396,10 +396,6 @@
    "sentinel": false,
    "abi_size": 16,
    "abi_align": 8
-  },
-  {
-   "k": "other",
-   "name": "noinline fn (*u32, *u32) words.Two"
   },
   {
    "k": "other",
@@ -422,12 +418,6 @@
   },
   {
    "ty": 11,
-   "cc": "auto",
-   "c": false,
-   "varargs": false
-  },
-  {
-   "ty": 12,
    "cc": "auto",
    "c": false,
    "varargs": false

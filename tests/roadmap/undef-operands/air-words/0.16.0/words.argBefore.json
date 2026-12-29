@@ -146,7 +146,7 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (*u32, words.Three) words.Three"
+   "name": "fn (*u32, words.Three) words.Three"
   },
   {
    "k": "ptr",
