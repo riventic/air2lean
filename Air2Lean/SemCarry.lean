@@ -74,7 +74,10 @@ structure Ctx where
 /-- The next fresh instruction id. -/
 abbrev M := ReaderT Ctx (StateM InstId)
 
-def fresh : M InstId := modifyGet fun n => (n, n + 1)
+def fresh {m : Type → Type} [MonadStateOf InstId m] : m InstId := modifyGet fun n => (n, n + 1)
+
+/-- The first id after the ids of `insts`. -/
+def firstFresh (insts : Array Inst) : InstId := insts.foldl (fun n i => Nat.max n (i.id + 1)) 0
 
 /-- The tuple of one value of the type `t`, in the table of `extend`. -/
 def Ctx.tupleOf (c : Ctx) (t : TyId) : TyId := c.f.types.size + t
@@ -89,6 +92,10 @@ def Ctx.carriedTy (c : Ctx) (t : TyId) : TyId := (3 * c.f.types.size + 3) + 1 + 
 value (`Zig.undefPtr`). -/
 def Ctx.undefd (c : Ctx) (v : Val) : Bool := v.hasUndefExcept c.f.admitsUndefPtr
 
+/-- A constant with any undefined part. Of a value that is carried an undefined pointer is undefined bytes too, and
+reads no word (`FCtx.rawBytes`). -/
+def anyUndef (v : Val) : Bool := v.hasUndefExcept fun _ => false
+
 /-- The constant `v` has a NaN whose exact bits its bytes have (`nanConstParts`): `v` itself, an array item, or a
 field of a struct or tuple. A NaN in an optional, an error union or a union has undefined bits. -/
 def Ctx.exactNan (c : Ctx) (v : Val) : Bool := !(nanConstParts c.f.types c.f.layouts v).isEmpty
@@ -98,7 +105,8 @@ def Ctx.isCarried (c : Ctx) : Val → Bool
   | _ => false
 
 /-- One more instruction, of a fresh id. -/
-def emit (is : Array Inst) (ty : TyId) (op : Op) : M (Array Inst × Val) := do
+def emit {m : Type → Type} [Monad m] [MonadStateOf InstId m] (is : Array Inst) (ty : TyId) (op : Op) :
+    m (Array Inst × Val) := do
   let id ← fresh
   return (is.push ⟨id, ty, op⟩, .inst id)
 
@@ -122,7 +130,7 @@ partial def build (is : Array Inst) (v : Val) (exact : Bool) : M (Array Inst × 
   let part (is : Array Inst) (exact : Bool) (e : Val) : M (Array Inst × Val) :=
     match e with
     | .undef _ | .float .. => pure (is, e)
-    | e => if c.undefd e || exact && c.exactNan e then build is e exact else pure (is, e)
+    | e => if anyUndef e || exact && c.exactNan e then build is e exact else pure (is, e)
   match v with
   | .undef t | .float t _ => viaTuple is t v true
   | .optSome t e => do
@@ -149,16 +157,18 @@ partial def build (is : Array Inst) (v : Val) (exact : Bool) : M (Array Inst × 
   | v => return (is, v)
 
 /-- `v` for an operand that can be a carried value or a plain one. `nan`: the operand takes the exact bits of a NaN
-(`exactNan`) of a constant without an undefined part too. `exact`: as in `build`. -/
-def carry (is : Array Inst) (v : Val) (nan : Bool := false) (exact : Bool := true) : M (Array Inst × Val) := do
+(`exactNan`) of a constant without an undefined part too. `exact`: as in `build`. `ptrs`: the generated code takes the
+bytes, so a constant whose undefined parts are all pointers has none that reads a word (`anyUndef`). -/
+def carry (is : Array Inst) (v : Val) (nan : Bool := false) (exact : Bool := true) (ptrs : Bool := false) :
+    M (Array Inst × Val) := do
   let c ← read
-  if c.undefd v || nan && c.exactNan v then build is v exact else return (is, v)
+  if c.undefd v || ptrs && anyUndef v || nan && c.exactNan v then build is v exact else return (is, v)
 
 /-- `v` for a place that takes carried values only: a plain value gives its bytes, through a tuple of one field. -/
 def carryTo (is : Array Inst) (v : Val) (nan : Bool := true) : M (Array Inst × Val) := do
   let c ← read
   if c.isCarried v then return (is, v)
-  let (is', v') ← carry is v nan
+  let (is', v') ← carry is v nan (ptrs := true)
   if is'.size != is.size then return (is', v')
   match valTy (c.tys[·]?) v with
   | some t => viaTuple is t v true
@@ -172,8 +182,8 @@ partial def inst (i : Inst) : M (Array Inst) := do
   let raw := c.carried.contains i.id
   let ty := if raw then c.carriedTy i.ty else i.ty
   -- `i` with one operand carried.
-  let one (a : Val) (op : Val → Op) (nan := false) (exact := true) : M (Array Inst) := do
-    let (is, a) ← carry #[] a nan exact
+  let one (a : Val) (op : Val → Op) (made := false) : M (Array Inst) := do
+    let (is, a) ← carry #[] a (exact := !made) (ptrs := made)
     return is.push { i with ty, op := op a }
   -- `i` with one operand in a place for carried values if `to`.
   let place (to : Bool) (a : Val) (op : Val → Op) : M (Array Inst) := do
@@ -214,15 +224,15 @@ partial def inst (i : Inst) : M (Array Inst) := do
   | .unionTag a => one a .unionTag
   -- Made of its operands: an operand that is `undefined` itself stays (`carriedOperand`). A NaN in an optional, an
   -- error union or a union has undefined bits.
-  | .wrapOptional a => if raw && !a.isUndef then one a .wrapOptional (exact := false) else return #[{ i with ty }]
-  | .wrapErrPayload a => if raw && !a.isUndef then one a .wrapErrPayload (exact := false) else return #[{ i with ty }]
-  | .unionInit k a => if raw && !a.isUndef then one a (.unionInit k) (exact := false) else return #[{ i with ty }]
+  | .wrapOptional a => if raw && !a.isUndef then one a .wrapOptional (made := true) else return #[{ i with ty }]
+  | .wrapErrPayload a => if raw && !a.isUndef then one a .wrapErrPayload (made := true) else return #[{ i with ty }]
+  | .unionInit k a => if raw && !a.isUndef then one a (.unionInit k) (made := true) else return #[{ i with ty }]
   | .aggregateInit elems =>
     if !raw then return #[i]
     let mut is := #[]
     let mut es := #[]
     for e in elems do
-      let (is', e') ← if e matches .undef _ | .float .. then pure (is, e) else carry is e (nan := true)
+      let (is', e') ← if e matches .undef _ | .float .. then pure (is, e) else carry is e (nan := true) (ptrs := true)
       is := is'
       es := es.push e'
     return is.push { i with ty, op := .aggregateInit es }
@@ -246,7 +256,11 @@ partial def inst (i : Inst) : M (Array Inst) := do
     let mut as := #[]
     for (a, k) in args.zipIdx do
       let nan := targets.any fun n => c.f.raw.args.contains (n, k)
-      let (is', a') ← if targets.any fun n => c.facts.params.contains (n, k) then carryTo is a nan
+      -- An `undefined` pointer reads a word for each callee that takes no bytes (`undefPtrProgram`): it stays an
+      -- operand without a meaning where one of the callees does and another does not.
+      let word := anyUndef a && !c.undefd a && !targets.all fun n => c.f.raw.args.contains (n, k)
+      let (is', a') ← if word then pure (is, a)
+        else if targets.any fun n => c.facts.params.contains (n, k) then carryTo is a nan
         else if c.facts.closed then carry is a nan else pure (is, a)
       is := is'
       as := as.push a'
@@ -346,25 +360,28 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
     | _ => none
   let g := extend f
   let c : Ctx := { facts, f, tys, carried, unused, blocks := .ofArray (f.raw.locals ++ loaded) }
-  let next := insts.foldl (fun n i => Nat.max n (i.id + 1)) 0
   { g with
-    body := ((body f.body).run c |>.run next).1
+    body := ((body f.body).run c |>.run (firstFresh insts)).1
     params := ps.map fun (t, raw) => if raw then c.carriedTy t else t
     ret := if facts.rets.contains f.name then c.carriedTy f.ret else f.ret }
 
 end Carry
+
+/-- The functions of the program (`known`, with its function pointers `refs`) that a call in `f` runs: the named one,
+or every one that a call through a pointer can reach (`Func.callTargets?`); none if it can run other code. -/
+def callTargets (known : Std.HashSet String) (refs : Array (String × String)) (f : Func) (callee : Val) :
+    Array String :=
+  match callee with
+  | .func name .. => if known.contains name then #[name] else #[]
+  | _ => (f.callTargets? refs known.contains callee).getD #[]
 
 /-- The program with its values carried as bytes written out (`Func.raw`, `Zig.undefArg`). `closed`: the decision is
 closed over the calls, so that every call runs. A parameter that no function reads is carried if an argument has no
 value, and the functions that share a call through a pointer take and return the same. With `closed := false` a
 function takes and returns what its generated definition does, for a certificate. -/
 def carryProgram (p : Program) (closed : Bool := true) : Program :=
-  let known : Std.HashSet String := .ofArray (p.funcs.map (·.name))
-  let refs := fnRefs p.funcs
   let insts := p.funcs.map (·.allInsts)
-  let targets (f : Func) (callee : Val) : Array String := match callee with
-    | .func name .. => if known.contains name then #[name] else #[]
-    | _ => (f.callTargets? refs known.contains callee).getD #[]
+  let targets := callTargets (.ofArray (p.funcs.map (·.name))) (fnRefs p.funcs)
   let facts : Carry.Facts :=
     { params := Carry.params p.funcs insts targets closed, rets := Carry.rets p.funcs insts targets closed, targets, closed }
   { p with funcs := (p.funcs.zip insts).map fun (f, is) => Carry.func facts f is }

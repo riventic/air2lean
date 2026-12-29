@@ -15,6 +15,7 @@ each case translates a root of an export with the functions it reaches.
 * `undef*` of observe.zig: `--emit DIR` writes DIR/observe/<version>/UndefObserve/Gen.lean, which
   check.sh evaluates. Its null tests are `Zig.optPtrIsSome`/`optPtrIsNull`, never the test of the
   option.
+* words.zig: `--emit DIR` writes DIR/words/<export>/UndefWords/Gen.lean, which check.sh evaluates.
 """
 import argparse
 import json
@@ -136,6 +137,16 @@ def main():
             gen = options.emit / "observe" / export.name / "UndefObserve" / "Gen.lean"
             gen.parent.mkdir(parents=True)
             gen.write_text(text)
+    # Every operand position of an `undefined` pointer (words.zig), at both pointer widths.
+    for directory in ("air-words", "air-words-wasm32"):
+        for export in sorted((HERE / directory).iterdir()):
+            documents = {p.stem: json.loads(p.read_text()) for p in export.glob("*.json")}
+            text = accept(binary, documents, "UndefWords", "words.")
+            checks += 1
+            if options.emit:
+                gen = options.emit / "words" / f"{directory}-{export.name}" / "UndefWords" / "Gen.lean"
+                gen.parent.mkdir(parents=True)
+                gen.write_text(text)
     print(f"{checks} undefined-argument CLI checks passed")
 
 

@@ -1,0 +1,21 @@
+args -> -11 -21 2
+argsSwapped -> -21 -11 2
+argAfter -> -21 5 -31 3
+argBefore -> -11 5 -31 3
+argNested -> -21 -51 6
+argMade 9 -> -21 9 -31 3
+argUnion -> -11 1
+argUnread -> -11 1
+argCarried 0 -> unspecified
+argCarried 1 -> -11 7 -11 1
+argIndirect 0 -> -11 -21 2
+argIndirect 1 -> -21 -11 2
+result -> -11 1
+resultStruct -> -11 5 -21 2
+blockValue 0 -> -11 1
+blockValue 1 -> -21 2
+blockStruct 0 -> -11 5 -21 2
+blockStruct 1 -> -21 5 -31 3
+item 0 -> -11 5 -21 4
+item 1 -> -31 8 -41 4
+stored -> -11 2
