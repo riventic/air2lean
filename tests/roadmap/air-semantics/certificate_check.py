@@ -57,6 +57,8 @@ NAMESPACE, GEN, CERT = 'Census', 'CertGen', 'Cert'
 UNCLASSIFIED = 'unclassified'
 # The limits of one Lean process: a unit above them is stopped, and its functions fail.
 TIMEOUT_S, MEMORY_MIB = 1800, 12000
+# One declaration after the other: asynchronous proofs wait for the kernel in memory, all at once in a large certificate.
+SEQUENTIAL = '-DElab.async=false'
 MARKER = 'AIR2LEAN_CERTIFICATE_AXIOMS:'
 STANDARD_AXIOMS = frozenset(('Classical.choice', 'Quot.sound', 'propext'))
 # After the certificate, in the same file (a file with an error gives no module to import): every
@@ -246,7 +248,7 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB):
     if not status:
         audited = directory / 'Audited.lean'
         audited.write_text(cert.read_text() + AUDIT)
-        status, errors, rest, stopped, result['cert_s'] = lean(directory, limit_mib, audited)
+        status, errors, rest, stopped, result['cert_s'] = lean(directory, limit_mib, SEQUENTIAL, audited)
         reports = [text[len(MARKER):] for text in rest if text.startswith(MARKER)]
         result.update(errors=errors, axioms=json.loads(reports[0]) if len(reports) == 1 else None)
     result.update(status=status, stopped=stopped, mib=peak())

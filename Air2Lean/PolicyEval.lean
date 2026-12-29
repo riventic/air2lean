@@ -575,6 +575,32 @@ def calleeFnTy (f : Func) (c : Val) : { x // f.calleeValFnTy? c = x } := ⟨_, b
 
 theorem calleeFnTy_eq (f : Func) (c : Val) : f.calleeValFnTy? c = (calleeFnTy f c).1 := (calleeFnTy f c).2
 
+/-- The type of the first call of `f` through a pointer of the function type `tn` (`Sem.openTy?`), evaluated. -/
+def callTy (f : Func) (tn : String) : Option TyId :=
+  (insts f.body.toList).toList.findSome? fun i => match i.op with
+    | .call v _ => match (calleeFnTy f v).1 with
+      | some ty => if sameText ty tn then some i.ty else none
+      | none => none
+    | _ => none
+
+theorem callTy_eq (f : Func) (tn : String) : (f.allInsts.findSome? fun i => match i.op with
+    | .call v _ => if f.calleeValFnTy? v == some tn then some i.ty else none
+    | _ => none) = callTy f tn := by
+  rw [callTy, allInsts_eq, ← Array.findSome?_toList]
+  congr 1
+  funext i
+  generalize i.op = o
+  cases o with
+  | call v _ =>
+    dsimp only
+    rw [← (calleeFnTy f v).2]
+    cases f.calleeValFnTy? v with
+    | none => rfl
+    | some ty =>
+      show (if (ty == tn) = true then some i.ty else none) = if sameText ty tn = true then some i.ty else none
+      rw [text_eq]
+  | _ => rfl
+
 attribute [local policy_eval] Func.syncLocally in
 /-- `Func.syncLocally`, evaluated. -/
 def sync (f : Func) : { x // f.syncLocally = x } := ⟨_, by simp only [policy_eval]; rfl⟩

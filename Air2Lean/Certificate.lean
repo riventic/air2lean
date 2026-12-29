@@ -5891,7 +5891,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "-- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.",
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
-      "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyTable" ++
+      "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyTable\nimport Air2Lean.CertCallees" ++
       (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
       (if frag.any fun f => concFuncs.contains f.name && !f.openFnTys.isEmpty then "\nimport Air2Lean.SemOpen" else "") ++
       (if frag.any (!·.abiCalls.isEmpty) then "\nimport Air2Lean.CertAbi" else "") ++
@@ -6030,21 +6030,36 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     !isView f memFuncs && !concFuncs.contains f.name && !callers.any (·.name == f.name)
   let callees := ((frag ++ views ++ callers ++ conc).flatMap callsIn).toList.eraseDups
   let mut panicLemmas : Array (String × String) := #[]
+  -- The callees that are plain functions: a list for each evaluation, which keeps what it reads until its end.
+  let isPlain (n : String) : Bool := (panicCallee? n).isNone && (funcs[0]?.bind (Sem.boundFn? · n)).isNone
+  let plains := (callees.filter isPlain).toArray
+  let perList := 32
+  if let some f := funcs[0]? then
+    for i in [:(plains.size + perList - 1) / perList] do
+      let names := (plains.extract (i * perList) ((i + 1) * perList)).map str
+      lines := lines.push s!"theorem plain_{i} : plain {ioModelT f} [{", ".intercalate names.toList}] = true := by decide +kernel"
+  let mut place := 0
   for (n, k) in callees.toArray.zipIdx do
+    let some f := funcs[0]? | break
+    -- `(rfl)`, as the evaluation in the kernel, keeps the fact out of `dsimp`: a definitional step would leave `simp`
+    -- with a proof of `none = none`, which does not discharge the premise of `Sem.callValue_call`.
+    if isPlain n then
+      let fact := s!"plain_at plain_{place / perList} {place % perList} rfl"
+      place := place + 1
+      lines := lines ++ #[s!"theorem callee_{k} : panicOf? {str n} = none := ({fact}).1",
+        s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = none := ({fact}).2"]
+      panicLemmas := panicLemmas ++ #[(n, s!"callee_{k}"), (n, s!"bound_{k}")]
+      continue
     let rhs := match panicCallee? n with | some e => s!"some {e}" | none => "none"
     lines := lines.push s!"theorem callee_{k} : panicOf? {str n} = {rhs} := rfl"
     panicLemmas := panicLemmas.push (n, s!"callee_{k}")
     -- A call that is no panic handler: bound to a row of the thread model, or a function's.
-    -- `(rfl)` keeps the fact out of `dsimp`: a definitional step would leave `simp` with a proof of
-    -- `none = none`, which does not discharge the premise of `Sem.callValue_call`. The kernel evaluates `none` on
-    -- numbers: `rfl` compares the text with every modelled name, minutes for a long function type.
-    if (panicCallee? n).isNone then if let some f := funcs[0]? then
+    if (panicCallee? n).isNone then
       let row := match Sem.boundFn? f n with
         | some (.thread fn) => s!"some (.thread .{((repr fn).pretty.splitOn ".").getLastD ""})"
         | some (.os fn) => s!"some (.os .{((repr fn).pretty.splitOn ".").getLastD ""})"
         | none => "none"
-      let proof := if row == "none" then "_root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)" else "(rfl)"
-      lines := lines.push s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = {row} := {proof}"
+      lines := lines.push s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = {row} := (rfl)"
       panicLemmas := panicLemmas.push (n, s!"bound_{k}")
   lines := lines.push ""
   let reductionLemmasOf (f : Func) :=

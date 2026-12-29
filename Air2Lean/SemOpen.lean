@@ -43,14 +43,14 @@ theorem openTy?_none {f : Func} {tn : String} (ho : f.openFnTys.contains tn = tr
 without a call of an open type needs no look at its body. -/
 def noOpenCall (tn : String) : Nat → List Func → List Eval.Fn → Bool
   | 0, _, _ => true
-  | n + 1, f :: fs, g :: gs => (match g.openCall with | true => (openTy? f tn).isNone | false => true) && noOpenCall tn n fs gs
+  | n + 1, f :: fs, g :: gs => (match g.openCall with | true => (Eval.callTy f tn).isNone | false => true) && noOpenCall tn n fs gs
   | _, _, _ => false
 
 /-- `openRet?`: the first function with a call of the type is the one at `i`. -/
 theorem openRet?_of {p : Prog} {tn : String} {codes : List Nat} {refs : List (String × String)} {gs : List Eval.Fn}
     (rows : Eval.Rows codes refs p.funcs.toList gs) (ho : p.funcs.toList.all (·.openFnTys.contains tn) = true) (i : Nat)
     {f : Func} {t : TyId} (hi : noOpenCall tn i p.funcs.toList gs = true) (hf : p.funcs.toList[i]? = some f)
-    (ht : openTy? f tn = some t) : p.openRet? tn = some (f, t) := by
+    (ht : Eval.callTy f tn = some t) : p.openRet? tn = some (f, t) := by
   have hp : p.openRet? tn = p.funcs.toList.findSome? fun f => (openTy? f tn).map (f, ·) := by
     rw [Program.openRet?, ← Array.findSome?_toList]
     congr 1
@@ -64,6 +64,7 @@ theorem openRet?_of {p : Prog} {tn : String} {codes : List Nat} {refs : List (St
     | call v _ => dsimp only; split <;> rfl
     | _ => rfl
   rw [hp]
+  replace ht : openTy? f tn = some t := (Eval.callTy_eq f tn).trans ht
   generalize p.funcs.toList = fs at rows ho hi hf
   induction i generalizing fs gs with
   | zero => cases fs with
@@ -78,7 +79,7 @@ theorem openRet?_of {p : Prog} {tn : String} {codes : List Nat} {refs : List (St
         rw [noOpenCall, Bool.and_eq_true] at hi
         have hg : openTy? g tn = none := by
           cases hr : r.openCall with
-          | true => rw [hr] at hi; exact Option.isNone_iff_eq_none.mp hi.1
+          | true => rw [hr] at hi; exact (Eval.callTy_eq g tn).trans (Option.isNone_iff_eq_none.mp hi.1)
           | false => exact openTy?_none ho.1 (rows.1.openCall.trans hr)
         rw [List.findSome?_cons, hg]
         exact ih fs rows.2 ho.2 hi.2 hf
