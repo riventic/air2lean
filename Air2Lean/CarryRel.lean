@@ -191,7 +191,8 @@ theorem ite {c : Prop} [Decidable c] {x₁ x₂ : SM α} {y₁ y₂ : SM β} (h�
   · simp only [hc, ↓reduceIte]; exact h₂
 
 theorem admissible_left (y : SM β) : admissible fun x : SM α => DefS R x y :=
-  admissible_pi_apply (fun fr (x : MemM (α × Frame)) => DefM (fun p q => R p.1 q.1 ∧ p.2 = q.2) x (y.run fr))
+  admissible_pi_apply (fun fr (x : MemM (α × Frame)) =>
+      DefM (fun (p : α × Frame) (q : β × Frame) => R p.1 q.1 ∧ p.2 = q.2) x (y.run fr))
     fun fr => DefM.admissible_left (y.run fr)
 
 /-- Loops of related bodies whose related exits are both of the loop or both not. -/
