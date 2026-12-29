@@ -1802,7 +1802,7 @@ CERT = {
 # proof it breaks.
 CAST = {
     # A `bitcast` to any type (an enum's checks its tag and panics).
-    'cast-any-type': one('  | .bitcast .. => f.ptrTy ty\n', '  | .bitcast .. => true\n', '',
+    'cast-any-type': one('  | .bitcast _ a => !a.isUndef && f.ptrTy ty\n', '  | .bitcast _ a => !a.isUndef\n', '',
                          proof=['evalMem_ptrCast_silent']),
 }
 
