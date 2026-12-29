@@ -448,14 +448,16 @@ theorem modelValue_shell (p : Prog) {ms : Array String} {name : String} (hm : ms
     funext ⟨id, ty, op⟩
     cases op with
     | call c _ => cases c with
-      | func n _ _ =>
-        by_cases h : n = name
-        · subst h; simp only [modelKey, hm, ite_true, beq_self_eq_true]
-        · have h' : (n == name) = false := beq_eq_false_iff_ne.2 h
-          have h'' : (some n == some name) = false := h'
-          simp only [modelKey]
-          cases ms.contains n <;>
-            simp only [h', h'', Bool.false_eq_true, ite_false, ite_true] <;> rfl
+      | func n nr sp =>
+        have h : (modelKey ms f (.func n nr sp) == some name) = (n == name) := by
+          unfold modelKey
+          by_cases h : n = name
+          · subst h; simp only [hm, ite_true, beq_self_eq_true]
+          · rw [beq_eq_false_iff_ne.2 h]
+            split
+            · exact beq_eq_false_iff_ne.2 fun e => h (Option.some.inj e)
+            · rfl
+        simp only [h]
       | _ => rfl
     | _ => rfl
   rw [← valueOf_shell, ← hp]
@@ -472,15 +474,17 @@ theorem openValue_shell (p : Prog) {ts : List String} {tn : String} (ht : ts.con
     funext ⟨id, ty, op⟩
     cases op with
     | call c _ =>
-      simp only [openKey]
-      cases f.calleeValFnTy? c with
-      | none => rfl
-      | some n =>
-        by_cases h : n = tn
-        · subst h; simp only [Option.filter_some, ht, ite_true]
-        · have h' : (some n == some tn) = false := beq_eq_false_iff_ne.2 h
-          simp only [Option.filter_some]
-          cases ts.contains n <;> simp only [h', Bool.false_eq_true, ite_false, ite_true] <;> rfl
+      have h : (openKey ts f c == some tn) = (f.calleeValFnTy? c == some tn) := by
+        unfold openKey
+        generalize f.calleeValFnTy? c = o
+        cases o with
+        | none => rfl
+        | some n =>
+          rw [Option.filter_some]
+          split
+          · rfl
+          · next hn => exact (beq_eq_false_iff_ne.2 fun e => hn (Option.some.inj e ▸ ht)).symm
+      simp only [h]
     | _ => rfl
   rw [← valueOf_shell, ← hp]
   rfl
@@ -608,20 +612,20 @@ theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] [Environment Tgt p] [Envi
     (hp : SamePolicy p q names) (hopen : openCall Tgt q = openCall Tgt p)
     (hc : Linked r p q conc) (hcp : SamePolicy p q conc) (n : String) (args : List Value) :
     RlM r (runConc Tgt p names conc n args) (runConc Tgt q names conc n args) := by
-  have ho : q.isOpen = p.isOpen := congrArg Prod.snd ha.fnLookup
+  have his : q.isOpen = p.isOpen := congrArg Prod.snd ha.fnLookup
   by_cases hr : r = .eq
   · subst hr
     have hon : runOn p names = runOn q names := funext fun n => funext fun args => runOn_linked h ha hp n args
     refine congrFun (congrFun (PartialOrder.rel_antisymm ?_ ?_ : runConc Tgt p names conc = runConc Tgt q names conc) n) args
     · refine runConc_le_of_fixpoint p names conc _ (runOn q names) (hon ▸ PartialOrder.rel_refl) ?_
-        fun n args => by rw [← ha.models.isModel, ← ho, ← hopen]; exact runConc_lifts q names conc n args
+        fun n args => by rw [← ha.models.isModel, ← his, ← hopen]; exact runConc_lifts q names conc n args
       intro n f args hn hf _
       obtain ⟨f', g, hf', hg, hb⟩ := hc.exec ha hcp hn _ (Renumber.runConc_cellFree Tgt q names conc)
       cases hf.symm.trans hf'
       rw [runConc_of_lookup hn hg]
       exact hb args
     · refine runConc_le_of_fixpoint q names conc _ (runOn p names) (hon ▸ PartialOrder.rel_refl) ?_
-        fun n args => by rw [ha.models.isModel, ho, hopen]; exact runConc_lifts p names conc n args
+        fun n args => by rw [ha.models.isModel, his, hopen]; exact runConc_lifts p names conc n args
       intro n g args hn hg _
       obtain ⟨f, g', hf, hg', hb⟩ := hc.exec ha hcp hn _ (Renumber.runConc_cellFree Tgt p names conc)
       cases hg.symm.trans hg'
@@ -643,7 +647,7 @@ theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] [Environment Tgt p] [Envi
       rename_i hm
       split
       · rename_i hx
-        rw [runConc_of_open ((congrFun ho n).trans hx), hopen]
+        rw [runConc_of_open ((congrFun his n).trans hx), hopen]
         exact RlM.refl _
       rename_i hx
       split
@@ -655,7 +659,7 @@ theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] [Environment Tgt p] [Envi
         exact RlM.trans (execFunc_oracle p ho f args) (hb args)
       · rename_i hn
         rw [runConc_of_not_mem ((ha.models.isModel n).trans (Bool.eq_false_iff.mpr hm))
-          ((congrFun ho n).trans (Bool.eq_false_iff.mpr hx)) fun h => hn (List.contains_iff_mem.mpr h)]
+          ((congrFun his n).trans (Bool.eq_false_iff.mpr hx)) fun h => hn (List.contains_iff_mem.mpr h)]
         exact RlM.mem (M := ConcM Tgt) (runOn_linked h ha hp n args)
 
 /-- The names are closed under calls: the bodies call only functions of `called`, directly or through a pointer
