@@ -2458,7 +2458,11 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   if allocs.isEmpty && !hasLoop then return
   -- The loop lemmas do not have the hypotheses of `Sig`.
   if hasLoop then if let some why := restricted? f then throw s!"a loop in a function with a parameter of {why}"
-  if hasLoop && (insts.map (·.ty)).any (hasUnion f) then throw "a loop in a function with a tagged union"
+  -- Not every generated union is an encoding (its payload can be undefined), and a loop's lemmas are over every state.
+  let looped := (loopCtx [] [] f.body).toArray.flatMap (fun (_, body, _, _) => (allInsts body).map (·.ty)) ++
+    (sh.loops.flatMap (·.2)).filterMap (tys[·.1]?) ++
+    if hasLoop then allocs.filterMap fun a => tys[a]?.bind (Sem.pointee? f) else #[]
+  if looped.any (hasUnion f) then throw "a loop over a tagged union"
   for (k, t) in selectorTys f do
     unless (scalar? f t).isSome do throw s!"inst {k}: a selector of a type outside the fragment"
   unless sh.byteLocals.isEmpty do throw "a byte local (`Zig.Bytes`)"

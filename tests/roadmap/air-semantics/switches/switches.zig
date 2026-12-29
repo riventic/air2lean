@@ -151,7 +151,16 @@ pub fn wait(p: *const u32) u32 {
 
 const Shape = union(enum) { square: u32, circle: u8, none };
 
-/// A tagged union, with payloads.
+/// The tag of a union, without a payload.
+pub fn kind(n: u32) u32 {
+    sw: switch (Shape{ .square = n }) {
+        .square => continue :sw .none,
+        .circle => return n,
+        .none => return 0,
+    }
+}
+
+/// A tagged union with payloads: a local in a loop.
 pub fn shape(n: u32) u32 {
     sw: switch (Shape{ .square = n }) {
         .square => |k| continue :sw if (k > 9) .{ .circle = 7 } else .none,
@@ -171,5 +180,6 @@ comptime {
     _ = &stored;
     _ = &bumped;
     _ = &wait;
+    _ = &kind;
     _ = &shape;
 }
