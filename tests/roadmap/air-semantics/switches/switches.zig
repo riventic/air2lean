@@ -94,8 +94,8 @@ pub fn flag(b: bool) u8 {
     }
 }
 
-pub fn fault(e: Fault) u8 {
-    sw: switch (e) {
+pub fn fault(late: bool) u8 {
+    sw: switch (if (late) @as(Fault, error.Late) else error.Lost) {
         error.Late => continue :sw error.Lost,
         error.Lost => return 1,
     }

@@ -955,8 +955,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     | .bool _ => true
     | v => v.constTy?.any ok
   let selector (v : Val) : Except String Unit := do
-    unless (match v with | .bool _ => false | _ => typed (fun t => isIntTy f t || isEnumTy f t || isPackedStruct f t) v) do
-      throw s!"inst {i.id}: a switch on a value that is no integer, enum or packed struct of the fragment"
+    unless typed (fun t => isIntTy f t || isEnumTy f t || isPackedStruct f t || (f.types[t]? matches some .bool | some (.errorSet _))) v do
+      throw s!"inst {i.id}: a switch on a value that is no integer, enum, bool, error or packed struct of the fragment"
     unless v matches .inst _ do vals [v]
   -- A union from a place that does not say that its payload is defined (`Sig.unionNames`): a call's result,
   -- or a union in the payload of an optional, an error union or a union.

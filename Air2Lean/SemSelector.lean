@@ -547,7 +547,7 @@ theorem returns_enc (h : ∀ a, (enc a).noCell = true) (x : M α) : Returns (Val
 theorem returns_enc_lift (h : ∀ a, (enc a).noCell = true) (x : Result α) :
     Returns (Value.noCell · = true) (StateT.lift (enc <$> x) : MemM Value) := by
   rw [show (StateT.lift (enc <$> x) : MemM Value) = enc <$> (StateT.lift x : MemM α) from by
-    apply StateT.ext; intro m; simp only [StateT.run_lift, StateT.run_map, map_eq_pure_bind, bind_assoc, pure_bind]]
+    apply StateT.ext; intro m; rw [lift_map_run, StateT.run_map, StateT.run_lift, bind_pure_comp, Functor.map_map]]
   exact returns_enc (M := MemM) h _
 
 theorem returns_lift_bind {β : Type} {P : β → Prop} {x : Result α} {f : α → Result β}
