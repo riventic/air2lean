@@ -120,7 +120,7 @@ theorem loop_comm_pure_exit {b₁ : Zig.MM σ₁ ε₁} {b₂ : Zig.M σ₂ ε�
     ((Zig.loop b₁ a₁).run (F s)).run m = (fun r => (exitRes enc F P r, m)) <$> (Zig.loop b₂ a₂).run s := by
   rw [loop_comm_pure b₁ (settle P b₂) a₁ a₂ enc F
       (fun s m => (hb s m).trans (settle_map_pure enc F P b₂ s m).symm) ha s m,
-    loop_settle adm_app0 P b₂ a₂ hP, settle_map_pure]
+    loop_settle (M := ExceptT Zig.Error Option) adm_app0 P b₂ a₂ hP, settle_map_pure]
 
 /-- `loop_comm_run_le` up to the writes of the exits. -/
 theorem loop_comm_run_le_exit {b₁ : Zig.MM σ₁ ε₁} {b₂ : Zig.MM σ₂ ε₂}
@@ -136,7 +136,7 @@ theorem loop_comm_pure_le_exit {b₁ : Zig.MM σ₁ ε₁} {b₂ : Zig.M σ₂ �
     (hb : ∀ s, (fun r => (exitRes enc F P r, m)) <$> b₂.run s ⊑ (b₁.run (F s)).run m) (s : σ₂) :
     (fun r => (exitRes enc F P r, m)) <$> (Zig.loop b₂ a₂).run s ⊑ ((Zig.loop b₁ a₁).run (F s)).run m := by
   have h := loop_comm_pure_le b₁ (settle P b₂) a₁ a₂ enc F m (fun s => settle_map_pure enc F P b₂ s m ▸ hb s) ha s
-  rwa [loop_settle adm_app0 P b₂ a₂ hP, settle_map_pure] at h
+  rwa [loop_settle (M := ExceptT Zig.Error Option) adm_app0 P b₂ a₂ hP, settle_map_pure] at h
 
 end Loops
 
@@ -214,7 +214,7 @@ theorem execDispatch_ok [LoopMonad M] [LawfulMonad M] (c : Ctx M) (id : InstId) 
   rw [execDispatch_eq]
   refine ok_loop (ok_iteration c (ok_again (ok_bind fun fr => ?_)))
   split
-  · exact execSwitch_ok c _ _ _ env bs (id :: ls) hc he
+  · exact execSwitch_ok c _ el env bs (id :: ls) he _ hc
   · exact ok_stuck
 
 end Dispatch
