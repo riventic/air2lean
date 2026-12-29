@@ -38,6 +38,7 @@ theorem givesC : (K.P b).Gives (K.C.env ⟨⟩) := (gives (Lo := K.lo b)).right
 
 /-! ## A waiter -/
 
+set_option maxHeartbeats 400000 in
 /-- **A waiter**: from its start at `lk` to its end. -/
 theorem waiter_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rK : Res} (hp : rK.Plain)
     {t : ThreadId} (ht : t = 1 ∨ t = 2)

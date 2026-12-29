@@ -89,6 +89,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P b).init tgt g) (u : ThreadId
 
 /-! ## `main` -/
 
+set_option maxHeartbeats 400000 in
 /-- **`main`**, from the start memory `m₀` of a translation with the globals `gs`, which hold the
 sync objects' environments: the `Box` (the block after the globals, a stack block in the plain
 mode, which `main` keeps) and its fields' stores; the protocol's start with `main`'s part
