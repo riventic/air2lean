@@ -980,9 +980,8 @@ the final function changes nothing. `≈` is:
 | 7 `sinkPastChecks` | neither: a run that is `.illegal` at the pointer formation before the rewrite panics at a check after it ([kernel-checked](../tests/roadmap/air-semantics/CanonSink.lean)). What holds is `≼`, and only past instructions that leave the frame and the memory alone: past a call it fails for some oracle ([below](#moving-a-pointer-formation-later)) | one generic kernel theorem without an obligation (`Sink.execFunc_sink`, over the walk `Walk.execFunc_walk` of a list rewrite) plus the native comparison `CanonCertificate.sinkBound`; where it binds, the rewrite leaves `trusted-Canon` for `ub-refined-Canon` ([audit](architecture-audit/canon-sink-rewrite.md)) |
 | 1 `forwardReadOnlyCopies` | a copy read whole, by its fields (of a struct, a tuple or a union, `packed` ones too) or by the length of a slice: refinement (`⊑`), for every oracle, argument list and full memory. No equality: the function before is stuck where the copied value is not of the copy's type ([kernel-checked](../tests/roadmap/air-semantics/CanonCopies.lean)). A slice's item is not in the copy: the rewrite leaves its pointers and loads alone (`s[i].f`). A copy with another use is a block, which moves every later block ([§Locals](#locals)), and the rewrite leaves it alone | one generic kernel theorem (`Copies.execFunc_forward_le`, [below](#forwarding-read-only-copies)) plus the native binding `CanonCertificate.copyBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds |
 
-Certifying the remaining rewrites would let a certificate embed the decoded **raw** AIR and
-compare it with `decode` of the golden JSON, removing those rewrites from the trusted base for
-that function. Every rewrite has a generic theorem: `=` for `laneElemPtrs`, `versionTags`, `argRanks`,
+Where every rewrite that fired on a function is bound, its certificate states its theorem about the decoded
+**raw** AIR as well ([below](#the-theorem-about-the-exported-function)). Every rewrite has a generic theorem: `=` for `laneElemPtrs`, `versionTags`, `argRanks`,
 `errTraces`, `boolOps`, `renumber` and the duplicates of `dropTrueChecks`; `⊑` for its `0 <= x` checks and for
 `forwardReadOnlyCopies`; `≼`, on a report line of its own, for `itemReads`, `dropDeadRuntimeLanePtrs`,
 `dropDeadAllocPlaceholders` and `sinkPastChecks`. `CanonLines.stepTheorems` lists the steps of the pipeline
@@ -1011,6 +1010,39 @@ these lines only where some function has such a rewrite;
 the certificate closed. The line covers `Canon.lean` only: the cross-file renaming of anonymous
 declarations (`Anon.lean`, on the JSON text before parsing) and the error-table merge stay in the
 trusted base for every function ([§Trusted base](#trusted-base-of-a-certificate)).
+
+#### The theorem about the exported function
+
+A certificate proves its theorems about the canonical functions (`source_<i>`), then, for each certified
+function, the final one again about the function as exported (`<f>_raw`, section "The exported functions" of the
+certificate; `RawCertificate.extend`, `Air2Lean/CanonChain.lean`). *Exported* means decoded
+(`normalizeCanonical`) and not yet rewritten: `raw_<i>`. The decoder gives the raw tags their meaning, so there
+is no earlier function that `Sem` could run; it is `partial` as well, so that the kernel cannot evaluate it.
+`RoundTrip.lean` compares `rawProgram` with the decoded golden AIR.
+
+* **Per function**, the rewrites that fired become a list of `Sem.Step`: one constructor per generic theorem,
+  with the IDs, the renaming or the types that it needs. `Step.chain` applies the steps and checks each
+  theorem's obligation. The kernel evaluates it on the two quoted functions (`raw_steps_<k>`, by `cbv`), and
+  `Step.bound_of_chain` composes the generic theorems to `raw_bound_<i>`: the function before is bound to the one
+  after under every call oracle that keeps `Oracle.CellFree`. The steps are hints: wrong ones do not check.
+* **Per program**, `run_linked` and `runConc_linked` lift that to the two programs' own runs, on names closed
+  under calls (`closed_of_calls`, calls through a pointer included) whose step policies agree (`rawPolicies`; the
+  loops and calls of a function decide where a run costs a step). The two programs also need the same functions
+  behind their pointers and the same answers of the registry's models (`rawAlike`, `Sem.Alike.of_shells`): their
+  functions differ in the bodies only, and with a registry both have the same models, the same oracle and the same
+  direct calls of them with the same types. Concurrent functions need the same environment behind the open types too,
+  and the same calls of these types (`rawOpen`, `Sem.openCall_of_shells`).
+* **The statement** is the canonical theorem's with `rawProgram` for `program`, in the weakest relation of the
+  function and its callees: the same statement for `=`; `⊑` where a check or a copy was dropped; and for `≼`
+  "the exported function's run is illegal, or `⊑`". The section lists the relation of each function.
+
+A function has no `_raw` theorem, and the section says why, where a rewrite of it or of a callee has no
+binding (its `trusted-Canon` line), or where the rewrites changed a step policy. Neither has one whose values with
+undefined parts are carried as bytes: `Sem.carryProgram` has no theorem, so `rawProgram` holds that function after the
+pass. Nor has a function outside `Zig.ConcM` that can call the environment through a pointer. A program where
+`rawAlike` does not hold has that reason for each function. The section never costs a certificate its other theorems
+(`tests/roadmap/air-semantics/RawReasons.lean`, `lake env lean --run`). The theorems over all schedules
+(`whole_sound`) are about the canonical program.
 
 #### Live-ID and memory boundaries
 
@@ -1654,8 +1686,8 @@ shrinks in three steps:
 1. **Now**: for a certified function, the trusted part is `Sem`'s definitions (about 750 of its
    lines, most of them a table of AIR operations to ZigLean primitives; the rest are proofs), `Canon`, `Normalize` and `printFunc` (checked
    by the round trip) — not `Check.lean`/`Emit.lean`.
-2. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)) remove `Canon.lean`:
-   SEM-06 then speaks of the decoded raw AIR.
+2. **Raw-AIR certificates** ([§The theorem about the exported function](#the-theorem-about-the-exported-function))
+   remove `Canon.lean` for each function with a `_raw` theorem: SEM-06 then speaks of the decoded raw AIR.
 3. **Conformance of `Sem` itself**: `execFunc` with a concrete oracle is executable. Running it
    on the differential corpus (`tests/diff`) against native results gives the semantics the same
    evidence the generated code has today (V03), so SEM-06 rests on a small executable definition
@@ -2112,7 +2144,7 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `scripts/canon_certification.py` (gen-integrity, full build): a fresh Assurance audit and
   kernel replay of the generic modules `CanonSem`, `Renumber`, `SemRewrite`, `RenumberProgram`,
   `SemDrop`, `SemUb`, `SemItem`, `SemFree`, `SemSink`, `SemCheck`, `SemCopies`, `CanonBoolOps`, `CanonLanes`,
-  `CanonDupCheck` and `CanonDebug` with their theorem roots.
+  `CanonDupCheck`, `CanonDebug` and `CanonChain` with their theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
   embedded `Func` is the decoded golden AIR); one-operator mutations (arithmetic, a
@@ -2126,6 +2158,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   The functions of `runtime-tags`, `bitops` and `pointer-width` with an integer bit operation, an
   overflow builtin or a cast of `bool` certify, and eleven other operations in their generated code
   each break their function's `_step`.
+  The chain from the exported function has a mutant per link: the exported body, the data of a step, the
+  relation, the step policy, and the names closed under calls.
 * `tests/roadmap/air-semantics/mutations.py` (Q02, [mutation-map.md](mutation-map.md)): the
   interpreter and the trusted rewrites themselves are mutated, in a check tree. `SemArms.lean`
   states the meaning of every instruction kind of the fragment on concrete inputs (a literal
@@ -2144,6 +2178,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   that take the composition, or either step, out of `trueChecksBound`. The `cast` and `bool`
   mutants widen a theorem's class (a moved `bitcast` of any type, a renamed `bit_and` of any
   vector), and the class's own proof fails.
+* `tests/roadmap/air-semantics/chain_mutations.py`: a link of `Air2Lean/CanonChain.lean` without its condition (the
+  obligation of a step, the relation of a rewrite, a called name); the module's proof must fail.
 * `tests/roadmap/air-semantics/start_mutations.py`: the same for the memory at program start
   (`Air2Lean/SemGlobals.lean`, row *Globals*) and the bytes of a constant (`constBytes`,
   `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`.
@@ -2178,6 +2214,15 @@ A function without calls costs one normalization; a function with calls adds an 
 normalization and its callees' argument inversions (completeness), so recursion costs more per
 instruction. Each theorem unfolds only its own function.
 
+The theorems about the exported functions cost about as much again. Over 247 certificates of 233 translations (2764
+functions, `certificate_check.py`'s elaboration on a shared Linux host, 2026-12-29) Lean needs 36208 s with them and
+19236 s without, and none of the 2492 functions accepted without them is rejected with them. The largest
+certificates need about 1 GB more (`io-threaded/air-linux/0.17.1`: 9.5 GiB to 10.5 GiB, near the limit of 11000 MiB for one
+process), those of `global-init` up to 2.8 GB more: the kernel evaluates the second program too. What makes `cbv` affordable: small functions share a proof (`raw_steps_<k>`; each
+costs seconds for its preparation), the tests with an `&&` over the uses of a local decide its first side first
+(`Cert.notUse_inst`, `Cert.castUsed_inst`; it evaluates both sides otherwise, once per depth), and a panic handler's
+row comes from the certificate's own fact (`callee_<k>`), not from the table of names.
+
 ### Trusted base of a certificate
 
 * the exporter and the compiler (V03); the renaming of anonymous declarations (`Anon.lean`),
@@ -2186,6 +2231,8 @@ instruction. Each theorem unfolds only its own function.
   `renumber`, `renumberBound`) on the decoded functions before and after it (TRU-02);
 * `printFunc`, checked by the round trip (it prints every field, so equal prints are equal
   values);
+* neither `Canon.lean` nor those native bindings for a function's `_raw` theorem: the kernel checks its rewrites
+  ([§The theorem about the exported function](#the-theorem-about-the-exported-function));
 * `Sem` itself and ZigLean's primitives and memory model, shared with the generated code
   (SEM-06, and the premises of `docs/premises.md` for the primitives);
 * `Sem.panicOf?`, the literal panic-handler table (the translator's `panicErrorFor?` for the
@@ -2214,8 +2261,9 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 2. **Remaining value kinds**: a union from a call or a payload ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit target.
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops in a function with escaping locals.
-4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): every rewrite is bound; a
-   certificate does not yet embed the raw function.
+4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are
+   functions with values with undefined parts, functions whose step policy the rewrites change, and the theorems over
+   all schedules ([raw-theorem-gaps](engine-ledger.md#row-raw-theorem-gaps)).
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, and

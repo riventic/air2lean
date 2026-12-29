@@ -144,6 +144,8 @@ def claim_trusted(text, needs_le):
 # definition's, and no theorem has the other direction (docs/air-semantics.md, §Concurrent functions).
 SOUND_ONLY = {'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.sbRelaxed', 'atomics.stackPush', 'atomics.twoPlusTwoW',
               'threads.claimOnce', 'threads.xchgRace'}
+# Certified functions without a theorem about the exported function, and the reason in the certificate.
+RAW_OUTSIDE = {}
 
 
 def stem(ex, name):
@@ -231,6 +233,13 @@ def check_example(binary, ex, work):
         both = re.search(rf'^theorem {decl}_(run|eq) ', text, re.M)
         assert bool(both) != (name in SOUND_ONLY), (ex, name)
         assert both or re.search(rf'^theorem {decl}_sound ', text, re.M), (ex, name)
+    # The theorem about the function as exported (`_raw`), where every rewrite of it and of its callees is bound.
+    raw = dict(re.findall(r'^\* `([^`]+)` raw: (.*)$', text, re.M))
+    assert sorted(raw) == sorted(certified), (ex, raw)
+    outside = {name: why for name, why in raw.items() if why.startswith('no theorem')}
+    assert outside == {name: f'no theorem ({why})' for name, why in RAW_OUTSIDE.items() if name in certified}, (ex, outside)
+    for name in certified:
+        assert bool(re.search(rf'^theorem {stem(ex, name)}_raw ', text, re.M)) == (name not in outside), (ex, name)
     if any(not re.search(rf'^theorem {stem(ex, n)}_view ', text, re.M) for n in certified):
         assert re.search(r'^theorem run_le_gen ', text, re.M)
     if certified:
@@ -495,6 +504,8 @@ def check_coverage():
     listed = [(ns.lower(), table) for _, ns, table in evals]
     assert all(air == golden(ns.lower()) for air, ns, _ in evals), (evals, 'RoundTrip.lean')
     assert sorted({ex for ex, _ in listed}) == sorted(CERTIFIED), (listed, 'RoundTrip.lean')
+    raws = re.findall(r'^#eval checkRaw "([^"]+)" (\w+)\.AirCert\.rawProgram$', round_trip, re.M)
+    assert raws == [(golden(ex), ex.capitalize()) for ex in sorted(CERTIFIED)], (raws, 'RoundTrip.lean')
     # Every table of a certificate (`table`: the fixpoint program, `views`: functions with a viewed
     # slice parameter, `concTable`: concurrent functions) is checked.
     for ex in CERTIFIED:

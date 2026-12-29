@@ -563,6 +563,12 @@ theorem openCall_eq (f : Func) : f.hasOpenCall = (openCall f).1 := (openCall f).
 
 attribute [local policy_eval] openCall_eq
 
+attribute [local policy_eval] fnPtrTyName? Func.calleeFnTy? Func.calleeValFnTy? in
+/-- `Func.calleeValFnTy?`, evaluated. -/
+def calleeFnTy (f : Func) (c : Val) : { x // f.calleeValFnTy? c = x } := ⟨_, by simp only [policy_eval]; rfl⟩
+
+theorem calleeFnTy_eq (f : Func) (c : Val) : f.calleeValFnTy? c = (calleeFnTy f c).1 := (calleeFnTy f c).2
+
 attribute [local policy_eval] Func.syncLocally in
 /-- `Func.syncLocally`, evaluated. -/
 def sync (f : Func) : { x // f.syncLocally = x } := ⟨_, by simp only [policy_eval]; rfl⟩

@@ -5715,7 +5715,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
   -- A program with open interfaces: the generated concurrent definitions take the environment (`Emit.emitExt`),
   -- and every theorem of this section is for each one.
   let open_ := !(openTypes program).isEmpty
-  let mut out := (if open_ then #[s!"variable [{ns}.Ext]", ""] else #[]) ++ targetsCert spawn T covered others declOf ++
+  let mut out := (if open_ then #["section", s!"variable [{ns}.Ext]", ""] else #[]) ++ targetsCert spawn T covered others declOf ++
     environmentCert program opens T ns
   if frag.isEmpty then
     out := out ++ #["/-- No certified function without a sync op. -/", "def table : Table := []",
@@ -5819,7 +5819,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
         s!"/-- `{f.name}` makes no certified call: its AIR semantics equals the generated definition. -/",
         s!"theorem {d}_run {s.binders} :", s!"    {run} =", s!"      {rhs} := by",
         s!"  rw [runConc_of_lookup (by decide) lookup_{d}]", s!"  exact {d}_step _ {s.argNames}{s.hypArgs}", ""]
-  return out
+  return if open_ then out ++ #["end", ""] else out
 
 /-- The theorem `name`: the step policy table (`Program.tickPolicies`: the call groups and
 classifications computed once) of the program that the certificate calls `prog`, in ONE kernel
@@ -5959,7 +5959,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       "AIR that `Sem.carryProgram` writes for them, so this pass is trusted (docs/air-semantics.md",
       "§Values with undefined parts):", ""] ++ carried.map (s!"* `{·.name}`")
   lines := lines ++ #["", "The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate",
-    "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).",
+    "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not",
+    "by a theorem about an exported function (`_raw`).",
     "A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a",
     "generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md",
     "§Canonicalization lists); that binding is per function, and the program-level renaming",

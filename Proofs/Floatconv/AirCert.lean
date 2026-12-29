@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.CanonChain
 import Air2Lean.PolicyEval
 import Air2Lean.SemFloat
 import Proofs.Floatconv.Gen
@@ -18,7 +19,8 @@ Outside the certificate fragment:
 (none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
+by a theorem about an exported function (`_raw`).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -6623,5 +6625,358 @@ theorem toU64_complete (p0 : Zig.F32) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 64 v), m)) <$> Floatconv.toU64 p0)
       ((runOn program table "floatconv.toU64" [(Value.float Zig.FloatFmt.f32 p0)]).run m) :=
   rel_of_eq (toU64_run p0 m).symm
+
+/-! ## The exported functions
+
+`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
+
+* `floatconv.bits32` raw: an equality
+* `floatconv.f16ToF128` raw: an equality
+* `floatconv.f64ToF16` raw: an equality
+* `floatconv.f80ToF64` raw: an equality
+* `floatconv.fromI64` raw: an equality
+* `floatconv.fromU128` raw: an equality
+* `floatconv.ofBits64` raw: an equality
+* `floatconv.toByte` raw: an equality
+* `floatconv.toI32` raw: an equality
+* `floatconv.toU64` raw: an equality
+-/
+
+/-- `floatconv.bits32` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_0 : Func :=
+  { source_0 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.bitcast false (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floatconv.f16ToF128` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_1 : Func :=
+  { source_1 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.floatConv (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floatconv.f64ToF16` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_2 : Func :=
+  { source_2 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.floatConv (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floatconv.f80ToF64` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_3 : Func :=
+  { source_3 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.floatConv (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floatconv.fromI64` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_4 : Func :=
+  { source_4 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.floatFromInt (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floatconv.fromU128` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_5 : Func :=
+  { source_5 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.floatFromInt (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floatconv.ofBits64` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_6 : Func :=
+  { source_6 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.bitcast false (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floatconv.toByte` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_7 : Func :=
+  { source_7 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.intFromFloat true (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floatconv.toI32` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_8 : Func :=
+  { source_8 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.intFromFloat true (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- `floatconv.toU64` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_9 : Func :=
+  { source_9 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.intFromFloat true (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 2))⟩] }
+
+/-- The exported program. -/
+def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7, raw_8, raw_9] }
+
+instance : Models rawProgram := .empty rfl
+
+/-- The two programs differ in the bodies of their functions only. -/
+theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
+
+theorem rawAlike : Alike rawProgram program :=
+  .of_shells rawShells rfl (.inl rfl)
+
+/-- The steps from `raw_0` to `source_0`. -/
+def rawSteps_0 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_1` to `source_1`. -/
+def rawSteps_1 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_2` to `source_2`. -/
+def rawSteps_2 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_3` to `source_3`. -/
+def rawSteps_3 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_4` to `source_4`. -/
+def rawSteps_4 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_5` to `source_5`. -/
+def rawSteps_5 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_6` to `source_6`. -/
+def rawSteps_6 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_7` to `source_7`. -/
+def rawSteps_7 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_8` to `source_8`. -/
+def rawSteps_8 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+/-- The steps from `raw_9` to `source_9`. -/
+def rawSteps_9 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
+
+set_option maxHeartbeats 800000 in
+set_option cbv.maxSteps 1100000 in
+set_option maxRecDepth 9000 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_0 :
+    Walk.everyBody (callsTo false []) source_0.body.toList = true ∧
+    Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
+    Walk.everyBody (callsTo false []) raw_0.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_1.body.toList = true ∧
+    Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 ∧
+    Walk.everyBody (callsTo false []) raw_1.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_2.body.toList = true ∧
+    Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 ∧
+    Walk.everyBody (callsTo false []) raw_2.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_3.body.toList = true ∧
+    Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 ∧
+    Walk.everyBody (callsTo false []) raw_3.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_4.body.toList = true ∧
+    Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 ∧
+    Walk.everyBody (callsTo false []) raw_4.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_5.body.toList = true ∧
+    Step.chain .eq rawSteps_5 raw_5 = Step.chain .eq [] source_5 ∧
+    Walk.everyBody (callsTo false []) raw_5.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_6.body.toList = true ∧
+    Step.chain .eq rawSteps_6 raw_6 = Step.chain .eq [] source_6 ∧
+    Walk.everyBody (callsTo false []) raw_6.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_7.body.toList = true ∧
+    Step.chain .eq rawSteps_7 raw_7 = Step.chain .eq [] source_7 ∧
+    Walk.everyBody (callsTo false []) raw_7.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_8.body.toList = true ∧
+    Step.chain .eq rawSteps_8 raw_8 = Step.chain .eq [] source_8 ∧
+    Walk.everyBody (callsTo false []) raw_8.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_9.body.toList = true ∧
+    Step.chain .eq rawSteps_9 raw_9 = Step.chain .eq [] source_9 ∧
+    Walk.everyBody (callsTo false []) raw_9.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+
+theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.1 rfl
+
+theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.1 rfl
+
+theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_3 : Bound .eq raw_3 source_3 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_5 : Bound .eq raw_5 source_5 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_7 : Bound .eq raw_7 source_7 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_9 : Bound .eq raw_9 source_9 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+-- The exported program's step policy.
+theorem rawPolicies : rawProgram.tickPolicies =
+    #[("floatconv.bits32", { loop := false, entry := false, frame := false }),
+      ("floatconv.f16ToF128", { loop := false, entry := false, frame := false }),
+      ("floatconv.f64ToF16", { loop := false, entry := false, frame := false }),
+      ("floatconv.f80ToF64", { loop := false, entry := false, frame := false }),
+      ("floatconv.fromI64", { loop := false, entry := false, frame := false }),
+      ("floatconv.fromU128", { loop := false, entry := false, frame := false }),
+      ("floatconv.ofBits64", { loop := false, entry := false, frame := false }),
+      ("floatconv.toByte", { loop := false, entry := false, frame := false }),
+      ("floatconv.toI32", { loop := false, entry := false, frame := false }),
+      ("floatconv.toU64", { loop := false, entry := false, frame := false })] :=
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+
+def rawNames_eq : Table := ["floatconv.bits32", "floatconv.f16ToF128", "floatconv.f64ToF16", "floatconv.f80ToF64", "floatconv.fromI64", "floatconv.fromU128", "floatconv.ofBits64", "floatconv.toByte", "floatconv.toI32", "floatconv.toU64"]
+
+def rawCalled_eq : Table := rawNames_eq
+
+theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
+    (run rawProgram n args) = (run program n args) :=
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (fun _ h => .inl h) hn args
+
+theorem rawClosedTable : Closed program table (table ++ []) = true :=
+  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+
+/-- `floatconv.bits32`, as exported. -/
+theorem bits32_raw (p0 : Zig.F32) (m : Zig.Mem) :
+    (run rawProgram "floatconv.bits32" [(Value.float Zig.FloatFmt.f32 p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Floatconv.bits32 p0 := by
+  have h : (run program "floatconv.bits32" [(Value.float Zig.FloatFmt.f32 p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Floatconv.bits32 p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact bits32_run p0 m
+  rw [raw_run_eq (n := "floatconv.bits32") (by decide) [(Value.float Zig.FloatFmt.f32 p0)]]
+  exact h
+
+/-- `floatconv.f16ToF128`, as exported. -/
+theorem f16ToF128_raw (p0 : Zig.F16) (m : Zig.Mem) :
+    (run rawProgram "floatconv.f16ToF128" [(Value.float Zig.FloatFmt.f16 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f128 v), m)) <$> Floatconv.f16ToF128 p0 := by
+  have h : (run program "floatconv.f16ToF128" [(Value.float Zig.FloatFmt.f16 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f128 v), m)) <$> Floatconv.f16ToF128 p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact f16ToF128_run p0 m
+  rw [raw_run_eq (n := "floatconv.f16ToF128") (by decide) [(Value.float Zig.FloatFmt.f16 p0)]]
+  exact h
+
+/-- `floatconv.f64ToF16`, as exported. -/
+theorem f64ToF16_raw (p0 : Zig.F64) (m : Zig.Mem) :
+    (run rawProgram "floatconv.f64ToF16" [(Value.float Zig.FloatFmt.f64 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f16 v), m)) <$> Floatconv.f64ToF16 p0 := by
+  have h : (run program "floatconv.f64ToF16" [(Value.float Zig.FloatFmt.f64 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f16 v), m)) <$> Floatconv.f64ToF16 p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact f64ToF16_run p0 m
+  rw [raw_run_eq (n := "floatconv.f64ToF16") (by decide) [(Value.float Zig.FloatFmt.f64 p0)]]
+  exact h
+
+/-- `floatconv.f80ToF64`, as exported. -/
+theorem f80ToF64_raw (p0 : Zig.F80) (m : Zig.Mem) :
+    (run rawProgram "floatconv.f80ToF64" [(Value.float Zig.FloatFmt.f80 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floatconv.f80ToF64 p0 := by
+  have h : (run program "floatconv.f80ToF64" [(Value.float Zig.FloatFmt.f80 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floatconv.f80ToF64 p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact f80ToF64_run p0 m
+  rw [raw_run_eq (n := "floatconv.f80ToF64") (by decide) [(Value.float Zig.FloatFmt.f80 p0)]]
+  exact h
+
+/-- `floatconv.fromI64`, as exported. -/
+theorem fromI64_raw (p0 : BitVec 64) (m : Zig.Mem) :
+    (run rawProgram "floatconv.fromI64" [(Value.int true 64 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f32 v), m)) <$> Floatconv.fromI64 p0 := by
+  have h : (run program "floatconv.fromI64" [(Value.int true 64 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f32 v), m)) <$> Floatconv.fromI64 p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact fromI64_run p0 m
+  rw [raw_run_eq (n := "floatconv.fromI64") (by decide) [(Value.int true 64 p0)]]
+  exact h
+
+/-- `floatconv.fromU128`, as exported. -/
+theorem fromU128_raw (p0 : BitVec 128) (m : Zig.Mem) :
+    (run rawProgram "floatconv.fromU128" [(Value.int false 128 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floatconv.fromU128 p0 := by
+  have h : (run program "floatconv.fromU128" [(Value.int false 128 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floatconv.fromU128 p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact fromU128_run p0 m
+  rw [raw_run_eq (n := "floatconv.fromU128") (by decide) [(Value.int false 128 p0)]]
+  exact h
+
+/-- `floatconv.ofBits64`, as exported. -/
+theorem ofBits64_raw (p0 : BitVec 64) (m : Zig.Mem) :
+    (run rawProgram "floatconv.ofBits64" [(Value.int false 64 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floatconv.ofBits64 p0 := by
+  have h : (run program "floatconv.ofBits64" [(Value.int false 64 p0)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floatconv.ofBits64 p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact ofBits64_run p0 m
+  rw [raw_run_eq (n := "floatconv.ofBits64") (by decide) [(Value.int false 64 p0)]]
+  exact h
+
+/-- `floatconv.toByte`, as exported. -/
+theorem toByte_raw (p0 : Zig.F32) (m : Zig.Mem) :
+    (run rawProgram "floatconv.toByte" [(Value.float Zig.FloatFmt.f32 p0)]).run m =
+      (fun v => ((Value.int false 8 v), m)) <$> Floatconv.toByte p0 := by
+  have h : (run program "floatconv.toByte" [(Value.float Zig.FloatFmt.f32 p0)]).run m =
+      (fun v => ((Value.int false 8 v), m)) <$> Floatconv.toByte p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact toByte_run p0 m
+  rw [raw_run_eq (n := "floatconv.toByte") (by decide) [(Value.float Zig.FloatFmt.f32 p0)]]
+  exact h
+
+/-- `floatconv.toI32`, as exported. -/
+theorem toI32_raw (p0 : Zig.F64) (m : Zig.Mem) :
+    (run rawProgram "floatconv.toI32" [(Value.float Zig.FloatFmt.f64 p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Floatconv.toI32 p0 := by
+  have h : (run program "floatconv.toI32" [(Value.float Zig.FloatFmt.f64 p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Floatconv.toI32 p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact toI32_run p0 m
+  rw [raw_run_eq (n := "floatconv.toI32") (by decide) [(Value.float Zig.FloatFmt.f64 p0)]]
+  exact h
+
+/-- `floatconv.toU64`, as exported. -/
+theorem toU64_raw (p0 : Zig.F32) (m : Zig.Mem) :
+    (run rawProgram "floatconv.toU64" [(Value.float Zig.FloatFmt.f32 p0)]).run m =
+      (fun v => ((Value.int false 64 v), m)) <$> Floatconv.toU64 p0 := by
+  have h : (run program "floatconv.toU64" [(Value.float Zig.FloatFmt.f32 p0)]).run m =
+      (fun v => ((Value.int false 64 v), m)) <$> Floatconv.toU64 p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact toU64_run p0 m
+  rw [raw_run_eq (n := "floatconv.toU64") (by decide) [(Value.float Zig.FloatFmt.f32 p0)]]
+  exact h
 
 end Floatconv.AirCert

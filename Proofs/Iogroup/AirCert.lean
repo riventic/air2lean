@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
+import Air2Lean.CanonChain
 import Air2Lean.PolicyEval
 import Air2Lean.SemSched
 import Air2Lean.SemPackedAtomic
@@ -28,7 +29,8 @@ Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurren
 functions are over it, as the generated spawns are.
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
+by a theorem about an exported function (`_raw`).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -122883,5 +122885,551 @@ theorem Io_Mutex_unlock_run (p0 : Zig.Ptr) (p1 : Zig.Io) :
       (fun _ => Value.void) <$> Iogroup.Io_Mutex_unlock p0 p1 := by
   rw [runConc_of_lookup (by decide) lookup_Io_Mutex_unlock]
   exact Io_Mutex_unlock_step _ p0 p1
+
+/-! ## The exported functions
+
+`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
+
+* `Io.Mutex.lock` raw: `⊑`
+* `Io.Mutex.lockUncancelable` raw: `⊑`
+* `Io.Mutex.tryLock` raw: `⊑`
+* `Io.Mutex.unlock` raw: `⊑`
+* `debug.assert` raw: an equality
+-/
+
+/-- `Io.Mutex.lock` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_0 : Func :=
+  { source_0 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.store (.inst 2) (.inst 0))⟩,
+    ⟨4, 5, (.bitcast false (.inst 2))⟩,
+    ⟨5, 6, .alloc⟩,
+    ⟨6, 4, (.store (.inst 5) (.inst 1))⟩,
+    ⟨7, 7, (.bitcast false (.inst 5))⟩,
+    ⟨8, 4, (.line 2)⟩,
+    ⟨9, 8, (.block #[⟨10, 4, (.line 2)⟩,
+    ⟨11, 0, (.load (.inst 4))⟩,
+    ⟨12, 9, (.fieldPtr (.inst 11) 0)⟩,
+    ⟨13, 4, (.line 2)⟩,
+    ⟨14, 10, (.block #[⟨15, 4, (.dbg (some "self") (some (.inst 12)))⟩,
+    ⟨16, 4, (.dbg (some "expected_value") (some (.enumTag 8 (0 : Int))))⟩,
+    ⟨17, 4, (.dbg (some "new_value") (some (.enumTag 8 (1 : Int))))⟩,
+    ⟨18, 4, (.dbg (some "success_order") (some (.enumTag 11 (2 : Int))))⟩,
+    ⟨19, 4, (.dbg (some "fail_order") (some (.enumTag 11 (1 : Int))))⟩,
+    ⟨20, 12, .alloc⟩,
+    ⟨21, 4, (.store (.inst 20) (.inst 12))⟩,
+    ⟨22, 13, (.bitcast false (.inst 20))⟩,
+    ⟨23, 4, (.line 8)⟩,
+    ⟨24, 9, (.load (.inst 22))⟩,
+    ⟨25, 14, (.fieldPtr (.inst 24) 0)⟩,
+    ⟨26, 10, (.cmpxchg false (.inst 25) (.enumTag 8 (0 : Int)) (.enumTag 8 (1 : Int)) .acquire .monotonic)⟩,
+    ⟨27, 4, (.line 8)⟩,
+    ⟨28, 15, (.br 14 (.inst 26))⟩])⟩,
+    ⟨29, 16, (.isNonNull (.inst 14))⟩,
+    ⟨34, 15, (.condBr (.inst 29) #[⟨30, 8, (.optPayload (.inst 14))⟩,
+    ⟨31, 15, (.br 9 (.inst 30))⟩] #[⟨32, 4, (.line 9)⟩,
+    ⟨33, 15, (.ret (.errUnionOk 2 .void))⟩])⟩])⟩,
+    ⟨35, 4, (.dbg (some "initial_state") (some (.inst 9)))⟩,
+    ⟨36, 4, (.line 11)⟩,
+    ⟨37, 4, (.block #[⟨38, 16, (.cmp .eq (.inst 9) (.enumTag 8 (2 : Int)))⟩,
+    ⟨59, 15, (.condBr (.inst 38) #[⟨39, 4, (.line 12)⟩,
+    ⟨40, 1, (.load (.inst 7))⟩,
+    ⟨42, 4, (.line 12)⟩,
+    ⟨43, 0, (.load (.inst 4))⟩,
+    ⟨44, 9, (.fieldPtr (.inst 43) 0)⟩,
+    ⟨45, 4, (.line 12)⟩,
+    ⟨46, 14, (.fieldPtr (.inst 44) 0)⟩,
+    ⟨47, 17, (.bitcast false (.inst 46))⟩,
+    ⟨50, 4, (.line 12)⟩,
+    ⟨51, 2, (.call (.func "Io.futexWait__anon_3b6f741ff2d1" false none) #[(.inst 40), (.inst 47), (.enumTag 8 (2 : Int))])⟩,
+    ⟨56, 4, (.try (.inst 51) #[⟨52, 19, (.errCode (.inst 51))⟩,
+    ⟨53, 4, (.line 12)⟩,
+    ⟨54, 2, (.wrapErr (.inst 52))⟩,
+    ⟨55, 15, (.ret (.inst 54))⟩])⟩,
+    ⟨57, 15, (.br 37 .void)⟩] #[⟨58, 15, (.br 37 .void)⟩])⟩])⟩,
+    ⟨60, 4, (.block #[⟨61, 15, (.loop #[⟨62, 4, (.block #[⟨63, 4, (.line 14)⟩,
+    ⟨64, 0, (.load (.inst 4))⟩,
+    ⟨65, 9, (.fieldPtr (.inst 64) 0)⟩,
+    ⟨66, 4, (.line 14)⟩,
+    ⟨67, 8, (.block #[⟨68, 4, (.dbg (some "self") (some (.inst 65)))⟩,
+    ⟨69, 4, (.dbg (some "operand") (some (.enumTag 8 (2 : Int))))⟩,
+    ⟨70, 4, (.dbg (some "order") (some (.enumTag 11 (2 : Int))))⟩,
+    ⟨71, 12, .alloc⟩,
+    ⟨72, 4, (.store (.inst 71) (.inst 65))⟩,
+    ⟨73, 13, (.bitcast false (.inst 71))⟩,
+    ⟨74, 4, (.line 2)⟩,
+    ⟨75, 9, (.load (.inst 73))⟩,
+    ⟨76, 14, (.fieldPtr (.inst 75) 0)⟩,
+    ⟨77, 8, (.atomicRmw .xchg .acquire (.inst 76) (.enumTag 8 (2 : Int)))⟩,
+    ⟨78, 4, (.line 2)⟩,
+    ⟨79, 15, (.br 67 (.inst 77))⟩])⟩,
+    ⟨80, 16, (.cmp .ne (.inst 67) (.enumTag 8 (0 : Int)))⟩,
+    ⟨105, 15, (.condBr (.inst 80) #[⟨82, 4, (.line 15)⟩,
+    ⟨83, 1, (.load (.inst 7))⟩,
+    ⟨85, 4, (.line 15)⟩,
+    ⟨86, 0, (.load (.inst 4))⟩,
+    ⟨87, 9, (.fieldPtr (.inst 86) 0)⟩,
+    ⟨88, 4, (.line 15)⟩,
+    ⟨89, 14, (.fieldPtr (.inst 87) 0)⟩,
+    ⟨90, 17, (.bitcast false (.inst 89))⟩,
+    ⟨93, 4, (.line 15)⟩,
+    ⟨94, 2, (.call (.func "Io.futexWait__anon_3b6f741ff2d1" false none) #[(.inst 83), (.inst 90), (.enumTag 8 (2 : Int))])⟩,
+    ⟨99, 4, (.try (.inst 94) #[⟨95, 19, (.errCode (.inst 94))⟩,
+    ⟨96, 4, (.line 15)⟩,
+    ⟨97, 2, (.wrapErr (.inst 95))⟩,
+    ⟨98, 15, (.ret (.inst 97))⟩])⟩,
+    ⟨100, 4, (.line 16)⟩,
+    ⟨101, 4, (.dbg none none)⟩,
+    ⟨103, 15, (.br 62 .void)⟩] #[⟨104, 15, (.br 60 .void)⟩])⟩])⟩,
+    ⟨106, 15, (.repeat 61)⟩])⟩])⟩,
+    ⟨107, 15, (.ret (.errUnionOk 2 .void))⟩] }
+
+/-- `Io.Mutex.lockUncancelable` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_1 : Func :=
+  { source_1 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.inst 0))⟩,
+    ⟨4, 4, (.bitcast false (.inst 2))⟩,
+    ⟨5, 5, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.inst 1))⟩,
+    ⟨7, 6, (.bitcast false (.inst 5))⟩,
+    ⟨8, 2, (.line 2)⟩,
+    ⟨9, 7, (.block #[⟨10, 2, (.line 2)⟩,
+    ⟨11, 0, (.load (.inst 4))⟩,
+    ⟨12, 8, (.fieldPtr (.inst 11) 0)⟩,
+    ⟨13, 2, (.line 2)⟩,
+    ⟨14, 9, (.block #[⟨15, 2, (.dbg (some "self") (some (.inst 12)))⟩,
+    ⟨16, 2, (.dbg (some "expected_value") (some (.enumTag 7 (0 : Int))))⟩,
+    ⟨17, 2, (.dbg (some "new_value") (some (.enumTag 7 (1 : Int))))⟩,
+    ⟨18, 2, (.dbg (some "success_order") (some (.enumTag 10 (2 : Int))))⟩,
+    ⟨19, 2, (.dbg (some "fail_order") (some (.enumTag 10 (1 : Int))))⟩,
+    ⟨20, 11, .alloc⟩,
+    ⟨21, 2, (.store (.inst 20) (.inst 12))⟩,
+    ⟨22, 12, (.bitcast false (.inst 20))⟩,
+    ⟨23, 2, (.line 8)⟩,
+    ⟨24, 8, (.load (.inst 22))⟩,
+    ⟨25, 13, (.fieldPtr (.inst 24) 0)⟩,
+    ⟨26, 9, (.cmpxchg false (.inst 25) (.enumTag 7 (0 : Int)) (.enumTag 7 (1 : Int)) .acquire .monotonic)⟩,
+    ⟨27, 2, (.line 8)⟩,
+    ⟨28, 14, (.br 14 (.inst 26))⟩])⟩,
+    ⟨29, 15, (.isNonNull (.inst 14))⟩,
+    ⟨34, 14, (.condBr (.inst 29) #[⟨30, 7, (.optPayload (.inst 14))⟩,
+    ⟨31, 14, (.br 9 (.inst 30))⟩] #[⟨32, 2, (.line 9)⟩,
+    ⟨33, 14, (.ret .void)⟩])⟩])⟩,
+    ⟨35, 2, (.dbg (some "initial_state") (some (.inst 9)))⟩,
+    ⟨36, 2, (.line 11)⟩,
+    ⟨37, 2, (.block #[⟨38, 15, (.cmp .eq (.inst 9) (.enumTag 7 (2 : Int)))⟩,
+    ⟨54, 14, (.condBr (.inst 38) #[⟨39, 2, (.line 12)⟩,
+    ⟨40, 1, (.load (.inst 7))⟩,
+    ⟨42, 2, (.line 12)⟩,
+    ⟨43, 0, (.load (.inst 4))⟩,
+    ⟨44, 8, (.fieldPtr (.inst 43) 0)⟩,
+    ⟨45, 2, (.line 12)⟩,
+    ⟨46, 13, (.fieldPtr (.inst 44) 0)⟩,
+    ⟨47, 16, (.bitcast false (.inst 46))⟩,
+    ⟨50, 2, (.line 12)⟩,
+    ⟨51, 2, (.call (.func "Io.futexWaitUncancelable__anon_66142888cd0b" false none) #[(.inst 40), (.inst 47), (.enumTag 7 (2 : Int))])⟩,
+    ⟨52, 14, (.br 37 .void)⟩] #[⟨53, 14, (.br 37 .void)⟩])⟩])⟩,
+    ⟨55, 2, (.block #[⟨56, 14, (.loop #[⟨57, 2, (.block #[⟨58, 2, (.line 14)⟩,
+    ⟨59, 0, (.load (.inst 4))⟩,
+    ⟨60, 8, (.fieldPtr (.inst 59) 0)⟩,
+    ⟨61, 2, (.line 14)⟩,
+    ⟨62, 7, (.block #[⟨63, 2, (.dbg (some "self") (some (.inst 60)))⟩,
+    ⟨64, 2, (.dbg (some "operand") (some (.enumTag 7 (2 : Int))))⟩,
+    ⟨65, 2, (.dbg (some "order") (some (.enumTag 10 (2 : Int))))⟩,
+    ⟨66, 11, .alloc⟩,
+    ⟨67, 2, (.store (.inst 66) (.inst 60))⟩,
+    ⟨68, 12, (.bitcast false (.inst 66))⟩,
+    ⟨69, 2, (.line 2)⟩,
+    ⟨70, 8, (.load (.inst 68))⟩,
+    ⟨71, 13, (.fieldPtr (.inst 70) 0)⟩,
+    ⟨72, 7, (.atomicRmw .xchg .acquire (.inst 71) (.enumTag 7 (2 : Int)))⟩,
+    ⟨73, 2, (.line 2)⟩,
+    ⟨74, 14, (.br 62 (.inst 72))⟩])⟩,
+    ⟨75, 15, (.cmp .ne (.inst 62) (.enumTag 7 (0 : Int)))⟩,
+    ⟨95, 14, (.condBr (.inst 75) #[⟨77, 2, (.line 15)⟩,
+    ⟨78, 1, (.load (.inst 7))⟩,
+    ⟨80, 2, (.line 15)⟩,
+    ⟨81, 0, (.load (.inst 4))⟩,
+    ⟨82, 8, (.fieldPtr (.inst 81) 0)⟩,
+    ⟨83, 2, (.line 15)⟩,
+    ⟨84, 13, (.fieldPtr (.inst 82) 0)⟩,
+    ⟨85, 16, (.bitcast false (.inst 84))⟩,
+    ⟨88, 2, (.line 15)⟩,
+    ⟨89, 2, (.call (.func "Io.futexWaitUncancelable__anon_66142888cd0b" false none) #[(.inst 78), (.inst 85), (.enumTag 7 (2 : Int))])⟩,
+    ⟨90, 2, (.line 16)⟩,
+    ⟨91, 2, (.dbg none none)⟩,
+    ⟨93, 14, (.br 57 .void)⟩] #[⟨94, 14, (.br 55 .void)⟩])⟩])⟩,
+    ⟨96, 14, (.repeat 56)⟩])⟩])⟩,
+    ⟨97, 14, (.ret .void)⟩] }
+
+/-- `Io.Mutex.tryLock` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_2 : Func :=
+  { source_2 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, .alloc⟩,
+    ⟨2, 3, (.store (.inst 1) (.inst 0))⟩,
+    ⟨3, 4, (.bitcast false (.inst 1))⟩,
+    ⟨4, 3, (.line 2)⟩,
+    ⟨5, 0, (.load (.inst 3))⟩,
+    ⟨6, 5, (.fieldPtr (.inst 5) 0)⟩,
+    ⟨7, 3, (.line 2)⟩,
+    ⟨8, 6, (.block #[⟨9, 3, (.dbg (some "self") (some (.inst 6)))⟩,
+    ⟨10, 3, (.dbg (some "expected_value") (some (.enumTag 7 (0 : Int))))⟩,
+    ⟨11, 3, (.dbg (some "new_value") (some (.enumTag 7 (1 : Int))))⟩,
+    ⟨12, 3, (.dbg (some "success_order") (some (.enumTag 8 (2 : Int))))⟩,
+    ⟨13, 3, (.dbg (some "fail_order") (some (.enumTag 8 (1 : Int))))⟩,
+    ⟨14, 9, .alloc⟩,
+    ⟨15, 3, (.store (.inst 14) (.inst 6))⟩,
+    ⟨16, 10, (.bitcast false (.inst 14))⟩,
+    ⟨17, 3, (.line 8)⟩,
+    ⟨18, 5, (.load (.inst 16))⟩,
+    ⟨19, 11, (.fieldPtr (.inst 18) 0)⟩,
+    ⟨20, 6, (.cmpxchg false (.inst 19) (.enumTag 7 (0 : Int)) (.enumTag 7 (1 : Int)) .acquire .monotonic)⟩,
+    ⟨21, 3, (.line 8)⟩,
+    ⟨22, 12, (.br 8 (.inst 20))⟩])⟩,
+    ⟨23, 1, (.isNull (.inst 8))⟩,
+    ⟨24, 3, (.line 2)⟩,
+    ⟨25, 12, (.ret (.inst 23))⟩] }
+
+/-- `Io.Mutex.unlock` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_3 : Func :=
+  { source_3 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.inst 0))⟩,
+    ⟨4, 4, (.bitcast false (.inst 2))⟩,
+    ⟨5, 5, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.inst 1))⟩,
+    ⟨7, 6, (.bitcast false (.inst 5))⟩,
+    ⟨8, 2, (.line 2)⟩,
+    ⟨9, 0, (.load (.inst 4))⟩,
+    ⟨10, 7, (.fieldPtr (.inst 9) 0)⟩,
+    ⟨11, 2, (.line 2)⟩,
+    ⟨12, 8, (.block #[⟨13, 2, (.dbg (some "self") (some (.inst 10)))⟩,
+    ⟨14, 2, (.dbg (some "operand") (some (.enumTag 8 (0 : Int))))⟩,
+    ⟨15, 2, (.dbg (some "order") (some (.enumTag 9 (3 : Int))))⟩,
+    ⟨16, 10, .alloc⟩,
+    ⟨17, 2, (.store (.inst 16) (.inst 10))⟩,
+    ⟨18, 11, (.bitcast false (.inst 16))⟩,
+    ⟨19, 2, (.line 2)⟩,
+    ⟨20, 7, (.load (.inst 18))⟩,
+    ⟨21, 12, (.fieldPtr (.inst 20) 0)⟩,
+    ⟨22, 8, (.atomicRmw .xchg .release (.inst 21) (.enumTag 8 (0 : Int)))⟩,
+    ⟨23, 2, (.line 2)⟩,
+    ⟨24, 13, (.br 12 (.inst 22))⟩])⟩,
+    ⟨25, 2, (.line 2)⟩,
+    ⟨26, 2, (.block #[⟨48, 13, (.switchBr (.inst 12) #[{ items := #[(.enumTag 8 (0 : Int))], ranges := #[], body := #[⟨27, 2, (.line 3)⟩,
+    ⟨28, 13, (.call (.func "debug.FullPanic((function 'defaultPanic')).reachedUnreachable" true none) #[])⟩,
+    ⟨29, 13, .unreach⟩] }, { items := #[(.enumTag 8 (1 : Int))], ranges := #[], body := #[⟨30, 13, (.br 26 .void)⟩] }, { items := #[(.enumTag 8 (2 : Int))], ranges := #[], body := #[⟨31, 2, (.line 7)⟩,
+    ⟨32, 1, (.load (.inst 7))⟩,
+    ⟨34, 2, (.line 7)⟩,
+    ⟨35, 0, (.load (.inst 4))⟩,
+    ⟨36, 7, (.fieldPtr (.inst 35) 0)⟩,
+    ⟨37, 2, (.line 7)⟩,
+    ⟨38, 12, (.fieldPtr (.inst 36) 0)⟩,
+    ⟨39, 15, (.bitcast false (.inst 38))⟩,
+    ⟨42, 2, (.line 7)⟩,
+    ⟨43, 2, (.call (.func "Io.futexWake__anon_abb0e28be9a9" false none) #[(.inst 32), (.inst 39), (.int 17 (1 : Int))])⟩,
+    ⟨44, 13, (.br 26 .void)⟩] }] #[⟨45, 2, (.line 2)⟩,
+    ⟨46, 13, (.call (.func "debug.FullPanic((function 'defaultPanic')).corruptSwitch" true none) #[])⟩,
+    ⟨47, 13, .unreach⟩])⟩])⟩,
+    ⟨49, 13, (.ret .void)⟩] }
+
+/-- `debug.assert` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_4 : Func :=
+  { source_4 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.line 3)⟩,
+    ⟨2, 1, (.block #[⟨3, 0, (.not (.inst 0))⟩,
+    ⟨8, 2, (.condBr (.inst 3) #[⟨4, 1, (.line 3)⟩,
+    ⟨5, 2, (.call (.func "debug.FullPanic((function 'defaultPanic')).reachedUnreachable" true none) #[])⟩,
+    ⟨6, 2, .unreach⟩] #[⟨7, 2, (.br 2 .void)⟩])⟩])⟩,
+    ⟨9, 2, (.ret .void)⟩] }
+
+/-- `iogroup.add` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_5 : Func :=
+  { source_5 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, .alloc⟩,
+    ⟨2, 1, (.store (.inst 1) (.inst 0))⟩,
+    ⟨3, 3, (.bitcast false (.inst 1))⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨5, 0, (.load (.inst 3))⟩,
+    ⟨6, 4, (.fieldPtr (.inst 5) 1)⟩,
+    ⟨7, 1, (.line 2)⟩,
+    ⟨8, 0, (.load (.inst 3))⟩,
+    ⟨9, 5, (.fieldPtr (.inst 8) 0)⟩,
+    ⟨10, 6, (.load (.inst 9))⟩,
+    ⟨11, 1, (.line 2)⟩,
+    ⟨12, 1, (.call (.func "Io.Mutex.lockUncancelable" false none) #[(.inst 6), (.inst 10)])⟩,
+    ⟨13, 1, (.line 4)⟩,
+    ⟨14, 0, (.load (.inst 3))⟩,
+    ⟨15, 8, (.fieldPtr (.inst 14) 2)⟩,
+    ⟨16, 9, (.load (.inst 15))⟩,
+    ⟨17, 1, (.line 4)⟩,
+    ⟨18, 9, (.arith .add .checked (.inst 16) (.int 9 (1 : Int)))⟩,
+    ⟨19, 1, (.store (.inst 15) (.inst 18))⟩,
+    ⟨20, 1, (.line 3)⟩,
+    ⟨21, 0, (.load (.inst 3))⟩,
+    ⟨22, 4, (.fieldPtr (.inst 21) 1)⟩,
+    ⟨23, 1, (.line 3)⟩,
+    ⟨24, 0, (.load (.inst 3))⟩,
+    ⟨25, 5, (.fieldPtr (.inst 24) 0)⟩,
+    ⟨26, 6, (.load (.inst 25))⟩,
+    ⟨27, 1, (.line 3)⟩,
+    ⟨28, 1, (.call (.func "Io.Mutex.unlock" false none) #[(.inst 22), (.inst 26)])⟩,
+    ⟨29, 10, (.ret .void)⟩] }
+
+/-- `iogroup.groupConcurrent` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_6 : Func :=
+  { source_6 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.fieldPtr (.inst 2) 0)⟩,
+    ⟨4, 2, (.store (.inst 3) (.inst 0))⟩,
+    ⟨5, 5, (.fieldPtr (.inst 2) 1)⟩,
+    ⟨6, 2, (.store (.inst 5) (.agg 6 #[(.agg 7 #[(.enumTag 8 (0 : Int))])]))⟩,
+    ⟨7, 9, (.fieldPtr (.inst 2) 2)⟩,
+    ⟨8, 2, (.store (.inst 7) (.int 10 (0 : Int)))⟩,
+    ⟨9, 2, (.dbg (some "c") (some (.inst 2)))⟩,
+    ⟨10, 2, (.line 3)⟩,
+    ⟨11, 11, .alloc⟩,
+    ⟨12, 2, (.store (.inst 11) (.agg 12 #[]))⟩,
+    ⟨13, 2, (.dbg (some "g") (some (.inst 11)))⟩,
+    ⟨14, 16, .alloc⟩,
+    ⟨15, 2, (.store (.inst 14) (.int 15 (0 : Int)))⟩,
+    ⟨16, 2, (.line 5)⟩,
+    ⟨17, 2, (.block #[⟨18, 17, (.loop #[⟨19, 15, (.load (.inst 14))⟩,
+    ⟨20, 2, (.block #[⟨21, 18, (.bitcast false (.inst 19))⟩,
+    ⟨22, 19, (.cmp .lt (.inst 21) (.int 18 (2 : Int)))⟩,
+    ⟨42, 17, (.condBr (.inst 22) #[⟨23, 2, (.line 5)⟩,
+    ⟨26, 20, (.aggregateInit #[(.inst 2)])⟩,
+    ⟨28, 2, (.line 5)⟩,
+    ⟨29, 21, (.call (.func "Io.Group.concurrent__anon_b9fb58a31be9" false (some "iogroup.add")) #[(.inst 11), (.inst 0), (.inst 26)])⟩,
+    ⟨37, 2, (.try (.inst 29) #[⟨30, 23, (.errCode (.inst 29))⟩,
+    ⟨31, 2, (.line 4)⟩,
+    ⟨32, 2, (.call (.func "Io.Group.cancel" false none) #[(.inst 11), (.inst 0)])⟩,
+    ⟨33, 2, (.line 5)⟩,
+    ⟨34, 25, (.bitcast false (.inst 30))⟩,
+    ⟨35, 1, (.wrapErr (.inst 34))⟩,
+    ⟨36, 17, (.ret (.inst 35))⟩])⟩,
+    ⟨38, 2, (.line 5)⟩,
+    ⟨39, 2, (.dbg none none)⟩,
+    ⟨40, 17, (.br 20 .void)⟩] #[⟨41, 17, (.br 17 .void)⟩])⟩])⟩,
+    ⟨43, 15, (.arith .add .unchecked (.inst 19) (.int 15 (1 : Int)))⟩,
+    ⟨44, 2, (.store (.inst 14) (.inst 43))⟩,
+    ⟨45, 17, (.repeat 18)⟩])⟩])⟩,
+    ⟨46, 2, (.line 6)⟩,
+    ⟨47, 2, (.call (.func "Io.Group.cancel" false none) #[(.inst 11), (.inst 0)])⟩,
+    ⟨48, 2, (.line 7)⟩,
+    ⟨49, 9, (.fieldPtr (.inst 2) 2)⟩,
+    ⟨50, 10, (.load (.inst 49))⟩,
+    ⟨51, 2, (.line 7)⟩,
+    ⟨52, 1, (.wrapErrPayload (.inst 50))⟩,
+    ⟨53, 17, (.ret (.inst 52))⟩] }
+
+/-- `iogroup.groupCounter` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_7 : Func :=
+  { source_7 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.fieldPtr (.inst 2) 0)⟩,
+    ⟨4, 2, (.store (.inst 3) (.inst 0))⟩,
+    ⟨5, 5, (.fieldPtr (.inst 2) 1)⟩,
+    ⟨6, 2, (.store (.inst 5) (.agg 6 #[(.agg 7 #[(.enumTag 8 (0 : Int))])]))⟩,
+    ⟨7, 9, (.fieldPtr (.inst 2) 2)⟩,
+    ⟨8, 2, (.store (.inst 7) (.int 10 (0 : Int)))⟩,
+    ⟨9, 2, (.dbg (some "c") (some (.inst 2)))⟩,
+    ⟨10, 2, (.line 3)⟩,
+    ⟨11, 11, .alloc⟩,
+    ⟨12, 2, (.store (.inst 11) (.agg 12 #[]))⟩,
+    ⟨13, 2, (.dbg (some "g") (some (.inst 11)))⟩,
+    ⟨14, 16, .alloc⟩,
+    ⟨15, 2, (.store (.inst 14) (.int 15 (0 : Int)))⟩,
+    ⟨16, 2, (.line 4)⟩,
+    ⟨17, 2, (.block #[⟨18, 17, (.loop #[⟨19, 15, (.load (.inst 14))⟩,
+    ⟨20, 2, (.block #[⟨21, 18, (.bitcast false (.inst 19))⟩,
+    ⟨22, 19, (.cmp .lt (.inst 21) (.int 18 (3 : Int)))⟩,
+    ⟨36, 17, (.condBr (.inst 22) #[⟨23, 2, (.line 4)⟩,
+    ⟨28, 20, (.aggregateInit #[(.inst 2)])⟩,
+    ⟨30, 2, (.line 4)⟩,
+    ⟨31, 2, (.call (.func "Io.Group.async__anon_505b5abe572d" false (some "iogroup.add")) #[(.inst 11), (.inst 0), (.inst 28)])⟩,
+    ⟨32, 2, (.line 4)⟩,
+    ⟨33, 2, (.dbg none none)⟩,
+    ⟨34, 17, (.br 20 .void)⟩] #[⟨35, 17, (.br 17 .void)⟩])⟩])⟩,
+    ⟨37, 15, (.arith .add .unchecked (.inst 19) (.int 15 (1 : Int)))⟩,
+    ⟨38, 2, (.store (.inst 14) (.inst 37))⟩,
+    ⟨39, 17, (.repeat 18)⟩])⟩])⟩,
+    ⟨40, 2, (.line 5)⟩,
+    ⟨41, 22, (.call (.func "Io.Group.await" false none) #[(.inst 11), (.inst 0)])⟩,
+    ⟨47, 2, (.try (.inst 41) #[⟨42, 24, (.errCode (.inst 41))⟩,
+    ⟨43, 2, (.line 5)⟩,
+    ⟨44, 25, (.bitcast false (.inst 42))⟩,
+    ⟨45, 1, (.wrapErr (.inst 44))⟩,
+    ⟨46, 17, (.ret (.inst 45))⟩])⟩,
+    ⟨48, 2, (.line 6)⟩,
+    ⟨49, 9, (.fieldPtr (.inst 2) 2)⟩,
+    ⟨50, 10, (.load (.inst 49))⟩,
+    ⟨51, 2, (.line 6)⟩,
+    ⟨52, 1, (.wrapErrPayload (.inst 50))⟩,
+    ⟨53, 17, (.ret (.inst 52))⟩] }
+
+/-- The exported program. -/
+def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7] }
+
+instance : Models rawProgram := .empty rfl
+
+/-- The two programs differ in the bodies of their functions only. -/
+theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
+
+theorem rawAlike : Alike rawProgram program :=
+  .of_shells rawShells rfl (.inl rfl)
+
+/-- The steps from `raw_0` to `source_0`. -/
+def rawSteps_0 : List Step := [(.copies [2, 3, 4, 5, 6, 7, 11, 20, 21, 22, 24, 40, 43, 64, 71, 72, 73, 75, 83, 86]), (.rename (.node (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 8 48 (.node .nil 9 2 .nil))) 10 49 (.node (.node .nil 12 3 .nil) 13 50 (.node .nil 14 4 (.node .nil 15 51 .nil)))) 16 52 (.node (.node (.node .nil 17 53 .nil) 18 54 (.node .nil 19 55 (.node .nil 23 56 .nil))) 25 5 (.node (.node .nil 26 6 .nil) 27 57 (.node .nil 28 7 (.node .nil 29 8 .nil))))) 30 10 (.node (.node (.node (.node .nil 31 11 .nil) 32 58 (.node .nil 33 12 (.node .nil 34 9 .nil))) 35 59 (.node (.node .nil 36 60 .nil) 37 13 (.node .nil 38 14 (.node .nil 39 61 .nil)))) 42 62 (.node (.node (.node .nil 44 16 .nil) 45 63 (.node .nil 46 17 (.node .nil 47 18 .nil))) 50 64 (.node (.node .nil 51 19 .nil) 52 21 (.node .nil 53 65 (.node .nil 54 22 .nil)))))) 55 23 (.node (.node (.node (.node (.node .nil 56 20 .nil) 57 24 (.node .nil 58 25 (.node .nil 59 15 .nil))) 60 26 (.node (.node .nil 61 27 .nil) 62 28 (.node .nil 63 66 (.node .nil 65 29 .nil)))) 66 67 (.node (.node (.node .nil 67 30 .nil) 68 68 (.node .nil 69 69 (.node .nil 70 70 .nil))) 74 71 (.node (.node .nil 76 31 .nil) 77 32 (.node .nil 78 72 (.node .nil 79 33 .nil))))) 80 34 (.node (.node (.node (.node .nil 82 73 .nil) 85 74 (.node .nil 87 36 (.node .nil 88 75 .nil))) 89 37 (.node (.node .nil 90 38 .nil) 93 76 (.node .nil 94 39 (.node .nil 95 41 .nil)))) 96 77 (.node (.node (.node .nil 97 42 .nil) 98 43 (.node .nil 99 40 (.node .nil 100 78 .nil))) 101 79 (.node (.node .nil 103 44 (.node .nil 104 45 .nil)) 105 35 (.node .nil 106 46 (.node .nil 107 47 .nil))))))) (.node (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 9 (.node .nil 3 12 .nil))) 4 14 (.node (.node .nil 5 25 .nil) 6 26 (.node .nil 7 28 (.node .nil 8 29 .nil)))) 9 34 (.node (.node (.node .nil 10 30 .nil) 11 31 (.node .nil 12 33 (.node .nil 13 37 .nil))) 14 38 (.node (.node .nil 15 59 .nil) 16 44 (.node .nil 17 46 (.node .nil 18 47 .nil))))) 19 51 (.node (.node (.node (.node .nil 20 56 .nil) 21 52 (.node .nil 22 54 (.node .nil 23 55 .nil))) 24 57 (.node (.node .nil 25 58 .nil) 26 60 (.node .nil 27 61 (.node .nil 28 62 .nil)))) 29 65 (.node (.node (.node .nil 30 67 .nil) 31 76 (.node .nil 32 77 (.node .nil 33 79 .nil))) 34 80 (.node (.node .nil 35 105 .nil) 36 87 (.node .nil 37 89 (.node .nil 38 90 .nil)))))) 39 94 (.node (.node (.node (.node (.node .nil 40 99 .nil) 41 95 (.node .nil 42 97 (.node .nil 43 98 .nil))) 44 103 (.node (.node .nil 45 104 .nil) 46 106 (.node .nil 47 107 (.node .nil 48 8 .nil)))) 49 10 (.node (.node (.node .nil 50 13 .nil) 51 15 (.node .nil 52 16 (.node .nil 53 17 .nil))) 54 18 (.node (.node .nil 55 19 .nil) 56 23 (.node .nil 57 27 (.node .nil 58 32 .nil))))) 59 35 (.node (.node (.node (.node .nil 60 36 .nil) 61 39 (.node .nil 62 42 (.node .nil 63 45 .nil))) 64 50 (.node (.node .nil 65 53 .nil) 66 63 (.node .nil 67 66 (.node .nil 68 68 .nil)))) 69 69 (.node (.node (.node .nil 70 70 .nil) 71 74 (.node .nil 72 78 (.node .nil 73 82 .nil))) 74 85 (.node (.node .nil 75 88 (.node .nil 76 93 .nil)) 77 96 (.node .nil 78 100 (.node .nil 79 101 .nil))))))) 80)]
+
+/-- The steps from `raw_1` to `source_1`. -/
+def rawSteps_1 : List Step := [(.copies [2, 3, 4, 5, 6, 7, 11, 20, 21, 22, 24, 40, 43, 59, 66, 67, 68, 70, 78, 81]), (.rename (.node (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 8 40 .nil)) 9 2 (.node (.node .nil 10 41 .nil) 12 3 (.node .nil 13 42 .nil))) 14 4 (.node (.node (.node .nil 15 43 .nil) 16 44 (.node .nil 17 45 .nil)) 18 46 (.node (.node .nil 19 47 .nil) 23 48 (.node .nil 25 5 (.node .nil 26 6 .nil))))) 27 49 (.node (.node (.node (.node .nil 28 7 .nil) 29 8 (.node .nil 30 10 .nil)) 31 11 (.node (.node .nil 32 50 .nil) 33 12 (.node .nil 34 9 (.node .nil 35 51 .nil)))) 36 52 (.node (.node (.node .nil 37 13 .nil) 38 14 (.node .nil 39 53 .nil)) 42 54 (.node (.node .nil 44 16 .nil) 45 55 (.node .nil 46 17 (.node .nil 47 18 .nil)))))) 50 56 (.node (.node (.node (.node (.node .nil 51 19 .nil) 52 20 (.node .nil 53 21 .nil)) 54 15 (.node (.node .nil 55 22 .nil) 56 23 (.node .nil 57 24 (.node .nil 58 57 .nil)))) 60 25 (.node (.node (.node .nil 61 58 .nil) 62 26 (.node .nil 63 59 .nil)) 64 60 (.node (.node .nil 65 61 .nil) 69 62 (.node .nil 71 27 (.node .nil 72 28 .nil))))) 73 63 (.node (.node (.node (.node .nil 74 29 .nil) 75 30 (.node .nil 77 64 .nil)) 80 65 (.node (.node .nil 82 32 .nil) 83 66 (.node .nil 84 33 (.node .nil 85 34 .nil)))) 88 67 (.node (.node (.node .nil 89 35 .nil) 90 68 (.node .nil 91 69 .nil)) 93 36 (.node (.node .nil 94 37 .nil) 95 31 (.node .nil 96 38 (.node .nil 97 39 .nil))))))) (.node (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 9 .nil)) 3 12 (.node (.node .nil 4 14 .nil) 5 25 (.node .nil 6 26 .nil))) 7 28 (.node (.node (.node .nil 8 29 .nil) 9 34 (.node .nil 10 30 .nil)) 11 31 (.node (.node .nil 12 33 .nil) 13 37 (.node .nil 14 38 (.node .nil 15 54 .nil))))) 16 44 (.node (.node (.node (.node .nil 17 46 .nil) 18 47 (.node .nil 19 51 .nil)) 20 52 (.node (.node .nil 21 53 .nil) 22 55 (.node .nil 23 56 (.node .nil 24 57 .nil)))) 25 60 (.node (.node (.node .nil 26 62 .nil) 27 71 (.node .nil 28 72 .nil)) 29 74 (.node (.node .nil 30 75 .nil) 31 95 (.node .nil 32 82 (.node .nil 33 84 .nil)))))) 34 85 (.node (.node (.node (.node (.node .nil 35 89 .nil) 36 93 (.node .nil 37 94 .nil)) 38 96 (.node (.node .nil 39 97 .nil) 40 8 (.node .nil 41 10 (.node .nil 42 13 .nil)))) 43 15 (.node (.node (.node .nil 44 16 .nil) 45 17 (.node .nil 46 18 .nil)) 47 19 (.node (.node .nil 48 23 .nil) 49 27 (.node .nil 50 32 (.node .nil 51 35 .nil))))) 52 36 (.node (.node (.node (.node .nil 53 39 .nil) 54 42 (.node .nil 55 45 .nil)) 56 50 (.node (.node .nil 57 58 .nil) 58 61 (.node .nil 59 63 (.node .nil 60 64 .nil)))) 61 65 (.node (.node (.node .nil 62 69 .nil) 63 73 (.node .nil 64 77 .nil)) 65 80 (.node (.node .nil 66 83 .nil) 67 88 (.node .nil 68 90 (.node .nil 69 91 .nil))))))) 70)]
+
+/-- The steps from `raw_2` to `source_2`. -/
+def rawSteps_2 : List Step := [(.copies [1, 2, 3, 5, 14, 15, 16, 18]), (.rename (.node (.node (.node (.node .nil 0 0 .nil) 4 8 (.node .nil 6 1 .nil)) 7 9 (.node (.node .nil 8 2 .nil) 9 10 (.node .nil 10 11 (.node .nil 11 12 .nil)))) 12 13 (.node (.node (.node .nil 13 14 .nil) 17 15 (.node .nil 19 3 (.node .nil 20 4 .nil))) 21 16 (.node (.node .nil 22 5 .nil) 23 6 (.node .nil 24 17 (.node .nil 25 7 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 6 (.node .nil 2 8 .nil)) 3 19 (.node (.node .nil 4 20 .nil) 5 22 (.node .nil 6 23 (.node .nil 7 25 .nil)))) 8 4 (.node (.node (.node .nil 9 7 .nil) 10 9 (.node .nil 11 10 (.node .nil 12 11 .nil))) 13 12 (.node (.node .nil 14 13 .nil) 15 17 (.node .nil 16 21 (.node .nil 17 24 .nil))))) 18)]
+
+/-- The steps from `raw_3` to `source_3`. -/
+def rawSteps_3 : List Step := [(.copies [2, 3, 4, 5, 6, 7, 9, 16, 17, 18, 20, 32, 35]), (.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 8 20 .nil)) 10 2 (.node (.node .nil 11 21 .nil) 12 3 (.node .nil 13 22 .nil))) 14 23 (.node (.node (.node .nil 15 24 .nil) 19 25 (.node .nil 21 4 .nil)) 22 5 (.node (.node .nil 23 26 .nil) 24 6 (.node .nil 25 27 (.node .nil 26 7 .nil))))) 27 29 (.node (.node (.node (.node .nil 28 11 .nil) 29 12 (.node .nil 30 13 .nil)) 31 30 (.node (.node .nil 34 31 .nil) 36 14 (.node .nil 37 32 (.node .nil 38 15 .nil)))) 39 16 (.node (.node (.node .nil 42 33 .nil) 43 17 (.node .nil 44 18 .nil)) 45 28 (.node (.node .nil 46 9 .nil) 47 10 (.node .nil 48 8 (.node .nil 49 19 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 10 .nil)) 3 12 (.node (.node .nil 4 21 .nil) 5 22 (.node .nil 6 24 .nil))) 7 26 (.node (.node (.node .nil 8 48 .nil) 9 46 (.node .nil 10 47 .nil)) 11 28 (.node (.node .nil 12 29 .nil) 13 30 (.node .nil 14 36 (.node .nil 15 38 .nil))))) 16 39 (.node (.node (.node (.node .nil 17 43 .nil) 18 44 (.node .nil 19 49 .nil)) 20 8 (.node (.node .nil 21 11 .nil) 22 13 (.node .nil 23 14 (.node .nil 24 15 .nil)))) 25 19 (.node (.node (.node .nil 26 23 .nil) 27 25 (.node .nil 28 45 .nil)) 29 27 (.node (.node .nil 30 31 .nil) 31 34 (.node .nil 32 37 (.node .nil 33 42 .nil)))))) 34)]
+
+/-- The steps from `raw_4` to `source_4`. -/
+def rawSteps_4 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 8 (.node .nil 2 1 (.node .nil 3 2 .nil))) 4 9 (.node (.node .nil 5 4 (.node .nil 6 5 .nil)) 7 6 (.node .nil 8 3 (.node .nil 9 7 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 (.node .nil 3 8 .nil))) 4 5 (.node (.node .nil 5 6 (.node .nil 6 7 .nil)) 7 9 (.node .nil 8 1 (.node .nil 9 4 .nil)))) 10)]
+
+attribute [local cbv_eval] callee_0 callee_3
+
+set_option maxHeartbeats 1120000 in
+set_option cbv.maxSteps 1900000 in
+set_option maxRecDepth 13000 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_0 :
+    Step.chain .le rawSteps_0 raw_0 = Step.chain .eq [] source_0 := by
+  cbv
+
+set_option maxHeartbeats 1040000 in
+set_option cbv.maxSteps 1700000 in
+set_option maxRecDepth 12000 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_1 :
+    Step.chain .le rawSteps_1 raw_1 = Step.chain .eq [] source_1 := by
+  cbv
+
+set_option maxHeartbeats 980000 in
+set_option cbv.maxSteps 1550000 in
+set_option maxRecDepth 11250 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_2 :
+    Step.chain .le rawSteps_2 raw_2 = Step.chain .eq [] source_2 ∧
+    Step.chain .le rawSteps_3 raw_3 = Step.chain .eq [] source_3 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) source_4.body.toList = true ∧
+    Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).reachedUnreachable"]) raw_4.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+
+theorem raw_bound_0 : Bound .le raw_0 source_0 :=
+  Step.bound_of_chain _ _ raw_steps_0 rfl
+
+theorem raw_bound_1 : Bound .le raw_1 source_1 :=
+  Step.bound_of_chain _ _ raw_steps_1 rfl
+
+theorem raw_bound_2 : Bound .le raw_2 source_2 :=
+  Step.bound_of_chain _ _ raw_steps_2.1 rfl
+
+theorem raw_bound_3 : Bound .le raw_3 source_3 :=
+  Step.bound_of_chain _ _ raw_steps_2.2.1 rfl
+
+theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
+  Step.bound_of_chain _ _ raw_steps_2.2.2.2.1 rfl
+
+-- The exported program's step policy.
+theorem rawPolicies : rawProgram.tickPolicies =
+    #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
+      ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),
+      ("Io.Mutex.tryLock", { loop := true, entry := false, frame := false }),
+      ("Io.Mutex.unlock", { loop := true, entry := false, frame := false }),
+      ("debug.assert", { loop := false, entry := false, frame := false }),
+      ("iogroup.add", { loop := true, entry := false, frame := false }),
+      ("iogroup.groupConcurrent", { loop := true, entry := false, frame := false }),
+      ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+
+def rawNames_eq : Table := ["debug.assert"]
+
+def rawCalled_eq : Table := rawNames_eq
+
+theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
+    (run rawProgram n args) = (run program n args) :=
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, trivial⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_4, false, _, rfl, raw_steps_2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩)
+    (closed_of_calls ⟨⟨source_4, false, _, rfl, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩)
+    (fun _ h => .inl h) hn args
+
+theorem rawClosedTable : Closed program table (table ++ []) = true :=
+  closed_of_calls ⟨⟨source_4, false, _, rfl, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩
+
+/-- `debug.assert`, as exported. -/
+theorem debug_assert_raw (p0 : Bool) (m : Zig.Mem) :
+    (run rawProgram "debug.assert" [(Value.bool p0)]).run m =
+      (fun _ => (Value.void, m)) <$> Iogroup.debug_assert p0 := by
+  have h : (run program "debug.assert" [(Value.bool p0)]).run m =
+      (fun _ => (Value.void, m)) <$> Iogroup.debug_assert p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact debug_assert_run p0 m
+  rw [raw_run_eq (n := "debug.assert") (by decide) [(Value.bool p0)]]
+  exact h
+
+instance : Environment Iogroup.Tgt rawProgram := .empty (by decide +kernel)
+
+theorem rawOpen : openCall Iogroup.Tgt program = openCall Iogroup.Tgt rawProgram :=
+  openCall_of_shells rawShells rfl (.inl (by decide +kernel))
+
+theorem raw_conc_le (n : String) (args : List Value) :
+    RlM .le (runConc Iogroup.Tgt rawProgram table concTable n args) (runConc Iogroup.Tgt program table concTable n args) :=
+  have h : Linked .le rawProgram program table := ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, trivial⟩
+  have hc : Linked .le rawProgram program concTable := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, trivial⟩⟩⟩⟩
+  have hr := runConc_linked (r := .le) Iogroup.Tgt h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel)) rawOpen
+    hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args
+  hr
+
+/-- `Io.Mutex.lock`, as exported. -/
+theorem Io_Mutex_lock_raw (p0 : Zig.Ptr) (p1 : Zig.Io) :
+    Lean.Order.PartialOrder.rel (runConc Iogroup.Tgt rawProgram table concTable "Io.Mutex.lock" [(Value.ptr p0), (Value.handle .io)])
+      ((fun v => (Value.ofExcept (fun _ => Value.void) v)) <$> Iogroup.Io_Mutex_lock p0 p1) :=
+  RlM.trans (r := .le) (raw_conc_le "Io.Mutex.lock" [(Value.ptr p0), (Value.handle .io)])
+    (RlM.of_eq (Io_Mutex_lock_run p0 p1))
+
+/-- `Io.Mutex.lockUncancelable`, as exported. -/
+theorem Io_Mutex_lockUncancelable_raw (p0 : Zig.Ptr) (p1 : Zig.Io) :
+    Lean.Order.PartialOrder.rel (runConc Iogroup.Tgt rawProgram table concTable "Io.Mutex.lockUncancelable" [(Value.ptr p0), (Value.handle .io)])
+      ((fun _ => Value.void) <$> Iogroup.Io_Mutex_lockUncancelable p0 p1) :=
+  RlM.trans (r := .le) (raw_conc_le "Io.Mutex.lockUncancelable" [(Value.ptr p0), (Value.handle .io)])
+    (RlM.of_eq (Io_Mutex_lockUncancelable_run p0 p1))
+
+/-- `Io.Mutex.tryLock`, as exported. -/
+theorem Io_Mutex_tryLock_raw (p0 : Zig.Ptr) :
+    Lean.Order.PartialOrder.rel (runConc Iogroup.Tgt rawProgram table concTable "Io.Mutex.tryLock" [(Value.ptr p0)])
+      ((fun v => (Value.bool v)) <$> Iogroup.Io_Mutex_tryLock p0) :=
+  RlM.trans (r := .le) (raw_conc_le "Io.Mutex.tryLock" [(Value.ptr p0)])
+    (RlM.of_eq (Io_Mutex_tryLock_run p0))
+
+/-- `Io.Mutex.unlock`, as exported. -/
+theorem Io_Mutex_unlock_raw (p0 : Zig.Ptr) (p1 : Zig.Io) :
+    Lean.Order.PartialOrder.rel (runConc Iogroup.Tgt rawProgram table concTable "Io.Mutex.unlock" [(Value.ptr p0), (Value.handle .io)])
+      ((fun _ => Value.void) <$> Iogroup.Io_Mutex_unlock p0 p1) :=
+  RlM.trans (r := .le) (raw_conc_le "Io.Mutex.unlock" [(Value.ptr p0), (Value.handle .io)])
+    (RlM.of_eq (Io_Mutex_unlock_run p0 p1))
 
 end Iogroup.AirCert

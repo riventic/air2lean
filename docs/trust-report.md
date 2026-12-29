@@ -108,11 +108,11 @@ Decoding is unproved Lean code. Its rejection policy (V05) is regression-tested;
 
 ### Canonicalization (reference validation, copy forwarding, renumbering)
 
-The Raw pipeline's connection to normalized snapshots, reference validation, copy forwarding and the other rewrites remain unproved (V02 research). The separate debug-ID and renumbering stages certify only their stated maps of reified Func values. Complete structural native comparisons bind actual before/after snapshots to those maps as evidence, not a kernel proof of Raw, decoding, normalization or serialization; where the renumbering comparison fails, `renumber` stays trusted.
+The Raw pipeline's connection to normalized snapshots, reference validation, copy forwarding and the other rewrites remain unproved (V02 research). The separate debug-ID and renumbering stages certify only their stated maps of reified Func values. Complete structural native comparisons bind actual before/after snapshots to those maps as evidence, not a kernel proof of Raw, decoding, normalization or serialization; where the renumbering comparison fails, `renumber` stays trusted. For a certified function with a theorem `<f>_raw` the kernel checks every rewrite from the decoded exported function to the canonical one (Step.bound_of_chain, run_linked, runConc_linked in CanonChain.lean), so Canon.lean and these native comparisons are not trusted for that theorem; the decoding, and the emitted definition of an uncertified function, still are.
 
-- Components: `Air2Lean/Air/Canon.lean`, `Air2Lean/CanonCertificate.lean`
+- Components: `Air2Lean/Air/Canon.lean`, `Air2Lean/CanonCertificate.lean`, `Air2Lean/CanonChain.lean`, `Air2Lean/RawCertificate.lean`
 - Premises: [TRU-02](premises.md#tru-02)
-- Further evidence (not a check of this stage): `scripts/check.sh`, `scripts/mutate.sh`, `scripts/gen-integrity.py`, `Air2Lean/CanonCertificate.lean`, `tests/roadmap/air-semantics/CanonBinding.lean`
+- Further evidence (not a check of this stage): `scripts/check.sh`, `scripts/mutate.sh`, `scripts/gen-integrity.py`, `Air2Lean/CanonCertificate.lean`, `Air2Lean/CanonChain.lean`, `tests/roadmap/air-semantics/CanonBinding.lean`, `tests/roadmap/air-semantics/RawReasons.lean`, `tests/roadmap/air-semantics/RoundTrip.lean`
 
 ### Values with undefined parts carried as bytes (input of an AIR certificate)
 

@@ -104,8 +104,8 @@ MUTATIONS = {
     'gcd-rem-as-divtrunc': ('Recursion', '(.div .rem (.inst 0) (.inst 1))', '(.div .divTrunc (.inst 0) (.inst 1))', 'gcd_step', 'def'),
     'iseven-ret-false': ('Recursion', '(.ret (.bool true))', '(.ret (.bool false))', 'isEven_step', 'def'),
     # The step policy table (`Eval.tickPolicies_of`): a function that is said to loop.
-    'policy-loop-flag': ('Errors', '("errors.sumDigits", { loop := false, entry := false, frame := false })',
-                         '("errors.sumDigits", { loop := true, entry := false, frame := false })', 'policies', 'once'),
+    'policy-loop-flag': ('Errors', 'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := false, entry := false, frame := false })',
+                         'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := true, entry := false, frame := false })', 'policies', 'once'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
     'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
     'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
@@ -139,6 +139,28 @@ MUTATIONS = {
     # A tagged union's payload of another field of the same type, and a test of another tag; a null test.
     'area-other-field': ('Variants', '(.structFieldVal (.inst 0) 0)', '(.structFieldVal (.inst 0) 2)', 'area_step', 'def'),
     'isround-other-tag': ('Variants', '(.enumTag 3 (0 : Int))', '(.enumTag 3 (3 : Int))', 'isRound_step', 'def'),
+    # The chain from the exported function to the canonical one, a mutant per link: the exported body, a step's
+    # data (another ID, two IDs made one, a rewrite left out), the relation of the steps (an item read is no
+    # equality), the step policies, and the names, which must be closed under calls.
+    'raw-body-other-mode': ('Basic', '⟨4, 0, (.arith .mul .checked (.inst 0) (.inst 3))⟩',
+                            '⟨4, 0, (.arith .mul .wrap (.inst 0) (.inst 3))⟩', 'raw_steps_0', 'once'),
+    'raw-step-other-id': ('Basic', 'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
+                          '.nil 2 5 .nil)) 3 2',
+                          'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
+                          '.nil 2 5 .nil)) 3 3', 'raw_steps_0', 'once'),
+    'raw-step-ids-collapsed': ('Basic', 'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
+                               '.nil 2 5 .nil)) 3 2',
+                               'def rawSteps_3 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 1 (.node '
+                               '.nil 2 2 .nil)) 3 2', 'raw_steps_0', 'once'),
+    'raw-step-missing': ('Slices', 'def rawSteps_0 : List Step := [(.copies [2, 3, 4, 6]), ', 'def rawSteps_0 : List Step := [',
+                         'raw_steps_0', 'once'),
+    'raw-relation-too-strong': ('Slices', 'Step.chain .ub rawSteps_0 raw_0 ', 'Step.chain .eq rawSteps_0 raw_0 ',
+                                'raw_steps_0', 'once'),
+    'raw-policy-other': ('Basic', 'rawProgram.tickPolicies =\n    #[("basic.absDiff", { loop := false',
+                         'rawProgram.tickPolicies =\n    #[("basic.absDiff", { loop := true', 'rawPolicies', 'once'),
+    'raw-names-not-closed': ('Basic', "(callsTo false [\"debug.FullPanic((function 'defaultPanic')).outOfBounds\", "
+                             '"basic.weightedTardiness"]) raw_6.', "(callsTo false [\"debug.FullPanic((function 'defaultPanic'))"
+                             '.outOfBounds"]) raw_6.', 'raw_steps_1', 'once'),
     'lenor-null-as-nonnull': ('Slices', '(.isNonNull (.inst 0))', '(.isNull (.inst 0))', 'lenOr_step', 'def'),
 }
 
@@ -1362,7 +1384,8 @@ REGISTRY_CERTIFIED = {'0.14.1': FILES_CERTIFIED, '0.15.2': FILES_CERTIFIED, '0.1
 # theorem that must break. The first oracle has no answer, which satisfies every inequality; the second reads
 # another argument.
 MODEL_MUTANTS = {
-    'model-oracle-stuck': ('⟨models⟩', '⟨fun _ _ => StateT.lift stuck⟩', 'air2lean_model_0_call'),
+    'model-oracle-stuck': ('Models program := ⟨models⟩', 'Models program := ⟨fun _ _ => StateT.lift stuck⟩',
+                           'air2lean_model_0_call'),
     'model-other-decoder': ('air2lean_model_0 ((args.getD 0 .void).toBV 32)', 'air2lean_model_0 ((args.getD 1 .void).toBV 32)',
                             'models_air2lean_model_0'),
 }

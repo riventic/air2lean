@@ -1,4 +1,5 @@
 import Air2Lean.CanonBoolOps
+import Air2Lean.CanonChain
 import Air2Lean.CanonDebug
 import Air2Lean.CanonDupCheck
 import Air2Lean.CanonLanes
@@ -276,6 +277,65 @@ def boundRel (pre post : Func) : Option Sem.Rel :=
 
 /-- The pair is bound in `=` or `⊑` (`boundRel`): the rewrite is on neither report line. -/
 def bound (pre post : Func) : Bool := (boundRel pre post).any (· != .ub)
+
+/-- The first static type of each instruction of `f`, as the data of a step (`typeTable`). -/
+def typeSteps (f : Func) : Sem.IdTable TyId := .ofList (typeTable f).toList
+
+/-- The steps (`Sem.Step`) of the first binding that holds between the two functions as they are, in the
+order of `boundRel`: the same guesses, as data for the chain of a certificate. -/
+def stepsAsIs (pre post : Func) : Option (List Sem.Step) :=
+  let gone := droppedIds pre post
+  let set : Std.HashSet InstId := .ofList gone
+  let dup (f : Func) : Option Sem.Step :=
+    let types := typeTable f
+    let T : InstId → Option TyId := (types[·]?)
+    if Walk.everyBody (DupCheck.typedAt T) f.body.toList && dropWalkBound (DupCheck.typedHead f T) f post then
+      some (.dupTyped gone (typeSteps f))
+    else if dropWalkBound DupCheck.dupHead f post then some (.dup gone)
+    else none
+  if sameFunction pre post then some []
+  else if renumberBound pre post then
+    let pairs := (Std.HashMap.ofList (renumberPairs pre post)).toList
+    some [.rename (.ofList pairs) (.ofList (pairs.map fun (a, b) => (b, a))) (pairs.foldl (fun n p => max n (p.2 + 1)) 0)]
+  else if boolOpsBound pre post then some [.boolOps]
+  else if lanesBound pre post then
+    some [.lanes (post.allInsts.toList.filterMap fun i => match i.op with | .elemPtr _ .void => some i.id | _ => none)]
+  else if let some s := dup pre then some [s]
+  else if zeroLeBound pre post then some [.zeroLe gone]
+  else if trueChecksBound pre post then
+    (dup (TrueCheck.zeroLeFunc set.contains pre)).map ([.zeroLe gone, ·])
+  else if copyBound pre post then some [.copies gone]
+  else if ubDropBound pre post then
+    let (dead, folds) := dropSets .ub pre post
+    some [.drop (gone.filter dead.contains) (gone.filterMap fun i => folds[i]?.map (i, ·)) (typeSteps pre)]
+  else if sinkBound pre post then
+    let sunk := sunkIds pre post
+    some [.sink (pre.allInsts.toList.map (·.id) |>.filter sunk.contains)]
+  else none
+
+/-- The debug information of `f`, as a step. -/
+def debugStep (f : Func) : Sem.Step :=
+  .debug (f.allInsts.toList.filterMap fun i => if Drop.isDebug i.op then some i.id else none)
+
+/-- The steps from the function before the fired rewrites `steps` (`normalizeTraced`) to the one after them, or
+the name of a rewrite without a binding. From the first rewrite that is bound only without debug information
+on, the steps are of the functions without it, and the second list removes it from the last function. -/
+def chainSteps (steps : Array (String × Option (Func × Func))) :
+    Except String (List Sem.Step × List Sem.Step) := do
+  let mut out : List Sem.Step := []
+  let mut stripped := false
+  let mut last : Option Func := none
+  for (name, pair) in steps do
+    let some (pre, post) := pair | throw s!"`{name}`, whose input or output does not decode"
+    last := some post
+    if !stripped then
+      if let some s := stepsAsIs pre post then
+        out := out ++ s
+        continue
+    let some s := (do stepsAsIs (← noDebug? pre) (← noDebug? post)) | throw s!"`{name}`, which has no binding"
+    out := out ++ (if stripped then s else debugStep pre :: s)
+    stripped := true
+  return (out, if stripped then (last.map debugStep).toList else [])
 
 /-- The report lines of a certificate (docs/air-semantics.md §Canonicalization) for the fired
 rewrites (`normalizeTraced`'s decoded steps), each pair after `fix` (the compilation's error

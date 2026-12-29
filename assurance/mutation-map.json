@@ -8073,6 +8073,81 @@
           "category": "other"
         },
         {
+          "name": "raw-body-other-mode",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "raw-step-other-id",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "raw-step-ids-collapsed",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "raw-step-missing",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "raw-relation-too-strong",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "raw-policy-other",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "raw-names-not-closed",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "chain-rename-unchecked",
+          "path": "tests/roadmap/air-semantics/chain_mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "chain-copies-unchecked",
+          "path": "tests/roadmap/air-semantics/chain_mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "chain-drop-as-eq",
+          "path": "tests/roadmap/air-semantics/chain_mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "chain-skips-obligation",
+          "path": "tests/roadmap/air-semantics/chain_mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "chain-names-open",
+          "path": "tests/roadmap/air-semantics/chain_mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "chain-pointers-open",
+          "path": "tests/roadmap/air-semantics/chain_mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "chain-shell-without-types",
+          "path": "tests/roadmap/air-semantics/chain_mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "chain-open-calls-unchecked",
+          "path": "tests/roadmap/air-semantics/chain_mutations.py",
+          "category": "other"
+        },
+        {
           "name": "view-call-slot-unchecked",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"

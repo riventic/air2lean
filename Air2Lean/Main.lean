@@ -9,6 +9,7 @@ import Air2Lean.RuntimeRevision
 import Air2Lean.Device
 import Air2Lean.Certificate
 import Air2Lean.CanonCertificate
+import Air2Lean.RawCertificate
 import Air2Lean.Census
 import Air2Lean.LibmLink
 import Air2Lean.OpTable
@@ -525,6 +526,8 @@ private def run (args : List String) : IO UInt32 := do
       -- `CanonCertificate.reportLines`) and for `--canon-trace-json` (all of them).
       let mut canonFired : Array (String × Array String × Array String) := #[]
       let mut canonTrace : Array (String × Array String) := #[]
+      -- Each function before its rewrites, for the certificate's theorems about it (`RawCertificate`).
+      let mut exported : Array (Except String RawCertificate.Exported) := #[]
       let mut err : Option String := none
       for (path, contents) in jsonPaths.zip rewrittenTexts do
         if err.isNone then
@@ -540,20 +543,27 @@ private def run (args : List String) : IO UInt32 := do
                 let (offset, before, after) ← normalizeDebugTrace raw
                 let before ← withErrorTable before errorTable
                 let after ← withErrorTable after errorTable
-                pure (after, some (offset, before, after), #[], #[], #[])
+                pure (after, some (offset, before, after), #[], #[], #[], .error "")
               else
                 let certifies := a.airCertificate.isSome || a.semanticsCensusJson.isSome
                 let (f, steps) ← normalizeTraced raw (track := certifies || a.canonTraceJson.isSome)
                 let f ← withErrorTable f errorTable
                 let (trusted, ubRefined) := if certifies then
                   CanonCertificate.reportLines (withErrorTable · errorTable) steps else (#[], #[])
-                pure (f, none, steps.map (·.1), trusted, ubRefined)
-              : Except String
-                  (Func × Option (Nat × Func × Func) × Array String × Array String × Array String))
+                -- Each fired rewrite's input is the output of the one before it.
+                let first : Except String Func := match steps[0]? with
+                  | some (name, pair) => (pair.map (·.1)).elim (.error s!"the input of `{name}` does not decode")
+                      (withErrorTable · errorTable)
+                  | none => .ok f
+                pure (f, none, steps.map (·.1), trusted, ubRefined,
+                  if a.airCertificate.isNone then .error "no certificate" else first.map fun func =>
+                    ({ func, steps := CanonCertificate.chainSteps steps } : RawCertificate.Exported))
+              : Except String (Func × Option (Nat × Func × Func) × Array String × Array String × Array String ×
+                  Except String RawCertificate.Exported))
             times := { times with normalize := times.normalize + normalizeNs }
             match normalized with
             | .error e => err := some s!"{path}: {e}"
-            | .ok (f, snapshot, fired, trusted, ubRefined) =>
+            | .ok (f, snapshot, fired, trusted, ubRefined, before) =>
               if let some pair := snapshot then canonSnapshots := canonSnapshots.push pair
               else
                 canonFired := canonFired.push (f.name, trusted, ubRefined)
@@ -561,6 +571,8 @@ private def run (args : List String) : IO UInt32 := do
               -- The options that select the model travel with the function (`Dialect`): the
               -- emitter and the AIR interpreter (`Sem`) read them there.
               let f := { f with dialect := f.dialect.withOptions a.assumeNoLibc a.floatSemantics }
+              exported := exported.push <| before.map fun e =>
+                { e with func := { e.func with dialect := f.dialect } }
               let (checkedOne, checkNs) ← timed fun _ => check f device
               times := { times with check := times.check + checkNs }
               match checkedOne with
@@ -715,7 +727,19 @@ private def run (args : List String) : IO UInt32 := do
                     try certificateMetadata genModule modules catch error =>
                       throw (IO.userError (certificateFailure s!"compiler metadata: {error}"))
                   else pure (Lean.Json.mkObj [("fixpoint_groups", .arr #[])])
-                match Certificate.emit program a.ns parts genModule metadata canonFired with
+                -- The exported functions, linked as the canonical ones are (`checked`).
+                let before : Except String (Array RawCertificate.Exported) := do
+                  let before ← exported.mapM id
+                  let fs := before.map (·.func)
+                  let fs ← resolveExterns fs models (← exportRecordsFor fs exportTable) a.assumeWeakExports
+                  let fs := fs.map ({ · with openFnTys := (funcs[0]?.map (·.openFnTys)).getD #[] })
+                  let fs ← FastMath.lower (← carryUndefined fs (fun name => models.any (·.symbol == name)) device)
+                  -- In the order of the program.
+                  program.funcs.mapM fun f => match (before.zip fs).find? (·.2.name == f.name) with
+                    | some (e, func) => pure { e with func }
+                    | none => throw s!"no exported function of {f.name}"
+                match (Certificate.emit program a.ns parts genModule metadata canonFired).map
+                    (RawCertificate.extend · program before a.ns parts canonFired) with
                 | .ok cert => pure (some (path, cert))
                 | .error error => throw (IO.userError (certificateFailure error))
               | _ => pure none
