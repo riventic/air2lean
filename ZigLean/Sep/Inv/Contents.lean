@@ -15,8 +15,8 @@ these in any order (`R` is `List.Perm`: a **heap**, which has the order `HeapOrd
 
 The walks keep the relation folded and prove it by the rules below: the empty structure, a step that leaves the contents
 alone, a push, a pop of the last item, and a pop of the first item of a heap, which is a least one. Each leaves an
-equation between the values of the specification's function before and after the step, at the item that is moved and any
-other contents, which arithmetic decides by the client's equations of the function (`@[fsym_arith]`). At an exit the
+equation between the values of the specification's function before and after the step, at the item that is moved and the
+rest of the contents, which arithmetic decides by the client's equations of the function (`@[fsym_arith]`). At an exit the
 function is constant, and the relation reads as an equation (`contents_const`).
 -/
 

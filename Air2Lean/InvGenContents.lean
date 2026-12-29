@@ -1,5 +1,4 @@
 import Air2Lean.InvGenHeap
-import Air2Lean.InvGenSwitch
 
 /-!
 # Loops that move items in and out of a structure (P09, docs/invariant-synthesis.md)
