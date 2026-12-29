@@ -1752,7 +1752,7 @@ tests that on the differential corpus (`tests/diff/<ex>/inputs/<fn>.jsonl`,
 export for the Zig version, never a golden of another version) with every corpus input, from the
 interpreter's memory at program start under the harness's placement (`withGlobals`, as the model
 runs from `mem0 .fresh`; empty for a program without one) plus the input's buffers after the
-global blocks. Each outcome is compared three ways:
+global blocks. An input has no value for a `std.Io` parameter: it is the model's one `Io`, as in the generated model's run. Each outcome is compared three ways:
 
 * with the generated model's outcome (`scripts/diff.sh`'s Lean side): the two must be the same
   value, buffer bytes (undefined bytes included) and returned error, or the same `Zig.Error`;

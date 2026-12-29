@@ -229,19 +229,34 @@ structure Input where
   args : Array Json
   showBufs : Bool
 
+/-- Is `t` `std.Io`? A line has no value for such a parameter: the harness gives its own `Io`, and the model has one. -/
+def isIo (f : Func) (t : TyId) : Bool := f.types[t]? matches some .io
+
+/-- The parameters that a line has values for. -/
+def givenParams (f : Func) : Array TyId := f.params.filter (!isIo f ·)
+
+/-- The arguments of the parameters `ts`: the values `vs` of a line, and `std.Io` at its places. -/
+def withIo (f : Func) : List TyId → List Value → List Value
+  | [], vs => vs
+  | t :: ts, vs =>
+    if isIo f t then .handle .io :: withIo f ts vs
+    else match vs with
+      | v :: vs => v :: withIo f ts vs
+      | [] => []
+
 def parseInput (f : Func) (j : Json) : Except String Input := do
   match j with
   | .arr items =>
     -- Arguments by value: a slice is its items, which go to a buffer of their own.
     let mut bufs := #[]
     let mut args := #[]
-    for (t, a) in f.params.zip items do
+    for (t, a) in (givenParams f).zip items do
       match f.plainSlice t, pointee? f t, a with
       | true, some c, .arr xs =>
         args := args.push (Json.mkObj [("buf", bufs.size), ("off", (0 : Nat)), ("len", xs.size)])
         bufs := bufs.push (.inr (c, xs))
       | _, _, a => args := args.push a
-    unless items.size == f.params.size do throw "the argument count is not the parameter count"
+    unless items.size == (givenParams f).size do throw "the argument count is not the parameter count"
     pure ⟨bufs, args, false⟩
   | j =>
     let bufs ← (← (← field j "bufs").getArr?).mapM fun b => do
@@ -250,7 +265,7 @@ def parseInput (f : Func) (j : Json) : Except String Input := do
     let .obj kvs := j | throw "an input that is neither an array nor an object"
     unless kvs.toList.all (fun (k, _) => k == "bufs" || k == "args") do
       throw "an input field other than bufs and args"
-    unless args.size == f.params.size do throw "the argument count is not the parameter count"
+    unless args.size == (givenParams f).size do throw "the argument count is not the parameter count"
     pure ⟨bufs, args, true⟩
 
 /-- Make the input buffers, 16-byte aligned stack blocks after the `g` global blocks, as
@@ -399,10 +414,10 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
     Except String (Input × List Value × Zig.Mem) := do
   let g := start.blocks.size
   let input ← parseInput f (← Json.parse line)
-  let args ← (f.params.zip input.args).toList.mapM fun (t, a) => argOf f g 4 t a
+  let args ← ((givenParams f).zip input.args).toList.mapM fun (t, a) => argOf f g 4 t a
   let setup ← makeBufs f g input.bufs
   let some (.ok ((), m0)) := (setup.run start).run | throw "the input buffers cannot be made"
-  pure (input, args, m0)
+  pure (input, withIo f f.params.toList args, m0)
 
 /-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
 policy is that of the examples' translation, the OS environment that of `tests/diff/Concurrent.lean`. -/
