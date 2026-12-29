@@ -35,45 +35,48 @@ structure Ctx where
 /-- The next fresh instruction id. -/
 abbrev M := ReaderT Ctx (StateM InstId)
 
+/-- The constant of the type `t` that `op` makes of its one part, which `make` makes. -/
+def part (t : TyId) (op : Val → Op) (make : M (Array Inst × Val)) : M (Array Inst × Val) := do
+  let (is, e) ← make
+  Carry.emit is t (op e)
+
 mutual
 
 /-- The operand `v`: `is` with the instructions that read a word for each `undefined` pointer in it and make the
 constant of them, and what stands for it. A constant without one stays, and so does one with another undefined
 part. -/
-partial def value (is : Array Inst) (v : Val) : M (Array Inst × Val) := do
+def value (is : Array Inst) (v : Val) : M (Array Inst × Val) := do
   let f := (← read).f
   if !Carry.anyUndef v || v.hasUndefExcept f.admitsUndefPtr then return (is, v)
   match v with
   | .undef t => Carry.emit is t (.bitcast false v)
-  | .optSome t e => part is t e .wrapOptional
-  | .errUnionOk t e => part is t e .wrapErrPayload
-  | .unionVal t k e => part is t e (.unionInit k)
-  | .sliceConst t p n => part is t p (.slice · n)
-  | .agg t elems => match initCount? f t with
+  | .optSome t e => part t .wrapOptional (value is e)
+  | .errUnionOk t e => part t .wrapErrPayload (value is e)
+  | .unionVal t k e => part t (.unionInit k) (value is e)
+  | .sliceConst t p n => part t (.slice · n) (value is p)
+  | .agg t ⟨elems⟩ => match initCount? f t with
     -- The operands of an array with a sentinel lack it.
     | some n => do
-      let (is, es) ← values is (elems.extract 0 n)
-      Carry.emit is t (.aggregateInit es)
+      let (is, es) ← values is elems n
+      Carry.emit is t (.aggregateInit es.toArray)
     | none => return (is, v)
   | v => return (is, v)
+termination_by structural v
 
-/-- The constant of the type `t` that `op` makes of its one part `e`. -/
-partial def part (is : Array Inst) (t : TyId) (e : Val) (op : Val → Op) : M (Array Inst × Val) := do
-  let (is, e) ← value is e
-  Carry.emit is t (op e)
-
-/-- The operands `vs`, in order. -/
-partial def values (is : Array Inst) (vs : Array Val) : M (Array Inst × Array Val) :=
-  vs.foldlM (init := (is, #[])) fun (is, out) v => do
+/-- The first `n` of the operands `vs`, in order. -/
+def values (is : Array Inst) (vs : List Val) (n : Nat) : M (Array Inst × List Val) :=
+  match vs, n with
+  | v :: vs, n + 1 => do
     let (is, v) ← value is v
-    return (is, out.push v)
+    let (is, vs) ← values is vs n
+    return (is, v :: vs)
+  | _, _ => return (is, [])
+termination_by structural vs
 
 end
 
-mutual
-
-/-- The instructions for `i`. -/
-partial def inst (i : Inst) : M (Array Inst) := do
+/-- The instructions for `i`, which has no body. -/
+def flatInst (i : Inst) : M (Array Inst) := do
   let { f, targets } ← read
   -- `i` with the operand `a`, unless the generated code takes its bytes.
   let one (raw : Bool) (a : Val) (op : Val → Op) : M (Array Inst) := do
@@ -81,8 +84,6 @@ partial def inst (i : Inst) : M (Array Inst) := do
     let (is, a) ← value #[] a
     return is.push { i with op := op a }
   let made := f.raw.insts.contains i.id
-  let bodies (op : M Op) : M (Array Inst) := return #[{ i with op := ← op }]
-  let cases (cs : Array SwitchCase) := cs.mapM fun sc => return { sc with body := ← body sc.body }
   match i.op with
   | .ret v => one f.raw.ret v .ret
   | .br t v => one (f.raw.insts.contains t) v (.br t)
@@ -92,8 +93,8 @@ partial def inst (i : Inst) : M (Array Inst) := do
   | .arrayElemVal a k => one made a (.arrayElemVal · k)
   | .aggregateInit elems =>
     if made then return #[i]
-    let (is, es) ← values #[] elems
-    return is.push { i with op := .aggregateInit es }
+    let (is, es) ← values #[] elems.toList elems.size
+    return is.push { i with op := .aggregateInit es.toArray }
   | .call callee args =>
     let bound := match callee with
       | .func name .. => (panicOf? name).isSome || (boundFn? f name).isSome
@@ -107,19 +108,47 @@ partial def inst (i : Inst) : M (Array Inst) := do
       is := is'
       as := as.push a'
     return is.push { i with op := .call callee as }
-  | .block b => bodies (.block <$> body b)
-  | .loop b => bodies (.loop <$> body b)
-  | .condBr x t e => bodies (.condBr x <$> body t <*> body e)
-  | .switchBr v cs e => bodies (.switchBr v <$> cases cs <*> body e)
-  | .loopSwitchBr v cs e => bodies (.loopSwitchBr v <$> cases cs <*> body e)
-  | .«try» v e => bodies (.«try» v <$> body e)
-  | .tryPtr p e => bodies (.tryPtr p <$> body e)
   | _ => return #[i]
 
-partial def body (b : Array Inst) : M (Array Inst) := do
-  let mut out := #[]
-  for i in b do out := out ++ (← inst i)
-  return out
+mutual
+
+/-- The instructions for those of a body, in order. -/
+def body : List Inst → M (Array Inst)
+  | [] => return #[]
+  | i :: rest => return (← inst i) ++ (← body rest)
+termination_by l => (sizeOf l, 0)
+
+/-- The instructions for `i`. -/
+def inst (i : Inst) : M (Array Inst) :=
+  let bodies (op : M Op) : M (Array Inst) := return #[{ i with op := ← op }]
+  match _h : i.op with
+  | .block b => bodies (.block <$> body b.toList)
+  | .loop b => bodies (.loop <$> body b.toList)
+  | .condBr x t e => bodies (.condBr x <$> body t.toList <*> body e.toList)
+  | .switchBr v cs e => bodies (.switchBr v <$> cases cs.toList <*> body e.toList)
+  | .loopSwitchBr v cs e => bodies (.loopSwitchBr v <$> cases cs.toList <*> body e.toList)
+  | .«try» v e => bodies (.«try» v <$> body e.toList)
+  | .tryPtr p e => bodies (.tryPtr p <$> body e.toList)
+  | _ => flatInst i
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals
+    obtain ⟨id, ty, op⟩ := i
+    simp only at _h
+    subst _h
+    simp_wf
+    try simp only [sizeOf_toList]
+    omega
+
+/-- The cases of a `switch`. -/
+def cases : List SwitchCase → M (Array SwitchCase)
+  | [] => return #[]
+  | sc :: more => return #[{ sc with body := ← body sc.body.toList }] ++ (← cases more)
+termination_by l => (sizeOf l, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
 
 end
 
@@ -132,6 +161,6 @@ def undefPtrProgram (p : Program) : Program :=
   { p with funcs := p.funcs.map fun f =>
       let insts := f.allInsts
       if !insts.any (fun i => f.readsUndefPtr i.op) then f else
-      { f with body := ((UndefPtr.body f.body).run { f, targets := targets f } |>.run (Carry.firstFresh insts)).1 } }
+      { f with body := ((UndefPtr.body f.body.toList).run { f, targets := targets f } |>.run (Carry.firstFresh insts)).1 } }
 
 end Air2Lean.Sem

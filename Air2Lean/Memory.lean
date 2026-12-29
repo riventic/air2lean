@@ -295,6 +295,8 @@ theorem floatBitsNaN_f80 (n : Nat) :
   generalize _ / 9223372036854775808 % 2 = i
   by_cases h₁ : e = 32767 <;> by_cases h₂ : m = 0 <;> by_cases h₃ : e = 0 <;> by_cases h₄ : i = 0 <;> simp_all
 
+mutual
+
 /-- The NaN float constants in the constant `v`: the byte offset (from `base`), type, bit width and
 bits of each, each at the type the constant carries. A float's memory encoding leaves a NaN's
 bits undefined (`Zig.Float.detMask`, `ZigLean/Mem/Enc.lean`), because the model's NaN results
@@ -304,20 +306,29 @@ so a store or global initializer of `v` writes them over its encoding (`Emit.lea
 (`aggParts?`): the value itself, an item of an array, a field of a non-`packed` struct or tuple.
 A NaN constant elsewhere (in an optional, union, vector, packed struct) keeps undefined bits:
 never a wrong value. -/
-partial def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) (base : Nat := 0) :
+def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) (base : Nat := 0) :
     Array (Nat × TyId × Nat × Nat) :=
   match v with
   | .float ty bits =>
     match types[ty]? with
     | some (.float w) => if floatBitsNaN w bits then #[(base, ty, w, bits)] else #[]
     | _ => #[]
-  | .agg ty elems =>
-    match aggParts? types layouts ty elems.size with
-    | some parts =>
-      if parts.size != elems.size then #[] else
-      (elems.zip parts).flatMap fun (e, _, o) => nanConstParts types layouts e (base + o)
+  | .agg ty ⟨elems⟩ =>
+    match aggParts? types layouts ty elems.length with
+    | some parts => if parts.size != elems.length then #[] else nanConstPartsAt types layouts elems (parts.toList.map (base + ·.2))
     | none => #[]
   | _ => #[]
+termination_by structural v
+
+/-- `nanConstParts` of the parts `es`, each at its offset. -/
+def nanConstPartsAt (types : Array Ty) (layouts : Array Layout) (es : List Val) (offs : List Nat) :
+    Array (Nat × TyId × Nat × Nat) :=
+  match es, offs with
+  | e :: es, o :: offs => nanConstParts types layouts e o ++ nanConstPartsAt types layouts es offs
+  | _, _ => #[]
+termination_by structural es
+
+end
 
 /-- The `alloc`s of `f` that escape by their uses. A store of a partly `undefined` constant to a
 place makes its `alloc` escape: memory holds the undefined parts as undefined bytes
