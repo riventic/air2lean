@@ -416,8 +416,8 @@ example : (topoVisit #[graphFunc "caller" #[graphCall "external"]] #["caller", "
       #["external"] := by decide +kernel
 
 private def graphChain : Program :=
-  { funcs := (Array.range 9).map fun i => graphFunc s!"chain{i}"
-    (if i == 8 then #[.retAddr] else #[graphCall s!"chain{i + 1}"]) }
+  { funcs := (Array.range 9).map fun i =>
+      graphFunc s!"chain{i}" (if i == 8 then #[.retAddr] else #[graphCall s!"chain{i + 1}"]) }
 
 example : graphChain.memFuncs =
     #["chain8", "chain7", "chain6", "chain5", "chain4", "chain3", "chain2", "chain1", "chain0"] := by
