@@ -577,7 +577,7 @@ def rowOf : Nat → Value → Except String (List Int)
 def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String := do
   let fn ← case.getObjValAs? String "fn"
   let args ← case.getObjValAs? (Array Int) "args"
-  let words ← (case.getObjVal? "words").toOption.mapM fun j => (fromJson? j : Except String (Array Nat))
+  let words ← (case.getObjVal? "words").toOption.mapM fun j => (Lean.fromJson? j : Except String (Array Nat))
   let start := { start with arbitrary := (words.getD #[]).map (BitVec.ofNat 64) }
   let some f := p.lookup fn | throw "no function of the export"
   let rs := reasons p f |>.filter fun (_, r, _) => !r.startsWith "result: harness:"
