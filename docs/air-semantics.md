@@ -2013,12 +2013,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-29: 22338 functions in 1491 translations, 716 of them rejected and 21622 accepted. `Sem` covers
-21103 of the accepted ones. The generator writes a certificate for 12538. That is an upper bound, not the number that
+On 2026-12-29: 22374 functions in 1495 translations, 716 of them rejected and 21658 accepted. `Sem` covers
+21241 of the accepted ones. The generator writes a certificate for 12562. That is an upper bound, not the number that
 Lean accepts: 966 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
-with these rules, 657 of the 12538 functions, and Lean accepts 402 of them ([below](#checked-certificates)). 557 of the
-12538 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+with these rules, 657 of the 12562 functions, and Lean accepts 402 of them ([below](#checked-certificates)). 557 of the
+12562 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22 a reason
@@ -2250,11 +2250,11 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 
 ## Next fragments
 
-Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-28 (a function counts
+Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-29 (a function counts
 under each of its reasons; in parentheses: by this reason only): an `undefined` pointer in an
-operand (an arbitrary address, `Zig.undefPtr`) 173 (173), inline assembly 105 (105), flagged float operations 63 (47),
+operand (an arbitrary address, `Zig.undefPtr`) 173 (173), flagged float operations 63 (47),
 `std.Io.Group` values 42 (42), futures 42 (0) and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
-A global without a block keeps 2 (2) outside.
+A global without a block keeps 2 (2) outside, the assembly of a device contract 2 (2) and a spin hint 1 (1).
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2786, an instruction outside it
 1375, an access through a pointer outside it 1112, an operand outside it 1107, a store of a type outside it 836.
