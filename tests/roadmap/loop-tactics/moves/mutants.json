@@ -1,17 +1,17 @@
 [
  {
   "name": "moves-order-dropped",
-  "def": "ranked.loop14.inv",
+  "def": "heaped.loop14.inv",
   "old": "HeapOrder (gt false) (listAt ws) s.n.toNat",
   "new": "True",
   "in": [
-   "ranked_total"
+   "heaped_total"
   ]
  },
  {
   "name": "moves-order-dropped-by-pops",
-  "def": "ranked.loop133.inv",
-  "old": "HeapOrder (gt false) (listAt ws) s.n.toNat",
+  "def": "ranked.loop124.inv",
+  "old": "HeapOrder (gt false) (itemAt (BitVec 32) ws) s.n.toNat",
   "new": "True",
   "in": [
    "ranked_total"
@@ -19,11 +19,11 @@
  },
  {
   "name": "moves-heap-as-stack",
-  "def": "ranked.loop14.inv",
+  "def": "heaped.loop14.inv",
   "old": "Contents List.Perm",
   "new": "Contents Eq",
   "in": [
-   "ranked_total"
+   "heaped_total"
   ]
  },
  {
@@ -103,19 +103,19 @@
  {
   "name": "moves-program-other-comparison",
   "inv": "Moves/Gen.lean",
-  "def": "ranked.loop49",
+  "def": "heaped.loop49",
   "old": "Zig.gt false i68 i76",
   "new": "Zig.lt false i68 i76",
   "in": [
-   "ranked_total"
+   "heaped_total"
   ]
  },
  {
   "name": "moves-program-other-exit",
   "inv": "Moves/Gen.lean",
-  "def": "ranked.loop133",
-  "old": "i147 == (0 : BitVec 32)",
-  "new": "i147 == (1 : BitVec 32)",
+  "def": "ranked.loop124",
+  "old": "i131 == (0 : BitVec 32)",
+  "new": "i131 == (1 : BitVec 32)",
   "in": [
    "ranked_total"
   ]

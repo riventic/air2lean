@@ -1289,8 +1289,8 @@ no comparison: it takes the first given function whose parameters fit and with w
 Clients: the two outer loops of `des_queue_drain` (`tests/roadmap/wasm-correspondence`, 8 translations: events in a local array,
 pushed from a generator's state and popped into a hash), whose hand-written invariants and lemmas are deleted, and
 `tests/roadmap/loop-tactics/moves` (Zig 0.17.1 and 0.16.0: a stack in a slice, a stack that one loop pushes on and pops
-from with exits in between, and a heap in a slice whose first item is a greatest one). Outside, each with its reason in the
-record:
+from with exits in between, and a heap whose first item is a greatest one, in a slice and in a local array). Outside,
+each with its reason in the record:
 
 * an iteration that moves two items (`twice`), or a length that is computed;
 * a pop where no test and no index says that there is an item (`blind`), and pushes that nothing bounds;
