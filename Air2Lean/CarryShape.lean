@@ -656,7 +656,7 @@ theorem Shape.field_value {size align : Nat} {ps : Shape} (hw : (Shape.fields si
   clear hv
   have hv := hvs
   obtain rfl := ofList_of_items? hi
-  have hp :=(Shape.good_both ps).2 hw.1
+  have hp := (Shape.good_both ps).2 hw.1
   have hl : LayoutOk size (Zig.partSizes ([] ++ encodedParts ps.parts vs)) = true := by
     rw [List.nil_append, partSizes_encodedParts (hp.rt hv).1 (hp.rt hv).2, ← hp.ranges]
     exact hw.2
