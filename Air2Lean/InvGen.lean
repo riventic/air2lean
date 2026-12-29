@@ -445,8 +445,8 @@ def enumeration? (ty : Expr) : MetaM (Option (Array Expr)) := do
 /-- The function that the rule `rule` is about: the head of its triple's command, or the body of the loop
 that the command runs (`(Zig.loop (B …) again).run s`). A definition of a
 proposition, an assertion, a number or an item's specification (a node, a condition on a loop's parameters, a
-list's sum `params → List V → Nat`, what is left to compute from a `switch`'s state `state → … → V`), or an equation, is
-about no function: it stands for itself, for the families that take it. A number of no list and of no state is refused:
+list's sum `params → List V → Nat`, what is left to compute from a `switch`'s state `state → … → V` or from a structure's contents `… → List T → V`), or an
+equation, is about no function: it stands for itself, for the families that take it. A number of no list and of no state is refused:
 no family takes it. -/
 def contractOf (rule : Name) : MetaM Name := do
   let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
@@ -460,6 +460,8 @@ def contractOf (rule : Name) : MetaM Name := do
       let sums ← xs.back?.mapM fun x => return (← inferType x).isAppOf ``List
       unless sums == some true do throwError "a contract `{rule}`: a number that is no sum of a list (`params → List V → Nat`)"
       return rule
+    if info.isDefinition then
+      if let some x := xs.back? then if (← inferType x).isAppOf ``List then return rule
     if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isAppOf `Zig.ItemSpec) then return rule
     if info.isTheorem && concl.isAppOf ``Eq then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"

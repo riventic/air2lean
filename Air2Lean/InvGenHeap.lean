@@ -136,10 +136,19 @@ def order? (r : Run) (idx : Expr) (sw : Swap) : MetaM (Option Expr) := do
       if e.hasExprMVar then return none
       return some (← mkLambdaFVars #[a, b] e).eta
 
+/-- What a loop around the loop `body` reads of it (`Air2Lean/InvGenContents.lean`): its exit, the locals that it leaves
+alone and the comparison, `none` if that names a local or a parameter. -/
+structure Repair where
+  body : Name
+  exit : Expr
+  pinned : Array Name
+  up : Bool
+  lt? : Option Expr
+
 /-- The definitions of the loop `body` (its parameters `xs`, its code `code`) with the exit test `again`, checked;
 `none` if it does not go on from a parent or a child of its index. `eqs`: the given equations. -/
 def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array Name) (given : Bool) :
-    MetaM (Option LoopOut) := do
+    MetaM (Option (LoopOut × Repair)) := do
   let ty ← inferType code
   unless ty.isAppOfArity `Zig.MM 2 do return none
   let (σ, ε) := (ty.getArg! 0, ty.getArg! 1)
@@ -255,7 +264,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
         s!"SiftedDown {ltText} {paren n0} {items "h0"} {i0} {items "w0"}", s!"{i} ≤ {n0}",
         s!"{← numAt "s" b} - {i}", "a least child until none is before it")
   -- (an order by a given equation is folded there)
-  some <$> Swept.output ns body again {
+  let out ← Swept.output ns body again {
     xs, σ, ε, structName, conc := false, total := true, index, exit := e.res, len := n0, rep, exits, s,
     tick := paths.any (·.tick), binders, tbinders := binders, args, items := "", family := "heap", mode := "unmetered",
     says := s!"a loop that exchanges item `{index}` of `{← text sw.base}` with {says}", hidden, given := facts,
@@ -263,13 +272,17 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     exitPlace := #[], meas := measure, measSays := "how far the index can still go", exitSays := "the item is in its place", frameText := #[], hyps := "",
     uses := used.map fun n => s!"_root_.{n}",
     fails := "the tests of an iteration do not make its exchange one of a sift", imports := #[`ZigLean.Sep.Inv.Sift] }
+  return some (out, { body, exit := e.res, pinned, up, lt? := if lt.hasFVar then none else some lt })
+
+/-- The loop `body` as one that repairs the order of a heap, or `none`. -/
+def read (ns body again : Name) (contracts : Array (Name × Name)) : MetaM (Option (LoopOut × Repair)) := do
+  let some (.defnInfo d) := (← getEnv).find? body | return none
+  let eqs ← Value.equations contracts
+  lambdaTelescope (nameInsts 0 d.value) fun xs code => define ns body again xs code eqs (!contracts.isEmpty)
 
 end Heap
 
 /-- The loops that repair the order of a binary heap (`Air2Lean/InvGenHeap.lean`). -/
-def heapFamily : Family := fun ns body again contracts => do
-  let some (.defnInfo d) := (← getEnv).find? body | return none
-  let eqs ← Value.equations contracts
-  lambdaTelescope (nameInsts 0 d.value) fun xs code => Heap.define ns body again xs code eqs (!contracts.isEmpty)
+def heapFamily : Family := fun ns body again contracts => return (← Heap.read ns body again contracts).map (·.1)
 
 end Air2Lean.InvGen

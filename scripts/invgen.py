@@ -56,12 +56,12 @@ ROOT = Path(__file__).resolve().parent.parent
 # closed forms of the item-move and the item-swap family and their updates, the families of allocators
 # over nodes, over one child and of slots, the rules of the keeping and the consuming walks, the fold of a
 # local, an array written by index, the prefix and the sums of a branching iteration, the sifts of a heap, and
-# what a machine still has to compute.
+# what a machine, or a program with a structure's contents, still has to compute.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove', 'ZigLean.Sep.Inv.ArrFlip',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
            'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Fill',
            'ZigLean.Sep.Inv.Prefix', 'ZigLean.Sep.Inv.TSum', 'ZigLean.Sep.Inv.Sift',
-           'ZigLean.Sep.Inv.Switch']
+           'ZigLean.Sep.Inv.Switch', 'ZigLean.Sep.Inv.Contents']
 BUILD_COMMAND = ['lake', 'build', '-q', 'Air2Lean.InvGenMain', *LIBRARY]
 
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
@@ -191,7 +191,8 @@ FIRST_CONTRACTS = {
        for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
     **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
            (f'{ns}.CloseSpec', [f'{ns}.Proofs.closeFd_{"spec" if "Conc" in ns else "thread"}']) for ns in ENV_THREADED},
-    **{f'{WASM}/{ns.replace(".", "/")}/Inv.lean': (f'{ns}.Order', [f'{ns}.before_eq']) for ns in WASM_QUEUES},
+    **{f'{WASM}/{ns.replace(".", "/")}/Inv.lean': (f'{ns}.Order', [f'{ns}.{c}' for c in ('before_eq', 'filled', 'drained')])
+       for ns in WASM_QUEUES},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
