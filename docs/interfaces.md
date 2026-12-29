@@ -532,6 +532,6 @@ allocator as an open interface, which every version translates.
 
 ## Premise
 
-EXT-05 (trusted): an implementation of an open interface that the environment supplies meets
+EXT-05 (kind: environment): an implementation of an open interface that the environment supplies meets
 the interface contract that the theorem assumes for it; the environment's functions are fixed
 for the run (one `Ext`). Token: `Zig.extCall`.
