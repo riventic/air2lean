@@ -24,7 +24,7 @@ WRAPPER = {
                                 'let params := ((outs.zip olds).map fun (o, v) => (o.ty, v)) ++ ins.map fun i => (i.ty, i.value)',
                                 'asm.a64.readwrite'),
     # An output that is not stored.
-    'asm-output-not-stored': one('| some (p, a, _) => O.store o.ty p a v\n', '| some _ => pure ()\n',
+    'asm-output-not-stored': one('asmStore O (outs.zip news)', 'asmStore O []',
                                  'asm.outputs.stored asm.a64.outputs.high asm.mem.output asm.mem.readwrite asm.region.count'),
     # Without the locations behind pointers, two memory operands may be one place.
     'asm-alias-unchecked': one('asmGuard entry.regions.isEmpty locs', 'asmGuard entry.regions.isEmpty []', 'asm.mem.alias'),
