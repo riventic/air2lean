@@ -41,7 +41,7 @@
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 90
+  "decl_line": 97
  },
  "params": [],
  "noalias": [],
@@ -117,9 +117,9 @@
   {
    "id": 7,
    "tag": "call",
-   "ty": 3,
+   "ty": 5,
    "callee": {
-    "ty": 5,
+    "ty": 6,
     "func": "words.both",
     "module": "root",
     "noreturn": false
@@ -163,7 +163,7 @@
   {
    "id": 11,
    "tag": "ret_safe",
-   "ty": 6,
+   "ty": 7,
    "args": [
     {
      "inst": 9
@@ -176,7 +176,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 7,
+   "child": 8,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -207,6 +207,35 @@
   },
   {
    "k": "struct",
+   "name": "words.Three",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "a",
+     "ty": 0,
+     "offset": 0
+    },
+    {
+     "name": "n",
+     "ty": 8,
+     "offset": 4
+    },
+    {
+     "name": "b",
+     "ty": 0,
+     "offset": 8
+    }
+   ],
+   "abi_size": 12,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (*words.Three) void"
+  },
+  {
+   "k": "struct",
    "name": "words.Two",
    "module": "root",
    "layout": "auto",
@@ -224,10 +253,6 @@
    ],
    "abi_size": 8,
    "abi_align": 4
-  },
-  {
-   "k": "other",
-   "name": "noinline fn (*words.Two) void"
   },
   {
    "k": "other",
@@ -252,7 +277,7 @@
    "varargs": false
   },
   {
-   "ty": 5,
+   "ty": 6,
    "cc": "auto",
    "c": false,
    "varargs": false

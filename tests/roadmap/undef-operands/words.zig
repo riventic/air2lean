@@ -69,8 +69,7 @@ pub fn argUnread() *u32 {
     return unread(.{ .p = undefined, .n = undefined, .k = 1 }, undefined);
 }
 pub fn argCarried(n: u32) Three {
-    const x: Part = if (n == 0) .{ .p = undefined, .n = undefined, .k = 1 } else .{ .p = undefined, .n = 7, .k = 2 };
-    return number(x, undefined);
+    return number(if (n == 0) .{ .p = undefined, .n = undefined, .k = 1 } else .{ .p = undefined, .n = 7, .k = 2 }, undefined);
 }
 pub fn argIndirect(k: usize) Two {
     return ops[k % 2](undefined, undefined);

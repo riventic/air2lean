@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.16.0",
+ "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.16.0",
+  "zig_version": "0.17.1",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -43,12 +43,12 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "words.resultMade",
+ "name": "words.argMade",
  "module": "root",
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 78
+  "decl_line": 62
  },
  "params": [
   0
@@ -67,98 +67,67 @@
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
-   "column": 5
+   "column": 17
   },
   {
    "id": 2,
-   "tag": "ret_ptr",
-   "ty": 3
-  },
-  {
-   "id": 3,
-   "tag": "struct_field_ptr_index_0",
-   "ty": 4,
+   "tag": "aggregate_init",
+   "ty": 1,
    "args": [
     {
-     "inst": 2
+     "ty": 3,
+     "undef": true
+    },
+    {
+     "inst": 0
+    },
+    {
+     "ty": 3,
+     "undef": true
     }
    ]
   },
   {
-   "id": 4,
-   "tag": "store_safe",
+   "id": 3,
+   "tag": "dbg_stmt",
    "ty": 2,
+   "line": 2,
+   "column": 17
+  },
+  {
+   "id": 4,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 4,
+    "func": "words.after",
+    "module": "root",
+    "noreturn": false
+   },
    "args": [
     {
-     "inst": 3
+     "inst": 2
     },
     {
-     "ty": 5,
+     "ty": 3,
      "undef": true
     }
    ]
   },
   {
    "id": 5,
-   "tag": "struct_field_ptr_index_1",
-   "ty": 5,
-   "args": [
-    {
-     "inst": 2
-    }
-   ]
-  },
-  {
-   "id": 6,
-   "tag": "store_safe",
-   "ty": 2,
-   "args": [
-    {
-     "inst": 5
-    },
-    {
-     "inst": 0
-    }
-   ]
-  },
-  {
-   "id": 7,
-   "tag": "struct_field_ptr_index_2",
-   "ty": 6,
-   "args": [
-    {
-     "inst": 2
-    }
-   ]
-  },
-  {
-   "id": 8,
-   "tag": "store_safe",
-   "ty": 2,
-   "args": [
-    {
-     "inst": 7
-    },
-    {
-     "ty": 7,
-     "undef": true
-    }
-   ]
-  },
-  {
-   "id": 9,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
    "column": 5
   },
   {
-   "id": 10,
-   "tag": "ret_load",
-   "ty": 8,
+   "id": 6,
+   "tag": "ret_safe",
+   "ty": 5,
    "args": [
     {
-     "inst": 2
+     "inst": 4
     }
    ]
   }
@@ -179,7 +148,7 @@
    "fields": [
     {
      "name": "a",
-     "ty": 5,
+     "ty": 3,
      "offset": 0
     },
     {
@@ -189,7 +158,7 @@
     },
     {
      "name": "b",
-     "ty": 7,
+     "ty": 3,
      "offset": 8
     }
    ],
@@ -205,34 +174,6 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 1,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 5,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
    "child": 0,
    "ptr_align": 4,
    "volatile": false,
@@ -244,35 +185,19 @@
    "abi_align": 8
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 7,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "many",
-   "const": false,
-   "child": 0,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
+   "k": "other",
+   "name": "noinline fn (words.Three, *u32) words.Three"
   },
   {
    "k": "noreturn"
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
   }
  ]
 }

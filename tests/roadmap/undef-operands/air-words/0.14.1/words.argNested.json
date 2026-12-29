@@ -48,7 +48,7 @@
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 57
+  "decl_line": 59
  },
  "params": [],
  "noalias": [],
@@ -76,32 +76,62 @@
      "ty": 3,
      "elems": [
       {
-       "ty": 0,
+       "ty": 4,
        "elems": [
         {
-         "ty": 4,
+         "ty": 5,
          "undef": true
         },
         {
-         "ty": 4,
+         "ty": 6,
+         "val": "5"
+        },
+        {
+         "ty": 5,
          "undef": true
         }
        ]
       },
       {
-       "ty": 5,
-       "val": "5"
+       "ty": 6,
+       "val": "6"
       },
       {
-       "ty": 6,
+       "ty": 7,
        "elems": [
         {
          "ty": 4,
-         "undef": true
+         "elems": [
+          {
+           "ty": 5,
+           "undef": true
+          },
+          {
+           "ty": 6,
+           "val": "5"
+          },
+          {
+           "ty": 5,
+           "undef": true
+          }
+         ]
         },
         {
          "ty": 4,
-         "undef": true
+         "elems": [
+          {
+           "ty": 5,
+           "undef": true
+          },
+          {
+           "ty": 6,
+           "val": "5"
+          },
+          {
+           "ty": 5,
+           "undef": true
+          }
+         ]
         }
        ]
       }
@@ -119,7 +149,7 @@
   {
    "id": 3,
    "tag": "ret_safe",
-   "ty": 7,
+   "ty": 8,
    "args": [
     {
      "inst": 1
@@ -136,12 +166,12 @@
    "fields": [
     {
      "name": "a",
-     "ty": 4,
+     "ty": 5,
      "offset": 0
     },
     {
      "name": "b",
-     "ty": 4,
+     "ty": 5,
      "offset": 8
     }
    ],
@@ -164,29 +194,54 @@
    "layout": "auto",
    "fields": [
     {
-     "name": "two",
-     "ty": 0,
+     "name": "x",
+     "ty": 4,
      "offset": 0
     },
     {
      "name": "n",
-     "ty": 5,
-     "offset": 32
+     "ty": 6,
+     "offset": 72
     },
     {
-     "name": "items",
-     "ty": 6,
-     "offset": 16
+     "name": "y",
+     "ty": 7,
+     "offset": 24
     }
    ],
-   "abi_size": 40,
+   "abi_size": 80,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "words.Three",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "a",
+     "ty": 5,
+     "offset": 0
+    },
+    {
+     "name": "n",
+     "ty": 6,
+     "offset": 16
+    },
+    {
+     "name": "b",
+     "ty": 5,
+     "offset": 8
+    }
+   ],
+   "abi_size": 24,
    "abi_align": 8
   },
   {
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 5,
+   "child": 6,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -208,7 +263,7 @@
    "len": 2,
    "child": 4,
    "sentinel": false,
-   "abi_size": 16,
+   "abi_size": 48,
    "abi_align": 8
   },
   {

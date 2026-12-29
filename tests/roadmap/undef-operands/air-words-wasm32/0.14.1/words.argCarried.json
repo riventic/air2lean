@@ -40,7 +40,7 @@
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 66
+  "decl_line": 71
  },
  "params": [
   0
@@ -59,22 +59,27 @@
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
-   "column": 18
+   "column": 5
   },
   {
    "id": 2,
+   "tag": "alloc",
+   "ty": 3
+  },
+  {
+   "id": 3,
    "tag": "block",
-   "ty": 3,
+   "ty": 2,
    "body": [
     {
-     "id": 3,
+     "id": 4,
      "tag": "dbg_stmt",
      "ty": 2,
      "line": 2,
-     "column": 23
+     "column": 25
     },
     {
-     "id": 4,
+     "id": 5,
      "tag": "cmp_eq",
      "ty": 4,
      "args": [
@@ -88,56 +93,92 @@
      ]
     },
     {
-     "id": 7,
+     "id": 22,
      "tag": "cond_br",
      "ty": 5,
      "args": [
       {
-       "inst": 4
+       "inst": 5
       }
      ],
      "then": [
       {
-       "id": 5,
-       "tag": "br",
-       "ty": 5,
-       "target": 2,
+       "id": 12,
+       "tag": "store",
+       "ty": 2,
        "args": [
         {
-         "ty": 3,
+         "inst": 2
+        },
+        {
+         "ty": 6,
          "elems": [
           {
-           "ty": 6,
+           "ty": 7,
            "undef": true
           },
           {
            "ty": 0,
            "undef": true
+          },
+          {
+           "ty": 0,
+           "val": "1"
           }
          ]
+        }
+       ]
+      },
+      {
+       "id": 13,
+       "tag": "br",
+       "ty": 5,
+       "target": 3,
+       "args": [
+        {
+         "ty": 2,
+         "val": "{}"
         }
        ]
       }
      ],
      "else": [
       {
-       "id": 6,
-       "tag": "br",
-       "ty": 5,
-       "target": 2,
+       "id": 20,
+       "tag": "store",
+       "ty": 2,
        "args": [
         {
-         "ty": 3,
+         "inst": 2
+        },
+        {
+         "ty": 6,
          "elems": [
           {
-           "ty": 6,
+           "ty": 7,
            "undef": true
           },
           {
            "ty": 0,
            "val": "7"
+          },
+          {
+           "ty": 0,
+           "val": "2"
           }
          ]
+        }
+       ]
+      },
+      {
+       "id": 21,
+       "tag": "br",
+       "ty": 5,
+       "target": 3,
+       "args": [
+        {
+         "ty": 2,
+         "val": "{}"
         }
        ]
       }
@@ -146,46 +187,84 @@
    ]
   },
   {
-   "id": 8,
+   "id": 23,
+   "tag": "bitcast",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "tag": "dbg_var_ptr",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 23
+    }
+   ],
+   "name": "x"
+  },
+  {
+   "id": 25,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 2,
+   "line": 3,
    "column": 18
   },
   {
-   "id": 9,
+   "id": 26,
+   "tag": "load",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 23
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 18
+  },
+  {
+   "id": 28,
    "tag": "call",
    "ty": 1,
    "callee": {
-    "ty": 7,
+    "ty": 9,
     "func": "words.number",
     "module": "root",
     "noreturn": false
    },
    "args": [
     {
-     "inst": 2
+     "inst": 26
     },
     {
-     "ty": 6,
+     "ty": 7,
      "undef": true
     }
    ]
   },
   {
-   "id": 10,
+   "id": 29,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 2,
+   "line": 3,
    "column": 5
   },
   {
-   "id": 11,
+   "id": 30,
    "tag": "ret_safe",
    "ty": 5,
    "args": [
     {
-     "inst": 9
+     "inst": 28
     }
    ]
   }
@@ -206,7 +285,7 @@
    "fields": [
     {
      "name": "a",
-     "ty": 6,
+     "ty": 7,
      "offset": 0
     },
     {
@@ -216,7 +295,7 @@
     },
     {
      "name": "b",
-     "ty": 8,
+     "ty": 7,
      "offset": 8
     }
    ],
@@ -229,23 +308,17 @@
    "abi_align": 1
   },
   {
-   "k": "struct",
-   "name": "words.Part",
-   "module": "root",
-   "layout": "auto",
-   "fields": [
-    {
-     "name": "p",
-     "ty": 6,
-     "offset": 0
-    },
-    {
-     "name": "n",
-     "ty": 0,
-     "offset": 4
-    }
-   ],
-   "abi_size": 8,
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 6,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
    "abi_align": 4
   },
   {
@@ -255,6 +328,31 @@
   },
   {
    "k": "noreturn"
+  },
+  {
+   "k": "struct",
+   "name": "words.Part",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "p",
+     "ty": 7,
+     "offset": 0
+    },
+    {
+     "name": "n",
+     "ty": 0,
+     "offset": 4
+    },
+    {
+     "name": "k",
+     "ty": 0,
+     "offset": 8
+    }
+   ],
+   "abi_size": 12,
+   "abi_align": 4
   },
   {
    "k": "ptr",
@@ -271,14 +369,10 @@
    "abi_align": 4
   },
   {
-   "k": "other",
-   "name": "noinline fn (words.Part, *u32) words.Three"
-  },
-  {
    "k": "ptr",
-   "size": "many",
-   "const": false,
-   "child": 0,
+   "size": "one",
+   "const": true,
+   "child": 6,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -287,11 +381,15 @@
    "host_size": 0,
    "abi_size": 4,
    "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (words.Part, *u32) words.Three"
   }
  ],
  "fn_types": [
   {
-   "ty": 7,
+   "ty": 9,
    "cc": "auto",
    "c": false,
    "varargs": false

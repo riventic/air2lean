@@ -41,7 +41,7 @@
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 36
+  "decl_line": 38
  },
  "params": [
   0,
@@ -178,7 +178,7 @@
   {
    "id": 14,
    "tag": "struct_field_ptr_index_2",
-   "ty": 10,
+   "ty": 7,
    "args": [
     {
      "inst": 6
@@ -187,23 +187,6 @@
   },
   {
    "id": 15,
-   "tag": "dbg_stmt",
-   "ty": 4,
-   "line": 2,
-   "column": 38
-  },
-  {
-   "id": 16,
-   "tag": "ptr_cast",
-   "ty": 11,
-   "args": [
-    {
-     "inst": 1
-    }
-   ]
-  },
-  {
-   "id": 17,
    "tag": "store_safe",
    "ty": 4,
    "args": [
@@ -211,21 +194,21 @@
      "inst": 14
     },
     {
-     "inst": 16
+     "inst": 1
     }
    ]
   },
   {
-   "id": 18,
+   "id": 16,
    "tag": "dbg_stmt",
    "ty": 4,
    "line": 2,
    "column": 5
   },
   {
-   "id": 19,
+   "id": 17,
    "tag": "ret_load",
-   "ty": 12,
+   "ty": 10,
    "args": [
     {
      "inst": 6
@@ -249,9 +232,14 @@
      "name": "n",
      "ty": 9,
      "offset": 4
+    },
+    {
+     "name": "k",
+     "ty": 9,
+     "offset": 8
     }
    ],
-   "abi_size": 8,
+   "abi_size": 12,
    "abi_align": 4
   },
   {
@@ -286,7 +274,7 @@
     },
     {
      "name": "b",
-     "ty": 11,
+     "ty": 1,
      "offset": 8
     }
    ],
@@ -372,34 +360,6 @@
    "k": "int",
    "signed": false,
    "bits": 32,
-   "abi_size": 4,
-   "abi_align": 4
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 11,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 4,
-   "abi_align": 4
-  },
-  {
-   "k": "ptr",
-   "size": "many",
-   "const": false,
-   "child": 9,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
    "abi_size": 4,
    "abi_align": 4
   },

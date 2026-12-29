@@ -48,7 +48,7 @@
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 54
+  "decl_line": 56
  },
  "params": [],
  "noalias": [],
@@ -84,6 +84,10 @@
        "undef": true
       },
       {
+       "ty": 4,
+       "val": "5"
+      },
+      {
        "ty": 3,
        "undef": true
       }
@@ -101,7 +105,7 @@
   {
    "id": 3,
    "tag": "ret_safe",
-   "ty": 4,
+   "ty": 5,
    "args": [
     {
      "inst": 1
@@ -112,7 +116,7 @@
  "types": [
   {
    "k": "struct",
-   "name": "words.Two",
+   "name": "words.Three",
    "module": "root",
    "layout": "auto",
    "fields": [
@@ -122,12 +126,17 @@
      "offset": 0
     },
     {
+     "name": "n",
+     "ty": 4,
+     "offset": 16
+    },
+    {
      "name": "b",
      "ty": 3,
      "offset": 8
     }
    ],
-   "abi_size": 16,
+   "abi_size": 24,
    "abi_align": 8
   },
   {
@@ -137,13 +146,13 @@
   },
   {
    "k": "other",
-   "name": "noinline fn (*u32, words.Two) words.Two"
+   "name": "noinline fn (*u32, words.Three) words.Three"
   },
   {
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 5,
+   "child": 4,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -154,14 +163,14 @@
    "abi_align": 8
   },
   {
-   "k": "noreturn"
-  },
-  {
    "k": "int",
    "signed": false,
    "bits": 32,
    "abi_size": 4,
    "abi_align": 4
+  },
+  {
+   "k": "noreturn"
   }
  ],
  "fn_types": [

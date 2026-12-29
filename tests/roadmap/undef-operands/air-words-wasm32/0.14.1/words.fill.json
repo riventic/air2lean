@@ -40,7 +40,7 @@
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 39
+  "decl_line": 41
  },
  "params": [
   0
@@ -62,8 +62,8 @@
    "column": 5
   },
   {
-   "id": 6,
-   "tag": "store",
+   "id": 2,
+   "tag": "store_safe",
    "ty": 1,
    "args": [
     {
@@ -77,6 +77,10 @@
        "undef": true
       },
       {
+       "ty": 4,
+       "val": "5"
+      },
+      {
        "ty": 3,
        "undef": true
       }
@@ -85,9 +89,9 @@
    ]
   },
   {
-   "id": 7,
+   "id": 3,
    "tag": "ret_safe",
-   "ty": 4,
+   "ty": 5,
    "args": [
     {
      "ty": 1,
@@ -118,7 +122,7 @@
   },
   {
    "k": "struct",
-   "name": "words.Two",
+   "name": "words.Three",
    "module": "root",
    "layout": "auto",
    "fields": [
@@ -128,19 +132,24 @@
      "offset": 0
     },
     {
+     "name": "n",
+     "ty": 4,
+     "offset": 4
+    },
+    {
      "name": "b",
      "ty": 3,
-     "offset": 4
+     "offset": 8
     }
    ],
-   "abi_size": 8,
+   "abi_size": 12,
    "abi_align": 4
   },
   {
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 5,
+   "child": 4,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -151,14 +160,14 @@
    "abi_align": 4
   },
   {
-   "k": "noreturn"
-  },
-  {
    "k": "int",
    "signed": false,
    "bits": 32,
    "abi_size": 4,
    "abi_align": 4
+  },
+  {
+   "k": "noreturn"
   }
  ]
 }

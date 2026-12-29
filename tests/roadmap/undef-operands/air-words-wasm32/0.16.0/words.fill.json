@@ -41,7 +41,7 @@
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 39
+  "decl_line": 41
  },
  "params": [
   0
@@ -64,56 +64,35 @@
   },
   {
    "id": 2,
-   "tag": "struct_field_ptr_index_0",
-   "ty": 2,
+   "tag": "store_safe",
+   "ty": 1,
    "args": [
     {
      "inst": 0
+    },
+    {
+     "ty": 2,
+     "elems": [
+      {
+       "ty": 3,
+       "undef": true
+      },
+      {
+       "ty": 4,
+       "val": "5"
+      },
+      {
+       "ty": 3,
+       "undef": true
+      }
+     ]
     }
    ]
   },
   {
    "id": 3,
-   "tag": "store_safe",
-   "ty": 1,
-   "args": [
-    {
-     "inst": 2
-    },
-    {
-     "ty": 3,
-     "undef": true
-    }
-   ]
-  },
-  {
-   "id": 4,
-   "tag": "struct_field_ptr_index_1",
-   "ty": 2,
-   "args": [
-    {
-     "inst": 0
-    }
-   ]
-  },
-  {
-   "id": 5,
-   "tag": "store_safe",
-   "ty": 1,
-   "args": [
-    {
-     "inst": 4
-    },
-    {
-     "ty": 3,
-     "undef": true
-    }
-   ]
-  },
-  {
-   "id": 6,
    "tag": "ret_safe",
-   "ty": 4,
+   "ty": 5,
    "args": [
     {
      "ty": 1,
@@ -127,7 +106,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 5,
+   "child": 2,
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
@@ -143,39 +122,8 @@
    "abi_align": 1
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 3,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 4,
-   "abi_align": 4
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 6,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 4,
-   "abi_align": 4
-  },
-  {
-   "k": "noreturn"
-  },
-  {
    "k": "struct",
-   "name": "words.Two",
+   "name": "words.Three",
    "module": "root",
    "layout": "auto",
    "fields": [
@@ -185,12 +133,31 @@
      "offset": 0
     },
     {
+     "name": "n",
+     "ty": 4,
+     "offset": 4
+    },
+    {
      "name": "b",
      "ty": 3,
-     "offset": 4
+     "offset": 8
     }
    ],
-   "abi_size": 8,
+   "abi_size": 12,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 4,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
    "abi_align": 4
   },
   {
@@ -199,6 +166,9 @@
    "bits": 32,
    "abi_size": 4,
    "abi_align": 4
+  },
+  {
+   "k": "noreturn"
   }
  ]
 }

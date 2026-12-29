@@ -48,7 +48,7 @@
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 32
+  "decl_line": 34
  },
  "params": [
   0,
@@ -103,6 +103,11 @@
      "name": "n",
      "ty": 4,
      "offset": 8
+    },
+    {
+     "name": "k",
+     "ty": 4,
+     "offset": 12
     }
    ],
    "abi_size": 16,
