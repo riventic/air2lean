@@ -132,7 +132,7 @@ globs = ["Interfaces.Callbacks", "Interfaces.CallbacksSpec", "Interfaces.Closure
 [[lean_lib]]
 name = "Callbacks"
 srcDir = "callbacks"
-globs = ["CallbackModel", "Callbacks.+"]
+globs = ["CallbackModel", "Callbacks.+", "VisitModel"]
 
 # The environment of an open translation that runs beside its native harness (tests/diff/TestAllocator.lean):
 # the harnesses' TestAllocator, translated. One environment for the lists differential and the
