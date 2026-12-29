@@ -3,6 +3,7 @@ import Air2Lean.SemView
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
 import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
 import Proofs.Options.Gen
 
 set_option linter.unusedSimpArgs false
@@ -4084,8 +4085,9 @@ attribute [local air_sem ↓] air_findOr_slots
 theorem air_firstIndexPlusOne_slots : slotsOf air_firstIndexPlusOne = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_firstIndexPlusOne_slots
 
-theorem callee_0 : panicOf? "options.find" = none := rfl
-theorem bound_0 : boundStdFn? "options.find" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
+theorem plain_0 : plain .std ["options.find"] = true := by decide +kernel
+theorem callee_0 : panicOf? "options.find" = none := (plain_at plain_0 0 rfl).1
+theorem bound_0 : boundStdFn? "options.find" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).unwrapNull" = some .panic := rfl
 
 def typed_find (args : List Value) : Bool := argsOk air_find air_find.params.toList args

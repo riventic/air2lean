@@ -3,6 +3,7 @@ import Air2Lean.Sem
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
 import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemUnion
@@ -18033,8 +18034,9 @@ attribute [local air_sem ↓] air_radius_slots
 theorem air_severity_slots : slotsOf air_severity = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_severity_slots
 
-theorem callee_0 : panicOf? "variants.next" = none := rfl
-theorem bound_0 : boundStdFn? "variants.next" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
+theorem plain_0 : plain .std ["variants.next"] = true := by decide +kernel
+theorem callee_0 : panicOf? "variants.next" = none := (plain_at plain_0 0 rfl).1
+theorem bound_0 : boundStdFn? "variants.next" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).corruptSwitch" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37" = some .panic := rfl
 

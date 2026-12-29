@@ -3,6 +3,7 @@ import Air2Lean.SemCallers
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
 import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
 import Air2Lean.SemStruct
 import Air2Lean.SemPayloadPtr
 import Proofs.Pointers.Gen
@@ -12848,10 +12849,11 @@ attribute [local air_sem] air_sumTo_reg1 air_sumTo_copy1 air_sumTo_reg3
 theorem air_swap_slots : slotsOf air_swap = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_swap_slots
 
-theorem callee_0 : panicOf? "pointers.addDown" = none := rfl
-theorem bound_0 : boundStdFn? "pointers.addDown" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
-theorem callee_1 : panicOf? "pointers.addTo" = none := rfl
-theorem bound_1 : boundStdFn? "pointers.addTo" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
+theorem plain_0 : plain .std ["pointers.addDown", "pointers.addTo"] = true := by decide +kernel
+theorem callee_0 : panicOf? "pointers.addDown" = none := (plain_at plain_0 0 rfl).1
+theorem bound_0 : boundStdFn? "pointers.addDown" .std = none := (plain_at plain_0 0 rfl).2
+theorem callee_1 : panicOf? "pointers.addTo" = none := (plain_at plain_0 1 rfl).1
+theorem bound_1 : boundStdFn? "pointers.addTo" .std = none := (plain_at plain_0 1 rfl).2
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

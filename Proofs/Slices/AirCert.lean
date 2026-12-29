@@ -3,6 +3,7 @@ import Air2Lean.SemCallers
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
 import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemArray
@@ -38477,14 +38478,15 @@ theorem errorName (e : Zig.ErrName) :
   rfl
 attribute [local air_sem] errorName
 
+theorem plain_0 : plain .std ["slices.sumSlice"] = true := by decide +kernel
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).invalidEnumValue" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).copyLenMismatch" = some .panic := rfl
 theorem callee_3 : panicOf? "debug.FullPanic((function 'defaultPanic')).memcpyAlias" = some .panic := rfl
 theorem callee_4 : panicOf? "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd" = some .outOfBounds := rfl
 theorem callee_5 : panicOf? "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_1459dd027f9d" = some .panic := rfl
-theorem callee_6 : panicOf? "slices.sumSlice" = none := rfl
-theorem bound_6 : boundStdFn? "slices.sumSlice" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
+theorem callee_6 : panicOf? "slices.sumSlice" = none := (plain_at plain_0 0 rfl).1
+theorem bound_6 : boundStdFn? "slices.sumSlice" .std = none := (plain_at plain_0 0 rfl).2
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

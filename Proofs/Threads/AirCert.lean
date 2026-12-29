@@ -3,6 +3,7 @@ import Air2Lean.Sem
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
 import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
 import Air2Lean.SemSched
 import Air2Lean.SemPackedAtomic
 import Air2Lean.CertPacked
@@ -42477,10 +42478,11 @@ theorem air_xchgRace_copy10 : copyAlloc air_xchgRace 10 6 = false := copyAlloc_f
 attribute [local air_sem ↓] air_xchgRace_slots air_xchgRace_reg2 air_xchgRace_copy2 air_xchgRace_reg5 air_xchgRace_copy5 air_xchgRace_reg10 air_xchgRace_copy10
 attribute [local air_sem] air_xchgRace_reg2 air_xchgRace_copy2 air_xchgRace_reg5 air_xchgRace_copy5 air_xchgRace_reg10 air_xchgRace_copy10
 
-theorem callee_0 : panicOf? "atomic.Value(threads.Phase).init" = none := rfl
-theorem bound_0 : boundStdFn? "atomic.Value(threads.Phase).init" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
-theorem callee_1 : panicOf? "atomic.Value(u32).init" = none := rfl
-theorem bound_1 : boundStdFn? "atomic.Value(u32).init" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
+theorem plain_0 : plain .std ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init"] = true := by decide +kernel
+theorem callee_0 : panicOf? "atomic.Value(threads.Phase).init" = none := (plain_at plain_0 0 rfl).1
+theorem bound_0 : boundStdFn? "atomic.Value(threads.Phase).init" .std = none := (plain_at plain_0 0 rfl).2
+theorem callee_1 : panicOf? "atomic.Value(u32).init" = none := (plain_at plain_0 1 rfl).1
+theorem bound_1 : boundStdFn? "atomic.Value(u32).init" .std = none := (plain_at plain_0 1 rfl).2
 theorem callee_2 : panicOf? "Thread.spawn__anon_2fe511292441" = none := rfl
 theorem bound_2 : boundStdFn? "Thread.spawn__anon_2fe511292441" .std = some (.thread .spawn) := (rfl)
 theorem callee_3 : panicOf? "Thread.join" = none := rfl

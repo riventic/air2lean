@@ -3,6 +3,7 @@ import Air2Lean.SemCallers
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
 import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
 import Air2Lean.SemStruct
 import Air2Lean.SemStored
 import Air2Lean.SemVec
@@ -24455,9 +24456,10 @@ attribute [local air_sem ↓] air_xorLanes_ok0
 theorem air_xorLanes_slots : slotsOf air_xorLanes = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_xorLanes_slots
 
+theorem plain_0 : plain .std ["vectors.addTo"] = true := by decide +kernel
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
-theorem callee_1 : panicOf? "vectors.addTo" = none := rfl
-theorem bound_1 : boundStdFn? "vectors.addTo" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
+theorem callee_1 : panicOf? "vectors.addTo" = none := (plain_at plain_0 0 rfl).1
+theorem bound_1 : boundStdFn? "vectors.addTo" .std = none := (plain_at plain_0 0 rfl).2
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [

@@ -3,6 +3,7 @@ import Air2Lean.SemView
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
 import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
 import Air2Lean.SemStruct
 import Proofs.Basic.Gen
 
@@ -9777,11 +9778,12 @@ attribute [local air_sem ↓] air_weightedTardiness_ok0
 theorem air_weightedTardiness_slots : slotsOf air_weightedTardiness = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_weightedTardiness_slots
 
-theorem callee_0 : panicOf? "basic.tardiness" = none := rfl
-theorem bound_0 : boundStdFn? "basic.tardiness" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
+theorem plain_0 : plain .std ["basic.tardiness", "basic.weightedTardiness"] = true := by decide +kernel
+theorem callee_0 : panicOf? "basic.tardiness" = none := (plain_at plain_0 0 rfl).1
+theorem bound_0 : boundStdFn? "basic.tardiness" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
-theorem callee_2 : panicOf? "basic.weightedTardiness" = none := rfl
-theorem bound_2 : boundStdFn? "basic.weightedTardiness" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
+theorem callee_2 : panicOf? "basic.weightedTardiness" = none := (plain_at plain_0 1 rfl).1
+theorem bound_2 : boundStdFn? "basic.weightedTardiness" .std = none := (plain_at plain_0 1 rfl).2
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
