@@ -489,7 +489,21 @@
     "sweep/variants/0.16.0/air/sweep.clearAll.json": "55a6c6eb794e60d9906b683ebfc20aa5fc0220bb288916b3098342fc2901838d",
     "sweep/variants/0.16.0/air/sweep.fitAll.json": "ecef5504b6354a759979930c693766c627bdccafe4cbbcf755c3a4368c9c727f",
     "sweep/variants/0.16.0/air/sweep.fitLast.json": "074eb50737dec158ffc68234ac79788977a0ec6744d7083ebc08572f49d9c32e",
-    "sweep/variants/0.16.0/air/sweep.halve.json": "237873cd39b137462632619600eede034a38070b8e8a3bc60da5ee5dfe7cc90d"
+    "sweep/variants/0.16.0/air/sweep.halve.json": "237873cd39b137462632619600eede034a38070b8e8a3bc60da5ee5dfe7cc90d",
+    "switch/air/switch.accepts.json": "68c1e4ff5b0005e37cce61737dcded4b07a737b34201eea23914179d50bc6137",
+    "switch/air/switch.checksum.json": "a32102a954b470c2fffdf48cce008549a5497da054b67a80e5dfe6c6caf4b8b6",
+    "switch/air/switch.double.json": "cb2d3fe92b21337fb1a9d0ab162b4af8aad905d8b8e8806c691125d6cbb460b6",
+    "switch/air/switch.follow.json": "644b41619aa0e39c2ec9f494a31c218077b777c671a6a37621035f51b6f88040",
+    "switch/air/switch.spin.json": "43e04c6abd56baa3ba86f8908c431f1e3651f06b479364f2bd311bb9c92a34ae",
+    "switch/air/switch.strings.json": "189f287338474e505718d73a71c4f1f4de7476fdf1beb7320fd3cb24a7001ac9",
+    "switch/air/switch.words.json": "1a3456a9fbb860caf3f6e65d491d3e3a3e4578f4a1ad323190a999f309db3f36",
+    "switch/variants/0.16.0/air/switch.accepts.json": "53078bd435eca4e25a880c265ce333101d200ca13b2a122367e9328906fe4b35",
+    "switch/variants/0.16.0/air/switch.checksum.json": "94ae8adac4cf8b707bd3d2a040066fc4df1c79921f482cec8f8b809ce9a404b5",
+    "switch/variants/0.16.0/air/switch.double.json": "5a05be99af83edc289444969924592d7f45fed628a2c9ae92326488f7f5fbdfc",
+    "switch/variants/0.16.0/air/switch.follow.json": "16fba15bc1b1242dc7d0e60716396a8008c24ebec2b9ae184df7dcdf6a2b5771",
+    "switch/variants/0.16.0/air/switch.spin.json": "668bd23bb8871646cf161f4c02c68ff7b925f45e65cc9a045db44fbaeca29aa0",
+    "switch/variants/0.16.0/air/switch.strings.json": "befc1e1a40a144f881b186e0b813505907d581c948d8abeb42f97d6d5922bc0e",
+    "switch/variants/0.16.0/air/switch.words.json": "b048646568534e16f872a69dc8d51247781e9ee230ac7d2f7d11e7a3eae0e41b"
   },
   "compilers": {
     "0.14.1": "b3c57aff4efa7d5c823fd9964ae1140132008a04a3570b89c529d6cd911cc044",
@@ -497,7 +511,7 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "c997bfc090cddbd2e960303c2405e86ed506ab65a6992aebe8556a454ef12659",
+  "manifest_sha256": "6261cc9cf49c344f66ede7eeb77df539b3ec0e888a0e3de3d482a95dd0d1f171",
   "schema": 1,
   "sources_sha256": {
     "blocks/blocks.zig": "6f4c173a12160daf1a47c91951c574f841caf6d3a12e184931d158640a8b4168",
@@ -520,6 +534,7 @@
     "search/search.zig": "abfeb8abcdcc8117cc89acf3a5a05e4ac2dd511e52a3b90122db1fc1258a8532",
     "sift/sift.zig": "6bea41133b637d2c19774bc2a36f0cc65eae1626781595f2e0a8a117fc153f75",
     "swap/swap.zig": "21bb2e60eba99dbaa110907c4d318ef30cde86c7a25cefe11d8ca2f726b67c9b",
-    "sweep/sweep.zig": "d66f5be27e21347b8427c5e22dbda8472b95c5dff38251453b5aebbf9408f136"
+    "sweep/sweep.zig": "d66f5be27e21347b8427c5e22dbda8472b95c5dff38251453b5aebbf9408f136",
+    "switch/switch.zig": "7524d2aba4f0c63d2ad3431a2a4e856befc8865241a7935ceae75bb3a61f0db3"
   }
 }

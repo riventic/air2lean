@@ -1,0 +1,114 @@
+[
+ {
+  "name": "switch-rank-flat",
+  "def": "words.loop10.rank",
+  "old": "  | Word.word => 2",
+  "new": "  | Word.word => 1",
+  "in": [
+   "words_total"
+  ]
+ },
+ {
+  "name": "switch-other-state",
+  "def": "accepts.loop7.inv",
+  "old": "accepted s.dispatchValue7 l",
+  "new": "accepted s0.dispatchValue7 l",
+  "in": [
+   "accepts_total"
+  ]
+ },
+ {
+  "name": "switch-state-test-dropped",
+  "def": "checksum.loop10.inv",
+  "old": "(lt false s.i i4.len) = true",
+  "new": "True",
+  "in": [
+   "checksum_total"
+  ]
+ },
+ {
+  "name": "switch-index-unbounded",
+  "def": "words.loop10.inv",
+  "old": "s.i.toNat ≤ i4.len.toNat",
+  "new": "True",
+  "in": [
+   "words_total"
+  ]
+ },
+ {
+  "name": "switch-value-at-item-dropped",
+  "def": "strings.loop39.inv",
+  "old": "\n      Due (fun l => s.count.toNat + stringLeft s.dispatchValue39 l) xs (s0.count.toNat + stringLeft s0.dispatchValue39 (List.drop s0.i.toNat xs)) s.i.toNat ∧",
+  "new": "",
+  "in": [
+   "strings_total"
+  ]
+ },
+ {
+  "name": "switch-outer-state-forgotten",
+  "def": "strings.loop39.post",
+  "old": "stringsLeft v l",
+  "new": "stringsLeft Text.text l",
+  "in": [
+   "strings_total"
+  ]
+ },
+ {
+  "name": "switch-exit-off-by-one",
+  "def": "words.loop10.post",
+  "old": "r.snd.count.toNat",
+  "new": "r.snd.count.toNat + 1",
+  "in": [
+   "words_total"
+  ]
+ },
+ {
+  "name": "switch-measure-without-state",
+  "def": "double.loop5.meas",
+  "old": " + double.loop5.rank s.dispatchValue5",
+  "new": "",
+  "in": [
+   "double_total"
+  ]
+ },
+ {
+  "name": "switch-program-next-state",
+  "inv": "Switch/Gen.lean",
+  "def": "words.loop10",
+  "old": "count := i40 })\n            pure (.dispatch10 Word.word)",
+  "new": "count := i40 })\n            pure (.dispatch10 Word.gap)",
+  "in": [
+   "words_total"
+  ]
+ },
+ {
+  "name": "switch-program-other-state",
+  "inv": "Switch/Gen.lean",
+  "def": "accepts.loop7",
+  "old": ".dispatch7 (2 : BitVec 8)",
+  "new": ".dispatch7 (3 : BitVec 8)",
+  "in": [
+   "accepts_total"
+  ]
+ },
+ {
+  "name": "switch-program-count",
+  "inv": "Switch/Gen.lean",
+  "def": "double.loop5",
+  "old": "(2 : BitVec 32)",
+  "new": "(3 : BitVec 32)",
+  "in": [
+   "double_total"
+  ]
+ },
+ {
+  "name": "switch-program-inner-count",
+  "inv": "Switch/Gen.lean",
+  "def": "strings.loop39",
+  "old": "(1 : BitVec 32)",
+  "new": "(2 : BitVec 32)",
+  "in": [
+   "strings_total"
+  ]
+ }
+]
