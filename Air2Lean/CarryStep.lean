@@ -63,7 +63,7 @@ theorem intDict (o : ByteOrder) (ext : Bool) (cap : Option Nat) (s : Bool) (w : 
 
 theorem boolDict (ext : Bool) (bs : Array Byte) : Errs ((Shape.boolDict ext).decode bs) := by
   cases ext
-  · show Errs (match bs[0]? with
+  · show Errs (match (bs[0]? : Option Byte) with
       | some (.int x) => if x = 0 then Pure.pure false else if x = 1 then Pure.pure true else throw .illegal
       | some (.mask d x) =>
         if d ≠ 1 then throw .unspecified
@@ -73,7 +73,7 @@ theorem boolDict (ext : Bool) (bs : Array Byte) : Errs ((Shape.boolDict ext).dec
     · repeat (first | exact .pure _ | exact illegal | exact unspecified | split)
     · repeat (first | exact .pure _ | exact illegal | exact unspecified | split)
     · exact unspecified
-  · show Errs (match bs[0]? with
+  · show Errs (match (bs[0]? : Option Byte) with
       | some (.int x) => if x = 0 then Pure.pure false else if x = 1 then Pure.pure true else throw .illegal
       | _ => throw .unspecified)
     split
@@ -85,8 +85,8 @@ end Errs
 /-- A decode of a value of a shape ends in the value, stuck, `.illegal` or `.unspecified`. -/
 theorem Shape.errs (s : Shape) : (∀ bs, Errs (s.enc.decode bs)) ∧ ∀ p ∈ s.parts, ∀ bs, Errs (p.2.decode bs) := by
   induction s with
-  | int o x c s w => exact ⟨fun bs => .map _ (.intDict ..), fun p hp => by simp [Shape.parts] at hp⟩
-  | bool x => exact ⟨fun bs => .map _ (.boolDict ..), fun p hp => by simp [Shape.parts] at hp⟩
+  | int o x c s w => exact ⟨fun bs => .map _ (Errs.intDict _ _ _ _ _ bs), fun p hp => by simp [Shape.parts] at hp⟩
+  | bool x => exact ⟨fun bs => .map _ (Errs.boolDict _ bs), fun p hp => by simp [Shape.parts] at hp⟩
   | enum o x c s w ex names =>
     refine ⟨fun bs => (Errs.intDict o x c s w bs).bind fun v => ?_, fun p hp => by simp [Shape.parts] at hp⟩
     split
@@ -219,16 +219,18 @@ end ShapeOf
 
 theorem carriedTy?_carriedId (h : t < f.types.size) : carriedTy? f (carriedId f t) = some t := by
   unfold carriedTy? carriedId
+  have h : @LT.lt Nat _ t f.types.size := h
   have h1 : f.types.size < f.types.size + 1 + t := by omega
   have h2 : f.types.size + 1 + t ≤ 2 * f.types.size := by omega
   simp only [h1, h2, decide_true, Bool.and_self, ↓reduceIte, Option.some.injEq]
-  omega
+  rw [Nat.sub_sub]
+  exact Nat.add_sub_cancel_left
 
 theorem types_carriedId : f.types[carriedId f t]? = none := Array.getElem?_eq_none (by unfold carriedId; omega)
 
 theorem carriedTy?_lt (h : t < f.types.size) : carriedTy? f t = none := by
   unfold carriedTy?
-  have h1 : ¬f.types.size < t := by omega
+  have h1 : ¬f.types.size < t := Nat.not_lt.2 (Nat.le_of_lt h)
   simp only [h1, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 theorem tyOf_none (h : f.types[t]? = none) : tyOf f t = .void := by rw [tyOf, h]; rfl
@@ -236,7 +238,7 @@ theorem tyOf_none (h : f.types[t]? = none) : tyOf f t = .void := by rw [tyOf, h]
 theorem encFor_none (h : f.types[t]? = none) : encFor f t = none := by
   have h' := tyOf_none h
   simp [encFor, untaggedUnion, aggCount?, optTy, Func.sliceTy, Func.plainSlice, Func.nullSlice, Func.nullPtr, enumTag?,
-    floatTy?, unionTy, errTy, handleTy, h, h']
+    floatTy?, unionTy, errTy, handleTy, plainOpt, ptrOpt, h, h']
 
 /-! ## Copies -/
 
@@ -372,9 +374,9 @@ theorem loadAs_shape (h : ShapeOf f t s) (p : Zig.Ptr) (a : Nat) : loadAs f t p 
       have hv := EncVia.of_via (ok := fun _ => True) (e := Shape.intDict (byteOrder f.noBody) x (intCap f.noBody w) sg w)
         (inj := Value.int sg w) (proj := intLane w) (fun b => by simp [intLane])
       exact ((hv.load a p).trans (map_eq_pure_bind ..)).symm
-    | bool ht' => rw [ht] at ht'; cases ht'
-    | enum _ _ _ _ _ _ _ ht' => rw [ht] at ht'; cases ht'
-    | items _ _ _ _ ht' => rw [ht] at ht'; cases ht'
+    | bool ht' => cases ht.symm.trans ht'
+    | enum _ _ _ _ _ _ _ ht' => cases ht.symm.trans ht'
+    | items _ _ _ _ ht' => cases ht.symm.trans ht'
     | fields cs ht' => simp only [partTys?, show f.noBody.types[t]? = _ from ht] at ht'; cases ht'
   by_cases hb : f.types[t]? = some .bool
   · cases h.kind with
@@ -387,9 +389,9 @@ theorem loadAs_shape (h : ShapeOf f t s) (p : Zig.Ptr) (a : Nat) : loadAs f t p 
       have hv := EncVia.of_via (ok := fun _ => True) (e := Shape.boolDict (f.dialect.intPadding == Dialect.IntPadding.extended))
         (inj := Value.bool) (proj := boolLane) (fun b => rfl)
       exact ((hv.load a p).trans (map_eq_pure_bind ..)).symm
-    | int _ _ _ ht' => rw [hb] at ht'; cases ht'
-    | enum _ _ _ _ _ _ _ ht' => rw [hb] at ht'; cases ht'
-    | items _ _ _ _ ht' => rw [hb] at ht'; cases ht'
+    | int _ _ _ ht' => cases hb.symm.trans ht'
+    | enum _ _ _ _ _ _ _ ht' => cases hb.symm.trans ht'
+    | items _ _ _ _ ht' => cases hb.symm.trans ht'
     | fields cs ht' => simp only [partTys?, show f.noBody.types[t]? = _ from hb] at ht'; cases ht'
   have hb := h.byEnc (fun sg w ht => hi ⟨sg, w, ht⟩) hb
   rw [hb.load, loadEnc, h.encFor hb.agg hb.noUnion]
@@ -429,7 +431,7 @@ theorem loadAs_held (h : ShapeOf f t s) (p : Zig.Ptr) (a : Nat) :
 /-- A store of a value writes its bytes. -/
 theorem storeAs_inst (h : ShapeOf f t s) {E : Env} {x : InstId} {v : Value} (hE : E x = some (t, v)) (hv : s.ok v = true)
     (p : Zig.Ptr) (a : Nat) : storeAs f E p a (.inst x) = Zig.storeBytes p a (s.enc.encode v) := by
-  have hs : storeAs f E p a (.inst x) = (match v with
+  have hs : storeAs f E p a (.inst x) = (match (generalizing := false) v with
       | .int s _ x => storeInt f s x p a
       | .bool b => withBoolEnc f fun e => @Zig.store Bool e a p b
       | .ptr q =>
@@ -438,7 +440,7 @@ theorem storeAs_inst (h : ShapeOf f t s) {E : Env} {x : InstId} {v : Value} (hE 
       | w => storeEnc f (some t) p a w) := by
     simp only [storeAs, operand, operandTy, hE, undefIn, nanIn, Bool.and_false, Bool.or_false, Bool.false_eq_true,
       ↓reduceIte, Option.map_some]
-    rfl
+    cases v <;> rfl
   rw [hs]
   have agg (hn : v.items?.isSome = true) (hi : ∀ sg w, f.types[t]? ≠ some (.int sg w)) (hb : f.types[t]? ≠ some .bool) :
       storeEnc f (some t) p a v = Zig.storeBytes p a (s.enc.encode v) := by
@@ -461,7 +463,7 @@ theorem storeAs_inst (h : ShapeOf f t s) {E : Env} {x : InstId} {v : Value} (hE 
       unfold boolEnc withBoolEnc; split <;> rfl
     simp only [hw, boolDict_eq, Zig.store]
     congr 1
-    exact (encVia_encode (proj := boolLane) rfl).symm
+    exact (encVia_encode (inj := Value.bool) (proj := boolLane) rfl).symm
   | enum name tag ex names sg w x' ht hg hs he =>
     subst hs
     cases v <;> simp only [Shape.ok, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at hv
@@ -520,10 +522,10 @@ theorem partVal_held {ty : TyId} {r : Shape} (h : ShapeOf f ty r) {w : Value} (h
     rw [this]
     exact .pure rfl
 
-theorem field_run : ∀ (k : Nat) (v : Value), v.field k = stuck ∨ ∃ w, v.field k = pure w
-  | 0, .aggCons v _ => .inr ⟨v, rfl⟩
-  | k + 1, .aggCons _ t => field_run k t
-  | 0, v | _ + 1, v => by cases v <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩ | exact field_run _ _
+theorem field_run (k : Nat) : ∀ v : Value, v.field k = stuck ∨ ∃ w, v.field k = pure w := by
+  induction k with
+  | zero => intro v; cases v <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+  | succ k ih => intro v; cases v <;> first | exact .inl rfl | exact ih _
 
 theorem ShapeOf.shell (h : ShapeOf f t s) (hp : (∃ cs, partTys? f t = some cs) ∨ ∃ len c st, f.types[t]? = some (.array len c st)) :
     (shell? f.noBody t).isSome = true := by
@@ -594,10 +596,10 @@ theorem partShapes_lt {g : TyId → Option Shape} : ∀ {os : List Nat} {cs : Li
     | none => rw [hc] at hp; cases hp
     | some s =>
       rw [hc] at hp
-      obtain ⟨ps, hp, rfl⟩ := Option.map_eq_some_iff.1 hp
+      obtain ⟨ps, hr, rfl⟩ := Option.map_eq_some_iff.1 hp
       cases k with
       | zero => simp
-      | succ k => simpa using partShapes_lt hp hg
+      | succ k => simpa using partShapes_lt hr hg
 
 /-- The size of the type of a part is its shape's. -/
 theorem dictSize_part (hd : hasDicts f = true) {c : TyId} {r : Shape} (hc : shapeIn f.noBody f.types.size c = some r)
