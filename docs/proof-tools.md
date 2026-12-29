@@ -277,24 +277,24 @@ data rank B post step`; a machine supplies:
   invariant excludes the other values.
 
 `tests/roadmap/dispatch-templates/TokenizerProof.lean` proves `countTokens` from
-`source.zig`, a tokenizer state machine (`start`/`ident`/`number`/`done`). It uses the
-translation of a fresh compiler export. `countTokens_total` shows that over a buffer
+`source.zig`, a tokenizer state machine (`start`/`ident`/`number`/`done`). Its translation is committed for
+Zig 0.17.1 and 0.16.0, and `check.sh` compares it with a fresh compiler export. The loop's rank, invariant, measure and
+exit post are generated from the reference automaton ([loops of a labelled `switch`](invariant-synthesis.md)).
+`countTokens_total` shows that over a buffer
 `up (arr p xs)`, the function returns the reference automaton's token count modulo `2 ^ 32` and
 leaves the buffer unchanged. Its loop's steps run in the plain mode (`plain`). Its legacy total
 triple, through `FTotalTriple.toTotal_on_plain`, is in
-`tests/roadmap/strength-log/DispatchTemplates.lean`. The byte load is the library rule `FTotalTriple.arr_load`, the index
-check `checkIndex_of`, and the generated classifiers are rules proved against `alpha`/`digit` on
+`tests/roadmap/strength-log/DispatchTemplates.lean`. The generated classifiers are equations proved against `alpha`/`digit` on
 all 256 bytes. `DispatchTemplate/Template.lean` instantiates the rule for small machines with an enum and an
 integer selector, and shows that a wrong invariant (at `count`) and a rank that does not order the
 states (at `idle`) are not established by the walk, next to positive controls. `check.sh` also requires air2lean to reject
 the real exported AIR when one `switch_dispatch` target is changed to a block, an absent ID, or
 the dispatch itself.
 
-Invariants and measures are written by hand. A labelled switch has only structured
+The invariants of the small machines are written by hand: they test the rule. A labelled switch has only structured
 `continue :sw` dispatch, so these proofs imply nothing about unrestricted control flow.
 Zig 0.16.0's `translate-c` demotes a C function that uses `goto` to an `extern` declaration
-("TODO goto"), so C goto state machines do not reach this form. The tokenizer proof names
-the 0.16.0 translation's loop identifiers and is qualified only there.
+("TODO goto"), so C goto state machines do not reach this form.
 
 ## Model cost: step counts (P06)
 
