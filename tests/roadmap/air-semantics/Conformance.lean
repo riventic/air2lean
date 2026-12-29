@@ -3,8 +3,8 @@ import Air2Lean.Air.Effects
 import Air2Lean.Air.Normalize
 import Air2Lean.Census
 import Air2Lean.Check
-import Air2Lean.SemCarry
 import Air2Lean.SemConc
+import Air2Lean.SemUndefPtr
 import Air2Lean.UndefFlow
 import Lean.Data.Json
 
@@ -505,13 +505,14 @@ def runFunction (p : Program) (start : Option Zig.Mem) (ex fn : String) (inputs 
 
 /-- The program with its globals' blocks and its memory at program start. Without them (`withGlobals` fails)
 the memory starts empty and every pointer constant is outside the coverage (`globalReason`). The values with
-undefined parts are carried as the translator carries them (`carryUndefined`, `carryProgram`); a program that it
-rejects keeps its `undefined` operands, which are outside the coverage (`undefReason`). -/
+undefined parts are carried as the translator carries them (`carryUndefined`, `carryProgram`), and an `undefined`
+pointer reads a word (`undefPtrProgram`); a program that the translator rejects keeps its `undefined` operands, which
+are outside the coverage (`undefReason`). -/
 def programStart (funcs : Array Func) : Program × Option Zig.Mem :=
   let funcs := (carryUndefined funcs).toOption.getD funcs
   match withGlobals ⟨funcs, #[]⟩ with
-  | .ok s => (carryProgram s.prog, s.mem .fresh)
-  | .error _ => (carryProgram ⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
+  | .ok s => (carryProgram (undefPtrProgram s.prog), s.mem .fresh)
+  | .error _ => (carryProgram (undefPtrProgram ⟨funcs, #[]⟩), some (Zig.Mem.ofGlobals .fresh []))
 
 def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")
@@ -566,13 +567,18 @@ def rowOf : Nat → Value → Except String (List Int)
     | .int s _ x => pure [Zig.val s x]
     | .bool b => pure [if b then 1 else 0]
     | .float _ x => pure [x.bits.toNat]
+    -- A pointer without a block: its address, or the negative offset of an `undefined` one.
+    | .ptr ⟨none, off⟩ => pure [off]
     | v => do
       let some vs := v.items? | throw "a result that is no row of integers"
       pure (← vs.mapM (rowOf n)).flatten
 
+/-- The outcome of `case`. With `words`, the oracle's first ones, it ends with the number of words read. -/
 def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String := do
   let fn ← case.getObjValAs? String "fn"
   let args ← case.getObjValAs? (Array Int) "args"
+  let words ← (case.getObjVal? "words").toOption.mapM fun j => (fromJson? j : Except String (Array Nat))
+  let start := { start with arbitrary := (words.getD #[]).map (BitVec.ofNat 64) }
   let some f := p.lookup fn | throw "no function of the export"
   let rs := reasons p f |>.filter fun (_, r, _) => !r.startsWith "result: harness:"
   unless rs.isEmpty do throw s!"outside the coverage: {"; ".intercalate (rs.map (·.2.1)).toList}"
@@ -584,7 +590,8 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
     rest := xs
   unless rest.isEmpty do throw "more arguments than parameters"
   let result := do
-    let (v, m) ← execute p f none vs.toList start
+    -- A function with an atomic operation runs in one thread, by the first choice of each step.
+    let (v, m) ← execute p f (if p.concFuncs.contains f.name then some #[] else none) vs.toList start
     -- A result that is carried as bytes is read here, as a caller reads it.
     match carriedTy? f f.ret with
     | some t => pure (← settled f t v, m)
@@ -594,7 +601,8 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
   | some (.error .illegal) => pure "illegal"
   | some (.error e) => throw (reprStr e)
   | some (.ok (.void, _)) => pure "null"
-  | some (.ok (v, _)) => pure (" ".intercalate ((← rowOf 4 v).map toString))
+  | some (.ok (v, m)) =>
+    pure (" ".intercalate (((← rowOf 4 v) ++ (if words.isSome then [(m.arbitraryNext : Int)] else [])).map toString))
 
 def targetExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")
