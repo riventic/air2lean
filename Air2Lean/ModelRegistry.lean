@@ -596,6 +596,18 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
         if volatilePtrTy types layouts id &&
             !((m.footprint.map (·.writes.contains index)).getD false) then
           throw s!"model '{m.symbol}': volatile pointer parameter {index} must be listed in footprint.writes (VOLATILE_ACCESS: a device access is an observable effect, not a pure repeatable read)"
+    -- The exported signature of the symbol's address gives the interpreter the type of its calls
+    -- (`Program.takenRet?`), so it has to be the binding's too.
+    for (f, index) in funcs.zipIdx do
+      for g in f.globals do
+        let some (.func name ..) := g.init | continue
+        let some ret := (f.fnTypes.find? (·.ty == g.ty)).bind (·.ret) | continue
+        unless name == m.symbol do continue
+        let (shape, state) ← (typeShapesWith f.types f.layouts #[ret] (shapes.getD index {})).mapError
+          fun error => s!"{f.name}: model '{m.symbol}': {error}"
+        shapes := shapes.insert index state
+        unless shape == #[m.ret] do
+          throw s!"{f.name}: model '{m.symbol}': the function type of its address has another result than the binding"
   checkDependencies models
   -- E02 (premise EXT-04): in a concurrent program a model call is one scheduler step, and the
   -- emitted call claims each declared footprint block first, so a conflicting access of another

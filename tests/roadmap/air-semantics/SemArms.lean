@@ -5662,6 +5662,10 @@ structure FnProg where
   wide : TyId := tU32
   /-- Without `withGlobals`: no global has a block. -/
   bare : Bool := false
+  /-- The registry has a model of `fp.gone`. -/
+  model : Bool := false
+  /-- The exported result type of `fn (u8) u8`; `none`: its calling convention is `auto`. -/
+  result : Option TyId := none
 
 def fnProg (c : FnProg) (body : Array Inst) : Program :=
   let word := c.d.ptrBytes
@@ -5670,13 +5674,17 @@ def fnProg (c : FnProg) (body : Array Inst) : Program :=
   let f (name : String) (params : Array TyId) (body : Array Inst) : Func :=
     { fn params body with
       name, dialect := c.d, openFnTys := c.opens, abiCalls := c.abi, ioModel := c.io,
+      fnTypes := #[{ ty := tF2, cc := "x86_64_sysv", isC := true, varargs := false, params := #[], ret := some tBool },
+        { ty := tF1, cc := if c.result.isSome then "x86_64_sysv" else "auto", isC := c.result.isSome, varargs := false,
+          params := #[], ret := c.result }],
       types := types ++ #[.other "fn (u8) u8", .other "fn (u32) u8", .ptr "one" true tF1, .ptr "one" true tPF1,
         .struct "V" "auto" #[("a", tPF1), ("b", tPF1)], .ptr "one" true tV],
       layouts := layouts ++ #[{}, {}, ptr 1, ptr word,
         { size := some (2 * word), align := some word, offsets := #[0, word] }, ptr word],
       globals := #[func "fp.add3" tF1, func "fp.dbl" tF1, func "fp.wide" tF2, gNamed "d" false tU8 (some (cU8 1)),
         gNamed "vt" true tV (some (.agg tV #[gptr tPF1 0, gptr tPF1 1])), func "fp.gone" tF1] }
-  { funcs := #[f "fp.main" c.params body,
+  { models := if c.model then #[modelBinding "fp.gone"] else #[]
+    funcs := #[f "fp.main" c.params body,
       f "fp.add3" #[tU8] #[⟨1, tU8, .arith .add .wrap (.inst 0) (cU8 3)⟩, ret 2 (.inst 1)],
       f "fp.dbl" #[tU8] #[⟨1, tU8, .arith .add .wrap (.inst 0) (.inst 0)⟩, ret 2 (.inst 1)],
       f "fp.wide" #[c.wide] #[ret 1 (cU8 77)]] }
@@ -5704,6 +5712,23 @@ def fnRun (c : FnProg) (body : Array Inst) (args : List Value) : Zig.MemM Value 
 def fnParam (name : String) (q : Zig.Ptr) (want : Outcome) (c : FnProg := {}) : Check :=
   ⟨name, fnRun { c with params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]
     [.ptr q, u8 5], want⟩
+
+/-- The model of `fp.gone`: it adds 100. -/
+def goneModel : Oracle
+  | "fp.gone", [.int _ _ n] => pure (u8 (n.toNat + 100))
+  | _, _ => StateT.lift Sem.stuck
+
+/-- `fnParam` in a program whose registry has a model `ext` of `fp.gone`, whose function type has the exported
+result type `result`. -/
+def fnModel (name : String) (q : Zig.Ptr) (want : Outcome) (c : FnProg := {}) (ext : Oracle := goneModel)
+    (result : Option TyId := some tU8)
+    (body : Array Inst := #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]) : Check :=
+  let p := fnProg { c with params := #[tPF1, tU8], model := true, result } body
+  ⟨name, match withGlobals p with
+    | .ok s => match s.mem .fresh with
+      | some m => do set m; letI : Models s.prog := ⟨ext⟩; run s.prog "fp.main" [.ptr q, u8 5]
+      | none => StateT.lift Sem.stuck
+    | .error _ => StateT.lift Sem.stuck, want⟩
 
 /-- `op(x, &fp.dbl)` at the type `ty` (`*const fn (u8) u8` or its optional) without an alignment. -/
 def fnCmp (name : String) (ty : Ty) (op : CmpOp) (x : Value) (want : Bool) : Check :=
@@ -5782,8 +5807,11 @@ def fnField (name : String) (d : Dialect) : Check :=
     ret 4 (.inst 3)] [u8 5], .val (u8 10)⟩
 
 /-- Whether an indirect call through a `*const fn (u8) u8` has a reason to be outside (`fnTypeReason`). -/
-def fnOutside (name : String) (c : FnProg) (want : Bool) (gone : Bool := false) : Check :=
+def fnOutside (name : String) (c : FnProg) (want : Bool) (gone : Bool := false) (bytes : Bool := false) : Check :=
   let p := fnProg c #[]
+  -- `fp.dbl` returns the bytes of its value.
+  let p := if bytes then { p with funcs := p.funcs.map fun f =>
+    if f.name == "fp.dbl" then { f with ret := f.types.size + 1 + f.ret } else f } else p
   let p := if c.bare then p else (withGlobals p).toOption.elim p (·.prog)
   -- With `fp.gone` the call can leave the program.
   let p := if gone then p else { p with funcs := p.funcs.map fun f => { f with globals := f.globals.pop } }
@@ -5836,7 +5864,27 @@ def fnChecks : List Check :=
   fnOutside "fn.reason.none" {} false, fnOutside "fn.reason.gone" {} true (gone := true),
   fnOutside "fn.reason.cut" { io := .translated } false (gone := true),
   fnOutside "fn.reason.open" { opens := #["fn (u8) u8"] } false, fnOutside "fn.reason.converted" { abi := #[via] } false,
-  fnOutside "fn.reason.blocks" { bare := true } true] ++
+  fnOutside "fn.reason.blocks" { bare := true } true,
+  -- A registry model is behind its address, and only there.
+  fnModel "fn.model" ⟨some 5, 0⟩ (.val (u8 105)), fnModel "fn.model.own" ⟨some 1, 0⟩ (.val (u8 10)),
+  fnModel "fn.model.offset" ⟨some 5, 1⟩ (.err .illegal), fnModel "fn.model.null" Zig.Ptr.null (.err .illegal),
+  fnModel "fn.model.signature" ⟨some 2, 0⟩ (.err .illegal), fnModel "fn.model.data" ⟨some 3, 0⟩ (.err .illegal),
+  fnModel "fn.model.dangling" ⟨some 99, 0⟩ (.err .illegal),
+  fnModel "fn.model.panic" ⟨some 5, 0⟩ (.err .panic) (ext := fun _ _ => StateT.lift (throw .panic)),
+  -- In a type that the registry opens the model stays the function at its address.
+  fnModel "fn.model.open" ⟨some 5, 0⟩ (.val (u8 105)) { opens := #["fn (u8) u8"] },
+  -- The answer has the type of the signature.
+  fnModel "fn.model.type" ⟨some 5, 0⟩ .stuck (ext := fun _ _ => pure (.bool true)),
+  -- Without a result type in the export the type is that of a direct call, if there is one.
+  fnModel "fn.model.auto" ⟨some 5, 0⟩ .stuck (result := none),
+  fnModel "fn.model.auto.direct" ⟨some 5, 0⟩ (.val (u8 205)) (result := none)
+    (body := #[⟨2, tU8, .call (.func "fp.gone" false none) #[.inst 1]⟩, ⟨3, tU8, .call (.inst 0) #[.inst 2]⟩,
+      ret 4 (.inst 3)]),
+  fnOutside "fn.reason.model" { model := true, result := some tU8 } false (gone := true),
+  fnOutside "fn.reason.model.auto" { model := true } true (gone := true),
+  fnOutside "fn.reason.model.cut" { model := true, result := some tU8, io := .translated } true (gone := true),
+  fnOutside "fn.reason.model.bytes" { model := true, result := some tU8 } true (gone := true) (bytes := true),
+  fnOutside "fn.reason.bytes" {} false (bytes := true)] ++
   [("0.14.1", llvm .v0_14_1), ("0.15.2", llvm .v0_15_2), ("0.16.0", llvm .v0_16_0), ("0.17.1", llvm .v0_17_1),
     ("be", be64), ("32", le32)].map fun (n, d) => fnField s!"fn.field.{n}" d
 

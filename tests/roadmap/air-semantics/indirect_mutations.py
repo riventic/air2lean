@@ -41,8 +41,21 @@ FUNCTIONS = {
     'fn-cut-called': one('if f.ioModel == .translated && (p.lookup name).isNone then none else some name',
                          'some name', 'fn.cut'),
     'fn-cut-stuck': one('| some none => throw .illegal', '| some none => ExceptT.mk none', 'fn.cut'),
-    'fn-reason-outside-dropped': one('if table.all fun (_, name) => name.all fun n => (p.lookup n).isSome then none',
-                                     'if true then none', 'fn.reason.gone'),
+    'fn-reason-outside-dropped': one('  if names.any fun n => (p.lookup n).isNone && !p.isModel n then',
+                                     '  if false then', 'fn.reason.gone'),
+    # A registry model behind its address.
+    'fn-reason-model-type-dropped': one('else if models.any fun n => (p.callRet? n).isNone then', 'else if false then',
+                                        'fn.reason.model.auto'),
+    'fn-reason-model-bytes-dropped': one('else if !models.isEmpty && names.any fun n => (p.lookup n).any (·.carries) then',
+                                         'else if false then', 'fn.reason.model.bytes'),
+    'fn-reason-model-cut-dropped': one('if p.cutsModel tn then', 'if false then', 'fn.reason.model.cut'),
+}
+# name -> the edit of Air2Lean/Program.lean about the type of a model's calls, and the checks.
+RESULTS = {
+    'model-signature-dropped': one('p.directRet? name <|> p.takenRet? name', 'p.directRet? name',
+                                   'fn.model fn.model.open fn.reason.model'),
+    'model-signature-other-type': one('(f.fnTypes.find? (·.ty == g.ty)).bind (·.ret)', '(f.fnTypes[0]?).bind (·.ret)',
+                                      'fn.model fn.model.open'),
 }
 # name -> the edit of Air2Lean/Sem.lean, and the checks.
 CONVERSIONS = {
@@ -66,10 +79,12 @@ ENVIRONMENT = {
 # mutations.py's runner over these families alone.
 mutations.SELF = 'tests/roadmap/air-semantics/indirect_mutations.py'
 ARMS = 'tests/roadmap/air-semantics/SemArms.lean'
-mutations.GROUPS = {'fn': ('Air2Lean/SemIndirect.lean', ARMS), 'abi': ('Air2Lean/Sem.lean', ARMS)}
+mutations.GROUPS = {'fn': ('Air2Lean/SemIndirect.lean', ARMS), 'abi': ('Air2Lean/Sem.lean', ARMS),
+                    'ret': ('Air2Lean/Program.lean', ARMS)}
 mutations.COMPILED = [source for source, _ in mutations.GROUPS.values()]
 mutations.MUTANTS = {**{name: ('fn', mutant) for name, mutant in FUNCTIONS.items()},
-                     **{name: ('abi', mutant) for name, mutant in {**CONVERSIONS, **ENVIRONMENT}.items()}}
+                     **{name: ('abi', mutant) for name, mutant in {**CONVERSIONS, **ENVIRONMENT}.items()},
+                     **{name: ('ret', mutant) for name, mutant in RESULTS.items()}}
 
 
 if __name__ == '__main__':

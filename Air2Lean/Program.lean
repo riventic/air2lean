@@ -225,12 +225,28 @@ the program. -/
 def Program.isModel (p : Program) (name : String) : Bool :=
   p.modelNames.contains name && (p.lookup name).isNone
 
-/-- The type of a call of `name`, with the function whose type table it is of: the program's first
-direct call. The registry's validation gives every other call of a model the same type. -/
-def Program.callRet? (p : Program) (name : String) : Option (Func × TyId) :=
+/-- The type of the program's first direct call of `name`, with the function whose type table it is of. -/
+def Program.directRet? (p : Program) (name : String) : Option (Func × TyId) :=
   p.funcs.findSome? fun f => f.allInsts.findSome? fun i => match i.op with
     | .call (.func callee ..) _ => if callee == name then some (f, i.ty) else none
     | _ => none
+
+/-- The result type of the function `name` whose address `f` takes, from the exported signature of its function
+type (`Func.fnTypes`). The export has none for the calling convention `auto`. -/
+def Func.takenRet? (f : Func) (name : String) : Option TyId :=
+  f.globals.findSome? fun g => match g.init with
+    | some (.func n ..) => if n == name then (f.fnTypes.find? (·.ty == g.ty)).bind (·.ret) else none
+    | _ => none
+
+/-- `Func.takenRet?` in the first of the program's functions that has it. -/
+def Program.takenRet? (p : Program) (name : String) : Option (Func × TyId) :=
+  p.funcs.findSome? fun f => (f.takenRet? name).map (f, ·)
+
+/-- The type of a call of `name`, with the function whose type table it is of: the program's first
+direct call, or for a function that is called through its address alone the result of its signature. The
+registry's validation (`ModelRegistry.check`) gives every other call of a model, and its signature, the same type. -/
+def Program.callRet? (p : Program) (name : String) : Option (Func × TyId) :=
+  p.directRet? name <|> p.takenRet? name
 
 def Program.memFuncs (p : Program) : Array String :=
   memoryFunctions p.funcs p.modelNames
