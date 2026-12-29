@@ -1253,6 +1253,54 @@ each with its reason in the record: a child that is not compared (`leftOnly`), t
 moved and not exchanged (`lost`), and a heap with four children an item (`wide`). Zig 0.15.2 and 0.14.1 read each item of a
 local array through a copy of the whole array, so `least` has an invariant from 0.16.0 on only.
 
+### Implemented: loops of a labelled `switch` (ledger #invgen-switch-loop)
+
+The translation of a labelled `switch` is a loop whose selector is the local `dispatchValueN` and whose exit
+`.dispatchN` repeats it with the next state. The family (`Air2Lean/InvGenSwitch.lean`) runs the body once for each
+state, so each path is a transition of a state machine. It reads off the transitions
+
+* the **data**: an index that goes up by 1 below a bound, or a local that goes down. A transition that moves it passes an
+  item;
+* the **rank** of a state: the longest way from it by transitions that pass no item. A cycle of them is refused, with the
+  states on it, because the loop may not end there. The measure is `B * data + rank`, with `B` above every rank;
+* the facts of a state: what every transition to it has tested of locals that it leaves alone.
+
+What the loop computes comes from the specification: **a function of the state and of the items left**, given by
+`--contract`. The invariant says that its value has not changed since the entry (`ZigLean/Sep/Inv/Switch.lean`):
+
+    F.loopN.inv … xs s0 s = ⟪… ∧ Pending (fun l => (s.count.toNat + f s.dispatchValueN l) % 2 ^ 32) xs r0 s.i⟫ ⋆ up (arr p xs) ⋆ …
+
+where `r0` is the same value at `s0`. The function's first parameter is the state. The others are locals that the
+iterations move, by their types in order, and the items left: a list, or their number. If the function is a number and
+one word local is moved that it does not take, that local counts, and the function is what is still to be added: modulo
+the word's size, or exactly if the program checks the sum. The caller then owes that the whole sum is a word. An exit says that the value is
+the one returned or the one in the local. The generator tries the given functions of a fitting type and takes the first
+one with which `fsym` checks the step.
+
+An enumeration's states are its values. An integer's are the constants that some transition goes to, and any other
+word. A `switch` inside a state may continue the outer one: the inner loop is read first, and its exit to the
+outer `switch` says what the outer one's function has still to compute there.
+
+A function of the specification has to be written so that the walk's arithmetic can read it: by the state and the first
+item, with `if` rather than a Boolean `&&` of a test and a recursive call. A state whose value needs no item (a dead state)
+needs a lemma that says so (`@[fsym_arith]`, `SwitchSpec.accepted_dead`).
+
+Clients: `countTokens` of `tests/roadmap/dispatch-templates` (Zig 0.17.1 and 0.16.0), whose rank, invariant, measure,
+exit post and step proof were written by hand and whose theorem is now one `fsym` walk, and
+`tests/roadmap/loop-tactics/switch` (the same versions: an enum and an integer selector, a state that is entered only
+where an item is left, nested switches with a checked count, a pure function that counts down). Outside, each with its
+reason in the record:
+
+* a cycle that passes no item (`spin`);
+* a next state that is computed (`follow`). The two loops of `countdown` in `tests/roadmap/dispatch` are of this kind: the
+  inner selector is the counter itself, and no function of a state says what is left;
+* a loop in a state that is no labelled `switch`, a store, an item read at another place than the index, and a step of
+  more than 1.
+
+One shape is accepted by the family and not yet proved by `fsym`: a function that takes a word which the program computes by
+other operations than the specification (`value * 10 + (c - '0')` widened by casts). The arithmetic compares such an
+argument only as it is written.
+
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
 A loop of the family is `while (true)` around an attempt that returns when it succeeds and goes round
@@ -1873,24 +1921,29 @@ the translated `allocator`, for every child, and `AllocArena/Admission.lean` its
 
 ### Hand-written loop invariants that remain
 
-Counted on 2026-12-26 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
+Counted on 2026-12-29 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
 files and without the engine's own regressions (`tests/roadmap/sep-auto`, `one-logic`,
 `loop-tactics/PureLoops.lean`), whose loops or invariants are test inputs. No existing family covers
 one of them. "Asked" gives the generator's own reason for the loop.
 
 | Loops | Count | Family | Why |
 |---|---|---|---|
-| `WP.loop` over a protocol: `Proofs/Atomics`, `Iogroup`, `Shared` (5), `Sync/Gate`, `Threads` (4), `Threadsync` (2); `tests/roadmap/cond-timed` (2), `cond-timeout` (2) | 18 | none | the invariant is about the protocol's shared state (a lock, a futex word, ghost tokens); every family is sequential |
+| `WP.loop` over a protocol: `Proofs/Atomics`, `Iogroup`, `Shared` (6), `Sync/Gate`, `Threads` (4), `Threadsync` (2); `tests/roadmap/cond-timed` (2), `event-reuse` (1) | 18 | none | the invariant is about the protocol's shared state (a lock, a futex word, ghost tokens); every family is sequential |
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/wasm-correspondence` `des_queue_drain`, the 2 outer loops in 8 translations | 16 | none | the loops that push and pop the events: their invariants say which events the heap holds and what the hash has read (`Filled`, `Draining`), which is the function's specification. The 2 loops that repair the order are generated ("The order of a binary heap") |
-| `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
+| `tests/roadmap/dispatch` `countdown` | 2 | none | a labelled `switch` whose next state is computed: the inner selector is the counter, and the invariant relates it to two locals, which no function of a state says |
 | `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 48 loops keep a hand-written invariant: 18 concurrent and 30 sequential, 16 of these in the
+So 44 loops keep a hand-written invariant: 18 concurrent and 26 sequential, 16 of these in the
 translations of `des_queue_drain` (written once; the other translations have the same text).
+
+The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
+`dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
+themselves. Without them it was 45, and the tokenizer's loop makes it 44. Two entries of the concurrent row changed and
+its sum did not: `cond-timeout` instantiates the invariants of `Proofs/Shared`, which has 6, and `event-reuse` has 1.
 
 ### Engine ledger rows
 

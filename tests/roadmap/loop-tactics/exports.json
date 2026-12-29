@@ -143,6 +143,20 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "switch/air",
+      "source": "switch/switch.zig",
+      "filter": "switch.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "switch/variants/{version}/air",
+      "source": "switch/switch.zig",
+      "filter": "switch.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "digest/air",
       "source": "digest/digest.zig",
       "filter": "digest.",

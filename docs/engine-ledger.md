@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 374 rows, 96 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 375 rows, 97 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -70,7 +70,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 | [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
-| [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/dispatch-templates/TokenizerProof.lean`, `tests/roadmap/dispatch/CountdownProof.lean` | Delete the hand-written `inv` of both files once the family generates them. |
+| [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/dispatch/CountdownProof.lean` | Delete the hand-written `inv` of the file once the family generates it. |
 | [invgen-heap-order](#row-invgen-heap-order) | No generator family states the order of a binary heap | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/wasm-correspondence/WasmCorrespondence/Queue.lean` | Delete the hand-written invariants of the four loops once the family generates them. |
 | [invgen-protocol-loop](#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | P09, claude/p09-switch-loops (2026-12-26) | `Proofs/Sync/Gate/IoCode.lean`, `Proofs/Threads/CounterCode.lean` | Delete the hand-written invariants once the family generates them. |
 | [invgen-credit-call-loop](#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/queue-adt/QueueAdt/Bounds.lean` | Delete `allInv` once the family generates it. |
@@ -120,6 +120,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-fnptr-array-constant](#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
 | [joined-fact-once](#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | review of #1636 (2026-12-28) | - | - |
 | [local-array-literal-store](#row-local-array-literal-store) | A store at a literal index of a local array finds no rule | #1636 (2026-12-29) | - | - |
+| [arith-word-argument](#row-arith-word-argument) | A word argument of a specification function is compared only as it is written | P09, #1662 (2026-12-29) | - | - |
 
 ## Closed rows
 
@@ -3575,13 +3576,13 @@ Request: A plan that splits the state's `if`, or a local, plans each case in the
 
 Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
 
-Progress: Not started; design in the handoff.
+Progress: #1662: generated for loops whose next state is a constant (`Air2Lean/InvGenSwitch.lean`, `ZigLean/Sep/Inv/Switch.lean`): the rank over the transitions that pass no item (a cycle of them is refused), the measure `B * data + rank`, and the invariant that a function of the specification keeps its value; enum and integer selectors, nested switches, checked sums. The tokenizer `countTokens` uses it. Open: `countdown`, whose next state is computed (the inner selector is the counter), so no function of a state says what is left.
 
 Request: A loop whose selector is the local `dispatchValueN` needs an invariant indexed by the selector and the measure `B * data + rank`. The families read one counter or one walk. Wanted: the rank from the graph of the transitions that consume nothing (a cycle is refused), and the invariant from a reference function of the specification that keeps its value. A relation without such a function (`countdown`) may stay refused.
 
-Workaround sites: `tests/roadmap/dispatch-templates/TokenizerProof.lean`, `tests/roadmap/dispatch/CountdownProof.lean`
+Workaround sites: `tests/roadmap/dispatch/CountdownProof.lean`
 
-Deletion plan: Delete the hand-written `inv` of both files once the family generates them.
+Deletion plan: Delete the hand-written `inv` of the file once the family generates it.
 
 <a id="row-invgen-fold-by-crc"></a>
 ### #invgen-fold-by-crc No generator family has the value of a fold by a specification function over the bytes passed
@@ -4375,3 +4376,12 @@ Status: **open**. Requester: #1636 (2026-12-29).
 Progress: Not started.
 
 Request: A store at item index 1 of a LOCAL array (block atoms `bauth` and `bytesAt`, not `regionIn`) takes a rule with the premise `(Enc.encode b).size = 0`, which is false; the same store in a named region works. So `least` of tests/roadmap/loop-tactics/sift has a generated invariant but no client theorem. Wanted: the rule for the item of a local array at any literal index.
+
+<a id="row-arith-word-argument"></a>
+### #arith-word-argument A word argument of a specification function is compared only as it is written
+
+Status: **open**. Requester: P09, #1662 (2026-12-29).
+
+Progress: Not started.
+
+Request: `numberFrom .start (addWrap (mulWrap v 10) i45) cs = numberFrom .start (v * 10#32 + BitVec.ofNat 32 (c.toNat - 48)) cs`, with `i45.toNat + 48 = c.toNat` known, is not proved: `arithCore` normalizes both sides and then compares the calls as atoms, and `congrApp` sees the sides before the normalization. So a loop that parses digits through casts gets no generated invariant. Wanted: `congrApp` on the normalized sides.
