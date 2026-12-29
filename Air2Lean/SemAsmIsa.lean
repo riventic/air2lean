@@ -7,7 +7,7 @@ import Air2Lean.SemAsm
 `AsmRun.isa` answers for `Program.asm`. It decodes and checks the template with the translator's own
 `asmIsaBlock` (operand order, clobbers, undefined reads) and `checkAsmIsaBackend`, and runs the block with the
 functions of `ZigLean/Isa` by which the emitted `airIsa_<hash>` is defined (`Emit.lean`'s `emitAsmDef`). A block that
-the translator refuses is stuck.
+these two refuse is stuck.
 
 `Air2Lean/Sem.lean` must not import this file: every certificate would rest on both architectures' instruction
 models (premise ASM-07).
