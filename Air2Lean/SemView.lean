@@ -698,10 +698,11 @@ theorem encIn_encOf (f : Func) :
             (Zig.Future.taskBytes a.task)) :=
           BytesIn.writeBytes (BytesIn.of_noFrag (noFrag_replicate_undef _))
             (BytesIn.of_noFrag (noFrag_handleBytes _ _)) _
+        have some {r : Value} (h : (Value.optSome r).PtrsIn R) : r.PtrsIn R := h
         unfold futureOf? at ha
         split at ha <;> cases ha
         · exact hbase
-        · exact BytesIn.writeBytes hbase (ih _ _ he' hsf _ hv.2.1) _
+        · exact BytesIn.writeBytes hbase (ih _ _ he' hsf _ (some hv.2.1)) _
       · cases he
     · cases he
 

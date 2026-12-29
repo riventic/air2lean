@@ -116,6 +116,21 @@ its own instances of the program's `threadlocal` globals (`threadStorage`). -/
 def dispatch (p : Prog) [Models p] [Environment Tgt p] (names conc : List String) (t : Tgt) : ConcM Tgt Unit :=
   threadStorage (tlsOf p) (checkedTask p t (runTask (runConc Tgt p names conc) t))
 
+/-- A task by its data: a function on argument values, with its group or the record of its result. -/
+structure AnyTask where
+  group : Option Zig.Ptr := none
+  slot : Option Zig.Ptr := none
+  name : String
+  args : List Value
+
+/-- Every function of `p` on every argument list is a spawn target. An executable run of a program without a
+generated one uses these. -/
+@[instance_reducible] def SpawnTargets.any (p : Prog) (policy : Zig.SpawnPolicy) (osEnv : Option Zig.Os.Env := none) :
+    SpawnTargets AnyTask :=
+  .ofTask policy (fun t => some (t.name, t.args)) (fun name args => some { name, args }) (·.group)
+    (fun g name args => some { group := g, name, args }) osEnv (·.slot) (fun s name args => some { slot := s, name, args })
+    fun name => (p.lookup name).map Func.noBody
+
 theorem runTask_mono {G H : Oracle (ConcM Tgt)} (h : G ⊑ H) (t : Tgt) : runTask G t ⊑ runTask H t := by
   unfold runTask
   split

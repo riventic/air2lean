@@ -797,8 +797,11 @@ is the scheduler's part, outside the function's meaning.
   the panic handlers and the program's functions. The interpreter runs the operation of the row: the one
   the emitted code runs, so its meaning is ZigLean's and its premises are the row's (STD-02, STD-03,
   STD-05, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
-  and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
-  `Io.Future` have no arm (a future's task writes a result record). A thread's handle, `std.Io` and `Io.Group.init` are
+  and the wake of `std.Io`, `Io.Group`, `Io.checkCancel`, `Io.async`, and `await` and `cancel` of an `Io.Future`.
+  An `Io.Future` is ZigLean's `Zig.Future` of a result value (`Sem.futureVal`): the runtime record of its task, and its
+  result once the task has been consumed or ran in the caller. In memory it has ZigLean's dictionary
+  (`Zig.Future.instEnc`), at 64-bit pointers only. `callValue_futureAsync` (`Air2Lean/SemConc.lean`) states that
+  `Io.async` is `Zig.asyncWithPolicyC`. A thread's handle, `std.Io` and `Io.Group.init` are
   opaque values (`Value.handle`); in memory their bytes are the model handle's (row *Values in memory*), which only a
   load of the same type reads. A group with tasks is no value: its bytes name the task added last, and a load of it is
   `.unspecified`, as in the generated code (`Zig.IoGroup`). `Io.Group.init` is the type's one constant (`Sem.groupInit`).
@@ -826,7 +829,11 @@ is the scheduler's part, outside the function's meaning.
   give the three back), and has the spawn policy. So the child is the interpreted function, not
   an opaque one: `Sem.dispatch` runs `task t` by the semantics, for a task of a group between its two steps on
   the group (`Zig.ConcM.groupTask`: it leaves the group at its end). A worker without a target makes the spawn
-  stuck.
+  stuck. A task of `Io.async` has the runtime record of its result in its target too (`slot`; `future?` makes the
+  target), and its last step writes the result there (`Zig.Future.complete`), through the dictionary of the worker's
+  result type. The spawner and the task both need that dictionary, and the oracle gives them values, not types, so the
+  targets name the worker's head (`worker`: the function without its body). `Sem.dispatch` compares it with the program
+  (`checkedTask`): a task with another head is stuck.
 * **Whole programs** (`Air2Lean/SemSched.lean`). A tree says which target it spawns, not what the child
   does. `program_le` states the rest once, for every program: if the semantics is below the generated
   oracle and the generated dispatcher runs the generated function of each target, then each run of the
@@ -868,7 +875,7 @@ The bound calls of `tests/roadmap/sync-arms` certify, one function per shape: wa
 an enum, with and without a cancelation, wakes, tasks of a group (two, one per turn of a loop, by
 `Io.Group.concurrent`, one function both as a thread and as a task), await and cancel and `Io.checkCancel`.
 
-Outside, with the reason in the certificate: `Io.async` and `Io.Future`, a futex wait on a word that is no 32-bit
+Outside, with the reason in the certificate: `Io.async` and `Io.Future` (the interpreter has them), a futex wait on a word that is no 32-bit
 integer or enum (a packed struct), a spawn in a program with `threadlocal`
 globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
 the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
@@ -2271,6 +2278,6 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, and
-   `Io.Group` values, which the interpreter has and the certificates do not.
+   `Io.Group` and `Io.Future` values, which the interpreter has and the certificates do not.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.
