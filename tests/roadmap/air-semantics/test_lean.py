@@ -106,6 +106,15 @@ MUTATIONS = {
     # The step policy table (`Eval.tickPolicies_of`): a function that is said to loop.
     'policy-loop-flag': ('Errors', 'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := false, entry := false, frame := false })',
                          'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := true, entry := false, frame := false })', 'policies', 'once'),
+    # What it is composed of: a row without a callee, a row that says that the function uses memory, a table with a
+    # recursive function, a function looked up at another one's place.
+    'policy-row-callee': ('Errors', ' source_0\n    ⟨2, false, false, false, false, [1], [], [1]⟩',
+                          ' source_0\n    ⟨2, false, false, false, false, [], [], [1]⟩', 'policies_row_0', 'once'),
+    'policy-row-memory': ('Errors', ' source_2\n    ⟨0, false,', ' source_2\n    ⟨0, true,', 'policies_row_2', 'once'),
+    'policy-table-recursive': ('Errors', ' policies_rows [] [] =\n    [⟨false,', ' policies_rows [] [] =\n    [⟨true,',
+                               'policies_table', 'once'),
+    'policy-lookup-place': ('Errors', 'lookup_of_place policies_names 0 rfl rfl', 'lookup_of_place policies_names 1 rfl rfl',
+                            'lookup_digitOrZero', 'once'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
     'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
     'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
