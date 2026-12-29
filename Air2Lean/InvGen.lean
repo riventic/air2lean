@@ -435,15 +435,27 @@ partial def unlift (e : Expr) : Expr :=
   if [``liftM, ``MonadLiftT.monadLift, ``StateT.lift, `Zig.callM, `Zig.callMC, `Zig.callC, `Zig.callR, `Zig.callRC,
       `Zig.ConcM.liftMem].any e.isAppOf then unlift e.appArg! else e
 
+/-- The values of an enumeration, a type with constant constructors only (a Zig enum), or `none`. -/
+def enumeration? (ty : Expr) : MetaM (Option (Array Expr)) := do
+  let .const n [] ← whnfR ty | return none
+  let some (.inductInfo info) := (← getEnv).find? n | return none
+  let ctors ← info.ctors.toArray.mapM fun c => getConstInfoCtor c
+  return if ctors.isEmpty || ctors.any (·.numFields != 0) then none else some (ctors.map (mkConst ·.name))
+
 /-- The function that the rule `rule` is about: the head of its triple's command, or the body of the loop
 that the command runs (`(Zig.loop (B …) again).run s`). A definition of a
 proposition, an assertion, a number or an item's specification (a node, a condition on a loop's parameters, a
-list's sum `params → List V → Nat`), or an equation, is about no function: it stands for itself, for the
-families that take it. A number of no list is refused: no family takes it. -/
+list's sum `params → List V → Nat`, what is left to compute from a `switch`'s state `state → … → V`), or an equation, is
+about no function: it stands for itself, for the families that take it. A number of no list and of no state is refused:
+no family takes it. -/
 def contractOf (rule : Name) : MetaM Name := do
   let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
   unless info.levelParams.isEmpty do throwError "a contract `{rule}` with universe parameters"
   forallTelescope info.type fun xs concl => do
+    if info.isDefinition then
+      if let some k := xs[0]? then
+        let ty ← inferType k
+        if (← whnfR ty).isAppOfArity ``BitVec 1 || (← enumeration? ty).isSome then return rule
     if info.isDefinition && concl.isConstOf ``Nat then
       let sums ← xs.back?.mapM fun x => return (← inferType x).isAppOf ``List
       unless sums == some true do throwError "a contract `{rule}`: a number that is no sum of a list (`params → List V → Nat`)"

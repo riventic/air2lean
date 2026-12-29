@@ -990,7 +990,10 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   a checksum or a hash over the items passed (asm-crc32), an array stored from its end, and a value that a call folds
   block by block (SHA-2's `update`).
 - **The order of a binary heap** (2026-12-29). Generated since [PR1636](https://github.com/riventic/air2lean/pull/1636): sift up and sift down for any comparison
-  (`ZigLean/Sep/Inv/Sift.lean`), used by `des_queue_drain` in 8 translations. 48 hand-written loop invariants remain.
+  (`ZigLean/Sep/Inv/Sift.lean`), used by `des_queue_drain` in 8 translations.
+- **Loops of a labelled `switch`** (2026-12-29). Generated since [PR1662](https://github.com/riventic/air2lean/pull/1662): the rank of the states, the measure and the
+  invariant, from a function of the specification that says what a state has still to compute (`Air2Lean/InvGenSwitch.lean`), used
+  by the tokenizer of `dispatch-templates`. 44 hand-written loop invariants remain.
 
 ## I01 — Zig build integration and root selection
 
@@ -1112,8 +1115,9 @@ meaning, and an `unreachable` without a safety check is illegal behaviour ([PR16
 the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637); open: `sched_getaffinity`). A call
 of an open interface asks the environment, for every environment (`Sem.Environment`), and a call with C-ABI conversions converts
 its pointers as the generated code does (`Sem.callFn`, [PR1649](https://github.com/riventic/air2lean/pull/1649)). The
-interpreter covers 21,512 of 21,858 accepted functions (2026-12-29). An `undefined` pointer in an operand reads the oracle word that
-the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet. Open by function count: inline assembly, flagged float operations, `std.Io.Group` values and futures, and a registry model behind a pointer
+interpreter covers 21,556 of 21,858 accepted functions (2026-12-29). An `undefined` pointer in an operand reads the oracle word that
+the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet.
+`Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Open by function count: inline assembly, flagged float operations, futures, and a registry model behind a pointer
 (ledger `sem-model-behind-pointer`).
 
 ## V02 — Normalization and emission preservation

@@ -35,7 +35,7 @@ decoded AIR:
 |---|---|
 | Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id pt path` (the address of a register local whose `alloc` has the pointer type `pt`, or of its part `path`), `.undef` (a field of a register local that no store wrote; no instruction has this value), `.refNew`/`.ref t v` (the address of a read-only copy before and after its store, [§Locals](#locals)); `.optNone`/`.optSome v` (an optional; of a plain pointer or slice too, `ptrOpt`: the generated code's `Option Zig.Ptr`/`Option Zig.Slice`, in memory ZigLean's dictionaries of those, null the address 0), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item; a `packed` struct only with a `Zig.Packed` dictionary, row *Packed structs*); `.bytes bs` (an `extern` or `packed` union: its bytes, row *Extern and packed unions*) |
 | Aggregates | Constants (`constAgg`), `struct_field_val` (`Value.field`), `array_elem_val` (`Value.item`: an index past the items is illegal behaviour, as `Zig.vindex`), `aggregate_init`; an argument is checked against the field and item types (`valOkIn`) |
-| Values in memory | An aggregate, an optional or a slice is loaded and stored through a memory dictionary `encOf f t : Zig.Enc Value` built from ZigLean's own dictionaries the way `Emit.lean` builds a named type's instance: a scalar through its instance (an integer with padding bits and a `bool`, alone or as a part, by the dialect's rule, `Dialect.intPadding`), a struct as `Zig.Enc.fields`/`Zig.Enc.decodeAt` over the exporter's size and field offsets, an array as `Zig.Enc.vectorWith`, an optional as `Zig.Enc.optionWith`, an error, an optional error and an error union as in row *Errors in memory*, a `std.Thread` and a `std.Io` as the bytes of a model handle that no other type reads (`Zig.threadEnc` at the target's pointer width; `std.Io` only at 64-bit pointers). So padding, undefined bytes and every access check are ZigLean's, and no layout is restated. One definition serves every target: it takes the profile's pointer width, byte order, alignment caps, `f80` words and padding rule ([§Values in memory at every target](#values-in-memory-at-every-target)) |
+| Values in memory | An aggregate, an optional or a slice is loaded and stored through a memory dictionary `encOf f t : Zig.Enc Value` built from ZigLean's own dictionaries the way `Emit.lean` builds a named type's instance: a scalar through its instance (an integer with padding bits and a `bool`, alone or as a part, by the dialect's rule, `Dialect.intPadding`), a struct as `Zig.Enc.fields`/`Zig.Enc.decodeAt` over the exporter's size and field offsets, an array as `Zig.Enc.vectorWith`, an optional as `Zig.Enc.optionWith`, an error, an optional error and an error union as in row *Errors in memory*, a `std.Thread`, a `std.Io` and an `Io.Group` without tasks as the bytes of a model handle that no other type reads (`Zig.threadEnc` at the target's pointer width; `std.Io` and `Io.Group` only at 64-bit pointers). So padding, undefined bytes and every access check are ZigLean's, and no layout is restated. One definition serves every target: it takes the profile's pointer width, byte order, alignment caps, `f80` words and padding rule ([§Values in memory at every target](#values-in-memory-at-every-target)) |
 | Equality of errors and optionals | `==` and `!=` of errors compare the names, whatever the two sets, and of optionals `null` or the payload: an integer, an enum's tag, a `bool`, `void`, an error, or an optional of these (`plainEq`, `plainEqTy`). An optional with a pointer goes through its address; one with a float, a packed value or a C pointer is outside |
 | Errors in memory | An error is its code at the profile's error width (`Dialect.errorSetBits`, `--error-limit`), which the model keeps by name: ZigLean's width-parameterized dictionaries over the declared names (`Zig.errorEncW`, `Zig.optionalErrorEncW`, `Zig.errorUnionEncW`; `Zig.Enc.errorUnionWithW` for `anyerror` and an inferred set), the ones the generated code uses. An optional error `?E` is the code alone, 0 for `null`: it has no flag byte (`optErr?`). An error union is its code and its payload at `Zig.errUnionOffsetsW`. A code outside the declared set and any other bytes are `.unspecified`. `is_err_ptr`/`is_non_err_ptr`, the unwraps through a pointer, `errunion_payload_ptr_set` and `try_ptr` read or write only the code and form the payload's address (`Zig.errIsErrAtW` and its companions, §Error unions in memory of `Sem.lean`), so an undefined payload is no error. No dictionary (stuck, with a reason): `anyerror` or an empty set outside an error union, a layout that is not the export's, an error width without storage, and at an error width with padding bits under Zig 0.17's LLVM backend a `?E` and an error union whose payload has no bits (`errIntRepr`, `Check.lean`'s `checkErrIntStorage`) |
 | Result through the return pointer | `ret_load` returns the value at its pointer operand (`retLoadVal`): a `load` of the pointee of the operand's type (`retLoadTy?`; no instruction type names it), from a register local's cell or from memory, before the frame ends. A backend returns a pointee without bits without a load (`fn f() struct {} { return .{}; }` exports `ret_ptr`, `ret_load` and no store), so an undefined local or an unreadable pointer is no error there: the result is the type's one value (`retUnit?`, `unitVal?`: `void`, a zero-bit integer or enum, and arrays, vectors, structs and tuples of these), and every value of the type is that one (`unitVal?_unique`). A pointee without a size in the export, a `packed` struct or a union without bits, and a type without a value are stuck |
@@ -798,9 +798,10 @@ is the scheduler's part, outside the function's meaning.
   the emitted code runs, so its meaning is ZigLean's and its premises are the row's (STD-02, STD-03,
   STD-05, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
   and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
-  `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
+  `Io.Future` have no arm (a future's task writes a result record). A thread's handle, `std.Io` and `Io.Group.init` are
   opaque values (`Value.handle`); in memory their bytes are the model handle's (row *Values in memory*), which only a
-  load of the same type reads. `Io.Group` has no value.
+  load of the same type reads. A group with tasks is no value: its bytes name the task added last, and a load of it is
+  `.unspecified`, as in the generated code (`Zig.IoGroup`). `Io.Group.init` is the type's one constant (`Sem.groupInit`).
 * **OS rows** (`callValue`, `evalOs`). A call that a row of the OS model binds (`osFn?`: `posix.mmap`,
   `munmap`, `mremap`, `sched_yield`, the `errno` cell, `clock_gettime`, the futex and ulock calls,
   `os_unfair_lock`) runs the definition of `ZigLean/Os/` that the emitted code calls, on the same operands. Its premises
@@ -1786,7 +1787,7 @@ tests that on the differential corpus (`tests/diff/<ex>/inputs/<fn>.jsonl`,
 export for the Zig version, never a golden of another version) with every corpus input, from the
 interpreter's memory at program start under the harness's placement (`withGlobals`, as the model
 runs from `mem0 .fresh`; empty for a program without one) plus the input's buffers after the
-global blocks. Each outcome is compared three ways:
+global blocks. An input has no value for a `std.Io` parameter: it is the model's one `Io`, as in the generated model's run. Each outcome is compared three ways:
 
 * with the generated model's outcome (`scripts/diff.sh`'s Lean side): the two must be the same
   value, buffer bytes (undefined bytes included) and returned error, or the same `Zig.Error`;
@@ -2286,8 +2287,7 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-29 (a function counts
 under each of its reasons; in parentheses: by this reason only): inline assembly 105 (105), flagged float operations 63 (47),
-`std.Io.Group` values 42 (42), futures 42 (0) and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
-A global without a block keeps 2 (2) outside.
+futures 42 (0) and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2650, an operand outside it 1265,
 a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 957, a local that
@@ -2307,6 +2307,6 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, and
-   `Io.Group` values, which have no value in the interpreter.
+   `Io.Group` values, which the interpreter has and the certificates do not.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

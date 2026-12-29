@@ -55,11 +55,13 @@ ROOT = Path(__file__).resolve().parent.parent
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
 # closed forms of the item-move and the item-swap family and their updates, the families of allocators
 # over nodes, over one child and of slots, the rules of the keeping and the consuming walks, the fold of a
-# local, an array written by index, the prefix and the sums of a branching iteration, and the sifts of a heap.
+# local, an array written by index, the prefix and the sums of a branching iteration, the sifts of a heap, and
+# what a machine still has to compute.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove', 'ZigLean.Sep.Inv.ArrFlip',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
            'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Fill',
-           'ZigLean.Sep.Inv.Prefix', 'ZigLean.Sep.Inv.TSum', 'ZigLean.Sep.Inv.Sift']
+           'ZigLean.Sep.Inv.Prefix', 'ZigLean.Sep.Inv.TSum', 'ZigLean.Sep.Inv.Sift',
+           'ZigLean.Sep.Inv.Switch']
 BUILD_COMMAND = ['lake', 'build', '-q', 'Air2Lean.InvGenMain', *LIBRARY]
 
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
@@ -94,6 +96,9 @@ FIRST = [
     ('tests/roadmap/loop-tactics/indexed/Indexed/Inv.lean', 'tests/roadmap/loop-tactics/indexed',
      'Indexed.Gen', 'Indexed'),
     ('tests/roadmap/loop-tactics/sift/Sift/Inv.lean', 'tests/roadmap/loop-tactics/sift', 'Sift.Gen', 'Sift'),
+    ('tests/roadmap/loop-tactics/switch/Switch/Inv.lean', 'tests/roadmap/loop-tactics/switch',
+     'Switch.Gen', 'Switch'),
+    ('tests/roadmap/dispatch-templates/Tok/Inv.lean', 'tests/roadmap/dispatch-templates', 'Tok.Gen', 'Tok'),
     ('tests/roadmap/loop-tactics/digest/Digest/Inv.lean', 'tests/roadmap/loop-tactics/digest',
      'Digest.Gen', 'Digest'),
     ('tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean', 'tests/roadmap/loop-tactics/blocks',
@@ -162,6 +167,11 @@ FIRST_CONTRACTS = {
         'BlocksSpec', ['Blocks.absorb_spec', 'Blocks.mix_spec']),
     'tests/roadmap/loop-tactics/items/Items/Inv.lean': (
         'ItemsSpec', [f'Items.{f}_spec' for f in ('add', 'halve', 'put', 'need', 'within', 'clear')]),
+    'tests/roadmap/loop-tactics/switch/Switch/Inv.lean': (
+        'SwitchSpec', [f'Switch.{f}' for f in ('wordsLeft', 'accepted', 'sumFrom', 'stringsLeft', 'stringLeft',
+                                              'doubleLeft')]),
+    'tests/roadmap/dispatch-templates/Tok/Inv.lean': (
+        'TokenizerSpec', ['Tok.Proof.tokens', 'Tok.Proof.isAlpha_eq', 'Tok.Proof.isDigit_eq']),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
         'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
                       'Retry.EmptyStmt']),
@@ -220,6 +230,8 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/items': ('tests/roadmap/loop-tactics/items/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/indexed': ('tests/roadmap/loop-tactics/indexed/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/sift': ('tests/roadmap/loop-tactics/sift/variants', ['0.16.0', '0.15.2', '0.14.1']),
+    'tests/roadmap/loop-tactics/switch': ('tests/roadmap/loop-tactics/switch/variants', ['0.16.0']),
+    'tests/roadmap/dispatch-templates': ('tests/roadmap/dispatch-templates/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/digest': ('tests/roadmap/loop-tactics/digest/variants',
                                           ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/blocks': ('tests/roadmap/loop-tactics/blocks/variants',

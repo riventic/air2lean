@@ -4310,20 +4310,24 @@ def tGroup : TyId := at' 14
 def tPGroup : TyId := at' 15
 def tEUTh : TyId := at' 16
 def tCap : TyId := at' 17
+def tHold : TyId := at' 25
+def tPHold : TyId := at' 26
 
 /-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`,
-a pointer to the tuple, a packed struct of 32 bits (the flags of an OS row), `i32`, and an enum of 32 bits with a
-`_` and one without. -/
+a pointer to the tuple, a packed struct of 32 bits (the flags of an OS row), `i32`, an enum of 32 bits with a
+`_` and one without, and `struct { g: Io.Group, x: u32 }` and a pointer to it. -/
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
   .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap,
   .struct "Bits" "packed" #[("bits", tU32)], .int true 32,
   .enum "clockid_t" tU32 false #[("REALTIME", 0), ("MONOTONIC", 1)],
-  .enum "Clock" tU32 true #[("REALTIME", 0), ("MONOTONIC", 1)]]
+  .enum "Clock" tU32 true #[("REALTIME", 0), ("MONOTONIC", 1)],
+  .struct "Hold" "auto" #[("g", tGroup), ("x", tU32)], .ptr "one" false tHold]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
   { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8,
   { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
-  { size := some 4, align := some 4 }, { size := some 4, align := some 4 }]
+  { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
+  { size := some 24, align := some 8, offsets := #[0, 16] }, ptrLayout 8]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
     (io : IoModel := .std) : Func :=
@@ -4417,6 +4421,14 @@ def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array 
 def copyToken : Array Inst := #[⟨20, tPU64, .alloc⟩, ⟨21, tMany, .bitcast false (.inst 20)⟩,
   ⟨22, tSlice, .slice (.inst 21) (cIdx 8)⟩, ⟨23, tMany, .bitcast false (.inst 1)⟩,
   ⟨24, tSlice, .slice (.inst 23) (cIdx 8)⟩, ⟨25, tVoid, .memcpy false (.inst 22) (.inst 24)⟩]
+/-- `Io.Group.init`. -/
+def groupInitV : Val := .agg tGroup #[]
+/-- A task of the group at `g`, then the await. -/
+def groupAt (g : Val) : Array Inst := #[capture,
+  bcall 10 tVoid "Io.Group.async__anon_5" #[g, .inst 2, .inst 9] (some "c.child"),
+  bcall 11 tEUV "Io.Group.await" #[g, .inst 2]]
+/-- `%20`: a local `Io.Group` in a block. -/
+def groupLocal : Inst := ⟨20, tPGroup, .alloc⟩
 def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
 def ok3 : Array Inst := #[ret 91 (cU8 3)]
@@ -4514,6 +4526,19 @@ def boundChecks : List Whole := [
     main := groupTask tVoid "Io.Group.async__anon_5" ++ copyToken ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
   { name := "bound.groupConcurrent.copy", child := childRet, want := [.val (u32 0)],
     main := copyToken ++ groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  -- An `Io.Group` of the function itself: `Io.Group.init` in a local, in a global, and as a value.
+  { name := "bound.group.local", child := childStore ++ childRet, want := [.val (u32 7)],
+    main := #[groupLocal, store 21 20 groupInitV] ++ groupAt (.inst 20) ++ retCell },
+  { name := "bound.group.undefined", child := childStore ++ childRet, want := [.err .unspecified],
+    main := #[groupLocal] ++ groupAt (.inst 20) ++ retCell },
+  { name := "bound.group.global", child := childStore ++ childRet, want := [.val (u32 7)],
+    globals := #[gNamed "g" false tGroup (some groupInitV)], main := groupAt (gptr tPGroup 0) ++ retCell },
+  { name := "bound.group.copy", child := childStore ++ childRet, want := [.val (u32 7)],
+    main := #[load 20 tGroup 1, store 21 1 (.inst 20)] ++ groupAt (.inst 1) ++ retCell },
+  -- A group with a task is no value. No sync op is before the load, so the task has not left yet.
+  { name := "bound.group.busy", child := childRet, want := [.err .unspecified],
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[load 20 tGroup 1, groupCall 11 tEUV "Io.Group.await"] ++
+      retCell },
   { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
     want := [.val (.bool false)] },
   -- `cancel` requests and then joins: the child sees the request at `checkCancel` (7), or has ended
@@ -4543,6 +4568,9 @@ def handleChecks : List Check :=
   let narrow (f : Func) := { f with
     dialect := { f.dialect with ptrBytes := 4 }, layouts := f.layouts.set! tTh { size := some 4, align := some 4 } }
   let captured : Value := .ofList [.ptr ⟨none, 8⟩, u32 7, .handle .io]
+  -- `Hold{ .g = .init, .x = x }` stored in a block, then `rest`.
+  let hold (x : Val) (rest : Array Inst) := bfn "arms.f" #[]
+    (#[⟨1, tPHold, .alloc⟩, ⟨2, tPHold, .bitcast false (.inst 1)⟩, store 3 2 (.agg tHold #[groupInitV, x])] ++ rest)
   [
   ⟨"bound.arg.io", exec (bfn "arms.f" #[tIo] ok3) [.handle .io], .val (u8 3)⟩,
   ⟨"bound.arg.io.wrong", exec (bfn "arms.f" #[tIo] ok3) [.handle (.thread 0)], .stuck⟩,
@@ -4557,6 +4585,22 @@ def handleChecks : List Check :=
     [.handle (.thread 3)], .err .unspecified⟩,
   ⟨"handle.mem.undefined", exec (handleMem tIo 19 #[store 4 2 (.undef tIo), load 5 tIo 2, ret 6 (.inst 5)])
     [.handle .io], .err .unspecified⟩,
+  -- `Io.Group.init`: an argument, in memory, and as a constant, whose type and number of parts count.
+  ⟨"bound.arg.group", exec (bfn "arms.f" #[tGroup] ok3) [.handle .ioGroup], .val (u8 3)⟩,
+  ⟨"bound.arg.group.wrong", exec (bfn "arms.f" #[tGroup] ok3) [.handle .io], .stuck⟩,
+  ⟨"handle.mem.group", exec (handleMem tGroup 15 #[load 4 tGroup 2, ret 5 (.inst 4)]) [.handle .ioGroup],
+    .val (.handle .ioGroup)⟩,
+  ⟨"handle.mem.group.byte", exec (handleMem tGroup 15 #[⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4,
+    ret 6 (.inst 5)]) [.handle .ioGroup], .err .unspecified⟩,
+  ⟨"handle.mem.group.w32", exec (narrow (handleMem tGroup 15 #[load 4 tGroup 2, ret 5 (.inst 4)])) [.handle .ioGroup],
+    .stuck⟩,
+  ⟨"const.group", exec (bfn "arms.f" #[] #[ret 1 groupInitV]) [], .val (.handle .ioGroup)⟩,
+  ⟨"const.group.parts", exec (bfn "arms.f" #[] #[ret 1 (.agg tGroup #[cU8 1])]) [], .stuck⟩,
+  ⟨"const.group.type", exec (bfn "arms.f" #[] #[ret 1 (.agg tU8 #[])]) [], .stuck⟩,
+  ⟨"const.group.part", exec (hold (cU32 7) #[load 4 tHold 2, ret 5 (.inst 4)]) [],
+    .val (.ofList [.handle .ioGroup, u32 7])⟩,
+  ⟨"const.group.part.undef", exec (hold (.undef tU32) #[⟨4, tPGroup, .fieldPtr (.inst 2) 0⟩, load 5 tGroup 4,
+    ret 6 (.inst 5)]) [], .val (.handle .ioGroup)⟩,
   -- At 32-bit pointers a thread's handle has 4 bytes, and `std.Io` no encoding.
   ⟨"handle.mem.thread.w32", exec (narrow (handleMem tTh 18 #[load 4 tTh 2, ret 5 (.inst 4)])) [.handle (.thread 3)],
     .val (.handle (.thread 3))⟩,

@@ -329,7 +329,9 @@ theorem constAgg_run (f : Func) :
     · rcases constAggs_run f elems with h | ⟨ws, h⟩
       · exact .inl ((Result.bind_run _ _).1 h)
       · exact .inr ⟨.ofList ws, ((Result.bind_run _ _).2 ws h).trans rfl⟩
-    · exact .inl rfl
+    · unfold groupInit; split
+      · exact .inr ⟨_, rfl⟩
+      · exact .inl rfl
   | .unionVal t idx v => by
     simp only [constAgg]; split
     · split
@@ -1022,7 +1024,7 @@ theorem constAgg_ok :
     simp only [Sem.constAgg] at hr; split at hr
     · obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr; cases hr
       exact (h.ofList vs).2 (constAggs_ok elems vs hvs)
-    · cases hr
+    · unfold Sem.groupInit at hr; split at hr <;> cases hr; exact h.handle _
   | .unionVal t idx v, r, hr => by
     simp only [Sem.constAgg] at hr; split at hr
     · rename_i tag htag
@@ -1253,6 +1255,8 @@ theorem decodes_encOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
     · cases he
       exact decodes_encVia_of _ _ _ fun _ => h.void
     · obtain ⟨w, _, rfl⟩ := Option.map_eq_some_iff.1 he
+      exact decodes_encVia_of _ _ _ fun _ => h.handle _
+    · split at he <;> cases he
       exact decodes_encVia_of _ _ _ fun _ => h.handle _
     · split at he <;> cases he
       exact decodes_encVia_of _ _ _ fun _ => h.handle _

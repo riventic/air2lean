@@ -3192,13 +3192,12 @@
    "title": "No generator family covers a loop of a labelled switch",
    "status": "open",
    "requester": "P09, claude/p09-switch-loops (2026-12-26)",
-   "progress": "Not started; design in the handoff.",
+   "progress": "#1662: generated for loops whose next state is a constant (`Air2Lean/InvGenSwitch.lean`, `ZigLean/Sep/Inv/Switch.lean`): the rank over the transitions that pass no item (a cycle of them is refused), the measure `B * data + rank`, and the invariant that a function of the specification keeps its value; enum and integer selectors, nested switches, checked sums. The tokenizer `countTokens` uses it. Open: `countdown`, whose next state is computed (the inner selector is the counter), so no function of a state says what is left.",
    "request": "A loop whose selector is the local `dispatchValueN` needs an invariant indexed by the selector and the measure `B * data + rank`. The families read one counter or one walk. Wanted: the rank from the graph of the transitions that consume nothing (a cycle is refused), and the invariant from a reference function of the specification that keeps its value. A relation without such a function (`countdown`) may stay refused.",
    "workaround_sites": [
-    "tests/roadmap/dispatch-templates/TokenizerProof.lean",
     "tests/roadmap/dispatch/CountdownProof.lean"
    ],
-   "deletion_plan": "Delete the hand-written `inv` of both files once the family generates them."
+   "deletion_plan": "Delete the hand-written `inv` of the file once the family generates it."
   },
   {
    "id": "invgen-fold-by-crc",
@@ -3958,6 +3957,16 @@
    "requester": "#1636 (2026-12-29)",
    "progress": "Not started.",
    "request": "A store at item index 1 of a LOCAL array (block atoms `bauth` and `bytesAt`, not `regionIn`) takes a rule with the premise `(Enc.encode b).size = 0`, which is false; the same store in a named region works. So `least` of tests/roadmap/loop-tactics/sift has a generated invariant but no client theorem. Wanted: the rule for the item of a local array at any literal index.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "arith-word-argument",
+   "title": "A word argument of a specification function is compared only as it is written",
+   "status": "open",
+   "requester": "P09, #1662 (2026-12-29)",
+   "progress": "Not started.",
+   "request": "`numberFrom .start (addWrap (mulWrap v 10) i45) cs = numberFrom .start (v * 10#32 + BitVec.ofNat 32 (c.toNat - 48)) cs`, with `i45.toNat + 48 = c.toNat` known, is not proved: `arithCore` normalizes both sides and then compares the calls as atoms, and `congrApp` sees the sides before the normalization. So a loop that parses digits through casts gets no generated invariant. Wanted: `congrApp` on the normalized sides.",
    "workaround_sites": [],
    "deletion_plan": ""
   }
