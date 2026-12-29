@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 373 rows, 95 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 374 rows, 96 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -119,6 +119,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-open-aggregate](#row-cert-open-aggregate) | No certificate for a call of an open function type with an aggregate, optional or error union | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
 | [cert-fnptr-array-constant](#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
 | [joined-fact-once](#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | review of #1636 (2026-12-28) | - | - |
+| [local-array-literal-store](#row-local-array-literal-store) | A store at a literal index of a local array finds no rule | #1636 (2026-12-29) | - | - |
 
 ## Closed rows
 
@@ -3620,7 +3621,7 @@ Deletion plan: Done: `loop72.inv` and `loop75.inv` are deleted.
 
 Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
 
-Progress: Not started; only the reasons of the generator are known.
+Progress: #1636: sift up and sift down are generated for any comparison function (`ZigLean/Sep/Inv/Sift.lean`, `Air2Lean/InvGenHeap.lean`), 16 hand-written invariants of `des_queue_drain` are gone. Open: its two outer loops (push and pop, 16 invariants in 8 translations); their invariants say which events the heap holds, which is the function's specification, so a family needs the contract as input.
 
 Request: The four loops of `des_queue_drain`, in 8 translations (32 of the hand-written loops), carry `Rising`, `Sinking`, `Filled` and `Draining`, which no numeric fact gives. They also use `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, and a struct cell.
 
@@ -3870,7 +3871,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: E03, claude/e03-compiled-premises (2026-12-26).
 
-Progress: [PR1613](https://github.com/riventic/air2lean/pull/1613): `theorem_universe.py audit` makes the comparison (`premises.compare_audit`, shared with `gate`): 97490 theorems of 1233 files, 0 gaps in collecting runs without kernel replay. Open: `audit` cannot pass on the committed tree yet (12 negative controls, 4 import-less fragments, 233 missing float-semantics labels), and 9 lemmas that Lean makes in tests/roadmap/asm-effects/Placement.lean carry ASM-07 without an architecture; claude/e03-audit-green has them.
+Progress: #1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. Every one of 1248 modules passed once with kernel replay, at four commits. Closes when all 45 parts pass at one commit of main (`theorem_universe.py combine`); that run started on 2026-12-29 at 8f466e0fbb.
 
 Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
 
@@ -4241,7 +4242,7 @@ Deletion plan: When the family covers it, add '0.16.0' and '0.17.1' to Basic's `
 
 Status: **open**. Requester: P09, claude/p09-join-facts (2026-12-27).
 
-Progress: In progress: `claude/p09-refuted-target` (#1617). Open there: with that engine the invariant generator does not end on `loop-tactics/fold/Fold` (stopped after 2 h 16 min of CPU time; the engine before it writes the group of eight files that has it in 767 s).
+Progress: Two attempts, #1617 and #1655, are not to land. Without the case facts in the solver's own questions 15 of 33 small goals are lost; asking again with them loses none, but the walk of Loop66 rises from 4,629,070 to over 5,000,000 heartbeats, so the acceptance (under 4,000,000) is not met. A one-pass version keeps 14 of the 29 proofs that main finds. Any further attempt starts from these cases (Ref2.lean and Ref3.lean on claude/p09-far-facts).
 
 Request: `arithCore` (ZigLean/Sep/Fsym/Auto.lean) calls `extraFacts` with the case facts although the target is refuted already. In the one-walk step of the patched arena's `alloc` 29 probes of the false `((ctx.add 16).add 8).off ≠ (ctx.add 24).off` cost 6570000 of 12000000 heartbeats: about 5000 a probe at 61 facts, 1200000 at 100; `omega` takes 19000 of that. Wanted: a target that normalization decides is answered at once, and no question is searched twice in a walk. Without the search the cost moves to normalizing the hypotheses, so this alone may not bring the step below 4000000.
 
@@ -4365,3 +4366,12 @@ Status: **open**. Requester: review of #1636 (2026-12-28).
 Progress: Not started. Cost only, no goal is lost.
 
 Request: `byPaths` proves a side goal by the cases of the joined paths. `walkCore` then states it as a hypothesis (`newFacts`, `assertFacts`), so that the cases are in one proof: it restores the state before the rule and walks from there, and the rule is tried a second time with the facts in the context. Wanted: state the facts and keep the first application, its side goals closed by the new hypotheses. The time that this saves is not measured.
+
+<a id="row-local-array-literal-store"></a>
+### #local-array-literal-store A store at a literal index of a local array finds no rule
+
+Status: **open**. Requester: #1636 (2026-12-29).
+
+Progress: Not started.
+
+Request: A store at item index 1 of a LOCAL array (block atoms `bauth` and `bytesAt`, not `regionIn`) takes a rule with the premise `(Enc.encode b).size = 0`, which is false; the same store in a named region works. So `least` of tests/roadmap/loop-tactics/sift has a generated invariant but no client theorem. Wanted: the rule for the item of a local array at any literal index.
