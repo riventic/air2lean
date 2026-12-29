@@ -985,7 +985,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "c75241294e71383f530d8e8be39a0091f7976a385269082a70fb93053040a138"
+      "entry_sha256": "faf39e4b7a7e330d0810d789c42c5f2f15b359d63a58ed259bd3eb0e70b71916"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-pointers-open": {
       "killed_by": {

@@ -1132,7 +1132,7 @@ generic theorem and none is trusted (`CanonLines.stepTheorems`, `census.py`).
 
 Certificates state their theorems about the exported function too, decoded and before every rewrite (`<f>_raw`,
 `Air2Lean/CanonChain.lean`, [PR1631](https://github.com/riventic/air2lean/pull/1631)): the kernel evaluates the rewrites of each function as data. All 127 certified functions of the
-examples have it, and 11998 of the 12189 that the census generates; a function without it has its reason in the certificate
+examples have it, and 12020 of the 12213 for which the census generates a certificate (Lean has not elaborated all of these); a function without it has its reason in the certificate
 (ledger `raw-theorem-gaps`). Decoding stays trusted, and the theorems over all schedules are about the canonical program.
 
 Certificates cover loads and stores of every type with a dictionary, at 64-bit and 32-bit little endian and 64-bit big endian

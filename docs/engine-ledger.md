@@ -4263,7 +4263,7 @@ Deletion plan: None: nothing works around it; the functions are counted by the c
 
 Status: **open**. Requester: V02, claude/v02-raw-theorem (2026-12-29).
 
-Progress: #1631: every other certified function has `<f>_raw`. RawReasons.lean and RoundTrip.lean check the reasons and the exported program. Census at bb56c83d41 (functions without `_raw`, of 12189 certified ones): 140 with values with undefined parts, 30 whose step policy a rewrite changes, 15 that call such a function, 4 where a rewrite changes `args.addressOf`, which is outside the body (undef-operands/air-args), 2 with a vector of strided pointers.
+Progress: #1631: every other certified function has `<f>_raw`. RawReasons.lean and RoundTrip.lean check the reasons and the exported program. Census generation at b6c4ab155a (functions without `_raw`, of 12213 certified ones): 142 with values with undefined parts, 30 whose step policy a rewrite changes, 15 that call such a function, 4 where a rewrite changes `args.addressOf`, which is outside the body (undef-operands/air-args), 2 with a vector of strided pointers.
 
 Request: `<f>_raw` for these functions. (1) A theorem for `Sem.carryProgram`, so that the exported function is the one before the pass. (2) `Sem.run_linked` for two programs with other step policies: a rewrite that removes a loop or a call removes a step. (3) A statement for a rewrite that changes a function outside its body. (4) A decoded form in `Sem` for the lane pointers of the two strided vector functions (vector-layouts). (5) `whole_sound`, the theorem over all schedules, about `rawProgram`.
 
