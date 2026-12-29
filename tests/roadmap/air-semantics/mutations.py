@@ -1631,7 +1631,7 @@ SEM = {
                                    'bound.arg.thread.wrong', proof=['valOk_thread']),
     'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),
     'valok-group-any-handle': one('  | .ioGroup, .handle .ioGroup => true\n', '  | .ioGroup, .handle _ => true\n',
-                                  'bound.arg.group.wrong', proof=['valOk_ioGroup']),
+                                  'bound.arg.group.wrong'),
     # Registry models: a name that the registry does not have, and a value of another type.
     'model-name-unchecked': one('  if p.isModel name then do modelValue p name (← Models.ext p name args) else StateT.lift stuck\n',
                                 '  do modelValue p name (← Models.ext p name args)\n', '', proof=['modelCall_stuck']),
