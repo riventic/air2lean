@@ -450,6 +450,29 @@ def check_error_traces(binary, work):
         assert not [name for name in traced if trusted[name] or 'errTraces' in strong[name]], (version, strong)
 
 
+def check_carried(binary, work):
+    """The functions that carry a value as bytes, and their callers, have `_raw_defined` and no `_raw`, and the report
+    names the weaker relation. One whose carried value is in a register local has neither, with the reason."""
+    out, cert = work / 'carried.lean', work / 'carried.cert.lean'
+
+    def report(air):
+        result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap' / air), '-o', str(out), '--namespace', 'X',
+                                 '--air-certificate', str(cert), '--air-certificate-import', 'X'],
+                                capture_output=True, text=True, timeout=300)
+        assert result.returncode == 0, result.stderr
+        text = cert.read_text()
+        return text, dict(re.findall(r'^\* `(.*)` raw: (.*)$', text, re.M))
+
+    text, raw = report('undef-operands/air-observe/0.15.2')
+    alike = '`EndsAlike` (`_raw_defined`), only for runs whose loaded values have no undefined part'
+    carried = {name for name, line in raw.items() if line == alike}
+    assert carried == {f'observe.{name}' for name in (
+        'arrayItem', 'itemOfItem', 'realArrayItem', 'realItemOfItem', 'undefArrayItem', 'undefItemOfItem')}, raw
+    for name in raw:
+        made = {suffix for suffix in ('raw', 'raw_defined') if f'\ntheorem {name.replace(".", "_")}_{suffix} ' in text}
+        assert made == {'raw_defined' if name in carried else 'raw'}, (name, made)
+
+
 def check_census(binary, work):
     """census.py on the translator's records: a function that leaves the interpreter's coverage is a
     rise that names it, its certificate goes with it, and a function that the checker rejects counts
@@ -544,6 +567,7 @@ def main():
             list(pool.map(lambda ex: check_example(args.binary, ex, work), EXAMPLES))
         check_bound_rewrites(args.binary, work)
         check_error_traces(args.binary, work)
+        check_carried(args.binary, work)
         check_flags(args.binary, work)
         check_census(args.binary, work)
     print('AIR semantics certificate checks passed')

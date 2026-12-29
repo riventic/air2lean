@@ -1068,10 +1068,11 @@ relation of its own, `<f>_raw_defined` and `Sem.Retype.EndsAlike`, and the certi
 evaluates the step of each function with a plan that the generator writes (`plan_<i>`, `raw_carry_<i>`), and gives the
 reason where there is none:
 
-* bytes of a type without a `Sem.shape?`: only integers, `bool`, enums, and structs, tuples and arrays of these have one.
-  Optionals, error unions, tagged unions and pointers have none yet. For a float the relation is false: a load of a struct gives a value of a NaN, and its bytes have undefined bits;
-* a register local of bytes: the pass makes it a stack block, so the run after it has one more block, and a stack overflow
-  where the budget has no room for that block;
+* bytes of a type without a `Sem.shape?`: only integers, `bool`, enums, and structs, tuples and arrays of these have
+  one. Optionals, error unions, tagged unions and pointers have none yet. For a float the relation is false: a load of
+  a struct gives a value of a NaN, and its bytes have undefined bits;
+* a register local or a read-only copy of bytes: the pass makes it a stack block, so the run after it has one more
+  block, and a stack overflow where the budget has no room for that block;
 * instructions that the pass adds, or that make bytes of a constant with an undefined part. The run before the pass is
   stuck at such a constant, so this theorem would say nothing there;
 * a call through a pointer or of a registry model, a viewed slice, and a concurrent function.

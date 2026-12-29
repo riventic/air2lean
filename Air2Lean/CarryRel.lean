@@ -9,9 +9,10 @@ runs are in none of the relations `=`, `⊑` and `≼` of `Air2Lean/SemUb.lean`:
 on its left, and here an `.unspecified` one has to be admitted too.
 
 `x ≾[R] y` is the relation that holds. The run `x` before has no outcome (it is stuck or does not terminate: both are
-`none` in `Zig.Result`), is illegal or is `.unspecified`, and the relation says nothing of `y`; or the two end alike: with the same error, or with values in the relation `R` and the same
-memory. It is weaker than `≼`: a theorem that states it says nothing of a run that loads a value with an
-undefined part. As with `⊑`, it says nothing of a run before that diverges either: the run after may end.
+`none` in `Zig.Result`), is illegal or is `.unspecified`, and the relation says nothing of `y`; or the two end alike:
+with the same error, or with values in the relation `R` and the same memory. It is weaker than `≼`: a theorem that
+states it says nothing of a run that loads a value with an undefined part. As with `⊑`, it says nothing of a run
+before that diverges either: the run after may end.
 
 The relation compares two runs of a certificate. It is no program logic, and no client proof uses it.
 -/
@@ -20,7 +21,8 @@ namespace Air2Lean.Sem
 
 open Zig Lean.Order
 
-/-- There is no outcome `r` (`none`: stuck, or no termination), it is `.illegal` or `.unspecified`, or `r'` is the same error or a value in `R` to its. -/
+/-- There is no outcome `r` (`none`: stuck, or no termination), it is `.illegal` or `.unspecified`, or `r'` is the same
+error or a value in `R` to its. -/
 inductive DefOut {α β : Type} (R : α → β → Prop) : Option (Except Zig.Error α) → Option (Except Zig.Error β) → Prop
   | stuck {r'} : DefOut R none r'
   | illegal {r'} : DefOut R (some (.error .illegal)) r'

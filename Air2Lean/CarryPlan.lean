@@ -34,9 +34,10 @@ def planOf (sigs : List (String × Sig)) (f : Func) : Plan :=
 def reason (P : Plan) (f : Func) : String :=
   let g := f.withCarried (retypeBody P f f.body.toList).toArray f.params f.ret f.raw
   let insts := f.allInsts
-  let register := insts.find? fun i => P.ptrs.contains i.id && i.op matches .alloc && regAlloc f i.id i.ty
+  let blockless := insts.find? fun i => P.ptrs.contains i.id && i.op matches .alloc &&
+    (regAlloc f i.id i.ty || copyAlloc f i.id i.ty)
   let shapeless := P.ids.find? fun (_, t) => (shape? f t).isNone
-  if register.isSome then "a register local of bytes, a stack block after the pass"
+  if blockless.isSome then "a register local or read-only copy of bytes, a stack block after the pass"
   else if shapeless.isSome || f.raw.ret && P.me.ret.isNone then
     "bytes of a type that `Sem.shape?` does not have"
   else match insts.find? (!ok P f g ·) with

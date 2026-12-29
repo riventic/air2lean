@@ -236,7 +236,7 @@ def main : IO UInt32 := do
     ("carry.read", bound (read u8 1 2) == none),
     ("carry.read.after", gives (read u8 1 2) (read u8 1 bytesOfS)),
     ("carry.float", bound (read (.float 32) 4 2) == some "bytes of a type that `Sem.shape?` does not have"),
-    ("carry.local", bound (viaLocal 2 false) == some "a register local of bytes, a stack block after the pass"),
+    ("carry.local", bound (viaLocal 2 false) == some "a register local or read-only copy of bytes, a stack block after the pass"),
     ("carry.local.after",
       gives (viaLocal 2 false) (viaLocal bytesOfS true))]
   for (name, ok) in checks do IO.println s!"check {if ok then "ok" else "FAILED"} {name}"
