@@ -1,6 +1,6 @@
 //! Labelled switches (`loop_switch_br`, `switch_dispatch`) in certificates (`Air2Lean/SemDispatch.lean`,
 //! `Air2Lean/SemSelector.lean`): one function per kind of selector and per place of a dispatch.
-//! `test_lean.py`'s `check_switches` elaborates the certificates.
+//! `loop_certificates.py` elaborates the certificates. `shape` has none: a loop over a tagged union.
 
 const State = enum(u8) { start, item, stop };
 const Fault = error{ Late, Lost };

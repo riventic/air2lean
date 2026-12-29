@@ -4,8 +4,10 @@
     python3 -B tests/roadmap/air-semantics/loop_certificates.py BINARY [--jobs N]
 
 Lean checks the certificates of `PARTS`: a loop over a slice of arrays, whose items are no pointers
-(`noPtrSet`); loops with a bound that the AIR does not check, around a `try` (`boundsStep`, `closeAlts`); and a
-call through a pointer that no function of the program fits (`FCtx.lowerCall` names its result type). Those of
+(`noPtrSet`); loops with a bound that the AIR does not check, around a `try` (`boundsStep`, `closeAlts`); a
+call through a pointer that no function of the program fits (`FCtx.lowerCall` names its result type); and labelled
+switches (`Air2Lean/SemDispatch.lean`, `Air2Lean/SemSelector.lean`), of switches.zig one function per kind of selector
+and per place of a dispatch, and of recursive.zig one per kind of recursion. Those of
 `fs.File.readAll` and `writeAll` are such loops beside model calls (`FILES`). Each mutant of a generated module
 must fail the certificate, first at the theorem it names. The runner is test_lean.py's.
 """
@@ -25,6 +27,11 @@ PARTS = {
     'ArrayItems': ('array-values/air/0.14.1', 'array_values.', ['diagonal']),
     'Offers': ('loop-tactics/offer/variants/0.16.0/air', 'offer.', ['spend', 'spendAll', 'spendAllE']),
     'NoTarget': ('extern-abi/air-fnptr-reject/0.15.2', 'fnptr_reject.', ['nest']),
+    'Dispatch': ('loop-tactics/switch/air', 'switch.', ['accepts', 'strings']),
+    'Switches': ('air-semantics/fixtures/switches/0.17.1', 'switches.',
+                 ['bump', 'bumped', 'called', 'drain', 'fault', 'flag', 'kind', 'nest', 'next', 'rows', 'stored', 'twice',
+                  'wait']),
+    'Recursive': ('air-semantics/fixtures/switches-recursive/0.17.1', 'recursive.', ['depth', 'fib', 'walk']),
 }
 FILES = 'env-boundaries/air/0.15.2', 'env-boundaries/registry/std15.json'
 # name -> (its part, text of the generated module, its replacement, the theorem that fails first).
@@ -34,6 +41,23 @@ MUTANTS = {
     'loop-bound-other-end': ('Offers', 'Zig.checkSliceEnd p1.len i14 i24 0', 'Zig.checkSliceEnd p1.len i14 i17 0',
                              'spendAllE_loop5_body'),
     'loop-try-other-sum': ('Offers', 'Zig.add false i13 v34', 'Zig.add false i13 i24', 'spendAllE_loop5_body'),
+    # Of nested switches: the selector that an exit to the outer switch, the switch's own dispatch, its entry and the
+    # outer switch's round write, and which exits repeat the inner switch.
+    'dispatch-outer-other-selector': (
+        'Dispatch', 'count := i74 })\n              pure (.dispatch10 switch_Text.text)',
+        'count := i74 })\n              pure (.dispatch10 switch_Text.«end»)', 'switch_strings_loop39_body'),
+    'dispatch-own-other-selector': ('Dispatch', 'dispatchValue39 := dispatchValue }', 'dispatchValue39 := switch_Str.body }',
+                                    'switch_strings_loop39_body'),
+    'dispatch-inner-other-entry': ('Dispatch', 'dispatchValue39 := switch_Str.body }', 'dispatchValue39 := switch_Str.escape }',
+                                   'switch_strings_loop10_body'),
+    'dispatch-outer-not-written': ('Dispatch', '{ s with dispatchValue10 := dispatchValue }', 's',
+                                   'switch_strings_loop10_body'),
+    'dispatch-outer-repeats-inner': ('Dispatch', '| .dispatch39 _ => true', '| .dispatch39 _ | .dispatch10 _ => true',
+                                     'switch_strings_loop39_comm'),
+    'dispatch-other-range': ('Dispatch', 'Zig.le false dispatchValue (2 : BitVec 8)', 'Zig.le false dispatchValue (1 : BitVec 8)',
+                             'switch_accepts_loop7_body'),
+    'dispatch-other-start': ('Dispatch', 'dispatchValue7 := (0 : BitVec 8) }', 'dispatchValue7 := (1 : BitVec 8) }',
+                             'switch_accepts_step'),
     'fnptr-no-target-returns': ('NoTarget', '(throw (α := BitVec 8) .illegal)', '(pure (0 : BitVec 8))', 'nest_step'),
 }
 

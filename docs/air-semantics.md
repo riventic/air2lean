@@ -2220,8 +2220,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   the calls through a pointer (`Air2Lean/SemIndirect.lean`) and the C-ABI conversions (`Sem.callFn`).
 * `tests/roadmap/air-semantics/loop_certificates.py`: the certificates of loops over arrays, of loops that check a
   bound around a `try` (an item offer, `fs.File.readAll` and `writeAll` of 0.15.2 beside models), of a call
-  through a pointer that no function fits, and of labelled switches (`switches/switches.zig`, `loop-tactics/switch`,
-  `dispatch-templates`); each mutant of a generated module fails its certificate.
+  through a pointer that no function fits, and of labelled switches (`switches/switches.zig`,
+  `switches/recursive.zig`, `loop-tactics/switch`); each mutant of a generated module fails its certificate.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
