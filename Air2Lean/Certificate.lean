@@ -3154,7 +3154,7 @@ def LoopCertData.rule (info : LoopCertData) (rule d again enc F pre body post : 
       s!"  {ha} (by intro e s h; cases e <;> first | rfl | cases h){pre}", s!"  {body} {post}"]
 
 private def loopCertDatum (sh : CertShape) (regs : Array InstId)
-    (ctx : Inst × Array Inst × List InstId × List InstId) : Except String LoopCertData :=
+    (ctx : Inst × Array Inst × List InstId × List InstId) : Except String LoopCertData := do
   let (inst, body, blocks, parents) := ctx
   let what := s!"loop {inst.id}"
   let printed ← match inst.op with
@@ -6052,7 +6052,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyEval" ++
-      (if frag.any (!(selectorTys ·).isEmpty) then "\nimport Air2Lean.SemDispatch\nimport Air2Lean.SemSelector" else "") ++
+      (if frag.any (fun f => !(selectorTys f).isEmpty) then "\nimport Air2Lean.SemDispatch\nimport Air2Lean.SemSelector" else "") ++
       (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
       (if frag.any fun f => concFuncs.contains f.name && !f.openFnTys.isEmpty then "\nimport Air2Lean.SemOpen" else "") ++
       (if frag.any (!·.abiCalls.isEmpty) then "\nimport Air2Lean.CertAbi" else "") ++
