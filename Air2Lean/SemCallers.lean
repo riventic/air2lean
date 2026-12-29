@@ -384,10 +384,10 @@ theorem asmGuard (on : Bool) (locs : List (Ptr × Nat)) : ReadCongr (Air2Lean.as
 
 theorem asmOps_store (f : Func) (t : TyId) (p : Ptr) (al : Nat) (v : Value) :
     ReadCongr ((asmOps f).store t p al v) := by
-  cases v <;> first
-    | exact storeInt ..
-    | exact withPtrEnc f fun e => store ..
-    | exact storeEnc ..
+  cases v
+  case int s w x => exact storeInt f s x p al
+  case ptr q => exact withPtrEnc f fun e => @store _ e al p q
+  all_goals exact (storeEnc f (some t) p al _ : ReadCongr (Sem.storeEnc f (some t) p al _))
 
 theorem asmOld (f : Func) (o : AsmSlot Value) : ReadCongr (Air2Lean.asmOld (asmOps f) o) := by
   unfold Air2Lean.asmOld
@@ -410,9 +410,12 @@ theorem asmStore (f : Func) : ∀ vs, ReadCongr (Air2Lean.asmStore (asmOps f) vs
     · exact asmOps_store ..
     · exact .pure _
 
+theorem writeRegion (p : Ptr) (n : Nat) (bs : Array Byte) : ReadCongr (Zig.Asm.writeRegion p n bs) :=
+  .ite (.pure _) (storeBytes ..)
+
 theorem asmWriteRegions : ∀ ws, ReadCongr (Air2Lean.asmWriteRegions ws)
   | [] => .pure _
-  | _ :: ws => (.ite (.pure _) (storeBytes ..) : ReadCongr (Zig.Asm.writeRegion ..)).bind fun _ => asmWriteRegions ws
+  | _ :: ws => (writeRegion ..).bind fun _ => asmWriteRegions ws
 
 theorem asmBlock (run : AsmRun) (f : Func) (types : Array Ty) (d : Dialect) (entry : AsmAllowEntry) (source : String)
     (clobbers : Array String) (outs ins : List (AsmSlot Value)) (olds : List (Option Value))

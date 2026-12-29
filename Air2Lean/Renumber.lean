@@ -2096,6 +2096,13 @@ theorem topVals_regUse {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀
   case aggregateInit elems =>
     simp only [regUse, List.all_eq_true] at h
     exact h
+  case asm outs ins =>
+    simp only [regUse, List.all_eq_true] at h
+    intro v hv
+    obtain ⟨o, ho, hv⟩ := List.mem_filterMap.1 hv
+    have := h o ho
+    rw [hv] at this
+    exact this
   all_goals simp_all [regUse, topVals]
 
 /-- Only a `load`, a `store`, a cast, a pointer to a part and a `ret_load` name a slot that may hold an address
@@ -3704,7 +3711,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       hreg
     obtain ⟨id, ty, op⟩ := i
     have hi := (BodyOk.cons hreg).1
-    have hok := evalStep_slotOk (M := M) hinv hi (fun p e => h12 p e) (fun p v e => h13 p v e)
+    have hok := evalStep_slotOk (M := M) (run := c.prog.asm) hinv hi (fun p e => h12 p e) (fun p v e => h13 p v e)
     have ih' : ∀ v, SlotOk c.func id v → Sim ρ (renExit ρ)
         (execBody (renCtx ρ c) (renBody ρ rest) (renEnv ρ (env.set id ty v)))
         (execBody c rest (env.set id ty v)) :=

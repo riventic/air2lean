@@ -103,11 +103,9 @@ def asmEnv : List Nat → Zig.MemM (List (BitVec 128))
 /-- Store the outputs behind pointers, in output order. -/
 def asmStore : List (AsmSlot V × V) → Zig.MemM Unit
   | [] => pure ()
-  | (o, v) :: rest => do
-    match o.place with
+  | (o, v) :: rest => (match o.place with
     | some (p, a, _) => O.store o.ty p a v
-    | none => pure ()
-    asmStore rest
+    | none => pure ()) >>= fun _ => asmStore rest
 
 def asmWriteRegions : List ((Zig.Ptr × Nat) × Array Zig.Byte) → Zig.MemM Unit
   | [] => pure ()
