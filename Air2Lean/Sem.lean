@@ -8316,7 +8316,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Frame.setCell_setCell Frame.setCell_comm id_eq Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
-  mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
+  mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp asmOp
   callValue_call callFn_plain abiCall_empty callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
   place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse

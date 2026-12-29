@@ -17,6 +17,8 @@
    {"pointer-width": 4},
   "a pointer cast to a type without an alignment in the export (not staged)":
    {"extern-abi": 2},
+  "a spin hint: a scheduling point of the thread model (`Zig.spinLoopHintC`, not staged)":
+   {"idle-loops": 1},
   "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)":
    {"examples/variants": 6, "noreturn-variants": 1},
   "aggregates in memory with a part that has no memory encoding (stage 4)":
@@ -27,6 +29,8 @@
    {"examples/layout": 4, "noreturn-memory": 3, "perf-budgets": 1},
   "an indirect call that can reach a function outside the program (a registry model, stage 6)":
    {"address-reuse": 1, "callbacks": 19},
+  "assembly outside the allowlist: a device event of a device contract, whose meaning is its trace (not staged)":
+   {"volatile-effects": 2},
   "casts other than integer to integer, between an integer and a float, between pointers, between a pointer and its address, between slices, between error sets, in memory (`coerces`) and between the bytes of values (`reprCast`) (stage 4)":
    {"lang-long-tail": 3, "vector-layouts": 4},
   "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)":
@@ -37,8 +41,6 @@
    {"fast-math": 63},
   "float `@divExact` with safety: the generated code makes an inexact quotient illegal behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)":
    {"examples/floatops": 16, "illegal-behavior": 1, "perf-budgets": 1},
-  "inline assembly: its meaning is the A01 effect contract (not staged)":
-   {"asm-a64": 42, "asm-crc32": 12, "asm-effects": 24, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
   "optionals in memory (stage 4)":
    {"examples/layout": 4, "perf-budgets": 1},
   "pointers to a global without a block in the interpreter's initial memory: its initial value has a part, or points to a global with one, without a memory encoding (`withGlobals`, not staged)":
