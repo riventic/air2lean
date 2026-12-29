@@ -1,5 +1,9 @@
--- Appended by check.sh to a freshly emitted translation of unfair_mutex.zig: `std.Thread.Mutex` of
--- 0.14.1 and 0.15.2 on macOS, `tryLock` included, computed by the kernel. Natively the same (native.txt).
+import UnfairMutex.Gen
+import ZigLean.Conc.RunResult
+
+-- The run of the translation of unfair_mutex.zig (UnfairMutex/Gen.lean is 0.15.2's; check.sh runs this
+-- file over the fresh one of 0.14.1 too): `std.Thread.Mutex` of these versions on macOS, `tryLock`
+-- included, computed by the kernel. Natively the same (native.txt).
 
 namespace UnfairMutex.Runs
 

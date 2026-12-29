@@ -66,9 +66,9 @@ theorem loadEnc (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.load
   · exact load ..
   · unfold Sem.loadCarried
     split
-    · rename_i u _ _
-      exact (loadBytes ..).bind fun bs =>
-        get_read (fun m => loaded f.noBody m.blocks (f.types.size + 1) u bs) fun _ _ _ => rfl
+    · rename_i u _
+      exact ((loadBytes ..).bind fun bs =>
+        get_read (fun m => copyOf f.noBody (f.types.size + 1) u m.blocks bs) fun _ _ _ => rfl).bind fun _ => .pure _
     · exact .stuck
 
 theorem storeUndefEnc (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.storeUndefEnc f t p al) := by
@@ -85,7 +85,7 @@ theorem storeEnc (f : Func) (t : Option TyId) (p : Ptr) (al : Nat) (w : Value) :
     · exact .ite (store ..) .stuck
     · unfold storeCarried
       split
-      · exact (lift _).bind fun _ => storeBytes ..
+      · exact storeBytes ..
       · exact .stuck
   · exact .stuck
 
@@ -505,6 +505,26 @@ theorem agreesS_get : AgreesS E l r (get : SM Frame) get := fun fr => (ReadCongr
 theorem agreesS_modify (g : Frame → Frame) : AgreesS E l r (modify g : SM Unit) (modify g) :=
   fun fr => (ReadCongr.pure ((), g fr)).agrees
 
+/-- A step of the OS model on its operands. -/
+theorem agreesS_osRun {X α : Type} (enc : α → Value) (x : Result X) {step : X → MemM α} (h : ∀ x, ReadCongr (step x)) :
+    AgreesS E l r (osRun enc x step) (osRun enc x step) :=
+  agreesS_bind (agreesS_liftR x) fun x => agreesS_lift ((h x).map enc).agrees
+
+/-- A call of the OS model: a mapping and the `errno` cell read no footprint and no clock
+(`ReadCongr.mmap`, …), and a row of the scheduler is stuck here. -/
+theorem agreesS_evalOs (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
+    AgreesS E l r (evalOs f env fn args) (evalOs f env fn args) := by
+  unfold evalOs
+  dsimp only
+  repeat' first
+    | exact agreesS_liftR _
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.mmap ..
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.munmap ..
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.mremap ..
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.errnoPtr
+    | exact agreesS_osRun _ _ fun _ => ReadCongr.stuck
+    | split
+
 section Loop
 open Lean.Order
 
@@ -582,6 +602,33 @@ theorem agreesS_iteration (prog : Prog) (f : Func) (args : List Value) {o₁ o�
   · exact agreesS_bind (agreesS_liftMem ReadCongr.tick.agrees) fun _ => h
   · exact h
 
+theorem ReadCongr.abiConv? (c : Option AbiPtrConv) (v : Value) : ReadCongr (abiConv? c v) := by
+  cases c with
+  | none => exact .pure _
+  | some c =>
+    show ReadCongr (abiConv c v)
+    unfold abiConv
+    refine .ite (.pure _) ((ReadCongr.lift _).bind fun p => .ite ?_ ?_)
+    · exact (ReadCongr.abiPtrOpt ..).bind fun _ => .pure _
+    · exact (ReadCongr.abiPtr ..).bind fun _ => .pure _
+
+theorem ReadCongr.abiArgs (a : AbiCall) : ∀ (vs : List Value) (k : Nat), ReadCongr (abiArgs a k vs)
+  | [], _ => .pure _
+  | _ :: vs, k => (ReadCongr.abiConv? ..).bind fun _ => (ReadCongr.abiArgs a vs (k + 1)).bind fun _ => .pure _
+
+/-- A call of a function, with its conversions. -/
+theorem agreesS_callFn (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
+    (slots : List (InstId × Zig.Ptr)) (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) (via : Option String)
+    (name : String) (vs : List Value) :
+    AgreesS E l r (callFn ⟨prog, f, args, o₁, fun _ => none, slots⟩ via name vs)
+      (callFn ⟨prog, f, args, o₂, fun _ => none, slots⟩ via name vs) := by
+  unfold callFn
+  dsimp only
+  split
+  · exact agreesS_lift (h _ _)
+  · exact agreesS_bind (agreesS_liftMem (ReadCongr.abiArgs ..).agrees) fun _ =>
+      agreesS_bind (agreesS_lift (h _ _)) fun _ => agreesS_liftMem (ReadCongr.abiConv? ..).agrees
+
 /-- **One body under two oracles.** When two oracles answer every call alike up to reads, the runs of a
 body do. -/
 theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
@@ -634,8 +681,10 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_get
       | with_reducible exact agreesS_modify _
       | with_reducible exact agreesS_retLoadVal ..
+      | with_reducible exact agreesS_evalOs ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
+      | with_reducible exact agreesS_callFn prog f args slots h _ _ _
       | with_reducible exact agreesS_lift (h _ _)
       | with_reducible refine agreesS_bind ?_ fun _ => ?_
       | (apply_assumption <;> first | rfl | assumption; done)

@@ -1,4 +1,4 @@
-//! An extern call bound to a trusted-base model (`registry.json`, `Model.lean`) at its linker
+//! An extern call bound to a trusted-base model (`registry.json`, `ExternModel.lean`) at its linker
 //! identity: symbol `abs` of library `c`.
 
 extern "c" fn abs(x: c_int) c_int;

@@ -100,22 +100,11 @@ use 0.17.1
 cmp "$root/EventReuse/Gen.lean" "$here/EventReuse/Gen.lean"
 
 # neg MODULE GOAL...: each claim beyond the contract fails with its own open goal (the file's doc).
-neg() {
-  local module=$1 status=0; shift
+for module in Neg TimedNeg PausedNeg; do
+  status=0
   "${lean_cmd[@]}" -R "$root" "$here/EventReuse/$module.lean" > "$work/neg.txt" 2>&1 || status=$?
-  python3 - "$work/neg.txt" "$status" "$module" "$@" <<'PY'
-import re, sys
-text, status, module, goals = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3], sys.argv[4:]
-errors = re.findall(rf"^\S*{module}\.lean:\d+:\d+: error.*", text, re.M)
-found = [" ".join(g.split()) for g in re.findall(r"^⊢ (.*)$", text, re.M)]
-assert status != "0" and len(errors) == len(goals) and all("unsolved goals" in e for e in errors), text
-assert found == goals, text
-print(f"event-reuse: {module}: no claim beyond the contract is provable ({len(goals)})")
-PY
-}
-neg Neg False
-neg TimedNeg "¬(G' 1).snd.Pst" 'Except.error "Timeout" = Except.error "Canceled"' 'FEvent.SleepLive L✝ E✝ P✝ t g'
-neg PausedNeg 'Verdict.capped ≠ Verdict.capped' "(G' 0).snd.ph = Ph.s1"
+  python3 -B scripts/theorem_universe.py rejected "$here/EventReuse/$module.lean" --status "$status" --log "$work/neg.txt"
+done
 python3 -B "$here/mutations.py" run "$root"
 
 # The futex, event and mutex instances of Proofs/Threadsync, over this translation.

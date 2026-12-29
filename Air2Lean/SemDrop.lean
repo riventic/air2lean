@@ -326,43 +326,39 @@ theorem ptrTy_ptr {f : Func} {t : TyId} (h : f.ptrTy t = true) :
   | none => simp [ht] at h
   | some ty => cases ty <;> first | exact ⟨_, _, _, rfl⟩ | simp [ht] at h
 
-theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
-    ptrOperand f env (.int t n) = stuck := by
-  simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]
-  cases tyOf f t <;> first | rfl | (cases f.ptrTy t <;> cases ptrAlignOf f t <;> rfl) | skip
-  -- A packed struct or packed union constant: a plain pointer type is neither.
+/-- An integer constant is no pointer of a comparison. -/
+theorem ptrVal_int (f : Func) (env : Env) (t : TyId) (n : Int) : ptrVal f env (.int t n) = stuck := by
+  simp only [ptrVal, operandTy, Val.constTy?, operand, constVal]
+  cases tyOf f t <;> first | rfl | (cases f.ptrTy t <;> rfl) | skip
   all_goals
     unfold packedConst
     cases hs : packedVal? f t
-    · cases f.ptrTy t <;> cases ptrAlignOf f t <;> rfl
+    · cases f.ptrTy t <;> rfl
     · cases hp : f.ptrTy t
-      · cases ptrAlignOf f t <;> rfl
+      · rfl
       · exfalso
         unfold packedVal? packedStruct? packedUnion? at hs
         obtain ⟨size, k, c, ht⟩ := ptrTy_ptr hp
         simp_all
 
-theorem optPtrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
-    optPtrOperand f env (.int t n) = stuck := by
-  simp only [optPtrOperand, operandTy, Val.constTy?, ptrOperand_int]
+theorem optPtrVal_int (f : Func) (env : Env) (t : TyId) (n : Int) : optPtrVal f env (.int t n) = stuck := by
+  simp only [optPtrVal, operandTy, Val.constTy?, Option.bind_some]
   split
-  · exact stuck_bind _
-  · split
-    · next c ht =>
-      have : operand f env (.int t n) = stuck := by
-        simp only [operand, constVal, tyOf, ht, Option.getD_some]
-        unfold packedConst packedVal? packedStruct? packedUnion?
-        simp [ht]
-      rw [this]; exact stuck_bind _
-    · rfl
+  · next c ht =>
+    have : operand f env (.int t n) = stuck := by
+      simp only [operand, constVal, tyOf, ht, Option.getD_some]
+      unfold packedConst packedVal? packedStruct? packedUnion?
+      simp [ht]
+    rw [this]; exact stuck_bind _
+  · rfl
 
-theorem optPtrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
-    optPtrOperand f env (.inst p) = stuck := by
-  simp only [optPtrOperand, operandTy, h, Option.map_none]
+theorem ptrVal_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
+    ptrVal f env (.inst p) = stuck := by
+  simp only [ptrVal, operandTy, h, Option.map_none]
 
-theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
-    ptrOperand f env (.inst p) = stuck := by
-  simp only [ptrOperand, operandTy, h, Option.map_none]
+theorem optPtrVal_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
+    optPtrVal f env (.inst p) = stuck := by
+  simp only [optPtrVal, operandTy, h, Option.map_none, Option.bind_none]
 
 /-- An item pointer over a base that the environment does not type is stuck. -/
 theorem elemPtr_untyped (f : Func) {env : Env} (id : InstId) (ty : TyId) {p : Val} (idx : Val)
@@ -872,7 +868,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     cases hD : D id
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
-      simp only [dropInst, execBody, execInst, dctx, hn]
+      simp only [dropInst, execBody, execInst, dctx, hn, callValue_withBody]
       exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
     · exact absurd hD (okBody_live hok rfl)
   case case30 =>

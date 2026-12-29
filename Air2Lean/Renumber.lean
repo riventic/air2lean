@@ -354,7 +354,8 @@ theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.n
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
     · exact noCell_of_valOk _ _ h
     -- A value carried as bytes.
-    · simp only [Bool.and_eq_true] at h; exact h.1
+    · rfl
+    · cases h
 
 theorem noCell_of_argsOk (f : Func) : ∀ ts args, argsOk f ts args = true → args.all Value.noCell = true
   | [], [], _ => rfl
@@ -1034,7 +1035,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand,
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand, ptrVal, optPtrVal,
       fieldBaseOperand, sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, overflowOf, laneOf?,
       laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, h]
 
@@ -1113,8 +1114,6 @@ theorem rok_errCast (f : Func) (c : ErrCast) (s t : TyId) {v : Value} (hv : v.no
   · split
     · exact rok_pure hv
     · exact rok_throw
-  · exact rok_pure hv
-  · exact rok_pure hv
   · exact rok_bind fun _ _ => rok_pure rfl
   · refine rok_bind fun _ _ => rok_bind fun _ _ => ?_
     split
@@ -1178,6 +1177,12 @@ theorem rok_fieldVal (f : Func) (t : TyId) (idx : Nat) {w : Value} (hw : w.noCel
     · exact noCell_partWise.unionField _ _ _ _ hw
     · exact rok_rawFieldVal _ _ _ _
 
+/-- A representation cast's value names no cell: a decoded value never does. -/
+theorem rok_reprCast (f : Func) (s t : TyId) (v : Value) :
+    OkR (Value.noCell · = true) (reprCast f s t v) :=
+  noCell_partWise.reprCast_ok (R := fun _ => True) trivial (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun _ _ _ => rfl) f s t fun _ _ _ => BytesIn.true _
+
 /-- `union_init` of an `extern` or `packed` union gives bytes: no cell name. -/
 theorem rok_rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) :
     OkR (Value.noCell · = true) (rawInit f t idx v) := fun _ hr => by
@@ -1188,10 +1193,9 @@ theorem rok_carriedPart {f : Func} {E : Env} {a : Val} (h : OkR (Value.noCell ·
     OkR (Value.noCell · = true) (carriedPart f rt ot (operand f E a) p) :=
   noCell_inBytes.carriedPart h
 
-theorem rok_carriedMade {f : Func} {E : Env} {l : List Val}
-    (h : ∀ v ∈ l, OkR (Value.noCell · = true) (operand f E v)) (rt : TyId) (m : CarriedMade) (exact : Bool) :
-    OkR (Value.noCell · = true) (carriedMade f rt m (l.mapM (carriedOperand f E exact))) :=
-  noCell_partWise.carriedMade fun _ hl => Result.mapM_ok _ _ _ hl fun v hv => noCell_partWise.carriedOperand (h v hv)
+theorem rok_carriedMade (f : Func) (rt : TyId) (m : CarriedMade) (vs : Result (List Value)) :
+    OkR (Value.noCell · = true) (carriedMade f rt m vs) := fun _ hr => by
+  obtain ⟨_, rfl⟩ := carriedMade_bytes hr; rfl
 
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has
 none. -/
@@ -1203,16 +1207,18 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     implies_true, and_true] at h <;> simp only [evalPure, intBin, floatBin, floatUn] <;>
   repeat' (first
     | with_reducible exact rok_stuck | with_reducible exact rok_throw
+    | with_reducible exact h
+    | with_reducible exact rok_reprCast _ _ _ _
+    | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
+    | with_reducible exact rok_carriedPart h _ _ _ | with_reducible exact rok_carriedPart h.1 _ _ _
+    | with_reducible exact rok_carriedMade _ _ _ _
+    | (with_reducible apply rok_bind; intro _ _)
+    | split
+    -- After the steps: at a bind or a match each of these unfolds the arm before it fails.
     | exact rok_enumCast _ _ _ _
     | exact noCell_partWise.packedBitCast_ok (by assumption) _
     | exact rok_optCast _ _ _ (h _ ‹_›)
     | exact rok_errCast _ _ _ _ (h _ ‹_›)
-    | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
-    | with_reducible exact rok_carriedPart h _ _ _ | with_reducible exact rok_carriedPart h.1 _ _ _
-    | with_reducible exact rok_carriedMade h _ _ _
-    | with_reducible exact rok_carriedMade (fun _ hv => List.mem_singleton.1 hv ▸ h) _ _ _
-    | (with_reducible apply rok_bind; intro _ _)
-    | split
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
     | exact rok_errGetErr _ | exact rok_errWrap _
     | (exact fun r hr => noCell_partWise.field _ _ (h _ ‹_›) r hr)
@@ -1231,6 +1237,14 @@ theorem mok_bind {α β : Type} {P : β → Prop} {x : MemM α} {k : α → MemM
   rw [StateT.run_bind] at hr
   obtain ⟨p, _, hk⟩ := Result.bind_ok hr
   exact h p.1 _ _ hk
+
+theorem mok_bind' {α β : Type} {P : β → Prop} {Q : α → Prop} {x : MemM α} {k : α → MemM β}
+    (hx : ∀ m, OkR (Q ∘ Prod.fst) (x.run m)) (h : ∀ a, Q a → ∀ m, OkR (P ∘ Prod.fst) ((k a).run m)) :
+    ∀ m, OkR (P ∘ Prod.fst) ((x >>= k).run m) := by
+  intro m r hr
+  rw [StateT.run_bind] at hr
+  obtain ⟨p, hp, hk⟩ := Result.bind_ok hr
+  exact h p.1 (hx m p hp) _ _ hk
 
 theorem mok_pure {α : Type} {P : α → Prop} {a : α} (h : P a) :
     ∀ m, OkR (P ∘ Prod.fst) ((pure a : MemM α).run m) := by
@@ -2297,6 +2311,61 @@ theorem ok_liftC {α : Type} {P : α → Prop} {x : Zig.CM Tgt Frame α}
     (h : letI : SpawnTargets Tgt := BodyMonad.targets M; Ok P x) : Ok P (liftC x : StateT Frame M α) :=
   fun fr => LoopMonad.returns_conc (h fr)
 
+/-- A step of the OS model has no cell name in its value. -/
+theorem ok_osRun {X α : Type} {enc : α → Value} (r : Result X) (step : X → M α) (h : ∀ a, (enc a).noCell = true) :
+    Ok (Value.noCell · = true) (osRun enc r step : StateT Frame M Value) :=
+  ok_bind fun x => ok_call <| by
+    rw [map_eq_pure_bind]
+    exact LoopMonad.returns_bind (LoopMonad.returns_true (step x)) fun a _ => LoopMonad.returns_pure (h a)
+
+theorem ok_evalOs (f : Func) (env : Env) (fn : OsFn) (args : List Val) :
+    Ok (Value.noCell · = true) (evalOs f env fn args : StateT Frame M Value) := by
+  unfold evalOs
+  dsimp only
+  repeat' (first
+    | exact ok_stuck
+    | exact ok_osRun _ _ fun a => by first | rfl | (cases a <;> rfl)
+    | split)
+
+/-- A converted pointer is no cell name. -/
+theorem mok_abiConv (c : AbiPtrConv) {v : Value} (hv : v.noCell = true) (m : Zig.Mem) :
+    OkR ((Value.noCell · = true) ∘ Prod.fst) ((abiConv c v).run m) := by
+  unfold abiConv
+  split
+  · exact mok_pure (P := (Value.noCell · = true)) hv m
+  · refine mok_bind (P := (Value.noCell · = true)) (fun p => ?_) m
+    dsimp only
+    split
+    · exact mok_bind (P := (Value.noCell · = true)) fun o => mok_pure (by cases o <;> rfl)
+    · exact mok_bind (P := (Value.noCell · = true)) fun q => mok_pure rfl
+
+theorem mok_abiConv? (c : Option AbiPtrConv) {v : Value} (hv : v.noCell = true) (m : Zig.Mem) :
+    OkR ((Value.noCell · = true) ∘ Prod.fst) ((abiConv? c v).run m) := by
+  cases c with
+  | none => exact mok_pure (P := (Value.noCell · = true)) hv m
+  | some c => exact mok_abiConv c hv m
+
+/-- A call of a function on values without cell names has a value without them, if the oracle does. -/
+theorem ok_callFn (c : Ctx M) (hcf : Oracle.CellFree c.call) (via : Option String) (name : String)
+    {vs : List Value} (hvs : vs.all Value.noCell = true) :
+    Ok (Value.noCell · = true) (callFn c via name vs : StateT Frame M Value) := by
+  unfold callFn
+  split
+  · exact ok_call (hcf _ vs hvs)
+  · rename_i a _
+    have ha : ∀ (vs : List Value) (k : Nat), vs.all Value.noCell = true → ∀ m,
+        OkR ((fun vs : List Value => vs.all Value.noCell = true) ∘ Prod.fst) ((abiArgs a k vs).run m) := by
+      intro vs
+      induction vs with
+      | nil => exact fun _ _ m => mok_pure (P := fun vs : List Value => vs.all Value.noCell = true) rfl m
+      | cons v vs ih =>
+        intro k h m
+        simp only [List.all_cons, Bool.and_eq_true] at h
+        exact mok_bind' (mok_abiConv? _ h.1) (fun v hv => mok_bind' (ih _ h.2) fun vs hvs =>
+          mok_pure (by simp only [List.all_cons, hv, hvs, Bool.and_self])) m
+    exact ok_bind' (ok_liftMem (ha vs 0 hvs)) fun vs hvs => ok_bind' (ok_call (hcf _ vs hvs)) fun r hr =>
+      ok_liftMem (mok_abiConv? _ hr)
+
 /-- A direct call on operands without cell names has a value without them, if the oracle does. -/
 theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (name : String) (worker : Option String)
     {args : Array Val} (ho : ∀ v ∈ args.toList, OkR (Value.noCell · = true) (operand c.func env v)) :
@@ -2304,7 +2373,7 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
   letI : SpawnTargets Tgt := BodyMonad.targets M
   unfold callValue
   split
-  · exact ok_bind' (ok_lift (rok_mapM _ ho)) fun vs hvs => ok_call (hcf _ vs hvs)
+  · exact ok_bind' (ok_lift (rok_mapM _ ho)) fun vs hvs => ok_callFn c hcf _ _ hvs
   · rename_i g io capture _ hargs
     refine ok_bind' (Q := fun o => ∀ t, o = some t → ∀ n vs,
       (BodyMonad.targets M : SpawnTargets Tgt).task t = some (n, vs) → vs.all Value.noCell = true)
@@ -2319,12 +2388,16 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
         · exact ok_stuck
       · exact ok_pure rfl
   · exact ok_liftC (evalBound_cf _ _ _ _ _ _)
+  · exact ok_evalOs _ _ _ _
 
 /-- So has a call through a function pointer. -/
 theorem ok_callPtr (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (callee : Val)
     {args : Array Val} (ho : ∀ v ∈ args.toList, OkR (Value.noCell · = true) (operand c.func env v)) :
     Ok (Value.noCell · = true) (callPtr c env callee args : StateT Frame M Value) :=
-  ok_bind fun _ => ok_bind' (ok_lift (rok_mapM _ ho)) fun vs hvs => ok_bind fun _ => ok_call (hcf _ vs hvs)
+  ok_bind fun _ => ok_bind' (ok_lift (rok_mapM _ ho)) fun vs hvs => ok_bind fun callee => by
+    cases callee with
+    | fn name => exact ok_callFn c hcf _ _ hvs
+    | env tn => exact ok_call (hcf tn _ (by simpa only [List.all_cons, Value.noCell, Bool.true_and] using hvs))
 
 /-- What `evalStep` gives an instruction's slot. -/
 theorem evalStep_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
@@ -3036,12 +3109,21 @@ theorem sim_ite {α β : Type} {g : β → α} {c : Prop} [Decidable c] {x₁ x�
   · simp only [if_pos hc]; exact h₁
   · simp only [if_neg hc]; exact h₂
 
+/-- A call of a function reads nothing of the frame. -/
+theorem sim_callFn (c : Ctx M) (via : Option String) (name : String) (vs : List Value) :
+    Sim (M := M) ρ id (callFn c via name vs) (callFn c via name vs) := by
+  unfold callFn
+  split
+  · exact sim_lift _
+  · exact sim_bind (sim_liftMem_eq rfl) (ok_true _) fun _ _ => sim_bind (sim_lift _) (ok_true _) fun _ _ =>
+      sim_liftMem_eq rfl
+
 /-- A direct call reads its operands, and nothing of the frame. -/
 theorem sim_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
     Sim (M := M) ρ id (callValue c env name worker args) (callValue c env name worker args) := by
   unfold callValue
   split
-  · exact sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_lift _
+  · exact sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_callFn c _ _ _
   · refine sim_bind (sim_liftC ?_) (ok_true _) fun o _ => ?_
     · exact .bind (.lift _) fun _ => .bind (.lift _) fun _ => .bind (.lift _) fun _ =>
         groupAsyncStep_frameFree _ _ _
@@ -3052,12 +3134,21 @@ theorem sim_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option S
         · exact sim_stuck
       · exact sim_pure rfl
   · exact sim_liftC (evalBound_frameFree _ _ _ _ _ _)
+  · unfold evalOs osRun
+    dsimp only
+    repeat' (first
+      | exact sim_stuck
+      | exact sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_lift _
+      | split)
 
 /-- So does a call through a function pointer. -/
 theorem sim_callPtr (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
     Sim (M := M) ρ id (callPtr c env callee args) (callPtr c env callee args) :=
   sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ =>
-    sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_lift _
+    sim_bind (sim_liftR_eq rfl) (ok_true _) fun callee _ => by
+      cases callee with
+      | fn name => exact sim_callFn c _ _ _
+      | env tn => exact sim_lift _
 
 theorem sim_iteration {α β : Type} {g : β → α} (c : Ctx M) {x : StateT Frame M α} {y : StateT Frame M β}
     (h : Sim ρ g x y) :
@@ -3687,6 +3778,23 @@ theorem modelCall_cellFree (p : Prog) [Models p] : Oracle.CellFree (modelCall p)
     · exact returns_stuck (M := MemM)
   · exact returns_stuck (M := MemM)
 
+/-- So does a call of the environment, whatever it is: its value has the type of the call (`openValue`). -/
+theorem openCall_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Environment Tgt p] :
+    Oracle.CellFree (openCall Tgt p) := by
+  intro tn vs _
+  have hv (v : Value) : Returns (M := MemM) (Value.noCell · = true) (openValue p tn v) := by
+    unfold openValue
+    split
+    · split
+      · exact LoopMonad.returns_pure (M := MemM) (noCell_of_valOkIn _ _ _ _ ‹_›)
+      · exact returns_stuck (M := MemM)
+    · exact returns_stuck (M := MemM)
+  unfold openCall
+  split
+  · exact LoopMonad.returns_bind (M := Zig.ConcM Tgt) (LoopMonad.returns_true _) fun v _ =>
+      LoopMonad.returns_mem (M := Zig.ConcM Tgt) (hv v)
+  · exact returns_stuck (M := Zig.ConcM Tgt)
+
 /-- The program's own semantics keeps the oracle contract: `run p` never returns a register
 cell's name. -/
 theorem run_cellFree (p : Prog) [Models p] : Oracle.CellFree (run p) := by
@@ -3709,7 +3817,7 @@ theorem runOn_cellFree (p : Prog) [Models p] (names : List String) : Oracle.Cell
   · exact modelCall_cellFree p name vs hvs
 
 /-- The semantics with concurrent functions keeps the oracle contract, after every schedule. -/
-theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Models p] (names conc : List String) :
+theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Models p] [Environment Tgt p] (names conc : List String) :
     Oracle.CellFree (runConc Tgt p names conc) := by
   apply runConc.fixpoint_induct Tgt p names conc (motive := fun o => Oracle.CellFree o) cellFree_adm
   intro o ho name vs hvs
@@ -3717,6 +3825,8 @@ theorem runConc_cellFree (Tgt : Type) [SpawnTargets Tgt] (p : Prog) [Models p] (
   split
   · exact LoopMonad.returns_bind (M := Zig.ConcM Tgt) (LoopMonad.returns_true _)
       fun _ _ => LoopMonad.returns_mem (M := Zig.ConcM Tgt) (modelCall_cellFree p name vs hvs)
+  split
+  · exact openCall_cellFree Tgt p name vs hvs
   split
   · split
     · exact execFunc_cellFree p ho _ vs
@@ -3732,7 +3842,7 @@ theorem execFunc_rename_run {ρ : InstId → InstId} (hρ : Inj ρ) (p : Prog) [
 
 /-- `execFunc_rename` for a concurrent function. -/
 theorem execFunc_rename_runConc {ρ : InstId → InstId} (hρ : Inj ρ) (Tgt : Type) [SpawnTargets Tgt] (p : Prog)
-    [Models p] (names conc : List String) (f : Func) (args : List Value) :
+    [Models p] [Environment Tgt p] (names conc : List String) (f : Func) (args : List Value) :
     execFunc p (runConc Tgt p names conc) (renFunc ρ f) args = execFunc p (runConc Tgt p names conc) f args :=
   execFunc_rename hρ p (runConc_cellFree Tgt p names conc) f args
 

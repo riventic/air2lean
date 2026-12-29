@@ -25,7 +25,7 @@ def eagerTask [SpawnTargets Tgt] (call : Oracle (ConcM Tgt)) (t : Tgt) : ConcM T
 /-- `Io.Group.async` (`callValue`) is the operation of the generated code, with the task that the caller runs
 as its fallback. -/
 theorem callValue_groupAsync [SpawnTargets Tgt] {c : Ctx (ConcM Tgt)} {name : String}
-    (h : boundFn? c.func name = some .groupAsync) (env : Env) (worker : Option String) (g io capture : Val) :
+    (h : boundFn? c.func name = some (.thread .groupAsync)) (env : Env) (worker : Option String) (g io capture : Val) :
     (callValue c env name worker #[g, io, capture] : StateT Frame (ConcM Tgt) Value) = liftC (do
       let p ← Zig.callRC (do (← operand c.func env g).asPtr)
       let t ← Zig.callRC (do spawnTarget inferInstance (some p) worker (← operand c.func env capture))
@@ -293,7 +293,7 @@ attribute [air_sem] liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_
   Zig.CNorm.liftMem_lift_throw Zig.CNorm.run_callC Zig.CNorm.run_callMC Zig.CNorm.run_callRC
   Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc
   -- The atomic arms, down to the picks and memory steps that the generated ops unfold to too.
-  evalAtomic orderOf? writeOrder readOrder rmwOf atomicAt? Value.asPtr Value.asOptPtr packedOperand Zig.trunc atomicLoadInt atomicStoreInt
+  evalAtomic orderOf? writeOrder readOrder rmwOf atomicAt? Value.asPtr packedOperand Zig.trunc atomicLoadInt atomicStoreInt
   cmpxchgInt atomicLoadPtr atomicStorePtr cmpxchgPtr BitVec.setWidth_eq BitVec.signExtend_eq
   Zig.atomicLoadCOf Zig.atomicStoreCOf Zig.atomicRmwCOf Zig.cmpxchgCOf Zig.cmpxchgWeakCOf
   Zig.atomicLoadUnorderedCOf Zig.atomicStoreUnorderedCOf Zig.ByteOrder.swapBits

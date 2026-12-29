@@ -348,12 +348,14 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     emitStorageEnc structNames types errBits id layouts (ptrBits := ptrBits) (intExt := intExt)
       (reprOpt := reprOpt) (order := order)
   -- A representation cast's error storage: the error integer over the compilation's numbering
-  -- (`errorTable`), within the declared set (`none`: `anyerror`; `ZigLean/Mem/ErrRepr.lean`).
+  -- (`errorTable`), within the declared set (`none`: `anyerror`; `ZigLean/Mem/ErrRepr.lean`), at the
+  -- profile's byte order.
   let codeEnc (name : String) (set : TyId) : Option String :=
     let dom := match types[set]? with
       | some (.errorSet (some names)) => s!"(some {emitErrorDomain names})"
       | _ => "none"
-    some s!"Zig.{name} {errBits} errorTable {dom}"
+    let orderArg := if order == ".little" then "" else s!" (o := {order})"
+    some s!"Zig.{name} {errBits} errorTable {dom}{orderArg}"
   -- A tuple's or struct's field (with `reprOpt`): its storage dictionary, else its registered
   -- instance.
   let enc (t : TyId) : String := match emitStorageEnc structNames types errBits t layouts with
@@ -3313,7 +3315,7 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       | _ => ""
     -- A `←` in an argument (`Zig.undefPtr`, `Zig.readSlice`) needs a `do` inside the branch.
     let branch (call : String) (nested : Nat) := if nested == 0 then call else s!"(do {call})"
-    let arms := (fc.fnBlocks.filter (·.1 == tn)).map fun (_, name, block) =>
+    let arms : Array EmittedCode := (fc.fnBlocks.filter (·.1 == tn)).map fun (_, name, block) =>
       -- A function cut at the `std.Io` interface boundary (`ioCutFunctions`; the program check
       -- rejects any other target without AIR): its address is the program's, so the call throws
       -- `.illegal`, and the environment never runs for it.
@@ -3333,7 +3335,10 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
         let (argsStr, nested) := fc.callArgs env true args
         let (call, _) := fc.callResult inst none s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))"
         (branch call nested, nested)
-      | none => ("throw .illegal", 0)
+      -- No arm calls a function: only the annotation says which type the result has.
+      | none => (if arms.any (·.refs != some []) then "throw .illegal" else
+          let ty := fc.emitTyOf inst.ty
+          s!"throw (α := {if fc.raw.insts.contains inst.id then s!"Zig.Bytes ({ty})" else ty}) .illegal", 0)
     call (EmittedCode.combine s!"({String.join (arms.toList.map (·.code))}{last})" arms)
       (arms.foldl (· + ·.weight) nested)
   else

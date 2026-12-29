@@ -1,4 +1,4 @@
-import Interfaces.Grow
+import Interfaces.GrowOld
 import ZigLean.Mem.WidthLemmas
 import ZigLean.Sep.Iface.AllocStrict
 import ZigLean.Sep.Alloc.SentinelBuf
@@ -17,7 +17,7 @@ in which the statement's precondition holds.
 
 So on these versions the supported pattern is the client that reallocates the absorbed
 `len + 1`-item buffer (`Interfaces/SentinelSpec.lean`, `WideSpec.lean`). `interfaces/check.sh`
-checks this file over the translations of Zig 0.15.2 and 0.14.1; Zig 0.16.0 rejects the calls at
+checks this file over the translations of Zig 0.15.2 and 0.14.1, which it names `Interfaces.GrowOld`; Zig 0.16.0 rejects the calls at
 compile time, and over 0.17.1 `GrowSpec` proves the statements.
 -/
 

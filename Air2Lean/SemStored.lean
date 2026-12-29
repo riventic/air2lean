@@ -395,13 +395,38 @@ theorem StoredAlts.cons {α β : Type} {po : Nat} {c : TyId} {g : Value} {enc : 
     · obtain ⟨b, hb⟩ := hs.range _ v bs w hw
       exact ⟨_, hb⟩
 
-/-- The dictionaries of the fields of a union, by `unionAlts?`. -/
+/-- Items without an image under `g` are no items of a list that `g` maps. -/
+theorem Option.mapM_filter {α β : Type} {g : α → Option β} {p : α → Bool}
+    (hp : ∀ x y, g x = some y → p x = true) :
+    ∀ {l : List α} {ys : List β}, l.mapM g = some ys → (l.filter p).mapM g = some ys
+  | [], _, h => h
+  | x :: l, ys, h => by
+    rw [List.mapM_cons] at h
+    obtain ⟨y, hy, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨zs, hz, h⟩ := Option.bind_eq_some_iff.1 h
+    rw [List.filter_cons_of_pos (hp x y hy), List.mapM_cons, hy, mapM_filter hp hz]
+    exact h
+
+/-- A type with a dictionary has values. -/
+theorem inhabited_of_encOf {c : TyId} {e : Zig.Enc Value} (h : encOf f n c = some e) :
+    uninhabitedTy f.types c = false := by
+  cases n with
+  | zero => cases h
+  | succ n =>
+    unfold uninhabitedTy
+    cases hc : f.types[c]? with
+    | none => rfl
+    | some ty => cases ty with
+      | noreturn => simp [encOf, hc] at h
+      | _ => rfl
+
+/-- The dictionaries of the fields of a union, by `unionAlts?`: all of them are parts (`unionParts`). -/
 theorem unionAlts?_dicts {name layout : String} {tag : TyId} {fields : Array (String × TyId)}
-    {alts : List (Value × TyId)} (h : f.types[t]? = some (.union name layout (some tag) fields))
-    (ha : unionAlts? f t = some alts) :
-    (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
-      (unionTagVal? f t k).bind fun tv => (encOf f n ft).map fun e => (tv, e)) =
-      alts.mapM fun a => (encOf f n a.2).map fun d => (a.1, d) := by
+    {alts : List (Value × TyId)} {ds : List (Value × Zig.Enc Value)}
+    (h : f.types[t]? = some (.union name layout (some tag) fields)) (ha : unionAlts? f t = some alts)
+    (hs : alts.mapM (fun a => (encOf f n a.2).map fun d => (a.1, d)) = some ds) :
+    ((unionParts f fields).mapM fun ((_, ft), k) =>
+      (unionTagVal? f t k).bind fun tv => (encOf f n ft).map fun e => (tv, e)) = some ds := by
   have hty : tyOf f t = .union name layout (some tag) fields := by simp [tyOf, h]
   simp only [unionAlts?, hty] at ha
   have key : ∀ (l : List (String × TyId)) (i : Nat) (alts : List (Value × TyId)),
@@ -425,7 +450,13 @@ theorem unionAlts?_dicts {name layout : String} {tag : TyId} {fields : Array (St
       have hi := ih (i + 1) as (fun j => by simpa [Nat.add_assoc, Nat.add_comm 1 j] using hl (j + 1)) has
       simp only [List.zipIdx_cons, List.mapM_cons, hg, Option.bind_some, hi]
   have := key fields.toList 0 alts (fun j => by simp) (by simpa [List.range_eq_range'] using ha)
-  simpa using this
+  have hall : (fields.zipIdx.toList.mapM fun ((_, ft), k) =>
+      (unionTagVal? f t k).bind fun tv => (encOf f n ft).map fun e => (tv, e)) = some ds := by
+    rw [← hs]; simpa using this
+  refine Option.mapM_filter (fun x y hx => ?_) hall
+  obtain ⟨_, _, hx⟩ := Option.bind_eq_some_iff.1 hx
+  obtain ⟨_, hx, _⟩ := Option.map_eq_some_iff.1 hx
+  simp [inhabited_of_encOf hx]
 
 /-- A tagged union in memory: the generated dictionary over its arms (`Zig.Enc.tagged`). The hypotheses about the
 generated type are one equation per constructor. A value with an undefined payload is none of the type. -/
@@ -447,7 +478,7 @@ theorem Stored.union {σ τ T : Type} {name layout : String} {tag : TyId} {field
   · show encOf f (n + 1 + 1) t = _
     rw [encOf]
     simp only [h]
-    rw [ite_eq_left hu, hdt, ho, hl, unionAlts?_dicts h ha, hs.dicts]
+    rw [ite_eq_left hu, hdt, ho, hl, unionAlts?_dicts h ha hs.dicts]
     rfl
   · have hc : (enc v).hasCount 2 = true := by
       have hw := hv

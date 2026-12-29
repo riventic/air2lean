@@ -102,6 +102,16 @@ theorem Rl.lift {α : Type} {x y : M α} (h : RlM r x y) : Rl r (StateT.lift x :
   · exact hb
   · exact hb
 
+/-- A call of a function, with its conversions, under related oracles. -/
+theorem callFn_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.call n args) (o n args)) (via : Option String)
+    (name : String) (vs : List Value) :
+    Rl r (callFn c via name vs : StateT Frame M Value) (callFn { c with call := o } via name vs) := by
+  cases hc : c.func.abiCall? name via with
+  | none => simp only [callFn, hc]; exact Rl.lift (h name vs)
+  | some a =>
+    simp only [callFn, hc]
+    exact Rl.bind_right fun vs => Rl.bind (Rl.lift (h name vs)) fun _ => Rl.refl _
+
 /-- A direct call under related oracles. -/
 theorem callValue_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.call n args) (o n args)) (env : Env)
     (name : String) (worker : Option String) (args : Array Val) :
@@ -109,13 +119,14 @@ theorem callValue_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.ca
   unfold callValue
   dsimp only
   split
-  · exact Rl.bind_right fun vs => Rl.lift (h name vs)
+  · exact Rl.bind_right fun vs => callFn_oracle c o h none name vs
   · refine Rl.bind_right fun eager => ?_
     split
     · split
       · exact Rl.bind (Rl.lift (h _ _)) fun _ => Rl.refl _
       · exact Rl.refl _
     · exact Rl.refl _
+  · exact Rl.refl _
   · exact Rl.refl _
 
 /-- A call through a pointer under related oracles. -/
@@ -125,6 +136,7 @@ theorem callPtr_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.call
   unfold callPtr
   dsimp only
   repeat' first
+    | exact callFn_oracle c o h _ _ _
     | exact Rl.lift (h _ _)
     | exact Rl.refl _
     | refine Rl.bind_right fun _ => ?_
@@ -325,104 +337,201 @@ theorem samePolicy_of_tables {r : Rel} {p q : Prog} {names : List String} {xs ys
 
 /-! ### What the whole program contributes
 
-A body enters its program through its step policy, the functions behind its pointers (`Program.fnTable`) and the
-registry's models. The last two read each function without its body, and the types of its direct calls. -/
+A body enters its program through its step policy, the functions behind its pointers (`Program.fnLookup`), the
+registry's models and the environment. The last three read each function without its body, and the types of its
+calls of models and of open types. -/
 
 /-- `f` without its body: what a rewrite of the body keeps. -/
 def shell (f : Func) : Func := f.withBody #[] {}
 
-/-- The direct calls in `f` of the registry's models `ms`, with their types, in the order of the body. A rewrite
-may drop a call of a panic handler with its check. -/
-def callTys (ms : Array String) (f : Func) : List (String × TyId) :=
+/-- The calls in `f` whose callee has a name by `key`, with their types, in the order of the body. -/
+def callTys (key : Func → Val → Option String) (f : Func) : List (String × TyId) :=
   f.allInsts.toList.filterMap fun i => match i.op with
-    | .call (.func n ..) _ => if ms.contains n then some (n, i.ty) else none
+    | .call c _ => (key f c).map (·, i.ty)
     | _ => none
+
+/-- The name of a direct callee that is one of the registry's models `ms`. A rewrite may drop a call of another
+function, of a panic handler with its check. -/
+def modelKey (ms : Array String) (_ : Func) : Val → Option String
+  | .func n .. => if ms.contains n then some n else none
+  | _ => none
+
+/-- The function type of a callee that is one of the open types `ts`. -/
+def openKey (ts : List String) (f : Func) (c : Val) : Option String := (f.calleeValFnTy? c).filter ts.contains
+
+/-- The function types that a registry opens in the program. -/
+def openTys (p : Prog) : List String := p.funcs.toList.flatMap (·.openFnTys.toList)
 
 /-- Two programs with one meaning of the functions outside their bodies: the registry's models and the functions
 behind the pointers. -/
 structure Alike (p q : Prog) [Models p] [Models q] : Prop where
   models : SameModels p q
-  fnTable : q.fnTable = p.fnTable
+  fnLookup : q.fnLookup = p.fnLookup
 
-theorem fnTable_shell (p : Prog) : Program.fnTable { p with funcs := p.funcs.map shell } = p.fnTable :=
-  Program.fnTable_map p _ shell rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) fun _ => rfl
+theorem fnLookup_shell (p : Prog) : Program.fnLookup { p with funcs := p.funcs.map shell } = p.fnLookup :=
+  Program.fnLookup_map p _ shell rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) fun _ => rfl
+
+theorem fnLookup_of_shells {p q : Prog} (h : q.funcs.toList.map shell = p.funcs.toList.map shell)
+    (hm : q.models = p.models) : q.fnLookup = p.fnLookup := by
+  have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
+  rw [← fnLookup_shell p, ← fnLookup_shell q, ha]
+  exact congrArg (fun ms => Program.fnLookup ⟨p.funcs.map shell, ms⟩) hm
 
 theorem isNone_shell (p : Prog) (name : String) :
     (p.lookup name).isNone = ((p.funcs.map shell).find? (·.name == name)).isNone := by
   simp only [Program.lookup, Array.find?_map, Option.isNone_map]
   rfl
 
-/-- The value of a model's call by the function without its body. -/
-theorem modelValue_shell (p : Prog) {ms : Array String} {name : String} (hm : ms.contains name = true) (v : Value) :
-    modelValue p name v = match (p.funcs.toList.map fun f => (shell f, callTys ms f)).findSome? fun (f, cs) =>
-        (cs.find? (·.1 == name)).map fun c => (f, c.2) with
-      | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
-      | none => StateT.lift stuck := by
-  have hf (f : Func) : (f.allInsts.findSome? fun i => match i.op with
-      | .call (.func callee ..) _ => if callee == name then some (f, i.ty) else none
-      | _ => none) = ((callTys ms f).find? (·.1 == name)).map fun c => (f, c.2) := by
-    rw [callTys, ← Array.findSome?_toList]
-    generalize f.allInsts.toList = l
-    induction l with
-    | nil => rfl
-    | cons i l ih =>
-      obtain ⟨id, ty, op⟩ := i
-      rw [List.findSome?_cons, ih]
-      cases op with
-      | call c _ => cases c with
-        | func n _ _ =>
-          simp only [List.filterMap_cons]
-          by_cases h : n = name
-          · subst h
-            simp only [hm, ite_true, List.find?_cons, beq_self_eq_true]
-            rfl
-          · have h : (n == name) = false := beq_eq_false_iff_ne.2 h
-            simp only [h, Bool.false_eq_true, ite_false]
-            cases ms.contains n <;> simp only [Bool.false_eq_true, ite_false, ite_true, List.find?_cons, h]
-        | _ => rfl
-      | _ => rfl
-  have hp : p.callRet? name = p.funcs.toList.findSome? fun f => ((callTys ms f).find? (·.1 == name)).map fun c => (f, c.2) := by
-    rw [Program.callRet?, ← Array.findSome?_toList]
-    exact congrArg (List.findSome? · _) (funext hf)
-  rw [modelValue, hp]
-  generalize p.funcs.toList = l
+/-- The function and the type of the first call of `name`. -/
+def firstCall (fs : List (Func × List (String × TyId))) (name : String) : Option (Func × TyId) :=
+  fs.findSome? fun (f, cs) => (cs.find? (·.1 == name)).map fun c => (f, c.2)
+
+/-- The first call of `name` in the program, from the calls of each function. -/
+theorem firstCall_eq (key : Func → Val → Option String) (p : Prog) (name : String) :
+    (p.funcs.findSome? fun f => f.allInsts.findSome? fun i => match i.op with
+      | .call c _ => if key f c == some name then some (f, i.ty) else none
+      | _ => none) = firstCall (p.funcs.toList.map fun f => (f, callTys key f)) name := by
+  rw [firstCall, ← Array.findSome?_toList, List.findSome?_map]
+  congr 1
+  funext f
+  simp only [Function.comp_def, callTys, ← Array.findSome?_toList]
+  generalize f.allInsts.toList = l
   induction l with
   | nil => rfl
+  | cons i l ih =>
+    obtain ⟨id, ty, op⟩ := i
+    rw [List.findSome?_cons, ih]
+    cases op with
+    | call c _ =>
+      simp only [List.filterMap_cons]
+      cases key f c with
+      | none => rfl
+      | some n =>
+        by_cases h : n = name
+        · subst h
+          simp only [beq_self_eq_true, ite_true, Option.map_some, List.find?_cons]
+        · have h : (n == name) = false := beq_eq_false_iff_ne.2 h
+          have h' : (some n == some name) = false := h
+          simp only [h, h', Bool.false_eq_true, ite_false, Option.map_some, List.find?_cons]
+    | _ => rfl
+
+/-- The value `v`, if it has the type of the first call. -/
+def valueOf (v : Value) : Option (Func × TyId) → MemM Value
+  | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
+  | none => StateT.lift stuck
+
+/-- The value of a call reads the functions without their bodies. -/
+theorem valueOf_shell (key : Func → Val → Option String) (fs : List Func) (name : String) (v : Value) :
+    valueOf v (firstCall (fs.map fun f => (f, callTys key f)) name) =
+      valueOf v (firstCall (fs.map fun f => (shell f, callTys key f)) name) := by
+  simp only [firstCall]
+  induction fs with
+  | nil => rfl
   | cons f l ih =>
-    simp only [List.findSome?_cons, List.map_cons]
-    cases (callTys ms f).find? (·.1 == name) with
+    simp only [List.map_cons, List.findSome?_cons]
+    cases (callTys key f).find? (·.1 == name) with
     | none => exact ih
     | some c =>
-      simp only [Option.map_some]
+      simp only [Option.map_some, valueOf]
       rw [show shell f = f.withBody #[] {} from rfl, valOkIn_withBody]
       rfl
+
+/-- The value of a model's call by the function without its body. -/
+theorem modelValue_shell (p : Prog) {ms : Array String} {name : String} (hm : ms.contains name = true) (v : Value) :
+    modelValue p name v =
+      valueOf v (firstCall (p.funcs.toList.map fun f => (shell f, callTys (modelKey ms) f)) name) := by
+  have hp : p.callRet? name = firstCall (p.funcs.toList.map fun f => (f, callTys (modelKey ms) f)) name := by
+    rw [← firstCall_eq, Program.callRet?]
+    congr 1
+    funext f
+    congr 1
+    funext ⟨id, ty, op⟩
+    cases op with
+    | call c _ => cases c with
+      | func n _ _ =>
+        by_cases h : n = name
+        · subst h; simp only [modelKey, hm, ite_true, beq_self_eq_true]
+        · have h' : (n == name) = false := beq_eq_false_iff_ne.2 h
+          have h'' : (some n == some name) = false := h'
+          simp only [modelKey]
+          cases ms.contains n <;>
+            simp only [h', h'', Bool.false_eq_true, ite_false, ite_true] <;> rfl
+      | _ => rfl
+    | _ => rfl
+  rw [← valueOf_shell, ← hp]
+  rfl
+
+/-- The value of a call of the environment by the function without its body. -/
+theorem openValue_shell (p : Prog) {ts : List String} {tn : String} (ht : ts.contains tn = true) (v : Value) :
+    openValue p tn v = valueOf v (firstCall (p.funcs.toList.map fun f => (shell f, callTys (openKey ts) f)) tn) := by
+  have hp : p.openRet? tn = firstCall (p.funcs.toList.map fun f => (f, callTys (openKey ts) f)) tn := by
+    rw [← firstCall_eq, Program.openRet?]
+    congr 1
+    funext f
+    congr 1
+    funext ⟨id, ty, op⟩
+    cases op with
+    | call c _ =>
+      simp only [openKey]
+      cases f.calleeValFnTy? c with
+      | none => rfl
+      | some n =>
+        by_cases h : n = tn
+        · subst h; simp only [Option.filter_some, ht, ite_true]
+        · have h' : (some n == some tn) = false := beq_eq_false_iff_ne.2 h
+          simp only [Option.filter_some]
+          cases ts.contains n <;> simp only [h', Bool.false_eq_true, ite_false, ite_true] <;> rfl
+    | _ => rfl
+  rw [← valueOf_shell, ← hp]
+  rfl
+
+/-- The functions without their bodies, each with its calls. -/
+theorem shells_calls {p q : Prog} {key : Func → Val → Option String}
+    (h : q.funcs.toList.map shell = p.funcs.toList.map shell)
+    (hc : q.funcs.toList.map (callTys key) = p.funcs.toList.map (callTys key)) :
+    (q.funcs.toList.map fun f => (shell f, callTys key f)) = p.funcs.toList.map fun f => (shell f, callTys key f) := by
+  rw [← List.zip_map', ← List.zip_map', hc, h]
 
 /-- **Programs whose functions differ in their bodies only are alike.** With a registry, both have the same oracle
 and the same direct calls of the models. -/
 theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.map shell = p.funcs.toList.map shell)
     (hm : q.models = p.models)
-    (hr : p.models = #[] ∨ q.funcs.toList.map (callTys p.modelNames) = p.funcs.toList.map (callTys p.modelNames) ∧
-      Models.ext q = Models.ext p) :
+    (hr : p.models = #[] ∨ q.funcs.toList.map (callTys (modelKey p.modelNames)) =
+      p.funcs.toList.map (callTys (modelKey p.modelNames)) ∧ Models.ext q = Models.ext p) :
     Alike p q := by
   have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
-  exact {
-  fnTable := by
-    rw [← fnTable_shell p, ← fnTable_shell q, ha]
-    exact congrArg (fun ms => Program.fnTable ⟨p.funcs.map shell, ms⟩) hm
-  models := by
-    have hi (name) : q.isModel name = p.isModel name := by
-      simp only [Program.isModel, Program.modelNames, hm, isNone_shell, ha]
-    refine ⟨hi, fun name args => ?_⟩
-    rcases hr with he | ⟨hc, hx⟩
-    · rw [modelCall_stuck (isModel_of_empty (hm.trans he) name), modelCall_stuck (isModel_of_empty he name)]
-    · have hs : (q.funcs.toList.map fun f => (shell f, callTys p.modelNames f)) =
-          p.funcs.toList.map fun f => (shell f, callTys p.modelNames f) := by
-        rw [← List.zip_map', ← List.zip_map', hc, h]
-      cases hn : p.isModel name with
-      | false => rw [modelCall_stuck ((hi name).trans hn), modelCall_stuck hn]
-      | true =>
-        have hn' := (Bool.and_eq_true_iff.1 hn).1
-        simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', hs] }
+  have hi (name) : q.isModel name = p.isModel name := by
+    simp only [Program.isModel, Program.modelNames, hm, isNone_shell, ha]
+  refine { fnLookup := fnLookup_of_shells h hm, models := ⟨hi, fun name args => ?_⟩ }
+  rcases hr with he | ⟨hc, hx⟩
+  · rw [modelCall_stuck (isModel_of_empty (hm.trans he) name), modelCall_stuck (isModel_of_empty he name)]
+  · cases hn : p.isModel name with
+    | false => rw [modelCall_stuck ((hi name).trans hn), modelCall_stuck hn]
+    | true =>
+      have hn' := (Bool.and_eq_true_iff.1 hn).1
+      simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', shells_calls h hc]
+
+/-- **Programs whose functions differ in their bodies only call one environment**: they have no open type, or both
+have the same environment and the same calls of the open types. -/
+theorem openCall_of_shells {Tgt : Type} {p q : Prog} [Environment Tgt p] [Environment Tgt q]
+    (h : q.funcs.toList.map shell = p.funcs.toList.map shell) (hm : q.models = p.models)
+    (ho : p.funcs.all (·.openFnTys.isEmpty) = true ∨ q.funcs.toList.map (callTys (openKey (openTys p))) =
+      p.funcs.toList.map (callTys (openKey (openTys p))) ∧
+      Environment.ext (Tgt := Tgt) q = Environment.ext p) :
+    openCall Tgt q = openCall Tgt p := by
+  funext tn args
+  have hi : q.isOpen tn = p.isOpen tn := congrFun (congrArg Prod.snd (fnLookup_of_shells h hm)) tn
+  cases hn : p.isOpen tn with
+  | false => simp only [openCall, hi, hn, Bool.false_eq_true, ite_false]
+  | true =>
+    rcases ho with he | ⟨hc, hx⟩
+    · exact absurd hn (Bool.eq_false_iff.mp (isOpen_of_empty he tn))
+    · have ht : (openTys p).contains tn = true := by
+        have hn := (Bool.and_eq_true_iff.1 (Bool.and_eq_true_iff.1 hn).1).1
+        obtain ⟨i, hi, hf⟩ := Array.any_eq_true.1 hn
+        exact List.contains_iff_mem.2 (List.mem_flatMap.2 ⟨p.funcs[i], Array.mem_toList_iff.2 (Array.getElem_mem hi),
+          Array.mem_toList_iff.2 (Array.contains_iff_mem.1 hf)⟩)
+      simp only [openCall, hi, hx, openValue_shell _ ht, shells_calls h hc]
 
 section Programs
 variable {r : Rel} {p q : Prog} [Models p] [Models q] {names conc : List String}
@@ -445,7 +554,7 @@ theorem Linked.exec {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [
       ∀ args, RlM r (execFunc p o f args) (execFunc q o g args) := by
   obtain ⟨f, g, hf, hg, hb⟩ := h.get hn
   refine ⟨f, g, hf, hg, fun args => ?_⟩
-  rw [execFunc_prog p q o g args (by rw [lookup_name hg]; exact (hp n hn).symm) ha.fnTable]
+  rw [execFunc_prog p q o g args (by rw [lookup_name hg]; exact (hp n hn).symm) ha.fnLookup]
   exact hb p o ho args
 
 /-- **Linked programs run in the relation of their functions**, for the selected names: recursive functions,
@@ -495,23 +604,24 @@ theorem runOn_linked (h : Linked r p q names) (ha : Alike p q) (hp : SamePolicy 
         | false => rw [modelCall_stuck hm]; exact bot _
 
 /-- `runOn_linked` with concurrent functions: after every schedule, for every memory at each sync op. -/
-theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] (h : Linked r p q names) (ha : Alike p q)
-    (hp : SamePolicy p q names)
+theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] [Environment Tgt p] [Environment Tgt q] (h : Linked r p q names) (ha : Alike p q)
+    (hp : SamePolicy p q names) (hopen : openCall Tgt q = openCall Tgt p)
     (hc : Linked r p q conc) (hcp : SamePolicy p q conc) (n : String) (args : List Value) :
     RlM r (runConc Tgt p names conc n args) (runConc Tgt q names conc n args) := by
+  have ho : q.isOpen = p.isOpen := congrArg Prod.snd ha.fnLookup
   by_cases hr : r = .eq
   · subst hr
     have hon : runOn p names = runOn q names := funext fun n => funext fun args => runOn_linked h ha hp n args
     refine congrFun (congrFun (PartialOrder.rel_antisymm ?_ ?_ : runConc Tgt p names conc = runConc Tgt q names conc) n) args
     · refine runConc_le_of_fixpoint p names conc _ (runOn q names) (hon ▸ PartialOrder.rel_refl) ?_
-        fun n args => by rw [← ha.models.isModel]; exact runConc_lifts q names conc n args
+        fun n args => by rw [← ha.models.isModel, ← ho, ← hopen]; exact runConc_lifts q names conc n args
       intro n f args hn hf _
       obtain ⟨f', g, hf', hg, hb⟩ := hc.exec ha hcp hn _ (Renumber.runConc_cellFree Tgt q names conc)
       cases hf.symm.trans hf'
       rw [runConc_of_lookup hn hg]
       exact hb args
     · refine runConc_le_of_fixpoint q names conc _ (runOn p names) (hon ▸ PartialOrder.rel_refl) ?_
-        fun n args => by rw [ha.models.isModel]; exact runConc_lifts p names conc n args
+        fun n args => by rw [ha.models.isModel, ho, hopen]; exact runConc_lifts p names conc n args
       intro n g args hn hg _
       obtain ⟨f, g', hf, hg', hb⟩ := hc.exec ha hcp hn _ (Renumber.runConc_cellFree Tgt p names conc)
       cases hg.symm.trans hg'
@@ -532,6 +642,11 @@ theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] (h : Linked r p q names) 
         exact RlM.refl _
       rename_i hm
       split
+      · rename_i hx
+        rw [runConc_of_open ((congrFun ho n).trans hx), hopen]
+        exact RlM.refl _
+      rename_i hx
+      split
       · rename_i hn
         have hn := List.contains_iff_mem.mp hn
         obtain ⟨f, g, hf, hg, hb⟩ := hc.exec ha hcp hn _ (Renumber.runConc_cellFree Tgt q names conc)
@@ -539,7 +654,8 @@ theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] (h : Linked r p q names) 
         simp only [hf]
         exact RlM.trans (execFunc_oracle p ho f args) (hb args)
       · rename_i hn
-        rw [runConc_of_not_mem ((ha.models.isModel n).trans (Bool.eq_false_iff.mpr hm)) fun h => hn (List.contains_iff_mem.mpr h)]
+        rw [runConc_of_not_mem ((ha.models.isModel n).trans (Bool.eq_false_iff.mpr hm))
+          ((congrFun ho n).trans (Bool.eq_false_iff.mpr hx)) fun h => hn (List.contains_iff_mem.mpr h)]
         exact RlM.mem (M := ConcM Tgt) (runOn_linked h ha hp n args)
 
 /-- The names are closed under calls: the bodies call only functions of `called`, directly or through a pointer
@@ -608,7 +724,7 @@ theorem runOn_names_le {names' : List String} (h : ∀ n ∈ names, n ∈ names'
   rw [runOn_of_lookup (h n hn) hf]
 
 /-- `runOn_names_le` with concurrent functions. -/
-theorem runConc_names_le {Tgt : Type} [SpawnTargets Tgt] {names' conc' : List String} (h : ∀ n ∈ names, n ∈ names')
+theorem runConc_names_le {Tgt : Type} [SpawnTargets Tgt] [Environment Tgt p] {names' conc' : List String} (h : ∀ n ∈ names, n ∈ names')
     (hc : ∀ n ∈ conc, n ∈ conc') (hd : ∀ n ∈ conc', n ∈ conc ∨ n ∉ names) :
     runConc Tgt p names conc ⊑ runConc Tgt p names' conc' := by
   have key : ∀ n args, RlM .le (runConc Tgt p names conc n args) (runConc Tgt p names' conc' n args) := by
@@ -627,6 +743,11 @@ theorem runConc_names_le {Tgt : Type} [SpawnTargets Tgt] {names' conc' : List St
       rename_i hm
       have hm := Bool.eq_false_iff.mpr hm
       split
+      · rename_i hx
+        rw [runConc_of_open hx]
+        exact RlM.refl _
+      rename_i hx
+      split
       · rename_i hn
         have hn := List.contains_iff_mem.mp hn
         split
@@ -642,7 +763,7 @@ theorem runConc_names_le {Tgt : Type} [SpawnTargets Tgt] {names' conc' : List St
             split <;> rfl
           rw [hs]
           exact RlM.of_le (by decide) (LawfulBody.stuck_le (M := ConcM Tgt) _)
-        · rw [runConc_of_not_mem hm hn']
+        · rw [runConc_of_not_mem hm (Bool.eq_false_iff.mpr hx) hn']
           exact RlM.mem (M := ConcM Tgt) (r := .le) (runOn_names_le h n args)
   exact fun n args => key n args
 

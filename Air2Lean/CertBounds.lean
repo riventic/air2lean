@@ -170,9 +170,16 @@ partial def check (b : Bounds) (facts : Array LinSum) :
 
 end Bounds
 
+/-- The emitter's context of `f`, whose bounds it reads. A type that is carried as bytes (`Sem.carriedId`) has no
+entry in the type table: here it is one that is no slice, array or pointer. -/
+def boundsCtx (f : Func) : FCtx :=
+  let f := if (f.params ++ #[f.ret] ++ f.allInsts.map (·.ty)).all (· < f.types.size) then f
+    else { f with types := f.types ++ Array.replicate (f.types.size + 2) .void }
+  mkFCtx f #[] #[] #[f.name] #[]
+
 /-- Does the generated code of `f` check a bound that the AIR does not have? -/
 def checksBounds (f : Func) : Bool :=
-  let fc := mkFCtx f #[] #[] #[f.name] #[]
+  let fc := boundsCtx f
   fc.allInsts.any fun i => match i.op with
     | .slice p _ => (fc.sliceSource p).2.isSome
     | .memcpy _ _ src => (fc.copyCount? src).isSome
@@ -181,6 +188,6 @@ def checksBounds (f : Func) : Bool :=
 /-- Why the checks of a slicing or copy of `f` do not follow from the code before it. -/
 def boundsReason (f : Func) : Except String Unit := do
   if checksBounds f then
-    let _ ← ({ fc := mkFCtx f #[] #[] #[f.name] #[] : Bounds }.check #[] f.body.toList).run {}
+    let _ ← ({ fc := boundsCtx f : Bounds }.check #[] f.body.toList).run {}
 
 end Air2Lean.Certificate

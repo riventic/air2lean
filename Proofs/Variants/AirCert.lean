@@ -1,8 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
-import Air2Lean.ProgramFacts
+import Air2Lean.PolicyEval
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemUnion
@@ -18,12 +17,11 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `variants.scale`: inst 9: an instruction outside the fragment: `setUnionTag`
+* `variants.scale`: inst 2: a local that the translator and the semantics place differently
 * `variants.totalArea`: inst 14: a tagged union from a call, or from the payload of another value
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
-by a theorem about an exported function (`_raw`).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -10001,6 +9999,27 @@ def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
+(nat_lit 49)
+(@_root_.instOfNatNat
+(nat_lit 49)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 3)
+(@_root_.instOfNatNat
+(nat_lit 3)))
+(@_root_.Air2Lean.Op.bitcast
+@_root_.Bool.false
+(@_root_.Air2Lean.Val.inst
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 2)
+(@_root_.instOfNatNat
+(nat_lit 2))))))
+(@_root_.List.cons
+@_root_.Air2Lean.Inst
+(@_root_.Air2Lean.Inst.mk
+(@_root_.OfNat.ofNat
+@_root_.Nat
 (nat_lit 37)
 (@_root_.instOfNatNat
 (nat_lit 37)))
@@ -11154,9 +11173,9 @@ def source_9 : _root_.Air2Lean.Func :=
 (nat_lit 34)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 0)
+(nat_lit 59)
 (@_root_.instOfNatNat
-(nat_lit 0)))
+(nat_lit 59)))
 (@_root_.Air2Lean.Op.load
 (@_root_.Air2Lean.Val.inst
 (@_root_.OfNat.ofNat
@@ -11185,7 +11204,7 @@ def source_9 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 2))))))
 (@_root_.List.nil
-@_root_.Air2Lean.Inst))))))))))))
+@_root_.Air2Lean.Inst)))))))))))))
 (@_root_.List.toArray
 @_root_.Air2Lean.Ty
 (@_root_.List.cons
@@ -11427,8 +11446,331 @@ def source_9 : _root_.Air2Lean.Func :=
 (nat_lit 2)
 (@_root_.instOfNatNat
 (nat_lit 2))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
 (@_root_.List.nil
-@_root_.Air2Lean.Ty)))))))))))))
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 2)
+(@_root_.instOfNatNat
+(nat_lit 2)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 3)
+(@_root_.instOfNatNat
+(nat_lit 3)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 5)
+(@_root_.instOfNatNat
+(nat_lit 5)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 6)
+(@_root_.instOfNatNat
+(nat_lit 6)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 7)
+(@_root_.instOfNatNat
+(nat_lit 7)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 9)
+(@_root_.instOfNatNat
+(nat_lit 9)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.tuple
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 10)
+(@_root_.instOfNatNat
+(nat_lit 10)))
+(@_root_.List.nil
+@_root_.Nat))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 12)
+(@_root_.instOfNatNat
+(nat_lit 12)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.array
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 33)
+(@_root_.instOfNatNat
+(nat_lit 33)))
+@_root_.Bool.false)
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+(@_root_.Air2Lean.Ty.int
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.bool
+(@_root_.List.cons
+@_root_.Air2Lean.Ty
+@_root_.Air2Lean.Ty.noreturn
+(@_root_.List.nil
+@_root_.Air2Lean.Ty))))))))))))))))))))))))))))))))))))))
 (@_root_.List.toArray
 @_root_.Air2Lean.Layout
 (@_root_.List.cons
@@ -12155,8 +12497,1670 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.String
 (@_root_.List.nil
 @_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 12)
+(@_root_.instOfNatNat
+(nat_lit 12))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
 (@_root_.List.nil
-@_root_.Air2Lean.Layout)))))))))))))
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.cons
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.List.nil
+@_root_.Nat)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 12)
+(@_root_.instOfNatNat
+(nat_lit 12))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.nil
+@_root_.Air2Lean.Layout))))))))))))))))))))))))))))))))))))))
 (@_root_.List.toArray
 @_root_.Air2Lean.Global
 (@_root_.List.nil
@@ -15386,20 +17390,7 @@ theorem policies : program.tickPolicies =
       ("variants.scale", { loop := false, entry := false, frame := false }),
       ("variants.severity", { loop := false, entry := false, frame := false }),
       ("variants.totalArea", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 49
-    [⟨"variants.advance", #["variants.next"], #["variants.next"], #[], false, false, false, false⟩,
-      ⟨"variants.area", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.codeOf", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.isRound", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.isUrgent", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.lightOf", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.next", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.prioValue", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.radius", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.scale", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.severity", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.totalArea", #["variants.area"], #["variants.area"], #[], false, false, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
 
 /-- The decoded canonical AIR of `variants.advance` in the original program. -/
 def air_advance : _root_.Air2Lean.Func := source_0
@@ -15577,7 +17568,8 @@ theorem enum_variants'Code.beq (a b : enum_variants'Code) : (a == b) = (enum_var
 theorem enum_variants'Code.bne (a b : enum_variants'Code) : (a != b) = (enum_variants'Code.bits a != enum_variants'Code.bits b) := congrArg not (enum_variants'Code.beq a b)
 theorem enum_variants'Code.toBits (v : enum_variants'Code) : Variants.Code.toBits v = enum_variants'Code.bits v := rfl
 theorem enum_variants'Code.bits_ofBits (x : BitVec 8) : enum_variants'Code.bits (enum_variants'Code.ofBits x) = x := rfl
-attribute [local air_sem] enum_variants'Code.bits_ofBits
+theorem enum_variants'Code.bits_mk (x : BitVec 8) : enum_variants'Code.bits ⟨x⟩ = x := rfl
+attribute [local air_sem] enum_variants'Code.bits_ofBits enum_variants'Code.bits_mk BitVec.ofInt_ofNat
 theorem enum_variants'Code.ofTags :
     enum_variants'Code.ofBits 0#8 = Variants.Code.ok ∧
     enum_variants'Code.ofBits 1#8 = Variants.Code.warn := ⟨rfl, rfl⟩
@@ -15650,8 +17642,9 @@ theorem air_advance_body : air_advance.body =
 theorem air_advance_types : air_advance.types = #[(.enum "variants.Light" 8 true #[("red", (0 : Int)), ("yellow", (1 : Int)), ("green", (2 : Int))]), (.int false 32), .void, (.ptr "one" false 0), (.ptr "one" false 1), .noreturn, .bool, (.other "fn (variants.Light) variants.Light"), (.int false 8)] := rfl
 theorem air_advance_layouts : air_advance.layouts = #[{ size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_advance_params : air_advance.params = #[0, 1] := rfl
+theorem air_advance_abiCalls : air_advance.abiCalls = #[] := (rfl)
 theorem air_advance_ioModel : air_advance.ioModel = .std := rfl
-attribute [local air_sem] air_advance_name air_advance_dialect air_advance_body air_advance_types air_advance_layouts air_advance_params air_advance_ioModel
+attribute [local air_sem] air_advance_name air_advance_dialect air_advance_body air_advance_types air_advance_layouts air_advance_params air_advance_abiCalls air_advance_ioModel
 
 
 theorem air_advance_slots : slotsOf air_advance = [] := slotsOf_flat 5 (by decide +kernel)
@@ -15800,8 +17793,9 @@ theorem air_area_body : air_area.body =
 theorem air_area_types : air_area.types = #[(.union "variants.Shape" "auto" (some 3) #[("circle", 5), ("rect", 6), ("square", 5), ("empty", 2)]), (.int false 64), .void, (.enum "@typeInfo(variants.Shape).@\"union\".tag_type.?" 8 true #[("circle", (0 : Int)), ("rect", (1 : Int)), ("square", (2 : Int)), ("empty", (3 : Int))]), .noreturn, (.int false 32), (.struct "variants.Rect" "auto" #[("w", 5), ("h", 5)]), (.other "fn () noreturn"), (.int false 2)] := rfl
 theorem air_area_layouts : air_area.layouts = #[{ size := (some 12), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[0, 4], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_area_params : air_area.params = #[0] := rfl
+theorem air_area_abiCalls : air_area.abiCalls = #[] := (rfl)
 theorem air_area_ioModel : air_area.ioModel = .std := rfl
-attribute [local air_sem] air_area_name air_area_dialect air_area_body air_area_types air_area_layouts air_area_params air_area_ioModel
+attribute [local air_sem] air_area_name air_area_dialect air_area_body air_area_types air_area_layouts air_area_params air_area_abiCalls air_area_ioModel
 
 theorem air_area_typed0 (n : Nat) : Typed air_area (n + 3) 0 union_variants'Shape.enc union_variants'Shape.dec :=
   ((Typed.union (f := air_area) (n := n + 1) (t := 0) (ofSum := union_variants'Shape.ofSum) rfl rfl union_variants'Shape.enc_ofSum (TypedAlts.cons (Typed.int (f := air_area) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.cons (Typed.struct (f := air_area) (n := n + 1) (t := 6) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 5), ("h", 5)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_area) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_area) (n := n + 0) (t := 5) (s := false) (w := 32) rfl)))) (TypedAlts.cons (Typed.int (f := air_area) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.last (Typed.void (f := air_area) (n := n + 1) (t := 2) rfl)))))) : _)
@@ -15830,8 +17824,9 @@ theorem air_codeOf_body : air_codeOf.body =
 theorem air_codeOf_types : air_codeOf.types = #[(.int false 8), (.enum "variants.Code" 0 false #[("ok", (0 : Int)), ("warn", (1 : Int))]), .void, .noreturn] := rfl
 theorem air_codeOf_layouts : air_codeOf.layouts = #[{ size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_codeOf_params : air_codeOf.params = #[0] := rfl
+theorem air_codeOf_abiCalls : air_codeOf.abiCalls = #[] := (rfl)
 theorem air_codeOf_ioModel : air_codeOf.ioModel = .std := rfl
-attribute [local air_sem] air_codeOf_name air_codeOf_dialect air_codeOf_body air_codeOf_types air_codeOf_layouts air_codeOf_params air_codeOf_ioModel
+attribute [local air_sem] air_codeOf_name air_codeOf_dialect air_codeOf_body air_codeOf_types air_codeOf_layouts air_codeOf_params air_codeOf_abiCalls air_codeOf_ioModel
 
 
 theorem air_codeOf_enumCast1 (safe : Bool) (v : Int) : enumCast air_codeOf 1 safe v =
@@ -15854,8 +17849,9 @@ theorem air_isRound_body : air_isRound.body =
 theorem air_isRound_types : air_isRound.types = #[(.union "variants.Shape" "auto" (some 3) #[("circle", 5), ("rect", 6), ("square", 5), ("empty", 2)]), .bool, .void, (.enum "@typeInfo(variants.Shape).@\"union\".tag_type.?" 7 true #[("circle", (0 : Int)), ("rect", (1 : Int)), ("square", (2 : Int)), ("empty", (3 : Int))]), .noreturn, (.int false 32), (.struct "variants.Rect" "auto" #[("w", 5), ("h", 5)]), (.int false 2)] := rfl
 theorem air_isRound_layouts : air_isRound.layouts = #[{ size := (some 12), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[0, 4], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_isRound_params : air_isRound.params = #[0] := rfl
+theorem air_isRound_abiCalls : air_isRound.abiCalls = #[] := (rfl)
 theorem air_isRound_ioModel : air_isRound.ioModel = .std := rfl
-attribute [local air_sem] air_isRound_name air_isRound_dialect air_isRound_body air_isRound_types air_isRound_layouts air_isRound_params air_isRound_ioModel
+attribute [local air_sem] air_isRound_name air_isRound_dialect air_isRound_body air_isRound_types air_isRound_layouts air_isRound_params air_isRound_abiCalls air_isRound_ioModel
 
 theorem air_isRound_typed0 (n : Nat) : Typed air_isRound (n + 3) 0 union_variants'Shape.enc union_variants'Shape.dec :=
   ((Typed.union (f := air_isRound) (n := n + 1) (t := 0) (ofSum := union_variants'Shape.ofSum) rfl rfl union_variants'Shape.enc_ofSum (TypedAlts.cons (Typed.int (f := air_isRound) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.cons (Typed.struct (f := air_isRound) (n := n + 1) (t := 6) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 5), ("h", 5)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_isRound) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_isRound) (n := n + 0) (t := 5) (s := false) (w := 32) rfl)))) (TypedAlts.cons (Typed.int (f := air_isRound) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.last (Typed.void (f := air_isRound) (n := n + 1) (t := 2) rfl)))))) : _)
@@ -15887,8 +17883,9 @@ theorem air_lightOf_body : air_lightOf.body =
 theorem air_lightOf_types : air_lightOf.types = #[(.int false 8), (.enum "variants.Light" 0 true #[("red", (0 : Int)), ("yellow", (1 : Int)), ("green", (2 : Int))]), .void, .noreturn] := rfl
 theorem air_lightOf_layouts : air_lightOf.layouts = #[{ size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_lightOf_params : air_lightOf.params = #[0] := rfl
+theorem air_lightOf_abiCalls : air_lightOf.abiCalls = #[] := (rfl)
 theorem air_lightOf_ioModel : air_lightOf.ioModel = .std := rfl
-attribute [local air_sem] air_lightOf_name air_lightOf_dialect air_lightOf_body air_lightOf_types air_lightOf_layouts air_lightOf_params air_lightOf_ioModel
+attribute [local air_sem] air_lightOf_name air_lightOf_dialect air_lightOf_body air_lightOf_types air_lightOf_layouts air_lightOf_params air_lightOf_abiCalls air_lightOf_ioModel
 
 
 theorem air_lightOf_enumCast1 (safe : Bool) (v : Int) : enumCast air_lightOf 1 safe v =
@@ -15920,8 +17917,9 @@ theorem air_radius_body : air_radius.body =
 theorem air_radius_types : air_radius.types = #[(.union "variants.Shape" "auto" (some 3) #[("circle", 1), ("rect", 7), ("square", 1), ("empty", 2)]), (.int false 32), .void, (.enum "@typeInfo(variants.Shape).@\"union\".tag_type.?" 8 true #[("circle", (0 : Int)), ("rect", (1 : Int)), ("square", (2 : Int)), ("empty", (3 : Int))]), .bool, .noreturn, (.other "fn (@typeInfo(variants.Shape).@\"union\".tag_type.?, @typeInfo(variants.Shape).@\"union\".tag_type.?) noreturn"), (.struct "variants.Rect" "auto" #[("w", 1), ("h", 1)]), (.int false 2)] := rfl
 theorem air_radius_layouts : air_radius.layouts = #[{ size := (some 12), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[0, 4], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_radius_params : air_radius.params = #[0] := rfl
+theorem air_radius_abiCalls : air_radius.abiCalls = #[] := (rfl)
 theorem air_radius_ioModel : air_radius.ioModel = .std := rfl
-attribute [local air_sem] air_radius_name air_radius_dialect air_radius_body air_radius_types air_radius_layouts air_radius_params air_radius_ioModel
+attribute [local air_sem] air_radius_name air_radius_dialect air_radius_body air_radius_types air_radius_layouts air_radius_params air_radius_abiCalls air_radius_ioModel
 
 theorem air_radius_typed0 (n : Nat) : Typed air_radius (n + 3) 0 union_variants'Shape.enc union_variants'Shape.dec :=
   ((Typed.union (f := air_radius) (n := n + 1) (t := 0) (ofSum := union_variants'Shape.ofSum) rfl rfl union_variants'Shape.enc_ofSum (TypedAlts.cons (Typed.int (f := air_radius) (n := n + 1) (t := 1) (s := false) (w := 32) rfl) (TypedAlts.cons (Typed.struct (f := air_radius) (n := n + 1) (t := 7) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 1), ("h", 1)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_radius) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_radius) (n := n + 0) (t := 1) (s := false) (w := 32) rfl)))) (TypedAlts.cons (Typed.int (f := air_radius) (n := n + 1) (t := 1) (s := false) (w := 32) rfl) (TypedAlts.last (Typed.void (f := air_radius) (n := n + 1) (t := 2) rfl)))))) : _)
@@ -15943,7 +17941,7 @@ theorem air_severity_slots : slotsOf air_severity = [] := slotsOf_flat 3 (by dec
 attribute [local air_sem ↓] air_severity_slots
 
 theorem callee_0 : panicOf? "variants.next" = none := rfl
-theorem bound_0 : threadFn? "variants.next" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "variants.next" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).corruptSwitch" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37" = some .panic := rfl
 
@@ -16014,7 +18012,7 @@ theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)
     ⟨20, 5, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))).run m =
       (fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Variants.advance.loop7 x1).run s := by
   conv => rhs; rw [Variants.advance.loop7]
-  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, h1, h2, h4, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, h1, h2, h4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -16092,12 +18090,12 @@ theorem advance_step (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_advance [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 := by
   conv => rhs; rw [Variants.advance]
-  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => advance_loop7_exits _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -16477,21 +18475,21 @@ private theorem completeHelpers.advance.loop7_complete (a0 : BitVec 32) (args : 
     ⟨20, 5, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))).run m)) ((fun (v0 : BitVec 32) => Variants.advance.loop7 v0)) := by
     intro a0 args slots env st h1 h2 h4 s m hfixed
     conv => lhs; delta Variants.advance.loop7
-    simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell]
+    simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell]
     all_goals repeat (first
       | with_reducible exact Lean.Order.PartialOrder.rel_refl
       | exact next_complete _ _
       | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (next_complete _ _))
-         simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell]
+         simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell]
          first
          | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
          | (conv => lhs; rw [← bind_pure_comp]
             refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
          rintro r _
-         simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell])
+         simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell])
       | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-         intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell])
-      | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell, *])
+         intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell])
+      | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell, *])
       | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
       | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
       | exact Lean.Order.PartialOrder.rel_refl
@@ -16560,20 +18558,20 @@ theorem advance_complete (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Me
         rw [Frame.setCell_eq _ _ _ hc2, Frame.setCell_eq _ _ _ hc4]
       conv => rhs; rw [← e]
       exact lc_loop_advance_loop7 (Value.toBV 32 (env.val 1)) args slots env st h1 h2 h4 { (default : Variants.advanceLocals) with cur := (enum_variants'Light.ofBits ((st.cell 2).toBV 8)), i := (Value.toBV 32 (st.cell 4)) } m
-    simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]
+    simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]
     all_goals repeat (first
       | with_reducible exact Lean.Order.PartialOrder.rel_refl
-      | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (lu_loop_advance_loop7 _ _ _ _ _ rfl (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) _))
-         simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]
+      | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (lu_loop_advance_loop7 _ _ _ _ _ rfl (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) (by first | assumption | rfl | simp only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]) _))
+         simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell]
          first
          | refine bind_le_ok _ _ (fun r hr => lx_loop_advance_loop7 _ _ r hr) ?_
          | (conv => lhs; rw [← bind_pure_comp]
             refine bind_le_ok _ _ (fun r hr => lx_loop_advance_loop7 _ _ r hr) ?_)
          rintro ⟨e, s⟩ ⟨ha, hk⟩
-         cases e <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+         cases e <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
       | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-         intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell])
-      | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell, *])
+         intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell])
+      | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, Env.val, Frame.cell, *])
       | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
       | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
       | exact Lean.Order.PartialOrder.rel_refl
@@ -16585,2960 +18583,5 @@ theorem advance_eq (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
     (runOn program table "variants.advance" [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 :=
   Lean.Order.PartialOrder.rel_antisymm (advance_sound p0 p1 m) (advance_complete p0 p1 m)
-
-/-! ## The exported functions
-
-`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
-
-* `variants.advance` raw: an equality
-* `variants.area` raw: an equality
-* `variants.codeOf` raw: an equality
-* `variants.isRound` raw: an equality
-* `variants.isUrgent` raw: an equality
-* `variants.lightOf` raw: an equality
-* `variants.next` raw: an equality
-* `variants.prioValue` raw: an equality
-* `variants.radius` raw: an equality
-* `variants.severity` raw: an equality
--/
-
-/-- `variants.advance` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
-  { source_0 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 1, (.arg 1)⟩,
-    ⟨2, 2, (.line 2)⟩,
-    ⟨3, 3, .alloc⟩,
-    ⟨4, 2, (.store (.inst 3) (.inst 0))⟩,
-    ⟨6, 2, (.dbg (some "cur") (some (.inst 3)))⟩,
-    ⟨7, 2, (.line 3)⟩,
-    ⟨8, 4, .alloc⟩,
-    ⟨9, 2, (.store (.inst 8) (.int 1 (0 : Int)))⟩,
-    ⟨10, 2, (.dbg (some "i") (some (.inst 8)))⟩,
-    ⟨11, 2, (.block #[⟨12, 5, (.loop #[⟨13, 2, (.block #[⟨14, 2, (.line 4)⟩,
-    ⟨15, 1, (.load (.inst 8))⟩,
-    ⟨16, 6, (.cmp .lt (.inst 15) (.inst 1))⟩,
-    ⟨33, 5, (.condBr (.inst 16) #[⟨18, 2, (.line 4)⟩,
-    ⟨19, 0, (.load (.inst 3))⟩,
-    ⟨20, 2, (.line 4)⟩,
-    ⟨21, 0, (.call (.func "variants.next" false none) #[(.inst 19)])⟩,
-    ⟨22, 2, (.store (.inst 3) (.inst 21))⟩,
-    ⟨23, 2, (.line 4)⟩,
-    ⟨24, 2, (.dbg none none)⟩,
-    ⟨26, 2, (.line 4)⟩,
-    ⟨27, 1, (.load (.inst 8))⟩,
-    ⟨28, 2, (.line 4)⟩,
-    ⟨29, 1, (.arith .add .checked (.inst 27) (.int 1 (1 : Int)))⟩,
-    ⟨30, 2, (.store (.inst 8) (.inst 29))⟩,
-    ⟨31, 5, (.br 13 .void)⟩] #[⟨32, 5, (.br 11 .void)⟩])⟩])⟩,
-    ⟨34, 5, (.repeat 12)⟩])⟩])⟩,
-    ⟨35, 2, (.line 5)⟩,
-    ⟨36, 0, (.load (.inst 3))⟩,
-    ⟨37, 2, (.line 5)⟩,
-    ⟨38, 5, (.ret (.inst 36))⟩] }
-
-/-- `variants.area` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
-  { source_1 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 3, (.unionTag (.inst 0))⟩,
-    ⟨3, 1, (.block #[⟨35, 4, (.switchBr (.inst 2) #[{ items := #[(.enumTag 3 (0 : Int))], ranges := #[], body := #[⟨4, 5, (.structFieldVal (.inst 0) 0)⟩,
-    ⟨5, 2, (.dbg (some "r") (some (.inst 4)))⟩,
-    ⟨6, 1, (.intCast false (.inst 4))⟩,
-    ⟨7, 2, (.line 3)⟩,
-    ⟨8, 1, (.arith .mul .checked (.int 1 (3 : Int)) (.inst 6))⟩,
-    ⟨9, 2, (.line 3)⟩,
-    ⟨10, 1, (.intCast false (.inst 4))⟩,
-    ⟨11, 1, (.arith .mul .checked (.inst 8) (.inst 10))⟩,
-    ⟨12, 4, (.br 3 (.inst 11))⟩] }, { items := #[(.enumTag 3 (1 : Int))], ranges := #[], body := #[⟨13, 6, (.structFieldVal (.inst 0) 1)⟩,
-    ⟨14, 2, (.dbg (some "rc") (some (.inst 13)))⟩,
-    ⟨15, 2, (.line 4)⟩,
-    ⟨16, 5, (.structFieldVal (.inst 13) 0)⟩,
-    ⟨17, 1, (.intCast false (.inst 16))⟩,
-    ⟨18, 2, (.line 4)⟩,
-    ⟨19, 5, (.structFieldVal (.inst 13) 1)⟩,
-    ⟨20, 2, (.line 4)⟩,
-    ⟨21, 1, (.intCast false (.inst 19))⟩,
-    ⟨22, 1, (.arith .mul .checked (.inst 17) (.inst 21))⟩,
-    ⟨23, 4, (.br 3 (.inst 22))⟩] }, { items := #[(.enumTag 3 (2 : Int))], ranges := #[], body := #[⟨24, 5, (.structFieldVal (.inst 0) 2)⟩,
-    ⟨25, 2, (.dbg (some "a") (some (.inst 24)))⟩,
-    ⟨26, 1, (.intCast false (.inst 24))⟩,
-    ⟨27, 2, (.line 5)⟩,
-    ⟨28, 1, (.intCast false (.inst 24))⟩,
-    ⟨29, 1, (.arith .mul .checked (.inst 26) (.inst 28))⟩,
-    ⟨30, 4, (.br 3 (.inst 29))⟩] }, { items := #[(.enumTag 3 (3 : Int))], ranges := #[], body := #[⟨31, 4, (.br 3 (.int 1 (0 : Int)))⟩] }] #[⟨32, 2, (.line 2)⟩,
-    ⟨33, 4, (.call (.func "debug.FullPanic((function 'defaultPanic')).corruptSwitch" true none) #[])⟩,
-    ⟨34, 4, .unreach⟩])⟩])⟩,
-    ⟨36, 2, (.line 2)⟩,
-    ⟨37, 4, (.ret (.inst 3))⟩] }
-
-/-- `variants.codeOf` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
-  { source_2 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 1, (.intCast true (.inst 0))⟩,
-    ⟨3, 2, (.line 2)⟩,
-    ⟨4, 3, (.ret (.inst 2))⟩] }
-
-/-- `variants.isRound` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
-  { source_3 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 3, (.unionTag (.inst 0))⟩,
-    ⟨3, 1, (.cmp .eq (.inst 2) (.enumTag 3 (0 : Int)))⟩,
-    ⟨4, 2, (.line 2)⟩,
-    ⟨5, 4, (.ret (.inst 3))⟩] }
-
-/-- `variants.isUrgent` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
-  { source_4 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 1, (.cmp .eq (.inst 0) (.enumTag 0 (5 : Int)))⟩,
-    ⟨3, 2, (.line 2)⟩,
-    ⟨4, 3, (.ret (.inst 2))⟩] }
-
-/-- `variants.lightOf` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
-  { source_5 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 1, (.intCast true (.inst 0))⟩,
-    ⟨3, 2, (.line 2)⟩,
-    ⟨4, 3, (.ret (.inst 2))⟩] }
-
-/-- `variants.next` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
-  { source_6 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 1, (.line 2)⟩,
-    ⟨2, 0, (.block #[⟨9, 2, (.switchBr (.inst 0) #[{ items := #[(.enumTag 0 (0 : Int))], ranges := #[], body := #[⟨3, 2, (.br 2 (.enumTag 0 (2 : Int)))⟩] }, { items := #[(.enumTag 0 (2 : Int))], ranges := #[], body := #[⟨4, 2, (.br 2 (.enumTag 0 (1 : Int)))⟩] }, { items := #[(.enumTag 0 (1 : Int))], ranges := #[], body := #[⟨5, 2, (.br 2 (.enumTag 0 (0 : Int)))⟩] }] #[⟨6, 1, (.line 2)⟩,
-    ⟨7, 2, (.call (.func "debug.FullPanic((function 'defaultPanic')).corruptSwitch" true none) #[])⟩,
-    ⟨8, 2, .unreach⟩])⟩])⟩,
-    ⟨10, 1, (.line 2)⟩,
-    ⟨11, 2, (.ret (.inst 2))⟩] }
-
-/-- `variants.prioValue` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_7 : Func :=
-  { source_7 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 1, (.bitcast false (.inst 0))⟩,
-    ⟨3, 2, (.line 2)⟩,
-    ⟨4, 3, (.ret (.inst 2))⟩] }
-
-/-- `variants.radius` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_8 : Func :=
-  { source_8 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 3, (.unionTag (.inst 0))⟩,
-    ⟨3, 4, (.cmp .eq (.inst 2) (.enumTag 3 (0 : Int)))⟩,
-    ⟨8, 2, (.block #[⟨9, 5, (.condBr (.inst 3) #[⟨10, 5, (.br 8 .void)⟩] #[⟨6, 5, (.call (.func "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37" true none) #[(.inst 2), (.enumTag 3 (0 : Int))])⟩,
-    ⟨7, 5, .unreach⟩])⟩])⟩,
-    ⟨11, 1, (.structFieldVal (.inst 0) 0)⟩,
-    ⟨12, 2, (.line 2)⟩,
-    ⟨13, 5, (.ret (.inst 11))⟩] }
-
-/-- `variants.scale` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_9 : Func :=
-  (@_root_.Air2Lean.Func.mk
-(@_root_.Air2Lean.Dialect.mk
-@_root_.Air2Lean.ZigVersion.v0_15_2
-"x86_64"
-"linux"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-@_root_.Air2Lean.Endian.little
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-"stage2_llvm"
-"ReleaseSafe"
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"64bit"
-(@_root_.List.cons
-@_root_.String
-"cmov"
-(@_root_.List.cons
-@_root_.String
-"cx8"
-(@_root_.List.cons
-@_root_.String
-"fxsr"
-(@_root_.List.cons
-@_root_.String
-"idivq_to_divl"
-(@_root_.List.cons
-@_root_.String
-"macrofusion"
-(@_root_.List.cons
-@_root_.String
-"mmx"
-(@_root_.List.cons
-@_root_.String
-"nopl"
-(@_root_.List.cons
-@_root_.String
-"slow_3ops_lea"
-(@_root_.List.cons
-@_root_.String
-"slow_incdec"
-(@_root_.List.cons
-@_root_.String
-"sse"
-(@_root_.List.cons
-@_root_.String
-"sse2"
-(@_root_.List.cons
-@_root_.String
-"vzeroupper"
-(@_root_.List.cons
-@_root_.String
-"x87"
-(@_root_.List.nil
-@_root_.String))))))))))))))))
-(@_root_.Option.some
-@_root_.Bool
-@_root_.Bool.false)
-@_root_.Air2Lean.FloatSemantics.ieee)
-"variants.scale"
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.cons
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.List.cons
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.List.nil
-@_root_.Nat))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.List.toArray
-@_root_.Air2Lean.Inst
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Air2Lean.Op.arg
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.Air2Lean.Op.arg
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3)))
-@_root_.Air2Lean.Op.alloc)
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.Air2Lean.Op.unionTag
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 6)
-(@_root_.instOfNatNat
-(nat_lit 6)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.block
-(@_root_.List.toArray
-@_root_.Air2Lean.Inst
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 45)
-(@_root_.instOfNatNat
-(nat_lit 45)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))
-(@_root_.Air2Lean.Op.switchBr
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5))))
-(@_root_.List.toArray
-@_root_.Air2Lean.SwitchCase
-(@_root_.List.cons
-@_root_.Air2Lean.SwitchCase
-(@_root_.Air2Lean.SwitchCase.mk
-(@_root_.List.toArray
-@_root_.Air2Lean.Val
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.enumTag
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 0)
-(@_root_.instOfNat
-(nat_lit 0))))
-(@_root_.List.nil
-@_root_.Air2Lean.Val)))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.Air2Lean.Val
-@_root_.Air2Lean.Val)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.Air2Lean.Val
-@_root_.Air2Lean.Val)))
-(@_root_.List.toArray
-@_root_.Air2Lean.Inst
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 7)
-(@_root_.instOfNatNat
-(nat_lit 7)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.Air2Lean.Op.structFieldVal
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.dbg
-(@_root_.Option.some
-@_root_.String
-"r")
-(@_root_.Option.some
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 7)
-(@_root_.instOfNatNat
-(nat_lit 7)))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 9)
-(@_root_.instOfNatNat
-(nat_lit 9)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.setUnionTag
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.Air2Lean.Val.enumTag
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 0)
-(@_root_.instOfNat
-(nat_lit 0))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 10)
-(@_root_.instOfNatNat
-(nat_lit 10)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 6)
-(@_root_.instOfNatNat
-(nat_lit 6)))
-(@_root_.Air2Lean.Op.fieldPtr
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 11)
-(@_root_.instOfNatNat
-(nat_lit 11)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 12)
-(@_root_.instOfNatNat
-(nat_lit 12)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.Air2Lean.Op.arith
-@_root_.Air2Lean.ArithOp.mul
-@_root_.Air2Lean.Mode.checked
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 7)
-(@_root_.instOfNatNat
-(nat_lit 7))))
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 13)
-(@_root_.instOfNatNat
-(nat_lit 13)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.store
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 10)
-(@_root_.instOfNatNat
-(nat_lit 10))))
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 12)
-(@_root_.instOfNatNat
-(nat_lit 12))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 14)
-(@_root_.instOfNatNat
-(nat_lit 14)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))
-(@_root_.Air2Lean.Op.br
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 6)
-(@_root_.instOfNatNat
-(nat_lit 6)))
-@_root_.Air2Lean.Val.void))
-(@_root_.List.nil
-@_root_.Air2Lean.Inst)))))))))))
-(@_root_.List.cons
-@_root_.Air2Lean.SwitchCase
-(@_root_.Air2Lean.SwitchCase.mk
-(@_root_.List.toArray
-@_root_.Air2Lean.Val
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.enumTag
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 1)
-(@_root_.instOfNat
-(nat_lit 1))))
-(@_root_.List.nil
-@_root_.Air2Lean.Val)))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.Air2Lean.Val
-@_root_.Air2Lean.Val)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.Air2Lean.Val
-@_root_.Air2Lean.Val)))
-(@_root_.List.toArray
-@_root_.Air2Lean.Inst
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 15)
-(@_root_.instOfNatNat
-(nat_lit 15)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 7)
-(@_root_.instOfNatNat
-(nat_lit 7)))
-(@_root_.Air2Lean.Op.structFieldVal
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 16)
-(@_root_.instOfNatNat
-(nat_lit 16)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.dbg
-(@_root_.Option.some
-@_root_.String
-"rc")
-(@_root_.Option.some
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 15)
-(@_root_.instOfNatNat
-(nat_lit 15)))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 17)
-(@_root_.instOfNatNat
-(nat_lit 17)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.setUnionTag
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.Air2Lean.Val.enumTag
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 1)
-(@_root_.instOfNat
-(nat_lit 1))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 18)
-(@_root_.instOfNatNat
-(nat_lit 18)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Air2Lean.Op.fieldPtr
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 19)
-(@_root_.instOfNatNat
-(nat_lit 19)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 6)
-(@_root_.instOfNatNat
-(nat_lit 6)))
-(@_root_.Air2Lean.Op.fieldPtr
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 18)
-(@_root_.instOfNatNat
-(nat_lit 18))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 20)
-(@_root_.instOfNatNat
-(nat_lit 20)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 21)
-(@_root_.instOfNatNat
-(nat_lit 21)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.Air2Lean.Op.structFieldVal
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 15)
-(@_root_.instOfNatNat
-(nat_lit 15))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 22)
-(@_root_.instOfNatNat
-(nat_lit 22)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 23)
-(@_root_.instOfNatNat
-(nat_lit 23)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.Air2Lean.Op.arith
-@_root_.Air2Lean.ArithOp.mul
-@_root_.Air2Lean.Mode.checked
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 21)
-(@_root_.instOfNatNat
-(nat_lit 21))))
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 24)
-(@_root_.instOfNatNat
-(nat_lit 24)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.store
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 19)
-(@_root_.instOfNatNat
-(nat_lit 19))))
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 23)
-(@_root_.instOfNatNat
-(nat_lit 23))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 25)
-(@_root_.instOfNatNat
-(nat_lit 25)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 6)
-(@_root_.instOfNatNat
-(nat_lit 6)))
-(@_root_.Air2Lean.Op.fieldPtr
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 18)
-(@_root_.instOfNatNat
-(nat_lit 18))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 26)
-(@_root_.instOfNatNat
-(nat_lit 26)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 27)
-(@_root_.instOfNatNat
-(nat_lit 27)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.Air2Lean.Op.structFieldVal
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 15)
-(@_root_.instOfNatNat
-(nat_lit 15))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 28)
-(@_root_.instOfNatNat
-(nat_lit 28)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 29)
-(@_root_.instOfNatNat
-(nat_lit 29)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.Air2Lean.Op.arith
-@_root_.Air2Lean.ArithOp.mul
-@_root_.Air2Lean.Mode.checked
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 27)
-(@_root_.instOfNatNat
-(nat_lit 27))))
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 30)
-(@_root_.instOfNatNat
-(nat_lit 30)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.store
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 25)
-(@_root_.instOfNatNat
-(nat_lit 25))))
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 29)
-(@_root_.instOfNatNat
-(nat_lit 29))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 31)
-(@_root_.instOfNatNat
-(nat_lit 31)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))
-(@_root_.Air2Lean.Op.br
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 6)
-(@_root_.instOfNatNat
-(nat_lit 6)))
-@_root_.Air2Lean.Val.void))
-(@_root_.List.nil
-@_root_.Air2Lean.Inst))))))))))))))))))))
-(@_root_.List.cons
-@_root_.Air2Lean.SwitchCase
-(@_root_.Air2Lean.SwitchCase.mk
-(@_root_.List.toArray
-@_root_.Air2Lean.Val
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.enumTag
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 2)
-(@_root_.instOfNat
-(nat_lit 2))))
-(@_root_.List.nil
-@_root_.Air2Lean.Val)))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.Air2Lean.Val
-@_root_.Air2Lean.Val)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.Air2Lean.Val
-@_root_.Air2Lean.Val)))
-(@_root_.List.toArray
-@_root_.Air2Lean.Inst
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.Air2Lean.Op.structFieldVal
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 33)
-(@_root_.instOfNatNat
-(nat_lit 33)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.dbg
-(@_root_.Option.some
-@_root_.String
-"a")
-(@_root_.Option.some
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32)))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 34)
-(@_root_.instOfNatNat
-(nat_lit 34)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.setUnionTag
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.Air2Lean.Val.enumTag
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 2)
-(@_root_.instOfNat
-(nat_lit 2))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 35)
-(@_root_.instOfNatNat
-(nat_lit 35)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 6)
-(@_root_.instOfNatNat
-(nat_lit 6)))
-(@_root_.Air2Lean.Op.fieldPtr
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 36)
-(@_root_.instOfNatNat
-(nat_lit 36)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 37)
-(@_root_.instOfNatNat
-(nat_lit 37)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1)))
-(@_root_.Air2Lean.Op.arith
-@_root_.Air2Lean.ArithOp.mul
-@_root_.Air2Lean.Mode.checked
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 38)
-(@_root_.instOfNatNat
-(nat_lit 38)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.store
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 35)
-(@_root_.instOfNatNat
-(nat_lit 35))))
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 37)
-(@_root_.instOfNatNat
-(nat_lit 37))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 39)
-(@_root_.instOfNatNat
-(nat_lit 39)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))
-(@_root_.Air2Lean.Op.br
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 6)
-(@_root_.instOfNatNat
-(nat_lit 6)))
-@_root_.Air2Lean.Val.void))
-(@_root_.List.nil
-@_root_.Air2Lean.Inst)))))))))))
-(@_root_.List.cons
-@_root_.Air2Lean.SwitchCase
-(@_root_.Air2Lean.SwitchCase.mk
-(@_root_.List.toArray
-@_root_.Air2Lean.Val
-(@_root_.List.cons
-@_root_.Air2Lean.Val
-(@_root_.Air2Lean.Val.enumTag
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 3)
-(@_root_.instOfNat
-(nat_lit 3))))
-(@_root_.List.nil
-@_root_.Air2Lean.Val)))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.Air2Lean.Val
-@_root_.Air2Lean.Val)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.Air2Lean.Val
-@_root_.Air2Lean.Val)))
-(@_root_.List.toArray
-@_root_.Air2Lean.Inst
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 40)
-(@_root_.instOfNatNat
-(nat_lit 40)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.store
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))
-(@_root_.Air2Lean.Val.unionVal
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3)))
-@_root_.Air2Lean.Val.void)))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 41)
-(@_root_.instOfNatNat
-(nat_lit 41)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))
-(@_root_.Air2Lean.Op.br
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 6)
-(@_root_.instOfNatNat
-(nat_lit 6)))
-@_root_.Air2Lean.Val.void))
-(@_root_.List.nil
-@_root_.Air2Lean.Inst)))))
-(@_root_.List.nil
-@_root_.Air2Lean.SwitchCase))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Inst
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 42)
-(@_root_.instOfNatNat
-(nat_lit 42)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 43)
-(@_root_.instOfNatNat
-(nat_lit 43)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))
-(@_root_.Air2Lean.Op.call
-(@_root_.Air2Lean.Val.func
-"debug.FullPanic((function 'defaultPanic')).corruptSwitch"
-@_root_.Bool.true
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.toArray
-@_root_.Air2Lean.Val
-(@_root_.List.nil
-@_root_.Air2Lean.Val))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 44)
-(@_root_.instOfNatNat
-(nat_lit 44)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))
-@_root_.Air2Lean.Op.unreach)
-(@_root_.List.nil
-@_root_.Air2Lean.Inst)))))))
-(@_root_.List.nil
-@_root_.Air2Lean.Inst)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 46)
-(@_root_.instOfNatNat
-(nat_lit 46)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))
-(@_root_.Air2Lean.Op.line
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2)))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 47)
-(@_root_.instOfNatNat
-(nat_lit 47)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Air2Lean.Op.load
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Inst
-(@_root_.Air2Lean.Inst.mk
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 48)
-(@_root_.instOfNatNat
-(nat_lit 48)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 5)
-(@_root_.instOfNatNat
-(nat_lit 5)))
-(@_root_.Air2Lean.Op.retLoad
-(@_root_.Air2Lean.Val.inst
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 3)
-(@_root_.instOfNatNat
-(nat_lit 3))))))
-(@_root_.List.nil
-@_root_.Air2Lean.Inst))))))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Ty
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.union
-"variants.Shape"
-"auto"
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"circle"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"rect"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 7)
-(@_root_.instOfNatNat
-(nat_lit 7))))
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"square"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"empty"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2))))
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 32)
-(@_root_.instOfNatNat
-(nat_lit 32))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.void
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.ptr
-"one"
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.enum
-"@typeInfo(variants.Shape).@\"union\".tag_type.?"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 10)
-(@_root_.instOfNatNat
-(nat_lit 10)))
-@_root_.Bool.true
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Int)
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Int)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Int
-"circle"
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 0)
-(@_root_.instOfNat
-(nat_lit 0))))
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Int)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Int
-"rect"
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 1)
-(@_root_.instOfNat
-(nat_lit 1))))
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Int)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Int
-"square"
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 2)
-(@_root_.instOfNat
-(nat_lit 2))))
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Int)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Int
-"empty"
-(@_root_.OfNat.ofNat
-@_root_.Int
-(nat_lit 3)
-(@_root_.instOfNat
-(nat_lit 3))))
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Int))))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.noreturn
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.ptr
-"one"
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.struct
-"variants.Rect"
-"auto"
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"w"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.cons
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.Prod.mk
-@_root_.String
-@_root_.Nat
-"h"
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.ptr
-"one"
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 7)
-(@_root_.instOfNatNat
-(nat_lit 7))))
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"fn () noreturn")
-(@_root_.List.cons
-@_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.int
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 2)
-(@_root_.instOfNatNat
-(nat_lit 2))))
-(@_root_.List.nil
-@_root_.Air2Lean.Ty)))))))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Layout
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 12)
-(@_root_.instOfNatNat
-(nat_lit 12))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.cons
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.List.cons
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4)))
-(@_root_.List.nil
-@_root_.Nat))))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Air2Lean.SentinelItem)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.nil
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.nil
-@_root_.Air2Lean.Layout)))))))))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.Global
-(@_root_.List.nil
-@_root_.Air2Lean.Global))
-(@_root_.List.toArray
-@_root_.Air2Lean.Identity.Record
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"variants.scale"
-(@_root_.Option.some
-@_root_.String
-"root")
-"variants.scale"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"variants.Shape"
-(@_root_.Option.some
-@_root_.String
-"root")
-"variants.Shape"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"@typeInfo(variants.Shape).@\"union\".tag_type.?"
-(@_root_.Option.some
-@_root_.String
-"root")
-"@typeInfo(variants.Shape).@\"union\".tag_type.?"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"variants.Rect"
-(@_root_.Option.some
-@_root_.String
-"root")
-"variants.Rect"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"debug.FullPanic((function 'defaultPanic')).corruptSwitch"
-(@_root_.Option.some
-@_root_.String
-"std")
-"debug.FullPanic((function 'defaultPanic')).corruptSwitch"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.nil
-@_root_.Air2Lean.Identity.Record)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.ExternDecl
-(@_root_.List.nil
-@_root_.Air2Lean.ExternDecl))
-(@_root_.Option.none
-@_root_.Air2Lean.ExportDecl)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.cons
-@_root_.String
-"for_len"
-(@_root_.List.cons
-@_root_.String
-"copy_len"
-(@_root_.List.cons
-@_root_.String
-"slice_end"
-(@_root_.List.cons
-@_root_.String
-"slice_sentinel"
-(@_root_.List.cons
-@_root_.String
-"slice_nonnull"
-(@_root_.List.nil
-@_root_.String)))))))
-(@_root_.List.toArray
-@_root_.Air2Lean.ConstProjection
-(@_root_.List.nil
-@_root_.Air2Lean.ConstProjection))
-(@_root_.List.toArray
-@_root_.Air2Lean.FnSig
-(@_root_.List.nil
-@_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.IoModel.std
-"linux"
-(@_root_.Option.some
-@_root_.String
-"[\"0.15.2\",\"x86_64-linux.5.10...6.16-gnu.2.31\",\"gnu\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]")
-(@_root_.Option.none
-(@_root_.Array
-@_root_.String))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-@_root_.Air2Lean.AbiCall
-(@_root_.List.nil
-@_root_.Air2Lean.AbiCall))
-(@_root_.Air2Lean.RawValues.mk
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-@_root_.Bool.false
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat))))
-(@_root_.Air2Lean.NameBlocks.mk
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)))
-(@_root_.List.toArray
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)
-(@_root_.List.nil
-(@_root_.Prod
-@_root_.String
-@_root_.Nat)))))
-
-/-- `variants.severity` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_10 : Func :=
-  { source_10 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 1, (.block #[⟨6, 3, (.switchBr (.inst 0) #[{ items := #[(.enumTag 0 (0 : Int))], ranges := #[], body := #[⟨3, 3, (.br 2 (.int 1 (0 : Int)))⟩] }, { items := #[(.enumTag 0 (1 : Int))], ranges := #[], body := #[⟨4, 3, (.br 2 (.int 1 (1 : Int)))⟩] }] #[⟨5, 3, (.br 2 (.int 1 (2 : Int)))⟩])⟩])⟩,
-    ⟨7, 2, (.line 2)⟩,
-    ⟨8, 3, (.ret (.inst 2))⟩] }
-
-/-- `variants.totalArea` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_11 : Func :=
-  { source_11 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 3, .alloc⟩,
-    ⟨3, 2, (.store (.inst 2) (.int 1 (0 : Int)))⟩,
-    ⟨4, 2, (.dbg (some "total") (some (.inst 2)))⟩,
-    ⟨5, 4, .alloc⟩,
-    ⟨6, 2, (.store (.inst 5) (.int 5 (0 : Int)))⟩,
-    ⟨7, 2, (.line 3)⟩,
-    ⟨8, 5, (.sliceLen (.inst 0))⟩,
-    ⟨9, 2, (.block #[⟨10, 6, (.loop #[⟨11, 5, (.load (.inst 5))⟩,
-    ⟨12, 2, (.block #[⟨13, 1, (.bitcast false (.inst 11))⟩,
-    ⟨14, 1, (.bitcast false (.inst 8))⟩,
-    ⟨15, 7, (.cmp .lt (.inst 13) (.inst 14))⟩,
-    ⟨29, 6, (.condBr (.inst 15) #[⟨16, 8, (.sliceElemVal (.inst 0) (.inst 11))⟩,
-    ⟨17, 2, (.dbg (some "s") (some (.inst 16)))⟩,
-    ⟨18, 2, (.line 3)⟩,
-    ⟨19, 1, (.load (.inst 2))⟩,
-    ⟨20, 2, (.line 3)⟩,
-    ⟨21, 1, (.call (.func "variants.area" false none) #[(.inst 16)])⟩,
-    ⟨22, 2, (.line 3)⟩,
-    ⟨23, 1, (.arith .add .checked (.inst 19) (.inst 21))⟩,
-    ⟨24, 2, (.store (.inst 2) (.inst 23))⟩,
-    ⟨25, 2, (.line 3)⟩,
-    ⟨26, 2, (.dbg none none)⟩,
-    ⟨27, 6, (.br 12 .void)⟩] #[⟨28, 6, (.br 9 .void)⟩])⟩])⟩,
-    ⟨30, 5, (.arith .add .unchecked (.inst 11) (.int 5 (1 : Int)))⟩,
-    ⟨31, 2, (.store (.inst 5) (.inst 30))⟩,
-    ⟨32, 6, (.repeat 10)⟩])⟩])⟩,
-    ⟨33, 2, (.line 4)⟩,
-    ⟨34, 1, (.load (.inst 2))⟩,
-    ⟨35, 2, (.line 4)⟩,
-    ⟨36, 6, (.ret (.inst 34))⟩] }
-
-/-- The exported program. -/
-def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7, raw_8, raw_9, raw_10, raw_11] }
-
-instance : Models rawProgram := .empty rfl
-
-/-- The two programs differ in the bodies of their functions only. -/
-theorem rawAlike : Alike rawProgram program :=
-  .of_shells rfl rfl (.inl rfl)
-
-/-- The steps from `raw_0` to `source_0`. -/
-def rawSteps_0 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 23 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 6 24 (.node .nil 7 25 (.node .nil 8 4 .nil)))) 9 5 (.node (.node (.node .nil 10 26 .nil) 11 6 (.node .nil 12 7 .nil)) 13 8 (.node (.node .nil 14 27 .nil) 15 9 (.node .nil 16 10 (.node .nil 18 28 .nil))))) 19 12 (.node (.node (.node (.node .nil 20 29 .nil) 21 13 (.node .nil 22 14 .nil)) 23 30 (.node (.node .nil 24 31 .nil) 26 32 (.node .nil 27 15 (.node .nil 28 33 .nil)))) 29 16 (.node (.node (.node .nil 30 17 .nil) 31 18 (.node .nil 32 19 (.node .nil 33 11 .nil))) 34 20 (.node (.node .nil 35 34 .nil) 36 21 (.node .nil 37 35 (.node .nil 38 22 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 8 .nil) 5 9 (.node .nil 6 11 (.node .nil 7 12 .nil)))) 8 13 (.node (.node (.node .nil 9 15 .nil) 10 16 (.node .nil 11 33 .nil)) 12 19 (.node (.node .nil 13 21 .nil) 14 22 (.node .nil 15 27 (.node .nil 16 29 .nil))))) 17 30 (.node (.node (.node (.node .nil 18 31 .nil) 19 32 (.node .nil 20 34 .nil)) 21 36 (.node (.node .nil 22 38 .nil) 23 2 (.node .nil 24 6 (.node .nil 25 7 .nil)))) 26 10 (.node (.node (.node .nil 27 14 .nil) 28 18 (.node .nil 29 20 (.node .nil 30 23 .nil))) 31 24 (.node (.node .nil 32 26 .nil) 33 28 (.node .nil 34 35 (.node .nil 35 37 .nil)))))) 36)]
-
-/-- The steps from `raw_1` to `source_1`. -/
-def rawSteps_1 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 26 (.node .nil 2 1 .nil)) 3 2 (.node (.node .nil 4 6 .nil) 5 28 (.node .nil 6 7 (.node .nil 7 29 .nil)))) 8 8 (.node (.node (.node .nil 9 30 .nil) 10 9 (.node .nil 11 10 (.node .nil 12 11 .nil))) 13 12 (.node (.node .nil 14 31 .nil) 15 32 (.node .nil 16 13 (.node .nil 17 14 .nil))))) 18 33 (.node (.node (.node (.node .nil 19 15 .nil) 20 34 (.node .nil 21 16 (.node .nil 22 17 .nil))) 23 18 (.node (.node .nil 24 19 .nil) 25 35 (.node .nil 26 20 (.node .nil 27 36 .nil)))) 28 21 (.node (.node (.node .nil 29 22 .nil) 30 23 (.node .nil 31 24 (.node .nil 32 27 .nil))) 33 4 (.node (.node .nil 34 5 .nil) 35 3 (.node .nil 36 37 (.node .nil 37 25 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 35 (.node (.node .nil 4 33 .nil) 5 34 (.node .nil 6 4 (.node .nil 7 6 .nil)))) 8 8 (.node (.node (.node .nil 9 10 .nil) 10 11 (.node .nil 11 12 (.node .nil 12 13 .nil))) 13 16 (.node (.node .nil 14 17 .nil) 15 19 (.node .nil 16 21 (.node .nil 17 22 .nil))))) 18 23 (.node (.node (.node (.node .nil 19 24 .nil) 20 26 (.node .nil 21 28 (.node .nil 22 29 .nil))) 23 30 (.node (.node .nil 24 31 .nil) 25 37 (.node .nil 26 1 (.node .nil 27 32 .nil)))) 28 5 (.node (.node (.node .nil 29 7 .nil) 30 9 (.node .nil 31 14 (.node .nil 32 15 .nil))) 33 18 (.node (.node .nil 34 20 .nil) 35 25 (.node .nil 36 27 (.node .nil 37 36 .nil)))))) 38)]
-
-/-- The steps from `raw_2` to `source_2`. -/
-def rawSteps_2 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
-
-/-- The steps from `raw_3` to `source_3`. -/
-def rawSteps_3 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 4 .nil)) 2 1 (.node (.node .nil 3 2 .nil) 4 5 (.node .nil 5 3 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node (.node .nil 3 5 .nil) 4 1 (.node .nil 5 4 .nil))) 6)]
-
-/-- The steps from `raw_4` to `source_4`. -/
-def rawSteps_4 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
-
-/-- The steps from `raw_5` to `source_5`. -/
-def rawSteps_5 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
-
-/-- The steps from `raw_6` to `source_6`. -/
-def rawSteps_6 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 9 .nil)) 2 1 (.node .nil 3 5 (.node .nil 4 6 .nil))) 5 7 (.node (.node .nil 6 10 (.node .nil 7 3 .nil)) 8 4 (.node (.node .nil 9 2 .nil) 10 11 (.node .nil 11 8 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 9 (.node .nil 3 7 (.node .nil 4 8 .nil))) 5 3 (.node (.node .nil 6 4 (.node .nil 7 5 .nil)) 8 11 (.node (.node .nil 9 1 .nil) 10 6 (.node .nil 11 10 .nil)))) 12)]
-
-/-- The steps from `raw_7` to `source_7`. -/
-def rawSteps_7 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 3 .nil)) 2 1 (.node .nil 3 4 (.node .nil 4 2 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 4 (.node .nil 3 1 (.node .nil 4 3 .nil))) 5)]
-
-/-- The steps from `raw_8` to `source_8`. -/
-def rawSteps_8 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 10 .nil)) 2 1 (.node .nil 3 2 (.node .nil 6 6 .nil))) 7 7 (.node (.node .nil 8 3 (.node .nil 9 4 .nil)) 10 5 (.node (.node .nil 11 8 .nil) 12 11 (.node .nil 13 9 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node .nil 3 8 (.node .nil 4 9 .nil))) 5 10 (.node (.node .nil 6 6 (.node .nil 7 7 .nil)) 8 11 (.node (.node .nil 9 13 .nil) 10 1 (.node .nil 11 12 .nil)))) 12)]
-
-/-- The steps from `raw_10` to `source_10`. -/
-def rawSteps_10 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 7 (.node .nil 2 1 (.node .nil 3 4 .nil))) 4 5 (.node (.node .nil 5 3 .nil) 6 2 (.node .nil 7 8 (.node .nil 8 6 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 6 (.node .nil 3 5 .nil))) 4 3 (.node (.node .nil 5 4 .nil) 6 8 (.node .nil 7 1 (.node .nil 8 7 .nil)))) 9)]
-
-attribute [local cbv_eval] callee_1 callee_2
-
-set_option maxHeartbeats 1160000 in
-set_option cbv.maxSteps 2000000 in
-set_option maxRecDepth 13500 in
-/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_0 :
-    Walk.everyBody (callsTo false ["variants.next"]) source_0.body.toList = true ∧
-    Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
-    Walk.everyBody (callsTo false ["variants.next"]) raw_0.body.toList = true ∧
-    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).corruptSwitch"]) source_1.body.toList = true ∧
-    Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 ∧
-    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).corruptSwitch"]) raw_1.body.toList = true ∧
-    Walk.everyBody (callsTo false []) source_2.body.toList = true ∧
-    Step.chain .eq rawSteps_2 raw_2 = Step.chain .eq [] source_2 ∧
-    Walk.everyBody (callsTo false []) raw_2.body.toList = true ∧
-    Walk.everyBody (callsTo false []) source_3.body.toList = true ∧
-    Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 ∧
-    Walk.everyBody (callsTo false []) raw_3.body.toList = true ∧
-    Walk.everyBody (callsTo false []) source_4.body.toList = true ∧
-    Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 ∧
-    Walk.everyBody (callsTo false []) raw_4.body.toList = true ∧
-    Walk.everyBody (callsTo false []) source_5.body.toList = true ∧
-    Step.chain .eq rawSteps_5 raw_5 = Step.chain .eq [] source_5 ∧
-    Walk.everyBody (callsTo false []) raw_5.body.toList = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
-
-set_option maxHeartbeats 704000 in
-set_option cbv.maxSteps 860000 in
-set_option maxRecDepth 7800 in
-/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_1 :
-    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).corruptSwitch"]) source_6.body.toList = true ∧
-    Step.chain .eq rawSteps_6 raw_6 = Step.chain .eq [] source_6 ∧
-    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).corruptSwitch"]) raw_6.body.toList = true ∧
-    Walk.everyBody (callsTo false []) source_7.body.toList = true ∧
-    Step.chain .eq rawSteps_7 raw_7 = Step.chain .eq [] source_7 ∧
-    Walk.everyBody (callsTo false []) raw_7.body.toList = true ∧
-    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37"]) source_8.body.toList = true ∧
-    Step.chain .eq rawSteps_8 raw_8 = Step.chain .eq [] source_8 ∧
-    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37"]) raw_8.body.toList = true ∧
-    Walk.everyBody (callsTo false []) source_10.body.toList = true ∧
-    Step.chain .eq rawSteps_10 raw_10 = Step.chain .eq [] source_10 ∧
-    Walk.everyBody (callsTo false []) raw_10.body.toList = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
-
-theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.1 rfl
-
-theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.1 rfl
-
-theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.1 rfl
-
-theorem raw_bound_3 : Bound .eq raw_3 source_3 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.1 rfl
-
-theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
-
-theorem raw_bound_5 : Bound .eq raw_5 source_5 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
-
-theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
-  Step.bound_of_chain _ _ raw_steps_1.2.1 rfl
-
-theorem raw_bound_7 : Bound .eq raw_7 source_7 :=
-  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.1 rfl
-
-theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
-  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.1 rfl
-
-theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
-  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.1 rfl
-
--- The exported program's step policy.
-theorem rawPolicies : rawProgram.tickPolicies =
-    #[("variants.advance", { loop := false, entry := false, frame := false }),
-      ("variants.area", { loop := false, entry := false, frame := false }),
-      ("variants.codeOf", { loop := false, entry := false, frame := false }),
-      ("variants.isRound", { loop := false, entry := false, frame := false }),
-      ("variants.isUrgent", { loop := false, entry := false, frame := false }),
-      ("variants.lightOf", { loop := false, entry := false, frame := false }),
-      ("variants.next", { loop := false, entry := false, frame := false }),
-      ("variants.prioValue", { loop := false, entry := false, frame := false }),
-      ("variants.radius", { loop := false, entry := false, frame := false }),
-      ("variants.scale", { loop := false, entry := false, frame := false }),
-      ("variants.severity", { loop := false, entry := false, frame := false }),
-      ("variants.totalArea", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 49
-    [⟨"variants.advance", #["variants.next"], #["variants.next"], #[], false, false, false, false⟩,
-      ⟨"variants.area", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.codeOf", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.isRound", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.isUrgent", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.lightOf", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.next", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.prioValue", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.radius", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.scale", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.severity", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.totalArea", #["variants.area"], #["variants.area"], #[], false, false, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-
-def rawNames_eq : Table := ["variants.advance", "variants.area", "variants.codeOf", "variants.isRound", "variants.isUrgent", "variants.lightOf", "variants.next", "variants.prioValue", "variants.radius", "variants.severity"]
-
-def rawCalled_eq : Table := rawNames_eq
-
-theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
-    (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (fun _ h => .inl h) hn args
-
-theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-
-/-- `variants.advance`, as exported. -/
-theorem advance_raw (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
-    (run rawProgram "variants.advance" [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m =
-      (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 := by
-  have h : (run program "variants.advance" [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m =
-      (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact advance_eq p0 p1 m
-  rw [raw_run_eq (n := "variants.advance") (by decide) [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]]
-  exact h
-
-/-- `variants.area`, as exported. -/
-theorem area_raw (p0 : union_variants'Shape) (u0 : (union_variants'Shape.dec (union_variants'Shape.enc p0)) = p0) (m : Zig.Mem) :
-    (run rawProgram "variants.area" [(union_variants'Shape.enc p0)]).run m =
-      (fun v => ((Value.int false 64 v), m)) <$> Variants.area p0 := by
-  have h : (run program "variants.area" [(union_variants'Shape.enc p0)]).run m =
-      (fun v => ((Value.int false 64 v), m)) <$> Variants.area p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact area_run p0 u0 m
-  rw [raw_run_eq (n := "variants.area") (by decide) [(union_variants'Shape.enc p0)]]
-  exact h
-
-/-- `variants.codeOf`, as exported. -/
-theorem codeOf_raw (p0 : BitVec 8) (m : Zig.Mem) :
-    (run rawProgram "variants.codeOf" [(Value.int false 8 p0)]).run m =
-      (fun v => ((Value.int false 8 (enum_variants'Code.bits v)), m)) <$> Variants.codeOf p0 := by
-  have h : (run program "variants.codeOf" [(Value.int false 8 p0)]).run m =
-      (fun v => ((Value.int false 8 (enum_variants'Code.bits v)), m)) <$> Variants.codeOf p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact codeOf_run p0 m
-  rw [raw_run_eq (n := "variants.codeOf") (by decide) [(Value.int false 8 p0)]]
-  exact h
-
-/-- `variants.isRound`, as exported. -/
-theorem isRound_raw (p0 : union_variants'Shape) (u0 : (union_variants'Shape.dec (union_variants'Shape.enc p0)) = p0) (m : Zig.Mem) :
-    (run rawProgram "variants.isRound" [(union_variants'Shape.enc p0)]).run m =
-      (fun v => ((Value.bool v), m)) <$> Variants.isRound p0 := by
-  have h : (run program "variants.isRound" [(union_variants'Shape.enc p0)]).run m =
-      (fun v => ((Value.bool v), m)) <$> Variants.isRound p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact isRound_run p0 u0 m
-  rw [raw_run_eq (n := "variants.isRound") (by decide) [(union_variants'Shape.enc p0)]]
-  exact h
-
-/-- `variants.isUrgent`, as exported. -/
-theorem isUrgent_raw (p0 : enum_variants'Prio) (m : Zig.Mem) :
-    (run rawProgram "variants.isUrgent" [(Value.int true 8 (enum_variants'Prio.bits p0))]).run m =
-      (fun v => ((Value.bool v), m)) <$> Variants.isUrgent p0 := by
-  have h : (run program "variants.isUrgent" [(Value.int true 8 (enum_variants'Prio.bits p0))]).run m =
-      (fun v => ((Value.bool v), m)) <$> Variants.isUrgent p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact isUrgent_run p0 m
-  rw [raw_run_eq (n := "variants.isUrgent") (by decide) [(Value.int true 8 (enum_variants'Prio.bits p0))]]
-  exact h
-
-/-- `variants.lightOf`, as exported. -/
-theorem lightOf_raw (p0 : BitVec 8) (m : Zig.Mem) :
-    (run rawProgram "variants.lightOf" [(Value.int false 8 p0)]).run m =
-      (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.lightOf p0 := by
-  have h : (run program "variants.lightOf" [(Value.int false 8 p0)]).run m =
-      (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.lightOf p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact lightOf_run p0 m
-  rw [raw_run_eq (n := "variants.lightOf") (by decide) [(Value.int false 8 p0)]]
-  exact h
-
-/-- `variants.next`, as exported. -/
-theorem next_raw (p0 : enum_variants'Light) (m : Zig.Mem) :
-    (run rawProgram "variants.next" [(Value.int false 8 (enum_variants'Light.bits p0))]).run m =
-      (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.next p0 := by
-  have h : (run program "variants.next" [(Value.int false 8 (enum_variants'Light.bits p0))]).run m =
-      (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.next p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact next_run p0 m
-  rw [raw_run_eq (n := "variants.next") (by decide) [(Value.int false 8 (enum_variants'Light.bits p0))]]
-  exact h
-
-/-- `variants.prioValue`, as exported. -/
-theorem prioValue_raw (p0 : enum_variants'Prio) (m : Zig.Mem) :
-    (run rawProgram "variants.prioValue" [(Value.int true 8 (enum_variants'Prio.bits p0))]).run m =
-      (fun v => ((Value.int true 8 v), m)) <$> Variants.prioValue p0 := by
-  have h : (run program "variants.prioValue" [(Value.int true 8 (enum_variants'Prio.bits p0))]).run m =
-      (fun v => ((Value.int true 8 v), m)) <$> Variants.prioValue p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact prioValue_run p0 m
-  rw [raw_run_eq (n := "variants.prioValue") (by decide) [(Value.int true 8 (enum_variants'Prio.bits p0))]]
-  exact h
-
-/-- `variants.radius`, as exported. -/
-theorem radius_raw (p0 : union_variants'Shape) (u0 : (union_variants'Shape.dec (union_variants'Shape.enc p0)) = p0) (m : Zig.Mem) :
-    (run rawProgram "variants.radius" [(union_variants'Shape.enc p0)]).run m =
-      (fun v => ((Value.int false 32 v), m)) <$> Variants.radius p0 := by
-  have h : (run program "variants.radius" [(union_variants'Shape.enc p0)]).run m =
-      (fun v => ((Value.int false 32 v), m)) <$> Variants.radius p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact radius_run p0 u0 m
-  rw [raw_run_eq (n := "variants.radius") (by decide) [(union_variants'Shape.enc p0)]]
-  exact h
-
-/-- `variants.severity`, as exported. -/
-theorem severity_raw (p0 : enum_variants'Code) (m : Zig.Mem) :
-    (run rawProgram "variants.severity" [(Value.int false 8 (enum_variants'Code.bits p0))]).run m =
-      (fun v => ((Value.int false 8 v), m)) <$> Variants.severity p0 := by
-  have h : (run program "variants.severity" [(Value.int false 8 (enum_variants'Code.bits p0))]).run m =
-      (fun v => ((Value.int false 8 v), m)) <$> Variants.severity p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact severity_run p0 m
-  rw [raw_run_eq (n := "variants.severity") (by decide) [(Value.int false 8 (enum_variants'Code.bits p0))]]
-  exact h
 
 end Variants.AirCert

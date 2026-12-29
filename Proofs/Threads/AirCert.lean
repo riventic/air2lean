@@ -1,10 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
-import Air2Lean.ProgramFacts
+import Air2Lean.PolicyEval
 import Air2Lean.SemSched
 import Air2Lean.SemPackedAtomic
+import Air2Lean.CertPacked
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Proofs.Threads.Gen
@@ -25,8 +25,7 @@ Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurren
 functions are over it, as the generated spawns are.
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
-by a theorem about an exported function (`_raw`).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -19415,6 +19414,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
+set_option maxRecDepth 1360 in
 def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
@@ -41748,19 +41748,7 @@ theorem policies : program.tickPolicies =
       ("threads.swapFlag", { loop := true, entry := false, frame := false }),
       ("threads.writeFlag", { loop := true, entry := false, frame := false }),
       ("threads.xchgRace", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 152
-    [⟨"atomic.Value(threads.Phase).init", #[], #[], #[], false, false, false, false⟩,
-      ⟨"atomic.Value(u32).init", #[], #[], #[], false, false, false, false⟩,
-      ⟨"threads.bump", #[], #[], #[], true, true, false, false⟩,
-      ⟨"threads.claim", #[], #[], #[], true, true, false, false⟩,
-      ⟨"threads.claimOnce", #["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "Thread.spawn__anon_2fe511292441", "Thread.spawn__anon_2fe511292441", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "threads.claim"], #["threads.claim", "threads.claim"], true, true, false, false⟩,
-      ⟨"threads.disjoint", #["Thread.spawn__anon_38b097f79758", "Thread.spawn__anon_38b097f79758", "Thread.join", "Thread.join", "Thread.join"], #["threads.writeFlag"], #["threads.writeFlag", "threads.writeFlag"], true, true, false, false⟩,
-      ⟨"threads.parallelCounter", #["atomic.Value(u32).init", "Thread.spawn__anon_0e83ec0d980d", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "threads.bump"], #["threads.bump"], true, true, false, false⟩,
-      ⟨"threads.race", #["Thread.spawn__anon_38b097f79758", "Thread.spawn__anon_38b097f79758", "Thread.join", "Thread.join", "Thread.join"], #["threads.writeFlag"], #["threads.writeFlag", "threads.writeFlag"], true, true, false, false⟩,
-      ⟨"threads.swapFlag", #[], #[], #[], true, true, false, false⟩,
-      ⟨"threads.writeFlag", #[], #[], #[], true, false, false, false⟩,
-      ⟨"threads.xchgRace", #["atomic.Value(u32).init", "Thread.spawn__anon_5f7c1be7b058", "Thread.spawn__anon_5f7c1be7b058", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "threads.swapFlag"], #["threads.swapFlag", "threads.swapFlag"], true, true, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
 
 /-- The decoded canonical AIR of `atomic.Value(threads.Phase).init` in the original program. -/
 def air_atomic_Value_threads_Phase_init : _root_.Air2Lean.Func := source_0
@@ -41916,8 +41904,9 @@ theorem air_atomic_Value_threads_Phase_init_body : air_atomic_Value_threads_Phas
 theorem air_atomic_Value_threads_Phase_init_types : air_atomic_Value_threads_Phase_init.types = #[(.enum "threads.Phase" 6 true #[("idle", (0 : Int)), ("busy", (1 : Int)), ("done", (2 : Int))]), (.struct "atomic.Value(threads.Phase)" "extern" #[("raw", 0)]), .void, (.ptr "one" false 1), (.ptr "one" false 0), .noreturn, (.int false 32)] := rfl
 theorem air_atomic_Value_threads_Phase_init_layouts : air_atomic_Value_threads_Phase_init.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_atomic_Value_threads_Phase_init_params : air_atomic_Value_threads_Phase_init.params = #[0] := rfl
+theorem air_atomic_Value_threads_Phase_init_abiCalls : air_atomic_Value_threads_Phase_init.abiCalls = #[] := (rfl)
 theorem air_atomic_Value_threads_Phase_init_ioModel : air_atomic_Value_threads_Phase_init.ioModel = .std := rfl
-attribute [local air_sem] air_atomic_Value_threads_Phase_init_name air_atomic_Value_threads_Phase_init_dialect air_atomic_Value_threads_Phase_init_body air_atomic_Value_threads_Phase_init_types air_atomic_Value_threads_Phase_init_layouts air_atomic_Value_threads_Phase_init_params air_atomic_Value_threads_Phase_init_ioModel
+attribute [local air_sem] air_atomic_Value_threads_Phase_init_name air_atomic_Value_threads_Phase_init_dialect air_atomic_Value_threads_Phase_init_body air_atomic_Value_threads_Phase_init_types air_atomic_Value_threads_Phase_init_layouts air_atomic_Value_threads_Phase_init_params air_atomic_Value_threads_Phase_init_abiCalls air_atomic_Value_threads_Phase_init_ioModel
 
 
 theorem air_atomic_Value_threads_Phase_init_slots : slotsOf air_atomic_Value_threads_Phase_init = [] := slotsOf_flat 1 (by decide +kernel)
@@ -41944,8 +41933,9 @@ theorem air_atomic_Value_u32_init_body : air_atomic_Value_u32_init.body =
 theorem air_atomic_Value_u32_init_types : air_atomic_Value_u32_init.types = #[(.int false 32), (.struct "atomic.Value(u32)" "extern" #[("raw", 0)]), .void, (.ptr "one" false 1), (.ptr "one" false 0), .noreturn] := rfl
 theorem air_atomic_Value_u32_init_layouts : air_atomic_Value_u32_init.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_atomic_Value_u32_init_params : air_atomic_Value_u32_init.params = #[0] := rfl
+theorem air_atomic_Value_u32_init_abiCalls : air_atomic_Value_u32_init.abiCalls = #[] := (rfl)
 theorem air_atomic_Value_u32_init_ioModel : air_atomic_Value_u32_init.ioModel = .std := rfl
-attribute [local air_sem] air_atomic_Value_u32_init_name air_atomic_Value_u32_init_dialect air_atomic_Value_u32_init_body air_atomic_Value_u32_init_types air_atomic_Value_u32_init_layouts air_atomic_Value_u32_init_params air_atomic_Value_u32_init_ioModel
+attribute [local air_sem] air_atomic_Value_u32_init_name air_atomic_Value_u32_init_dialect air_atomic_Value_u32_init_body air_atomic_Value_u32_init_types air_atomic_Value_u32_init_layouts air_atomic_Value_u32_init_params air_atomic_Value_u32_init_abiCalls air_atomic_Value_u32_init_ioModel
 
 
 theorem air_atomic_Value_u32_init_slots : slotsOf air_atomic_Value_u32_init = [] := slotsOf_flat 1 (by decide +kernel)
@@ -41993,8 +41983,9 @@ theorem air_bump_body : air_bump.body =
 theorem air_bump_types : air_bump.types = #[(.ptr "one" false 12), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 5), (.int false 32), .noreturn, .bool, (.ptr "one" false 9), (.ptr "one" false 13), (.enum "builtin.AtomicOrder" 14 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" true 9), (.struct "threads.CounterCtx" "auto" #[("counter", 9), ("n", 5)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 5)]), (.int false 3)] := rfl
 theorem air_bump_layouts : air_bump.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_bump_params : air_bump.params = #[0] := rfl
+theorem air_bump_abiCalls : air_bump.abiCalls = #[] := (rfl)
 theorem air_bump_ioModel : air_bump.ioModel = .std := rfl
-attribute [local air_sem] air_bump_name air_bump_dialect air_bump_body air_bump_types air_bump_layouts air_bump_params air_bump_ioModel
+attribute [local air_sem] air_bump_name air_bump_dialect air_bump_body air_bump_types air_bump_layouts air_bump_params air_bump_abiCalls air_bump_ioModel
 
 
 theorem air_bump_slots : slotsOf air_bump = [] := slotsOf_flat 6 (by decide +kernel)
@@ -42002,6 +41993,9 @@ theorem air_bump_reg1 : regAlloc air_bump 1 4 = true := regAlloc_flat 6 (by deci
 attribute [local air_sem ↓] air_bump_slots air_bump_reg1
 attribute [local air_sem] air_bump_reg1
 
+theorem air_claim_packed7 : Cert.PackedLaw (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed (enum_threads'Phase) ((enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)])).bits) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) :=
+  Cert.PackedLaw.enum (name := "threads.Phase") (tag := 0) (dec := enum_threads'Phase.ofBits) (Cert.PackedVia.enum (name := "threads.Phase") (tag := 0) (bits := enum_threads'Phase.bits) (dec := enum_threads'Phase.ofBits) (ofInt := Threads.Phase.ofInt?) (dflt := default)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)) (fun _ h => enum_threads'Phase.inv h)
 theorem air_claim_slots : slotsOf air_claim = [] := slotsOf_flat 4 (by decide +kernel)
 attribute [local air_sem ↓] air_claim_slots
 
@@ -42017,6 +42011,9 @@ def struct_Thread'SpawnConfig.enc (v : struct_Thread'SpawnConfig) : Value := (.a
 def struct_Thread'SpawnConfig.dec (v : Value) : struct_Thread'SpawnConfig := { stack_size := (Value.toBV 64 v.first), allocator := (Value.toOpt (fun x => (struct_mem'Allocator.dec x)) v.rest.first) }
 attribute [local air_sem] struct_Thread'SpawnConfig.enc struct_Thread'SpawnConfig.dec
 
+theorem air_claimOnce_packed5 : Cert.PackedLaw (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed (enum_threads'Phase) ((enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)])).bits) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) :=
+  Cert.PackedLaw.enum (name := "threads.Phase") (tag := 0) (dec := enum_threads'Phase.ofBits) (Cert.PackedVia.enum (name := "threads.Phase") (tag := 0) (bits := enum_threads'Phase.bits) (dec := enum_threads'Phase.ofBits) (ofInt := Threads.Phase.ofInt?) (dflt := default)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)) (fun _ h => enum_threads'Phase.inv h)
 theorem air_claimOnce_name : air_claimOnce.name = "threads.claimOnce" := rfl
 theorem air_claimOnce_dialect : air_claimOnce.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_claimOnce_body : air_claimOnce.body =
@@ -42097,8 +42094,9 @@ theorem air_claimOnce_body : air_claimOnce.body =
 theorem air_claimOnce_types : air_claimOnce.types = #[(.errorUnion 21 9), .void, (.ptr "one" false 3), (.struct "atomic.Value(threads.Phase)" "extern" #[("raw", 5)]), (.other "fn (threads.Phase) atomic.Value(threads.Phase)"), (.enum "threads.Phase" 9 true #[("idle", (0 : Int)), ("busy", (1 : Int)), ("done", (2 : Int))]), (.ptr "one" false 7), (.struct "atomic.Value(u32)" "extern" #[("raw", 9)]), (.other "fn (u32) atomic.Value(u32)"), (.int false 32), (.ptr "one" false 35), (.ptr "one" false 2), (.ptr "one" false 6), (.tuple #[10]), (.errorUnion 20 19), (.other "fn (Thread.SpawnConfig, struct { *threads.ClaimCtx }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"), (.struct "Thread.SpawnConfig" "auto" #[("stack_size", 17), ("allocator", 18)]), (.int false 64), (.optional 36), .thread, (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), .noreturn, (.ptr "one" false 19), (.ptr "one" true 19), (.other "fn (Thread) void"), (.ptr "one" true 7), (.enum "builtin.AtomicOrder" 38 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" false 26), (.ptr "one" true 26), (.ptr "one" true 9), (.ptr "one" true 3), (.ptr "one" false 31), (.ptr "one" true 31), (.ptr "one" true 5), (.struct "threads.ClaimCtx" "auto" #[("phase", 2), ("wins", 6)]), (.struct "mem.Allocator" "auto" #[("ptr", 39), ("vtable", 40)]), (.struct "Thread.PosixThreadImpl" "auto" #[("handle", 41)]), (.int false 3), (.ptr "one" false 42), (.ptr "one" true 43), (.ptr "one" false 44), (.opaque "anyopaque"), (.struct "mem.Allocator.VTable" "auto" #[("alloc", 45), ("resize", 46), ("remap", 47), ("free", 48)]), (.opaque "c.pthread_t__opaque_1"), (.ptr "one" true 49), (.ptr "one" true 50), (.ptr "one" true 51), (.ptr "one" true 52), (.other "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) bool"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize) void")] := rfl
 theorem air_claimOnce_layouts : air_claimOnce.layouts = #[{ size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 24), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8, 16, 24], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_claimOnce_params : air_claimOnce.params = #[] := rfl
+theorem air_claimOnce_abiCalls : air_claimOnce.abiCalls = #[] := (rfl)
 theorem air_claimOnce_ioModel : air_claimOnce.ioModel = .std := rfl
-attribute [local air_sem] air_claimOnce_name air_claimOnce_dialect air_claimOnce_body air_claimOnce_types air_claimOnce_layouts air_claimOnce_params air_claimOnce_ioModel
+attribute [local air_sem] air_claimOnce_name air_claimOnce_dialect air_claimOnce_body air_claimOnce_types air_claimOnce_layouts air_claimOnce_params air_claimOnce_abiCalls air_claimOnce_ioModel
 
 theorem air_claimOnce_typed3 (n : Nat) : Typed air_claimOnce (n + 2) 3 struct_atomic'Value!40!threads'Phase!41!.enc struct_atomic'Value!40!threads'Phase!41!.dec :=
   ((Typed.struct (f := air_claimOnce) (n := n + 1) (t := 3) (toFields := (fun v : struct_atomic'Value!40!threads'Phase!41! => (v.raw))) (ofFields := (fun t : (enum_threads'Phase) => ({ raw := t } : struct_atomic'Value!40!threads'Phase!41!))) (fields := #[("raw", 5)]) rfl rfl (fun _ => rfl) (TypedFields.last (Typed.enum (f := air_claimOnce) (n := n + 0) (t := 5) (bits := enum_threads'Phase.bits) (dec := enum_threads'Phase.ofBits) rfl rfl (fun e => enum_threads'Phase.named e) (fun _ h => enum_threads'Phase.inv h)))) : _)
@@ -42198,8 +42196,9 @@ theorem air_disjoint_body : air_disjoint.body =
 theorem air_disjoint_types : air_disjoint.types = #[(.int false 32), (.errorUnion 14 0), .void, (.ptr "one" false 0), (.ptr "one" false 19), (.ptr "one" false 3), (.tuple #[4]), (.errorUnion 13 12), (.other "fn (Thread.SpawnConfig, struct { *threads.RaceCtx }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"), (.struct "Thread.SpawnConfig" "auto" #[("stack_size", 10), ("allocator", 11)]), (.int false 64), (.optional 20), .thread, (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), .noreturn, (.ptr "one" false 12), (.ptr "one" true 12), (.other "fn (Thread) void"), (.struct "threads.RaceCtx" "auto" #[("flag", 3), ("val", 0)]), (.struct "mem.Allocator" "auto" #[("ptr", 22), ("vtable", 23)]), (.struct "Thread.PosixThreadImpl" "auto" #[("handle", 24)]), (.ptr "one" false 25), (.ptr "one" true 26), (.ptr "one" false 27), (.opaque "anyopaque"), (.struct "mem.Allocator.VTable" "auto" #[("alloc", 28), ("resize", 29), ("remap", 30), ("free", 31)]), (.opaque "c.pthread_t__opaque_1"), (.ptr "one" true 32), (.ptr "one" true 33), (.ptr "one" true 34), (.ptr "one" true 35), (.other "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) bool"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize) void")] := rfl
 theorem air_disjoint_layouts : air_disjoint.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 24), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8, 16, 24], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_disjoint_params : air_disjoint.params = #[0, 0] := rfl
+theorem air_disjoint_abiCalls : air_disjoint.abiCalls = #[] := (rfl)
 theorem air_disjoint_ioModel : air_disjoint.ioModel = .std := rfl
-attribute [local air_sem] air_disjoint_name air_disjoint_dialect air_disjoint_body air_disjoint_types air_disjoint_layouts air_disjoint_params air_disjoint_ioModel
+attribute [local air_sem] air_disjoint_name air_disjoint_dialect air_disjoint_body air_disjoint_types air_disjoint_layouts air_disjoint_params air_disjoint_abiCalls air_disjoint_ioModel
 
 
 theorem air_disjoint_slots : slotsOf air_disjoint = [(2, 4, 4), (4, 4, 4), (6, 16, 8), (11, 16, 8)] := slotsOf_flat 2 (by decide +kernel)
@@ -42274,8 +42273,9 @@ theorem air_race_body : air_race.body =
 theorem air_race_types : air_race.types = #[(.int false 32), (.errorUnion 14 0), .void, (.ptr "one" false 0), (.ptr "one" false 19), (.ptr "one" false 3), (.tuple #[4]), (.errorUnion 13 12), (.other "fn (Thread.SpawnConfig, struct { *threads.RaceCtx }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"), (.struct "Thread.SpawnConfig" "auto" #[("stack_size", 10), ("allocator", 11)]), (.int false 64), (.optional 20), .thread, (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), .noreturn, (.ptr "one" false 12), (.ptr "one" true 12), (.other "fn (Thread) void"), (.struct "threads.RaceCtx" "auto" #[("flag", 3), ("val", 0)]), (.struct "mem.Allocator" "auto" #[("ptr", 22), ("vtable", 23)]), (.struct "Thread.PosixThreadImpl" "auto" #[("handle", 24)]), (.ptr "one" false 25), (.ptr "one" true 26), (.ptr "one" false 27), (.opaque "anyopaque"), (.struct "mem.Allocator.VTable" "auto" #[("alloc", 28), ("resize", 29), ("remap", 30), ("free", 31)]), (.opaque "c.pthread_t__opaque_1"), (.ptr "one" true 32), (.ptr "one" true 33), (.ptr "one" true 34), (.ptr "one" true 35), (.other "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) bool"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize) void")] := rfl
 theorem air_race_layouts : air_race.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 24), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8, 16, 24], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_race_params : air_race.params = #[0, 0] := rfl
+theorem air_race_abiCalls : air_race.abiCalls = #[] := (rfl)
 theorem air_race_ioModel : air_race.ioModel = .std := rfl
-attribute [local air_sem] air_race_name air_race_dialect air_race_body air_race_types air_race_layouts air_race_params air_race_ioModel
+attribute [local air_sem] air_race_name air_race_dialect air_race_body air_race_types air_race_layouts air_race_params air_race_abiCalls air_race_ioModel
 
 
 theorem air_race_slots : slotsOf air_race = [(2, 4, 4), (4, 16, 8), (9, 16, 8)] := slotsOf_flat 2 (by decide +kernel)
@@ -42364,8 +42364,9 @@ theorem air_xchgRace_body : air_xchgRace.body =
 theorem air_xchgRace_types : air_xchgRace.types = #[(.int false 32), (.errorUnion 17 0), .void, (.ptr "one" false 4), (.struct "atomic.Value(u32)" "extern" #[("raw", 0)]), (.other "fn (u32) atomic.Value(u32)"), (.ptr "one" false 27), (.ptr "one" false 3), (.ptr "one" false 0), (.tuple #[6]), (.errorUnion 16 15), (.other "fn (Thread.SpawnConfig, struct { *threads.SwapCtx }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"), (.struct "Thread.SpawnConfig" "auto" #[("stack_size", 13), ("allocator", 14)]), (.int false 64), (.optional 28), .thread, (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), .noreturn, (.ptr "one" false 15), (.ptr "one" true 15), (.other "fn (Thread) void"), (.ptr "one" true 4), (.enum "builtin.AtomicOrder" 30 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" false 22), (.ptr "one" true 22), (.ptr "one" true 0), (.struct "threads.SwapCtx" "auto" #[("flag", 3), ("val", 0)]), (.struct "mem.Allocator" "auto" #[("ptr", 31), ("vtable", 32)]), (.struct "Thread.PosixThreadImpl" "auto" #[("handle", 33)]), (.int false 3), (.ptr "one" false 34), (.ptr "one" true 35), (.ptr "one" false 36), (.opaque "anyopaque"), (.struct "mem.Allocator.VTable" "auto" #[("alloc", 37), ("resize", 38), ("remap", 39), ("free", 40)]), (.opaque "c.pthread_t__opaque_1"), (.ptr "one" true 41), (.ptr "one" true 42), (.ptr "one" true 43), (.ptr "one" true 44), (.other "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) bool"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize) void")] := rfl
 theorem air_xchgRace_layouts : air_xchgRace.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 24), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8, 16, 24], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_xchgRace_params : air_xchgRace.params = #[0, 0] := rfl
+theorem air_xchgRace_abiCalls : air_xchgRace.abiCalls = #[] := (rfl)
 theorem air_xchgRace_ioModel : air_xchgRace.ioModel = .std := rfl
-attribute [local air_sem] air_xchgRace_name air_xchgRace_dialect air_xchgRace_body air_xchgRace_types air_xchgRace_layouts air_xchgRace_params air_xchgRace_ioModel
+attribute [local air_sem] air_xchgRace_name air_xchgRace_dialect air_xchgRace_body air_xchgRace_types air_xchgRace_layouts air_xchgRace_params air_xchgRace_abiCalls air_xchgRace_ioModel
 
 theorem air_xchgRace_typed4 (n : Nat) : Typed air_xchgRace (n + 2) 4 struct_atomic'Value!40!u32!41!.enc struct_atomic'Value!40!u32!41!.dec :=
   ((Typed.struct (f := air_xchgRace) (n := n + 1) (t := 4) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 0)]) rfl rfl (fun _ => rfl) (TypedFields.last (Typed.int (f := air_xchgRace) (n := n + 0) (t := 0) (s := false) (w := 32) rfl))) : _)
@@ -42390,17 +42391,17 @@ attribute [local air_sem ↓] air_xchgRace_slots air_xchgRace_reg2 air_xchgRace_
 attribute [local air_sem] air_xchgRace_reg2 air_xchgRace_copy2 air_xchgRace_reg5 air_xchgRace_copy5 air_xchgRace_reg10 air_xchgRace_copy10
 
 theorem callee_0 : panicOf? "atomic.Value(threads.Phase).init" = none := rfl
-theorem bound_0 : threadFn? "atomic.Value(threads.Phase).init" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "atomic.Value(threads.Phase).init" .std = none := (rfl)
 theorem callee_1 : panicOf? "atomic.Value(u32).init" = none := rfl
-theorem bound_1 : threadFn? "atomic.Value(u32).init" .std = none := (rfl)
+theorem bound_1 : boundStdFn? "atomic.Value(u32).init" .std = none := (rfl)
 theorem callee_2 : panicOf? "Thread.spawn__anon_2fe511292441" = none := rfl
-theorem bound_2 : threadFn? "Thread.spawn__anon_2fe511292441" .std = some .spawn := (rfl)
+theorem bound_2 : boundStdFn? "Thread.spawn__anon_2fe511292441" .std = some (.thread .spawn) := (rfl)
 theorem callee_3 : panicOf? "Thread.join" = none := rfl
-theorem bound_3 : threadFn? "Thread.join" .std = some .join := (rfl)
+theorem bound_3 : boundStdFn? "Thread.join" .std = some (.thread .join) := (rfl)
 theorem callee_4 : panicOf? "Thread.spawn__anon_38b097f79758" = none := rfl
-theorem bound_4 : threadFn? "Thread.spawn__anon_38b097f79758" .std = some .spawn := (rfl)
+theorem bound_4 : boundStdFn? "Thread.spawn__anon_38b097f79758" .std = some (.thread .spawn) := (rfl)
 theorem callee_5 : panicOf? "Thread.spawn__anon_5f7c1be7b058" = none := rfl
-theorem bound_5 : threadFn? "Thread.spawn__anon_5f7c1be7b058" .std = some .spawn := (rfl)
+theorem bound_5 : boundStdFn? "Thread.spawn__anon_5f7c1be7b058" .std = some (.thread .spawn) := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -42554,6 +42555,9 @@ theorem target_swapFlag (c0 : Zig.Ptr) :
     SpawnTargets.target? none "threads.swapFlag" [(Value.ptr c0)] = some ((.swapFlag c0) : Threads.Tgt) :=
   target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
+/-- The program has no open interface (`Sem.Environment`). -/
+instance : Environment Threads.Tgt program := .empty (by decide +kernel)
+
 /-- The certified concurrent functions, by fully qualified name. -/
 def concTable : Table := [
   "threads.bump",
@@ -42629,7 +42633,7 @@ theorem bump_loop4_body (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Val
     ⟨22, 6, (.repeat 4)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.i))) =
       (fun r => (enc_bump r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.i))))) <$> (Threads.bump.loop4 x0).run s := by
   conv => rhs; rw [Threads.bump.loop4]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_abiCalls, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -42726,12 +42730,12 @@ theorem bump_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_bump [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Threads.bump p0 := by
   conv => rhs; rw [Threads.bump]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_abiCalls, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_returns (bump_loop4_exits _ _) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_abiCalls, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -42749,24 +42753,21 @@ theorem bump_fix (args : List Value)
 
 theorem air_claim_atomic0 : atomicFor? air_claim .cmpxchg 7 = some (.bits (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) 32 false) := rfl
 theorem air_claim_atomic1 : atomicFor? air_claim (.rmw .add) 15 = some (.int false 32 32) := rfl
-theorem air_claim_packed7 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed (enum_threads'Phase) ((enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)])).bits) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
-  Cert.PackedVia.enum (name := "threads.Phase") (tag := 0) (bits := enum_threads'Phase.bits) (dec := enum_threads'Phase.ofBits) (ofInt := Threads.Phase.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
-theorem air_claim_packedOk7 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w = true := Cert.packed_ok air_claim_packed7 hw
+theorem air_claim_packedOk7 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w = true := Cert.packed_ok air_claim_packed7.via hw
 theorem air_claim_loadBits7 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
-    (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadAsC enum_threads'Phase r a p := Cert.atomicLoadBits_via air_claim_packed7 .little r a p
+    (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadAsC enum_threads'Phase r a p := Cert.atomicLoadBits_via air_claim_packed7.via .little r a p
 theorem air_claim_loadBitsU7 {Tgt : Type} (a : Nat) (p : Zig.Ptr) :
-    (atomicLoadBits .little none a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadUnorderedAsC enum_threads'Phase a p := Cert.atomicLoadBits_via_unordered air_claim_packed7 .little a p
+    (atomicLoadBits .little none a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadUnorderedAsC enum_threads'Phase a p := Cert.atomicLoadBits_via_unordered air_claim_packed7.via .little a p
 theorem air_claim_storeBits7 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) :
-    (atomicStoreBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Unit) = Zig.atomicStoreAsC r a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicStoreBits_at (Tgt := Tgt) air_claim_packed7 .little r a p hw :)
+    (atomicStoreBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Unit) = Zig.atomicStoreAsC r a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicStoreBits_at (Tgt := Tgt) air_claim_packed7.via .little r a p hw :)
 theorem air_claim_storeBitsU7 {Tgt : Type} (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) :
-    (atomicStoreBits .little none a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Unit) = Zig.atomicStoreUnorderedAsC a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicStoreBits_at_unordered (Tgt := Tgt) air_claim_packed7 .little a p hw :)
+    (atomicStoreBits .little none a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Unit) = Zig.atomicStoreUnorderedAsC a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicStoreBits_at_unordered (Tgt := Tgt) air_claim_packed7.via .little a p hw :)
 theorem air_claim_rmwBits7 {Tgt : Type} (op : RmwOp) (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) :
-    (atomicRmwBits .little op r a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicRmwAsC (rmwOf op) r a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicRmwBits_at (Tgt := Tgt) air_claim_packed7 .little r a p op hw :)
+    (atomicRmwBits .little op r a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicRmwAsC (rmwOf op) r a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicRmwBits_at (Tgt := Tgt) air_claim_packed7.via .little r a p op hw :)
 theorem air_claim_casBits7 {Tgt : Type} (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) (v : Value) (hv : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) :
-    (cmpxchgBits .little false s l a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w v : Zig.CM Tgt Frame Value) = Value.ofOpt (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.cmpxchgAsC s l a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) := (Cert.cmpxchgBits_at (Tgt := Tgt) air_claim_packed7 .little s l a p false hw hv :)
+    (cmpxchgBits .little false s l a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w v : Zig.CM Tgt Frame Value) = Value.ofOpt (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.cmpxchgAsC s l a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) := (Cert.cmpxchgBits_at (Tgt := Tgt) air_claim_packed7.via .little s l a p false hw hv :)
 theorem air_claim_casWeakBits7 {Tgt : Type} (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) (v : Value) (hv : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) :
-    (cmpxchgBits .little true s l a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w v : Zig.CM Tgt Frame Value) = Value.ofOpt (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.cmpxchgWeakAsC s l a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) := (Cert.cmpxchgBits_at (Tgt := Tgt) air_claim_packed7 .little s l a p true hw hv :)
+    (cmpxchgBits .little true s l a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w v : Zig.CM Tgt Frame Value) = Value.ofOpt (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.cmpxchgWeakAsC s l a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) := (Cert.cmpxchgBits_at (Tgt := Tgt) air_claim_packed7.via .little s l a p true hw hv :)
 attribute [local air_sem ↓] air_claim_packedOk7 air_claim_loadBits7 air_claim_loadBitsU7 air_claim_storeBits7 air_claim_storeBitsU7 air_claim_rmwBits7 air_claim_casBits7 air_claim_casWeakBits7
 theorem air_claim_name : air_claim.name = "threads.claim" := rfl
 theorem air_claim_dialect : air_claim.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
@@ -42807,6 +42808,7 @@ theorem air_claim_body : air_claim.body =
 theorem air_claim_types : air_claim.types = #[(.ptr "one" false 18), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 5), (.ptr "one" false 19), (.optional 7), (.enum "threads.Phase" 15 true #[("idle", (0 : Int)), ("busy", (1 : Int)), ("done", (2 : Int))]), (.enum "builtin.AtomicOrder" 20 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" true 5), (.ptr "one" false 7), .noreturn, .bool, (.ptr "one" false 14), (.ptr "one" false 21), (.int false 32), (.ptr "one" true 14), (.ptr "one" false 15), (.struct "threads.ClaimCtx" "auto" #[("phase", 5), ("wins", 14)]), (.struct "atomic.Value(threads.Phase)" "extern" #[("raw", 7)]), (.int false 3), (.struct "atomic.Value(u32)" "extern" #[("raw", 15)])] := rfl
 theorem air_claim_layouts : air_claim.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_claim_params : air_claim.params = #[0] := rfl
+theorem air_claim_abiCalls : air_claim.abiCalls = #[] := (rfl)
 theorem air_claim_ioModel : air_claim.ioModel = .std := rfl
 
 set_option maxHeartbeats 800000 in
@@ -42815,7 +42817,7 @@ theorem claim_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_claim [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Threads.claim p0 := by
   conv => rhs; rw [Threads.claim]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claim_name, air_claim_dialect, air_claim_body, air_claim_types, air_claim_layouts, air_claim_params, air_claim_ioModel, air_sem, policy_claim, entry_claim, frame_claim, air_claim_atomic0, air_claim_atomic1, source_3]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claim_name, air_claim_dialect, air_claim_body, air_claim_types, air_claim_layouts, air_claim_params, air_claim_abiCalls, air_claim_ioModel, air_sem, policy_claim, entry_claim, frame_claim, air_claim_atomic0, air_claim_atomic1, source_3]
 
 theorem claim_fix (args : List Value)
     (h : argsOk air_claim air_claim.params.toList args = true) :
@@ -42830,24 +42832,21 @@ theorem claim_fix (args : List Value)
 
 theorem air_claimOnce_atomic0 : atomicFor? air_claimOnce .load 9 = some (.int false 32 32) := rfl
 theorem air_claimOnce_atomic1 : atomicFor? air_claimOnce .load 5 = some (.bits (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) 32 false) := rfl
-theorem air_claimOnce_packed5 : Cert.PackedVia (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) (inferInstance : Zig.Packed (enum_threads'Phase) ((enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)])).bits) (fun e => Value.int false 32 (enum_threads'Phase.bits e)) :=
-  Cert.PackedVia.enum (name := "threads.Phase") (tag := 0) (bits := enum_threads'Phase.bits) (dec := enum_threads'Phase.ofBits) (ofInt := Threads.Phase.ofInt?) (dflt := default)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun e => enum_threads'Phase.named e) (fun b => named_tree Threads.Phase.tags (by decide +kernel) (by decide +kernel) b) (fun _ => rfl) (fun _ h => enum_threads'Phase.inv h)
-theorem air_claimOnce_packedOk5 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w = true := Cert.packed_ok air_claimOnce_packed5 hw
+theorem air_claimOnce_packedOk5 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w = true := Cert.packed_ok air_claimOnce_packed5.via hw
 theorem air_claimOnce_loadBits5 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) :
-    (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadAsC enum_threads'Phase r a p := Cert.atomicLoadBits_via air_claimOnce_packed5 .little r a p
+    (atomicLoadBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadAsC enum_threads'Phase r a p := Cert.atomicLoadBits_via air_claimOnce_packed5.via .little r a p
 theorem air_claimOnce_loadBitsU5 {Tgt : Type} (a : Nat) (p : Zig.Ptr) :
-    (atomicLoadBits .little none a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadUnorderedAsC enum_threads'Phase a p := Cert.atomicLoadBits_via_unordered air_claimOnce_packed5 .little a p
+    (atomicLoadBits .little none a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicLoadUnorderedAsC enum_threads'Phase a p := Cert.atomicLoadBits_via_unordered air_claimOnce_packed5.via .little a p
 theorem air_claimOnce_storeBits5 {Tgt : Type} (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) :
-    (atomicStoreBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Unit) = Zig.atomicStoreAsC r a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicStoreBits_at (Tgt := Tgt) air_claimOnce_packed5 .little r a p hw :)
+    (atomicStoreBits .little (some r) a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Unit) = Zig.atomicStoreAsC r a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicStoreBits_at (Tgt := Tgt) air_claimOnce_packed5.via .little r a p hw :)
 theorem air_claimOnce_storeBitsU5 {Tgt : Type} (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) :
-    (atomicStoreBits .little none a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Unit) = Zig.atomicStoreUnorderedAsC a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicStoreBits_at_unordered (Tgt := Tgt) air_claimOnce_packed5 .little a p hw :)
+    (atomicStoreBits .little none a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Unit) = Zig.atomicStoreUnorderedAsC a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicStoreBits_at_unordered (Tgt := Tgt) air_claimOnce_packed5.via .little a p hw :)
 theorem air_claimOnce_rmwBits5 {Tgt : Type} (op : RmwOp) (r : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) :
-    (atomicRmwBits .little op r a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicRmwAsC (rmwOf op) r a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicRmwBits_at (Tgt := Tgt) air_claimOnce_packed5 .little r a p op hw :)
+    (atomicRmwBits .little op r a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w : Zig.CM Tgt Frame Value) = (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.atomicRmwAsC (rmwOf op) r a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) := (Cert.atomicRmwBits_at (Tgt := Tgt) air_claimOnce_packed5.via .little r a p op hw :)
 theorem air_claimOnce_casBits5 {Tgt : Type} (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) (v : Value) (hv : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) :
-    (cmpxchgBits .little false s l a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w v : Zig.CM Tgt Frame Value) = Value.ofOpt (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.cmpxchgAsC s l a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) := (Cert.cmpxchgBits_at (Tgt := Tgt) air_claimOnce_packed5 .little s l a p false hw hv :)
+    (cmpxchgBits .little false s l a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w v : Zig.CM Tgt Frame Value) = Value.ofOpt (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.cmpxchgAsC s l a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) := (Cert.cmpxchgBits_at (Tgt := Tgt) air_claimOnce_packed5.via .little s l a p false hw hv :)
 theorem air_claimOnce_casWeakBits5 {Tgt : Type} (s l : Zig.AtomicOrder) (a : Nat) (p : Zig.Ptr) (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) (v : Value) (hv : Encodes (fun e => Value.int false 32 (enum_threads'Phase.bits e)) (fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) :
-    (cmpxchgBits .little true s l a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w v : Zig.CM Tgt Frame Value) = Value.ofOpt (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.cmpxchgWeakAsC s l a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) := (Cert.cmpxchgBits_at (Tgt := Tgt) air_claimOnce_packed5 .little s l a p true hw hv :)
+    (cmpxchgBits .little true s l a p (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) w v : Zig.CM Tgt Frame Value) = Value.ofOpt (fun e => Value.int false 32 (enum_threads'Phase.bits e)) <$> Zig.cmpxchgWeakAsC s l a p ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) w) ((fun x => (enum_threads'Phase.ofBits (x.toBV 32))) v) := (Cert.cmpxchgBits_at (Tgt := Tgt) air_claimOnce_packed5.via .little s l a p true hw hv :)
 attribute [local air_sem ↓] air_claimOnce_packedOk5 air_claimOnce_loadBits5 air_claimOnce_loadBitsU5 air_claimOnce_storeBits5 air_claimOnce_storeBitsU5 air_claimOnce_rmwBits5 air_claimOnce_casBits5 air_claimOnce_casWeakBits5
 theorem air_claimOnce_init2 : (initCount? air_claimOnce 13 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 6)])) = true := rfl
 theorem air_claimOnce_sentinel13 : sentinelValue? air_claimOnce 13 = none := rfl
@@ -42859,13 +42858,13 @@ theorem claimOnce_step  :
     execFunc program genC air_claimOnce [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.claimOnce  := by
   conv => rhs; rw [Threads.claimOnce]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claimOnce_name, air_claimOnce_dialect, air_claimOnce_body, air_claimOnce_types, air_claimOnce_layouts, air_claimOnce_params, air_claimOnce_ioModel, air_sem, policy_claimOnce, entry_claimOnce, frame_claimOnce, air_claimOnce_atomic0, air_claimOnce_atomic1, air_claimOnce_init2, air_claimOnce_sentinel13, spawn_policy, Option.toList_none, Value.items?_ofList, target_claim, source_4, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claimOnce_name, air_claimOnce_dialect, air_claimOnce_body, air_claimOnce_types, air_claimOnce_layouts, air_claimOnce_params, air_claimOnce_abiCalls, air_claimOnce_ioModel, air_sem, policy_claimOnce, entry_claimOnce, frame_claimOnce, air_claimOnce_atomic0, air_claimOnce_atomic1, air_claimOnce_init2, air_claimOnce_sentinel13, spawn_policy, Option.toList_none, Value.items?_ofList, target_claim, source_4, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claimOnce_name, air_claimOnce_dialect, air_claimOnce_body, air_claimOnce_types, air_claimOnce_layouts, air_claimOnce_params, air_claimOnce_ioModel, air_sem, policy_claimOnce, entry_claimOnce, frame_claimOnce, air_claimOnce_atomic0, air_claimOnce_atomic1, air_claimOnce_init2, air_claimOnce_sentinel13, spawn_policy, Option.toList_none, Value.items?_ofList, target_claim, source_4, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claimOnce_name, air_claimOnce_dialect, air_claimOnce_body, air_claimOnce_types, air_claimOnce_layouts, air_claimOnce_params, air_claimOnce_abiCalls, air_claimOnce_ioModel, air_sem, policy_claimOnce, entry_claimOnce, frame_claimOnce, air_claimOnce_atomic0, air_claimOnce_atomic1, air_claimOnce_init2, air_claimOnce_sentinel13, spawn_policy, Option.toList_none, Value.items?_ofList, target_claim, source_4, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen])
     | rfl)
 
 theorem claimOnce_fix (args : List Value)
@@ -42886,13 +42885,13 @@ theorem disjoint_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : BitVec 32) (
     execFunc program call air_disjoint [(Value.int false 32 p0), (Value.int false 32 p1)] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint p0 p1 := by
   conv => rhs; rw [Threads.disjoint]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_3, bound_3, callee_4, bound_4]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_abiCalls, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_3, bound_3, callee_4, bound_4]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_3, bound_3, callee_4, bound_4])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_abiCalls, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_3, bound_3, callee_4, bound_4])
     | rfl)
 
 theorem disjoint_fix (args : List Value)
@@ -42919,13 +42918,13 @@ theorem race_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : BitVec 32) (p1 :
     execFunc program call air_race [(Value.int false 32 p0), (Value.int false 32 p1)] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race p0 p1 := by
   conv => rhs; rw [Threads.race]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_3, bound_3, callee_4, bound_4]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_abiCalls, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_3, bound_3, callee_4, bound_4]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_3, bound_3, callee_4, bound_4])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_abiCalls, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_3, bound_3, callee_4, bound_4])
     | rfl)
 
 theorem race_fix (args : List Value)
@@ -42967,6 +42966,7 @@ theorem air_swapFlag_body : air_swapFlag.body =
 theorem air_swapFlag_types : air_swapFlag.types = #[(.ptr "one" false 11), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 5), (.ptr "one" false 12), (.ptr "one" false 7), (.int false 32), (.enum "builtin.AtomicOrder" 13 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" true 5), .noreturn, (.struct "threads.SwapCtx" "auto" #[("flag", 5), ("val", 7)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 7)]), (.int false 3)] := rfl
 theorem air_swapFlag_layouts : air_swapFlag.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_swapFlag_params : air_swapFlag.params = #[0] := rfl
+theorem air_swapFlag_abiCalls : air_swapFlag.abiCalls = #[] := (rfl)
 theorem air_swapFlag_ioModel : air_swapFlag.ioModel = .std := rfl
 
 set_option maxHeartbeats 400000 in
@@ -42975,7 +42975,7 @@ theorem swapFlag_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_swapFlag [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Threads.swapFlag p0 := by
   conv => rhs; rw [Threads.swapFlag]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_swapFlag_name, air_swapFlag_dialect, air_swapFlag_body, air_swapFlag_types, air_swapFlag_layouts, air_swapFlag_params, air_swapFlag_ioModel, air_sem, policy_swapFlag, entry_swapFlag, frame_swapFlag, air_swapFlag_atomic0, source_8]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_swapFlag_name, air_swapFlag_dialect, air_swapFlag_body, air_swapFlag_types, air_swapFlag_layouts, air_swapFlag_params, air_swapFlag_abiCalls, air_swapFlag_ioModel, air_sem, policy_swapFlag, entry_swapFlag, frame_swapFlag, air_swapFlag_atomic0, source_8]
 
 theorem swapFlag_fix (args : List Value)
     (h : argsOk air_swapFlag air_swapFlag.params.toList args = true) :
@@ -43000,13 +43000,13 @@ theorem xchgRace_step (p0 : BitVec 32) (p1 : BitVec 32) :
     execFunc program genC air_xchgRace [(Value.int false 32 p0), (Value.int false 32 p1)] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.xchgRace p0 p1 := by
   conv => rhs; rw [Threads.xchgRace]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_abiCalls, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, genC, gen]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_abiCalls, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, genC, gen])
     | rfl)
 
 theorem xchgRace_fix (args : List Value)
@@ -43030,7 +43030,7 @@ theorem genC_fixpoint : FixpointC program genC concTable :=
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Threads.Tgt program table concTable) genC := by
-  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl fun name args h => ?_)
+  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl (by decide +kernel) fun name args h => ?_)
   unfold genC
   split <;> first | rfl | exact absurd (by decide) h
 
@@ -43131,921 +43131,5 @@ theorem xchgRace_sound (p0 : BitVec 32) (p1 : BitVec 32) :
   have h := runConc_le_gen "threads.xchgRace" [(Value.int false 32 p0), (Value.int false 32 p1)]
   simp only [genC, air_sem] at h
   exact h
-
-/-! ## The exported functions
-
-`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
-
-* `atomic.Value(threads.Phase).init` raw: an equality
-* `atomic.Value(u32).init` raw: an equality
-* `threads.bump` raw: `⊑`
-* `threads.claim` raw: `⊑`
-* `threads.claimOnce` raw: `⊑`
-* `threads.disjoint` raw: `⊑`
-* `threads.race` raw: `⊑`
-* `threads.swapFlag` raw: `⊑`
-* `threads.writeFlag` raw: `⊑`
-* `threads.xchgRace` raw: `⊑`
--/
-
-/-- `atomic.Value(threads.Phase).init` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
-  { source_0 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 3, .alloc⟩,
-    ⟨3, 4, (.fieldPtr (.inst 2) 0)⟩,
-    ⟨4, 2, (.store (.inst 3) (.inst 0))⟩,
-    ⟨5, 2, (.line 2)⟩,
-    ⟨6, 5, (.retLoad (.inst 2))⟩] }
-
-/-- `atomic.Value(u32).init` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
-  { source_1 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 3, .alloc⟩,
-    ⟨3, 4, (.fieldPtr (.inst 2) 0)⟩,
-    ⟨4, 2, (.store (.inst 3) (.inst 0))⟩,
-    ⟨5, 2, (.line 2)⟩,
-    ⟨6, 5, (.retLoad (.inst 2))⟩] }
-
-/-- `threads.bump` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
-  { source_2 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, .alloc⟩,
-    ⟨2, 1, (.store (.inst 1) (.inst 0))⟩,
-    ⟨3, 3, (.bitcast false (.inst 1))⟩,
-    ⟨4, 1, (.line 2)⟩,
-    ⟨5, 4, .alloc⟩,
-    ⟨6, 1, (.store (.inst 5) (.int 5 (0 : Int)))⟩,
-    ⟨7, 1, (.dbg (some "i") (some (.inst 5)))⟩,
-    ⟨8, 1, (.block #[⟨9, 6, (.loop #[⟨10, 1, (.block #[⟨11, 1, (.line 3)⟩,
-    ⟨12, 5, (.load (.inst 5))⟩,
-    ⟨13, 1, (.line 3)⟩,
-    ⟨14, 0, (.load (.inst 3))⟩,
-    ⟨15, 4, (.fieldPtr (.inst 14) 1)⟩,
-    ⟨16, 5, (.load (.inst 15))⟩,
-    ⟨17, 7, (.cmp .lt (.inst 12) (.inst 16))⟩,
-    ⟨48, 6, (.condBr (.inst 17) #[⟨19, 1, (.line 4)⟩,
-    ⟨20, 0, (.load (.inst 3))⟩,
-    ⟨21, 8, (.fieldPtr (.inst 20) 0)⟩,
-    ⟨22, 1, (.line 4)⟩,
-    ⟨23, 9, (.load (.inst 21))⟩,
-    ⟨24, 1, (.line 4)⟩,
-    ⟨25, 5, (.block #[⟨26, 1, (.dbg (some "self") (some (.inst 23)))⟩,
-    ⟨27, 1, (.dbg (some "operand") (some (.int 5 (1 : Int))))⟩,
-    ⟨28, 1, (.dbg (some "order") (some (.enumTag 10 (5 : Int))))⟩,
-    ⟨29, 8, .alloc⟩,
-    ⟨30, 1, (.store (.inst 29) (.inst 23))⟩,
-    ⟨31, 11, (.bitcast false (.inst 29))⟩,
-    ⟨32, 1, (.line 2)⟩,
-    ⟨33, 9, (.load (.inst 31))⟩,
-    ⟨34, 4, (.fieldPtr (.inst 33) 0)⟩,
-    ⟨35, 5, (.atomicRmw .add .seqCst (.inst 34) (.int 5 (1 : Int)))⟩,
-    ⟨36, 1, (.line 2)⟩,
-    ⟨37, 6, (.br 25 (.inst 35))⟩])⟩,
-    ⟨38, 1, (.line 5)⟩,
-    ⟨39, 1, (.dbg none none)⟩,
-    ⟨41, 1, (.line 3)⟩,
-    ⟨42, 5, (.load (.inst 5))⟩,
-    ⟨43, 1, (.line 3)⟩,
-    ⟨44, 5, (.arith .add .checked (.inst 42) (.int 5 (1 : Int)))⟩,
-    ⟨45, 1, (.store (.inst 5) (.inst 44))⟩,
-    ⟨46, 6, (.br 10 .void)⟩] #[⟨47, 6, (.br 8 .void)⟩])⟩])⟩,
-    ⟨49, 6, (.repeat 9)⟩])⟩])⟩,
-    ⟨50, 6, (.ret .void)⟩] }
-
-/-- `threads.claim` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
-  { source_3 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, .alloc⟩,
-    ⟨2, 1, (.store (.inst 1) (.inst 0))⟩,
-    ⟨3, 3, (.bitcast false (.inst 1))⟩,
-    ⟨4, 1, (.line 2)⟩,
-    ⟨5, 1, (.block #[⟨6, 1, (.line 2)⟩,
-    ⟨7, 0, (.load (.inst 3))⟩,
-    ⟨8, 4, (.fieldPtr (.inst 7) 0)⟩,
-    ⟨9, 1, (.line 2)⟩,
-    ⟨10, 5, (.load (.inst 8))⟩,
-    ⟨11, 1, (.line 2)⟩,
-    ⟨12, 6, (.block #[⟨13, 1, (.dbg (some "self") (some (.inst 10)))⟩,
-    ⟨14, 1, (.dbg (some "expected_value") (some (.enumTag 7 (0 : Int))))⟩,
-    ⟨15, 1, (.dbg (some "new_value") (some (.enumTag 7 (1 : Int))))⟩,
-    ⟨16, 1, (.dbg (some "success_order") (some (.enumTag 8 (4 : Int))))⟩,
-    ⟨17, 1, (.dbg (some "fail_order") (some (.enumTag 8 (2 : Int))))⟩,
-    ⟨18, 4, .alloc⟩,
-    ⟨19, 1, (.store (.inst 18) (.inst 10))⟩,
-    ⟨20, 9, (.bitcast false (.inst 18))⟩,
-    ⟨21, 1, (.line 8)⟩,
-    ⟨22, 5, (.load (.inst 20))⟩,
-    ⟨23, 10, (.fieldPtr (.inst 22) 0)⟩,
-    ⟨24, 6, (.cmpxchg false (.inst 23) (.enumTag 7 (0 : Int)) (.enumTag 7 (1 : Int)) .acqRel .acquire)⟩,
-    ⟨25, 1, (.line 8)⟩,
-    ⟨26, 11, (.br 12 (.inst 24))⟩])⟩,
-    ⟨27, 12, (.isNull (.inst 12))⟩,
-    ⟨49, 11, (.condBr (.inst 27) #[⟨28, 1, (.line 3)⟩,
-    ⟨29, 0, (.load (.inst 3))⟩,
-    ⟨30, 13, (.fieldPtr (.inst 29) 1)⟩,
-    ⟨31, 1, (.line 3)⟩,
-    ⟨32, 14, (.load (.inst 30))⟩,
-    ⟨33, 1, (.line 3)⟩,
-    ⟨34, 15, (.block #[⟨35, 1, (.dbg (some "self") (some (.inst 32)))⟩,
-    ⟨36, 1, (.dbg (some "operand") (some (.int 15 (1 : Int))))⟩,
-    ⟨37, 1, (.dbg (some "order") (some (.enumTag 8 (1 : Int))))⟩,
-    ⟨38, 13, .alloc⟩,
-    ⟨39, 1, (.store (.inst 38) (.inst 32))⟩,
-    ⟨40, 16, (.bitcast false (.inst 38))⟩,
-    ⟨41, 1, (.line 2)⟩,
-    ⟨42, 14, (.load (.inst 40))⟩,
-    ⟨43, 17, (.fieldPtr (.inst 42) 0)⟩,
-    ⟨44, 15, (.atomicRmw .add .monotonic (.inst 43) (.int 15 (1 : Int)))⟩,
-    ⟨45, 1, (.line 2)⟩,
-    ⟨46, 11, (.br 34 (.inst 44))⟩])⟩,
-    ⟨47, 11, (.br 5 .void)⟩] #[⟨48, 11, (.br 5 .void)⟩])⟩])⟩,
-    ⟨50, 11, (.ret .void)⟩] }
-
-/-- `threads.claimOnce` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
-  { source_4 with body :=
-    #[⟨0, 1, (.line 2)⟩,
-    ⟨1, 2, .alloc⟩,
-    ⟨2, 1, (.line 2)⟩,
-    ⟨4, 3, (.call (.func "atomic.Value(threads.Phase).init" false none) #[(.enumTag 5 (0 : Int))])⟩,
-    ⟨5, 1, (.store (.inst 1) (.inst 4))⟩,
-    ⟨7, 1, (.dbg (some "phase") (some (.inst 1)))⟩,
-    ⟨8, 1, (.line 3)⟩,
-    ⟨9, 6, .alloc⟩,
-    ⟨10, 1, (.line 3)⟩,
-    ⟨11, 7, (.call (.func "atomic.Value(u32).init" false none) #[(.int 9 (0 : Int))])⟩,
-    ⟨12, 1, (.store (.inst 9) (.inst 11))⟩,
-    ⟨14, 1, (.dbg (some "wins") (some (.inst 9)))⟩,
-    ⟨15, 1, (.line 4)⟩,
-    ⟨16, 10, .alloc⟩,
-    ⟨17, 11, (.fieldPtr (.inst 16) 0)⟩,
-    ⟨18, 1, (.store (.inst 17) (.inst 1))⟩,
-    ⟨19, 12, (.fieldPtr (.inst 16) 1)⟩,
-    ⟨20, 1, (.store (.inst 19) (.inst 9))⟩,
-    ⟨21, 1, (.dbg (some "ctx") (some (.inst 16)))⟩,
-    ⟨22, 1, (.line 5)⟩,
-    ⟨24, 13, (.aggregateInit #[(.inst 16)])⟩,
-    ⟨26, 1, (.line 5)⟩,
-    ⟨27, 14, (.call (.func "Thread.spawn__anon_2fe511292441" false (some "threads.claim")) #[(.agg 16 #[(.int 17 (16777216 : Int)), (.optNull 18)]), (.inst 24)])⟩,
-    ⟨33, 19, (.try (.inst 27) #[⟨28, 20, (.errCode (.inst 27))⟩,
-    ⟨29, 1, (.line 5)⟩,
-    ⟨30, 21, (.bitcast false (.inst 28))⟩,
-    ⟨31, 0, (.wrapErr (.inst 30))⟩,
-    ⟨32, 22, (.ret (.inst 31))⟩])⟩,
-    ⟨34, 23, .alloc⟩,
-    ⟨35, 1, (.store (.inst 34) (.inst 33))⟩,
-    ⟨36, 24, (.bitcast false (.inst 34))⟩,
-    ⟨37, 1, (.dbg (some "h1") (some (.inst 33)))⟩,
-    ⟨38, 1, (.line 7)⟩,
-    ⟨40, 13, (.aggregateInit #[(.inst 16)])⟩,
-    ⟨42, 1, (.line 7)⟩,
-    ⟨43, 14, (.call (.func "Thread.spawn__anon_2fe511292441" false (some "threads.claim")) #[(.agg 16 #[(.int 17 (16777216 : Int)), (.optNull 18)]), (.inst 40)])⟩,
-    ⟨53, 19, (.try (.inst 43) #[⟨44, 20, (.errCode (.inst 43))⟩,
-    ⟨45, 1, (.line 6)⟩,
-    ⟨46, 19, (.load (.inst 36))⟩,
-    ⟨47, 1, (.line 6)⟩,
-    ⟨48, 1, (.call (.func "Thread.join" false none) #[(.inst 46)])⟩,
-    ⟨49, 1, (.line 7)⟩,
-    ⟨50, 21, (.bitcast false (.inst 44))⟩,
-    ⟨51, 0, (.wrapErr (.inst 50))⟩,
-    ⟨52, 22, (.ret (.inst 51))⟩])⟩,
-    ⟨54, 23, .alloc⟩,
-    ⟨55, 1, (.store (.inst 54) (.inst 53))⟩,
-    ⟨56, 24, (.bitcast false (.inst 54))⟩,
-    ⟨57, 1, (.dbg (some "h2") (some (.inst 53)))⟩,
-    ⟨58, 1, (.line 8)⟩,
-    ⟨59, 19, (.load (.inst 36))⟩,
-    ⟨60, 1, (.line 8)⟩,
-    ⟨61, 1, (.call (.func "Thread.join" false none) #[(.inst 59)])⟩,
-    ⟨62, 1, (.line 9)⟩,
-    ⟨63, 19, (.load (.inst 56))⟩,
-    ⟨64, 1, (.line 9)⟩,
-    ⟨65, 1, (.call (.func "Thread.join" false none) #[(.inst 63)])⟩,
-    ⟨66, 1, (.line 10)⟩,
-    ⟨67, 26, (.bitcast false (.inst 9))⟩,
-    ⟨68, 1, (.line 10)⟩,
-    ⟨69, 9, (.block #[⟨70, 1, (.dbg (some "self") (some (.inst 67)))⟩,
-    ⟨71, 1, (.dbg (some "order") (some (.enumTag 27 (5 : Int))))⟩,
-    ⟨72, 28, .alloc⟩,
-    ⟨73, 1, (.store (.inst 72) (.inst 67))⟩,
-    ⟨74, 29, (.bitcast false (.inst 72))⟩,
-    ⟨75, 1, (.line 2)⟩,
-    ⟨76, 26, (.load (.inst 74))⟩,
-    ⟨77, 30, (.fieldPtr (.inst 76) 0)⟩,
-    ⟨78, 9, (.atomicLoad (.inst 77) .seqCst)⟩,
-    ⟨79, 1, (.line 2)⟩,
-    ⟨80, 22, (.br 69 (.inst 78))⟩])⟩,
-    ⟨81, 1, (.line 10)⟩,
-    ⟨82, 31, (.bitcast false (.inst 1))⟩,
-    ⟨83, 1, (.line 10)⟩,
-    ⟨84, 5, (.block #[⟨85, 1, (.dbg (some "self") (some (.inst 82)))⟩,
-    ⟨86, 1, (.dbg (some "order") (some (.enumTag 27 (5 : Int))))⟩,
-    ⟨87, 32, .alloc⟩,
-    ⟨88, 1, (.store (.inst 87) (.inst 82))⟩,
-    ⟨89, 33, (.bitcast false (.inst 87))⟩,
-    ⟨90, 1, (.line 2)⟩,
-    ⟨91, 31, (.load (.inst 89))⟩,
-    ⟨92, 34, (.fieldPtr (.inst 91) 0)⟩,
-    ⟨93, 5, (.atomicLoad (.inst 92) .seqCst)⟩,
-    ⟨94, 1, (.line 2)⟩,
-    ⟨95, 22, (.br 84 (.inst 93))⟩])⟩,
-    ⟨96, 9, (.bitcast false (.inst 84))⟩,
-    ⟨97, 1, (.line 10)⟩,
-    ⟨98, 9, (.arith .add .checked (.inst 69) (.inst 96))⟩,
-    ⟨99, 1, (.line 10)⟩,
-    ⟨100, 0, (.wrapErrPayload (.inst 98))⟩,
-    ⟨101, 22, (.ret (.inst 100))⟩] }
-
-/-- `threads.disjoint` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
-  { source_5 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 0, (.arg 1)⟩,
-    ⟨2, 2, (.line 2)⟩,
-    ⟨3, 3, .alloc⟩,
-    ⟨4, 2, (.store (.inst 3) (.int 0 (0 : Int)))⟩,
-    ⟨5, 2, (.dbg (some "x") (some (.inst 3)))⟩,
-    ⟨6, 2, (.line 3)⟩,
-    ⟨7, 3, .alloc⟩,
-    ⟨8, 2, (.store (.inst 7) (.int 0 (0 : Int)))⟩,
-    ⟨9, 2, (.dbg (some "y") (some (.inst 7)))⟩,
-    ⟨10, 2, (.line 4)⟩,
-    ⟨11, 4, .alloc⟩,
-    ⟨12, 5, (.fieldPtr (.inst 11) 0)⟩,
-    ⟨13, 2, (.store (.inst 12) (.inst 3))⟩,
-    ⟨14, 3, (.fieldPtr (.inst 11) 1)⟩,
-    ⟨15, 2, (.store (.inst 14) (.inst 0))⟩,
-    ⟨16, 2, (.dbg (some "c1") (some (.inst 11)))⟩,
-    ⟨17, 2, (.line 5)⟩,
-    ⟨18, 4, .alloc⟩,
-    ⟨19, 5, (.fieldPtr (.inst 18) 0)⟩,
-    ⟨20, 2, (.store (.inst 19) (.inst 7))⟩,
-    ⟨21, 3, (.fieldPtr (.inst 18) 1)⟩,
-    ⟨22, 2, (.store (.inst 21) (.inst 1))⟩,
-    ⟨23, 2, (.dbg (some "c2") (some (.inst 18)))⟩,
-    ⟨24, 2, (.line 6)⟩,
-    ⟨26, 6, (.aggregateInit #[(.inst 11)])⟩,
-    ⟨28, 2, (.line 6)⟩,
-    ⟨29, 7, (.call (.func "Thread.spawn__anon_38b097f79758" false (some "threads.writeFlag")) #[(.agg 9 #[(.int 10 (16777216 : Int)), (.optNull 11)]), (.inst 26)])⟩,
-    ⟨35, 12, (.try (.inst 29) #[⟨30, 13, (.errCode (.inst 29))⟩,
-    ⟨31, 2, (.line 6)⟩,
-    ⟨32, 14, (.bitcast false (.inst 30))⟩,
-    ⟨33, 1, (.wrapErr (.inst 32))⟩,
-    ⟨34, 15, (.ret (.inst 33))⟩])⟩,
-    ⟨36, 16, .alloc⟩,
-    ⟨37, 2, (.store (.inst 36) (.inst 35))⟩,
-    ⟨38, 17, (.bitcast false (.inst 36))⟩,
-    ⟨39, 2, (.dbg (some "h1") (some (.inst 35)))⟩,
-    ⟨40, 2, (.line 8)⟩,
-    ⟨42, 6, (.aggregateInit #[(.inst 18)])⟩,
-    ⟨44, 2, (.line 8)⟩,
-    ⟨45, 7, (.call (.func "Thread.spawn__anon_38b097f79758" false (some "threads.writeFlag")) #[(.agg 9 #[(.int 10 (16777216 : Int)), (.optNull 11)]), (.inst 42)])⟩,
-    ⟨55, 12, (.try (.inst 45) #[⟨46, 13, (.errCode (.inst 45))⟩,
-    ⟨47, 2, (.line 7)⟩,
-    ⟨48, 12, (.load (.inst 38))⟩,
-    ⟨49, 2, (.line 7)⟩,
-    ⟨50, 2, (.call (.func "Thread.join" false none) #[(.inst 48)])⟩,
-    ⟨51, 2, (.line 8)⟩,
-    ⟨52, 14, (.bitcast false (.inst 46))⟩,
-    ⟨53, 1, (.wrapErr (.inst 52))⟩,
-    ⟨54, 15, (.ret (.inst 53))⟩])⟩,
-    ⟨56, 16, .alloc⟩,
-    ⟨57, 2, (.store (.inst 56) (.inst 55))⟩,
-    ⟨58, 17, (.bitcast false (.inst 56))⟩,
-    ⟨59, 2, (.dbg (some "h2") (some (.inst 55)))⟩,
-    ⟨60, 2, (.line 9)⟩,
-    ⟨61, 12, (.load (.inst 38))⟩,
-    ⟨62, 2, (.line 9)⟩,
-    ⟨63, 2, (.call (.func "Thread.join" false none) #[(.inst 61)])⟩,
-    ⟨64, 2, (.line 10)⟩,
-    ⟨65, 12, (.load (.inst 58))⟩,
-    ⟨66, 2, (.line 10)⟩,
-    ⟨67, 2, (.call (.func "Thread.join" false none) #[(.inst 65)])⟩,
-    ⟨68, 2, (.line 11)⟩,
-    ⟨69, 0, (.load (.inst 3))⟩,
-    ⟨70, 0, (.load (.inst 7))⟩,
-    ⟨71, 0, (.arith .add .wrap (.inst 69) (.inst 70))⟩,
-    ⟨72, 2, (.line 11)⟩,
-    ⟨73, 1, (.wrapErrPayload (.inst 71))⟩,
-    ⟨74, 15, (.ret (.inst 73))⟩] }
-
-/-- `threads.parallelCounter` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
-  { source_6 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, (.line 2)⟩,
-    ⟨2, 3, .alloc⟩,
-    ⟨3, 2, (.line 2)⟩,
-    ⟨5, 4, (.call (.func "atomic.Value(u32).init" false none) #[(.int 0 (0 : Int))])⟩,
-    ⟨6, 2, (.store (.inst 2) (.inst 5))⟩,
-    ⟨8, 2, (.dbg (some "counter") (some (.inst 2)))⟩,
-    ⟨9, 2, (.line 3)⟩,
-    ⟨10, 6, .alloc⟩,
-    ⟨11, 2, (.store (.inst 10) (.undef 7))⟩,
-    ⟨12, 2, (.dbg (some "ctxs") (some (.inst 10)))⟩,
-    ⟨13, 8, .alloc⟩,
-    ⟨14, 2, (.store (.inst 13) (.int 9 (0 : Int)))⟩,
-    ⟨15, 2, (.line 4)⟩,
-    ⟨16, 2, (.block #[⟨17, 10, (.loop #[⟨18, 9, (.load (.inst 13))⟩,
-    ⟨19, 2, (.block #[⟨20, 11, (.bitcast false (.inst 18))⟩,
-    ⟨21, 12, (.cmp .lt (.inst 20) (.int 11 (4 : Int)))⟩,
-    ⟨33, 10, (.condBr (.inst 21) #[⟨22, 13, (.elemPtr (.inst 10) (.inst 18))⟩,
-    ⟨23, 2, (.dbg (some "c") (some (.inst 22)))⟩,
-    ⟨24, 2, (.line 4)⟩,
-    ⟨25, 14, (.fieldPtr (.inst 22) 0)⟩,
-    ⟨26, 2, (.store (.inst 25) (.inst 2))⟩,
-    ⟨27, 15, (.fieldPtr (.inst 22) 1)⟩,
-    ⟨28, 2, (.store (.inst 27) (.inst 0))⟩,
-    ⟨29, 2, (.line 4)⟩,
-    ⟨30, 2, (.dbg none none)⟩,
-    ⟨31, 10, (.br 19 .void)⟩] #[⟨32, 10, (.br 16 .void)⟩])⟩])⟩,
-    ⟨34, 9, (.arith .add .unchecked (.inst 18) (.int 9 (1 : Int)))⟩,
-    ⟨35, 2, (.store (.inst 13) (.inst 34))⟩,
-    ⟨36, 10, (.repeat 17)⟩])⟩])⟩,
-    ⟨37, 2, (.line 5)⟩,
-    ⟨38, 16, .alloc⟩,
-    ⟨39, 2, (.store (.inst 38) (.undef 17))⟩,
-    ⟨40, 2, (.dbg (some "handles") (some (.inst 38)))⟩,
-    ⟨41, 2, (.line 6)⟩,
-    ⟨42, 8, .alloc⟩,
-    ⟨43, 2, (.store (.inst 42) (.int 9 (0 : Int)))⟩,
-    ⟨44, 2, (.dbg (some "started") (some (.inst 42)))⟩,
-    ⟨45, 8, .alloc⟩,
-    ⟨46, 2, (.store (.inst 45) (.int 9 (0 : Int)))⟩,
-    ⟨47, 2, (.line 8)⟩,
-    ⟨48, 2, (.block #[⟨49, 10, (.loop #[⟨50, 9, (.load (.inst 45))⟩,
-    ⟨51, 2, (.block #[⟨52, 11, (.bitcast false (.inst 50))⟩,
-    ⟨53, 12, (.cmp .lt (.inst 52) (.int 11 (4 : Int)))⟩,
-    ⟨121, 10, (.condBr (.inst 53) #[⟨54, 18, (.elemPtr (.inst 38) (.inst 50))⟩,
-    ⟨55, 2, (.dbg (some "h") (some (.inst 54)))⟩,
-    ⟨56, 13, (.elemPtr (.inst 10) (.inst 50))⟩,
-    ⟨57, 2, (.dbg (some "c") (some (.inst 56)))⟩,
-    ⟨58, 2, (.line 9)⟩,
-    ⟨60, 19, (.aggregateInit #[(.inst 56)])⟩,
-    ⟨62, 2, (.line 9)⟩,
-    ⟨63, 20, (.call (.func "Thread.spawn__anon_0e83ec0d980d" false (some "threads.bump")) #[(.agg 22 #[(.int 9 (16777216 : Int)), (.optNull 23)]), (.inst 60)])⟩,
-    ⟨110, 24, (.try (.inst 63) #[⟨64, 25, (.errCode (.inst 63))⟩,
-    ⟨65, 2, (.line 7)⟩,
-    ⟨66, 8, .alloc⟩,
-    ⟨67, 2, (.store (.inst 66) (.int 9 (0 : Int)))⟩,
-    ⟨68, 2, (.line 7)⟩,
-    ⟨69, 9, (.load (.inst 42))⟩,
-    ⟨70, 2, (.line 7)⟩,
-    ⟨71, 26, (.bitcast false (.inst 38))⟩,
-    ⟨72, 26, (.ptrAdd false (.inst 71) (.int 9 (0 : Int)))⟩,
-    ⟨73, 9, (.arith .sub .unchecked (.inst 69) (.int 9 (0 : Int)))⟩,
-    ⟨74, 12, (.cmp .le (.inst 69) (.int 9 (4 : Int)))⟩,
-    ⟨77, 2, (.block #[⟨78, 10, (.condBr (.inst 74) #[⟨79, 10, (.br 77 .void)⟩] #[⟨75, 10, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 69), (.int 9 (4 : Int))])⟩,
-    ⟨76, 10, .unreach⟩])⟩])⟩,
-    ⟨80, 28, (.slice (.inst 72) (.inst 73))⟩,
-    ⟨81, 9, (.sliceLen (.inst 80))⟩,
-    ⟨82, 2, (.block #[⟨83, 10, (.loop #[⟨84, 9, (.load (.inst 66))⟩,
-    ⟨85, 2, (.block #[⟨86, 11, (.bitcast false (.inst 84))⟩,
-    ⟨87, 11, (.bitcast false (.inst 81))⟩,
-    ⟨88, 12, (.cmp .lt (.inst 86) (.inst 87))⟩,
-    ⟨102, 10, (.condBr (.inst 88) #[⟨89, 24, (.sliceElemVal (.inst 80) (.inst 84))⟩,
-    ⟨90, 18, .alloc⟩,
-    ⟨91, 2, (.store (.inst 90) (.inst 89))⟩,
-    ⟨92, 29, (.bitcast false (.inst 90))⟩,
-    ⟨93, 2, (.dbg (some "h") (some (.inst 89)))⟩,
-    ⟨94, 2, (.line 7)⟩,
-    ⟨95, 24, (.load (.inst 92))⟩,
-    ⟨96, 2, (.line 7)⟩,
-    ⟨97, 2, (.call (.func "Thread.join" false none) #[(.inst 95)])⟩,
-    ⟨98, 2, (.line 7)⟩,
-    ⟨99, 2, (.dbg none none)⟩,
-    ⟨100, 10, (.br 85 .void)⟩] #[⟨101, 10, (.br 82 .void)⟩])⟩])⟩,
-    ⟨103, 9, (.arith .add .unchecked (.inst 84) (.int 9 (1 : Int)))⟩,
-    ⟨104, 2, (.store (.inst 66) (.inst 103))⟩,
-    ⟨105, 10, (.repeat 83)⟩])⟩])⟩,
-    ⟨106, 2, (.line 9)⟩,
-    ⟨107, 31, (.bitcast false (.inst 64))⟩,
-    ⟨108, 1, (.wrapErr (.inst 107))⟩,
-    ⟨109, 10, (.ret (.inst 108))⟩])⟩,
-    ⟨111, 2, (.store (.inst 54) (.inst 110))⟩,
-    ⟨112, 2, (.line 10)⟩,
-    ⟨113, 9, (.load (.inst 42))⟩,
-    ⟨114, 2, (.line 10)⟩,
-    ⟨115, 9, (.arith .add .checked (.inst 113) (.int 9 (1 : Int)))⟩,
-    ⟨116, 2, (.store (.inst 42) (.inst 115))⟩,
-    ⟨117, 2, (.line 11)⟩,
-    ⟨118, 2, (.dbg none none)⟩,
-    ⟨119, 10, (.br 51 .void)⟩] #[⟨120, 10, (.br 48 .void)⟩])⟩])⟩,
-    ⟨122, 9, (.arith .add .unchecked (.inst 50) (.int 9 (1 : Int)))⟩,
-    ⟨123, 2, (.store (.inst 45) (.inst 122))⟩,
-    ⟨124, 10, (.repeat 49)⟩])⟩])⟩,
-    ⟨125, 8, .alloc⟩,
-    ⟨126, 2, (.store (.inst 125) (.int 9 (0 : Int)))⟩,
-    ⟨127, 2, (.line 12)⟩,
-    ⟨128, 2, (.block #[⟨129, 10, (.loop #[⟨130, 9, (.load (.inst 125))⟩,
-    ⟨131, 2, (.block #[⟨132, 11, (.bitcast false (.inst 130))⟩,
-    ⟨133, 12, (.cmp .lt (.inst 132) (.int 11 (4 : Int)))⟩,
-    ⟨148, 10, (.condBr (.inst 133) #[⟨134, 18, (.elemPtr (.inst 38) (.inst 130))⟩,
-    ⟨135, 32, .alloc⟩,
-    ⟨136, 2, (.store (.inst 135) (.inst 134))⟩,
-    ⟨137, 33, (.bitcast false (.inst 135))⟩,
-    ⟨138, 2, (.dbg (some "h") (some (.inst 134)))⟩,
-    ⟨139, 2, (.line 12)⟩,
-    ⟨140, 18, (.load (.inst 137))⟩,
-    ⟨141, 24, (.load (.inst 140))⟩,
-    ⟨142, 2, (.line 12)⟩,
-    ⟨143, 2, (.call (.func "Thread.join" false none) #[(.inst 141)])⟩,
-    ⟨144, 2, (.line 12)⟩,
-    ⟨145, 2, (.dbg none none)⟩,
-    ⟨146, 10, (.br 131 .void)⟩] #[⟨147, 10, (.br 128 .void)⟩])⟩])⟩,
-    ⟨149, 9, (.arith .add .unchecked (.inst 130) (.int 9 (1 : Int)))⟩,
-    ⟨150, 2, (.store (.inst 125) (.inst 149))⟩,
-    ⟨151, 10, (.repeat 129)⟩])⟩])⟩,
-    ⟨152, 2, (.line 13)⟩,
-    ⟨153, 34, (.bitcast false (.inst 2))⟩,
-    ⟨154, 2, (.line 13)⟩,
-    ⟨155, 0, (.block #[⟨156, 2, (.dbg (some "self") (some (.inst 153)))⟩,
-    ⟨157, 2, (.dbg (some "order") (some (.enumTag 35 (5 : Int))))⟩,
-    ⟨158, 36, .alloc⟩,
-    ⟨159, 2, (.store (.inst 158) (.inst 153))⟩,
-    ⟨160, 37, (.bitcast false (.inst 158))⟩,
-    ⟨161, 2, (.line 2)⟩,
-    ⟨162, 34, (.load (.inst 160))⟩,
-    ⟨163, 38, (.fieldPtr (.inst 162) 0)⟩,
-    ⟨164, 0, (.atomicLoad (.inst 163) .seqCst)⟩,
-    ⟨165, 2, (.line 2)⟩,
-    ⟨166, 10, (.br 155 (.inst 164))⟩])⟩,
-    ⟨167, 2, (.line 13)⟩,
-    ⟨168, 1, (.wrapErrPayload (.inst 155))⟩,
-    ⟨169, 10, (.ret (.inst 168))⟩] }
-
-/-- `threads.race` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_7 : Func :=
-  { source_7 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 0, (.arg 1)⟩,
-    ⟨2, 2, (.line 2)⟩,
-    ⟨3, 3, .alloc⟩,
-    ⟨4, 2, (.store (.inst 3) (.int 0 (0 : Int)))⟩,
-    ⟨5, 2, (.dbg (some "flag") (some (.inst 3)))⟩,
-    ⟨6, 2, (.line 3)⟩,
-    ⟨7, 4, .alloc⟩,
-    ⟨8, 5, (.fieldPtr (.inst 7) 0)⟩,
-    ⟨9, 2, (.store (.inst 8) (.inst 3))⟩,
-    ⟨10, 3, (.fieldPtr (.inst 7) 1)⟩,
-    ⟨11, 2, (.store (.inst 10) (.inst 0))⟩,
-    ⟨12, 2, (.dbg (some "c1") (some (.inst 7)))⟩,
-    ⟨13, 2, (.line 4)⟩,
-    ⟨14, 4, .alloc⟩,
-    ⟨15, 5, (.fieldPtr (.inst 14) 0)⟩,
-    ⟨16, 2, (.store (.inst 15) (.inst 3))⟩,
-    ⟨17, 3, (.fieldPtr (.inst 14) 1)⟩,
-    ⟨18, 2, (.store (.inst 17) (.inst 1))⟩,
-    ⟨19, 2, (.dbg (some "c2") (some (.inst 14)))⟩,
-    ⟨20, 2, (.line 5)⟩,
-    ⟨22, 6, (.aggregateInit #[(.inst 7)])⟩,
-    ⟨24, 2, (.line 5)⟩,
-    ⟨25, 7, (.call (.func "Thread.spawn__anon_38b097f79758" false (some "threads.writeFlag")) #[(.agg 9 #[(.int 10 (16777216 : Int)), (.optNull 11)]), (.inst 22)])⟩,
-    ⟨31, 12, (.try (.inst 25) #[⟨26, 13, (.errCode (.inst 25))⟩,
-    ⟨27, 2, (.line 5)⟩,
-    ⟨28, 14, (.bitcast false (.inst 26))⟩,
-    ⟨29, 1, (.wrapErr (.inst 28))⟩,
-    ⟨30, 15, (.ret (.inst 29))⟩])⟩,
-    ⟨32, 16, .alloc⟩,
-    ⟨33, 2, (.store (.inst 32) (.inst 31))⟩,
-    ⟨34, 17, (.bitcast false (.inst 32))⟩,
-    ⟨35, 2, (.dbg (some "h1") (some (.inst 31)))⟩,
-    ⟨36, 2, (.line 7)⟩,
-    ⟨38, 6, (.aggregateInit #[(.inst 14)])⟩,
-    ⟨40, 2, (.line 7)⟩,
-    ⟨41, 7, (.call (.func "Thread.spawn__anon_38b097f79758" false (some "threads.writeFlag")) #[(.agg 9 #[(.int 10 (16777216 : Int)), (.optNull 11)]), (.inst 38)])⟩,
-    ⟨51, 12, (.try (.inst 41) #[⟨42, 13, (.errCode (.inst 41))⟩,
-    ⟨43, 2, (.line 6)⟩,
-    ⟨44, 12, (.load (.inst 34))⟩,
-    ⟨45, 2, (.line 6)⟩,
-    ⟨46, 2, (.call (.func "Thread.join" false none) #[(.inst 44)])⟩,
-    ⟨47, 2, (.line 7)⟩,
-    ⟨48, 14, (.bitcast false (.inst 42))⟩,
-    ⟨49, 1, (.wrapErr (.inst 48))⟩,
-    ⟨50, 15, (.ret (.inst 49))⟩])⟩,
-    ⟨52, 16, .alloc⟩,
-    ⟨53, 2, (.store (.inst 52) (.inst 51))⟩,
-    ⟨54, 17, (.bitcast false (.inst 52))⟩,
-    ⟨55, 2, (.dbg (some "h2") (some (.inst 51)))⟩,
-    ⟨56, 2, (.line 8)⟩,
-    ⟨57, 12, (.load (.inst 34))⟩,
-    ⟨58, 2, (.line 8)⟩,
-    ⟨59, 2, (.call (.func "Thread.join" false none) #[(.inst 57)])⟩,
-    ⟨60, 2, (.line 9)⟩,
-    ⟨61, 12, (.load (.inst 54))⟩,
-    ⟨62, 2, (.line 9)⟩,
-    ⟨63, 2, (.call (.func "Thread.join" false none) #[(.inst 61)])⟩,
-    ⟨64, 2, (.line 10)⟩,
-    ⟨65, 0, (.load (.inst 3))⟩,
-    ⟨66, 2, (.line 10)⟩,
-    ⟨67, 1, (.wrapErrPayload (.inst 65))⟩,
-    ⟨68, 15, (.ret (.inst 67))⟩] }
-
-/-- `threads.swapFlag` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_8 : Func :=
-  { source_8 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, .alloc⟩,
-    ⟨2, 1, (.store (.inst 1) (.inst 0))⟩,
-    ⟨3, 3, (.bitcast false (.inst 1))⟩,
-    ⟨4, 1, (.line 2)⟩,
-    ⟨5, 0, (.load (.inst 3))⟩,
-    ⟨6, 4, (.fieldPtr (.inst 5) 0)⟩,
-    ⟨7, 1, (.line 2)⟩,
-    ⟨8, 5, (.load (.inst 6))⟩,
-    ⟨9, 1, (.line 2)⟩,
-    ⟨10, 0, (.load (.inst 3))⟩,
-    ⟨11, 6, (.fieldPtr (.inst 10) 1)⟩,
-    ⟨12, 7, (.load (.inst 11))⟩,
-    ⟨13, 1, (.line 2)⟩,
-    ⟨14, 7, (.block #[⟨15, 1, (.dbg (some "self") (some (.inst 8)))⟩,
-    ⟨16, 1, (.dbg (some "operand") (some (.inst 12)))⟩,
-    ⟨17, 1, (.dbg (some "order") (some (.enumTag 8 (5 : Int))))⟩,
-    ⟨18, 4, .alloc⟩,
-    ⟨19, 1, (.store (.inst 18) (.inst 8))⟩,
-    ⟨20, 9, (.bitcast false (.inst 18))⟩,
-    ⟨21, 1, (.line 2)⟩,
-    ⟨22, 5, (.load (.inst 20))⟩,
-    ⟨23, 6, (.fieldPtr (.inst 22) 0)⟩,
-    ⟨24, 7, (.atomicRmw .xchg .seqCst (.inst 23) (.inst 12))⟩,
-    ⟨25, 1, (.line 2)⟩,
-    ⟨26, 10, (.br 14 (.inst 24))⟩])⟩,
-    ⟨27, 10, (.ret .void)⟩] }
-
-/-- `threads.writeFlag` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_9 : Func :=
-  { source_9 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 2, .alloc⟩,
-    ⟨2, 1, (.store (.inst 1) (.inst 0))⟩,
-    ⟨3, 3, (.bitcast false (.inst 1))⟩,
-    ⟨4, 1, (.line 2)⟩,
-    ⟨5, 0, (.load (.inst 3))⟩,
-    ⟨6, 4, (.fieldPtr (.inst 5) 0)⟩,
-    ⟨7, 5, (.load (.inst 6))⟩,
-    ⟨8, 1, (.line 2)⟩,
-    ⟨9, 0, (.load (.inst 3))⟩,
-    ⟨10, 5, (.fieldPtr (.inst 9) 1)⟩,
-    ⟨11, 6, (.load (.inst 10))⟩,
-    ⟨12, 1, (.store (.inst 7) (.inst 11))⟩,
-    ⟨13, 7, (.ret .void)⟩] }
-
-/-- `threads.xchgRace` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_10 : Func :=
-  { source_10 with body :=
-    #[⟨0, 0, (.arg 0)⟩,
-    ⟨1, 0, (.arg 1)⟩,
-    ⟨2, 2, (.line 2)⟩,
-    ⟨3, 3, .alloc⟩,
-    ⟨4, 2, (.line 2)⟩,
-    ⟨5, 4, (.call (.func "atomic.Value(u32).init" false none) #[(.int 0 (0 : Int))])⟩,
-    ⟨6, 2, (.store (.inst 3) (.inst 5))⟩,
-    ⟨8, 2, (.dbg (some "flag") (some (.inst 3)))⟩,
-    ⟨9, 2, (.line 3)⟩,
-    ⟨10, 6, .alloc⟩,
-    ⟨11, 7, (.fieldPtr (.inst 10) 0)⟩,
-    ⟨12, 2, (.store (.inst 11) (.inst 3))⟩,
-    ⟨13, 8, (.fieldPtr (.inst 10) 1)⟩,
-    ⟨14, 2, (.store (.inst 13) (.inst 0))⟩,
-    ⟨15, 2, (.dbg (some "c1") (some (.inst 10)))⟩,
-    ⟨16, 2, (.line 4)⟩,
-    ⟨17, 6, .alloc⟩,
-    ⟨18, 7, (.fieldPtr (.inst 17) 0)⟩,
-    ⟨19, 2, (.store (.inst 18) (.inst 3))⟩,
-    ⟨20, 8, (.fieldPtr (.inst 17) 1)⟩,
-    ⟨21, 2, (.store (.inst 20) (.inst 1))⟩,
-    ⟨22, 2, (.dbg (some "c2") (some (.inst 17)))⟩,
-    ⟨23, 2, (.line 5)⟩,
-    ⟨25, 9, (.aggregateInit #[(.inst 10)])⟩,
-    ⟨27, 2, (.line 5)⟩,
-    ⟨28, 10, (.call (.func "Thread.spawn__anon_5f7c1be7b058" false (some "threads.swapFlag")) #[(.agg 12 #[(.int 13 (16777216 : Int)), (.optNull 14)]), (.inst 25)])⟩,
-    ⟨34, 15, (.try (.inst 28) #[⟨29, 16, (.errCode (.inst 28))⟩,
-    ⟨30, 2, (.line 5)⟩,
-    ⟨31, 17, (.bitcast false (.inst 29))⟩,
-    ⟨32, 1, (.wrapErr (.inst 31))⟩,
-    ⟨33, 18, (.ret (.inst 32))⟩])⟩,
-    ⟨35, 19, .alloc⟩,
-    ⟨36, 2, (.store (.inst 35) (.inst 34))⟩,
-    ⟨37, 20, (.bitcast false (.inst 35))⟩,
-    ⟨38, 2, (.dbg (some "h1") (some (.inst 34)))⟩,
-    ⟨39, 2, (.line 7)⟩,
-    ⟨41, 9, (.aggregateInit #[(.inst 17)])⟩,
-    ⟨43, 2, (.line 7)⟩,
-    ⟨44, 10, (.call (.func "Thread.spawn__anon_5f7c1be7b058" false (some "threads.swapFlag")) #[(.agg 12 #[(.int 13 (16777216 : Int)), (.optNull 14)]), (.inst 41)])⟩,
-    ⟨54, 15, (.try (.inst 44) #[⟨45, 16, (.errCode (.inst 44))⟩,
-    ⟨46, 2, (.line 6)⟩,
-    ⟨47, 15, (.load (.inst 37))⟩,
-    ⟨48, 2, (.line 6)⟩,
-    ⟨49, 2, (.call (.func "Thread.join" false none) #[(.inst 47)])⟩,
-    ⟨50, 2, (.line 7)⟩,
-    ⟨51, 17, (.bitcast false (.inst 45))⟩,
-    ⟨52, 1, (.wrapErr (.inst 51))⟩,
-    ⟨53, 18, (.ret (.inst 52))⟩])⟩,
-    ⟨55, 19, .alloc⟩,
-    ⟨56, 2, (.store (.inst 55) (.inst 54))⟩,
-    ⟨57, 20, (.bitcast false (.inst 55))⟩,
-    ⟨58, 2, (.dbg (some "h2") (some (.inst 54)))⟩,
-    ⟨59, 2, (.line 8)⟩,
-    ⟨60, 15, (.load (.inst 37))⟩,
-    ⟨61, 2, (.line 8)⟩,
-    ⟨62, 2, (.call (.func "Thread.join" false none) #[(.inst 60)])⟩,
-    ⟨63, 2, (.line 9)⟩,
-    ⟨64, 15, (.load (.inst 57))⟩,
-    ⟨65, 2, (.line 9)⟩,
-    ⟨66, 2, (.call (.func "Thread.join" false none) #[(.inst 64)])⟩,
-    ⟨67, 2, (.line 10)⟩,
-    ⟨68, 22, (.bitcast false (.inst 3))⟩,
-    ⟨69, 2, (.line 10)⟩,
-    ⟨70, 0, (.block #[⟨71, 2, (.dbg (some "self") (some (.inst 68)))⟩,
-    ⟨72, 2, (.dbg (some "order") (some (.enumTag 23 (5 : Int))))⟩,
-    ⟨73, 24, .alloc⟩,
-    ⟨74, 2, (.store (.inst 73) (.inst 68))⟩,
-    ⟨75, 25, (.bitcast false (.inst 73))⟩,
-    ⟨76, 2, (.line 2)⟩,
-    ⟨77, 22, (.load (.inst 75))⟩,
-    ⟨78, 26, (.fieldPtr (.inst 77) 0)⟩,
-    ⟨79, 0, (.atomicLoad (.inst 78) .seqCst)⟩,
-    ⟨80, 2, (.line 2)⟩,
-    ⟨81, 18, (.br 70 (.inst 79))⟩])⟩,
-    ⟨82, 2, (.line 10)⟩,
-    ⟨83, 1, (.wrapErrPayload (.inst 70))⟩,
-    ⟨84, 18, (.ret (.inst 83))⟩] }
-
-/-- The exported program. -/
-def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7, raw_8, raw_9, raw_10] }
-
-instance : Models rawProgram := .empty rfl
-
-/-- The two programs differ in the bodies of their functions only. -/
-theorem rawAlike : Alike rawProgram program :=
-  .of_shells rfl rfl (.inl rfl)
-
-/-- The steps from `raw_0` to `source_0`. -/
-def rawSteps_0 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 5 (.node .nil 2 1 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 6 (.node .nil 6 4 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 6 .nil) 5 1 (.node .nil 6 5 .nil))) 7)]
-
-/-- The steps from `raw_1` to `source_1`. -/
-def rawSteps_1 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 5 (.node .nil 2 1 .nil)) 3 2 (.node (.node .nil 4 3 .nil) 5 6 (.node .nil 6 4 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 4 (.node (.node .nil 4 6 .nil) 5 1 (.node .nil 6 5 .nil))) 7)]
-
-/-- The steps from `raw_2` to `source_2`. -/
-def rawSteps_2 : List Step := [(.copies [1, 2, 3, 14, 20, 29, 30, 31, 33]), (.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 4 24 (.node .nil 5 1 (.node .nil 6 2 .nil))) 7 25 (.node (.node .nil 8 3 .nil) 9 4 (.node .nil 10 5 (.node .nil 11 26 .nil)))) 12 6 (.node (.node (.node .nil 13 27 .nil) 15 7 (.node .nil 16 8 (.node .nil 17 9 .nil))) 19 28 (.node (.node .nil 21 11 .nil) 22 29 (.node .nil 23 12 (.node .nil 24 30 .nil))))) 25 13 (.node (.node (.node (.node .nil 26 31 .nil) 27 32 (.node .nil 28 33 (.node .nil 32 34 .nil))) 34 14 (.node (.node .nil 35 15 .nil) 36 35 (.node .nil 37 16 (.node .nil 38 36 .nil)))) 39 37 (.node (.node (.node .nil 41 38 .nil) 42 17 (.node .nil 43 39 (.node .nil 44 18 .nil))) 45 19 (.node (.node .nil 46 20 (.node .nil 47 21 .nil)) 48 10 (.node .nil 49 22 (.node .nil 50 23 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 5 (.node .nil 2 6 (.node .nil 3 8 .nil))) 4 9 (.node (.node .nil 5 10 .nil) 6 12 (.node .nil 7 15 (.node .nil 8 16 .nil)))) 9 17 (.node (.node (.node .nil 10 48 .nil) 11 21 (.node .nil 12 23 (.node .nil 13 25 .nil))) 14 34 (.node (.node .nil 15 35 .nil) 16 37 (.node .nil 17 42 (.node .nil 18 44 .nil))))) 19 45 (.node (.node (.node (.node .nil 20 46 .nil) 21 47 (.node .nil 22 49 (.node .nil 23 50 .nil))) 24 4 (.node (.node .nil 25 7 .nil) 26 11 (.node .nil 27 13 (.node .nil 28 19 .nil)))) 29 22 (.node (.node (.node .nil 30 24 .nil) 31 26 (.node .nil 32 27 (.node .nil 33 28 .nil))) 34 32 (.node (.node .nil 35 36 (.node .nil 36 38 .nil)) 37 39 (.node .nil 38 41 (.node .nil 39 43 .nil)))))) 40)]
-
-/-- The steps from `raw_3` to `source_3`. -/
-def rawSteps_3 : List Step := [(.copies [1, 2, 3, 7, 18, 19, 20, 22, 29, 38, 39, 40, 42]), (.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 4 19 (.node .nil 5 1 .nil)) 6 20 (.node (.node .nil 8 2 .nil) 9 21 (.node .nil 10 3 (.node .nil 11 22 .nil)))) 12 4 (.node (.node (.node .nil 13 23 .nil) 14 24 (.node .nil 15 25 (.node .nil 16 26 .nil))) 17 27 (.node (.node .nil 21 28 .nil) 23 5 (.node .nil 24 6 (.node .nil 25 29 .nil))))) 26 7 (.node (.node (.node (.node .nil 27 8 .nil) 28 30 (.node .nil 30 10 (.node .nil 31 31 .nil))) 32 11 (.node (.node .nil 33 32 .nil) 34 12 (.node .nil 35 33 (.node .nil 36 34 .nil)))) 37 35 (.node (.node (.node .nil 41 36 .nil) 43 13 (.node .nil 44 14 (.node .nil 45 37 .nil))) 46 15 (.node (.node .nil 47 16 .nil) 48 17 (.node .nil 49 9 (.node .nil 50 18 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 5 (.node .nil 2 8 .nil)) 3 10 (.node (.node .nil 4 12 .nil) 5 23 (.node .nil 6 24 (.node .nil 7 26 .nil)))) 8 27 (.node (.node (.node .nil 9 49 .nil) 10 30 (.node .nil 11 32 (.node .nil 12 34 .nil))) 13 43 (.node (.node .nil 14 44 .nil) 15 46 (.node .nil 16 47 (.node .nil 17 48 .nil))))) 18 50 (.node (.node (.node (.node .nil 19 4 .nil) 20 6 (.node .nil 21 9 (.node .nil 22 11 .nil))) 23 13 (.node (.node .nil 24 14 .nil) 25 15 (.node .nil 26 16 (.node .nil 27 17 .nil)))) 28 21 (.node (.node (.node .nil 29 25 .nil) 30 28 (.node .nil 31 31 (.node .nil 32 33 .nil))) 33 35 (.node (.node .nil 34 36 .nil) 35 37 (.node .nil 36 41 (.node .nil 37 45 .nil)))))) 38)]
-
-/-- The steps from `raw_4` to `source_4`. -/
-def rawSteps_4 : List Step := [(.copies [34, 35, 36, 46, 54, 55, 56, 59, 63, 72, 73, 74, 76, 87, 88, 89, 91]), (.rename (.node (.node (.node (.node (.node (.node .nil 0 42 .nil) 1 0 (.node .nil 2 43 .nil)) 4 1 (.node (.node .nil 5 2 .nil) 7 44 (.node .nil 8 45 (.node .nil 9 3 .nil)))) 10 46 (.node (.node (.node .nil 11 4 .nil) 12 5 (.node .nil 14 47 (.node .nil 15 48 .nil))) 16 6 (.node (.node .nil 17 7 .nil) 18 8 (.node .nil 19 9 (.node .nil 20 10 .nil))))) 21 49 (.node (.node (.node (.node .nil 22 50 .nil) 24 11 (.node .nil 26 51 (.node .nil 27 12 .nil))) 28 14 (.node (.node .nil 29 52 .nil) 30 15 (.node .nil 31 16 (.node .nil 32 17 .nil)))) 33 13 (.node (.node (.node .nil 37 53 .nil) 38 54 (.node .nil 40 18 (.node .nil 42 55 .nil))) 43 19 (.node (.node .nil 44 21 .nil) 45 56 (.node .nil 47 57 (.node .nil 48 22 .nil)))))) 49 58 (.node (.node (.node (.node (.node .nil 50 23 .nil) 51 24 (.node .nil 52 25 (.node .nil 53 20 .nil))) 57 59 (.node (.node .nil 58 60 .nil) 60 61 (.node .nil 61 26 (.node .nil 62 62 .nil)))) 64 63 (.node (.node (.node .nil 65 27 .nil) 66 64 (.node .nil 67 28 (.node .nil 68 65 .nil))) 69 29 (.node (.node .nil 70 66 .nil) 71 67 (.node .nil 75 68 (.node .nil 77 30 .nil))))) 78 31 (.node (.node (.node (.node .nil 79 69 .nil) 80 32 (.node .nil 81 70 (.node .nil 82 33 .nil))) 83 71 (.node (.node .nil 84 34 .nil) 85 72 (.node .nil 86 73 (.node .nil 90 74 .nil)))) 92 35 (.node (.node (.node .nil 93 36 .nil) 94 75 (.node .nil 95 37 (.node .nil 96 38 .nil))) 97 76 (.node (.node .nil 98 39 .nil) 99 77 (.node .nil 100 40 (.node .nil 101 41 .nil))))))) (.node (.node (.node (.node (.node (.node .nil 0 1 .nil) 1 4 (.node .nil 2 5 .nil)) 3 9 (.node (.node .nil 4 11 .nil) 5 12 (.node .nil 6 16 (.node .nil 7 17 .nil)))) 8 18 (.node (.node (.node .nil 9 19 .nil) 10 20 (.node .nil 11 24 (.node .nil 12 27 .nil))) 13 33 (.node (.node .nil 14 28 .nil) 15 30 (.node .nil 16 31 (.node .nil 17 32 .nil))))) 18 40 (.node (.node (.node (.node .nil 19 43 .nil) 20 53 (.node .nil 21 44 (.node .nil 22 48 .nil))) 23 50 (.node (.node .nil 24 51 .nil) 25 52 (.node .nil 26 61 (.node .nil 27 65 .nil)))) 28 67 (.node (.node (.node .nil 29 69 .nil) 30 77 (.node .nil 31 78 (.node .nil 32 80 .nil))) 33 82 (.node (.node .nil 34 84 .nil) 35 92 (.node .nil 36 93 (.node .nil 37 95 .nil)))))) 38 96 (.node (.node (.node (.node (.node .nil 39 98 .nil) 40 100 (.node .nil 41 101 (.node .nil 42 0 .nil))) 43 2 (.node (.node .nil 44 7 .nil) 45 8 (.node .nil 46 10 (.node .nil 47 14 .nil)))) 48 15 (.node (.node (.node .nil 49 21 .nil) 50 22 (.node .nil 51 26 (.node .nil 52 29 .nil))) 53 37 (.node (.node .nil 54 38 .nil) 55 42 (.node .nil 56 45 (.node .nil 57 47 .nil))))) 58 49 (.node (.node (.node (.node .nil 59 57 .nil) 60 58 (.node .nil 61 60 (.node .nil 62 62 .nil))) 63 64 (.node (.node .nil 64 66 .nil) 65 68 (.node .nil 66 70 (.node .nil 67 71 .nil)))) 68 75 (.node (.node (.node .nil 69 79 .nil) 70 81 (.node .nil 71 83 (.node .nil 72 85 .nil))) 73 86 (.node (.node .nil 74 90 .nil) 75 94 (.node .nil 76 97 (.node .nil 77 99 .nil))))))) 78)]
-
-/-- The steps from `raw_5` to `source_5`. -/
-def rawSteps_5 : List Step := [(.copies [36, 37, 38, 48, 56, 57, 58, 61, 65]), (.rename (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 38 (.node (.node .nil 3 2 .nil) 4 3 (.node .nil 5 39 .nil))) 6 40 (.node (.node (.node .nil 7 4 .nil) 8 5 (.node .nil 9 41 .nil)) 10 42 (.node (.node .nil 11 6 .nil) 12 7 (.node .nil 13 8 .nil)))) 14 9 (.node (.node (.node (.node .nil 15 10 .nil) 16 43 (.node .nil 17 44 .nil)) 18 11 (.node (.node .nil 19 12 .nil) 20 13 (.node .nil 21 14 .nil))) 22 15 (.node (.node (.node .nil 23 45 .nil) 24 46 (.node .nil 26 16 .nil)) 28 47 (.node (.node .nil 29 17 .nil) 30 19 (.node .nil 31 48 .nil))))) 32 20 (.node (.node (.node (.node (.node .nil 33 21 .nil) 34 22 (.node .nil 35 18 .nil)) 39 49 (.node (.node .nil 40 50 .nil) 42 23 (.node .nil 44 51 .nil))) 45 24 (.node (.node (.node .nil 46 26 .nil) 47 52 (.node .nil 49 53 .nil)) 50 27 (.node (.node .nil 51 54 .nil) 52 28 (.node .nil 53 29 .nil)))) 54 30 (.node (.node (.node (.node .nil 55 25 .nil) 59 55 (.node .nil 60 56 .nil)) 62 57 (.node (.node .nil 63 31 .nil) 64 58 (.node .nil 66 59 .nil))) 67 32 (.node (.node (.node .nil 68 60 .nil) 69 33 (.node .nil 70 34 .nil)) 71 35 (.node (.node .nil 72 61 .nil) 73 36 (.node .nil 74 37 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node (.node .nil 3 4 .nil) 4 7 (.node .nil 5 8 .nil))) 6 11 (.node (.node (.node .nil 7 12 .nil) 8 13 (.node .nil 9 14 .nil)) 10 15 (.node (.node .nil 11 18 .nil) 12 19 (.node .nil 13 20 .nil)))) 14 21 (.node (.node (.node (.node .nil 15 22 .nil) 16 26 (.node .nil 17 29 .nil)) 18 35 (.node (.node .nil 19 30 .nil) 20 32 (.node .nil 21 33 .nil))) 22 34 (.node (.node (.node .nil 23 42 .nil) 24 45 (.node .nil 25 55 .nil)) 26 46 (.node (.node .nil 27 50 .nil) 28 52 (.node .nil 29 53 .nil))))) 30 54 (.node (.node (.node (.node (.node .nil 31 63 .nil) 32 67 (.node .nil 33 69 .nil)) 34 70 (.node (.node .nil 35 71 .nil) 36 73 (.node .nil 37 74 .nil))) 38 2 (.node (.node (.node .nil 39 5 .nil) 40 6 (.node .nil 41 9 .nil)) 42 10 (.node (.node .nil 43 16 .nil) 44 17 (.node .nil 45 23 .nil)))) 46 24 (.node (.node (.node (.node .nil 47 28 .nil) 48 31 (.node .nil 49 39 .nil)) 50 40 (.node (.node .nil 51 44 .nil) 52 47 (.node .nil 53 49 .nil))) 54 51 (.node (.node (.node .nil 55 59 .nil) 56 60 (.node .nil 57 62 .nil)) 58 64 (.node (.node .nil 59 66 .nil) 60 68 (.node .nil 61 72 .nil)))))) 62)]
-
-/-- The steps from `raw_7` to `source_7`. -/
-def rawSteps_7 : List Step := [(.copies [32, 33, 34, 44, 52, 53, 54, 57, 61]), (.rename (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 34 (.node (.node .nil 3 2 .nil) 4 3 (.node .nil 5 35 .nil))) 6 36 (.node (.node .nil 7 4 (.node .nil 8 5 .nil)) 9 6 (.node (.node .nil 10 7 .nil) 11 8 (.node .nil 12 37 .nil)))) 13 38 (.node (.node (.node .nil 14 9 (.node .nil 15 10 .nil)) 16 11 (.node (.node .nil 17 12 .nil) 18 13 (.node .nil 19 39 .nil))) 20 40 (.node (.node .nil 22 14 (.node .nil 24 41 .nil)) 25 15 (.node (.node .nil 26 17 .nil) 27 42 (.node .nil 28 18 .nil))))) 29 19 (.node (.node (.node (.node .nil 30 20 (.node .nil 31 16 .nil)) 35 43 (.node (.node .nil 36 44 .nil) 38 21 (.node .nil 40 45 .nil))) 41 22 (.node (.node .nil 42 24 (.node .nil 43 46 .nil)) 45 47 (.node (.node .nil 46 25 .nil) 47 48 (.node .nil 48 26 .nil)))) 49 27 (.node (.node (.node .nil 50 28 (.node .nil 51 23 .nil)) 55 49 (.node (.node .nil 56 50 .nil) 58 51 (.node .nil 59 29 .nil))) 60 52 (.node (.node (.node .nil 62 53 .nil) 63 30 (.node .nil 64 54 .nil)) 65 31 (.node (.node .nil 66 55 .nil) 67 32 (.node .nil 68 33 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node (.node .nil 3 4 .nil) 4 7 (.node .nil 5 8 .nil))) 6 9 (.node (.node .nil 7 10 (.node .nil 8 11 .nil)) 9 14 (.node (.node .nil 10 15 .nil) 11 16 (.node .nil 12 17 .nil)))) 13 18 (.node (.node (.node .nil 14 22 (.node .nil 15 25 .nil)) 16 31 (.node (.node .nil 17 26 .nil) 18 28 (.node .nil 19 29 .nil))) 20 30 (.node (.node .nil 21 38 (.node .nil 22 41 .nil)) 23 51 (.node (.node .nil 24 42 .nil) 25 46 (.node .nil 26 48 .nil))))) 27 49 (.node (.node (.node (.node .nil 28 50 (.node .nil 29 59 .nil)) 30 63 (.node (.node .nil 31 65 .nil) 32 67 (.node .nil 33 68 .nil))) 34 2 (.node (.node .nil 35 5 (.node .nil 36 6 .nil)) 37 12 (.node (.node .nil 38 13 .nil) 39 19 (.node .nil 40 20 .nil)))) 41 24 (.node (.node (.node .nil 42 27 (.node .nil 43 35 .nil)) 44 36 (.node (.node .nil 45 40 .nil) 46 43 (.node .nil 47 45 .nil))) 48 47 (.node (.node (.node .nil 49 55 .nil) 50 56 (.node .nil 51 58 .nil)) 52 60 (.node (.node .nil 53 62 .nil) 54 64 (.node .nil 55 66 .nil)))))) 56)]
-
-/-- The steps from `raw_8` to `source_8`. -/
-def rawSteps_8 : List Step := [(.copies [1, 2, 3, 5, 10, 18, 19, 20, 22]), (.rename (.node (.node (.node (.node .nil 0 0 .nil) 4 10 (.node .nil 6 1 (.node .nil 7 11 .nil))) 8 2 (.node (.node .nil 9 12 .nil) 11 3 (.node .nil 12 4 (.node .nil 13 13 .nil)))) 14 5 (.node (.node (.node .nil 15 14 .nil) 16 15 (.node .nil 17 16 (.node .nil 21 17 .nil))) 23 6 (.node (.node .nil 24 7 .nil) 25 18 (.node .nil 26 8 (.node .nil 27 9 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 6 (.node .nil 2 8 (.node .nil 3 11 .nil))) 4 12 (.node (.node .nil 5 14 .nil) 6 23 (.node .nil 7 24 (.node .nil 8 26 .nil)))) 9 27 (.node (.node (.node .nil 10 4 .nil) 11 7 (.node .nil 12 9 (.node .nil 13 13 .nil))) 14 15 (.node (.node .nil 15 16 .nil) 16 17 (.node .nil 17 21 (.node .nil 18 25 .nil))))) 19)]
-
-/-- The steps from `raw_9` to `source_9`. -/
-def rawSteps_9 : List Step := [(.copies [1, 2, 3, 5, 9]), (.rename (.node (.node (.node .nil 0 0 .nil) 4 7 (.node .nil 6 1 (.node .nil 7 2 .nil))) 8 8 (.node (.node .nil 10 3 .nil) 11 4 (.node .nil 12 5 (.node .nil 13 6 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 6 (.node .nil 2 7 (.node .nil 3 10 .nil))) 4 11 (.node (.node .nil 5 12 .nil) 6 13 (.node .nil 7 4 (.node .nil 8 8 .nil)))) 9)]
-
-/-- The steps from `raw_10` to `source_10`. -/
-def rawSteps_10 : List Step := [(.copies [35, 36, 37, 47, 55, 56, 57, 60, 64, 73, 74, 75, 77]), (.rename (.node (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 39 .nil)) 3 2 (.node (.node .nil 4 40 .nil) 5 3 (.node .nil 6 4 .nil))) 8 41 (.node (.node (.node .nil 9 42 .nil) 10 5 (.node .nil 11 6 .nil)) 12 7 (.node (.node .nil 13 8 .nil) 14 9 (.node .nil 15 43 (.node .nil 16 44 .nil))))) 17 10 (.node (.node (.node (.node .nil 18 11 .nil) 19 12 (.node .nil 20 13 .nil)) 21 14 (.node (.node .nil 22 45 .nil) 23 46 (.node .nil 25 15 .nil))) 27 47 (.node (.node (.node .nil 28 16 .nil) 29 18 (.node .nil 30 48 .nil)) 31 19 (.node (.node .nil 32 20 .nil) 33 21 (.node .nil 34 17 (.node .nil 38 49 .nil)))))) 39 50 (.node (.node (.node (.node (.node .nil 41 22 .nil) 43 51 (.node .nil 44 23 .nil)) 45 25 (.node (.node .nil 46 52 .nil) 48 53 (.node .nil 49 26 .nil))) 50 54 (.node (.node (.node .nil 51 27 .nil) 52 28 (.node .nil 53 29 .nil)) 54 24 (.node (.node .nil 58 55 .nil) 59 56 (.node .nil 61 57 (.node .nil 62 30 .nil))))) 63 58 (.node (.node (.node (.node .nil 65 59 .nil) 66 31 (.node .nil 67 60 .nil)) 68 32 (.node (.node .nil 69 61 .nil) 70 33 (.node .nil 71 62 .nil))) 72 63 (.node (.node (.node .nil 76 64 .nil) 78 34 (.node .nil 79 35 .nil)) 80 65 (.node (.node .nil 81 36 .nil) 82 66 (.node .nil 83 37 (.node .nil 84 38 .nil))))))) (.node (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 3 .nil)) 3 5 (.node (.node .nil 4 6 .nil) 5 10 (.node .nil 6 11 .nil))) 7 12 (.node (.node (.node .nil 8 13 .nil) 9 14 (.node .nil 10 17 .nil)) 11 18 (.node (.node .nil 12 19 .nil) 13 20 (.node .nil 14 21 (.node .nil 15 25 .nil))))) 16 28 (.node (.node (.node (.node .nil 17 34 .nil) 18 29 (.node .nil 19 31 .nil)) 20 32 (.node (.node .nil 21 33 .nil) 22 41 (.node .nil 23 44 .nil))) 24 54 (.node (.node (.node .nil 25 45 .nil) 26 49 (.node .nil 27 51 .nil)) 28 52 (.node (.node .nil 29 53 .nil) 30 62 (.node .nil 31 66 (.node .nil 32 68 .nil)))))) 33 70 (.node (.node (.node (.node (.node .nil 34 78 .nil) 35 79 (.node .nil 36 81 .nil)) 37 83 (.node (.node .nil 38 84 .nil) 39 2 (.node .nil 40 4 .nil))) 41 8 (.node (.node (.node .nil 42 9 .nil) 43 15 (.node .nil 44 16 .nil)) 45 22 (.node (.node .nil 46 23 .nil) 47 27 (.node .nil 48 30 (.node .nil 49 38 .nil))))) 50 39 (.node (.node (.node (.node .nil 51 43 .nil) 52 46 (.node .nil 53 48 .nil)) 54 50 (.node (.node .nil 55 58 .nil) 56 59 (.node .nil 57 61 .nil))) 58 63 (.node (.node (.node .nil 59 65 .nil) 60 67 (.node .nil 61 69 .nil)) 62 71 (.node (.node .nil 63 72 .nil) 64 76 (.node .nil 65 80 (.node .nil 66 82 .nil))))))) 67)]
-
-set_option maxHeartbeats 868000 in
-set_option cbv.maxSteps 1270000 in
-set_option maxRecDepth 9850 in
-/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_0 :
-    Walk.everyBody (callsTo false []) source_0.body.toList = true ∧
-    Step.chain .eq rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
-    Walk.everyBody (callsTo false []) raw_0.body.toList = true ∧
-    Walk.everyBody (callsTo false []) source_1.body.toList = true ∧
-    Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 ∧
-    Walk.everyBody (callsTo false []) raw_1.body.toList = true ∧
-    Step.chain .le rawSteps_2 raw_2 = Step.chain .eq [] source_2 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
-
-set_option maxHeartbeats 756000 in
-set_option cbv.maxSteps 990000 in
-set_option maxRecDepth 8450 in
-/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_1 :
-    Step.chain .le rawSteps_3 raw_3 = Step.chain .eq [] source_3 := by
-  cbv
-
-set_option maxHeartbeats 1092000 in
-set_option cbv.maxSteps 1830000 in
-set_option maxRecDepth 12650 in
-/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_2 :
-    Step.chain .le rawSteps_4 raw_4 = Step.chain .eq [] source_4 := by
-  cbv
-
-set_option maxHeartbeats 932000 in
-set_option cbv.maxSteps 1430000 in
-set_option maxRecDepth 10650 in
-/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_3 :
-    Step.chain .le rawSteps_5 raw_5 = Step.chain .eq [] source_5 := by
-  cbv
-
-set_option maxHeartbeats 1164000 in
-set_option cbv.maxSteps 2010000 in
-set_option maxRecDepth 13550 in
-/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_4 :
-    Step.chain .le rawSteps_7 raw_7 = Step.chain .eq [] source_7 ∧
-    Step.chain .le rawSteps_8 raw_8 = Step.chain .eq [] source_8 ∧
-    Walk.everyBody (callsTo false []) source_9.body.toList = true ∧
-    Step.chain .le rawSteps_9 raw_9 = Step.chain .eq [] source_9 ∧
-    Walk.everyBody (callsTo false []) raw_9.body.toList = true := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> cbv
-
-set_option maxHeartbeats 988000 in
-set_option cbv.maxSteps 1570000 in
-set_option maxRecDepth 11350 in
-/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
-theorem raw_steps_5 :
-    Step.chain .le rawSteps_10 raw_10 = Step.chain .eq [] source_10 := by
-  cbv
-
-theorem raw_bound_0 : Bound .eq raw_0 source_0 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.1 rfl
-
-theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.1 rfl
-
-theorem raw_bound_2 : Bound .le raw_2 source_2 :=
-  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2 rfl
-
-theorem raw_bound_3 : Bound .le raw_3 source_3 :=
-  Step.bound_of_chain _ _ raw_steps_1 rfl
-
-theorem raw_bound_4 : Bound .le raw_4 source_4 :=
-  Step.bound_of_chain _ _ raw_steps_2 rfl
-
-theorem raw_bound_5 : Bound .le raw_5 source_5 :=
-  Step.bound_of_chain _ _ raw_steps_3 rfl
-
-theorem raw_bound_7 : Bound .le raw_7 source_7 :=
-  Step.bound_of_chain _ _ raw_steps_4.1 rfl
-
-theorem raw_bound_8 : Bound .le raw_8 source_8 :=
-  Step.bound_of_chain _ _ raw_steps_4.2.1 rfl
-
-theorem raw_bound_9 : Bound .le raw_9 source_9 :=
-  Step.bound_of_chain _ _ raw_steps_4.2.2.2.1 rfl
-
-theorem raw_bound_10 : Bound .le raw_10 source_10 :=
-  Step.bound_of_chain _ _ raw_steps_5 rfl
-
--- The exported program's step policy.
-theorem rawPolicies : rawProgram.tickPolicies =
-    #[("atomic.Value(threads.Phase).init", { loop := false, entry := false, frame := false }),
-      ("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
-      ("threads.bump", { loop := true, entry := false, frame := false }),
-      ("threads.claim", { loop := true, entry := false, frame := false }),
-      ("threads.claimOnce", { loop := true, entry := false, frame := false }),
-      ("threads.disjoint", { loop := true, entry := false, frame := false }),
-      ("threads.parallelCounter", { loop := true, entry := false, frame := false }),
-      ("threads.race", { loop := true, entry := false, frame := false }),
-      ("threads.swapFlag", { loop := true, entry := false, frame := false }),
-      ("threads.writeFlag", { loop := true, entry := false, frame := false }),
-      ("threads.xchgRace", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 166
-    [⟨"atomic.Value(threads.Phase).init", #[], #[], #[], false, false, false, false⟩,
-      ⟨"atomic.Value(u32).init", #[], #[], #[], false, false, false, false⟩,
-      ⟨"threads.bump", #[], #[], #[], true, true, false, false⟩,
-      ⟨"threads.claim", #[], #[], #[], true, true, false, false⟩,
-      ⟨"threads.claimOnce", #["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "Thread.spawn__anon_2fe511292441", "Thread.spawn__anon_2fe511292441", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "threads.claim"], #["threads.claim", "threads.claim"], true, true, false, false⟩,
-      ⟨"threads.disjoint", #["Thread.spawn__anon_38b097f79758", "Thread.spawn__anon_38b097f79758", "Thread.join", "Thread.join", "Thread.join"], #["threads.writeFlag"], #["threads.writeFlag", "threads.writeFlag"], true, true, false, false⟩,
-      ⟨"threads.parallelCounter", #["atomic.Value(u32).init", "Thread.spawn__anon_0e83ec0d980d", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "threads.bump"], #["threads.bump"], true, true, false, false⟩,
-      ⟨"threads.race", #["Thread.spawn__anon_38b097f79758", "Thread.spawn__anon_38b097f79758", "Thread.join", "Thread.join", "Thread.join"], #["threads.writeFlag"], #["threads.writeFlag", "threads.writeFlag"], true, true, false, false⟩,
-      ⟨"threads.swapFlag", #[], #[], #[], true, true, false, false⟩,
-      ⟨"threads.writeFlag", #[], #[], #[], true, false, false, false⟩,
-      ⟨"threads.xchgRace", #["atomic.Value(u32).init", "Thread.spawn__anon_5f7c1be7b058", "Thread.spawn__anon_5f7c1be7b058", "Thread.join", "Thread.join", "Thread.join"], #["atomic.Value(u32).init", "threads.swapFlag"], #["threads.swapFlag", "threads.swapFlag"], true, true, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-
-def rawNames_eq : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init"]
-
-def rawCalled_eq : Table := rawNames_eq
-
-theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
-    (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, trivial⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩)
-    (fun _ h => .inl h) hn args
-
-def rawNames_le : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "threads.writeFlag"]
-
-def rawCalled_le : Table := rawNames_le
-
-theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
-    RlM .le (run rawProgram n args) (run program n args) :=
-  have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
-  run_linked (r := .le) (called := rawCalled_le) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_4.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
-    (fun _ h => .inl h) hn args
-
-theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩
-
-/-- `atomic.Value(threads.Phase).init`, as exported. -/
-theorem atomic_Value_threads_Phase_init_raw (p0 : enum_threads'Phase) (m : Zig.Mem) :
-    (run rawProgram "atomic.Value(threads.Phase).init" [(Value.int false 32 (enum_threads'Phase.bits p0))]).run m =
-      (fun v => ((struct_atomic'Value!40!threads'Phase!41!.enc v), m)) <$> Threads.atomic_Value_threads_Phase_init p0 := by
-  have h : (run program "atomic.Value(threads.Phase).init" [(Value.int false 32 (enum_threads'Phase.bits p0))]).run m =
-      (fun v => ((struct_atomic'Value!40!threads'Phase!41!.enc v), m)) <$> Threads.atomic_Value_threads_Phase_init p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact atomic_Value_threads_Phase_init_run p0 m
-  rw [raw_run_eq (n := "atomic.Value(threads.Phase).init") (by decide) [(Value.int false 32 (enum_threads'Phase.bits p0))]]
-  exact h
-
-/-- `atomic.Value(u32).init`, as exported. -/
-theorem atomic_Value_u32_init_raw (p0 : BitVec 32) (m : Zig.Mem) :
-    (run rawProgram "atomic.Value(u32).init" [(Value.int false 32 p0)]).run m =
-      (fun v => ((struct_atomic'Value!40!u32!41!.enc v), m)) <$> Threads.atomic_Value_u32_init p0 := by
-  have h : (run program "atomic.Value(u32).init" [(Value.int false 32 p0)]).run m =
-      (fun v => ((struct_atomic'Value!40!u32!41!.enc v), m)) <$> Threads.atomic_Value_u32_init p0 := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact atomic_Value_u32_init_run p0 m
-  rw [raw_run_eq (n := "atomic.Value(u32).init") (by decide) [(Value.int false 32 p0)]]
-  exact h
-
-/-- `threads.writeFlag`, as exported. -/
-theorem writeFlag_raw (p0 : Zig.Ptr) (m : Zig.Mem) :
-    Lean.Order.PartialOrder.rel ((run rawProgram "threads.writeFlag" [(Value.ptr p0)]).run m)
-      ((fun r => (Value.void, r.2)) <$> (Threads.writeFlag p0).run m) := by
-  have h : (run program "threads.writeFlag" [(Value.ptr p0)]).run m =
-      (fun r => (Value.void, r.2)) <$> (Threads.writeFlag p0).run m := by
-    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
-    exact writeFlag_run p0 m
-  have hr := RlM.le_at (raw_run_le (n := "threads.writeFlag") (by decide) [(Value.ptr p0)]) m
-  exact h ▸ hr
-
-theorem raw_conc_le (n : String) (args : List Value) :
-    RlM .le (runConc Threads.Tgt rawProgram table concTable n args) (runConc Threads.Tgt program table concTable n args) :=
-  have h : Linked .le rawProgram program table := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
-  have hc : Linked .le rawProgram program concTable := ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩
-  have hr := runConc_linked (r := .le) Threads.Tgt h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args
-  hr
-
-/-- `threads.bump`, as exported. -/
-theorem bump_raw (p0 : Zig.Ptr) :
-    Lean.Order.PartialOrder.rel (runConc Threads.Tgt rawProgram table concTable "threads.bump" [(Value.ptr p0)])
-      ((fun _ => Value.void) <$> Threads.bump p0) :=
-  RlM.trans (r := .le) (raw_conc_le "threads.bump" [(Value.ptr p0)])
-    (RlM.of_eq (bump_run p0))
-
-/-- `threads.claim`, as exported. -/
-theorem claim_raw (p0 : Zig.Ptr) :
-    Lean.Order.PartialOrder.rel (runConc Threads.Tgt rawProgram table concTable "threads.claim" [(Value.ptr p0)])
-      ((fun _ => Value.void) <$> Threads.claim p0) :=
-  RlM.trans (r := .le) (raw_conc_le "threads.claim" [(Value.ptr p0)])
-    (RlM.of_eq (claim_run p0))
-
-/-- `threads.claimOnce`, as exported. -/
-theorem claimOnce_raw  :
-    Lean.Order.PartialOrder.rel (runConc Threads.Tgt rawProgram table concTable "threads.claimOnce" [])
-      ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.claimOnce ) :=
-  RlM.trans (r := .le) (raw_conc_le "threads.claimOnce" [])
-    (RlM.of_le (by decide) (claimOnce_sound ))
-
-/-- `threads.disjoint`, as exported. -/
-theorem disjoint_raw (p0 : BitVec 32) (p1 : BitVec 32) :
-    Lean.Order.PartialOrder.rel (runConc Threads.Tgt rawProgram table concTable "threads.disjoint" [(Value.int false 32 p0), (Value.int false 32 p1)])
-      ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint p0 p1) :=
-  RlM.trans (r := .le) (raw_conc_le "threads.disjoint" [(Value.int false 32 p0), (Value.int false 32 p1)])
-    (RlM.of_eq (disjoint_run p0 p1))
-
-/-- `threads.race`, as exported. -/
-theorem race_raw (p0 : BitVec 32) (p1 : BitVec 32) :
-    Lean.Order.PartialOrder.rel (runConc Threads.Tgt rawProgram table concTable "threads.race" [(Value.int false 32 p0), (Value.int false 32 p1)])
-      ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race p0 p1) :=
-  RlM.trans (r := .le) (raw_conc_le "threads.race" [(Value.int false 32 p0), (Value.int false 32 p1)])
-    (RlM.of_eq (race_run p0 p1))
-
-/-- `threads.swapFlag`, as exported. -/
-theorem swapFlag_raw (p0 : Zig.Ptr) :
-    Lean.Order.PartialOrder.rel (runConc Threads.Tgt rawProgram table concTable "threads.swapFlag" [(Value.ptr p0)])
-      ((fun _ => Value.void) <$> Threads.swapFlag p0) :=
-  RlM.trans (r := .le) (raw_conc_le "threads.swapFlag" [(Value.ptr p0)])
-    (RlM.of_eq (swapFlag_run p0))
-
-/-- `threads.xchgRace`, as exported. -/
-theorem xchgRace_raw (p0 : BitVec 32) (p1 : BitVec 32) :
-    Lean.Order.PartialOrder.rel (runConc Threads.Tgt rawProgram table concTable "threads.xchgRace" [(Value.int false 32 p0), (Value.int false 32 p1)])
-      ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.xchgRace p0 p1) :=
-  RlM.trans (r := .le) (raw_conc_le "threads.xchgRace" [(Value.int false 32 p0), (Value.int false 32 p1)])
-    (RlM.of_le (by decide) (xchgRace_sound p0 p1))
 
 end Threads.AirCert

@@ -3,6 +3,7 @@
 good and a broken certificate)."""
 import hashlib
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -114,6 +115,53 @@ class Pin(unittest.TestCase):
         self.assertEqual(list(census.rows(translation, {'a.json': record}, {})), [])
         ((table, reason, file, _),) = census.rows(translation, {'a.json': record}, {(key, 'a.json'): 'cause'})
         self.assertEqual((table, reason, file), ('certificates', census.REJECTED_CERTIFICATE, 'a.json'))
+
+
+class Models(unittest.TestCase):
+    def test_places(self):
+        def places(*args):
+            return check.model_places([census.Translation(('a.json',), args, None)])
+        self.assertIn(check.ROOT / 'tests/roadmap/registry-width',
+                      places('--model-registry', '@tests/roadmap/registry-width/bindings.json'))
+        self.assertNotIn(check.ROOT / 'tests/roadmap/registry-width', places('--assume-weak-exports'))
+        # The registry of tests/roadmap/interfaces names a module of the package's library Callbacks.
+        self.assertIn(check.ROOT / 'tests/roadmap/callbacks', places())
+
+    def test_every_registry_of_the_census(self):
+        translations = census.translations(census.exports())
+        places = check.model_places(translations)
+        registries = {arg for t in translations
+                      for arg in census.split_args(t.args, {'--model-registry': 1})[0][1::2]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'Imports.lean'
+            for registry in sorted(registries):
+                text = (check.ROOT / registry.removeprefix('@')).read_text()
+                path.write_text('\n'.join(f'import {name}' for name in re.findall(r'"import": *"([^"]+)"', text)))
+                with self.subTest(registry):
+                    check.model_modules([path], places)
+
+    def test_modules_and_the_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            one, two, unit = (Path(tmp) / name for name in ('one', 'two', 'unit'))
+            for path, text in ((one / 'Model.lean', 'import ZigLean.External\nimport shared.Base\n'),
+                               (two / 'shared/Base.lean', 'import Lean\n'), (unit / 'x', '')):
+                path.parent.mkdir(parents=True)
+                path.write_text(text)
+            own = check.Unit.of('import ZigLean\nimport Model\n', f'import Air2Lean\nimport {check.GEN}\n')
+            own.write(unit)
+
+            def key():
+                return check.key_of(own, unit, [one, two], b'', {})
+            self.assertEqual(check.model_modules(check.files_of(unit), [one, two]), [('shared.Base', two), ('Model', one)])
+            before = key()
+            self.assertEqual(key(), before)
+            (two / 'shared/Base.lean').write_text('import Lean\ndef other := 0\n')
+            self.assertNotEqual(key(), before)
+            with self.assertRaisesRegex(census.Error, 'shared.Base, which has 0 sources'):
+                check.model_modules(check.files_of(unit), [one])
+            (two / 'Model.lean').write_text('')
+            with self.assertRaisesRegex(census.Error, 'Model, which has 2 sources'):
+                check.model_modules(check.files_of(unit), [one, two])
 
 
 class Shards(unittest.TestCase):

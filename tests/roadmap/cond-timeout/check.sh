@@ -68,14 +68,6 @@ grep -qF '(`std.Io`), which has no fields in the model' "$work/std.log" || {
 # Each claim beyond the contract fails with its own open goal (the file's doc).
 status=0
 "${lean_cmd[@]}" -R "$root" "$here/CondTimeout/Neg.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$work/neg.txt" "$status" <<'PY'
-import re, sys
-text, status = open(sys.argv[1]).read(), sys.argv[2]
-errors = re.findall(r"^\S*Neg\.lean:\d+:\d+: error.*", text, re.M)
-goals = [" ".join(g.split()) for g in re.findall(r"^⊢ (.*)$", text, re.M)]
-assert status != "0" and len(errors) == 2 and all("unsolved goals" in e for e in errors), text
-assert goals == ["(G' 1).snd.ph = Ph.lk", 'Except.error "Timeout" = Except.error "Canceled"'], text
-print("cond-timeout: Neg: neither claim beyond the contract is provable")
-PY
+python3 -B scripts/theorem_universe.py rejected "$here/CondTimeout/Neg.lean" --status "$status" --log "$work/neg.txt"
 python3 -B "$here/mutations.py" run "$root"
 echo 'cond-timeout: ok'

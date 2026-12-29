@@ -26,7 +26,8 @@ runs it): it elaborates every one, in parallel, with the native code a Lake buil
 (`native_options`: precompiled `fsym`), and fails when a file that should check does not,
 when a file listed under `reject` in `assurance/lean-files.json` (a negative control: a false
 theorem Lean must refuse) checks after all, or when a tracked file imports a library module that
-does not exist (a renamed or split module). A result is remembered under the key of the file, its
+does not exist (a renamed or split module). A negative control that imports its fixture's modules is
+listed there too, with the errors that scripts/theorem_universe.py audit requires. A result is remembered under the key of the file, its
 library imports' sources (transitively), the toolchain and the lakefile (`$AIR2LEAN_CAS_DIR/
 lean-files/`, else `.lake/lean-files/`), so only files whose inputs changed are elaborated again.
 A file with imports of a fixture's own modules is elaborated by the check of that fixture.
@@ -472,8 +473,12 @@ def native_options(f: str, memo: dict[str, ModuleInputs], precompiled_mods: set[
 def elaborate(jobs: int | None, mem_mib: int) -> int:
     sys.path.insert(0, str(ROOT / "scripts"))
     import par
-    reject = json.loads(REGISTRY.read_text(encoding="utf-8"))["reject"]
+    listed = json.loads(REGISTRY.read_text(encoding="utf-8"))["reject"]
+    # A control of a fixture (`fails`) needs the fixture's modules: `theorem_universe.py audit` checks it.
+    reject = [f for f in listed if isinstance(listed[f], str)]
     files, errors = classify()
+    errors += [f"{f}: a standalone file, so its entry under reject in {REGISTRY.relative_to(ROOT)} is its reason alone"
+               for f in sorted(set(files) & set(listed) - set(reject))]
     errors += [f"{f}: listed under reject in {REGISTRY.relative_to(ROOT)} but not a standalone file"
                for f in sorted(set(reject) - set(files))]
     store = pathlib.Path(os.environ["AIR2LEAN_CAS_DIR"]).expanduser() / "lean-files" \

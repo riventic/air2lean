@@ -418,8 +418,8 @@ inductive fieldsExit where
   | br7
 
 def fields (p0 : BitVec 16) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
-  let s22 ← Zig.allocStack 32 16
   let s17 ← Zig.allocStack 32 16
+  let s22 ← Zig.allocStack 32 16
   let e ← ((do
     let i2 ← pure (Zig.trunc 9 p0)
     let i3 ← pure (Zig.trunc 9 p1)
@@ -460,9 +460,9 @@ def fields (p0 : BitVec 16) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
       let i37 ← pure (Zig.shl i36 (32 : BitVec 6))
       let i38 ← pure (i32 ||| i37)
       pure (.ret i38))
-    | e => pure e) : Zig.MM fieldsLocals fieldsExit).run' { (default : fieldsLocals) with arr := s22, s := s17 }
-  Zig.free s17
+    | e => pure e) : Zig.MM fieldsLocals fieldsExit).run' { (default : fieldsLocals) with s := s17, arr := s22 }
   Zig.free s22
+  Zig.free s17
   match e with
   | .ret v => pure v
   | _ => throw .panic

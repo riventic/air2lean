@@ -252,7 +252,7 @@ theorem evalMem_cmp_still (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : 
       | exact StillM.lift _
   refine StillM.bind (StillM.lift _) fun w => ?_
   split
-  · refine StillM.bind (StillM.lift _) fun ⟨p, _⟩ => StillM.bind (StillM.lift _) fun ⟨q, _⟩ => ?_
+  · refine StillM.bind (StillM.lift _) fun p => StillM.bind (StillM.lift _) fun q => ?_
     cases o <;> simp only <;> first
       | exact StillM.bind (ptrEqAddr_still _ _) fun _ => StillM.pure _
       | exact StillM.bind (ptrLt_still _ _) fun _ => StillM.pure _
@@ -988,7 +988,7 @@ theorem execBody_walk
     intro i rest env name nr sp args hop hn ih hI hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hq := everyInst_self hi
-    simp only [inst, execInst, wctx, hn]
+    simp only [inst, execInst, wctx, hn, callValue_withBody]
     exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
   case case30 =>
     intro i rest env callee args hnf hop ih hI hi hrest

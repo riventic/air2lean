@@ -237,6 +237,14 @@ FIXTURES = [
     ("tests/roadmap/io-open/IoOpen/IoPark.lean", "tests/roadmap/io-open/air-park/0.17.1",
      ["--namespace", "IoOpen.IoPark", "--prefix", "iopark.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/pointer-bytes/PtrBytes/Gen.lean", "tests/roadmap/pointer-bytes/air/0.17.1",
+     ["--namespace", "PtrBytes", "--prefix", "ptrbytes.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/opaque-pointers/Roundtrip/Gen.lean", "tests/roadmap/opaque-pointers/air-roundtrip/0.17.1",
+     ["--namespace", "Roundtrip", "--prefix", "roundtrip.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/unfair-lock/UnfairLock/Gen.lean", "tests/roadmap/unfair-lock/air/0.17.1",
+     ["--namespace", "UnfairLock", "--prefix", "unfair_lock."], "exact"),
+    ("tests/roadmap/unfair-lock/UnfairMutex/Gen.lean", "tests/roadmap/unfair-lock/air-mutex/0.15.2",
+     ["--namespace", "UnfairMutex", "--prefix", "unfair_mutex."], "exact"),
     ("tests/roadmap/deadline-budget/DeadlineBudget/Gen.lean", "tests/roadmap/deadline-budget/air/0.17.1",
      ["--namespace", "DeadlineBudget", "--prefix", "deadline_budget.",
       "--model-registry", "tests/roadmap/deadline-budget/registry.json", "--io-model", "translated"], "exact"),
@@ -322,6 +330,10 @@ FIXTURES = [
      ["--namespace", "Items", "--prefix", "items."], "exact"),
     ("tests/roadmap/loop-tactics/indexed/Indexed/Gen.lean", "tests/roadmap/loop-tactics/indexed/air",
      ["--namespace", "Indexed", "--prefix", "indexed."], "exact"),
+    ("tests/roadmap/loop-tactics/digest/Digest/Gen.lean", "tests/roadmap/loop-tactics/digest/air",
+     ["--namespace", "Digest", "--prefix", "digest."], "exact"),
+    ("tests/roadmap/loop-tactics/blocks/Blocks/Gen.lean", "tests/roadmap/loop-tactics/blocks/air",
+     ["--namespace", "Blocks", "--prefix", "blocks."], "exact"),
     ("tests/roadmap/loop-tactics/retry/Retry/Gen.lean", "tests/roadmap/loop-tactics/retry/air",
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
@@ -347,6 +359,8 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/sweep", "Sweep", "sweep."),
                                       ("tests/roadmap/loop-tactics/items", "Items", "items."),
                                       ("tests/roadmap/loop-tactics/indexed", "Indexed", "indexed."),
+                                      ("tests/roadmap/loop-tactics/digest", "Digest", "digest."),
+                                      ("tests/roadmap/loop-tactics/blocks", "Blocks", "blocks."),
                                       ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
                                       ("tests/roadmap/loop-tactics/consume", "Consume", "consume.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
@@ -502,6 +516,13 @@ FIXTURES = [
                            ("HeapWord", "heap_word", OPEN_ALLOCATOR),
                            ("HeapWordRun", "heap_word_run", []))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
+] + [
+    # T03 check.sh: err_casts.zig (error storage in a `@bitCast`), which later versions reject.
+    (f"tests/roadmap/big-endian/BigEndian/ErrCasts/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/big-endian/air/{v}/err_casts/{target}",
+     ["--namespace", f"BigEndian.ErrCasts.V{v.replace('.', '_')}.{ns}", "--prefix", "err_casts."], "exact")
+    for v in ("0.14.1", "0.15.2")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # L07/L08 packed-casts/check.sh: one translation per source and version.

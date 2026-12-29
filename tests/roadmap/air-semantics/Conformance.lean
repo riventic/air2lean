@@ -405,11 +405,11 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
   pure (input, args, m0)
 
 /-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
-policy is that of the examples' translation. -/
+policy is that of the examples' translation, the OS environment that of `tests/diff/Concurrent.lean`. -/
 abbrev Target := Option Zig.Ptr × String × List Value
 
 instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args => some (none, name, args)) (·.1)
-  fun g name args => some (g, name, args)
+  (fun g name args => some (g, name, args)) (some Zig.Os.Env.example)
 
 /-- The turns of one run, as `Diff.lean`'s `scheduleFuel`. -/
 def scheduleFuel : Nat := 100000
@@ -420,6 +420,8 @@ def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : Lis
     Zig.Result (Value × Zig.Mem) :=
   if h : p.models.isEmpty then
   letI : Models p := .empty (Array.isEmpty_iff.1 h)
+  -- Nor has an open interface an environment.
+  letI : Environment Target p := ⟨fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)⟩
   match schedule with
   | none => (run p f.name args).run m0
   | some choices =>
@@ -536,7 +538,8 @@ def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle)
 
 Runs of a committed AIR export on cases whose native outcome was observed on its target
 (`conformance.py --targets`): a case is a function and its arguments as integers in a row (an array's
-items one by one, a float's bits), and its outcome the result's integers in a row. -/
+items one by one, a float's bits), and its outcome the result's integers in a row, or `illegal` (which no
+native outcome is: the cases of `extern-abi`, whose outcomes are the generated code's). -/
 
 def rowArg (f : Func) : Nat → TyId → List Int → Except String (Value × List Int)
   | 0, _, _ => throw "an argument type nested too deep"
@@ -584,10 +587,11 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
     let (v, m) ← execute p f none vs.toList start
     -- A result that is carried as bytes is read here, as a caller reads it.
     match carriedTy? f f.ret with
-    | some t => pure (← settled f.noBody (f.types.size + 1) t v, m)
+    | some t => pure (← settled f t v, m)
     | none => pure (v, m)
   match result.run with
   | none => throw "stuck"
+  | some (.error .illegal) => pure "illegal"
   | some (.error e) => throw (reprStr e)
   | some (.ok (.void, _)) => pure "null"
   | some (.ok (v, _)) => pure (" ".intercalate ((← rowOf 4 v).map toString))
@@ -597,8 +601,15 @@ def targetExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
   let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
   let cases ← IO.ofExcept (ex.getObjValAs? (Array Json) "cases")
   let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
-  let (_, texts) := Anon.renumberAllWithNames texts
-  let funcs ← IO.ofExcept ((texts.mapM (decode .ieee false)).mapError (s!"{name}: {·}"))
+  -- With `bind` the extern calls are bound to the program's definitions, weak ones too
+  -- (`--assume-weak-exports`), and converted (`Func.abiCalls`).
+  let bind := (ex.getObjValAs? Bool "bind").toOption.getD false
+  let table ← (ex.getObjValAs? String "exports").toOption.mapM fun path => IO.FS.readFile path
+  let (_, texts, table) := Anon.renumberAllWithTable texts table
+  let funcs ← IO.ofExcept (Except.mapError (s!"{name}: {·}") do
+    let funcs ← texts.mapM (decode .ieee false)
+    if bind then resolveExterns funcs #[] (← exportRecordsFor funcs (← table.mapM Raw.parseExportTable)) true
+    else pure funcs)
   let (p, start) := programStart funcs
   for case in cases do
     let result : Except String String := do

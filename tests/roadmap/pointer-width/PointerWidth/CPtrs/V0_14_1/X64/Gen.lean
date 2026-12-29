@@ -214,8 +214,8 @@ inductive cArrayDerefExit where
   | ret (v : BitVec 16)
 
 def cArrayDeref (p0 : BitVec 64) : Zig.MemM (BitVec 16) := do
-  let s3 ← Zig.allocStack 16 8
   let s1 ← Zig.allocStack 6 2
+  let s3 ← Zig.allocStack 16 8
   let e ← ((do
     let i1 ← pure (← get).a
     let _i2 ← Zig.store (α := Vector (BitVec 16) 3) 2 i1 (#v[(5 : BitVec 16), (6 : BitVec 16), (7 : BitVec 16)] : Vector (BitVec 16) 3)
@@ -240,9 +240,9 @@ def cArrayDeref (p0 : BitVec 64) : Zig.MemM (BitVec 16) := do
     let i21 ← Zig.callR (Zig.vindex i20 (1 : BitVec 64))
     let i22 ← Zig.callM (Zig.load (BitVec 16) 2 (i21.elem 2 (0 : BitVec 64)))
     let i23 ← Zig.add false i19 i22
-    pure (.ret i23)) : Zig.MM cArrayDerefLocals cArrayDerefExit).run' { (default : cArrayDerefLocals) with ps := s3, a := s1 }
-  Zig.free s1
+    pure (.ret i23)) : Zig.MM cArrayDerefLocals cArrayDerefExit).run' { (default : cArrayDerefLocals) with a := s1, ps := s3 }
   Zig.free s3
+  Zig.free s1
   match e with
   | .ret v => pure v
 

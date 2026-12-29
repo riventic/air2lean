@@ -81,27 +81,7 @@ python3 -B "$here/mutations.py" run "$work/IoOpenRoot"
 for module in IoSlotNeg IoFileNeg; do
 status=0
 "${lean_cmd[@]}" -R "$work/IoOpenRoot" "$here/IoOpen/$module.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$here/IoOpen/$module.lean" "$work/neg.txt" "$status" "$module" <<'PY'
-import re, sys
-source, text, status = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3]
-module = sys.argv[4]
-def theorem_at(n):
-    return next(m.group(1) for line in reversed(source[:n]) if (m := re.match(r"theorem (\S+)", line)))
-errors = {theorem_at(int(m.group(1))) for m in re.finditer(module + r"\.lean:(\d+):\d+: error", text)}
-want = {m.group(1) for line in source if (m := re.match(r"theorem (\S+)", line))}
-assert status != "0" and errors == want, f"{module}.lean: failing {sorted(errors)}, want {sorted(want)}\n{text}"
-# where each walk stops, and the claims beyond the contracts as its open goals
-obstructions = {
-    "IoSlotNeg": (r"fsym: no rule for the command\n  ConcM\.liftMem \(load Ptr 8 \(io\.vtable\.add 728\)\)",
-                  r"⊢ i\d+\.toNat = 1\n", r"⊢ i\d+\.nanoseconds\.toNat = 7\n"),
-    "IoFileNeg": (r"⊢ l'\.wrote = l\.wrote \+\+ bytes\n",
-                  r"⊢ ∀ \(n : BitVec 64\), Except\.ok \S+ = Except\.ok n →\s+"
-                  r"n\.toNat = \(fileBytes hd D splat\.toNat\)\.length\n",
-                  r"fsym: no rule for the command\n  extCall \(Ext\.call1 i\d+ io\.userdata")}
-for obstruction in obstructions[module]:
-    assert re.search(obstruction, text), (obstruction, text)
-print(f"io-open: {module}: {len(want)} clients outside the slot's contract fail at their obstruction")
-PY
+python3 -B scripts/theorem_universe.py rejected "$here/IoOpen/$module.lean" --status "$status" --log "$work/neg.txt"
 done
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 echo "io-open: ok"

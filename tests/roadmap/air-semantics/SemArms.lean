@@ -1685,7 +1685,7 @@ def flowChecks : List Check := [
   ⟨"flow.entry.block.charged", budgeted 1 branchBlock [.bool false], .err .stackOverflow⟩,
   ⟨"flow.entry.block.fits", budgeted 2 branchBlock [.bool false], .val (u8 2)⟩,
   ⟨"flow.entry.block.loop", budgeted 2 loopBlock [u8 3], .val (u8 3)⟩,
-  bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .unreachable,
+  bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .illegal,
   bad "flow.trap" (fn #[] #[⟨0, tNoret, .trap⟩]) [] .panic,
   good "flow.try.payload" tryFn [.errOk (u8 7)] (u8 7),
   good "flow.try.error" tryFn [.errErr "A"] (u8 99),
@@ -2508,14 +2508,14 @@ def unionChecks : List Check := [
     (.ofList [.int false 2 1, u8 4]),
   stuckOn "union.mem.padded.tag.unknown" (onU unP2 unPP2
     #[load 4 unP2 2, ret 5 (.inst 4)]) [.ofList [.int false 2 1, u8 4]],
-  -- Every field of an `extern` union, and of a `packed` one at a little-endian target, is at byte 0.
+  -- Every field of an `extern` union, and of a `packed` one, is at byte 0.
   ⟨"union.extern.fieldptr", withBytes fun p => exec (ufn #[unPE] #[⟨1, unPU8, .fieldPtr (.inst 0) 1⟩,
     load 2 tU8 1, ret 3 (.inst 2)]) [.ptr p], .val (u8 10)⟩,
   ⟨"union.packed.fieldptr", withBytes fun p => exec (ufn #[unPPk] #[⟨1, unPI8, .fieldPtr (.inst 0) 1⟩,
     load 2 tI8 1, ret 3 (.inst 2)]) [.ptr (p.elem 1 3)], .val (i8 40)⟩,
   ⟨"union.packed.fieldptr.bigendian", withBytes fun p => exec { ufn #[unPPk] #[⟨1, unPI8,
     .fieldPtr (.inst 0) 1⟩, load 2 tI8 1, ret 3 (.inst 2)] with
-    dialect := { llvm .v0_17_1 with endian := .big } } [.ptr p], .stuck⟩,
+    dialect := { llvm .v0_17_1 with endian := .big } } [.ptr p], .val (i8 10)⟩,
   -- The vestigial `set_union_tag` of an `extern` union (old AIR) does nothing.
   ⟨"union.extern.set.tag", withBytes fun p => exec (ufn #[unPE] #[⟨1, tVoid, .setUnionTag (.inst 0)
     (.enumTag unTag 1)⟩, ⟨2, unPU8, .fieldPtr (.inst 0) 1⟩, load 3 tU8 2, ret 4 (.inst 3)]) [.ptr p],
@@ -2999,9 +2999,9 @@ def vecChecks : List Check := floatVecChecks ++ [
   good "vec.bitcast.fromArray" (un tArr tV4U8 (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
   good "vec.bitcast.toArray" (un tV4U8 tArr (.bitcast false)) [vU8 [1, 2, 3, 4]] (vU8 [1, 2, 3, 4]),
   stuckOn "vec.bitcast.length" (un tArr tV2U8 (.bitcast false)) [vU8 [1, 2, 3, 4]],
-  -- Up to Zig 0.16 a `@bitCast` of a vector to an integer reinterprets its memory: no meaning here.
-  stuckOn "vec.bitcast.int.memory" { un tV4U8 tU32 (.bitcast false) with dialect := .ofVersion .v0_16_0 }
-    [vU8 [1, 2, 3, 4]],
+  -- Up to Zig 0.16 a `@bitCast` of a vector to an integer reinterprets its memory.
+  good "vec.bitcast.int.memory" { un tV4U8 tU32 (.bitcast false) with dialect := .ofVersion .v0_16_0 }
+    [vU8 [1, 2, 3, 4]] (u32 0x04030201),
   good "vec.item" (un tV4U8 tU8 (.arrayElemVal · (cIdx 2))) [vU8 [1, 2, 3, 4]] (u8 3),
   bad "vec.item.bounds" (un tV4U8 tU8 (.arrayElemVal · (cIdx 4))) [vU8 [1, 2, 3, 4]] .illegal,
   -- In memory: the lanes one after the other (`u8`), bit-packed (`u7` with the LLVM backend,
@@ -3273,8 +3273,8 @@ def bitsChecks : List Check := [
   -- A sentinel's bits have no single meaning, a pointer's none.
   stuckOn "bits.cast.sentinel" (lun unU16 tArrZ) [u16v 0x0201],
   stuckOn "bits.cast.pointer" (lun lbArrP tU64) [.ofList [.ptr ⟨none, 8⟩]],
-  -- Up to Zig 0.16 the cast reinterprets memory: no meaning here.
-  stuckOn "bits.cast.memory" { lun tArr tU32 with dialect := .ofVersion .v0_16_0 } [vU8 [1, 2, 3, 4]]]
+  -- Up to Zig 0.16 the cast reinterprets memory.
+  good "bits.cast.memory" { lun tArr tU32 with dialect := .ofVersion .v0_16_0 } [vU8 [1, 2, 3, 4]] (u32 0x04030201)]
 
 /-- `f(a) = op a` for a pointer into `withBytes`'s bytes made by `arg`, compared with `want p`. -/
 def castIs (name : String) (f : Func) (arg want : Zig.Ptr → Value) : Check :=
@@ -4298,6 +4298,7 @@ inductive ST where
     | .child g .. => g
     | .other => none)
   (childOf ∘ some)
+  (some Zig.Os.Env.example)
 where
   childOf (g : Option Zig.Ptr) : String → List Value → Option ST
     | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g p (x.setWidth 32))
@@ -4310,13 +4311,19 @@ def tPGroup : TyId := at' 15
 def tEUTh : TyId := at' 16
 def tCap : TyId := at' 17
 
-/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`
-and a pointer to the tuple. -/
+/-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`,
+a pointer to the tuple, a packed struct of 32 bits (the flags of an OS row), `i32`, and an enum of 32 bits with a
+`_` and one without. -/
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
-  .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap]
+  .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap,
+  .struct "Bits" "packed" #[("bits", tU32)], .int true 32,
+  .enum "clockid_t" tU32 false #[("REALTIME", 0), ("MONOTONIC", 1)],
+  .enum "Clock" tU32 true #[("REALTIME", 0), ("MONOTONIC", 1)]]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
-  { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8]
+  { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8,
+  { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
+  { size := some 4, align := some 4 }, { size := some 4, align := some 4 }]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
     (io : IoModel := .std) : Func :=
@@ -4691,17 +4698,193 @@ def targetChecks : List Check := [
   good "index.32.array" { un tArr2 tU8 (.arrayElemVal · (.int tU32 1)) with dialect := le32 } [two (u8 3) (u8 4)]
     (u8 4),
   -- `@bitCast` of `0x3421` to `[2]u8`: the logical bits from Zig 0.17, the bytes before, which at big endian
-  -- are not the bits in order (no arm).
+  -- are not the bits in order.
   good "cast.be.array.logical" { pun pkO tArr2 (.bitcast false) with dialect := be64 }
     [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))] (two (u8 0x21) (u8 0x34)),
   good "cast.le.array.memory" { pun pkO tArr2 (.bitcast false) with dialect := llvm .v0_16_0 }
     [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))] (two (u8 0x21) (u8 0x34)),
-  stuckOn "cast.be.array.memory" { pun pkO tArr2 (.bitcast false) with
-      dialect := { llvm .v0_16_0 with endian := .big } } [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))],
+  good "cast.be.array.memory" { pun pkO tArr2 (.bitcast false) with
+      dialect := { llvm .v0_16_0 with endian := .big } } [two (pkInt 4 1) (two (pkInt 4 2) (u8 0x34))]
+    (two (u8 0x34) (u8 0x21)),
   -- No dictionary: 32-bit pointers at big endian, and a pointer width without a model.
   noBytes "bytes.be32" { le32 with endian := .big } tSlice,
   noBytes "bytes.be32.struct" { le32 with endian := .big } tP,
   noBytes "bytes.16.pointer" { le32 with ptrBytes := 2 } tPU8]
+
+/-! ## Representation casts and coercions in memory (`reprCast`, `coerces`)
+
+The error numbering is `A = 1`, `B = 2`, `C = 3`; an error's code is a `u16`. -/
+
+def rcTy (k : Nat) : TyId := types.size + k
+def rcArrE : TyId := rcTy 0
+def rcArrOpt : TyId := rcTy 1
+def rcArrOptE : TyId := rcTy 2
+def rcArrEU : TyId := rcTy 3
+def rcU128 : TyId := rcTy 4
+def rcArrABC : TyId := rcTy 5
+def rcOptEU : TyId := rcTy 6
+def rcOptABC : TyId := rcTy 7
+def rcTup : TyId := rcTy 8
+def rcPC : TyId := rcTy 9
+def rcTupC : TyId := rcTy 10
+
+/-- `[2]E`, `[2]?u8`, `[2]?E`, `[1](E!u8)`, `u128`, `[2]error{A, B, C}`, `?(E!u8)`, `?(error{A, B, C}!u8)`, the
+tuples `{ *u8 }` and `{ *const u8 }`, and `*const u8`. -/
+def rcTypes : Array Ty := #[
+  .array 2 tSet false, .array 2 tOpt false, .array 2 tOptE false, .array 1 tEU false, .int false 128,
+  .array 2 tSetABC false, .optional tEU, .optional tEUABC, .tuple #[tPU8], .ptr "one" true tU8, .tuple #[rcPC]]
+
+def rcLayouts : Array Layout := #[
+  { size := some 4, align := some 2 }, { size := some 4, align := some 1 }, { size := some 4, align := some 2 },
+  { size := some 4, align := some 2 }, { size := some 16, align := some 16 }, { size := some 4, align := some 2 },
+  { size := some 6, align := some 2 }, { size := some 6, align := some 2 },
+  { size := some 8, align := some 8, offsets := #[0] }, ptrLayout 1, { size := some 8, align := some 8, offsets := #[0] }]
+
+/-- `@bitCast` from `pt` to `rt` at the target `d`. -/
+def rcun (pt rt : TyId) (d : Dialect := llvm .v0_15_2) : Func :=
+  { numbered (un pt rt (.bitcast false)) with dialect := d, types := types ++ rcTypes, layouts := layouts ++ rcLayouts }
+
+def rcBig : Dialect := { llvm .v0_15_2 with endian := .big }
+
+def reprChecks : List Check := [
+  -- Errors are their codes, at the target's byte order.
+  good "repr.errors.to.int" (rcun rcArrE tU32) [two (.errName "A") (.errName "B")] (u32 0x00020001),
+  good "repr.errors.to.int.big" (rcun rcArrE tU32 rcBig) [two (.errName "A") (.errName "B")] (u32 0x00010002),
+  good "repr.errors.of.int" (rcun tU32 rcArrE) [u32 0x00020001] (two (.errName "A") (.errName "B")),
+  bad "repr.errors.zero" (rcun tU32 rcArrE) [u32 0x00020000] .unspecified,
+  bad "repr.errors.outside" (rcun tU32 rcArrE) [u32 0x00020003] .unspecified,
+  stuckOn "repr.errors.no.table" { rcun tU32 rcArrE with errorTable := none } [u32 0x00020001],
+  good "repr.opt.errors" (rcun tU32 rcArrOptE) [u32 0x00020000] (two .optNone (.optSome (.errName "B"))),
+  good "repr.errunion.ok" (rcun tU32 rcArrEU) [u32 0xFF070000] (.ofList [.errOk (u8 7)]),
+  good "repr.errunion.err" (rcun tU32 rcArrEU) [u32 0xFF070001] (.ofList [.errErr "A"]),
+  bad "repr.errunion.padding" (rcun rcArrEU tU32) [.ofList [.errOk (u8 7)]] .unspecified,
+  -- An optional: the payload, then a flag, which must be 0 or 1. A null's payload bytes are not looked at.
+  good "repr.opt" (rcun tU32 rcArrOpt) [u32 0x00090105] (two (.optSome (u8 5)) .optNone),
+  bad "repr.opt.flag" (rcun tU32 rcArrOpt) [u32 0x00000205] .unspecified,
+  -- An `extern` struct with two bytes of padding, and an array of `auto` structs at the export's offsets.
+  good "repr.extern" (rcun tU64 tS) [u64 0x0403020100000201] (.ofList [u8 1, u8 2, u32 0x04030201]),
+  bad "repr.extern.padding" (rcun tS tU64) [.ofList [u8 1, u8 2, u32 3]] .unspecified,
+  good "repr.auto" (rcun rcU128 tArrP) [.int false 128 (1 ||| 2 <<< 32 ||| 3 <<< 64 ||| 4 <<< 96)]
+    (two (pair 2 1) (pair 4 3)),
+  -- Zig 0.17 has no such cast.
+  stuckOn "repr.logical" (rcun tU32 rcArrE (llvm .v0_17_1)) [u32 0x00020001],
+  -- A coercion keeps the value: into a larger error set and a pointer with fewer rights, not back.
+  good "coerce.array" (rcun rcArrE rcArrABC) [two (.errName "A") (.errName "B")] (two (.errName "A") (.errName "B")),
+  stuckOn "coerce.array.narrow" (rcun rcArrABC rcArrE (llvm .v0_17_1)) [two (.errName "A") (.errName "B")],
+  good "coerce.opt" (rcun rcOptEU rcOptABC) [.optSome (.errErr "A")] (.optSome (.errErr "A")),
+  good "coerce.tuple.const" (rcun rcTup rcTupC) [.ofList [.ptr ⟨none, 8⟩]] (.ofList [.ptr ⟨none, 8⟩]),
+  stuckOn "coerce.tuple.mutable" (rcun rcTupC rcTup) [.ofList [.ptr ⟨none, 8⟩]]]
+
+/-! ## Equality of errors and optionals, and pointers to the fields of the remaining types
+
+The types `NV = union(UTag) { a: u32, b: u8, c: noreturn }`, `X = packed struct { lo: u4, u: Nib, r: u8 }`, `T3 = packed
+struct { a: u16, b: u8 }` (a host of 3 bytes in an ABI integer of 4) and `Thread` (an opaque std handle) with
+their pointers, the bit-pointers `*align(1:4:2) Nib`, `*align(1:4:2) u4`, `*align(1:0:2) u4` and `*align(1:0:3) u16`, 
+`*H` and `*align(1:4:2) const u4`. Their ids follow `ufn`'s. -/
+
+def fdTy (k : Nat) : TyId := types.size + pkTypes.size + unTypes.size + k
+def fdNV : TyId := fdTy 0
+def fdPNV : TyId := fdTy 1
+def fdX : TyId := fdTy 2
+def fdPX : TyId := fdTy 3
+def fdBpNib : TyId := fdTy 4
+def fdBpU4 : TyId := fdTy 5
+def fdBpU4At0 : TyId := fdTy 6
+def fdT3 : TyId := fdTy 7
+def fdPT3 : TyId := fdTy 8
+def fdBpU16 : TyId := fdTy 9
+def fdBpU4Const : TyId := fdTy 13
+def fdThread : TyId := fdTy 10
+def fdPThread : TyId := fdTy 11
+def fdPH : TyId := fdTy 12
+
+def fdTypes : Array Ty := #[
+  .union "NV" "auto" (some unTag) #[("a", tU32), ("b", tU8), ("c", tNoret)], .ptr "one" false fdNV,
+  .struct "X" "packed" #[("lo", pkU4), ("u", unNib), ("r", tU8)], .ptr "one" false fdX,
+  .ptr "one" false unNib, .ptr "one" false pkU4, .ptr "one" false pkU4,
+  .struct "T3" "packed" #[("a", unU16), ("b", tU8)], .ptr "one" false fdT3, .ptr "one" false unU16,
+  .thread, .ptr "one" false fdThread, .ptr "one" false unH, .ptr "one" true pkU4]
+
+def fdLayouts : Array Layout := #[
+  { size := some 8, align := some 4 }, ptrLayout 4, { size := some 2, align := some 2 }, ptrLayout 1,
+  bitPtrLayout 2 4, bitPtrLayout 2 4, bitPtrLayout 2 0, { size := some 4, align := some 4 }, ptrLayout 1,
+  bitPtrLayout 3 0, { size := some 4, align := some 1, offsets := #[0, 2] }, ptrLayout 1, ptrLayout 1,
+  bitPtrLayout 2 4]
+
+def fdfn (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1) : Func :=
+  { ufn params body with dialect := d, types := (ufn #[] #[]).types ++ fdTypes, layouts := (ufn #[] #[]).layouts ++ fdLayouts }
+
+/-- The argument `u : t` stored in a block (its pointer 2, of type `pt`), then `rest`. -/
+def fdOn (t pt : TyId) (rest : Array Inst) (d : Dialect := llvm .v0_17_1) : Func :=
+  fdfn #[t] (#[⟨1, pt, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0)] ++ rest) d
+
+/-- `f` on the pointer to byte `k` of the four bytes 10, 20, 30, 40. -/
+def fdAt (name : String) (k : Nat) (f : Func) (want : Outcome) : Check :=
+  ⟨name, withBytes fun p => exec f [.ptr (p.elem 1 k)], want⟩
+
+/-- The field `a` of the `T3` at the pointer argument. -/
+def fdT3a (d : Dialect) : Func := fdfn #[fdPT3] #[⟨1, fdBpU16, .fieldPtr (.inst 0) 0⟩, load 2 unU16 1, ret 3 (.inst 2)] d
+
+def fieldChecks : List Check := [
+  -- An error is its name, whatever the sets; an optional is `null` or its payload.
+  good "cmp.err.eq" (bin tSet tBool (.cmp .eq)) [.errName "A", .errName "A"] (.bool true),
+  good "cmp.err.eq.differ" (bin tSet tBool (.cmp .eq)) [.errName "A", .errName "B"] (.bool false),
+  good "cmp.err.ne" (bin tSet tBool (.cmp .ne)) [.errName "A", .errName "B"] (.bool true),
+  stuckOn "cmp.err.lt" (bin tSet tBool (.cmp .lt)) [.errName "A", .errName "B"],
+  good "cmp.opt.eq" (bin tOpt tBool (.cmp .eq)) [.optSome (u8 0), .optSome (u8 0)] (.bool true),
+  good "cmp.opt.eq.differ" (bin tOpt tBool (.cmp .eq)) [.optSome (u8 0), .optSome (u8 1)] (.bool false),
+  good "cmp.opt.null.some" (bin tOpt tBool (.cmp .eq)) [.optNone, .optSome (u8 0)] (.bool false),
+  good "cmp.opt.some.null" (bin tOpt tBool (.cmp .ne)) [.optSome (u8 0), .optNone] (.bool true),
+  good "cmp.opt.nulls" (bin tOpt tBool (.cmp .eq)) [.optNone, .optNone] (.bool true),
+  good "cmp.opt.err" (bin tOptE tBool (.cmp .eq)) [.optSome (.errName "A"), .optSome (.errName "B")] (.bool false),
+  -- A `noreturn` field takes no part in the layout (a `u8` tag after the `u32`), and its tag is no value.
+  good "union.noreturn.mem" (fdOn fdNV fdPNV #[load 4 fdNV 2, ret 5 (.inst 4)]) [uv 1 (u8 9)] (uv 1 (u8 9)),
+  good "union.noreturn.fieldptr" (fdOn fdNV fdPNV #[⟨4, unPU32, .fieldPtr (.inst 2) 0⟩, load 5 tU32 4, ret 6 (.inst 5)])
+    [uv 0 (u32 9)] (u32 9),
+  good "union.noreturn.set.tag" (fdOn fdNV fdPNV #[⟨4, tVoid, .setUnionTag (.inst 2) (.enumTag unTag 1)⟩,
+    load 5 fdNV 2, ret 6 (.inst 5)]) [uv 0 (u32 5)] (uv 1 (u8 5)),
+  bad "union.noreturn.tag" (fdOn fdNV fdPNV #[⟨4, unPU8, .ptrAdd false (.inst 2) (cIdx 4)⟩, store 5 4 (cU8 2),
+    load 6 fdNV 2, ret 7 (.inst 6)]) [uv 1 (u8 9)] .illegal,
+  -- A tuple's field, and a field of a std handle, at the exporter's offset.
+  good "fieldptr.tuple" (fdOn tTup tPTup #[⟨4, tPBool, .fieldPtr (.inst 2) 1⟩, load 5 tBool 4, ret 6 (.inst 5)])
+    [two (u8 7) (.bool true)] (.bool true),
+  fdAt "fieldptr.handle" 0 (fdfn #[fdPThread] #[⟨1, tPU8, .fieldPtr (.inst 0) 1⟩, load 2 tU8 1, ret 3 (.inst 2)])
+    (.val (u8 30)),
+  stuckOn "fieldptr.tuple.past" (fdOn tTup tPTup #[⟨4, tPBool, .fieldPtr (.inst 2) 5⟩, ret 5 (cU8 0)])
+    [two (u8 7) (.bool true)],
+  -- The parent of a field of a tuple, a tagged union and an `extern` union; none of a packed struct.
+  good "parent.tuple" (fdOn tTup tPTup #[⟨4, tPBool, .fieldPtr (.inst 2) 1⟩, ⟨5, tPTup, .fieldParentPtr (.inst 4) 1⟩,
+    load 6 tTup 5, ret 7 (.inst 6)]) [two (u8 7) (.bool true)] (two (u8 7) (.bool true)),
+  good "parent.union" (fdOn unTU unPTU #[⟨4, unPU8, .fieldPtr (.inst 2) 1⟩, ⟨5, unPTU, .fieldParentPtr (.inst 4) 1⟩,
+    load 6 unTU 5, ret 7 (.inst 6)]) [.ofList [u32 7, u8 3]] (.ofList [u32 7, u8 3]),
+  fdAt "parent.union.outside" 0 (fdfn #[unPU32] #[⟨1, unPU, .fieldParentPtr (.inst 0) 0⟩, ret 2 (cU8 0)]) (.err .illegal),
+  fdAt "parent.extern.union" 1 (fdfn #[unPU8] #[⟨1, unPE, .fieldParentPtr (.inst 0) 1⟩, ⟨2, unPU8, .fieldPtr (.inst 1) 1⟩,
+    load 3 tU8 2, ret 4 (.inst 3)]) (.val (u8 20)),
+  fdAt "parent.packed.struct" 1 (fdfn #[tPU8] #[⟨1, pkPW, .fieldParentPtr (.inst 0) 2⟩, ret 2 (cU8 0)]) .stuck,
+  -- A field of a packed union inside a packed struct has the union's bit-pointer: 20 = 0x14.
+  fdAt "packed.bitptr.union" 1 (fdfn #[fdPX] #[⟨1, fdBpNib, .fieldPtr (.inst 0) 1⟩, ⟨2, fdBpU4, .fieldPtr (.inst 1) 0⟩,
+    load 3 pkU4 2, ret 4 (.inst 3)]) (.val (pkInt 4 1)),
+  fdAt "packed.bitptr.union.offset" 1 (fdfn #[fdPX] #[⟨1, fdBpNib, .fieldPtr (.inst 0) 1⟩,
+    ⟨2, fdBpU4At0, .fieldPtr (.inst 1) 0⟩, load 3 pkU4 2, ret 4 (.inst 3)]) .stuck,
+  -- A cast to a bit-pointer with fewer rights is the same pointer; one to other bits is no coercion.
+  fdAt "packed.bitptr.cast" 1 (fdfn #[fdPX] #[⟨1, fdBpNib, .fieldPtr (.inst 0) 1⟩, ⟨2, fdBpU4, .fieldPtr (.inst 1) 0⟩,
+    ⟨3, fdBpU4Const, .bitcast false (.inst 2)⟩, load 4 pkU4 3, ret 5 (.inst 4)]) (.val (pkInt 4 1)),
+  fdAt "packed.bitptr.cast.offset" 1 (fdfn #[fdPX] #[⟨1, fdBpU4At0, .fieldPtr (.inst 0) 0⟩,
+    ⟨2, fdBpU4Const, .bitcast false (.inst 1)⟩, load 3 pkU4 2, ret 4 (.inst 3)]) .stuck,
+  -- Big endian: the host's bytes are in the other order (10, 20, 30 is `0x0a141e`).
+  fdAt "packed.bitptr.big.order" 0 (fdT3a { llvm .v0_15_2 with endian := .big }) (.val (.int false 16 0x141e)),
+  fdAt "packed.bitptr.little.order" 0 (fdT3a (llvm .v0_15_2)) (.val (.int false 16 0x140a)),
+  -- Zig 0.17 reads the host's 4-byte ABI integer, whose padding must be 0.
+  fdAt "packed.bitptr.big.padding" 0 (fdT3a bigEndian) (.err .unspecified),
+  good "packed.bitptr.big.cell" (fdOn fdT3 fdPT3 #[⟨4, fdBpU16, .fieldPtr (.inst 2) 0⟩, store 5 4 (.int unU16 0x1234),
+    load 6 fdT3 2, ret 7 (.inst 6)] bigEndian) [two (.int false 16 7) (u8 9)] (two (.int false 16 0x1234) (u8 9)),
+  bad "packed.bitptr.big.undef" (fdOn fdT3 fdPT3 #[⟨4, fdBpU16, .fieldPtr (.inst 2) 0⟩, store 5 4 (.undef unU16),
+    load 6 unU16 4, ret 7 (.inst 6)] bigEndian) [two (.int false 16 7) (u8 9)] .unspecified,
+  -- A field narrower than its packed union is not in the union's first byte at big endian.
+  fdAt "union.packed.fieldptr.narrow" 0 (fdfn #[fdPH] #[⟨1, unPU8, .fieldPtr (.inst 0) 1⟩, load 2 tU8 1, ret 3 (.inst 2)])
+    (.val (u8 10)),
+  fdAt "union.packed.fieldptr.narrow.bigendian" 0 (fdfn #[fdPH] #[⟨1, unPU8, .fieldPtr (.inst 0) 1⟩, load 2 tU8 1,
+    ret 3 (.inst 2)] bigEndian) .stuck]
 
 /-- The bytes of the constant `v` in a global of the type `t` at the target `d` (`constBytes`). -/
 def constAre (name : String) (d : Dialect) (t : TyId) (v : Val) (bs : List Value) : Check :=
@@ -4839,7 +5022,7 @@ def nanChecks : List Check :=
 /-! ## Values carried as bytes
 
 `cr t` is "a `t` carried as bytes" (`carriedId`) in the table of `crFn`: that of `ufn`, `FP { v: f32, n: u8 }`,
-`*FP` and `?FP`. A part is a value or its bytes. -/
+`*FP` and `?FP`. A carried value is its bytes, written out here (`mix`). -/
 
 def crFP : TyId := un0 30
 def crPFP : TyId := un0 31
@@ -4858,6 +5041,12 @@ def und (n : Nat) : Value := .bytes (Array.replicate n .undef)
 /-- The bytes `ns`, an undefined one for each `none`. -/
 def mix (ns : List (Option Nat)) : Value :=
   .bytes (ns.map fun | some n => Zig.Byte.int (BitVec.ofNat 8 n) | none => .undef).toArray
+/-- The bytes of `P { x: 3, y: undefined }`: `y` is at 0 and `x` at 4. -/
+def pBytes : List (Option Nat) := [none, none, none, none, some 3, none, none, none]
+/-- The bytes of the payload `n` in an `E!u8`: the code, the payload and a byte of padding. -/
+def euBytes (n : Option Nat) : Value := mix [some 0, some 0, n, none]
+/-- The bytes of the error `e` in an `E!u8`. -/
+def euErr (e : String) : Value := .bytes (#[.errFrag e 0, .errFrag e 1, .undef, .undef])
 
 /-- One instruction of the type `rt` on one argument carried as a `t`. -/
 def crUn (t rt : TyId) (op : Val → Op) : Func := crFn #[cr t] #[⟨1, rt, op (.inst 0)⟩, ret 2 (.inst 1)]
@@ -4876,25 +5065,24 @@ def onHole (name : String) (pt : TyId) (body : Array Inst) (want : Outcome) : Ch
 def carriedChecks : List Check := [
   -- An argument that no path reads (`Zig.undefArg`), and one of the type itself.
   good "carried.arg.unread" (crFn #[cr tU32] #[ret 1 (cU8 7)]) [und 4] (u8 7),
-  stuckOn "carried.arg.size" (crFn #[cr tU32] #[ret 1 (cU8 7)]) [und 3],
   stuckOn "carried.arg.plain" (crFn #[tU32] #[ret 1 (cU8 7)]) [und 4],
-  stuckOn "carried.arg.part.size" (crFn #[cr tP] #[ret 1 (cU8 7)]) [.ofList [u8 3, und 3]],
-  stuckOn "carried.arg.count" (crFn #[cr tP] #[ret 1 (cU8 7)]) [.ofList [u8 3]],
-  stuckOn "carried.arg.error" (crFn #[cr tEU] #[ret 1 (cU8 7)]) [.errErr "C"],
+  -- A value of the type is not its bytes.
+  stuckOn "carried.arg.value" (crFn #[cr tU32] #[ret 1 (cU8 7)]) [u32 3],
   stuckOn "carried.arg.past" (crFn #[cr (cr tU8)] #[ret 1 (cU8 7)]) [und 1],
   -- The fields of `P { x: u8, y: u32 }`, `y` first in memory.
-  good "carried.field" (crUn tP tU8 (.structFieldVal · 0)) [.ofList [u8 3, und 4]] (u8 3),
-  bad "carried.field.undef" (crUn tP tU32 (.structFieldVal · 1)) [.ofList [u8 3, und 4]] .unspecified,
-  good "carried.field.kept" (crUn tP (cr tU32) (.structFieldVal · 1)) [.ofList [u8 3, und 4]] (und 4),
+  good "carried.field" (crUn tP tU8 (.structFieldVal · 0)) [mix pBytes] (u8 3),
+  bad "carried.field.undef" (crUn tP tU32 (.structFieldVal · 1)) [mix pBytes] .unspecified,
+  good "carried.field.kept" (crUn tP (cr tU32) (.structFieldVal · 1)) [mix pBytes] (und 4),
+  good "carried.field.kept.offset" (crUn tP (cr tU8) (.structFieldVal · 0)) [mix pBytes] (mix [some 3]),
   good "carried.field.bytes" (crUn tP tU32 (.structFieldVal · 1))
     [mix [some 1, some 2, some 3, some 4, none, none, none, none]] (u32 0x04030201),
   bad "carried.field.bytes.undef" (crUn tP tU8 (.structFieldVal · 0))
     [mix [some 1, some 2, some 3, some 4, none, none, none, none]] .unspecified,
   -- A part of a part: one undefined byte of `N.p` leaves `N.on` alone.
-  good "carried.field.nested" (crUn tN tBool (.structFieldVal · 1)) [.ofList [.ofList [u8 3, und 4], .bool true]]
-    (.bool true),
+  good "carried.field.nested" (crUn tN tBool (.structFieldVal · 1))
+    [mix (pBytes ++ [some 1, none, none, none])] (.bool true),
   bad "carried.field.nested.undef" (crUn tN tP (.structFieldVal · 0))
-    [.ofList [.ofList [u8 3, und 4], .bool true]] .unspecified,
+    [mix (pBytes ++ [some 1, none, none, none])] .unspecified,
   good "carried.item" (crUn tArr tU8 (.arrayElemVal · (cIdx 2))) [mix [some 1, none, some 3, some 4]] (u8 3),
   bad "carried.item.undef" (crUn tArr tU8 (.arrayElemVal · (cIdx 1))) [mix [some 1, none, some 3, some 4]]
     .unspecified,
@@ -4903,42 +5091,52 @@ def carriedChecks : List Check := [
   good "carried.null.test" (crUn tOpt tBool .isNull) [mix [none, some 1]] (.bool false),
   good "carried.null.test.null" (crUn tOpt tBool .isNull) [mix [none, some 0]] (.bool true),
   good "carried.nonnull.test" (crUn tOpt tBool .isNonNull) [mix [none, some 1]] (.bool true),
-  good "carried.nonnull.part" (crUn tOpt tBool .isNonNull) [.optSome (und 1)] (.bool true),
   bad "carried.null.undef" (crUn tOpt tBool .isNull) [und 2] .unspecified,
   bad "carried.nonnull.undef" (crUn tOpt tBool .isNonNull) [und 2] .unspecified,
   good "carried.payload" (crUn tOpt tU8 .optPayload) [mix [some 5, some 1]] (u8 5),
-  bad "carried.payload.undef" (crUn tOpt tU8 .optPayload) [.optSome (und 1)] .unspecified,
-  good "carried.payload.kept" (crUn tOpt (cr tU8) .optPayload) [.optSome (und 1)] (und 1),
+  bad "carried.payload.undef" (crUn tOpt tU8 .optPayload) [mix [none, some 1]] .unspecified,
+  good "carried.payload.kept" (crUn tOpt (cr tU8) .optPayload) [mix [none, some 1]] (und 1),
   -- `E!u8`.
-  good "carried.err.test" (crUn tEU tBool .isErr) [.errOk (und 1)] (.bool false),
-  good "carried.err.test.err" (crUn tEU tBool .isErr) [.errErr "B"] (.bool true),
-  good "carried.nonerr.test" (crUn tEU tBool .isNonErr) [.errOk (und 1)] (.bool true),
+  good "carried.err.test" (crUn tEU tBool .isErr) [euBytes none] (.bool false),
+  good "carried.err.test.err" (crUn tEU tBool .isErr) [euErr "B"] (.bool true),
+  bad "carried.err.test.foreign" (crUn tEU tBool .isErr) [euErr "C"] .unspecified,
+  good "carried.nonerr.test" (crUn tEU tBool .isNonErr) [euBytes none] (.bool true),
   bad "carried.err.undef" (crUn tEU tBool .isErr) [und 4] .unspecified,
   bad "carried.nonerr.undef" (crUn tEU tBool .isNonErr) [und 4] .unspecified,
-  good "carried.err.payload" (crUn tEU tU8 .errPayload) [.errOk (u8 5)] (u8 5),
-  bad "carried.err.payload.undef" (crUn tEU tU8 .errPayload) [.errOk (und 1)] .unspecified,
-  good "carried.err.payload.kept" (crUn tEU (cr tU8) .errPayload) [.errOk (und 1)] (und 1),
-  good "carried.err.code" (crUn tEU tSet .errCode) [.errErr "B"] (.errName "B"),
+  good "carried.err.payload" (crUn tEU tU8 .errPayload) [euBytes (some 5)] (u8 5),
+  bad "carried.err.payload.undef" (crUn tEU tU8 .errPayload) [euBytes none] .unspecified,
+  good "carried.err.payload.kept" (crUn tEU (cr tU8) .errPayload) [euBytes none] (und 1),
+  good "carried.err.code" (crUn tEU tSet .errCode) [euErr "B"] (.errName "B"),
   bad "carried.err.code.undef" (crUn tEU tSet .errCode) [und 4] .unspecified,
   -- `U`: the payload, the tag at 4.
-  good "carried.tag" (crUn unU unTag .unionTag) [.ofList [u8 1, und 1]] (u8 1),
-  good "carried.tag.bytes" (crUn unU unTag .unionTag) [mix [none, none, none, none, some 1, none, none, none]] (u8 1),
+  good "carried.tag" (crUn unU unTag .unionTag) [mix [none, none, none, none, some 1, none, none, none]] (u8 1),
   bad "carried.tag.undef" (crUn unU unTag .unionTag) [und 8] .unspecified,
-  good "carried.union.field" (crUn unU tU32 (.structFieldVal · 0)) [.ofList [u8 0, u32 7]] (u32 7),
-  bad "carried.union.field.undef" (crUn unU tU32 (.structFieldVal · 0)) [.ofList [u8 0, und 4]] .unspecified,
-  good "carried.union.field.kept" (crUn unU (cr tU32) (.structFieldVal · 0)) [.ofList [u8 0, und 4]] (und 4),
-  bad "carried.union.field.inactive" (crUn unU tU8 (.structFieldVal · 1)) [.ofList [u8 0, und 4]] .illegal,
+  good "carried.union.field" (crUn unU tU32 (.structFieldVal · 0))
+    [mix [some 7, some 0, some 0, some 0, some 0, none, none, none]] (u32 7),
+  bad "carried.union.field.undef" (crUn unU tU32 (.structFieldVal · 0))
+    [mix [none, none, none, none, some 0, none, none, none]] .unspecified,
+  good "carried.union.field.kept" (crUn unU (cr tU32) (.structFieldVal · 0))
+    [mix [none, none, none, none, some 0, none, none, none]] (und 4),
+  bad "carried.union.field.inactive" (crUn unU tU8 (.structFieldVal · 1))
+    [mix [none, none, none, none, some 0, none, none, none]] .illegal,
   good "carried.extern.field" (crUn unE tU8 (.structFieldVal · 1)) [mix [some 7, none, none, none]] (u8 7),
   bad "carried.extern.field.undef" (crUn unE tU32 (.structFieldVal · 0)) [mix [some 7, none, none, none]]
     .unspecified,
   good "carried.extern.field.kept" (crUn unE (cr tU8) (.structFieldVal · 1)) [mix [some 7, none, none, none]]
     (mix [some 7]),
   -- An instruction that makes a carried value keeps `undefined` as undefined bytes.
-  good "carried.make.some" (crMk (cr tOpt) (.wrapOptional (.undef tU8))) [] (.optSome (und 1)),
+  good "carried.make.some" (crMk (cr tOpt) (.wrapOptional (.undef tU8))) [] (mix [none, some 1]),
+  good "carried.make.some.value" (crMk (cr tOpt) (.wrapOptional (cU8 5))) [] (mix [some 5, some 1]),
   stuckOn "carried.make.some.type" (crMk (cr tEU) (.wrapOptional (.undef tU8))) [],
-  good "carried.make.ok" (crMk (cr tEU) (.wrapErrPayload (.undef tU8))) [] (.errOk (und 1)),
+  stuckOn "carried.make.some.part" (crMk (cr tOpt) (.wrapOptional (.int tU32 5))) [],
+  -- An optional pointer has its payload's bytes.
+  good "carried.make.some.ptr" (crMk (cr tOptP) (.wrapOptional (.undef tPU8))) [] (und 8),
+  good "carried.make.ok" (crMk (cr tEU) (.wrapErrPayload (.undef tU8))) [] (euBytes none),
+  good "carried.make.ok.value" (crMk (cr tEU) (.wrapErrPayload (cU8 5))) [] (euBytes (some 5)),
+  stuckOn "carried.make.ok.part" (crMk (cr tEU) (.wrapErrPayload (.int tU32 5))) [],
   stuckOn "carried.make.ok.type" (crMk (cr tOpt) (.wrapErrPayload (.undef tU8))) [],
-  good "carried.make.union" (crMk (cr unU) (.unionInit 1 (.undef tU8))) [] (.ofList [u8 1, und 1]),
+  good "carried.make.union" (crMk (cr unU) (.unionInit 1 (.undef tU8))) []
+    (mix [none, none, none, none, some 1, none, none, none]),
   good "carried.make.extern" (crMk (cr unE) (.unionInit 1 (.undef tU8))) [] (und 4),
   good "carried.make.extern.value" (crMk (cr unE) (.unionInit 1 (cU8 7))) [] (mix [some 7, none, none, none]),
   -- No byte of a union is a pointer's, unless the field is a value.
@@ -4948,34 +5146,57 @@ def carriedChecks : List Check := [
     [.ptr Zig.Ptr.null] (u8 0),
   coverage "carried.make.extern.ptr.outside" (crMk (cr unPUn) (.unionInit 0 (.inst 9))) 0 true (cr tPU8),
   coverage "carried.make.extern.ptr.inside" (crMk (cr unPUn) (.unionInit 0 (.inst 9))) 0 false tPU8,
-  good "carried.make.struct" (crMk (cr tP) (.aggregateInit #[cU8 3, .undef tU32])) [] (.ofList [u8 3, und 4]),
+  good "carried.make.struct" (crMk (cr tP) (.aggregateInit #[cU8 3, .undef tU32])) [] (mix pBytes),
   stuckOn "carried.make.struct.count" (crMk (cr tP) (.aggregateInit #[cU8 3])) [],
+  stuckOn "carried.make.struct.part" (crMk (cr tP) (.aggregateInit #[.int tU32 3, .undef tU32])) [],
   -- The constant's sentinel is an item of the value.
   good "carried.make.sentinel" (crMk (cr tArrZv) (.aggregateInit #[cU8 3, .undef tU8])) []
-    (.ofList [u8 3, und 1, u8 5]),
+    (mix [some 3, none, some 5]),
+  -- A sentinel without a value makes no array: its bytes would all be undefined.
+  stuckOn "carried.make.sentinel.unknown" (crMk (cr tArrZ) (.aggregateInit #[cU8 3, .undef tU8])) [],
+  coverage "carried.make.sentinel.unknown.outside" (crMk (cr tArrZ) (.aggregateInit #[cU8 3, .undef tU8])) 0 true,
+  coverage "carried.make.sentinel.inside" (crMk (cr tArrZv) (.aggregateInit #[cU8 3, .undef tU8])) 0 false,
   stuckOn "carried.make.plain" (crMk tP (.aggregateInit #[cU8 3, .undef tU32])) [],
   -- A NaN constant is its bits, where a value of the model has one NaN.
   good "carried.make.nan" (crMk (cr crFP) (.aggregateInit #[.float tF32 0x7fc00001, .undef tU8])) []
-    (.ofList [mix [some 1, some 0, some 0xc0, some 0x7f], und 1]),
+    (mix [some 1, some 0, some 0xc0, some 0x7f, none, none, none, none]),
   -- Memory: a load copies part by part, a store writes the bytes.
   onHole "carried.load" tPArr #[load 1 (cr tArr) 0, ⟨2, tU8, .arrayElemVal (.inst 1) (cIdx 2)⟩, ret 3 (.inst 2)]
     (.val (u8 30)),
   onHole "carried.load.undef" tPArr #[load 1 (cr tArr) 0, ⟨2, tU8, .arrayElemVal (.inst 1) (cIdx 1)⟩,
     ret 3 (.inst 2)] (.err .unspecified),
   onHole "carried.load.value" tPArr #[load 1 (cr tArr) 0, ret 2 (.inst 1)]
-    (.val (.ofList [u8 10, und 1, u8 30, u8 40])),
+    (.val (mix [some 10, none, some 30, some 40])),
   onHole "carried.load.plain" tPArr #[load 1 tArr 0, ret 2 (cU8 0)] (.err .unspecified),
   ⟨"carried.load.outside", withBytes fun p => exec (crFn #[tPArr] #[load 1 (cr tArr) 0, ret 2 (cU8 0)])
     [.ptr (p.elem 1 1)], .err .illegal⟩,
   -- An undefined flag makes the whole optional undefined, and no error.
   good "carried.load.flag" (crMem tOpt tPOpt #[load 4 (cr tOpt) 2, ret 5 (.inst 4)]) [mix [some 5, none]] (und 2),
-  good "carried.store.parts" (crMem tP tPP #[load 4 (cr tP) 2, ret 5 (.inst 4)]) [.ofList [u8 3, und 4]]
-    (.ofList [u8 3, und 4]),
+  good "carried.store.parts" (crMem tP tPP #[load 4 (cr tP) 2, ret 5 (.inst 4)]) [mix pBytes] (mix pBytes),
+  -- Bytes that belong to no part are undefined in the copy: padding, the payload of `null`, of an error and of
+  -- another variant.
+  good "carried.load.padding" (crMem tP tPP #[load 4 (cr tP) 2, ret 5 (.inst 4)]) [mix ((List.range 8).map some)]
+    (mix [some 0, some 1, some 2, some 3, some 4, none, none, none]),
+  good "carried.load.null" (crMem tOpt tPOpt #[load 4 (cr tOpt) 2, ret 5 (.inst 4)]) [mix [some 5, some 0]]
+    (mix [none, some 0]),
+  good "carried.load.some" (crMem tOpt tPOpt #[load 4 (cr tOpt) 2, ret 5 (.inst 4)]) [mix [none, some 1]]
+    (mix [none, some 1]),
+  good "carried.load.ok" (crMem tEU tPEU #[load 4 (cr tEU) 2, ret 5 (.inst 4)]) [euBytes none] (euBytes none),
+  good "carried.load.err" (crMem tEU tPEU #[load 4 (cr tEU) 2, ret 5 (.inst 4)])
+    [.bytes #[.errFrag "B" 0, .errFrag "B" 1, .int 7, .int 7]] (euErr "B"),
+  good "carried.load.variant" (crMem unU unPU #[load 4 (cr unU) 2, ret 5 (.inst 4)])
+    [mix [some 1, some 2, some 3, some 4, some 1, none, none, none]]
+    (mix [some 1, none, none, none, some 1, none, none, none]),
+  good "carried.load.tag" (crMem unU unPU #[load 4 (cr unU) 2, ret 5 (.inst 4)])
+    [mix [some 1, some 2, some 3, some 4, none, none, none, none]] (und 8),
   -- `y` is at 0 and `x` at 4.
   good "carried.store.offset" (crMem tP tPP #[⟨4, tPU8, .fieldPtr (.inst 2) 0⟩, load 5 tU8 4, ret 6 (.inst 5)])
-    [.ofList [u8 3, und 4]] (u8 3),
+    [mix pBytes] (u8 3),
   bad "carried.store.undef" (crMem tP tPP #[⟨4, tPU32, .fieldPtr (.inst 2) 1⟩, load 5 tU32 4, ret 6 (.inst 5)])
-    [.ofList [u8 3, und 4]] .unspecified,
+    [mix pBytes] .unspecified,
+  -- A slice's item pointer is no part of the invariant of a view (`sliceFree`).
+  coverage "carried.load.slice" (crFn #[tPSlice] #[load 1 (cr tSlice) 0, ret 2 (cU8 0)]) 1 true tPSlice,
+  coverage "carried.load.array" (crFn #[tPArr] #[load 1 (cr tArr) 0, ret 2 (cU8 0)]) 1 false tPArr,
   good "carried.store.bytes" (crMem tU32 tPU32 #[load 4 tU32 2, ret 5 (.inst 4)]) [ib [1, 2, 3, 4]]
     (u32 0x04030201)]
 
@@ -5010,10 +5231,14 @@ def passChecks : List Check :=
       ret := t, raw := { insts := #[0], params := #[0], args := #[("c.f", 0)] } }
   let callers (f : Func) : Func := { f with raw := { args := #[("c.f", 0)] } }
   -- A callee that returns the bytes `v`, for a caller that carries them (or not).
-  let giver (v : Val) : Func := { crFn #[] #[ret 0 v] with ret := tP, raw := { ret := true, callees := #["c.f"] } }
+  let giverOf (is : Array Inst) (v : Val) : Func :=
+    { crFn #[] (is.push (ret 9 v)) with ret := tP, raw := { ret := true, callees := #["c.f"] } }
+  let giver (v : Val) : Func := giverOf #[] v
   let constant (t : TyId) (v : Val) : Func := { crFn #[] #[ret 0 v] with ret := t, raw := { ret := true } }
   let nanFP (n : Val) : Val := .agg crFP #[.float tF32 0x7fc00001, n]
-  let nanBits := mix [some 1, some 0, some 0xc0, some 0x7f]
+  let nanBits (n : Option Nat) := mix [some 1, some 0, some 0xc0, some 0x7f, n, none, none, none]
+  -- The model's value of a NaN has no payload.
+  let nanOpt := mix [none, none, none, none, none, none, none, none, some 1, none, none, none]
   let call0 (t : TyId) : Inst := ⟨0, t, .call (.func "c.f" false none) #[]⟩
   let taker (raw : Bool) (k : Nat) (t : TyId) : Func :=
     { crFn #[] #[call0 tP, ⟨1, t, .structFieldVal (.inst 0) k⟩, ret 2 (.inst 1)] with
@@ -5035,12 +5260,21 @@ def passChecks : List Check :=
   passed "carry.try.value" tried { giver (.errUnionOk tEU (cU8 4)) with ret := tEU } (.val (u8 4)),
   passed "carry.try.err" tried { giver (.errUnionErr tEU "A") with ret := tEU } (.val (u8 9)),
   -- A NaN constant's exact bits, where the emitter writes them (`nanConstParts`): in a struct, not in an optional.
-  passed "carry.nan" (constant crFP (nanFP (.undef tU8))) whole (.val (.ofList [nanBits, und 1])),
-  passed "carry.nan.defined" (constant crFP (nanFP (cU8 3))) whole (.val (.ofList [nanBits, u8 3])),
-  passed "carry.nan.opt" (constant crOFP (.optSome crOFP (nanFP (.undef tU8)))) whole
-    (.val (.optSome (.ofList [s32 0x7fc00001, und 1]))),
+  passed "carry.nan" (constant crFP (nanFP (.undef tU8))) whole (.val (nanBits none)),
+  passed "carry.nan.defined" (constant crFP (nanFP (cU8 3))) whole (.val (nanBits (some 3))),
+  passed "carry.nan.opt" (constant crOFP (.optSome crOFP (nanFP (.undef tU8)))) whole (.val nanOpt),
   passed "carry.nan.wrap" { crFn #[] #[⟨0, crOFP, .wrapOptional (nanFP (.undef tU8))⟩, ret 1 (.inst 0)] with
-    ret := crOFP, raw := { insts := #[0], ret := true } } whole (.val (.optSome (.ofList [s32 0x7fc00001, und 1]))),
+    ret := crOFP, raw := { insts := #[0], ret := true } } whole (.val nanOpt),
+  -- A plain value in a place for a carried one is its bytes: a result, an argument, the value of a block and the
+  -- result of a function that returns a value.
+  passed "carry.plain.result" (taker true 0 tU8) (giverOf #[⟨0, tP, .aggregateInit #[cU8 3, .int tU32 4]⟩] (.inst 0))
+    (.val (u8 3)),
+  passed "carry.plain.arg" { crFn #[tP] #[callF 1 tU8 (.inst 0), ret 2 (.inst 1)] with ret := tU8 } (reader 0 tU8)
+    (.val (u8 3)) [.ofList [u8 3, u32 4]],
+  passed "carry.plain.block" { crFn #[tP] #[⟨1, tP, .block #[⟨2, tNoret, .br 1 (.inst 0)⟩]⟩,
+      ⟨3, tU8, .structFieldVal (.inst 1) 0⟩, ret 4 (.inst 3)] with raw := { insts := #[1] } } whole
+    (.val (u8 3)) [.ofList [u8 3, u32 4]],
+  passed "carry.plain.call" (taker true 0 tU8) { giver (.agg tP #[cU8 3, .int tU32 4]) with raw := {} } (.val (u8 3)),
   -- A load that nothing uses decodes nothing, and is still an access.
   passedMem "carry.load.unused" (crFn #[tPArr] #[load 1 tArr 0, ret 2 (cU8 7)]) (.val (u8 7)),
   passedMem "carry.load.unused.debug" (crFn #[tPArr] #[load 1 tArr 0, ⟨3, tVoid, .dbg none (some (.inst 1))⟩, ret 2 (cU8 7)])
@@ -5117,6 +5351,7 @@ def modelChecks : List Check := [
 
 /-- In a concurrent function another thread can run before the model does. -/
 def modelStops : Bool :=
+  letI : Environment Empty (modelProg "m.succ") := .empty (by decide +kernel)
   match runConc Empty (modelProg "m.succ") [] ["arms.caller"] "arms.caller" [u8 3] 8 {} with
   | .sync .yield _ _ => true
   | _ => false
@@ -5143,6 +5378,103 @@ def oracleChecks : List Check := [
   -- Its type is the target's `usize`.
   stuckOn "retaddr.width" (fn #[] (retAddrBody tU32)) [],
   stuckOn "retaddr.w32.width" (fn32 #[] (retAddrBody tU64)) []]
+
+/-! ## The rows of the OS model (`evalOs`)
+
+A mapping runs over memory; a row of the scheduler or a clock (`osBoundChecks`) needs a whole run. -/
+
+def tSl' : TyId := at' 12
+def tProt : TyId := at' 13
+def tI32 : TyId := at' 14
+def tPI32 : TyId := at' 15
+
+/-- A function of the target OS `os` with the types `error{A, B}![]u8`, `PROT` (a packed struct from Zig 0.16
+on), `i32` and `*i32`. -/
+def osfn (os : String) (body : Array Inst) (params : Array TyId := #[]) : Func :=
+  let f := afn params body { llvm .v0_17_1 with os }
+  { f with
+    targetOs := os
+    types := f.types ++ #[.errorUnion tSet tSlice, .struct "PROT" "packed" #[("bits", tU32)], .int true 32,
+      .ptr "one" false tI32]
+    layouts := f.layouts ++ #[{ size := some 24, align := some 8 }, { size := some 4, align := some 4 },
+      { size := some 4, align := some 4 }, ptrLayout 4] }
+
+def ocall (id : InstId) (t : TyId) (name : String) (args : Array Val) : Inst := ⟨id, t, .call (.func name false) args⟩
+
+/-- `%k = posix.mmap(null, len, prot, flags, -1, 0)`, and its slice, pointer in `%k+1`, `%k+2`. -/
+def mapI (k : InstId) (len : Int := 3) (flags : Int := 0x22) (prot : Val := .agg tProt #[cU32 3]) : Array Inst := #[
+  ocall k tSl' "posix.mmap" #[.optNull tOptP, cIdx len, prot, cU32 flags, .int tI32 (-1), cIdx 0],
+  ⟨k + 1, tSlice, .errPayload (.inst k)⟩, ⟨k + 2, tMany, .slicePtr (.inst (k + 1))⟩]
+
+def osCheck (name : String) (body : Array Inst) (want : Outcome) (os : String := "linux") : Check :=
+  ⟨name, exec (osfn os body) [], want⟩
+
+def osChecks : List Check := [
+  -- A new mapping is zero and takes a store.
+  osCheck "os.mmap" (mapI 0 ++ #[store 3 2 (cU8 7), load 4 tU8 2, ret 5 (.inst 4)]) (.val (u8 7)),
+  osCheck "os.mmap.zero" (mapI 0 ++ #[load 4 tU8 2, ret 5 (.inst 4)]) (.val (u8 0)),
+  osCheck "os.mmap.prot.int" (mapI 0 (prot := cU32 3) ++ #[load 4 tU8 2, ret 5 (.inst 4)]) (.val (u8 0)),
+  -- The flags are the target's.
+  osCheck "os.mmap.macos" (mapI 0 (flags := 0x1002) ++ #[load 4 tU8 2, ret 5 (.inst 4)]) (.val (u8 0)) "macos",
+  osCheck "os.mmap.macos.flags" (mapI 0 ++ #[ret 5 (cU8 0)]) (.err .unspecified) "macos",
+  osCheck "os.mmap.empty" (mapI 0 (len := 0) ++ #[ret 5 (cU8 0)]) (.err .illegal),
+  -- A target without a model has none here.
+  osCheck "os.mmap.target" (mapI 0 ++ #[ret 5 (cU8 0)]) .stuck "freebsd",
+  osCheck "os.munmap" (mapI 0 ++ #[ocall 3 tVoid "posix.munmap" #[.inst 1], ret 5 (cU8 1)]) (.val (u8 1)),
+  osCheck "os.munmap.use" (mapI 0 ++ #[ocall 3 tVoid "posix.munmap" #[.inst 1], load 4 tU8 2, ret 5 (.inst 4)])
+    (.err .illegal),
+  -- A growth keeps the bytes; macOS has no `mremap`.
+  osCheck "os.mremap" (mapI 0 ++ #[store 3 2 (cU8 7), ⟨4, tOptP, .bitcast false (.inst 2)⟩,
+    ocall 5 tSl' "posix.mremap" #[.inst 4, cIdx 3, cIdx 9000, cU32 1, .optNull tOptP],
+    ⟨6, tSlice, .errPayload (.inst 5)⟩, ⟨7, tU8, .sliceElemVal (.inst 6) (cIdx 0)⟩, ret 8 (.inst 7)]) (.val (u8 7)),
+  -- `errno` is one cell of the thread, in both forms of libc.
+  osCheck "os.errno" #[ocall 0 tPI32 "extern:__errno_location" #[], store 1 0 (.int tI32 5),
+    ocall 2 tPI32 "extern:__errno_location" #[], load 3 tI32 2, ⟨4, tU8, .intCast false (.inst 3)⟩, ret 5 (.inst 4)] (.val (u8 5)),
+  osCheck "os.errno.macos" #[ocall 0 tPI32 "extern:__error" #[], store 1 0 (.int tI32 5),
+    ocall 2 tPI32 "extern:__error" #[], load 3 tI32 2, ⟨4, tU8, .intCast false (.inst 3)⟩, ret 5 (.inst 4)] (.val (u8 5)) "macos",
+  -- A row of the scheduler has no meaning in a body over memory.
+  osCheck "os.yield.sequential" #[ocall 0 tU64 "os.linux.sched_yield" #[], ret 1 (cU8 0)] .stuck]
+
+/-- `clock_gettime` of the clock `clk` into the 16 bytes of `g`, twice, then the nanoseconds: the reads of
+`Zig.Os.Env.example` are 0 and 1. -/
+def clockTwice (t : TyId) (name : String) (clk : Val) : Array Inst :=
+  let get (k : InstId) := bcall k t name #[clk, .inst 1]
+  #[get 10, get 11, ⟨12, tMany, .bitcast false (.inst 1)⟩, ⟨13, tPU8, .elemPtr (.inst 12) (cIdx 8)⟩,
+    load 14 tU8 13, ret 15 (.inst 14)]
+
+def lockCall (id : InstId) (t : TyId) (name : String) : Inst := bcall id t ("extern:os_unfair_lock_" ++ name) #[.inst 0]
+
+/-- The rows of the scheduler: whole runs over every schedule. -/
+def osBoundChecks : List Whole := [
+  { name := "os.yield", main := #[bcall 10 tU64 "os.linux.sched_yield" #[], ret 11 (.inst 10)], want := [.val (u64 0)] },
+  { name := "os.yield.macos", main := #[bcall 10 (at' 22) "extern:sched_yield" #[], ret 11 (.inst 10)],
+    want := [.val (.int true 32 0)] },
+  { name := "os.clock", main := clockTwice tU64 "os.linux.clock_gettime" (.agg (at' 21) #[cU32 1]), want := [.val (u8 1)] },
+  { name := "os.clock.macos", main := clockTwice (at' 22) "extern:clock_gettime" (.agg (at' 21) #[cU32 8]), want := [.val (u8 1)] },
+  -- The clocks have the target's numbers.
+  { name := "os.clock.number", main := clockTwice tU64 "os.linux.clock_gettime" (.agg (at' 21) #[cU32 8]),
+    want := [.err .unspecified] },
+  -- `clockid_t` is an enum with a `_`: a tag without a name is a value too, here of a clock without a model.
+  { name := "os.clock.enum", main := clockTwice tU64 "os.linux.clock_gettime" (.enumTag (at' 23) 1),
+    want := [.val (u8 1)] },
+  { name := "os.clock.enum.open", main := clockTwice tU64 "os.linux.clock_gettime" (.enumTag (at' 23) 8),
+    want := [.err .unspecified] },
+  -- Without the `_` it is no value.
+  { name := "os.clock.enum.unnamed", main := clockTwice tU64 "os.linux.clock_gettime" (.enumTag (at' 24) 8),
+    want := [.stuck] },
+  -- The word is not the expected one.
+  { name := "os.futex.miss", main := #[bcall 10 tU64 "os.linux.futex_4arg"
+      #[.inst 0, .agg (at' 21) #[cU32 0x80], cU32 5, .optNull tOptP], ret 11 (.inst 10)],
+    want := [.val (.int false 64 (-11))] },
+  { name := "os.futex.wake.none", main := #[bcall 10 tU64 "os.linux.futex_3arg"
+      #[.inst 0, .agg (at' 21) #[cU32 0x81], cU32 1], ret 11 (.inst 10)], want := [.val (u64 0)] },
+  { name := "os.unfair.held", main := #[lockCall 10 tVoid "lock", lockCall 11 tBool "trylock", ret 12 (.inst 11)],
+    want := [.val (.bool false)] },
+  { name := "os.unfair.unlock", main := #[lockCall 10 tVoid "lock", lockCall 11 tVoid "unlock", lockCall 12 tBool "trylock",
+      ret 13 (.inst 12)], want := [.val (.bool true)] },
+  -- The CPU mask has no meaning here yet (`osReason`).
+  { name := "os.getaffinity", main := #[bcall 10 (at' 22) "extern:sched_getaffinity" #[.int (at' 22) 0, cIdx 16, .inst 1]] ++
+      ok3, want := [.stuck] }]
 
 /-- The two computations are the same in every memory. -/
 def sameRun {x y : Zig.MemM Value} (_ : ∀ m, x.run m = y.run m) : Bool := true
@@ -5205,6 +5537,8 @@ structure FnProg where
   opens : Array String := #[]
   abi : Array AbiCall := #[]
   io : IoModel := .std
+  /-- The parameter's type of `fp.wide` (its function type stays `fn (u32) u8`). -/
+  wide : TyId := tU32
   /-- Without `withGlobals`: no global has a block. -/
   bare : Bool := false
 
@@ -5224,27 +5558,90 @@ def fnProg (c : FnProg) (body : Array Inst) : Program :=
   { funcs := #[f "fp.main" c.params body,
       f "fp.add3" #[tU8] #[⟨1, tU8, .arith .add .wrap (.inst 0) (cU8 3)⟩, ret 2 (.inst 1)],
       f "fp.dbl" #[tU8] #[⟨1, tU8, .arith .add .wrap (.inst 0) (.inst 0)⟩, ret 2 (.inst 1)],
-      f "fp.wide" #[tU32] #[ret 1 (cU8 77)]] }
+      f "fp.wide" #[c.wide] #[ret 1 (cU8 77)]] }
+
+/-- The function `name` of a program without a registry model. -/
+def runPlain (q : Program) (name : String) (args : List Value) : Zig.MemM Value :=
+  if h : q.models.size = 0 then
+    letI : Models q := .empty (Array.size_eq_zero_iff.1 h)
+    run q name args
+  else StateT.lift Sem.stuck
+
+/-- `runPlain` from the program's memory at its start. -/
+def runStart (p : Program) (name : String) (args : List Value) : Zig.MemM Value :=
+  match withGlobals p with
+  | .ok s => match s.mem .fresh with
+    | some m => do set m; runPlain s.prog name args
+    | none => StateT.lift Sem.stuck
+  | .error _ => StateT.lift Sem.stuck
 
 def fnRun (c : FnProg) (body : Array Inst) (args : List Value) : Zig.MemM Value :=
   let p := fnProg c body
-  -- No program here has a registry model.
-  let start (q : Program) : Zig.MemM Value :=
-    if h : q.models.size = 0 then
-      letI : Models q := .empty (Array.size_eq_zero_iff.1 h)
-      run q "fp.main" args
-    else StateT.lift Sem.stuck
-  if c.bare then start p else
-  match withGlobals p with
-  | .ok s => match s.mem .fresh with
-    | some m => do set m; start s.prog
-    | none => StateT.lift Sem.stuck
-  | .error _ => StateT.lift Sem.stuck
+  if c.bare then runPlain p "fp.main" args else runStart p "fp.main" args
 
 /-- `fp.main(f, 5) = f(5)` for the pointer `f`, at the parameter type `*const fn (u8) u8`. -/
 def fnParam (name : String) (q : Zig.Ptr) (want : Outcome) (c : FnProg := {}) : Check :=
   ⟨name, fnRun { c with params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]
     [.ptr q, u8 5], want⟩
+
+/-- `op(x, &fp.dbl)` at the type `ty` (`*const fn (u8) u8` or its optional) without an alignment. -/
+def fnCmp (name : String) (ty : Ty) (op : CmpOp) (x : Value) (want : Bool) : Check :=
+  let t := at' 6
+  let word : Layout := { size := some 8, align := some 8 }
+  let y : Value := match ty with | .optional _ => .optSome (.ptr ⟨some 1, 0⟩) | _ => .ptr ⟨some 1, 0⟩
+  let p := fnProg { params := #[t, t] } #[⟨2, tBool, .cmp op (.inst 0) (.inst 1)⟩,
+    ⟨3, tNoret, .condBr (.inst 2) #[ret 4 (cU8 1)] #[ret 5 (cU8 0)]⟩]
+  let p := { p with funcs := p.funcs.map fun f =>
+    { f with types := f.types.push ty, layouts := (f.layouts.set! tPF1 word).push word } }
+  ⟨name, runStart p "fp.main" [x, y], .val (u8 (if want then 1 else 0))⟩
+
+/-- An environment of `fnProg`: the function of the open type `fn (u8) u8` at the address `a` adds `a`; the one
+at 1 gives a value of another type, the one at 2 panics, and the one at the data block 3 is `x * 3`. -/
+@[instance_reducible] def openEnv (p : Program) : Environment Empty p where
+  ext tn args := Zig.ConcM.liftMem (match tn, args with
+    | "fn (u8) u8", [.ptr ⟨none, 1⟩, .int ..] => pure (.bool true)
+    | "fn (u8) u8", [.ptr ⟨none, 2⟩, .int ..] => StateT.lift (throw .panic)
+    | "fn (u8) u8", [.ptr ⟨none, .ofNat a⟩, .int _ _ x] => pure (u8 (x.toNat + a))
+    | "fn (u8) u8", [.ptr ⟨some 3, 0⟩, .int _ _ x] => pure (u8 (x.toNat * 3))
+    | _, _ => StateT.lift Sem.stuck)
+
+/-- `fnParam` in a concurrent function of a program that opens `fn (u8) u8`, with the environment `openEnv`.
+`rename`: the program names `fp.wide` so. -/
+def fnOpen (name : String) (q : Zig.Ptr) (want : Outcome) (rename : String := "fp.wide") : Check :=
+  let p := fnProg { params := #[tPF1, tU8], opens := #["fn (u8) u8"] }
+    #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]
+  let p := { p with funcs := p.funcs.map fun f => if f.name == "fp.wide" then { f with name := rename } else f }
+  ⟨name, match withGlobals p with
+    | .ok s => fun _ => match s.mem .fresh with
+      | some m₀ =>
+        if h : s.prog.models.size = 0 then
+          letI : Models s.prog := .empty (Array.size_eq_zero_iff.1 h)
+          letI := openEnv s.prog
+          match runConc Empty s.prog (s.prog.funcs.toList.map (·.name)) ["fp.main"] "fp.main" [.ptr q, u8 5] 8 m₀ with
+          | .leaf r => ExceptT.mk r
+          | .sync .. => Sem.stuck
+        else Sem.stuck
+      | _ => Sem.stuck
+    | .error _ => StateT.lift Sem.stuck, want⟩
+
+/-- `fnParam` after `carryProgram`, where `fp.add3` and `fp.main` return bytes and `fp.dbl` a value. -/
+def fnCarried (name : String) (q : Zig.Ptr) (want : Outcome) : Check :=
+  let raw : RawValues := { callees := #["fp.add3"] }
+  let start (p : Program) : Zig.MemM Value :=
+    -- Without the last global, `fp.gone`: a call that can reach a function outside the program has no known targets.
+    let p := { p with funcs := p.funcs.map fun f =>
+      let f := { f with globals := f.globals.pop }
+      if f.name == "fp.main" then { f with raw := { raw with insts := #[2], ret := true } }
+      else if f.name == "fp.add3" then { f with raw := { raw with ret := true } } else f }
+    if h : (carryProgram p).models.size = 0 then
+      letI : Models (carryProgram p) := .empty (Array.size_eq_zero_iff.1 h)
+      run (carryProgram p) "fp.main" [.ptr q, u8 5]
+    else StateT.lift Sem.stuck
+  ⟨name, match withGlobals (fnProg { params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]) with
+    | .ok s => match s.mem .fresh with
+      | some m => do set m; start s.prog
+      | none => StateT.lift Sem.stuck
+    | .error _ => StateT.lift Sem.stuck, want⟩
 
 /-- `vt.b(5)`: the pointer is loaded from a field of a constant table. -/
 def fnField (name : String) (d : Dialect) : Check :=
@@ -5267,6 +5664,9 @@ def fnChecks : List Check :=
   -- The result is the call's value, and the callee runs once per call.
   ⟨"fn.twice", fnRun { params := #[tPF1, tU8] } #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩,
     ⟨3, tU8, .call (.inst 0) #[.inst 2]⟩, ret 4 (.inst 3)] [.ptr ⟨some 1, 0⟩, u8 5], .val (u8 20)⟩,
+  -- One of the two functions returns bytes, so the call gives the bytes of the other one's value too.
+  fnCarried "fn.carried.bytes" ⟨some 0, 0⟩ (.val (mix [some 8])),
+  fnCarried "fn.carried.value" ⟨some 1, 0⟩ (.val (mix [some 10])),
   -- No function of the type: another signature, another offset, data, no block.
   fnParam "fn.signature" ⟨some 2, 0⟩ (.err .illegal), fnParam "fn.offset" ⟨some 0, 1⟩ (.err .illegal),
   fnParam "fn.data" ⟨some 3, 0⟩ (.err .illegal), fnParam "fn.null" Zig.Ptr.null (.err .illegal),
@@ -5274,28 +5674,148 @@ def fnChecks : List Check :=
   -- An open interface: the program's functions are its own, any other address is the environment's.
   fnParam "fn.open.own" ⟨some 1, 0⟩ (.val (u8 10)) { opens := #["fn (u8) u8"] },
   fnParam "fn.open.other" ⟨some 2, 0⟩ .stuck { opens := #["fn (u8) u8"] },
+    -- That was a run over memory, which has no environment; `fp.main` as a concurrent function has one.
+    fnOpen "open.env" ⟨none, 20⟩ (.val (u8 25)), fnOpen "open.env.data" ⟨some 3, 0⟩ (.val (u8 15)),
+    fnOpen "open.own" ⟨some 1, 0⟩ (.val (u8 10)), fnOpen "open.env.type" ⟨none, 1⟩ .stuck,
+    fnOpen "open.env.panic" ⟨none, 2⟩ (.err .panic), fnOpen "open.env.unknown" ⟨some 99, 0⟩ .stuck,
+    -- A function with the type's name: a call by that name would be the function's.
+    fnOpen "open.name" ⟨none, 20⟩ .stuck (rename := "fn (u8) u8"),
   fnParam "fn.open.elsewhere" ⟨some 2, 0⟩ (.err .illegal) { opens := #["fn (u32) u8"] },
-  -- A type to which an extern call converts a pointer.
-  fnParam "fn.converted" ⟨some 1, 0⟩ .stuck { abi := #[via] },
-  fnParam "fn.converted.elsewhere" ⟨some 1, 0⟩ (.val (u8 10)) { abi := #[viaOther] },
+  -- A function of another type, whose pointer an extern call converted to this type or to another one.
+  fnParam "fn.converted" ⟨some 2, 0⟩ (.val (u8 77)) { abi := #[via], wide := tU8 },
+  fnParam "fn.converted.own" ⟨some 1, 0⟩ (.val (u8 10)) { abi := #[via] },
+  fnParam "fn.converted.elsewhere" ⟨some 2, 0⟩ (.err .illegal) { abi := #[viaOther] },
+  -- (of a function whose address no global has)
+  fnParam "fn.converted.untaken" ⟨some 1, 0⟩ .stuck { abi := #[{ via with callee := "fp.none" }] },
   -- A function without a body: cut at the `std.Io` interface it is illegal, else unknown.
   fnParam "fn.cut" ⟨some 5, 0⟩ (.err .illegal) { io := .translated },
   fnParam "fn.outside" ⟨some 5, 0⟩ .stuck,
+  -- Function pointers compare by address: the export has no alignment for their type.
+  fnCmp "fn.equal" (.ptr "one" true tF1) .eq (.ptr ⟨some 1, 0⟩) true,
+  fnCmp "fn.equal.other" (.ptr "one" true tF1) .eq (.ptr ⟨some 0, 0⟩) false,
+  fnCmp "fn.unequal" (.ptr "one" true tF1) .ne (.ptr ⟨some 0, 0⟩) true,
+  fnCmp "fn.equal.opt" (.optional tPF1) .eq (.optSome (.ptr ⟨some 1, 0⟩)) true,
+  fnCmp "fn.equal.opt.null" (.optional tPF1) .eq .optNone false,
+  fnCmp "fn.unequal.opt" (.optional tPF1) .ne (.optSome (.ptr ⟨some 0, 0⟩)) true,
   -- Without the blocks of the globals no address tells which function it is.
   fnParam "fn.no.blocks" ⟨some 0, 0⟩ .stuck { bare := true },
   fnOutside "fn.reason.none" {} false, fnOutside "fn.reason.gone" {} true (gone := true),
   fnOutside "fn.reason.cut" { io := .translated } false (gone := true),
-  fnOutside "fn.reason.open" { opens := #["fn (u8) u8"] } true, fnOutside "fn.reason.converted" { abi := #[via] } true,
+  fnOutside "fn.reason.open" { opens := #["fn (u8) u8"] } false, fnOutside "fn.reason.converted" { abi := #[via] } false,
   fnOutside "fn.reason.blocks" { bare := true } true] ++
   [("0.14.1", llvm .v0_14_1), ("0.15.2", llvm .v0_15_2), ("0.16.0", llvm .v0_16_0), ("0.17.1", llvm .v0_17_1),
     ("be", be64), ("32", le32)].map fun (n, d) => fnField s!"fn.field.{n}" d
 
+/-! ## The C-ABI conversions of a call (`abiConv`, `callFn`)
+
+The conversion of one pointer value in a memory with one stack block, the bytes 1 2 0 3 at an address that
+4 divides; then whole programs. Their blocks: 0 `ab.item(x: *u8) = x.*` and 1 `ab.seven(x: *u8) = 7`, of the
+type `fn (*u8) u8`; 2 `ab.none(x: ?*u8) = x == null`, of `fn (?*u8) u8`; 3 `ab.same(x: ?*u8) = x`, of
+`fn (?*u8) ?*u8`; 4 `ab.second(k: u8, x: *u8) = x.*`, of `fn (u8, *u8) u8`; 5 the bytes 41 42 43 44. -/
+
+def abiArm (name : String) (c : AbiPtrConv) (v : Value) (want : Outcome) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack 4 4
+    for (k, b) in [(0, 1), (1, 2), (2, 0), (3, 3)] do Zig.store 1 (p.add k) (BitVec.ofNat 8 b)
+    abiConv c v, want⟩
+
+/-- `*u8` where the call has `?*u8`. -/
+def optToPlain : AbiPtrConv := { src := .optional, dst := .plain, align := 1, sentinel := none }
+
+def abiArmChecks : List Check :=
+  let at' (off : Int) : Value := .ptr ⟨some 0, off⟩
+  let null : Value := .ptr Zig.Ptr.null
+  let plain : AbiPtrConv := { optToPlain with src := .plain }
+  let cToC : AbiPtrConv := { plain with src := .nullable, dst := .nullable }
+  [abiArm "abi.same" plain (at' 1) (.val (at' 1)),
+  abiArm "abi.opt.plain" optToPlain (.optSome (at' 1)) (.val (at' 1)),
+  abiArm "abi.opt.plain.null" optToPlain .optNone (.err .illegal),
+  abiArm "abi.opt.nullable.null" { optToPlain with dst := .nullable } .optNone (.val null),
+  abiArm "abi.nullable.plain" { cToC with dst := .plain } (at' 2) (.val (at' 2)),
+  abiArm "abi.nullable.plain.null" { cToC with dst := .plain } null (.err .illegal),
+  abiArm "abi.nullable.opt" { cToC with dst := .optional } (at' 3) (.val (.optSome (at' 3))),
+  abiArm "abi.nullable.opt.null" { cToC with dst := .optional } null (.val .optNone),
+  -- The alignment and the sentinel are asserted of a pointer that is not null.
+  abiArm "abi.align" { plain with align := 4 } (at' 0) (.val (at' 0)),
+  abiArm "abi.align.off" { plain with align := 4 } (at' 2) (.err .illegal),
+  abiArm "abi.align.null" { cToC with align := 4 } null (.val null),
+  abiArm "abi.sentinel" { plain with sentinel := some 0 } (at' 1) (.val (at' 1)),
+  abiArm "abi.sentinel.none" { plain with sentinel := some 0 } (at' 3) (.err .illegal),
+  abiArm "abi.sentinel.value" { plain with sentinel := some 3 } (at' 3) (.val (at' 3)),
+  abiArm "abi.sentinel.opt" { optToPlain with dst := .optional, sentinel := some 3 } .optNone (.val .optNone),
+  -- A value of another form than the source's.
+  abiArm "abi.form" optToPlain (at' 1) .stuck,
+  abiArm "abi.form.opt" { plain with dst := .optional } (.optSome (at' 1)) .stuck]
+
+/-- `ab.main` of the parameters `params` with the conversions `abi`, run on `args`. -/
+def abiProg (name : String) (abi : Array AbiCall) (params : Array TyId) (body : Array Inst) (args : List Value)
+    (want : Outcome) (d : Dialect := llvm .v0_17_1) : Check :=
+  let word := d.ptrBytes
+  let func (n : String) (t : TyId) := gNamed n true t (some (.func n false))
+  let f (name : String) (params : Array TyId) (ret : TyId) (body : Array Inst) : Func :=
+    { fn params body with
+      name, ret, dialect := d, abiCalls := if name == "ab.main" then abi else #[],
+      types := types ++ #[.other "fn (*u8) u8", .other "fn (?*u8) u8", .other "fn (?*u8) ?*u8",
+        .other "fn (u8, *u8) u8", .other "fn (?*u8) *u8", .ptr "one" true (at' 1), .ptr "one" true (at' 4)],
+      layouts := layouts ++ Array.replicate 5 {} ++
+        Array.replicate 2 { size := some word, align := some word, ptrAlign := some 1 }
+      globals := #[func "ab.item" (at' 0), func "ab.seven" (at' 0), func "ab.none" (at' 1), func "ab.same" (at' 2),
+        func "ab.second" (at' 3), gNamed "bytes" true tArr (some (gArr 41 42 43 44))] }
+  let p : Program := { funcs := #[f "ab.main" params tU8 body,
+    f "ab.item" #[tPU8] tU8 #[load 1 tU8 0, ret 2 (.inst 1)], f "ab.seven" #[tPU8] tU8 #[ret 1 (cU8 7)],
+    f "ab.none" #[tOptP] tU8 #[⟨1, tBool, .isNull (.inst 0)⟩,
+      ⟨2, tNoret, .condBr (.inst 1) #[ret 3 (cU8 1)] #[ret 4 (cU8 0)]⟩],
+    f "ab.same" #[tOptP] tOptP #[ret 1 (.inst 0)],
+    f "ab.second" #[tU8, tPU8] tU8 #[load 2 tU8 1, ret 3 (.inst 2)]] }
+  ⟨name, runStart p "ab.main" args, want⟩
+
+def abiChecks : List Check :=
+  let item : AbiCall := { callee := "ab.item", params := #[some optToPlain], ret := none }
+  let seven : AbiCall := { item with callee := "ab.seven" }
+  let second : AbiCall := { item with callee := "ab.second", params := #[none, some optToPlain] }
+  let same : AbiCall := { callee := "ab.same", params := #[none], ret := some optToPlain }
+  let via (c : AbiCall) (tn : String) : AbiCall := { c with via := some tn }
+  let tnOpt := "fn (?*u8) u8"
+  let byte (k : Int) : Value := .optSome (.ptr ⟨some 5, k⟩)
+  -- `callee(x)` for a `?*u8`.
+  let direct (name callee : String) (abi : Array AbiCall) (x : Value) (want : Outcome) : Check :=
+    abiProg name abi #[tOptP] #[⟨1, tU8, .call (.func callee false) #[.inst 0]⟩, ret 2 (.inst 1)] [x] want
+  -- `f(x)` for a `*const fn (?*u8) u8` and a `?*u8`.
+  let ptr (name : String) (abi : Array AbiCall) (b : Nat) (x : Value) (want : Outcome) (d : Dialect := llvm .v0_17_1) : Check :=
+    abiProg name abi #[at' 5, tOptP] #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)] [.ptr ⟨some b, 0⟩, x] want d
+  -- `f(x).*` for a `*const fn (?*u8) *u8`, or `ab.same(x).*`.
+  let res (name : String) (callee : Val) (c : AbiCall) (x : Value) (want : Outcome) : Check :=
+    abiProg name #[c] #[at' 6, tOptP] #[⟨2, tPU8, .call callee #[.inst 1]⟩, load 3 tU8 2, ret 4 (.inst 3)]
+      [.ptr ⟨some 3, 0⟩, x] want
+  let all := #[via item tnOpt, via seven tnOpt]
+  [direct "ab.direct" "ab.item" #[item] (byte 2) (.val (u8 43)),
+  -- The conversion itself rejects the value, also where the callee ignores it.
+  direct "ab.direct.null" "ab.seven" #[seven] .optNone (.err .illegal),
+  -- Only the caller's calls of that callee, and direct ones only.
+  direct "ab.direct.other" "ab.item" #[seven] (byte 2) .stuck,
+  direct "ab.direct.via" "ab.item" #[via item tnOpt] (byte 2) .stuck,
+  abiProg "ab.direct.second" #[second] #[tOptP] #[⟨1, tU8, .call (.func "ab.second" false) #[cU8 1, .inst 0]⟩,
+    ret 2 (.inst 1)] [byte 3] (.val (u8 44)),
+  ptr "ab.via" all 0 (byte 1) (.val (u8 42)), ptr "ab.via.second" all 1 (byte 1) (.val (u8 7)),
+  ptr "ab.via.null" all 1 .optNone (.err .illegal),
+  -- A function of the call's own type gets the values as they are.
+  ptr "ab.via.own" all 2 .optNone (.val (u8 1)),
+  -- A function whose pointer nothing converted to the call's type.
+  ptr "ab.via.unconverted" #[via item tnOpt] 1 (byte 1) (.err .illegal),
+  ptr "ab.via.direct" #[item] 0 (byte 1) (.err .illegal),
+  res "ab.result" (.func "ab.same" false) same (byte 0) (.val (u8 41)),
+  res "ab.result.null" (.func "ab.same" false) same .optNone (.err .illegal),
+  res "ab.result.via" (.inst 0) (via same "fn (?*u8) *u8") (byte 3) (.val (u8 44)),
+  res "ab.result.via.null" (.inst 0) (via same "fn (?*u8) *u8") .optNone (.err .illegal)] ++
+  [("0.14.1", llvm .v0_14_1), ("0.15.2", llvm .v0_15_2), ("0.16.0", llvm .v0_16_0), ("be", be64), ("32", le32)].map
+    fun (n, d) => ptr s!"ab.via.{n}" all 0 (byte 1) (.val (u8 42)) d
+
 def checks : List Check :=
-  modelChecks ++ oracleChecks ++ fnChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
+  modelChecks ++ oracleChecks ++ osChecks ++ fnChecks ++ abiArmChecks ++ abiChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
-  carriedChecks ++ passChecks
+  carriedChecks ++ passChecks ++ reprChecks ++ fieldChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
@@ -5326,7 +5846,7 @@ def main (args : List String) : IO Unit := do
     return
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
-  let results := results ++ SemArms.boundChecks.map (fun check => (check.name, check.passes)) ++
+  let results := results ++ (SemArms.boundChecks ++ SemArms.osBoundChecks).map (fun check => (check.name, check.passes)) ++
     SemArms.libmChecks ++ [("model.stop", SemArms.modelStops), ("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
   for (name, passed) in results do

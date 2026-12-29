@@ -2453,8 +2453,8 @@ inductive wrappers_twinsExit where
 
 def wrappers_twins (p0 : BitVec 32) : Zig.MemM (Bool) := do
   let s1 ← Zig.allocStack 24 8
-  let s10 ← Zig.allocStack 24 8
   let s4 ← Zig.allocStack 24 8
+  let s10 ← Zig.allocStack 24 8
   let e ← ((do
     let i1 ← pure (← get).fba
     let i2 ← Zig.callM (heap_FixedBufferAllocator_init (⟨(⟨some 19, 0⟩ : Zig.Ptr), (32 : BitVec 64)⟩ : Zig.Slice))
@@ -2473,9 +2473,9 @@ def wrappers_twins (p0 : BitVec 32) : Zig.MemM (Bool) := do
     let _i15 ← Zig.store (α := BitVec 32) 4 i14 p0
     let i16 ← pure (i10)
     let i17 ← Zig.callM (Shadow_sameChild i16 i4)
-    pure (.ret i17)) : Zig.MM wrappers_twinsLocals wrappers_twinsExit).run' { (default : wrappers_twinsLocals) with fba := s1, local10 := s10, twin := s4 }
-  Zig.free s4
+    pure (.ret i17)) : Zig.MM wrappers_twinsLocals wrappers_twinsExit).run' { (default : wrappers_twinsLocals) with fba := s1, twin := s4, local10 := s10 }
   Zig.free s10
+  Zig.free s4
   Zig.free s1
   match e with
   | .ret v => pure v

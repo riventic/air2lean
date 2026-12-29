@@ -1318,6 +1318,127 @@ theorem decodes_encOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
     · exact h.decodes_errUnionEncOf he fun e' he' => ih _ _ he'
     · cases he
 
+omit h in
+/-- A decoded optional of a representation cast (`Zig.Enc.optionRepr`): `decodes_optionWith`, whose decode it
+is at a flag of 0 or 1. -/
+theorem decodes_optionRepr {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
+    (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) :
+    ∀ bs o, BytesIn R bs → ((Zig.Enc.optionRepr e).decode bs).run = some (.ok o) →
+      ∀ a, o = some a → P a := by
+  intro bs o hbs hd
+  rw [show (Zig.Enc.optionRepr e).decode bs =
+    (match (bs[e.size]? : Option Zig.Byte) with
+      | some (.int 0) | some (.int 1) => (Zig.Enc.optionWith e).decode bs
+      | _ => throw .unspecified) from rfl] at hd
+  split at hd
+  · exact decodes_optionWith he bs o hbs hd
+  · exact decodes_optionWith he bs o hbs hd
+  · cases hd
+
+omit h in
+/-- A decoded error union of a representation cast holds an error or a payload that its payload dictionary
+decodes. -/
+theorem decodes_errorUnionCode {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
+    (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) (b : Nat) (names : Array String)
+    (d : Option Zig.ErrorDomain) (o : Zig.ByteOrder) :
+    ∀ bs r, BytesIn R bs → ((Zig.errorUnionCodeEnc b names d e o).decode bs).run = some (.ok r) →
+      ∀ a, r = .ok a → P a := by
+  intro bs r hbs hr
+  have hr' : (Zig.errOfCodeBytes b names d (bs.extract (Zig.errUnionOffsetsW b e.size e.align).1
+        ((Zig.errUnionOffsetsW b e.size e.align).1 + Zig.errCodeSize b)) o >>= fun n => (match n with
+      | none => .ok <$> e.decode (bs.extract (Zig.errUnionOffsetsW b e.size e.align).2
+          ((Zig.errUnionOffsetsW b e.size e.align).2 + e.size))
+      | some n => pure (.error n) : Zig.Result (Except Zig.ErrName α))).run = some (.ok r) := hr
+  obtain ⟨n, _, hr'⟩ := Result.bind_ok hr'
+  cases n with
+  | none =>
+    obtain ⟨v, hv, rfl⟩ := Result.map_ok_inv hr'
+    intro a ha; cases ha; exact he _ _ (hbs.extract _ _) hv
+  | some n => cases hr'; intro a ha; cases ha
+
+/-- A value that a dictionary of a representation cast decodes has `P` (`decodes_encOf`). -/
+theorem decodes_reprEncOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
+    (hp : ∀ p, R p → P (.ptr p))
+    (hs : ∀ s : Zig.Slice, R s.ptr → P (.slice s))
+    (hb : ∀ n bs, BytesIn R bs → P (.bytes (Zig.Raw.ofArray n bs).toArray)) (f : Func) :
+    ∀ n t e, reprEncOf f n t = some e → ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
+  intro n
+  induction n with
+  | zero => intro t e he; cases he
+  | succ n ih =>
+    intro t e he
+    rw [reprEncOf] at he
+    split at he
+    · cases he
+    · obtain ⟨⟨b, names, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+      exact decodes_encVia_of _ _ _ h.errName
+    · split at he
+      · cases he
+      · split at he
+        · obtain ⟨⟨b, names, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+          exact decodes_encVia_of _ _ _ fun o => by
+            cases o with
+            | none => exact h.optNone
+            | some n => exact h.optSome _ (h.errName n)
+        · cases he
+      · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+        exact decodes_encVia (decodes_optionRepr (ih _ _ he')) _ _ fun o ho => by
+          cases o with
+          | none => exact h.optNone
+          | some a => exact h.optSome a (ho a rfl)
+    · split at he
+      · next b names d e' _ he' =>
+        split at he
+        · cases he
+          exact decodes_encVia (decodes_errorUnionCode (ih _ _ he') _ _ _ _) _ _ fun r hr => by
+            cases r with
+            | ok v => exact h.errOk v (hr v rfl)
+            | error n => exact h.errErr n
+        · cases he
+      · cases he
+    · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+      exact decodes_encVia (decodes_vectorWith (ih _ _ he') _) _ _ fun v hv => (h.ofList _).2 hv
+    · split at he
+      · exact h.decodes_structEncOf he fun es hes e' he' => by
+          obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ es hes e' he'
+          exact ih _ _ hft
+      · split at he
+        · exact h.decodes_encOf h0 hp hs hb _ _ _ _ he
+        · cases he
+    · exact h.decodes_structEncOf he fun es hes e' he' => by
+        obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ es hes e' he'
+        exact ih _ _ hft
+    · split at he
+      · exact h.decodes_unionEncOf he (fun _ hte => ih _ _ hte) fun ps hps part hp => by
+          obtain ⟨⟨⟨_, ft⟩, k⟩, _, hft⟩ := Option.mapM_mem _ _ ps hps part hp
+          dsimp only at hft
+          obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
+          obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
+          exact ih _ _ he''
+      · cases he
+    · split at he
+      · exact h.decodes_encOf h0 hp hs hb _ _ _ _ he
+      · cases he
+
+/-- The value of a representation cast has `P`, when the source's bytes are `BytesIn R`. -/
+theorem reprCast_ok {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
+    (hp : ∀ p, R p → P (.ptr p))
+    (hs : ∀ s : Zig.Slice, R s.ptr → P (.slice s))
+    (hb : ∀ n bs, BytesIn R bs → P (.bytes (Zig.Raw.ofArray n bs).toArray)) (f : Func) (s t : TyId) {v : Value}
+    (hv : ∀ e, reprEnc? f s = some e → ∀ n, BytesIn R (Zig.padTo n (e.encode v))) :
+    ∀ r, (reprCast f s t v).run = some (.ok r) → P r := by
+  intro r hr
+  unfold reprCast at hr
+  split at hr
+  · next e₁ e₂ h₁ h₂ =>
+    split at hr
+    · unfold reprEnc? at h₂
+      split at h₂
+      · exact h.decodes_reprEncOf h0 hp hs hb _ _ _ _ h₂ _ _ (hv _ h₁ _) hr
+      · cases h₂
+    · cases hr
+  · cases hr
+
 /-- The value of a type without bits has `P`: it is made of integers and `void`. -/
 theorem unitVal_ok (f : Func) : ∀ n t v, unitVal? f n t = some v → P v := by
   intro n
@@ -1408,10 +1529,14 @@ structure InBytes (P : Value → Prop) (R : Zig.Ptr → Prop) : Prop extends Par
   null : R Zig.Ptr.null
   ptr : ∀ p, R p → P (.ptr p)
   slice : ∀ s : Zig.Slice, R s.ptr → P (.slice s)
-  raw : ∀ n bs, BytesIn R bs → P (.bytes (Zig.Raw.ofArray n bs).toArray)
+  raw : ∀ bs, BytesIn R bs → P (.bytes bs)
   held : ∀ bs, P (.bytes bs) → BytesIn R bs
   some_inv : ∀ v, P (.optSome v) → P v
   ok_inv : ∀ v, P (.errOk v) → P v
+  /-- A copy keeps the pointers of the bytes it reads. -/
+  copy : ∀ (f : Func) (t : TyId) (blocks : Array Zig.Block) (bs r : Array Zig.Byte),
+    sliceFree f.noBody (f.types.size + 1) t = true → BytesIn R bs →
+    (copyOf f.noBody (f.types.size + 1) t blocks bs).run = some (.ok r) → P (.bytes r)
 
 /-- `Zig.decodeLoad` of bytes whose pointer bytes have `R` gives a value that the dictionary decodes. -/
 theorem decodeLoad_decodes {α : Type} [Zig.Enc α] {R : Zig.Ptr → Prop} {P : α → Prop}
@@ -1436,43 +1561,30 @@ theorem decodeLoad_decodes {α : Type} [Zig.Enc α] {R : Zig.Ptr → Prop} {P : 
         · simp [hb] at ha
       · cases err <;> first | exact absurd rfl hu | cases ha
 
-/-- `orUndef` gives the value or undefined bytes. -/
-theorem orUndef_ok {e : Zig.Enc Value} {r : Zig.Result Value} {v : Value}
-    (h : (orUndef e r).run = some (.ok v)) : r.run = some (.ok v) ∨ v = undefOf e := by
-  change (ExceptT.tryCatch r _).run = _ at h
-  unfold ExceptT.tryCatch at h
-  change (r.run >>= _) = _ at h
-  cases hr : r.run with
-  | none => rw [hr] at h; cases h
-  | some x =>
-    rw [hr] at h
-    cases x with
-    | ok w => cases h; exact .inl rfl
-    | error err => cases err <;> first | (cases h; done) | (cases h; exact .inr rfl)
-
 namespace InBytes
 
 variable {P : Value → Prop} {R : Zig.Ptr → Prop} (h : InBytes P R)
 include h
 
-theorem undefined (e : Zig.Enc Value) : P (undefOf e) := h.raw _ _ (BytesIn.of_noFrag (by simp [noFrag]))
+theorem raws (n : Nat) (bs : Array Zig.Byte) (hbs : BytesIn R bs) : P (.bytes (Zig.Raw.ofArray n bs).toArray) :=
+  h.raw _ (hbs.ofArray n)
 
 theorem decodes_itemEnc {f : Func} {t : TyId} {e : Zig.Enc Value} (he : itemEnc? f t = some e) :
     ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold itemEnc? at he
   split at he
   · cases he
-  · exact h.decodes_encOf h.null h.ptr h.slice h.raw _ _ _ _ he
+  · exact h.decodes_encOf h.null h.ptr h.slice h.raws _ _ _ _ he
 
 /-- A type's dictionary with held parts (`shell?`) decodes values with `P`. -/
 theorem decodes_shell {f : Func} {t : TyId} {e : Zig.Enc Value} (he : shell? f t = some e) :
     ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
-  have hpart : ∀ {c e'}, (itemEnc? f c).map heldEnc = some e' →
+  have hpart : ∀ {c b e'}, (itemEnc? f c).map (heldEnc b) = some e' →
       ∀ bs v, BytesIn R bs → (e'.decode bs).run = some (.ok v) → P v := by
-    intro c e' he' bs v hbs hv
+    intro c b e' he' bs v hbs hv
     obtain ⟨e0, _, rfl⟩ := Option.map_eq_some_iff.1 he'
     cases hv
-    exact h.raw _ _ hbs
+    exact h.raw _ (hbs.extract _ _)
   unfold shell? at he
   dsimp only at he
   split at he
@@ -1499,75 +1611,15 @@ theorem decodes_shell {f : Func} {t : TyId} {e : Zig.Enc Value} (he : shell? f t
     · cases he
   · cases he
 
-theorem eachPart (f : Func) {g : TyId → Value → Zig.Result Value}
-    (hg : ∀ t w, P w → ∀ r, (g t w).run = some (.ok r) → P r) (t : TyId) {v : Value} (hv : P v) :
-    ∀ r, (Sem.eachPart f g t v).run = some (.ok r) → P r := by
-  intro r hr
-  unfold Sem.eachPart at hr
-  split at hr
-  · cases hr; exact h.optNone
-  · obtain ⟨a, ha, rfl⟩ := Result.map_ok_inv hr
-    exact h.optSome _ (hg _ _ (h.some_inv _ hv) _ ha)
-  · cases hr; exact h.errErr _
-  · obtain ⟨a, ha, rfl⟩ := Result.map_ok_inv hr
-    exact h.errOk _ (hg _ _ (h.ok_inv _ hv) _ ha)
-  · split at hr
-    · rename_i hvs
-      split at hr
-      · obtain ⟨rs, hrs, rfl⟩ := Result.map_ok_inv hr
-        refine (h.ofList _).2 (Result.mapM_ok _ _ _ hrs fun p hpm x hx => ?_)
-        exact hg _ _ ((h.items hvs).1 hv _ (List.of_mem_zip (a := p.1) (b := p.2) hpm).2) _ hx
-      · cases hr
-    · cases hr
-
-/-- The copy of a value (`loaded`) has `P`. -/
-theorem loaded (f : Func) (blocks : Array Zig.Block) :
-    ∀ n t bs, BytesIn R bs → ∀ r, (Sem.loaded f blocks n t bs).run = some (.ok r) → P r := by
-  intro n
-  induction n with
-  | zero => intro t bs _ r hr; cases hr
-  | succ n ih =>
-    intro t bs hbs r hr
-    unfold Sem.loaded at hr
-    split at hr
-    · cases hr
-    · rename_i e he
-      split at hr
-      · rcases orUndef_ok hr with hr | rfl
-        · exact @decodeLoad_decodes _ e _ _ (h.decodes_itemEnc he) blocks _ hbs _ hr
-        · exact h.undefined _
-      · rename_i s hs
-        obtain ⟨v, hv, hr⟩ := Result.bind_ok hr
-        have hv : P v := by
-          rcases orUndef_ok hv with hv | rfl
-          · exact h.decodes_shell hs _ _ hbs hv
-          · exact h.undefined _
-        split at hr
-        · cases hr; exact hv
-        · refine h.eachPart f (fun t w hw r hr => ?_) t hv r hr
-          split at hr
-          · exact ih _ _ (h.held _ hw) _ hr
-          · cases hr; exact hw
-
 /-- The value that a carried value is (`settled`) has `P`. -/
-theorem settled (f : Func) :
-    ∀ n t v, P v → ∀ r, (Sem.settled f n t v).run = some (.ok r) → P r := by
-  intro n
-  induction n with
-  | zero => intro t v _ r hr; cases hr
-  | succ n ih =>
-    intro t v hv r hr
-    unfold Sem.settled at hr
-    split at hr
-    · split at hr
-      · rename_i he
-        split at hr
-        · exact h.decodes_itemEnc he _ _ (h.held _ hv) hr
-        · cases hr
-      · cases hr
-    · split at hr
-      · exact h.eachPart f ih t hv r hr
-      · cases hr; exact hv
+theorem settled {f : Func} {t : TyId} {v : Value} (hv : P v) :
+    ∀ r, (Sem.settled f t v).run = some (.ok r) → P r := by
+  intro r hr
+  unfold Sem.settled at hr
+  split at hr
+  · rename_i he
+    exact h.decodes_itemEnc he _ _ ((h.held _ hv).extract _ _) hr
+  · cases hr
 
 theorem opened {f : Func} {t : TyId} {v : Value} (hv : P v) :
     ∀ r, (Sem.opened f t v).run = some (.ok r) → P r := by
@@ -1577,7 +1629,7 @@ theorem opened {f : Func} {t : TyId} {v : Value} (hv : P v) :
   · split at hr
     · exact h.decodes_shell ‹_› _ _ (h.held _ hv) hr
     · cases hr; exact hv
-  · cases hr; exact hv
+  · cases hr
 
 theorem partVal {f : Func} {rt : TyId} {v : Value} (hv : P v) :
     ∀ r, (Sem.partVal f rt v).run = some (.ok r) → P r := by
@@ -1585,13 +1637,13 @@ theorem partVal {f : Func} {rt : TyId} {v : Value} (hv : P v) :
   unfold Sem.partVal at hr
   split at hr
   · cases hr; exact hv
-  · exact h.settled _ _ _ _ hv r hr
+  · exact h.settled hv r hr
 
 theorem rawFieldVal {f : Func} {t : TyId} {idx : Nat} {v : Value} (hv : P v) :
     ∀ r, (Sem.rawFieldVal f t idx v).run = some (.ok r) → P r := by
   intro r hr
   cases v
-  case bytes bs => exact h.rawFieldVal_ok h.null h.ptr h.slice h.raw _ _ _ _ (h.held _ hv) r hr
+  case bytes bs => exact h.rawFieldVal_ok h.null h.ptr h.slice h.raws _ _ _ _ (h.held _ hv) r hr
   all_goals (unfold Sem.rawFieldVal at hr; split at hr <;> first | (cases hr; done) | contradiction)
 
 /-- The part of a carried value with `P` has `P`. -/
@@ -1623,7 +1675,7 @@ theorem carriedPart {f : Func} {rt : TyId} {ot : Option TyId} {a : Zig.Result Va
       exact h.partVal (h.unionField _ _ _ _ hv _ hx) r hr
     · split at hr
       · split at hr
-        · cases hr; exact h.raw _ _ (h.held _ hv)
+        · cases hr; exact h.raw _ ((h.held _ hv).extract _ _)
         · exact h.rawFieldVal hv r hr
       · obtain ⟨x, hx, hr⟩ := Result.bind_ok hr
         exact h.partVal (h.field _ _ hv _ hx) r hr
@@ -1636,16 +1688,21 @@ theorem loadCarried (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) (m : Zig.M
   intro r hr
   unfold Sem.loadCarried at hr
   split at hr
-  · rw [StateT.run_bind] at hr
-    obtain ⟨⟨bs, m'⟩, hbs, hr⟩ := Result.bind_ok hr
-    have hin := (loadBytes_in hb hbs).1
+  · rename_i u hu
+    have hfree := (Bool.and_eq_true_iff.1 (Option.filter_eq_some_iff.1 hu).2).2
     rw [StateT.run_bind] at hr
-    obtain ⟨⟨s, m''⟩, hs, hr⟩ := Result.bind_ok hr
+    obtain ⟨⟨b, m'⟩, hb', hr⟩ := Result.bind_ok hr
+    cases hr
+    unfold Zig.loadCopy at hb'
+    rw [StateT.run_bind] at hb'
+    obtain ⟨⟨bs, m₁⟩, hbs, hb'⟩ := Result.bind_ok hb'
+    have hin := (loadBytes_in hb hbs).1
+    rw [StateT.run_bind] at hb'
+    obtain ⟨⟨s, m₂⟩, hs, hb'⟩ := Result.bind_ok hb'
     cases hs
-    rw [StateT.run_lift] at hr
-    obtain ⟨a, ha, hk⟩ := Result.bind_ok hr
+    obtain ⟨a, ha, hk⟩ := Result.bind_ok hb'
     cases hk
-    exact h.loaded _ _ _ _ _ hin _ ha
+    exact h.copy _ _ _ _ _ hfree hin ha
   · rw [StateT.run_lift] at hr
     obtain ⟨a, ha, _⟩ := Result.bind_ok hr
     cases ha
@@ -1672,39 +1729,21 @@ theorem carriedOperand {f : Func} {env : Env} {exact : Bool} {v : Val}
     · exact hv r hr
   · exact hv r hr
 
-/-- A carried value made of operands with `P` has `P`. -/
-theorem carriedMade {f : Func} {rt : TyId} {m : CarriedMade} {vs : Zig.Result (List Value)}
-    (hvs : ∀ l, vs.run = some (.ok l) → ∀ v ∈ l, P v) :
-    ∀ r, (Sem.carriedMade f rt m vs).run = some (.ok r) → P r := by
-  intro r hr
-  unfold Sem.carriedMade at hr
-  split at hr
-  · cases hr
-  obtain ⟨l, hl, hr⟩ := Result.bind_ok hr
-  have hl := hvs l hl
-  split at hr
-  · split at hr <;> cases hr; exact h.optSome _ (hl _ (by simp))
-  · split at hr <;> cases hr; exact h.errOk _ (hl _ (by simp))
-  · split at hr
-    · split at hr <;> cases hr; exact h.pair (h.unionTagVal ‹_›) (hl _ (by simp))
-    · split at hr
-      · split at hr
-        · exact h.init _ _ _ _ _ (hl _ (by simp)) hr
-        · obtain ⟨bs, _, hr⟩ := Result.bind_ok hr
-          split at hr
-          · cases hr
-          · rename_i hn
-            cases hr
-            refine h.bytes _ (noFrag_ofArray ((noFrag_iff _).2 fun b hb => ?_) _)
-            simp only [Array.any_eq_true, not_exists, Bool.not_eq_true] at hn
-            obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem hb
-            exact hn i hi
-      · cases hr
-    · cases hr
-  · split at hr <;> cases hr; exact h.ofList_sentinel _ _ _ hl
-  · cases hr
-
 end PartWise
+
+/-- A carried value is bytes. -/
+theorem carriedMade_bytes {f : Func} {rt : TyId} {m : CarriedMade} {vs : Zig.Result (List Value)} {r : Value}
+    (hr : (carriedMade f rt m vs).run = some (.ok r)) : ∃ bs, r = .bytes bs := by
+  unfold carriedMade at hr
+  split at hr
+  · cases hr
+  obtain ⟨l, _, hr⟩ := Result.bind_ok hr
+  dsimp only at hr
+  repeat' split at hr
+  all_goals first
+    | (cases hr; exact ⟨_, rfl⟩)
+    | (cases hr; done)
+    | exact rawInit_bytes hr
 
 /-- A value loaded through `loadEnc` has `P`, when pointers and slices whose pointers have `R`
 have it (`InBytes`) and the pointer bytes of `p`'s block are of pointers with `R`. -/
@@ -1712,7 +1751,7 @@ theorem InBytes.loadEnc_ok {P : Value → Prop} {R : Zig.Ptr → Prop} (h : InBy
     (p : Zig.Ptr) (align : Nat) (m : Zig.Mem) (hb : BlockBytesIn R m p) :
     ∀ r, ((loadEnc f t p align).run m).run = some (.ok r) → P r.1 := by
   intro r hr
-  have he := fun {n t e} => h.decodes_encOf h.null h.ptr h.slice h.raw f.noBody n t e
+  have he := fun {n t e} => h.decodes_encOf h.null h.ptr h.slice h.raws f.noBody n t e
   unfold loadEnc at hr
   split at hr
   · rename_i e hf
