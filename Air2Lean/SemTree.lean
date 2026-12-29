@@ -1,3 +1,4 @@
+import Air2Lean.Air.FuncEq
 import Air2Lean.SemUb
 import Air2Lean.SemGlobals
 
@@ -93,15 +94,10 @@ def runTask (G : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
   | some (name, args), some g => ConcM.groupTask g (discard (G name args))
   | none, _ => ConcM.liftMem (StateT.lift stuck)
 
--- A complete structural comparison of functions, every operation and field included. The instances are local to the
--- files that use them, not defaults (`Global`'s derived `BEq` is the default one, from `Air/Op.lean`).
-deriving instance BEq for Op, SwitchCase, Inst, Func
-attribute [-instance] instBEqOp instBEqSwitchCase instBEqInst instBEqFunc
-
 /-- Is the head of the function `name` that the targets give (`SpawnTargets.worker`) the one of `p`? -/
 def workerOk (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (name : String) : Bool :=
   match SpawnTargets.worker Tgt name, p.lookup name with
-  | some w, some f => instBEqFunc.beq w f.noBody
+  | some w, some f => w.same f.noBody
   | _, _ => false
 
 /-- `x`, the run of the target `t`, in the program `p`: a task of `Io.async` writes its result by the head of its

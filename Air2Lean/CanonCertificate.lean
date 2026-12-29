@@ -19,12 +19,8 @@ them under TRU-02. A successful native comparison is not a kernel proof of Raw o
 
 namespace Air2Lean.CanonCertificate
 
--- The complete structural comparison, including every operation and Func field (`Air2Lean/SemTree.lean`). It is
--- local here, no imported typeclass default.
-attribute [local instance] Sem.instBEqOp Sem.instBEqSwitchCase Sem.instBEqInst Sem.instBEqFunc
-
-/-- Complete structural native comparison, without exporting a default Func instance. -/
-def sameFunction (before after : Func) : Bool := before == after
+/-- Complete structural native comparison, of every operation and `Func` field. -/
+def sameFunction (before after : Func) : Bool := before.same after
 
 /-- Every actual after-function must equal the complete before-function with only debug
 definition IDs mapped by the actual offset. This is native binding evidence under TRU-02.
