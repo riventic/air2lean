@@ -129,12 +129,13 @@ unsafe def main (argv : List String) : IO UInt32 := do
         let source := match inputs[0]? with
           | some (Json.arr #[_, Json.str h]) => h
           | _ => ""
-        let fingerprints := fingerprints ++ shared.map fun (_, _, S) =>
-          (Air2Lean.InvGen.relName ns.toName S, source)
+        let own : Array (String × String) := shared.map fun s => (Air2Lean.InvGen.relName ns.toName s.2.2, source)
+        let fingerprints := fingerprints ++ own
         Air2Lean.InvGen.generate module.toName ns.toName generatorRecord (Json.arr inputs)
           specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
-          (shared := shared.map fun (b, a, _) => (b, a))
-          #[Air2Lean.InvGen.protocolFamily, Air2Lean.InvGen.switchFamily, Air2Lean.InvGen.retryFamily, Air2Lean.InvGen.sweptFamily, Air2Lean.InvGen.keepFamily,
+          (shared := shared.map fun s => (s.1, s.2.1))
+          #[Air2Lean.InvGen.protocolFamily,
+            Air2Lean.InvGen.switchFamily, Air2Lean.InvGen.retryFamily,Air2Lean.InvGen.sweptFamily, Air2Lean.InvGen.keepFamily,
             Air2Lean.InvGen.offerFamily, Air2Lean.InvGen.consumeFamily,
             Air2Lean.InvGen.heapFamily, Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily,
             Air2Lean.InvGen.indexedFamily, Air2Lean.InvGen.callsFamily]

@@ -13,18 +13,18 @@ The family reads the loop and the code before it:
 
 * a path that repeats the loop ends at the place that the last step on it gives: the step's post. The
   invariant is that post, without what it says of the call's value and of the steps left;
-* the step has to start from the place that it ends at, so each iteration ends where it started. A path that goes
-  round again from another place (a count of rounds in the ghost value) is refused, with the two places;
+* the steps of each path that repeats the loop have to lead from that place to it. A loop whose iterations move the
+  thread (a count of rounds in the ghost value) is refused, with the two places;
 * the place at which the loop is entered, from the last step before it, has to be an instance of that place.
 
 The variables of the step's theorem that the invariant names are its parameters; the ones that the post quantifies
 are existentials. What the thread learns in its last iteration needs no statement: the loop's rule is
 `Zig.Conc.Proto.WP.loop_on` (`ZigLean/Sep/Inv/Protocol.lean`), whose post is the goal's own.
 
-A loop is one of a translated function, or one of a **code structure**: the generated code of several translations as
-one structure, whose fields are the parts (`body`, `again`) and their equations over normal forms (`body_eq`,
-`main_eq`; `Proofs/Shared/Handoff/ThreadCode.lean`). A code structure's loop has the name of the field, or of the
-existential in an equation, that is its body.
+The loops are those of a **code structure**: the generated code of several translations as one structure, whose fields
+are the parts (`body`, `again`) and their equations over normal forms (`body_eq`, `main_eq`;
+`Proofs/Shared/Handoff/ThreadForms.lean`). A loop has the name of the field, or of the existential in an equation,
+that is its body.
 
 The family names no protocol, sync object or function. The generator does not walk the step: the steps' premises
 (which mutex, which environment) are the proof's arguments. The proof of the function walks the loop with the
@@ -99,7 +99,7 @@ def readPost {α : Type} (rule : Name) (Q : Expr) (k : After → MetaM α) : Met
       let facts := cs.filter fun c => !xs.any (c.containsFVar ·.fvarId!) && vars.any (c.containsFVar ·.fvarId!)
       k { proto, thread, place, vars, facts }
 
-/-- A code structure's fields with their equations, or a translated function's code: what a program is read by. -/
+/-- What a code structure's programs are read by. -/
 structure Code where
   /-- The equations `∀ …, lhs = rhs`. -/
   eqs : Array Expr := #[]
@@ -222,11 +222,8 @@ def stepFor? (rules : Array Name) (c : Expr) : MetaM (Option Name) := do
     throwError "the call `{c.getAppFn}` by more than one of the given steps: {found}"
   return found[0]?
 
-/-- The last of the steps on the way `w`: later commands (a load under a mutex) leave the thread where it is. -/
-def lastStep? (rules : Array Name) (w : Way) : MetaM (Option Name) := do
-  for c in w.calls.reverse do
-    if let some r ← stepFor? rules c then return some r
-  return none
+/-- The steps on the way `w`, in its order. The other commands (a load under a mutex) leave the thread where it is. -/
+def stepsOn (rules : Array Name) (w : Way) : MetaM (Array Name) := w.calls.filterMapM (stepFor? rules)
 
 /-- The place before a step, from its premise on the state (`P.inv (upd G t place) m`, `xs`: the theorem's variables). -/
 def placeBefore? (xs : Array Expr) (m : Expr) : MetaM (Option Expr) :=
@@ -243,19 +240,40 @@ def hasInstance (place : Expr) (vars : Array Expr) (other : Expr) (ours : Array 
     let inst (e : Expr) := e.replaceFVars (vars ++ ours) ms
     isDefEq (inst place) (inst other)
 
-/-- The definition of the invariant of the loop `name`, from the step that ends its iterations (`rule`) and the step
-before the loop (`entry`). -/
-def define (ns : Name) (name : String) (rule entry : Name) : MetaM String := do
+/-- The place of the thread after the steps `rules` from the place `place`. What the post of a step quantifies stays a
+metavariable, which is new at each step. -/
+def placeAfter (ns : Name) (rules : List Name) (place : Expr) : MetaM Expr := do
+  match rules with
+  | [] => return place
+  | r :: rest =>
+    let (xs, _, concl) ← forallMetaTelescope (← statementOf r)
+    let some (_, Q) := stepOf? concl | throwError "not a step `{r}`"
+    let some before ← placeBefore? xs (concl.getArg! 8)
+      | throwError "the step `{r}`: no premise says where the thread is before it"
+    let shown ← show' ns before
+    unless ← isDefEq before place do
+      throwError "a path that goes round again makes the step `{r}` from the place `{shown}`, and the thread is \
+        at `{← show' ns (← instantiateMVars place)}`"
+    let next ← readPost r Q fun after => mkLambdaFVars after.vars after.place
+    let (_, _, next) ← lambdaMetaTelescope (← instantiateMVars next)
+    placeAfter ns rest next
+
+/-- The definition of the invariant of the loop `name`: the place after the last step of the paths that repeat it
+(`rounds`: the steps on each), if each of them leads from this place to it, and the last step before the loop
+(`entry`) too. -/
+def define (ns : Name) (name : String) (rounds : Array (Array Name)) (entry : Name) : MetaM String := do
   let text := show' ns
+  let some rule := rounds[0]?.bind (·.back?) | throwError "no path through the body goes round again"
   forallTelescope (← statementOf rule) fun xs concl => do
     let some (_, Q) := stepOf? concl | throwError "not a step `{rule}`"
     readPost rule Q fun after => do
       let place ← text after.place
-      let some before ← placeBefore? xs (concl.getArg! 8)
-        | throwError "the step `{rule}`: no premise says where the thread is before it"
-      unless ← hasInstance after.place after.vars before #[] do
-        throwError "an iteration moves the thread: the step `{rule}` takes it from the place `{← text before}` to \
-          `{place}`, so no place is the same at every iteration"
+      for round in rounds do
+        withoutModifyingState do
+          let last ← placeAfter ns round.toList after.place
+          unless ← hasInstance after.place after.vars last #[] do
+            throwError "an iteration moves the thread from the place `{place}` to `{← text (← instantiateMVars last)}`, \
+              so no place is the same at every iteration"
       -- the place at which the loop is entered, in the variables of the step before it
       forallTelescope (← statementOf entry) fun ys concl' => do
         let some (_, Q') := stepOf? concl' | throwError "not a step `{entry}`"
@@ -291,8 +309,8 @@ def define (ns : Name) (name : String) (rule entry : Name) : MetaM String := do
 /-- The loop with the body `body` and the exit test `again`, which the program `runner` reaches. -/
 def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (rules : Array Name) :
     MetaM LoopOut := do
-  -- the steps that end the iterations
-  let ends ← IO.mkRef (#[] : Array Name)
+  -- the steps on the paths that go round again
+  let rounds ← IO.mkRef (#[] : Array (Array Name))
   let count ← IO.mkRef 0
   withReducible <| forallTelescopeReducing (← inferType body) fun bs _ => withDefault do
     ways code (body.beta bs) {} fun w => do
@@ -302,13 +320,11 @@ def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (r
       let some again? ← w.value?.bindM (repeats? code again)
         | throwError "a path through the body whose exit is not read: nothing says whether it goes round again"
       unless again? do return
-      let some r ← lastStep? rules w
-        | throwError "a path that goes round again makes none of the given steps: nothing says where the thread is \
-            after it"
-      unless (← ends.get).contains r do ends.modify (·.push r)
-  let some rule := (← ends.get)[0]? | throwError "no path through the body goes round again"
-  if (← ends.get).size > 1 then
-    throwError "the paths that go round again end with different steps: {← ends.get}"
+      let made ← stepsOn rules w
+      if made.isEmpty then
+        throwError "a path that goes round again makes none of the given steps: nothing says where the thread is \
+          after it"
+      unless (← rounds.get).contains made do rounds.modify (·.push made)
   -- the step before the loop
   let entries ← IO.mkRef (#[] : Array Name)
   count.set 0
@@ -316,13 +332,13 @@ def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (r
     count.modify (· + 1)
     if (← count.get) > maxWays then throwError "a loop that more than {maxWays} ways lead to"
     unless w.loop do return
-    let some r ← lastStep? rules w
+    let some r := (← stepsOn rules w).back?
       | throwError "a path that leads to the loop makes none of the given steps: nothing says where the thread is \
           at the loop"
     unless (← entries.get).contains r do entries.modify (·.push r)
   let #[entry] ← entries.get
     | throwError "the ways to the loop end with {(← entries.get).size} steps, not one: {← entries.get}"
-  let out ← define ns name rule entry
+  let out ← define ns name (← rounds.get) entry
   -- (the text has to elaborate; it has no walk that leaves a goal)
   discard <| stepResiduals ns out
   return {
@@ -379,25 +395,15 @@ def structureLoops (module : Name) : MetaM (Array (Name × Name × Name)) := do
 
 end Protocol
 
-/-- The loops over a protocol's shared state (`Air2Lean/InvGenProtocol.lean`): a loop with the protocol's steps among
-the given contracts. -/
-def protocolFamily : Family := fun ns body again contracts => do
+/-- The loops over a protocol's shared state (`Air2Lean/InvGenProtocol.lean`): a code structure's loop, with the
+protocol's steps among the given contracts. -/
+def protocolFamily : Family := fun ns body _ contracts => do
   let rules ← Protocol.steps (contracts.map (·.2))
   if rules.isEmpty then return none
   let name := relName ns body
   let env ← getEnv
-  if let some code ← codeOf? body then
-    -- a loop of a translated function: the function runs it
-    let some idx := env.getModuleIdxFor? body | return none
-    let module := env.header.moduleNames[idx.toNat]!
-    for (_, value) in ← codesOf module do
-      if (← loopApps value).any (·.1 == body) then
-        return some (← lambdaTelescope value fun _ v => do
-          lambdaTelescope code fun xs _ => Protocol.read ns name { module } (mkAppN (.const body []) xs)
-            (.const again []) v rules)
-    throwError "no function runs the loop"
-  -- a loop of a code structure
   let S := body.getPrefix
+  unless isStructure env S do return none
   let some idx := env.getModuleIdxFor? S | return none
   let module := env.header.moduleNames[idx.toNat]!
   let out ← IO.mkRef (none : Option LoopOut)
