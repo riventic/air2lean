@@ -98,6 +98,7 @@ FIRST = [
     ('tests/roadmap/loop-tactics/sift/Sift/Inv.lean', 'tests/roadmap/loop-tactics/sift', 'Sift.Gen', 'Sift'),
     ('tests/roadmap/loop-tactics/switch/Switch/Inv.lean', 'tests/roadmap/loop-tactics/switch',
      'Switch.Gen', 'Switch'),
+    ('tests/roadmap/dispatch-templates/Tok/Inv.lean', 'tests/roadmap/dispatch-templates', 'Tok.Gen', 'Tok'),
     ('tests/roadmap/loop-tactics/digest/Digest/Inv.lean', 'tests/roadmap/loop-tactics/digest',
      'Digest.Gen', 'Digest'),
     ('tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean', 'tests/roadmap/loop-tactics/blocks',
@@ -169,6 +170,8 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/switch/Switch/Inv.lean': (
         'SwitchSpec', [f'Switch.{f}' for f in ('wordsLeft', 'accepted', 'sumFrom', 'stringsLeft', 'stringLeft',
                                               'doubleLeft')]),
+    'tests/roadmap/dispatch-templates/Tok/Inv.lean': (
+        'TokenizerSpec', ['Tok.Proof.tokens', 'Tok.Proof.isAlpha_eq', 'Tok.Proof.isDigit_eq']),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
         'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
                       'Retry.EmptyStmt']),
@@ -228,6 +231,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/indexed': ('tests/roadmap/loop-tactics/indexed/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/sift': ('tests/roadmap/loop-tactics/sift/variants', ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/switch': ('tests/roadmap/loop-tactics/switch/variants', ['0.16.0']),
+    'tests/roadmap/dispatch-templates': ('tests/roadmap/dispatch-templates/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/digest': ('tests/roadmap/loop-tactics/digest/variants',
                                           ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/blocks': ('tests/roadmap/loop-tactics/blocks/variants',

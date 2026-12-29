@@ -102,13 +102,13 @@
   ]
  },
  {
-  "name": "switch-program-inner-count",
+  "name": "switch-program-other-factor",
   "inv": "Switch/Gen.lean",
-  "def": "strings.loop39",
-  "old": "(1 : BitVec 32)",
-  "new": "(2 : BitVec 32)",
+  "def": "checksum.loop10",
+  "old": "(31 : BitVec 8)",
+  "new": "(33 : BitVec 8)",
   "in": [
-   "strings_total"
+   "checksum_total"
   ]
  }
 ]

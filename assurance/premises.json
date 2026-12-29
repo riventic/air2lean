@@ -29,7 +29,6 @@
     "Calls": {"source": "tests/roadmap/indirect-calls/check.sh compiles the fresh Pipeline.lean translation into Calls.olean at gate time.",
       "like": ["tests/roadmap/callbacks/Callbacks/Gen.lean"],
       "no_record": "Pipeline.lean emits hand-written AIR through the emitter itself, without the command line that writes the record."},
-    "DispatchTokenizer": "tests/roadmap/dispatch-templates/check.sh translates a fresh export of source.zig into DispatchTokenizer.olean at gate time.",
     "SpawnAvailable0171Cert": {"source": "tests/roadmap/air-semantics/test_lean.py translates the committed Zig 0.17.1 AIR of tests/roadmap/spawn-arms and compiles its certificate into SpawnAvailable0171Cert.olean at gate time.",
       "like": ["Proofs/Threads/Gen.lean", "Proofs/Threads/AirCert.lean"],
       "no_record": "it is the certificate of SpawnAvailable0171Gen, which has the record."},
