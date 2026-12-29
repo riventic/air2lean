@@ -115,41 +115,55 @@ def asmWriteRegions : List ((Zig.Ptr × Nat) × Array Zig.Byte) → Zig.MemM Uni
     Zig.Asm.writeRegion p n bs
     asmWriteRegions rest
 
-/-- Run the block of the entry `entry`: the aliasing guard over the written locations (with regions, after the
-old values, which their lengths need, and over the read regions too), the old values of the read-write outputs, the
-read regions, the block (`run`, or the environment's words), the written regions, and the outputs in their
-order. Its value is that of the output without a pointer. -/
-def runAsm (run : AsmRun) (types : Array Ty) (dialect : Dialect) (entry : AsmAllowEntry) (source : String)
-    (clobbers : Array String) (outs ins : List (AsmSlot V)) : Zig.MemM V := do
-  let locs := outs.filterMap fun o => o.place.map fun (p, _, size) => (p, size)
-  if entry.regions.isEmpty then Zig.Asm.guard locs
-  let olds ← outs.mapM (asmOld O)
-  let arg (k : Nat) : Option V := ((olds ++ ins.map (·.value))[k]?).join
-  let reads ← StateT.lift ((entry.regions.filter (·.access == .read)).mapM (asmRegionAt O arg))
-  let writes ← StateT.lift ((entry.regions.filter (·.access == .write)).mapM (asmRegionAt O arg))
-  if !entry.regions.isEmpty then Zig.Asm.guard (locs ++ writes ++ reads)
-  let bytes ← reads.mapM fun (p, n) => Zig.Asm.readRegion p n
-  let isPtr (t : TyId) : Bool := types[t]? matches some (.ptr ..)
-  let outBits := outs.map fun o => if isPtr o.ty then 64 else asmTyBits types o.ty
-  let r ← match entry.semantics with
-    | .envRead =>
-      if entry.os.isEmpty || entry.os.contains dialect.os then do pure { outs := ← asmEnv outBits : AsmResult }
-      else asmStuck
-    | .isa => do
-      let params := (ins.map fun i => (i.ty, i.value)) ++ (outs.zip olds).map fun (o, v) => (o.ty, v)
-      let vals ← StateT.lift ((params.filterMap fun (t, v) =>
-        v.bind fun v => if (O.ptr? v).isSome then none else some (t, v)).mapM fun (t, v) => O.bits t v)
-      StateT.lift (run
-        { dialect, source, clobbers, regions := entry.regions
-          outputs := (outs.map (·.op)).toArray, inputs := (ins.map (·.op)).toArray
-          outBits := outBits.toArray, inBits := (ins.map fun i => asmTyBits types i.ty).toArray } vals bytes)
-    | .opaque | .spinHint => asmStuck
-  if r.outs.length != outs.length || r.written.length != writes.length then asmStuck
-  else do
+/-- The aliasing guard, where the block has it (`on`). -/
+def asmGuard (on : Bool) (locs : List (Zig.Ptr × Nat)) : Zig.MemM Unit :=
+  if on then Zig.Asm.guard locs else pure ()
+
+/-- The outputs of the block of the entry `entry` and the bytes that it writes: the function that `run` gives
+it at the inputs and the old values `olds` (a pointer is no parameter), or the environment's words, on a system
+whose program can read them (`AsmAllowEntry.os`). -/
+def asmBlock (run : AsmRun) (types : Array Ty) (dialect : Dialect) (entry : AsmAllowEntry) (source : String)
+    (clobbers : Array String) (outs ins : List (AsmSlot V)) (olds : List (Option V)) (bytes : List (Array Zig.Byte)) :
+    Zig.MemM AsmResult :=
+  let outBits := outs.map fun o => if types[o.ty]? matches some (.ptr ..) then 64 else asmTyBits types o.ty
+  match entry.semantics with
+  | .envRead => if entry.os.isEmpty || entry.os.contains dialect.os then ({ outs := · }) <$> asmEnv outBits else asmStuck
+  | .isa => StateT.lift do
+    let params := (ins.map fun i => (i.ty, i.value)) ++ (outs.zip olds).map fun (o, v) => (o.ty, v)
+    let vals ← (params.filterMap fun (t, v) =>
+      v.bind fun v => if (O.ptr? v).isSome then none else some (t, v)).mapM fun (t, v) => O.bits t v
+    run
+      { dialect, source, clobbers, regions := entry.regions
+        outputs := (outs.map (·.op)).toArray, inputs := (ins.map (·.op)).toArray
+        outBits := outBits.toArray, inBits := (ins.map fun i => asmTyBits types i.ty).toArray } vals bytes
+  | .opaque | .spinHint => asmStuck
+
+/-- After the block: the written regions, then the outputs behind pointers. The value is that of the output
+without a pointer. A result that has not a component for each output and region is stuck. -/
+def asmFinish (outs : List (AsmSlot V)) (olds : List (Option V)) (writes : List (Zig.Ptr × Nat)) (r : AsmResult) :
+    Zig.MemM V :=
+  if r.outs.length == outs.length && r.written.length == writes.length then do
     asmWriteRegions (writes.zip r.written)
     let news ← StateT.lift ((outs.zip (olds.zip r.outs)).mapM fun (o, old, x) => asmNew O o old x)
     asmStore O (outs.zip news)
     pure (((outs.zip news).find? (·.1.place.isNone)).elim O.void (·.2))
+  else asmStuck
+
+/-- Run a block of the entry `entry`: the aliasing guard over the written locations, the old values of the
+read-write outputs, the read regions, the block, the written regions and the outputs. With regions the guard is
+after the old values, which have their lengths, and covers the read regions too. -/
+def runAsm (run : AsmRun) (types : Array Ty) (dialect : Dialect) (entry : AsmAllowEntry) (source : String)
+    (clobbers : Array String) (outs ins : List (AsmSlot V)) : Zig.MemM V := do
+  let locs := outs.filterMap fun o => o.place.map fun (p, _, size) => (p, size)
+  asmGuard entry.regions.isEmpty locs
+  let olds ← outs.mapM (asmOld O)
+  let arg (k : Nat) : Option V := ((olds ++ ins.map (·.value))[k]?).join
+  let reads ← StateT.lift ((entry.regions.filter (·.access == .read)).mapM (asmRegionAt O arg))
+  let writes ← StateT.lift ((entry.regions.filter (·.access == .write)).mapM (asmRegionAt O arg))
+  asmGuard (!entry.regions.isEmpty) (locs ++ writes ++ reads)
+  let bytes ← reads.mapM fun (p, n) => Zig.Asm.readRegion p n
+  let r ← asmBlock O run types dialect entry source clobbers outs ins olds bytes
+  asmFinish O outs olds writes r
 
 end Wrapper
 

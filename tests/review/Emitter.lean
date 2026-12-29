@@ -489,7 +489,7 @@ example : graphMutual.entryTicked "first" = true ∧
 
 /-- Dropping an unsupported member from a certificate fragment would lose this recursion;
 the canonical policy must keep the original mutual group instead. -/
-example : (Program.recursive ⟨#[graphMutual.funcs[0]], #[]⟩ "first") = false ∧
+example : (Program.recursive { funcs := #[graphMutual.funcs[0]] } "first") = false ∧
     graphMutual.recursive "first" = true := by decide +kernel
 
 private def graphIndirectGlobal : Global where
@@ -543,7 +543,7 @@ private def graphNestedAtomic : Func :=
   graphFunc "nestedAtomic" #[.block #[dispatch]]
 
 example : graphNestedAtomic.allInsts.map (·.id) = #[0, 20, 21, 22, 1] ∧
-    (Program.concurrent ⟨#[graphNestedAtomic], #[]⟩ "nestedAtomic") = true := by decide +kernel
+    (Program.concurrent { funcs := #[graphNestedAtomic] } "nestedAtomic") = true := by decide +kernel
 
 example : hasPtr #[.optional 1, .array 2 2 false, .tuple #[3], .ptr "one" true 4, .bool] 0 = true ∧
     hasPtr #[.optional 1, .tuple #[0]] 0 = false := by decide +kernel

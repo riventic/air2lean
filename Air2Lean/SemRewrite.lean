@@ -331,7 +331,9 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
   case case32 =>
     intro id cs el env ih
     simp only [execDispatch, iteration_prog c q h, ih]
-  have hasm : q.asm = c.prog.asm := congrArg (·.2.2) hfn
+  have hstep : ∀ env i, (evalStep q.asm c.func env i : StateT Frame M Value) = evalStep c.prog.asm c.func env i := by
+    intro env i
+    rw [show q.asm = c.prog.asm from congrArg (·.2.2) hfn]
   all_goals
     intro i
     obtain ⟨id, ty, op⟩ := i

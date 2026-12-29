@@ -533,7 +533,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       (execBody (dctx c b) (⟨u, tu, foldOp slice (.elemPtr p idx)⟩ :: post) env) := by
   cases ht : operandTy env p with
   | none =>
-    simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, ↓reduceIte, elemPtr_untyped c.func x tx idx ht]
+    simp only [execInst, evalStep, atomicOp, asmOp, Bool.false_eq_true, ↓reduceIte, elemPtr_untyped c.func x tx idx ht]
     exact Ub.of_le (stuck_le _ _)
   | some t =>
     obtain ⟨hs, hp, a, size, al₁, al₂, ha, hsz, hlay, hax⟩ := foldOk_elim hT hfold ht
@@ -542,7 +542,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
         liftMem (elemPtrP c.func env tx p idx) >>= fun q =>
           liftMem (evalMem c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩) >>= fun w =>
             execBody c rest ((env.set x tx (.ptr q)).set u tu w) := by
-      simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, execBody, evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), liftMem_bind,
+      simp only [execInst, evalStep, atomicOp, asmOp, Bool.false_eq_true, execBody, evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), liftMem_bind,
         liftMem_pure, bind_assoc, pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
     have hK : ∀ q w, Ub (execBody c rest ((env.set x tx (.ptr q)).set u tu w))
@@ -558,7 +558,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp false (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .ptrElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
-        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep, atomicOp, dctx,
+        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep, atomicOp, asmOp, dctx,
           evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
@@ -570,7 +570,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
           liftMem (evalMem c.func env ⟨u, tu, .sliceElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
         cases p <;>
-          simp only [foldOp, ↓reduceIte, execBody, execInst, evalStep, atomicOp, Bool.false_eq_true, dctx,
+          simp only [foldOp, ↓reduceIte, execBody, execInst, evalStep, atomicOp, asmOp, Bool.false_eq_true, dctx,
             hview, evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
@@ -991,7 +991,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           rw [dropBody_alone D F rest hD hF,
             Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19
               h20 h21 h22]
-          have he : (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
+          have he : (evalStep c.prog.asm c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
               liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
             cases op <;> first | rfl | (simp [makesPtr, formation, ptrCast] at hform)
           rw [he]

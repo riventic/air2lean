@@ -3,6 +3,7 @@ import Air2Lean.Air.Effects
 import Air2Lean.Air.Normalize
 import Air2Lean.Census
 import Air2Lean.Check
+import Air2Lean.SemAsmIsa
 import Air2Lean.SemCarry
 import Air2Lean.SemConc
 import Air2Lean.UndefFlow
@@ -509,9 +510,10 @@ undefined parts are carried as the translator carries them (`carryUndefined`, `c
 rejects keeps its `undefined` operands, which are outside the coverage (`undefReason`). -/
 def programStart (funcs : Array Func) : Program × Option Zig.Mem :=
   let funcs := (carryUndefined funcs).toOption.getD funcs
-  match withGlobals ⟨funcs, #[]⟩ with
+  let program : Program := { funcs, asm := .isa }
+  match withGlobals program with
   | .ok s => (carryProgram s.prog, s.mem .fresh)
-  | .error _ => (carryProgram ⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
+  | .error _ => (carryProgram program, some (Zig.Mem.ofGlobals .fresh []))
 
 def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")

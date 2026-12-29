@@ -636,7 +636,7 @@ private def run (args : List String) : IO UInt32 := do
               (fun a b => decide (a.1 < b.1))).map (·.2)
             -- One complete original program supplies emission and exact reference semantics;
             -- helper extraction and certificate fragmentation cannot select another graph.
-            let program : Program := ⟨emissionFuncs, models⟩
+            let program : Program := { funcs := emissionFuncs, models }
             let semantics := a.floatSemantics.name
             -- An admission opt-in is part of the claim scope: the header records it.
             let optIns := (if a.allowUnqualified then ["unqualified-build-mode"] else []) ++

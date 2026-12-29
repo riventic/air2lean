@@ -6490,7 +6490,7 @@ def emitParts (funcs : Array Func) (prefix_ : String)
     (models : Array ModelBinding := #[])
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false)
     (device : Option DeviceContract := none) (split : SplitBound := {}) : EmitParts :=
-  emitProgramParts ⟨funcs, models⟩ prefix_ spawnSemantics proofApi device split
+  emitProgramParts { funcs, models } prefix_ spawnSemantics proofApi device split
 
 /-- The single-file output: every part in order under one `namespace`. -/
 def EmitParts.render (p : EmitParts) (ns : String) : String :=
