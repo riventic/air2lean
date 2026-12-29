@@ -117,8 +117,8 @@ theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b raw) env
   obtain ⟨id, ty, op⟩ := i
   cases op <;> rfl
 
-theorem evalStep_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (i : Inst) :
-    (evalStep (f.withBody b raw) env i : StateT Frame M Value) = evalStep f env i := by
+theorem evalStep_withBody [Monad M] [BodyMonad M Tgt] (run : AsmRun) (env : Env) (i : Inst) :
+    (evalStep run (f.withBody b raw) env i : StateT Frame M Value) = evalStep run f env i := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> rfl
 
@@ -298,12 +298,12 @@ theorem callPtr_prog (c : Ctx M) (q : Prog) (h : q.fnLookup = c.prog.fnLookup) (
     (args : Array Val) : (callPtr { c with prog := q } env callee args : StateT Frame M Value) =
       callPtr c env callee args := by
   have h₁ : q.fnTable = c.prog.fnTable := congrArg Prod.fst h
-  have h₂ : q.isOpen = c.prog.isOpen := congrArg Prod.snd h
+  have h₂ : q.isOpen = c.prog.isOpen := congrArg (·.2.1) h
   simp only [callPtr, Program.fnAt, h₁, h₂]
   rfl
 
-/-- A body runs the same in every program with the same loop-tick policy for its function and the same
-functions behind the function pointers. -/
+/-- A body runs the same in every program with the same loop-tick policy for its function, the same
+functions behind the function pointers and the same assembly blocks. -/
 theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.ticked c.func.name)
     (hfn : q.fnLookup = c.prog.fnLookup) :
     ∀ l env, execBody { c with prog := q } l env = execBody c l env := by
@@ -331,6 +331,7 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
   case case32 =>
     intro id cs el env ih
     simp only [execDispatch, iteration_prog c q h, ih]
+  have hasm : q.asm = c.prog.asm := congrArg (·.2.2) hfn
   all_goals
     intro i
     obtain ⟨id, ty, op⟩ := i
@@ -505,7 +506,7 @@ theorem runConc_map (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) [Models p] [Mod
     (hexec : ∀ o, (o = runConc Tgt p names conc ∨ o = runConc Tgt q names conc) → ∀ f args,
       execFunc q o (g f) args = execFunc q o f args) :
     runConc Tgt q names conc = runConc Tgt p names conc := by
-  have ho : q.isOpen = p.isOpen := congrArg Prod.snd hfn
+  have ho : q.isOpen = p.isOpen := congrArg (·.2.1) hfn
   apply PartialOrder.rel_antisymm
   · refine runConc_le_of_fixpoint q names conc _ (runOn p names) (hon ▸ PartialOrder.rel_refl) ?_
       fun name args => by rw [hmod.isModel, ho, hopen]; exact runConc_lifts p names conc name args

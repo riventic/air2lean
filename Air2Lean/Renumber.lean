@@ -895,6 +895,7 @@ def topVals : Op → List Val
   | .atomicLoad p _ => [p]
   | .atomicStore p v _ | .atomicRmw _ _ p v => [p, v]
   | .cmpxchg _ p e n _ _ | .vectorStoreElem p e n => [p, e, n]
+  | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).filterMap (·.ref)
   | _ => []
 
 /-- `E₁` holds at the renamed operand what `E₂` holds at the operand. -/
@@ -1050,13 +1051,58 @@ theorem evalAtomic_congr {Tgt : Type} (ρ : InstId → InstId) (f : Func) (E₁ 
     simp only [renFlat, evalAtomic, atomicAt?, ptrOperand, packedOperand, h]
   all_goals rfl
 
+/-- An assembly block's operands evaluate alike. -/
+theorem asmOutput_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} (rt : TyId) (o : AsmOperand)
+    (h : ∀ v, o.ref = some v → Agree ρ f E₁ E₂ v) :
+    asmOutput f E₁ rt (renAsm ρ o) = asmOutput f E₂ rt o := by
+  obtain ⟨c, n, _ | r⟩ := o
+  · rfl
+  · have hr := h r rfl
+    simp only [Agree] at hr
+    simp only [asmOutput, renAsm, Option.map_some, ptrOperand, hr]
+
+theorem asmInput_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} (o : AsmOperand)
+    (h : ∀ v, o.ref = some v → Agree ρ f E₁ E₂ v) : asmInput f E₁ (renAsm ρ o) = asmInput f E₂ o := by
+  obtain ⟨c, n, _ | r⟩ := o
+  · rfl
+  · have hr := h r rfl
+    simp only [Agree] at hr
+    simp only [asmInput, renAsm, Option.map_some, hr]
+
+/-- The allowlist entry of a block does not read the operands' references. -/
+theorem asmAllowEntry?_renFlat (ρ : InstId → InstId) (arch : String) (op : Op) :
+    (renFlat ρ op).asmAllowEntry? arch = op.asmAllowEntry? arch := by
+  cases op
+  case asm source vol clobbers outputs inputs =>
+    simp [renFlat, Op.asmAllowEntry?, asmConstraints, Array.map_map, Function.comp_def, renAsm]
+  all_goals rfl
+
+/-- An assembly block reads the environment only through its operands. -/
+theorem evalAsm_congr (ρ : InstId → InstId) (run : AsmRun) (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId) (ty : TyId)
+    (op : Op) (h : ∀ v ∈ topVals op, Agree ρ f E₁ E₂ v) :
+    evalAsm run f E₁ ⟨id₁, ty, renFlat ρ op⟩ = evalAsm run f E₂ ⟨id₂, ty, op⟩ := by
+  cases op
+  case asm source vol clobbers outs ins =>
+    have hent := asmAllowEntry?_renFlat ρ f.dialect.arch (.asm source vol clobbers outs ins)
+    simp only [renFlat] at hent
+    have hr : ∀ o ∈ outs.toList ++ ins.toList, ∀ v, o.ref = some v → Agree ρ f E₁ E₂ v := fun o ho v hv =>
+      h v (List.mem_filterMap.2 ⟨o, ho, hv⟩)
+    simp only [renFlat, evalAsm, Array.toList_map, hent,
+      mapM_map_congr (renAsm ρ) (asmOutput f E₁ ty) (asmOutput f E₂ ty) _ fun o ho =>
+        asmOutput_congr ty o (hr o (List.mem_append_left _ ho)),
+      mapM_map_congr (renAsm ρ) (asmInput f E₁) (asmInput f E₂) _ fun o ho =>
+        asmInput_congr o (hr o (List.mem_append_right _ ho))]
+  all_goals rfl
+
 /-- `evalStep` reads the environment only through its operands. -/
 theorem evalStep_congr {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (ρ : InstId → InstId)
-    (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId) (ty : TyId) (op : Op)
+    (run : AsmRun) (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId) (ty : TyId) (op : Op)
     (h : ∀ v ∈ topVals op, Agree ρ f E₁ E₂ v) :
-    (evalStep f E₁ ⟨id₁, ty, renFlat ρ op⟩ : StateT Frame M Value) = evalStep f E₂ ⟨id₂, ty, op⟩ := by
+    (evalStep run f E₁ ⟨id₁, ty, renFlat ρ op⟩ : StateT Frame M Value) = evalStep run f E₂ ⟨id₂, ty, op⟩ := by
   have ha : atomicOp (renFlat ρ op) = atomicOp op := by cases op <;> rfl
-  simp only [evalStep, ha, evalAtomic_congr ρ f E₁ E₂ id₁ id₂ ty op h, evalMem_congr ρ f E₁ E₂ id₁ id₂ ty op h]
+  have hb : asmOp (renFlat ρ op) = asmOp op := by cases op <;> rfl
+  simp only [evalStep, ha, hb, evalAtomic_congr ρ f E₁ E₂ id₁ id₂ ty op h, evalAsm_congr ρ run f E₁ E₂ id₁ id₂ ty op h,
+    evalMem_congr ρ f E₁ E₂ id₁ id₂ ty op h]
 
 /-! ## Values without cell names -/
 

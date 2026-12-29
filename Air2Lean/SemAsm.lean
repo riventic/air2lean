@@ -1,0 +1,156 @@
+import ZigLean.Asm
+import Air2Lean.AsmAllowlist
+import Air2Lean.AsmContract
+import Air2Lean.Air.Dialect
+
+/-!
+# Inline assembly in the interpreter: the wrapper of a block
+
+`Air2Lean/Sem.lean` runs an assembly block as the emitted code does (`Air2Lean/Emit.lean`, the `asm` case):
+the same steps of `ZigLean/Asm.lean` in the same order around the same function of the block. This module has
+the steps, over an abstract type of values (`AsmOps`); `Sem.evalAsm` gives them the interpreter's values.
+
+The block itself is not defined here. `Program.asm` answers what a block computes (`AsmRun`), and no
+answer is stuck. `Air2Lean/SemAsmIsa.lean` has the answer of the translator: the decoded block of the
+instruction model, the one that `airIsa_<hash>` is defined by. It is a parameter because every
+certificate reads all of the interpreter: a reference from here to the instruction model would put both
+architectures' premises (ASM-07) under each of them.
+-/
+
+namespace Air2Lean
+
+/-- An assembly block with what fixes its function: the target, the template, the operands' constraints
+and names (`ref` is `none`), the bits of their types (a pointer output has 64, the offset that moves it), the
+clobbers and the memory regions of its allowlist entry. -/
+structure AsmSite where
+  dialect : Dialect
+  source : String
+  outputs : Array AsmOperand
+  inputs : Array AsmOperand
+  outBits : Array Nat
+  inBits : Array Nat
+  clobbers : Array String
+  regions : List AsmRegion
+
+/-- What a block computes: the outputs, in output order, and the bytes of each written region. -/
+structure AsmResult where
+  outs : List (BitVec 128)
+  written : List (Array Zig.Byte) := []
+
+/-- The function of each block: from its parameters (the inputs, then the old values of the read-write
+outputs, pointers left out) and the bytes of each read region. -/
+abbrev AsmRun := AsmSite → List (BitVec 128) → List (Array Zig.Byte) → Zig.Result AsmResult
+
+/-- No block has a function. -/
+def AsmRun.none : AsmRun := fun _ _ _ => ExceptT.mk Option.none
+
+/-- The values of an interpreter, as the wrapper uses them. `bits` is stuck for a value that no register
+holds, `ofBits` for such a type. -/
+structure AsmOps (V : Type) where
+  load : TyId → Zig.Ptr → Nat → Zig.MemM V
+  store : TyId → Zig.Ptr → Nat → V → Zig.MemM Unit
+  bits : TyId → V → Zig.Result (BitVec 128)
+  ofBits : TyId → BitVec 128 → Zig.Result V
+  ptr? : V → Option Zig.Ptr
+  nat? : V → Option Nat
+  ofPtr : Zig.Ptr → V
+  void : V
+
+/-- An operand whose reference is evaluated. -/
+structure AsmSlot (V : Type) where
+  /-- The operand without its reference. -/
+  op : AsmOperand
+  /-- The type of the value: of an output behind a pointer, its pointee. -/
+  ty : TyId
+  /-- The pointer of an output, its alignment and the size of its pointee; `none` for the block's result
+  and for an input. -/
+  place : Option (Zig.Ptr × Nat × Nat) := none
+  /-- The value of an input. -/
+  value : Option V := none
+
+section Wrapper
+variable {V : Type} (O : AsmOps V)
+
+/-- A step that has no meaning. -/
+def asmStuck {α : Type} : Zig.MemM α := StateT.lift (ExceptT.mk none)
+
+/-- The pointer and the byte length of a region, from the operands' values before the block. -/
+def asmRegionAt (arg : Nat → Option V) (rg : AsmRegion) : Zig.Result (Zig.Ptr × Nat) :=
+  match (arg rg.base).bind O.ptr?, (arg rg.len.operand).bind O.nat? with
+  | some p, some n => pure (p, n * rg.len.scale)
+  | _, _ => ExceptT.mk none
+
+/-- The old value of a read-write output. -/
+def asmOld (o : AsmSlot V) : Zig.MemM (Option V) :=
+  if o.op.isReadWrite then match o.place with
+    | some (p, a, _) => some <$> O.load o.ty p a
+    | none => asmStuck
+  else pure none
+
+/-- The new value of an output: a pointer is its old value moved by the block's offset. -/
+def asmNew (o : AsmSlot V) (old : Option V) (x : BitVec 128) : Zig.Result V :=
+  match old.bind O.ptr? with
+  | some p => pure (O.ofPtr (Zig.Asm.movePtr p (x.setWidth 64)))
+  | none => O.ofBits o.ty x
+
+/-- Each output of an environment read is a query of its own (premise ASM-05). -/
+def asmEnv : List Nat → Zig.MemM (List (BitVec 128))
+  | [] => pure []
+  | w :: ws => do
+    let x ← Zig.Asm.envWord w
+    pure (x.setWidth 128 :: (← asmEnv ws))
+
+/-- Store the outputs behind pointers, in output order. -/
+def asmStore : List (AsmSlot V × V) → Zig.MemM Unit
+  | [] => pure ()
+  | (o, v) :: rest => do
+    match o.place with
+    | some (p, a, _) => O.store o.ty p a v
+    | none => pure ()
+    asmStore rest
+
+def asmWriteRegions : List ((Zig.Ptr × Nat) × Array Zig.Byte) → Zig.MemM Unit
+  | [] => pure ()
+  | ((p, n), bs) :: rest => do
+    Zig.Asm.writeRegion p n bs
+    asmWriteRegions rest
+
+/-- Run the block of the entry `entry`: the aliasing guard over the written locations (with regions, after the
+old values, which their lengths need, and over the read regions too), the old values of the read-write outputs, the
+read regions, the block (`run`, or the environment's words), the written regions, and the outputs in their
+order. Its value is that of the output without a pointer. -/
+def runAsm (run : AsmRun) (types : Array Ty) (dialect : Dialect) (entry : AsmAllowEntry) (source : String)
+    (clobbers : Array String) (outs ins : List (AsmSlot V)) : Zig.MemM V := do
+  let locs := outs.filterMap fun o => o.place.map fun (p, _, size) => (p, size)
+  if entry.regions.isEmpty then Zig.Asm.guard locs
+  let olds ← outs.mapM (asmOld O)
+  let arg (k : Nat) : Option V := ((olds ++ ins.map (·.value))[k]?).join
+  let reads ← StateT.lift ((entry.regions.filter (·.access == .read)).mapM (asmRegionAt O arg))
+  let writes ← StateT.lift ((entry.regions.filter (·.access == .write)).mapM (asmRegionAt O arg))
+  if !entry.regions.isEmpty then Zig.Asm.guard (locs ++ writes ++ reads)
+  let bytes ← reads.mapM fun (p, n) => Zig.Asm.readRegion p n
+  let isPtr (t : TyId) : Bool := types[t]? matches some (.ptr ..)
+  let outBits := outs.map fun o => if isPtr o.ty then 64 else asmTyBits types o.ty
+  let r ← match entry.semantics with
+    | .envRead =>
+      if entry.os.isEmpty || entry.os.contains dialect.os then do pure { outs := ← asmEnv outBits : AsmResult }
+      else asmStuck
+    | .isa => do
+      let params := (ins.map fun i => (i.ty, i.value)) ++ (outs.zip olds).map fun (o, v) => (o.ty, v)
+      let vals ← StateT.lift ((params.filterMap fun (t, v) =>
+        v.bind fun v => if (O.ptr? v).isSome then none else some (t, v)).mapM fun (t, v) => O.bits t v)
+      StateT.lift (run
+        { dialect, source, clobbers, regions := entry.regions
+          outputs := (outs.map (·.op)).toArray, inputs := (ins.map (·.op)).toArray
+          outBits := outBits.toArray, inBits := (ins.map fun i => asmTyBits types i.ty).toArray } vals bytes)
+    | .opaque | .spinHint => asmStuck
+  if r.outs.length != outs.length || r.written.length != writes.length then asmStuck
+  else do
+    asmWriteRegions (writes.zip r.written)
+    let news ← StateT.lift ((outs.zip (olds.zip r.outs)).mapM fun (o, old, x) => asmNew O o old x)
+    asmStore O (outs.zip news)
+    pure (((outs.zip news).find? (·.1.place.isNone)).elim O.void (·.2))
+
+end Wrapper
+
+end Air2Lean
