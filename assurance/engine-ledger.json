@@ -3235,7 +3235,7 @@
    "title": "No generator family states the order of a binary heap",
    "status": "open",
    "requester": "P09, claude/p09-switch-loops (2026-12-26)",
-   "progress": "Not started; only the reasons of the generator are known.",
+   "progress": "#1636: sift up and sift down are generated for any comparison function (`ZigLean/Sep/Inv/Sift.lean`, `Air2Lean/InvGenHeap.lean`), 16 hand-written invariants of `des_queue_drain` are gone. Open: its two outer loops (push and pop, 16 invariants in 8 translations); their invariants say which events the heap holds, which is the function's specification, so a family needs the contract as input.",
    "request": "The four loops of `des_queue_drain`, in 8 translations (32 of the hand-written loops), carry `Rising`, `Sinking`, `Filled` and `Draining`, which no numeric fact gives. They also use `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, and a struct cell.",
    "workaround_sites": [
     "tests/roadmap/wasm-correspondence/WasmCorrespondence/Queue.lean"
@@ -3464,7 +3464,7 @@
    "title": "The compiled premises of the committed fixtures are not compared with the index",
    "status": "open",
    "requester": "E03, claude/e03-compiled-premises (2026-12-26)",
-   "progress": "[PR1613](https://github.com/riventic/air2lean/pull/1613): `theorem_universe.py audit` makes the comparison (`premises.compare_audit`, shared with `gate`): 97490 theorems of 1233 files, 0 gaps in collecting runs without kernel replay. Open: `audit` cannot pass on the committed tree yet (12 negative controls, 4 import-less fragments, 233 missing float-semantics labels), and 9 lemmas that Lean makes in tests/roadmap/asm-effects/Placement.lean carry ASM-07 without an architecture; claude/e03-audit-green has them.",
+   "progress": "#1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. Every one of 1248 modules passed once with kernel replay, at four commits. Closes when all 45 parts pass at one commit of main (`theorem_universe.py combine`); that run started on 2026-12-29 at 8f466e0fbb.",
    "request": "`premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3836,7 +3836,7 @@
    "title": "A target that normalizes to False still searches the case facts",
    "status": "open",
    "requester": "P09, claude/p09-join-facts (2026-12-27)",
-   "progress": "In progress: `claude/p09-refuted-target` (#1617). Open there: with that engine the invariant generator does not end on `loop-tactics/fold/Fold` (stopped after 2 h 16 min of CPU time; the engine before it writes the group of eight files that has it in 767 s).",
+   "progress": "Two attempts, #1617 and #1655, are not to land. Without the case facts in the solver's own questions 15 of 33 small goals are lost; asking again with them loses none, but the walk of Loop66 rises from 4,629,070 to over 5,000,000 heartbeats, so the acceptance (under 4,000,000) is not met. A one-pass version keeps 14 of the 29 proofs that main finds. Any further attempt starts from these cases (Ref2.lean and Ref3.lean on claude/p09-far-facts).",
    "request": "`arithCore` (ZigLean/Sep/Fsym/Auto.lean) calls `extraFacts` with the case facts although the target is refuted already. In the one-walk step of the patched arena's `alloc` 29 probes of the false `((ctx.add 16).add 8).off ≠ (ctx.add 24).off` cost 6570000 of 12000000 heartbeats: about 5000 a probe at 61 facts, 1200000 at 100; `omega` takes 19000 of that. Wanted: a target that normalization decides is answered at once, and no question is searched twice in a walk. Without the search the cost moves to normalizing the hypotheses, so this alone may not bring the step below 4000000.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3948,6 +3948,16 @@
    "requester": "review of #1636 (2026-12-28)",
    "progress": "Not started. Cost only, no goal is lost.",
    "request": "`byPaths` proves a side goal by the cases of the joined paths. `walkCore` then states it as a hypothesis (`newFacts`, `assertFacts`), so that the cases are in one proof: it restores the state before the rule and walks from there, and the rule is tried a second time with the facts in the context. Wanted: state the facts and keep the first application, its side goals closed by the new hypotheses. The time that this saves is not measured.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "local-array-literal-store",
+   "title": "A store at a literal index of a local array finds no rule",
+   "status": "open",
+   "requester": "#1636 (2026-12-29)",
+   "progress": "Not started.",
+   "request": "A store at item index 1 of a LOCAL array (block atoms `bauth` and `bytesAt`, not `regionIn`) takes a rule with the premise `(Enc.encode b).size = 0`, which is false; the same store in a named region works. So `least` of tests/roadmap/loop-tactics/sift has a generated invariant but no client theorem. Wanted: the rule for the item of a local array at any literal index.",
    "workaround_sites": [],
    "deletion_plan": ""
   }

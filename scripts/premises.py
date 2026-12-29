@@ -2078,7 +2078,8 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
 
 # ----------------------------------------------------------------------------- compiled graph
 
-EQUATION_RE = re.compile(r"\.(?:eq_\d+|eq_def|eq_unfold|else_eq)$")
+# The lemmas about a definition that Lean makes on demand, in the module that first needs one.
+EQUATION_RE = re.compile(r"\.(?:eq_\d+|eq_def|eq_unfold|else_eq|congr_simp)$")
 # The last name of a theorem that Lean makes for a declaration. Any other theorem without an index row
 # is an error, so a theorem that the source parser misses is not taken for a helper.
 HELPER_RE = re.compile(r"\.(?:_[A-Za-z]\w*|eq_\d+|eq_def|eq_unfold|else_eq|congr_simp|inj|injEq|sizeOf_spec"
@@ -2099,8 +2100,9 @@ def equation_parent(node: dict, nodes: dict) -> dict | None:
 
 def defining_module(node: dict, nodes: dict) -> str:
     """The module a declaration belongs to for premises. Lean realizes the equation lemmas of a
-    definition (`d.eq_1`, `d.eq_def`, a case split's `d.else_eq`) in the module whose proof first unfolds
-    it, which can be another one than the definition's; they belong to the definition."""
+    definition (`d.eq_1`, `d.eq_def`, a case split's `d.else_eq`) and its congruence lemma for `simp`
+    (`d.congr_simp`) in the module whose proof first needs them, which can be another one than the
+    definition's; they belong to the definition."""
     return (equation_parent(node, nodes) or node)["module"]
 
 

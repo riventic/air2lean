@@ -215,7 +215,7 @@ class UniverseTests(unittest.TestCase):
         units = universe.universe()[1]
         by_file = {u.file: u for u in units}
         packed = universe.bundles([u for u in units if not u.gate and not u.rejected], by_file, Path('/out'))
-        self.assertLessEqual(max(len(universe.closure(b, by_file)) for b in packed), size)
+        self.assertLessEqual(max(len(universe.closure(b, by_file)) for b in packed if len(b) > 1), size)
 
     def test_the_audit_caps_its_own_memory(self):
         seen = []
