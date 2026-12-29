@@ -988,7 +988,9 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
 - **Loops that fold a value** (2026-12-28). Generated since [PR1628](https://github.com/riventic/air2lean/pull/1628),
   [PR1633](https://github.com/riventic/air2lean/pull/1633) and [PR1635](https://github.com/riventic/air2lean/pull/1635):
   a checksum or a hash over the items passed (asm-crc32), an array stored from its end, and a value that a call folds
-  block by block (SHA-2's `update`). 64 hand-written loop invariants remain.
+  block by block (SHA-2's `update`).
+- **The order of a binary heap** (2026-12-29). Generated since [PR1636](https://github.com/riventic/air2lean/pull/1636): sift up and sift down for any comparison
+  (`ZigLean/Sep/Inv/Sift.lean`), used by `des_queue_drain` in 8 translations. 48 hand-written loop invariants remain.
 
 ## I01 — Zig build integration and root selection
 
@@ -1110,8 +1112,8 @@ meaning, and an `unreachable` without a safety check is illegal behaviour ([PR16
 the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637); open: `sched_getaffinity`). A call
 of an open interface asks the environment, for every environment (`Sem.Environment`), and a call with C-ABI conversions converts
 its pointers as the generated code does (`Sem.callFn`, [PR1649](https://github.com/riventic/air2lean/pull/1649)). The
-interpreter covers 20,983 of 21,502 accepted functions (2026-12-28). Open by function count: `undefined` pointer operands,
-inline assembly, flagged float operations, `std.Io.Group` values and futures, and a registry model behind a pointer
+interpreter covers 21,512 of 21,858 accepted functions (2026-12-29). An `undefined` pointer in an operand reads the oracle word that
+the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet. Open by function count: inline assembly, flagged float operations, `std.Io.Group` values and futures, and a registry model behind a pointer
 (ledger `sem-model-behind-pointer`).
 
 ## V02 — Normalization and emission preservation
@@ -1143,8 +1145,8 @@ elaborate every certificate that the census counts and pins the rejected ones ([
 are values of a certificate, also in memory, behind bit-pointers and in atomic ops ([PR1647](https://github.com/riventic/air2lean/pull/1647)). Certificates also
 cover `@bitCast` between a packed struct and an integer, `bool`, float, enum or packed struct ([PR1650](https://github.com/riventic/air2lean/pull/1650)), calls with C-ABI
 conversions and calls of an open interface ([PR1649](https://github.com/riventic/air2lean/pull/1649)), and registers set late in a function without a loop
-([PR1656](https://github.com/riventic/air2lean/pull/1656)). Open: casts between a packed struct and an array or a vector, `==` of a packed struct, a switch on
-one, calls of OS rows, stores of errors of a declared set, untagged unions, tuples, and a complete run of
+([PR1656](https://github.com/riventic/air2lean/pull/1656)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), and the step
+policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). Open: casts between a packed struct and an array or a vector, calls of OS rows, stores of errors of a declared set, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
 ## V03 — Exporter and compiler correspondence
