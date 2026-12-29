@@ -47,7 +47,8 @@ The whole corpus (the heavy run; under scripts/build-guard.py on a shared machin
 `--targets` runs the committed exports of other targets (s390x, mips64: big endian; wasm32: 32-bit pointers)
 on the cases whose outcome was observed natively there (tests/roadmap/big-endian/observed and
 pointer-width/observed): every outcome must be the native one, and `conformance/targets.txt` pins the
-functions compared.
+functions compared. It also runs the fixtures of assembly blocks (x86_64 and aarch64) on their `rows.txt`,
+which their check.sh compares with the generated code.
 
 census.py counts the reasons over every committed AIR export instead, each function by itself.
 
@@ -319,7 +320,7 @@ def target_programs():
                     native.append(row)
                 programs.append({'name': f'{files[0].parent.relative_to(ROOT / "tests/roadmap")}',
                                  'air': [str(p) for p in files], 'cases': cases, 'native': native})
-    return programs + undefined_programs()
+    return programs + undefined_programs() + asm_programs()
 
 
 # The fixtures of values with undefined parts: (AIR directory, expected rows, module prefix). Their check.sh gives
@@ -327,6 +328,38 @@ def target_programs():
 UNDEFINED = [('undef-operands', 'air-args', 'expected-args.txt', 'args'),
              ('undef-operands', 'air-args', 'expected-reads.txt', 'args'),
              ('undef-values', 'air', 'expected.txt', 'values')]
+
+
+# The fixtures with assembly blocks: their rows (asm-semantics/Rows.lean), which their check.sh compares with the
+# generated code, run on every export of a function, of each Zig version and target.
+ASM = ['asm-effects', 'asm-a64', 'asm-crc32']
+
+
+def asm_rows(text):
+    """`[(function, case, native)]` of the lines `function arguments | memory | words | result | memory after`."""
+    rows = []
+    for line in text.splitlines():
+        call, mem, words, result, after = (' '.join(part.split()) for part in line.split('|'))
+        fn, *args = call.split()
+        rows.append((fn, {'args': args, 'mem': mem, 'words': [int(w) for w in words.split()]},
+                     f'{result} | {after}'))
+    return rows
+
+
+def asm_programs():
+    programs = []
+    for fixture in ASM:
+        here = ROOT / 'tests/roadmap' / fixture
+        rows = asm_rows((here / 'rows.txt').read_text())
+        for air in sorted({path.parent for path in here.glob('air*/**/*.json')}):
+            names = {p.name.split('.')[-2]: p.name[:-len('.json')] for p in air.glob('*.json') if not p.name.startswith('~')}
+            mine = [(names[fn], case, native) for fn, case, native in rows if fn in names]
+            if not mine:
+                sys.exit(f'conformance: no row for {air.relative_to(ROOT)}')
+            programs.append({'name': str(air.relative_to(ROOT / 'tests/roadmap')),
+                             'air': [str(p) for p in sorted(air.glob('*.json'))],
+                             'cases': [{'fn': fn, **case} for fn, case, _ in mine], 'native': [n for *_, n in mine]})
+    return programs
 
 
 def undefined_programs():
@@ -434,21 +467,23 @@ def print_coverage(records, excluded, log):
     return run, skip, table
 
 
-def check_pin(name, current, update, log):
-    """The functions that run, `current`, are the ones of `conformance/<name>.txt`. A version's pin was
-    written on aarch64-macos; `asm`, which only an x86_64 host selects, is outside the coverage, and
-    a host whose export differs in the set reports it here."""
+def check_pin(name, current, update, log, excluded=()):
+    """The functions that run, `current`, are the ones of `conformance/<name>.txt`. The functions of the
+    examples `excluded`, which this host does not run (`asm`: x86_64 only), stay pinned as they are. A version's
+    pin was written on aarch64-macos, and a host whose export differs in the set reports it here."""
     # One function per line. Not JSON: scripts/validate-air.py reads every committed `.json`
     # below a directory named `air…` as AIR.
     path = HERE / 'conformance' / f'{name}.txt'
+    pinned = path.read_text().split() if path.is_file() else []
+    kept = [fn for fn in pinned if fn.partition('.')[0] in excluded]
     if update:
         path.parent.mkdir(exist_ok=True)
-        path.write_text(''.join(line + '\n' for line in current))
+        path.write_text(''.join(line + '\n' for line in sorted(current + kept)))
         return True
     if not path.is_file():
         print(f'conformance: no pinned coverage {path.relative_to(ROOT)} (--update writes it)', file=log)
         return False
-    pinned = path.read_text().split()
+    pinned = [fn for fn in pinned if fn not in kept]
     if pinned == current:
         return True
     gone = sorted(set(pinned) - set(current))
@@ -557,7 +592,7 @@ def main():
         if args.update:
             sys.exit('conformance: --update pins every example; drop --examples')
     else:
-        ok = check_pin(version, [f'{ex}.{fn}' for ex, fn in run], args.update, log)
+        ok = check_pin(version, [f'{ex}.{fn}' for ex, fn in run], args.update, log, excluded)
     result = {'zig_version': version, 'host': host, 'examples': examples, 'excluded': excluded,
               'run': [f'{ex}.{fn}' for ex, fn in run],
               'outside': {f'{ex}.{fn}': records[ex, fn]['reasons'] for ex, fn in skip},

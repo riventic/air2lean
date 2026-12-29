@@ -541,7 +541,8 @@ def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle)
 Runs of a committed AIR export on cases whose native outcome was observed on its target
 (`conformance.py --targets`): a case is a function and its arguments as integers in a row (an array's
 items one by one, a float's bits), and its outcome the result's integers in a row, or `illegal` (which no
-native outcome is: the cases of `extern-abi`, whose outcomes are the generated code's). -/
+native outcome is: the cases of `extern-abi`, whose outcomes are the generated code's). A case of the assembly
+fixtures has a memory (`runMemCase`). -/
 
 def rowArg (f : Func) : Nat → TyId → List Int → Except String (Value × List Int)
   | 0, _, _ => throw "an argument type nested too deep"
@@ -572,12 +573,52 @@ def rowOf : Nat → Value → Except String (List Int)
       let some vs := v.items? | throw "a result that is no row of integers"
       pure (← vs.mapM (rowOf n)).flatten
 
+/-- The memory of a row of `tests/roadmap/asm-semantics/Rows.lean`: `start` with the bytes `mem`
+(hexadecimal) in a block of their own and the environment's answers `words`. -/
+def rowMem (start : Zig.Mem) (mem : String) (words : Array Nat) : Except String Zig.Mem := do
+  let rec bytes : List Char → Option (List (BitVec 8))
+    | [] => some []
+    | a :: b :: rest => do
+      let digit (c : Char) := "0123456789abcdef".toList.idxOf? c
+      return BitVec.ofNat 8 (16 * (← digit a) + (← digit b)) :: (← bytes rest)
+    | _ => none
+  let some bs := bytes mem.toList | throw s!"no hexadecimal bytes: {mem}"
+  let bs := bs.toArray
+  let setup : Zig.MemM Unit := do
+    let p ← Zig.alloc .stack bs.size 8
+    Zig.storeBytes p 1 (bs.map .int)
+  let some (.ok ((), m)) := (setup.run start).run | throw "the memory of the row cannot be made"
+  pure { m with arbitrary := words.map (BitVec.ofNat 64) }
+
+/-- A case with a memory: an argument is an integer or `&k`, a pointer to byte `k`, and the outcome is
+`result | memory after`, or the error's name. -/
+def runMemCase (p : Program) (start : Zig.Mem) (f : Func) (mem : String) (case : Json) : Except String String := do
+  let m0 ← rowMem start mem (← case.getObjValAs? (Array Nat) "words")
+  let args ← (f.params.zip (← case.getObjValAs? (Array String) "args")).toList.mapM fun (t, a) =>
+    match a.toList with
+    | '&' :: off => do
+      let some k := (String.ofList off).toNat? | throw s!"no address: {a}"
+      pure (Value.ptr ⟨some start.blocks.size, k⟩)
+    | _ => do
+      let some x := a.toInt? | throw s!"no integer: {a}"
+      pure (← rowArg f 1 t [x]).1
+  match (execute p f none args m0).run with
+  | none => throw "stuck"
+  | some (.error e) => pure (((reprStr e).splitOn ".").getLast! ++ " | ")
+  | some (.ok (v, m)) =>
+    let result ← match v with
+      | .void => pure "null"
+      | v => do pure (" ".intercalate ((← rowOf 4 v).map toString))
+    let after := ((m.blocks[start.blocks.size]?.map (·.bytes)).getD #[]).toList.map byteStr
+    pure s!"{result} | {String.join after}"
+
 def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String := do
   let fn ← case.getObjValAs? String "fn"
-  let args ← case.getObjValAs? (Array Int) "args"
   let some f := p.lookup fn | throw "no function of the export"
   let rs := reasons p f |>.filter fun (_, r, _) => !r.startsWith "result: harness:"
   unless rs.isEmpty do throw s!"outside the coverage: {"; ".intercalate (rs.map (·.2.1)).toList}"
+  if let .ok mem := case.getObjValAs? String "mem" then return ← runMemCase p start f mem case
+  let args ← case.getObjValAs? (Array Int) "args"
   let mut vs := #[]
   let mut rest := args.toList
   for t in f.params do

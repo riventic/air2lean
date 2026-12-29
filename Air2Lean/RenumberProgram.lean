@@ -405,7 +405,7 @@ theorem asmAllowEntry?_renOp (arch : String) (op : Op) :
     (renOp ρ op).asmAllowEntry? arch = op.asmAllowEntry? arch := by
   cases op <;> try rfl
   case asm source vol clobbers outputs inputs =>
-    simp [renOp, renFlat, Op.asmAllowEntry?, asmConstraints, Array.map_map, Function.comp_def, renAsm]
+    simpa only [renOp] using asmAllowEntry?_renFlat ρ arch (.asm source vol clobbers outputs inputs)
 
 theorem isDeviceAsm_renOp (arch : String) (op : Op) :
     (renOp ρ op).isDeviceAsm arch = op.isDeviceAsm arch := by

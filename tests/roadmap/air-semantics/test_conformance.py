@@ -16,6 +16,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -202,6 +203,35 @@ class Targets(unittest.TestCase):
         for line in ('#guard ok (M.a_case 0) = 3', '#guard f 0 == 1', '#guard panics (M.a_case 0)'):
             with self.assertRaises(SystemExit):
                 conformance.guard_cases(line)
+
+    def test_the_rows_of_the_assembly_fixtures_are_read(self):
+        self.assertEqual(conformance.asm_rows('fill &1 2 7 | 0a14 |  | null | 0a07\nticks | | 9 14 | 9 |\n'), [
+            ('fill', {'args': ['&1', '2', '7'], 'mem': '0a14', 'words': []}, 'null | 0a07'),
+            ('ticks', {'args': [], 'mem': '', 'words': [9, 14]}, '9 | ')])
+
+    def test_every_export_of_the_assembly_fixtures_has_a_program(self):
+        programs = {p['name']: {c['fn'] for c in p['cases']} for p in conformance.asm_programs()}
+        self.assertEqual(programs['asm-a64/air/linux/0.14.1'],
+                         {f'limbs_014.{fn}' for fn in ('add256', 'between', 'mul128', 'rem32', 'rgb565')})
+        self.assertIn('asm_env.copy', programs['asm-effects/air-env/0.15.2'])
+
+
+class Pin(unittest.TestCase):
+    """The functions of an example that this host does not run stay pinned."""
+
+    def check(self, current, excluded, update=False):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(conformance, 'HERE', Path(tmp)), \
+                mock.patch.object(conformance, 'ROOT', Path(tmp)):
+            pin = Path(tmp) / 'conformance/v.txt'
+            pin.parent.mkdir()
+            pin.write_text('asm.f\nbasic.g\n')
+            return conformance.check_pin('v', current, update, io.StringIO(), excluded), pin.read_text().split()
+
+    def test_a_host_without_the_example(self):
+        self.assertTrue(self.check(['basic.g'], {'asm': 'why'})[0])
+        self.assertFalse(self.check(['basic.g'], {})[0])
+        self.assertTrue(self.check(['asm.f', 'basic.g'], {})[0])
+        self.assertEqual(self.check(['basic.h'], {'asm': 'why'}, update=True), (True, ['asm.f', 'basic.h']))
 
 
 if __name__ == '__main__':

@@ -123,6 +123,9 @@ Four more runners report kills of mutants that are not edits of a retained trans
   at program start (`Air2Lean/SemGlobals.lean`): one per rule about the bytes of an initial value,
   the blocks, `extern` and `threadlocal` globals. Each must fail the `init.*`, `global.*` or
   `bound.tls.*` checks of `SemArms.lean` that it names.
+- `tests/roadmap/air-semantics/asm_mutations.py` (V01): mutants of the interpreter's assembly blocks
+  (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`). Each must fail the `asm.*` checks of `SemArms.lean` that it
+  names.
 - `tests/roadmap/air-semantics/carry_mutations.py` (V01): mutants of the values carried as bytes, in the
   interpreter's arms and in the pass that writes the translator's decision out (`Air2Lean/SemCarry.lean`). Each
   must fail the `carried.*` or `carry.*` checks of `SemArms.lean` that it names.

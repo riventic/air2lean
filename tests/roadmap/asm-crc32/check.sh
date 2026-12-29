@@ -29,6 +29,9 @@ prove() {
   LEAN_PATH=$olean:$library python3 -B scripts/lean-deps.py --lean -R "$dir" "$dir/Crc32/Proofs.lean"
 }
 prove "$dir" 0.17.1
+# The generated functions on the rows that conformance.py runs in the AIR interpreter.
+"${lean_cmd[@]}" -R tests/roadmap/asm-semantics -o "$work/Rows.olean" tests/roadmap/asm-semantics/Rows.lean
+LEAN_PATH=$work/olean/0.17.1:$work:$library "${lean_cmd[@]}" --run "$dir/RunRows.lean"
 # The same proof text over the older translations, with the invariants generated from them.
 for version in 0.16.0 0.15.2; do
   AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py retranslate "$dir/Crc32/Inv.lean" "$dir/air/linux/$version" \
