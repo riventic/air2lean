@@ -111,6 +111,8 @@ FIRST = [
     ('tests/roadmap/loop-tactics/branch/Branch/Inv.lean', 'tests/roadmap/loop-tactics/branch',
      'Branch.Gen', 'Branch'),
     ('tests/roadmap/loop-tactics/swap/Swap/Inv.lean', 'tests/roadmap/loop-tactics/swap', 'Swap.Gen', 'Swap'),
+    ('tests/roadmap/loop-tactics/protocol/Waits/Inv.lean', 'tests/roadmap/loop-tactics/protocol', 'Waits.Forms',
+     'Waits'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -157,7 +159,7 @@ FIRST = [
 # the generated code of several translations (Air2Lean/InvGenProtocol.lean). No export is behind one, so the
 # generator gets no source map, and the fingerprint of a loop's code is the hash of the module.
 STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms', 'Proofs.Shared.Late.Forms',
-              'Proofs.Sync.Gate.IoForms'}
+              'Proofs.Sync.Gate.IoForms', 'Waits.Forms'}
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
 # specification module that states them (of the fixture root, or of the repository's own Lake
@@ -169,6 +171,9 @@ FIRST_CONTRACTS = {
            ('Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait']) for unit in ('Thread', 'Io')},
     'Proofs/Shared/Late/Inv.lean': ('Proofs.Shared.Late.Ops', ['Zig.Late.wp_lockM', 'Zig.Late.wp_cwait']),
     'Proofs/Sync/Gate/IoInv.lean': ('Proofs.Sync.Gate.Ops', ['Zig.Gate.wp_lockK', 'Zig.Gate.wp_cwait']),
+    'tests/roadmap/loop-tactics/protocol/Waits/Inv.lean': (
+        'Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait', 'Zig.Handoff.wp_unlockRun',
+                                      'Waits.SwapStep']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (
