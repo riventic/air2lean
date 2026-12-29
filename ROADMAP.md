@@ -301,10 +301,16 @@ recorded in the file named.
 ### Open for the maintainer
 
 1. **`boxhub_rule_decide`:** the third import of the WASM host in E03 has no contract and is rejected. Give one, or keep it out.
+   Recommended: a contract under ENV-04 that assumes only which memory the host reads and writes, and any answer. With it goes
+   one sentence in ENV-03: `close` of an open descriptor returns 0, a kernel that answers with an error is outside.
 2. **EINTR:** a retry after an interrupted call ends only under a premise on the environment. Without it such calls stay
    excluded (ENV-03).
 3. **Upstream bugs:** 23 drafts in `docs/upstream/` have no row in
    [#131](https://github.com/riventic/air2lean/issues/131) yet.
+4. **SEM-06, loads with undefined parts:** native code copies a partly undefined array or struct and fails only on use; `Sem` stops at
+   the load, so no useful theorem covers such functions (22, and at most 108 more). Recommended: a load that keeps
+   undefined parts becomes the meaning, today's rule stays as a second mode, linked by general theorems. No existing theorem
+   statement changes; the text of SEM-06 does (ledger row `sem-undefined-array-items`).
 
 ## Milestones
 
