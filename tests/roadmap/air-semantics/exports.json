@@ -105,6 +105,14 @@
       "filter": "switches.",
       "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+
+    {
+      "out": "fixtures/switches-recursive/{version}",
+      "source": "switches/recursive.zig",
+      "filter": "recursive.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     }
   ]
 }

@@ -563,4 +563,78 @@ theorem returns_shared {P : α → Prop} [SpawnTargets Tgt] {x : MemM α} (h : R
 
 end Answers
 
+/-! ## The oracles of a completeness proof
+
+A recursive clique's completeness is stated below every oracle that its bodies do not leave (`CompleteEnv.least`), also
+one whose answers name cells. An oracle below another has only its answers (`cellFree_of_le`), and the part `answered o`
+of an oracle whose answers name none is such an oracle if `o` is one (`least_of_cellFree`). -/
+
+section Least
+open Lean.Order
+
+theorem cellFree_of_le {o G : Oracle} (h : o ⊑ G) (hG : Oracle.CellFree G) : Oracle.CellFree o := by
+  intro n args ha m r hr
+  rcases Result.stuck_or_eq (h n args m) with e | e
+  · rw [show (o n args).run m = stuck from e] at hr; cases hr
+  · exact hG n args ha m r ((congrArg _ (show (o n args).run m = (G n args).run m from e)) ▸ hr)
+
+/-- A result that names a cell is no behaviour. -/
+def noCells (v : Value) : MemM Value := if v.noCell then pure v else StateT.lift stuck
+
+theorem returns_noCells (x : MemM Value) : Returns (Value.noCell · = true) (x >>= noCells) :=
+  LoopMonad.returns_bind (M := MemM) (LoopMonad.returns_true _) fun v _ => by
+    unfold noCells
+    split
+    · exact LoopMonad.returns_pure (M := MemM) ‹_›
+    · exact returns_stuck (M := MemM)
+
+theorem noCells_of_returns {x : MemM Value} (h : Returns (Value.noCell · = true) x) : x >>= noCells = x := by
+  rw [LoopMonad.returns_congr (M := MemM) h (k₂ := pure) fun v hv => if_pos hv, bind_pure]
+
+theorem noCells_le (x : MemM Value) : x >>= noCells ⊑ x := by
+  refine PartialOrder.rel_trans (MonoBind.bind_mono_right (g := pure) fun v => ?_) (rel_of_eq (bind_pure x))
+  unfold noCells
+  split
+  · exact PartialOrder.rel_refl
+  · exact fun _ => FlatOrder.rel.bot
+
+/-- The answers of `o` that name no cell. -/
+def answered (o : Oracle) : Oracle := fun n args => if args.all Value.noCell then o n args >>= noCells else o n args
+
+theorem answered_cellFree (o : Oracle) : Oracle.CellFree (answered o) := fun n args ha => by
+  simp only [answered, ha, ↓reduceIte]; exact returns_noCells _
+
+theorem answered_le (o : Oracle) : answered o ⊑ o := fun n args => by
+  show answered o n args ⊑ o n args
+  unfold answered
+  split
+  · exact noCells_le _
+  · exact PartialOrder.rel_refl
+
+/-- What is below every oracle without cells that the functions `ns` do not leave is below every oracle that they do not
+leave (the premise `hleast` of `Sem.run_eq_recursive` and `Sem.agrees_eq_recursive`). -/
+theorem least_of_cellFree {p : Prog} {ns names : List String} {G : Oracle} (hG : Oracle.CellFree G)
+    (h : ∀ o : Oracle, Oracle.CellFree o →
+      (∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args) →
+      (∀ c ∈ names, ∀ args, o c args = G c args) → ∀ n ∈ ns, ∀ args, G n args ⊑ o n args) (o : Oracle)
+    (h₁ : ∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args)
+    (h₂ : ∀ c ∈ names, ∀ args, o c args = G c args) : ∀ n ∈ ns, ∀ args, G n args ⊑ o n args := by
+  intro n hn args
+  refine PartialOrder.rel_trans (h (answered o) (answered_cellFree o) ?_ ?_ n hn args) (answered_le o n args)
+  · intro n hn f hf args
+    have hle : execFunc p (answered o) f args ⊑ o n args :=
+      PartialOrder.rel_trans (execFunc_le (answered_le o) p f args) (h₁ n hn f hf args)
+    by_cases ha : args.all Value.noCell = true
+    · rw [← noCells_of_returns (execFunc_cellFree p (answered_cellFree o) f args)]
+      simp only [answered, ha, ↓reduceIte]
+      exact MonoBind.bind_mono_left hle
+    · simpa only [answered, ha, Bool.false_eq_true, ↓reduceIte] using hle
+  · intro c hc args
+    by_cases ha : args.all Value.noCell = true
+    · simp only [answered, ha, ↓reduceIte]
+      rw [h₂ c hc args]; exact noCells_of_returns (hG c args ha)
+    · simp only [answered, ha, Bool.false_eq_true, ↓reduceIte]; exact h₂ c hc args
+
+end Least
+
 end Air2Lean.Renumber

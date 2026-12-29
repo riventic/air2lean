@@ -2754,11 +2754,6 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (shap
   let opens : Std.HashMap String (Except String CertModel) := .ofList <|
     (openTypes program).toList.map fun tn => (tn, certOpen program tn)
   let trustedOf : Std.HashMap String (Array String) := .ofList (canonFired.toList.map fun (n, fired, _) => (n, fired))
-  -- `CompleteEnv.least` is over every oracle, `Renumber.execFunc_selectors` over one whose answers name no cell.
-  let leasts := funcs.filter fun f => isView f memFuncs || memFuncs.contains f.name && !concFuncs.contains f.name
-  let cliques := if funcs.all (selectorTys · |>.isEmpty) then #[] else
-    (Graph.callGroupsBy leasts (·.name) (calleesIn program)).flatMap fun (group, recursive) =>
-      if recursive then group.map (·.name) else #[]
   let mut out : Array (String × String) := #[]
   let mut cands : Array (Func × Array String) := #[]
   for f in funcs do
@@ -2774,8 +2769,6 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (shap
           (if concFuncs.contains f.name then concReason f spawn else pure ()) *>
           localReason f (memFuncs.contains f.name) >>= fun cs => do
             localsReason f sh (concFuncs.contains f.name)
-            if cliques.contains f.name && !(selectorTys f).isEmpty then
-              throw "a labelled switch in a recursive function with memory or slices"
             if cs.isEmpty && !concFuncs.contains f.name && asksOracle f && !(selectorTys f).isEmpty then
               throw "a labelled switch in a function with a call that no function of the program answers"
             arrayConstReason structs f
@@ -4685,6 +4678,8 @@ private structure CompleteEnv where
   openRun : CompleteDecl → Array String
   /-- The simp lemmas of the oracle's answers. -/
   answers : CompleteDecl → List String := fun _ => []
+  /-- The theorem that the oracle's answers name no cell (`startSelectors`). -/
+  cellFree : String := "(Renumber.runOn_cellFree program table)"
 
 /-- A declaration without a clique. -/
 private def ordinaryMember (ns : String) (emitted : EmittedDecl) : CompiledMember :=
@@ -4721,7 +4716,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   unless role?.isSome do out := out.push s!"    conv => lhs; delta {e.ns}.{decl.emitted.name}"
   if decl.loop.isNone then
     out := out ++ e.openRun decl ++ (startSelectors decl.source decl.shape s!"{e.ns}.{decl.shape.localsName}" decl.mode.oracle
-      "(Renumber.runOn_cellFree program table)" (e.air decl.source) sd decl.mode.viewed).map (indent 2)
+      e.cellFree (e.air decl.source) sd decl.mode.viewed).map (indent 2)
   for (helper, head, hyp) in available do
     if helper.loop.isSome then
       out := out ++ (← helper.loopClosure head hyp e.ns (e.gen helper.source) (e.air helper.source) (e.stem helper.source))
@@ -5161,7 +5156,8 @@ private def viewCliqueCert (e : CompleteEnv) (c : Clique) (typed : Func → List
   let funcs := (c.members.filter (·.loop.isNone)).map fun decl => (decl, e.stem decl.source)
   let names := "([" ++ ", ".intercalate (funcs.toList.map (str ·.1.source.name)) ++ "] : List String)"
   let outers := "([" ++ ", ".intercalate (outer.toList.map (str ·.1)) ++ "] : List String)"
-  let binders := "(m₀ : Zig.Mem) (o : Oracle)" ++ String.join (funcs.toList.map fun (decl, d) =>
+  let cells := c.members.any fun decl => !(selectorTys decl.source).isEmpty
+  let binders := "(m₀ : Zig.Mem) (o : Oracle)" ++ (if cells then " (h₀ : Renumber.Oracle.CellFree o)" else "") ++ String.join (funcs.toList.map fun (decl, d) =>
       s!"\n    (h_{d} : ∀ {decl.binders} {" ".intercalate (decl.viewBinders.toList.map fun (n, t) => s!"({n} : {t})")}, " ++
         s!"Lean.Order.PartialOrder.rel\n      ((execFuncV program o {decl.view d} {e.air decl.source} {decl.encArgs}).run m₀) " ++
         s!"((o {str decl.source.name} {decl.encArgs}).run m₀))") ++
@@ -5170,8 +5166,9 @@ private def viewCliqueCert (e : CompleteEnv) (c : Clique) (typed : Func → List
     openRun := fun decl =>
       let d := e.stem decl.source
       #[s!"    refine Lean.Order.PartialOrder.rel_trans ?_ ({apply s!"h_{d}" (decl.values.toList ++ (decl.viewBinders.map (·.1)).toList)})"]
-    answers := fun decl => (outer.toList.map fun (n, _) => s!"h₂ {str n} (by decide)") ++ typed decl.source ++ ["viewGen"] }
-  let mut out ← e.least c binders (["m₀", "o"] ++ funcs.toList.map (s!"h_{·.2}") ++ ["h₂"])
+    answers := fun decl => (outer.toList.map fun (n, _) => s!"h₂ {str n} (by decide)") ++ typed decl.source ++ ["viewGen"]
+    cellFree := "h₀" }
+  let mut out ← e.least c binders (["m₀", "o"] ++ (if cells then ["h₀"] else []) ++ funcs.toList.map (s!"h_{·.2}") ++ ["h₂"])
   let agreeing := s!"(viewAgreeing program {names} (viewGen m₀) m₀)"
   let enc := "(by intro v; first | rfl | (cases v <;> rfl))"
   for (decl, d) in funcs do
@@ -5218,7 +5215,8 @@ private def viewCliqueCert (e : CompleteEnv) (c : Clique) (typed : Func → List
         s!"(run program {str f.name} [{vs.encArgs}]).run m"} := by"] ++
       (vs.views.map fun v => s!"  obtain ⟨m{v.idx}, l{v.idx}⟩ := readAt_ok r{v.idx}") ++
       (pf.holds fun v => s!"l{v.idx}").map (indent 2) ++ #[
-      s!"  exact viewAgreeing_ge (ns := {names}) (by decide) ({apply s!"{d}_least m₀ {agreeing}" closed}",
+      s!"  exact viewAgreeing_ge (ns := {names}) (by decide) ({apply s!"{d}_least m₀ {agreeing}"
+        ((if cells then ["(Renumber.cellFree_of_le viewAgreeing_le (viewGen_cellFree m₀))"] else []) ++ closed)}",
       s!"    (fun c hc args => viewAgreeing_outer ((by decide : ∀ c ∈ {outers}, c ∉ {names}) c hc) args)",
       s!"    {apply "" (args ++ (decl.viewBinders.map (·.1)).toList)}) hm", ""]
   pure out
@@ -5677,6 +5675,8 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
         #["intro c hc", "simp only [List.mem_cons, List.not_mem_nil, or_false] at hc", s!"rcases hc with {" | ".intercalate (outer.map fun _ => "rfl")}"] ++ outer.toArray.map fun c =>
           s!"· exact {answered c}"
     let exactClique := recursive && eq
+    let cells := group.any fun f => !(selectorTys f).isEmpty
+    let h₀ := if cells then ["h₀"] else []
     if exactClique then
       -- The generated definitions are the least answers that the clique does not leave.
       let c ← clique group shapes ns { oracle := "o", mem := true } declGroups compiled
@@ -5686,11 +5686,12 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
         openRun := fun decl => #[
           s!"    refine Lean.Order.PartialOrder.rel_trans (y := {run decl.source}) ?_ (h₁ {str decl.source.name} (by decide) _ lookup_{stem decl.source} _ m)"]
         answers := fun decl => (outer.map fun n => s!"h₂ {str n} (by decide)") ++
-          ((callsOf decl.source).toList.map fun g => s!"typed_{stem g}_ok").eraseDups ++ ["callGen"] }
-      let binders := s!"(o : Oracle)\n    (h₁ : ∀ n ∈ {list own}, ∀ f, program.lookup n = some f → ∀ args, " ++
+          ((callsOf decl.source).toList.map fun g => s!"typed_{stem g}_ok").eraseDups ++ ["callGen"]
+        cellFree := "h₀" }
+      let binders := s!"(o : Oracle){if cells then " (h₀ : Renumber.Oracle.CellFree o)" else ""}\n    (h₁ : ∀ n ∈ {list own}, ∀ f, program.lookup n = some f → ∀ args, " ++
         s!"Lean.Order.PartialOrder.rel (execFunc program o f args) (o n args))\n" ++
         s!"    (h₂ : ∀ c ∈ {list outer}, ∀ args, o c args = callGen c args)"
-      out := out ++ (← proofs.least c (binders ++ "\n   ") ["o", "h₁", "h₂"]) ++ #[
+      out := out ++ (← proofs.least c (binders ++ "\n   ") (["o"] ++ h₀ ++ ["h₁", "h₂"])) ++ #[
         s!"theorem least_{k} {binders} :",
         s!"    ∀ n ∈ {list own}, ∀ args, Lean.Order.PartialOrder.rel (callGen n args) (o n args) := by",
         "  intro n hn args",
@@ -5701,13 +5702,14 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
           #[s!"  · by_cases h : typed_{stem f} args = true", "    ·"] ++ invertArgs f (air f) "      " ++
             generalizeArgs f "      " ++ #[
             s!"      rw [callGen_{stem f}]",
-            s!"      exact map_le_run fun m => {stem f}_least o h₁ h₂ {s.argNames} m",
+            s!"      exact map_le_run fun m => {apply s!"{stem f}_least o" h₀} h₁ h₂ {s.argNames} m",
             "    · simp only [callGen, h, Bool.false_eq_true, ite_false]", "      exact stuck_le_run"]) ++ #[""]
     if below then
       let rule := match isPlain, exactClique with
         | true, true => "run_eq_recursive" | true, false => "run_le_recursive"
         | false, true => "agrees_eq_recursive" | false, false => "agrees_recursive"
-      let least := if !exactClique then "" else (if isPlain then "" else " (by decide)") ++ s!" least_{k}"
+      let least := if !exactClique then "" else (if isPlain then "" else " (by decide)") ++
+        if cells then s!" (Renumber.least_of_cellFree callGen_cellFree least_{k})" else s!" least_{k}"
       out := out ++ #[
         s!"theorem callees_{k} : ∀ n ∈ {list own}, ∀ args,",
         s!"    {related isPlain eq "(run program n args)" "(callGen n args)"} := by",

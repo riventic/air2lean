@@ -4357,6 +4357,14 @@ theorem viewAgreeing_inner {p : Prog} [Models p] {ns : List String} {G : Oracle}
   · rename_i h; exact h hn m hm
   · exact .inl ⟨rfl, rfl⟩
 
+theorem viewAgreeing_le {p : Prog} [Models p] {ns : List String} {G : Oracle} {m₀ : Mem} : viewAgreeing p ns G m₀ ⊑ G :=
+  fun n args m => by
+    show viewAgreeing p ns G m₀ n args m ⊑ _
+    unfold viewAgreeing
+    split
+    · exact PartialOrder.rel_refl
+    · exact FlatOrder.rel.bot
+
 /-- **Recursive views, exactly.** The body of a function `f` of `ns`, run with its view, does not leave
 `viewAgreeing` when `G` is the body's value (`hview`, `hG`). The generated definitions are the least
 answers with this property, which a certificate proves by their fixpoint induction for every oracle, so
@@ -4374,13 +4382,7 @@ theorem viewAgreeing_closed {p : Prog} [Models p] {ns : List String} {G : Oracle
       RelLe false (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((run p c.name vs).run m) ((G c.name vs).run m₀)) :
     (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ ⊑ (viewAgreeing p ns G m₀ n args).run m₀ := by
-  have hle : viewAgreeing p ns G m₀ ⊑ G := fun n args m => by
-    show viewAgreeing p ns G m₀ n args m ⊑ _
-    unfold viewAgreeing
-    split
-    · exact PartialOrder.rel_refl
-    · exact FlatOrder.rel.bot
-  rcases Result.stuck_or_eq (execFuncV_le hle p V f args m₀) with h | h
+  rcases Result.stuck_or_eq (execFuncV_le viewAgreeing_le p V f args m₀) with h | h
   · rw [show (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = stuck from h]
     exact FlatOrder.rel.bot
   · change (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = (execFuncV p G V f args).run m₀ at h
