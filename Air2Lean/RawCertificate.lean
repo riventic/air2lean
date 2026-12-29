@@ -13,7 +13,8 @@ rewrite (`<f>_raw`):
   theorem's obligation; `raw_bound_<i>`: these theorems composed (`Sem.Step.bound_of_chain`);
 * `rawPolicies`: the exported program's step policy, compared with the canonical one's;
 * `rawAlike`: the two programs have the same functions behind their pointers and the same registry models
-  (`Sem.Alike`);
+  (`Sem.Alike`), as `rawShells`, the functions without their bodies, shows;
+* `rawOpen`: for concurrent functions, they call the same functions of the environment (`Sem.openCall`);
 * `raw_run_<r>`, `raw_conc_<r>`: the two programs run in the relation `r` on the functions bound in it
   (`Sem.run_linked`, `Sem.runConc_linked`).
 

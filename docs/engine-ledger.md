@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 371 rows, 93 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 372 rows, 94 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -112,6 +112,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-memory-branch-loop](#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | V02, claude/v02-item-folds (2026-12-27) | `Proofs/Basic/TwtCases.lean` | When the family covers it, add '0.16.0' and '0.17.1' to Basic's `GOLDEN` list in scripts/invgen.py and delete the two hand-written loop invariants of Proofs/Basic/TwtCases.lean. |
 | [refuted-target-case-search](#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | P09, claude/p09-join-facts (2026-12-27) | - | None: nothing works around it. |
 | [sem-undefined-array-items](#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | V02, claude/v02-array-item (2026-12-27) | - | None: nothing works around it; the functions are counted by the census. |
+| [raw-theorem-gaps](#row-raw-theorem-gaps) | Certified functions without a theorem about their exported form | V02, claude/v02-raw-theorem (2026-12-29) | - | None: nothing works around it. Such a function keeps its certificate about the canonical form, and the certificate gives the reason. |
 | [certificates-not-elaborated](#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | V02, coordinator (2026-12-27) | - | None: nothing works around it. |
 | [kernel-long-type-names](#row-kernel-long-type-names) | The kernel's comparison of long type names costs the square of their length | V02, claude/v02-cheap-certs (2026-12-27) | - | With an index the theorems `policies_targets_i` go, and `Eval.tickPolicies_of` evaluates the targets itself. |
 | [sem-model-behind-pointer](#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
@@ -4255,6 +4256,17 @@ Progress: `Sem` keeps undefined parts until one is used (`carryProgram`, PR #164
 Request: A whole-array load in `Sem` succeeds only if every item decodes, while the translation carries an array that may have undefined items as bytes. The two disagree on such a run, so 14 functions of the fixtures undef-operands and lang-long-tail have no certificate. Needed: a loaded aggregate keeps its undefined items until one is used.
 
 Deletion plan: None: nothing works around it; the functions are counted by the census.
+
+<a id="row-raw-theorem-gaps"></a>
+### #raw-theorem-gaps Certified functions without a theorem about their exported form
+
+Status: **open**. Requester: V02, claude/v02-raw-theorem (2026-12-29).
+
+Progress: #1631: every other certified function has `<f>_raw`. RawReasons.lean and RoundTrip.lean check the reasons and the exported program. Census at bb56c83d41 (functions without `_raw`, of 12189 certified ones): 140 with values with undefined parts, 30 whose step policy a rewrite changes, 15 that call such a function, 4 where a rewrite changes `args.addressOf`, which is outside the body (undef-operands/air-args), 2 with a vector of strided pointers.
+
+Request: `<f>_raw` for these functions. (1) A theorem for `Sem.carryProgram`, so that the exported function is the one before the pass. (2) `Sem.run_linked` for two programs with other step policies: a rewrite that removes a loop or a call removes a step. (3) A statement for a rewrite that changes a function outside its body. (4) A decoded form in `Sem` for the lane pointers of the two strided vector functions (vector-layouts). (5) `whole_sound`, the theorem over all schedules, about `rawProgram`.
+
+Deletion plan: None: nothing works around it. Such a function keeps its certificate about the canonical form, and the certificate gives the reason.
 
 <a id="row-certificates-not-elaborated"></a>
 ### #certificates-not-elaborated The census counts certificates that Lean does not check

@@ -2261,7 +2261,8 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops in a function with escaping locals.
 4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are
-   functions whose step policy the rewrites change, and the theorems over all schedules.
+   functions with values with undefined parts, functions whose step policy the rewrites change, and the theorems over
+   all schedules ([raw-theorem-gaps](engine-ledger.md#row-raw-theorem-gaps)).
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, and

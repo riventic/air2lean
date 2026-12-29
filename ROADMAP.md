@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(371 rows: 93 open, 278 closed); the open rows are [below](#open-engine-rows).
+(372 rows: 94 open, 278 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -104,7 +104,7 @@ operations (63) and `std.Io.Group` values and futures (42 each); a function can 
 | 2 | Unions from a call or a payload ([cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call)); unions in memory: done (#1639), but for untagged ones | `claude/v02-memory-rules` |
 | 3 | One definition of copies and field projections: the length of a read-only copy of a slice (#1622) | done, but for the text of SEM-06, which the maintainer decides |
 | 4 | No canonicalizer step is trusted (#1622) | done |
-| 5 | A certificate states its theorem about the raw function, checked in the kernel | `claude/v02-raw-theorem` |
+| 5 | A certificate states its theorem about the raw function, checked in the kernel (#1631) | done, but for the functions of [raw-theorem-gaps](docs/engine-ledger.md#row-raw-theorem-gaps) and the theorems over all schedules |
 | 6 | Globals, function addresses, `threadlocal`, `extern` (#1591) | done, but for certificates of a spawn in a program with `threadlocal` globals |
 | 7 | Calls: registry models, libm, `@returnAddress` (#1624, #1632) and calls through a pointer (#1634, #1644): done. Open interfaces and converted arguments: done (#1649). Open: a registry model behind a pointer ([sem-model-behind-pointer](docs/engine-ledger.md#row-sem-model-behind-pointer)), futures, assembly; the rows of the OS model run (#1637) and have no certificate rule yet ([sem-os-rows](docs/engine-ledger.md#row-sem-os-rows)) | - |
 | 8 | Values in memory at every pointer width and byte order (#1593), pointers to vector lanes, big-endian bit-pointers and runtime lane stores (#1627). Open: `volatile` pointers (10 functions, [v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | done, but for the 10 functions |
@@ -235,6 +235,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [invgen-memory-branch-loop](docs/engine-ledger.md#row-invgen-memory-branch-loop) | air2lean-invgen has no family for a loop that reads its items from memory, calls and branches | 1 |
 | [refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search) | A target that normalizes to False still searches the case facts | - |
 | [sem-undefined-array-items](docs/engine-ledger.md#row-sem-undefined-array-items) | `Sem` decodes a loaded array or vector whole, so an unused undefined item stops the run | - |
+| [raw-theorem-gaps](docs/engine-ledger.md#row-raw-theorem-gaps) | Certified functions without a theorem about their exported form | - |
 | [certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | - |
 | [kernel-long-type-names](docs/engine-ledger.md#row-kernel-long-type-names) | The kernel's comparison of long type names costs the square of their length | - |
 | [sem-model-behind-pointer](docs/engine-ledger.md#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | - |
