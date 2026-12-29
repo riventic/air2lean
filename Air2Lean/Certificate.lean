@@ -4271,7 +4271,7 @@ private def completeDecl (frag : Array Func) (shapes : Array (String × CertShap
     | .loop _ id => do
       let some ctx := ((loopCtx [] [] source.body).reverse).find? (fun (inst, _, _, _) => inst.id == id)
         | throw s!"actual helper has no existing loop metadata: {compiler.name}"
-      let info ← loopCertDatum shape (registers source) ctx
+      let info ← loopCertDatum shape (frameCells source) ctx
       unless info.caps.map (·.2) == emitted.params.map (·.1) do
         throw s!"actual helper capture order disagrees with its emitted signature: {compiler.name}"
       pure (some info)
@@ -4408,13 +4408,13 @@ private def CompleteDecl.extraNames (decl : CompleteDecl) : String :=
 
 private def CompleteDecl.encodeResult (decl : CompleteDecl) (result d : String) : String :=
   let ret := (sig decl.source).ret
-  let frame := loopFrame decl.shape (registers decl.source)
-    (loopCellScalar decl.source (loopTypes decl.source) ret) "st"
+  let frame (e s : String) := loopFrame decl.shape (frameCells decl.source)
+    (loopCellScalar decl.source (loopTypes decl.source) ret) "st" (decl.loop.elim s (·.settled d e s))
   match decl.loop, decl.mode.mem with
   | none, false => s!"(fun {ret.binder} => ({ret.enc "v"}, {decl.memory})) <$> {result}"
   | none, true => s!"(fun r => ({ret.enc "r.1"}, r.2)) <$> ({result}).run m"
-  | some _, false => s!"(fun r => ((enc_{d} r.1, {frame "r.2"}), {decl.memory})) <$> {result}"
-  | some _, true => s!"(fun r => ((enc_{d} r.1.1, {frame "r.1.2"}), r.2)) <$> ({result}).run m"
+  | some _, false => s!"(fun r => ((enc_{d} r.1, {frame "r.1" "r.2"}), {decl.memory})) <$> {result}"
+  | some _, true => s!"(fun r => ((enc_{d} r.1.1, {frame "r.1.1" "r.1.2"}), r.2)) <$> ({result}).run m"
 
 private def CompleteDecl.left (decl : CompleteDecl) (head d : String) : Except String String := do
   pure (decl.encodeResult (← decl.approx head) d)
@@ -4433,11 +4433,9 @@ private def CompleteDecl.right (decl : CompleteDecl) (air d : String) : String :
   match decl.loop with
   | none => s!"(({decl.mode.oracle} {str decl.source.name} {decl.encArgs}).run {decl.memory})"
   | some info =>
-    let regs := registers decl.source
     let scalar := loopCellScalar decl.source (loopTypes decl.source) (sig decl.source).ret
-    let frame := loopFrame decl.shape regs scalar "st" "s"
-    s!"(((execIteration {decl.context air d} " ++
-      s!"(Array.toList {info.printed}) env).run {frame}).run {decl.memory})"
+    let frame := loopFrame decl.shape (frameCells decl.source) scalar "st" "s"
+    s!"(({info.round (decl.context air d)}.run {frame}).run {decl.memory})"
 
 private def CompleteDecl.motive (decl : CompleteDecl) (fixed : Array String)
     (ns air d : String) : Except String String := do
@@ -4565,12 +4563,11 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let enc := s!"enc_{d}"
   let again := s!"{gen}.again{n}"
   let tys := loopTypes decl.source
-  let regs := registers decl.source
+  let regs := frameCells decl.source
   let scalar := loopScalar decl.source tys (sig decl.source).ret
   let cellScalar := loopCellScalar decl.source tys (sig decl.source).ret
   let frame := loopFrame decl.shape regs cellScalar
   let state := loopState decl.shape regs cellScalar L
-  let B := info.printed
   let ctx := decl.context air d
   let native := s!"Zig.loop ({head} {" ".intercalate decl.values.toList}) {again}"
   let loopLeft := decl.encodeResult s!"({native}).run s" d
@@ -4578,7 +4575,7 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let memory := decl.memory
   -- `m` as a binder and as an argument: a view stays at `m₀`.
   let (memBinder, memArg) := if decl.mode.viewed then ("", "") else (" (m : Zig.Mem)", " m")
-  let loopRight := s!"(((execLoop {ctx} {n} {B} env).run {frame "st" "s"}).run {memory})"
+  let loopRight := s!"(({info.run ctx}.run {frame "st" "s"}).run {memory})"
   let comm := s!"lc_{decl.stem}"
   let exits := s!"lx_{decl.stem}"
   let use := s!"lu_{decl.stem}"
@@ -4588,11 +4585,10 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let mut lines := #[
     s!"    have {comm} : ∀ {decl.binders} {decl.extraBinders ns}, Lean.Order.PartialOrder.rel ({loopLeft}) {loopRight} := by",
     s!"      intro {decl.intros}",
-    "      unfold execLoop",
-    s!"      exact {if mem then "loop_comm_run_le" else "loop_comm_pure_le"} _ _ (Exit.again {n}) {again} {enc} (fun s : {L} => {frame "st" "s"})" ++
-      (if mem then "" else s!" {memory}"),
-    s!"        (fun s{if mem then " m" else ""} => {hyp} {iterationArgs})",
-    s!"        (by intro e; cases e <;> rfl) s{if mem then " m" else ""}"]
+    s!"      {info.unfold}"] ++
+    (info.rule (if mem then "loop_comm_run_le" else "loop_comm_pure_le") d again enc s!"(fun s : {L} => {frame "st" "s"})"
+      (if mem then "" else s!" {memory}") s!"(fun s{if mem then " m" else ""} => {hyp} {iterationArgs})"
+      s!"s{if mem then " m" else ""}").map ("      " ++ ·)
   let canon := (info.caps.mapIdx fun i (id, _) => (id, decl.captureValue i id)).toList ++
     info.cells.toList.map fun id => (id, s!"(.cell {id} {tys[id]?.getD 0} [])")
   let envTerm := canon.foldl (init := "(fun _ => none)") fun env (id, value) =>
@@ -4607,16 +4603,16 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
     fun (name, type) => s!"({name} : {type}) ")
   let canonViews := String.join <| (decl.captured.toList.map fun (v, _) => s!"p{v.idx} hs{v.idx} r{v.idx} ") ++
     decl.uncaptured.toList.map fun _ => "#[] "
+  let canonComm := s!"({comm} {runtimeArgs} {canonViews}[] [] env " ++ "{} " ++
+    s!"{byEnv} s{if mem then " m" else if decl.mode.viewed then "" else " default"})"
   lines := lines ++ #[
     s!"    have {exits} {decl.binders} {capturedViews}(s : {L}){if mem then " (m : Zig.Mem)" else ""} " ++
       (if mem then s!"(r : ({E} × {L}) × Zig.Mem)" else s!"(r : {E} × {L})"),
     s!"        (hr : {if mem then s!"((({native}).run s).run m).run" else s!"(({native}).run s).run"} = some (.ok r)) :",
     s!"        Exit.again {n} ({enc} {result}) = false ∧ exitOk {bs} {ls} ({enc} {result}) = true := by",
     s!"      let env : Env := {envTerm}",
-    s!"      exact {if mem then "ok_transfer_le" else "ok_transfer_pure_le"} (F := fun s : {L} => {frame "({} : Frame)" "s"})",
-    s!"        ({comm} {runtimeArgs} {canonViews}[] [] env " ++ "{} " ++
-      s!"{byEnv} s{if mem then " m" else if decl.mode.viewed then "" else " default"})",
-    s!"        (execLoop_ok _ {n} _ env {bs} {ls} (by simp [wfBody, wfInst, wfCases])) r hr"]
+    s!"      exact {if mem then "ok_transfer_le" else "ok_transfer_pure_le"}{if (info.pend? d).isSome then "_exit" else ""} (F := fun s : {L} => {frame "({} : Frame)" "s"})",
+    s!"        {if (info.pend? d).isSome then s!"{info.exitsOk} {canonComm}" else s!"{canonComm} {info.exitsOk}"} r hr"]
   -- A captured slice is `p<k>` with its items, any other value is read from the environment.
   let decode (i : Nat) (id : InstId) : String :=
     if (decl.viewAt i).isSome then s!"a{i}" else (scalar id).decT s!"(env.val {id})"
@@ -4632,10 +4628,10 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let native := s!"Zig.loop ({head} {" ".intercalate decoded.toList}) {again}"
   let left := decl.encodeResult s!"({native}).run {state "st"}" d
   lines := lines ++ #[
-    s!"    have {use} {itemBinders}{allViews}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst) (hB : B = {B})",
+    s!"    have {use} {itemBinders}{allViews}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {info.partBinders} {info.partHyps}",
     s!"        {" ".intercalate (captureHyps ++ cellHyps)}{memBinder} :",
-    s!"        Lean.Order.PartialOrder.rel ({left}) (((execLoop {ctx} {n} B env).run st).run {memory}) := by",
-    "      subst hB",
+    s!"        Lean.Order.PartialOrder.rel ({left}) (({info.run ctx (info.parts.map (·.1))}.run st).run {memory}) := by",
+    s!"      {info.substParts}",
     s!"      have e : {frame "st" (state "st")} = st := by",
     "        dsimp only"] ++
       (if eqs.isEmpty then #["        rfl"] else #[s!"        rw [{", ".intercalate eqs}]"]) ++ #[
@@ -4702,7 +4698,8 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   let definitions := ["air_sem", "id_map'"] ++
     (if decl.shape.loops.isEmpty then openAir decl.source air else
       fieldLemmas decl.source air ++ [s!"enc_{sd}"] ++ switchRules decl.source) ++
-    [s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++ e.lemmasOf decl.source ++ e.answers decl ++ views ++
+    [s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++
+    dispatchSet (available.filterMap fun (helper, _, _) => if helper.source.name == decl.source.name then helper.loop else none) sd ++ e.lemmasOf decl.source ++ e.answers decl ++ views ++
     decl.loopHypNameArray.toList ++ adapters ++ ["Env.val", "Frame.cell"]
   let simpSet := ", ".intercalate definitions
   let simplify := s!"simp (config := \{ failIfUnchanged := false }) only [{simpSet}]"
@@ -4723,7 +4720,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
     "      | with_reducible exact Lean.Order.PartialOrder.rel_refl"]
   for (helper, _, _) in available do
     if let some info := helper.loop then
-      let nproofs := info.caps.size + info.cells.size + (registers helper.source).size
+      let nproofs := info.caps.size + info.cells.size + (frameCells helper.source).size
       let proofs := " ".intercalate (List.replicate nproofs s!"(by first | assumption | rfl | simp only [{simpSet}])")
       let args := " ".intercalate (List.replicate helper.emitted.params.size "_")
       -- The slices that the loop captures are the ones that this declaration has.
@@ -4731,7 +4728,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
       let views := String.join ((helper.captured.toList.map fun _ => "_ ") ++ [slices] ++
         helper.uncaptured.toList.map fun _ => "_ ")
       out := out.push <|
-        bindPrefix s!"(lu_{helper.stem} {views}_ _ _ _ _ rfl {proofs}{memArg})" "_"
+        bindPrefix s!"(lu_{helper.stem} {views}_ _ _ _ {" ".intercalate (info.parts.map fun _ => "_")} {" ".intercalate (info.parts.map fun _ => "rfl")} {proofs}{memArg})" "_"
           s!"(fun r hr => lx_{helper.stem} {args} {slices}_{if mem then " _" else ""} r hr)" ++
         s!"         rintro {if mem then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"} ⟨ha, hk⟩\n" ++
         s!"         cases e <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, Exit.again, exitOk] at ha hk ⊢)"
