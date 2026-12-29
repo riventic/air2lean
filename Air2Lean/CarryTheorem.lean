@@ -10,8 +10,8 @@ instruction does with such a value what its bytes do as well (`Retype.ok`); a fu
 no step.
 
 `execFunc_step` is the theorem about one function and `run_carried` the one about two programs: where the run before
-is a value or an error, but for a stuck, an illegal and an `.unspecified` one, the run after ends alike (`≾`,
-`Air2Lean/CarryRel.lean`). A run that loads a value with an undefined part is `.unspecified` before the step and a
+ends with a value or an error other than `.illegal` and `.unspecified`, the run after ends alike (`≾`,
+`Air2Lean/CarryRel.lean`). Of a run before that is stuck or does not terminate they say nothing. A run that loads a value with an undefined part is `.unspecified` before the step and a
 value after it, so no stronger relation holds.
 -/
 
@@ -223,7 +223,7 @@ theorem Carried.samePolicy {p q : Prog} {sigs : List (String × Sig)} {xs ys : A
     exact ⟨f, hf⟩) ht
 
 /-- **The statement of a certificate** about a function whose values are carried as bytes. The run `x` of the exported
-function is stuck, illegal or `.unspecified`, and nothing is said of the generated definition's run `y`; or the two end
+function is stuck, does not terminate, is illegal or `.unspecified`, and nothing is said of the generated definition's run `y`; or the two end
 alike: with one error, or with one memory and one value, which `y` gives as its bytes where `s` is a shape. -/
 def EndsAlike (s : Option Shape) (x y : Result (Value × Zig.Mem)) : Prop :=
   DefR (fun p q => HeldAs s p.1 q.1 ∧ p.2 = q.2) x y

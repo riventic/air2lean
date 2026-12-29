@@ -206,7 +206,7 @@ theorem local_runs :
     cases ht : prog.entryTicked "carry.f" <;> cases hf : prog.framed "carry.f" <;>
     first
       | (rw [hf] at h; cases h; done)
-      | (simp only [outcome, blocksAfter, execFunc, viaLocal, fn, types, layouts, argsOk, bytesOfS, u8, arg, ht, hf,
+      | (simp only [outcome, blocksAfter, execFunc, viaLocal, fn, types, layouts, argsOk, bytesOfS, arg, ht, hf,
           air_sem]; first | decide +kernel | cbv)
 
 theorem local_not_defined (R : Value → Value → Prop) :

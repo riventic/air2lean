@@ -1059,8 +1059,9 @@ relation of its own, `<f>_raw_defined` and `Sem.Retype.EndsAlike`, and the certi
 * where the exported function's run is a value, or an error other than `.illegal` and `.unspecified` (so a panic or a
   stack overflow), the generated definition ends with the same error, or with the same value and the same memory. A value
   that the generated code has as bytes is given by its encoding;
-* where that run is stuck, `.illegal` or `.unspecified`, the theorem says nothing. That is every run in which a loaded
-  value has an undefined part. **It is no theorem about undefined values.**
+* where that run is stuck, does not terminate, is `.illegal` or `.unspecified`, the theorem says nothing. That includes
+  every run in which a loaded value has an undefined part. **It is no theorem about undefined values**, and for a function
+  that loads such a value on every run (`observe.arrayItem` of `undef-operands`) it says nothing at all.
 
 `Retype.run_carried` (`Air2Lean/CarryTheorem.lean`) proves this once, for every program whose functions have a step
 `Retype.step`: the pass changes the types of the instructions, of the parameters and of the result only. The certificate

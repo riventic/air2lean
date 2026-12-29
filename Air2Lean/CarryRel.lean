@@ -8,17 +8,19 @@ undefined part is then a value, where `Sem` gives `.unspecified` for the program
 runs are in none of the relations `=`, `⊑` and `≼` of `Air2Lean/SemUb.lean`: `≼` admits a stuck or illegal run
 on its left, and here an `.unspecified` one has to be admitted too.
 
-`x ≾[R] y` is the relation that holds. The run `x` before is stuck, illegal or `.unspecified`, and the relation
-says nothing of `y`; or the two end alike: with the same error, or with values in the relation `R` and the same
+`x ≾[R] y` is the relation that holds. The run `x` before has no outcome (it is stuck or does not terminate: both are
+`none` in `Zig.Result`), is illegal or is `.unspecified`, and the relation says nothing of `y`; or the two end alike: with the same error, or with values in the relation `R` and the same
 memory. It is weaker than `≼`: a theorem that states it says nothing of a run that loads a value with an
-undefined part.
+undefined part. As with `⊑`, it says nothing of a run before that diverges either: the run after may end.
+
+The relation compares two runs of a certificate. It is no program logic, and no client proof uses it.
 -/
 
 namespace Air2Lean.Sem
 
 open Zig Lean.Order
 
-/-- The outcome `r` is stuck, `.illegal` or `.unspecified`, or `r'` is the same error or a value in `R` to its. -/
+/-- There is no outcome `r` (`none`: stuck, or no termination), it is `.illegal` or `.unspecified`, or `r'` is the same error or a value in `R` to its. -/
 inductive DefOut {α β : Type} (R : α → β → Prop) : Option (Except Zig.Error α) → Option (Except Zig.Error β) → Prop
   | stuck {r'} : DefOut R none r'
   | illegal {r'} : DefOut R (some (.error .illegal)) r'
@@ -29,8 +31,8 @@ inductive DefOut {α β : Type} (R : α → β → Prop) : Option (Except Zig.Er
 /-- Results in `DefOut`. -/
 def DefR {α β : Type} (R : α → β → Prop) (x : Result α) (y : Result β) : Prop := DefOut R x.run y.run
 
-/-- `x ≾[R] y`: on every memory the run `x` is stuck, illegal or `.unspecified`, or the run `y` ends alike, with the
-same memory. -/
+/-- `x ≾[R] y`: on every memory the run `x` is stuck, does not terminate, is illegal or `.unspecified`, or the run `y`
+ends alike, with the same memory. -/
 def DefM {α β : Type} (R : α → β → Prop) (x : MemM α) (y : MemM β) : Prop :=
   ∀ m, DefR (fun p q => R p.1 q.1 ∧ p.2 = q.2) (x.run m) (y.run m)
 
@@ -75,7 +77,7 @@ theorem bind {x : Result α} {y : Result β} {k : α → Result γ} {l : β → 
   | error e => exact .error e
   | value hv => exact hk _ _ hv
 
-/-- A run that is stuck, illegal or `.unspecified` says nothing. -/
+/-- A run without an outcome, an illegal and an `.unspecified` one say nothing. -/
 theorem of_undefined {x : Result α} (y : Result β)
     (h : x.run = none ∨ x.run = some (.error .illegal) ∨ x.run = some (.error .unspecified)) : DefR R x y := by
   unfold DefR

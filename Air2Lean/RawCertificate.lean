@@ -28,7 +28,8 @@ every caller of one, has another theorem about its exported form, `<f>_raw_defin
 * `plan_<i>`, `raw_carry_<i>`: the step from the one to the other, evaluated (`Sem.Retype.step`);
 * `raw_carried`: the two programs run alike on these functions (`Sem.Retype.run_carried`).
 
-It says nothing of a run that is `.unspecified` before the pass, as one that loads a value with an undefined part is.
+It says nothing of a run that is `.unspecified` before the pass, as one that loads a value with an undefined part is,
+nor of one that is stuck or does not terminate.
 
 The steps are hints of the native rewrites. Each is evaluated here first, so that a function whose chain does
 not check gets a reason and no theorem, as does every function that calls it.
