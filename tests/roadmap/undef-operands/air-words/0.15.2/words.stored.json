@@ -48,7 +48,7 @@
  "src": {
   "file": "words.zig",
   "module": "words",
-  "decl_line": 97
+  "decl_line": 96
  },
  "params": [],
  "noalias": [],
