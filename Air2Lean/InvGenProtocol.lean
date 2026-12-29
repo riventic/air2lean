@@ -108,7 +108,8 @@ structure Code where
 
 /-- The equations among the facts `ty`, the existentials and the conjunctions on the way open. -/
 partial def equations {α : Type} (ty : Expr) (eqs : Array Expr) (k : Array Expr → MetaM α) : MetaM α := do
-  let ty := ty.consumeMData.headBeta
+  -- (a field with a default proof is an `autoParam`)
+  let ty := ty.cleanupAnnotations.headBeta
   if ty.isAppOf ``And || ty.isAppOf ``Exists then
     conjuncts ty #[] #[] fun cs _ => go cs.toList eqs
   else k (if (← isEquation ty) then eqs.push ty else eqs)
@@ -302,7 +303,7 @@ def define (ns : Name) (name : String) (rounds : Array (Array Name)) (entry : Na
       let facts := String.join (← after.facts.mapM fun f => return s!"{← text f} ∧ ").toList
       return s!"/-- The invariant of `{name}`, a loop of a thread that waits: each iteration ends at the place\n\
         that it started from, which the step `{relName ns rule}` gives. -/\n\
-        def {name}.inv \{σ : Type} {binders}(_ : σ) (G : Zig.Conc.ThreadId → {γ}) (m : Zig.Mem) (_ : Nat) : Prop :=\n  \
+        def {name}.inv \{σ : Type} {binders}(_ : σ) (G : Zig.ThreadId → {γ}) (m : Zig.Mem) (_ : Nat) : Prop :=\n  \
         m.current = {cur} ∧ {ex}{facts}\n    \
         {paren P}.inv (Zig.Conc.upd G {paren cur} {paren place}) m\n"
 
