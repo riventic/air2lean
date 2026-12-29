@@ -231,16 +231,17 @@ def Program.directRet? (p : Program) (name : String) : Option (Func × TyId) :=
     | .call (.func callee ..) _ => if callee == name then some (f, i.ty) else none
     | _ => none
 
-/-- The result type of the function `name` whose address `f` takes, from the exported signature of its function
-type (`Func.fnTypes`). The export has none for the calling convention `auto`. -/
-def Func.takenRet? (f : Func) (name : String) : Option TyId :=
-  f.globals.findSome? fun g => match g.init with
-    | some (.func n ..) => if n == name then (f.fnTypes.find? (·.ty == g.ty)).bind (·.ret) else none
-    | _ => none
+/-- The function types at which the program takes the address of `name`. -/
+def Program.takenTys (p : Program) (name : String) : List String :=
+  p.funcs.toList.flatMap fun f => f.globals.toList.filterMap fun g => match g.init, f.types[g.ty]? with
+    | some (.func n ..), some (.other tn) => if n == name then some tn else none
+    | _, _ => none
 
-/-- `Func.takenRet?` in the first of the program's functions that has it. -/
+/-- The result type of `name` from the exported signature of its address's type, with the first function whose
+type table has it (`Func.sigRet?`). -/
 def Program.takenRet? (p : Program) (name : String) : Option (Func × TyId) :=
-  p.funcs.findSome? fun f => (f.takenRet? name).map (f, ·)
+  let tns := p.takenTys name
+  p.funcs.findSome? fun f => (tns.findSome? f.sigRet?).map (f, ·)
 
 /-- The type of a call of `name`, with the function whose type table it is of: the program's first
 direct call, or for a function that is called through its address alone the result of its signature. The

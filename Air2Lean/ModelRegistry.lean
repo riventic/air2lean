@@ -544,6 +544,7 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
     throw "model registry: function Zig version differs from checked profile"
   let mut shapes : Std.HashMap Nat ShapeState := {}
   let calls := modelCallIndex funcs
+  let refs := fnRefs funcs
   let functionNames := funcs.foldl (fun names f => names.insert f.name) ({} : Std.HashSet String)
   let mut seen : Std.HashSet String := {}
   for m in models do
@@ -598,11 +599,10 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
           throw s!"model '{m.symbol}': volatile pointer parameter {index} must be listed in footprint.writes (VOLATILE_ACCESS: a device access is an observable effect, not a pure repeatable read)"
     -- The exported signature of the symbol's address gives the interpreter the type of its calls
     -- (`Program.takenRet?`), so it has to be the binding's too.
-    for (f, index) in funcs.zipIdx do
-      for g in f.globals do
-        let some (.func name ..) := g.init | continue
-        let some ret := (f.fnTypes.find? (·.ty == g.ty)).bind (·.ret) | continue
-        unless name == m.symbol do continue
+    let taken := (refs.filter (·.2 == m.symbol)).map (·.1)
+    for (f, index) in if taken.isEmpty then #[] else funcs.zipIdx do
+      for tn in taken do
+        let some ret := f.sigRet? tn | continue
         let (shape, state) ← (typeShapesWith f.types f.layouts #[ret] (shapes.getD index {})).mapError
           fun error => s!"{f.name}: model '{m.symbol}': {error}"
         shapes := shapes.insert index state

@@ -560,7 +560,10 @@ theorem modelValue_shell (p : Prog) {ms : Array String} {name : String} (hm : ms
     | _ => rfl
   have ht : Program.takenRet? { p with funcs := p.funcs.map shell } name =
       (p.takenRet? name).map fun (f, t) => (shell f, t) := by
-    simp only [Program.takenRet?, Array.findSome?_map, Array.map_findSome?]
+    have hn : Program.takenTys { p with funcs := p.funcs.map shell } name = p.takenTys name := by
+      simp only [Program.takenTys, Array.toList_map, List.flatMap_map]
+      rfl
+    simp only [Program.takenRet?, hn, Array.findSome?_map, Array.map_findSome?]
     congr 1
     funext f
     simp only [Function.comp_def, Option.map_map]

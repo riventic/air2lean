@@ -54,8 +54,13 @@ FUNCTIONS = {
 RESULTS = {
     'model-signature-dropped': one('p.directRet? name <|> p.takenRet? name', 'p.directRet? name',
                                    'fn.model fn.model.open fn.reason.model'),
-    'model-signature-other-type': one('(f.fnTypes.find? (·.ty == g.ty)).bind (·.ret)', '(f.fnTypes[0]?).bind (·.ret)',
+}
+# name -> the edit of Air2Lean/Memory.lean about a function type's exported result, and the checks.
+SIGNATURES = {
+    'model-signature-other-type': one('| some (.other n) => n == tn | _ => false).bind', '| some (.other _) => true | _ => false).bind',
                                       'fn.model fn.model.open'),
+    'model-signature-part-type': one('    | some (.other _) | none => false', '    | some (.other _) => true\n    | none => false',
+                                     'fn.model.whole'),
 }
 # name -> the edit of Air2Lean/Sem.lean, and the checks.
 CONVERSIONS = {
@@ -80,11 +85,12 @@ ENVIRONMENT = {
 mutations.SELF = 'tests/roadmap/air-semantics/indirect_mutations.py'
 ARMS = 'tests/roadmap/air-semantics/SemArms.lean'
 mutations.GROUPS = {'fn': ('Air2Lean/SemIndirect.lean', ARMS), 'abi': ('Air2Lean/Sem.lean', ARMS),
-                    'ret': ('Air2Lean/Program.lean', ARMS)}
+                    'ret': ('Air2Lean/Program.lean', ARMS), 'sig': ('Air2Lean/Memory.lean', ARMS)}
 mutations.COMPILED = [source for source, _ in mutations.GROUPS.values()]
 mutations.MUTANTS = {**{name: ('fn', mutant) for name, mutant in FUNCTIONS.items()},
                      **{name: ('abi', mutant) for name, mutant in {**CONVERSIONS, **ENVIRONMENT}.items()},
-                     **{name: ('ret', mutant) for name, mutant in RESULTS.items()}}
+                     **{name: ('ret', mutant) for name, mutant in RESULTS.items()},
+                     **{name: ('sig', mutant) for name, mutant in SIGNATURES.items()}}
 
 
 if __name__ == '__main__':

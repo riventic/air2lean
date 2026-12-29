@@ -296,8 +296,11 @@ theorem directRet?_renumber (p q : Program) (σ : Func → InstId → InstId)
 theorem callRet?_renumber (p q : Program) (σ : Func → InstId → InstId)
     (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f) (name : String) :
     q.callRet? name = (p.callRet? name).map fun (f, t) => (renFunc (σ f) f, t) := by
+  have hn : q.takenTys name = p.takenTys name := by
+    simp only [Program.takenTys, hq, Array.toList_map, List.flatMap_map]
+    rfl
   have ht : q.takenRet? name = (p.takenRet? name).map fun (f, t) => (renFunc (σ f) f, t) := by
-    simp only [Program.takenRet?, hq, Array.findSome?_map, Array.map_findSome?]
+    simp only [Program.takenRet?, hn, hq, Array.findSome?_map, Array.map_findSome?]
     congr 1
     funext f
     simp only [Function.comp_def, Option.map_map]
