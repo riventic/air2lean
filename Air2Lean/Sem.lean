@@ -5647,9 +5647,11 @@ def atomicOp : Op → Bool
 
 /-! ## Inline assembly (`Air2Lean/SemAsm.lean`) -/
 
-/-- The bits of a type that a register holds: an integer, or a vector of integers of 128 bits. -/
+/-- The bits of a type that a register holds: an integer of at most 64 bits, or a vector of integers of 128 bits
+(the operands that `Check.lean` admits). -/
 def asmDict? (f : Func) (t : TyId) : Option PackedDict :=
-  if asmTyBits f.types t == 0 then none else packable? f t
+  if asmTyBits f.types t == 0 || asmTyBits f.types t > 64 && (asmVecLanes? f.types t).isNone then none
+  else packable? f t
 
 /-- The interpreter's values in the wrapper of an assembly block. -/
 def asmOps (f : Func) : AsmOps Value where

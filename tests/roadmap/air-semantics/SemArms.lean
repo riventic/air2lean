@@ -5976,6 +5976,9 @@ def asmChecks : List Check := [
   ⟨"asm.vector.bits", StateT.lift (do
     pure (.int false 128 (← (asmOps (fn #[] #[])).bits tV4U32 (.ofList [u32 1, u32 2, u32 3, u32 4])))),
     .val (.int false 128 0x00000004000000030000000200000001)⟩,
+  -- An integer of 128 bits is no value of one register.
+  ⟨"asm.wide", StateT.lift (do
+    pure (.int false 128 (← (asmOps (rcun rcU128 tArrP)).bits rcU128 (.int false 128 1)))), .stuck⟩,
   ⟨"asm.vector.value", StateT.lift ((asmOps (fn #[] #[])).ofBits tV4U32 0x00000004000000030000000200000001),
     .val (.ofList [u32 1, u32 2, u32 3, u32 4])⟩] ++
   [(ZigVersion.v0_14_1, "0.14.1"), (.v0_15_2, "0.15.2"), (.v0_16_0, "0.16.0")].flatMap fun (v, n) => [

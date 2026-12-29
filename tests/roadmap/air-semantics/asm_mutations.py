@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Mutants of the assembly blocks of the interpreter (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`, V01);
+"""Mutants of the assembly blocks of the interpreter (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`,
+`Sem.asmOps`; V01);
 Q02, docs/mutation-map.md.
 
     python3 -B tests/roadmap/air-semantics/asm_mutations.py [--list] [--only NAME]... [--jobs N]
@@ -50,12 +51,19 @@ BLOCK = {
                                  'asm.a64.clobber.missing'),
 }
 
+# The interpreter's values as operands (`Sem.asmOps`).
+VALUES = {
+    # The translator has no register for an integer of more than 64 bits.
+    'asm-wide-integer': one(' || asmTyBits f.types t > 64 && (asmVecLanes? f.types t).isNone', '', 'asm.wide'),
+}
+
 # mutations.py's runner over this family alone.
 mutations.SELF = 'tests/roadmap/air-semantics/asm_mutations.py'
 mutations.GROUPS = {'wrapper': ('Air2Lean/SemAsm.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
-                    'block': ('Air2Lean/SemAsmIsa.lean', 'tests/roadmap/air-semantics/SemArms.lean')}
-mutations.COMPILED = ['Air2Lean/SemAsm.lean', 'Air2Lean/SemAsmIsa.lean']
-mutations.MUTANTS = {name: (group, mutant) for group, family in (('wrapper', WRAPPER), ('block', BLOCK))
+                    'block': ('Air2Lean/SemAsmIsa.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
+                    'values': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean')}
+mutations.COMPILED = [source for source, _ in mutations.GROUPS.values()]
+mutations.MUTANTS = {name: (group, mutant) for group, family in (('wrapper', WRAPPER), ('block', BLOCK), ('values', VALUES))
                      for name, mutant in family.items()}
 
 
