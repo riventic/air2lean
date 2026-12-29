@@ -553,7 +553,8 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let some (head, rest) := (match body.splitOn import_ with
     | head :: rest@(_ :: _) => some (head, import_.intercalate rest)
     | _ => none) | throw "the certificate has other imports"
-  return head ++ import_ ++ "\nimport Air2Lean.CanonChain" ++ rest ++ "\n".intercalate lines.toList ++ "\n" ++ tail
+  let imports := import_ ++ "\nimport Air2Lean.CanonChain" ++ if alike.isEmpty then "" else "\nimport Air2Lean.CarryTheorem"
+  return head ++ imports ++ rest ++ "\n".intercalate lines.toList ++ "\n" ++ tail
 
 /-- `text`, the certificate of `program` (`Certificate.emit`), with its theorems about the exported functions
 `exported` (`exported[i]` is `program.funcs[i]` before its rewrites). Nothing here costs the certificate: a function

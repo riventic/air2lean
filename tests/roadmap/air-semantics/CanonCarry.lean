@@ -1,4 +1,5 @@
 import Air2Lean.Air.Normalize
+import Air2Lean.CanonCertificate
 import Air2Lean.CarryPlan
 import Air2Lean.SemCarry
 
@@ -6,7 +7,7 @@ import Air2Lean.SemCarry
 The boundaries of the theorem about the values that are carried as bytes (`Air2Lean/CarryTheorem.lean`, V02,
 `Sem.carryProgram`).
 
-Kernel-checked, for every program and oracle (the last one for a program of the function alone):
+Kernel-checked, for every program and oracle:
 
 * `defined_alike`, `defined_value`: `fn f(p: *const S) u8 { return p.*.a; }`, `S = struct { a: u8, b: u8 }`, with the
   `S` carried as bytes. The theorem holds of it, and where `b` is defined the run before the pass returns, so the
@@ -16,7 +17,7 @@ Kernel-checked, for every program and oracle (the last one for a program of the 
 * `float_not_defined`: with a field `a: f32` the relation of the theorem is false too. A constant NaN in memory has its
   exact bits; the load of the struct gives a value, and the run before the pass returns it. The bytes of a NaN that a
   value holds have undefined bits, so the read of `a` after the pass is `.unspecified`. `Retype.step` has no such type.
-* `local_not_defined`, `local_overflow`: `var s: S = p.*; return s;` with a register local. Its value is no value in bytes, so the pass
+* `local_not_defined`, `local_runs`: `var s: S = p.*; return s;` with a register local. Its value is no value in bytes, so the pass
   makes it a stack block. The run after then leaves another memory, and has a stack overflow where the budget has no
   room for the block. `Retype.step` keeps the class of every local.
 
@@ -144,10 +145,13 @@ def plan : Retype.Plan := Retype.planOf [] (read u8 1 2)
 
 theorem read_step : Retype.step plan (read u8 1 2) { insts := #[1] } = some (read u8 1 bytesOfS) := by cbv
 
+theorem plan_me : plan.me = ⟨[none], none⟩ := by cbv
+
 theorem defined_alike (v : Value) :
-    DefM (HeldAs none) (execFunc prog o (read u8 1 2) [v]) (execFunc prog o (read u8 1 bytesOfS) [v]) :=
-  Retype.execFunc_step read_step rfl (fun _ _ => .refl _)
-    (show Retype.HeldAll [none] [v] [v] from .cons rfl .nil)
+    DefM (HeldAs none) (execFunc prog o (read u8 1 2) [v]) (execFunc prog o (read u8 1 bytesOfS) [v]) := by
+  have h := Retype.execFunc_step (p := prog) (q := prog) (o := o) (o' := o) (vs := [v]) (ws := [v]) read_step rfl
+    (fun _ _ => .refl _) (by rw [plan_me]; exact .cons rfl .nil)
+  rwa [plan_me] at h
 
 /-- The value that the theorem gives after the pass. -/
 theorem defined_value : gives7 (execFunc prog o (read u8 1 bytesOfS) [arg]) definedMem = true := by
@@ -161,7 +165,9 @@ theorem defined_value : gives7 (execFunc prog o (read u8 1 bytesOfS) [arg]) defi
   | @value a b h =>
     obtain ⟨a, _⟩ := a
     obtain ⟨b, _⟩ := b
-    cases (show a = b from h.1)
+    obtain ⟨h, h'⟩ := h
+    simp only [HeldAs] at h h'
+    subst h h'
     exact hb
   | _ => cases hb
 
@@ -178,48 +184,61 @@ theorem undef_not_ub : ¬ UbM (execFunc prog o (read u8 1 2) [arg]) (execFunc pr
 theorem float_not_defined (R : Value → Value → Prop) :
     ¬ DefM R (execFunc prog o (read (.float 32) 4 2) [arg]) (execFunc prog o (read (.float 32) 4 bytesOfS) [arg]) := by
   intro h
-  obtain ⟨-, -, -, hb, ha, -⟩ := runs prog o
+  obtain ⟨-, -, -, hb, ha⟩ := runs prog o
   rcases outcome_def h nanMem with h | h | h | h <;> rw [hb] at h
   · cases h
   · cases h
   · cases h
   · rw [ha] at h; cases h
 
-end Runs
-
-/-- A run of `f`, alone in its program. -/
-def alone (f : Func) : Zig.MemM Value := execFunc ⟨#[f], #[]⟩ (fun _ _ => StateT.lift stuck) f [arg]
+set_option maxHeartbeats 1000000 in
+/-- The runs of the function with a local, evaluated. The last two are on a stack without room for the block
+(`framed`: a recursive function overflows such a stack in both). -/
+theorem local_runs :
+    blocksAfter (execFunc prog o (viaLocal 2 false) [arg]) definedMem = some 1 ∧
+    blocksAfter (execFunc prog o (viaLocal bytesOfS true) [arg]) definedMem = some 2 ∧
+    (prog.framed "carry.f" = false →
+      outcome (execFunc prog o (viaLocal 2 false) [arg]) (mem #[.int 7, .int 1] (some 0)) = some none) ∧
+    (prog.framed "carry.f" = false →
+      outcome (execFunc prog o (viaLocal bytesOfS true) [arg]) (mem #[.int 7, .int 1] (some 0)) =
+        some (some .stackOverflow)) := by
+  refine ⟨?_, ?_, fun h => ?_, fun h => ?_⟩ <;>
+    cases ht : prog.entryTicked "carry.f" <;> cases hf : prog.framed "carry.f" <;>
+    first
+      | (rw [hf] at h; cases h; done)
+      | (simp only [outcome, blocksAfter, execFunc, viaLocal, fn, types, layouts, argsOk, bytesOfS, u8, arg, ht, hf,
+          air_sem]; first | decide +kernel | cbv)
 
 theorem local_not_defined (R : Value → Value → Prop) :
-    ¬ DefM R (alone (viaLocal 2 false)) (alone (viaLocal bytesOfS true)) := by
+    ¬ DefM R (execFunc prog o (viaLocal 2 false) [arg]) (execFunc prog o (viaLocal bytesOfS true) [arg]) := by
   intro h
-  have hb : blocksAfter (alone (viaLocal 2 false)) definedMem = some 1 := by decide +kernel
-  have ha : blocksAfter (alone (viaLocal bytesOfS true)) definedMem = some 2 := by decide +kernel
+  obtain ⟨hb, ha, -⟩ := local_runs prog o
   rw [blocks_def h hb] at ha
   cases ha
 
-/-- On a stack without room for the block, only the run after the pass overflows. -/
-theorem local_overflow :
-    outcome (alone (viaLocal 2 false)) (mem #[.int 7, .int 1] (some 0)) = some none ∧
-    outcome (alone (viaLocal bytesOfS true)) (mem #[.int 7, .int 1] (some 0)) = some (some .stackOverflow) := by
-  decide +kernel
+end Runs
 
 /-- The program of one function, after the pass, and the reason that it has no step (`none`: it has one). -/
 def bound (f : Func) : Option String :=
   let p := carryProgram ⟨#[f], #[]⟩ (closed := false)
   let plan := Retype.planOf [(f.name, Retype.sigOf f)] f
   match p.funcs[0]? with
-  | some g => if (Retype.step plan f g.raw).any (· == g) then none else some (Retype.reason plan f)
+  | some g => if (Retype.step plan f g.raw).any (CanonCertificate.sameFunction · g) then none else some (Retype.reason plan f)
   | none => some "no function"
+
+/-- The function after the pass, alone in its program, is `g`. -/
+def gives (f g : Func) : Bool :=
+  let p := carryProgram ⟨#[f], #[]⟩ (closed := false)
+  p.funcs.size == 1 && p.funcs.all (CanonCertificate.sameFunction · g)
 
 def main : IO UInt32 := do
   let checks : List (String × Bool) := [
     ("carry.read", bound (read u8 1 2) == none),
-    ("carry.read.after", (carryProgram ⟨#[read u8 1 2], #[]⟩ (closed := false)).funcs == #[read u8 1 bytesOfS]),
+    ("carry.read.after", gives (read u8 1 2) (read u8 1 bytesOfS)),
     ("carry.float", bound (read (.float 32) 4 2) == some "bytes of a type that `Sem.shape?` does not have"),
     ("carry.local", bound (viaLocal 2 false) == some "a register local of bytes, a stack block after the pass"),
     ("carry.local.after",
-      (carryProgram ⟨#[viaLocal 2 false], #[]⟩ (closed := false)).funcs == #[viaLocal bytesOfS true])]
+      gives (viaLocal 2 false) (viaLocal bytesOfS true))]
   for (name, ok) in checks do IO.println s!"check {if ok then "ok" else "FAILED"} {name}"
   return if checks.all (·.2) then 0 else 1
 
