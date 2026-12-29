@@ -57,7 +57,8 @@ theorem target_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Op
     (SpawnTargets.ofTask policy task dec group groupDec).target? none name args = some t := by
   show (dec name args).filter _ = some t
   rw [hd]
-  exact Option.filter_eq_some_iff.mpr ⟨rfl, Bool.and_eq_true_iff.2 ⟨beq_iff_eq.mpr ht, beq_iff_eq.mpr hg⟩⟩
+  exact Option.filter_eq_some_iff.mpr
+    ⟨rfl, Bool.and_eq_true_iff.2 ⟨Bool.and_eq_true_iff.2 ⟨beq_iff_eq.mpr ht, beq_iff_eq.mpr hg⟩, rfl⟩⟩
 
 /-- `target_ofTask` for a task of the group `g`. -/
 theorem group_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Option (String × List Value)}
@@ -67,26 +68,60 @@ theorem group_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Opt
     (SpawnTargets.ofTask policy task dec group groupDec).target? (some g) name args = some t := by
   show (groupDec g name args).filter _ = some t
   rw [hd]
-  exact Option.filter_eq_some_iff.mpr ⟨rfl, Bool.and_eq_true_iff.2 ⟨beq_iff_eq.mpr ht, beq_iff_eq.mpr hg⟩⟩
+  exact Option.filter_eq_some_iff.mpr
+    ⟨rfl, Bool.and_eq_true_iff.2 ⟨Bool.and_eq_true_iff.2 ⟨beq_iff_eq.mpr ht, beq_iff_eq.mpr hg⟩, rfl⟩⟩
+
+/-- The last step of a task of `Io.async`: its result `r`, a value of the result type of the function with the
+head `w`, goes into the runtime record `slot` (`Zig.Future.complete`). -/
+def completeTask (slot : Zig.Ptr) (w : Option Func) (r : Value) : MemM Unit :=
+  match w with
+  | none => StateT.lift stuck
+  | some w => match resultEnc? w with
+    | some e => if valOkIn w.noBody (w.types.size + 1) w.ret r then @Zig.Future.complete Value e slot r
+      else StateT.lift stuck
+    | none => StateT.lift stuck
 
 /-- What a thread spawned for `t` runs if `G` answers calls: the function that `t` stands for, on the
 captured arguments, a task of a group between its two steps on the group (`Zig.ConcM.groupTask`). The
-result is dropped, as `Thread.spawn` and `Io.Group` do. -/
+result is dropped, as `Thread.spawn` and `Io.Group` do; a task of `Io.async` writes it into its record. -/
 def runTask (G : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
   match SpawnTargets.task t, SpawnTargets.group t with
-  | some (name, args), none => discard (G name args)
+  | some (name, args), none => match SpawnTargets.slot t with
+    | none => discard (G name args)
+    | some slot => G name args >>= fun r =>
+      ConcM.liftMem (completeTask slot (SpawnTargets.worker Tgt name) r)
   | some (name, args), some g => ConcM.groupTask g (discard (G name args))
   | none, _ => ConcM.liftMem (StateT.lift stuck)
+
+-- A complete structural comparison of functions, every operation and field included. The instances are local to the
+-- files that use them, not defaults (`Global`'s derived `BEq` is the default one, from `Air/Op.lean`).
+deriving instance BEq for Op, SwitchCase, Inst, Func
+attribute [-instance] instBEqOp instBEqSwitchCase instBEqInst instBEqFunc
+
+/-- Is the head of the function `name` that the targets give (`SpawnTargets.worker`) the one of `p`? -/
+def workerOk (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (name : String) : Bool :=
+  match SpawnTargets.worker Tgt name, p.lookup name with
+  | some w, some f => instBEqFunc.beq w f.noBody
+  | _, _ => false
+
+/-- `x`, the run of the target `t`, in the program `p`: a task of `Io.async` writes its result by the head of its
+function, which the targets give, so it is stuck if that is not the head in `p`. -/
+def checkedTask (p : Prog) (t : Tgt) (x : ConcM Tgt Unit) : ConcM Tgt Unit :=
+  match SpawnTargets.slot t with
+  | none => x
+  | some _ => if (SpawnTargets.task t).any (workerOk Tgt p ·.1) then x else ConcM.liftMem (StateT.lift stuck)
 
 /-- The interpreter's dispatcher: a child runs the semantics of its function, between making and freeing
 its own instances of the program's `threadlocal` globals (`threadStorage`). -/
 def dispatch (p : Prog) [Models p] [Environment Tgt p] (names conc : List String) (t : Tgt) : ConcM Tgt Unit :=
-  threadStorage (tlsOf p) (runTask (runConc Tgt p names conc) t)
+  threadStorage (tlsOf p) (checkedTask p t (runTask (runConc Tgt p names conc) t))
 
 theorem runTask_mono {G H : Oracle (ConcM Tgt)} (h : G ⊑ H) (t : Tgt) : runTask G t ⊑ runTask H t := by
   unfold runTask
   split
-  · exact MonoBind.bind_mono_left (h _ _)
+  · split
+    · exact MonoBind.bind_mono_left (h _ _)
+    · exact MonoBind.bind_mono_left (h _ _)
   · exact MonoBind.bind_mono_right fun _ => MonoBind.bind_mono_left (MonoBind.bind_mono_left (h _ _))
   · exact PartialOrder.rel_refl
 
@@ -102,6 +137,15 @@ omit [SpawnTargets Tgt] in
 theorem liftMem_stuck_le {α : Type} (y : ConcM Tgt α) :
     (ConcM.liftMem (StateT.lift (stuck : Result α)) : ConcM Tgt α) ⊑ y :=
   fun _ _ => Zig.CoN.le.bot _
+
+/-- The check of a task only loses behaviour. -/
+theorem checkedTask_le (p : Prog) (t : Tgt) (x : ConcM Tgt Unit) : checkedTask p t x ⊑ x := by
+  unfold checkedTask
+  split
+  · exact PartialOrder.rel_refl
+  · split
+    · exact PartialOrder.rel_refl
+    · exact liftMem_stuck_le _
 
 omit [SpawnTargets Tgt] in
 theorem shared_mono {α : Type} {x y : MemM α} (h : x ⊑ y) : (ConcM.shared x : ConcM Tgt α) ⊑ ConcM.shared y :=

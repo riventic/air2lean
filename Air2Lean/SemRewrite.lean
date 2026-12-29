@@ -253,15 +253,16 @@ theorem callValue_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env
     cases row with
     | os fn => exact evalOs_congr fn g l h
     | thread fn =>
-      by_cases hg : fn = .groupAsync
-      · subst hg
-        rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩ <;>
-          first
-          | (simp only [SameVal, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
-              and_true] at h
-             simp only [List.map_cons, List.map_nil, h]
-             done)
-          | exact congrArg liftC (evalBound_congr _ _ _ g _ h)
+      by_cases hg : callsBack fn = true
+      · cases fn <;> first
+          | (cases hg; done)
+          | (rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩ <;>
+              first
+              | (simp only [SameVal, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+                  and_true] at h
+                 simp only [List.map_cons, List.map_nil, h]
+                 done)
+              | exact congrArg liftC (evalBound_congr _ _ _ g _ h))
       · cases fn <;> first
           | exact absurd rfl hg
           | exact congrArg liftC (evalBound_congr _ _ _ g l h)

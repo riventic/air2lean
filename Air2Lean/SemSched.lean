@@ -603,7 +603,8 @@ theorem program_le {p : Prog} [Models p] [Environment Tgt p] {names conc : List 
     (h : (Zig.Sched.run env (dispatch p names conc) fuel o (runConc Tgt p names conc name args) m₀).run = some r) :
     (Zig.Sched.run env D fuel o (G name args) m₀).run = some r := by
   have hdisp (t : Tgt) : dispatch p names conc t ⊑ D t :=
-    PartialOrder.rel_trans (threadStorage_mono _ (runTask_mono hG t)) (hd t)
+    PartialOrder.rel_trans
+      (threadStorage_mono _ (PartialOrder.rel_trans (checkedTask_le p t _) (runTask_mono hG t))) (hd t)
   exact wholeRun_le (P := fun _ => True) env (fun t _ n m => .of_le (fun _ => trivial) (hdisp t n m))
     (fun n m => .of_le (fun _ => trivial) (hG name args n m)) fuel o m₀ h
 

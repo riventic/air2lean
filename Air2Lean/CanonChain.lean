@@ -127,6 +127,10 @@ theorem callValue_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.ca
       · exact Rl.bind (Rl.lift (h _ _)) fun _ => Rl.refl _
       · exact Rl.refl _
     · exact Rl.refl _
+  · refine Rl.bind_right fun _ => Rl.bind_right fun _ => Rl.bind_right fun o => ?_
+    split
+    · exact Rl.refl _
+    · exact Rl.bind (Rl.lift (h _ _)) fun _ => Rl.refl _
   · exact Rl.refl _
   · exact Rl.refl _
 

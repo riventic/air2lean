@@ -688,6 +688,21 @@ theorem encIn_encOf (f : Func) :
     · next ht =>
       simp only [ht] at hsf
       exact encIn_errUnionEncOf he fun e' he' => ih _ _ he' hsf
+    · next ht =>
+      simp only [ht] at hsf
+      unfold futureEncOf at he
+      split at he
+      · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 (Option.eq_some_of_filter_eq_some he)
+        refine encIn_via _ _ _ fun v a hv ha => ?_
+        have hbase : BytesIn R (Zig.writeBytes (Array.replicate (@Zig.Future.size Value e') .undef) 0
+            (Zig.Future.taskBytes a.task)) :=
+          BytesIn.writeBytes (BytesIn.of_noFrag (noFrag_replicate_undef _))
+            (BytesIn.of_noFrag (noFrag_handleBytes _ _)) _
+        unfold futureOf? at ha
+        split at ha <;> cases ha
+        · exact hbase
+        · exact BytesIn.writeBytes hbase (ih _ _ he' hsf _ hv.2.1) _
+      · cases he
     · cases he
 
 /-- An error's code in a representation cast holds no pointer. -/

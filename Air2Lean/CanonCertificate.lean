@@ -19,12 +19,9 @@ them under TRU-02. A successful native comparison is not a kernel proof of Raw o
 
 namespace Air2Lean.CanonCertificate
 
--- Derive a complete structural comparison, including every operation and Func field.
--- These instances are local implementation details, not imported typeclass defaults
--- (`Global`'s derived `BEq` is the default one, from `Air/Op.lean`).
-deriving instance BEq for Op, SwitchCase, Inst, Func
-attribute [-instance] instBEqOp instBEqSwitchCase instBEqInst instBEqFunc
-attribute [local instance] instBEqOp instBEqSwitchCase instBEqInst instBEqFunc
+-- The complete structural comparison, including every operation and Func field (`Air2Lean/SemTree.lean`). It is
+-- local here, no imported typeclass default.
+attribute [local instance] Sem.instBEqOp Sem.instBEqSwitchCase Sem.instBEqInst Sem.instBEqFunc
 
 /-- Complete structural native comparison, without exporting a default Func instance. -/
 def sameFunction (before after : Func) : Bool := before == after
