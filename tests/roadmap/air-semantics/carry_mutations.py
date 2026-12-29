@@ -116,8 +116,11 @@ PASS = {
                             'carry.plain.result carry.plain.arg carry.plain.block'),
     'carry-try-swapped': one('.condBr err (← onErr) ok', '.condBr err ok (← onErr)', 'carry.try.value carry.try.err'),
     'carry-retload-left': one('  | .retLoad p =>\n    if !raw then', '  | .retLoad p =>\n    if true then', 'carry.retload'),
-    'carry-local-register': one('    if c.blocks.contains i.id then', '    if false then',
+    'carry-local-register': one('    if c.blocks.contains i.id && (regAlloc', '    if false && (regAlloc',
                                 'carry.local.undef carry.local.value'),
+    # The types that only `extend` has: the tuple of one value, and the bytes of a load.
+    'carry-types-not-extended': one('  if g.allInsts.any (·.ty > 2 * f.types.size) then over (extend f) else g', '  g',
+                                    'carry.result.decoded.value carry.nan carry.load.unused'),
     # A load that nothing uses: no value, but an access.
     'carry-unused-load-decoded': one('if c.unused.contains i.id then', 'if false then',
                                      'carry.load.unused carry.load.unused.debug'),

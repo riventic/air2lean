@@ -8018,6 +8018,7 @@
         {"name": "carry-try-swapped", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-retload-left", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-local-register", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
+        {"name": "carry-types-not-extended", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-unused-load-decoded", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-used-load-as-unused", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
         {"name": "carry-pointers-left", "path": "tests/roadmap/air-semantics/carry_mutations.py", "category": "other"},
