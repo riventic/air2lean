@@ -43,11 +43,33 @@ export fn balanced(xs: [*]const u8, len: usize) bool {
     return depth == 0;
 }
 
-/// A heap in a slice whose first item is a greatest one: all items are pushed, then popped into a checksum, the
-/// greatest one first, up to the first 0.
-export fn ranked(xs: [*]const u32, len: usize, buf: [*]u32) u32 {
+/// A heap in a slice whose first item is a greatest one: all items are pushed.
+export fn heaped(xs: [*]const u32, len: usize, buf: [*]u32) void {
     const items = xs[0..len];
     const heap = buf[0..len];
+    var n: usize = 0;
+    var k: usize = 0;
+    while (k < items.len) : (k += 1) {
+        heap[n] = items[k];
+        var i = n;
+        n += 1;
+        while (i > 0) {
+            const parent = (i - 1) / 2;
+            if (!(heap[i] > heap[parent])) break;
+            const t = heap[i];
+            heap[i] = heap[parent];
+            heap[parent] = t;
+            i = parent;
+        }
+    }
+}
+
+/// The same heap in a local array: at most 32 items are pushed, and then popped into a checksum, the
+/// greatest one first, up to the first 0.
+export fn ranked(xs: [*]const u32, len: usize) u32 {
+    if (len > 32) return 0;
+    const items = xs[0..len];
+    var heap: [32]u32 = undefined;
     var n: usize = 0;
     var k: usize = 0;
     while (k < items.len) : (k += 1) {

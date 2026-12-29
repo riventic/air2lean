@@ -27,12 +27,31 @@ theorem balanced_total (κ : StackPos) [κ.Budgeted] (p : Ptr) (len : BitVec 64)
       (fun r => ⟪r = if xs.length ≤ 32 then closes xs [] else false⟫ ⋆ room κ (stackCharge 32 1) ⋆ up (arr p xs) ⋆ unmetered) := by
   fsym [balanced]
 
-set_option maxHeartbeats 8000000 in
+/-- `heaped` makes the items a heap. Its contents are said by what popping them all computes. -/
+theorem heaped_total (p q : Ptr) (len : BitVec 64) (xs ys : List (BitVec 32)) (h : len.toNat = xs.length)
+    (hy : len.toNat = ys.length) :
+    FTotalTriple (up (arr p xs) ⋆ up (arr q ys) ⋆ unmetered) (heaped p len q)
+      (fun _ => FAssn.ex fun zs : List (BitVec 32) =>
+        ⟪HeapOrder (Zig.gt false) (listAt zs) xs.length ∧
+          Contents List.Perm (rankSum 0#32) (listAt zs) xs.length (fillRank xs [])⟫ ⋆
+        up (arr p xs) ⋆ up (arr q zs) ⋆ unmetered) := by
+  fsym [heaped]
+
+set_option maxHeartbeats 1000000 in
 /-- `ranked` sums the items from the greatest one down, up to the first 0. -/
-theorem ranked_total (p q : Ptr) (len : BitVec 64) (xs ys : List (BitVec 32)) (h : len.toNat = xs.length)
-    (hy : len.toNat = ys.length) (hs : 2 * xs.length < 2 ^ 64) :
-    FTotalTriple (up (arr p xs) ⋆ up (arr q ys) ⋆ unmetered) (ranked p len q)
-      (fun r => ⟪r = fillRank xs []⟫ ⋆ up (arr p xs) ⋆ (FAssn.ex fun zs : List (BitVec 32) => up (arr q zs)) ⋆ unmetered) := by
+theorem ranked_total (κ : StackPos) [κ.Budgeted] (p : Ptr) (len : BitVec 64) (xs : List (BitVec 32))
+    (h : len.toNat = xs.length) :
+    FTotalTriple (room κ (stackCharge 128 4) ⋆ up (arr p xs) ⋆ unmetered) (ranked p len)
+      (fun r => ⟪r = if xs.length ≤ 32 then fillRank xs [] else 0#32⟫ ⋆ room κ (stackCharge 128 4) ⋆
+        up (arr p xs) ⋆ unmetered) := by
   fsym [ranked]
+
+/-- A pop from a heap in a slice, by the library's rules for a list. (The walk of a sift down over a list takes minutes, so
+no program of the fixture runs one: `../sift` has it.) -/
+example {xs ys : List (BitVec 32)} {n : Nat} {sum r : BitVec 32} (hn : n < xs.length) (hx : listAt xs 0 ≠ 0#32)
+    (h : Contents List.Perm (rankSum sum) (listAt xs) (n + 1) r) (ho : HeapOrder (Zig.gt false) (listAt xs) (n + 1))
+    (hu : SiftedDown (Zig.gt false) n (listAt (xs.set 0 (listAt xs n))) 0 (listAt ys)) :
+    Contents List.Perm (rankSum (sum * 31#32 + listAt xs 0)) (listAt ys) n r ∧ HeapOrder (Zig.gt false) (listAt ys) n := by
+  constructor <;> fsym_arith
 
 end Moves.Proof
