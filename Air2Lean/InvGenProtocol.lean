@@ -50,7 +50,6 @@ structure After where
   vars : Array Expr
   /-- The conjuncts on these variables that name neither the call's value nor the state. -/
   facts : Array Expr
-  deriving Inhabited
 
 /-- The place of the thread `t` in the assertion `P.inv (upd G t place) m`. -/
 def placeOf? (e : Expr) : Option (Expr × Expr × Expr) := do
@@ -147,7 +146,6 @@ structure Way where
   value? : Option Expr := none
   /-- The way ends at a loop. -/
   loop : Bool := false
-  deriving Inhabited
 
 /-- The largest number of ways that are read. -/
 def maxWays : Nat := 256
@@ -358,23 +356,21 @@ def steps (rules : Array Name) : MetaM (Array Name) :=
   rules.filterM fun r => do
     forallTelescope (← statementOf r) fun _ concl => return (stepOf? concl).isSome
 
-/-- `k` with the fields and the equations of the code structure `S`. -/
-def withStructure {α : Type} (module S : Name) (k : Array Expr → Code → MetaM α) : MetaM α := do
+/-- `k` with the equations of the code structure `S`, its fields as local variables. -/
+def withStructure {α : Type} (module S : Name) (k : Code → MetaM α) : MetaM α := do
   let ctor := getStructureCtor (← getEnv) S
-  forallTelescope ctor.type fun xs _ => go module xs xs.toList #[] k
+  forallTelescope ctor.type fun xs _ => go xs.toList #[]
 where
-  go (module : Name) (xs : Array Expr) (todo : List Expr) (eqs : Array Expr) (k : Array Expr → Code → MetaM α) :
-      MetaM α := match todo with
-    | [] => k xs { eqs, module }
+  go (todo : List Expr) (eqs : Array Expr) : MetaM α := match todo with
+    | [] => k { eqs, module }
     | x :: todo => do
       let ty ← inferType x
-      if ← isProp ty then equations ty eqs fun eqs => go module xs todo eqs k
-      else go module xs todo eqs k
+      if ← isProp ty then equations ty eqs fun eqs => go todo eqs else go todo eqs
 
 /-- The loops of the code structure `S`: `k` gets each loop's body and exit test, whose heads are local variables,
 and the program that runs it (the right side of an equation, its variables open). -/
 def forLoops (module S : Name) (k : Code → (body again runner : Expr) → MetaM Unit) : MetaM Unit :=
-  withStructure module S fun _ code => do
+  withStructure module S fun code => do
     for eq in code.eqs do
       forallTelescope eq fun _ c => do
         let mut rhs := c.getArg! 2
