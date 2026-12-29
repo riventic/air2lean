@@ -1,4 +1,5 @@
 import Air2Lean.Renumber
+import Air2Lean.SemLocals
 
 /-!
 # The selector cells of labelled switches
@@ -397,6 +398,13 @@ def selFrame : List (InstId × Value) → Frame
 /-- None of the cells `sel` is a local of `f`. -/
 abbrev noLocals (f : Func) (sel : List (InstId × Value)) : Prop :=
   cntBody (fun i => i.op matches .alloc && sel.any (·.1 == i.id)) f.body.toList = 0
+
+/-- No instruction of a body satisfies `P`, evaluated by the kernel over the flat list of its instructions
+(`Air2Lean/SemLocals.lean`). -/
+theorem cntBody_zero (n : Nat) {P : Inst → Bool} {l : List Inst} (h : (flat n l).map (cntFlat P) = some 0) :
+    cntBody P l = 0 := by
+  obtain ⟨xs, hx, h⟩ := Option.map_eq_some_iff.mp h
+  exact (cntBody_flat hx).trans h
 
 theorem noLocals.noLocal {f : Func} {sel : List (InstId × Value)} (h : noLocals f sel) :
     NoLocal f fun k => sel.any (·.1 == k) := fun k ⟨t, hk⟩ => by

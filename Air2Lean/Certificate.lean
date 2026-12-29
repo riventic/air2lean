@@ -224,11 +224,9 @@ partial def printOp : Op → Option String
   | .br t v => some s!"(.br {t} {printVal v})"
   | .«repeat» t => some s!"(.repeat {t})"
   | .condBr c t e => return s!"(.condBr {printVal c} {← printBody t} {← printBody e})"
-  | .switchBr v cs e => do
-    let cases ← cs.mapM fun c => do
-      let ranges := arr (fun (lo, hi) => s!"({printVal lo}, {printVal hi})") c.ranges
-      pure s!"\{ items := {arr printVal c.items}, ranges := {ranges}, body := {← printBody c.body} }"
-    return s!"(.switchBr {printVal v} {arr id cases} {← printBody e})"
+  | .switchBr v cs e => return s!"(.switchBr {printVal v} {← printCases cs} {← printBody e})"
+  | .loopSwitchBr v cs e => return s!"(.loopSwitchBr {printVal v} {← printCases cs} {← printBody e})"
+  | .switchDispatch t v => some s!"(.switchDispatch {t} {printVal v})"
   | .ret v => some s!"(.ret {printVal v})"
   | .retLoad p => some s!"(.retLoad {printVal p})"
   | .unreach => some ".unreach"
@@ -236,6 +234,12 @@ partial def printOp : Op → Option String
   | .line n => some s!"(.line {n})"
   | .dbg n v => some s!"(.dbg {opt str n} {opt printVal v})"
   | _ => none
+
+partial def printCases (cs : Array SwitchCase) : Option String := do
+  let cases ← cs.mapM fun c => do
+    let ranges := arr (fun (lo, hi) => s!"({printVal lo}, {printVal hi})") c.ranges
+    pure s!"\{ items := {arr printVal c.items}, ranges := {ranges}, body := {← printBody c.body} }"
+  pure (arr id cases)
 
 partial def printBody (body : Array Inst) : Option String := do
   let insts ← body.mapM fun i => do pure s!"⟨{i.id}, {i.ty}, {← printOp i.op}⟩"
@@ -853,7 +857,7 @@ partial def allInsts (body : Array Inst) : Array Inst :=
     | .block b | .loop b => allInsts b
     | .condBr _ t e => allInsts t ++ allInsts e
     | .«try» _ b | .tryPtr _ b => allInsts b
-    | .switchBr _ cs e => allInsts e ++ cs.flatMap (allInsts ·.body)
+    | .switchBr _ cs e | .loopSwitchBr _ cs e => allInsts e ++ cs.flatMap (allInsts ·.body)
     | _ => #[]
 
 /-- The value of a captured tuple of constants (`Sem.constAgg`), integers and `bool`s. -/
@@ -950,6 +954,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     | .inst x => (tyOfInst x).any ok
     | .bool _ => true
     | v => v.constTy?.any ok
+  let selector (v : Val) : Except String Unit := do
+    unless (match v with | .bool _ => false | _ => typed (fun t => isIntTy f t || isEnumTy f t || isPackedStruct f t) v) do
+      throw s!"inst {i.id}: a switch on a value that is no integer, enum or packed struct of the fragment"
+    unless v matches .inst _ do vals [v]
   -- A union from a place that does not say that its payload is defined (`Sig.unionNames`): a call's result,
   -- or a union in the payload of an optional, an error union or a union.
   if hasUnion f i.ty then
@@ -1384,15 +1392,13 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   -- `indirectReason` checks the pointer's type.
   | .call callee args => vals (callee :: args.toList)
   | .condBr c _ _ => vals [c]
-  | .switchBr v cs _ => do
-    match v with
-    | .inst x =>
-      unless (tyOfInst x).any fun t => isIntTy f t || isEnumTy f t || isPackedStruct f t do
-        throw s!"inst {i.id}: a switch on a value that is no integer, enum or packed struct of the fragment"
-    | _ => throw s!"inst {i.id}: a switch on a constant"
+  | .switchBr v cs _ | .loopSwitchBr v cs _ => do
+    if (i.op matches .switchBr ..) && !(v matches .inst _) then throw s!"inst {i.id}: a switch on a constant"
+    selector v
     for c in cs do
       vals (c.items.toList ++ c.ranges.toList.flatMap fun (a, b) => [a, b])
       if c.items.isEmpty && c.ranges.isEmpty then throw s!"inst {i.id}: an empty switch case"
+  | .switchDispatch _ v => selector v
   -- The atomic ops (`Sem.evalAtomic`), in a concurrent function only (`Sem.BodyMonad`).
   | .atomicLoad p _ => atomicPtr .load p
   | .atomicStore p v _ => do atomicPtr .store p; vals [v]
@@ -1406,6 +1412,11 @@ def registers (f : Func) : Array InstId :=
   ((allInsts f.body).filterMap fun i => if (i.op matches .alloc) && Sem.regAlloc f i.id i.ty then some i.id else none)
     |>.qsort (· < ·)
 
+/-- Is it a loop, plain or of a labelled switch? -/
+def isLoop (op : Op) : Bool := op matches .loop _ | .loopSwitchBr ..
+
+def hasLoop (f : Func) : Bool := (allInsts f.body).any (isLoop ·.op)
+
 /-- The type of each instruction of `f`. -/
 def instTys (f : Func) : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
 
@@ -1413,6 +1424,18 @@ def instTys (f : Func) : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun
 def valTy? (tys : Std.HashMap InstId TyId) : Val → Option TyId
   | .inst k => tys[k]?
   | v => v.constTy?
+
+/-- The labelled switches of `f` with the types of their selectors, by id. -/
+def selectorTys (f : Func) : Array (InstId × TyId) :=
+  let tys := instTys f
+  ((allInsts f.body).filterMap fun i => match i.op with
+    | .loopSwitchBr v .. => (valTy? tys v).map (i.id, ·)
+    | _ => none).qsort (·.1 < ·.1)
+
+/-- The cells that a run of `f` writes in its frame, by id: the registers and the selectors of the labelled switches. -/
+def frameCells (f : Func) : Array InstId :=
+  let switches := selectorTys f
+  if switches.isEmpty then registers f else (registers f ++ switches.map (·.1)).qsort (· < ·)
 
 /-- The functions that `f` calls by name (`calleesIn`: through pointers too). The task of an `Io.Group.async` is
 one: the caller can run it itself. -/
@@ -1703,7 +1726,7 @@ there. -/
 def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
-    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ storedTys f ++ bitsTys f ++ atomicTys f ++
+    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ (selectorTys f).map (·.2) ++ storedTys f ++ bitsTys f ++ atomicTys f ++
       (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u
     for t in ts.map (payloadTy f) ++ (structTys f ++ arrayTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
@@ -2091,8 +2114,9 @@ partial def namedIn (f : Func) (t : TyId) : Array String := match f.types[t]? wi
 compares its tag. -/
 def enumSwitch (f : Func) : Bool :=
   let insts := allInsts f.body
-  insts.any fun i => match i.op with
-    | .switchBr (.inst x) .. => (insts.find? (·.id == x)).any fun j => (f.types[j.ty]? matches some (.enum _ _ true _))
+  let exhaustive (t : TyId) : Bool := f.types[t]? matches some (.enum _ _ true _)
+  (selectorTys f).any (exhaustive ·.2) || insts.any fun i => match i.op with
+    | .switchBr (.inst x) .. => (insts.find? (·.id == x)).any (exhaustive ·.ty)
     | _ => false
 
 /-- The rule of an `enumSwitch`: a constructor's tag against the items' tags. -/
@@ -2369,7 +2393,8 @@ def opVals (op : Op) : List Val := (op.effects.values ++ op.effects.places).toLi
 
 def instIdsOf (vs : List Val) : List InstId := vs.filterMap fun | .inst k => some k | _ => none
 
-/-- Every loop with its enclosing blocks and loops, outer loops first. -/
+/-- Every loop, plain or of a labelled switch, with its body, its enclosing blocks and loops, outer loops first. The body
+of a labelled switch is its case chain. -/
 partial def loopCtx (bs ls : List InstId) (body : Array Inst) :
     Array (Inst × Array Inst × List InstId × List InstId) :=
   body.flatMap fun i => match i.op with
@@ -2377,6 +2402,8 @@ partial def loopCtx (bs ls : List InstId) (body : Array Inst) :
     | .loop b => #[(i, b, bs, ls)] ++ loopCtx bs (i.id :: ls) b
     | .condBr _ t e => loopCtx bs ls t ++ loopCtx bs ls e
     | .switchBr _ cs e => cs.flatMap (loopCtx bs ls ·.body) ++ loopCtx bs ls e
+    | .loopSwitchBr _ cs e => #[(i, dispatchCaptureBody i, bs, ls)] ++
+        cs.flatMap (loopCtx bs (i.id :: ls) ·.body) ++ loopCtx bs (i.id :: ls) e
     | .«try» _ b | .tryPtr _ b => loopCtx bs ls b
     | _ => #[]
 
@@ -2424,7 +2451,7 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
-  let hasLoop := insts.any (·.op matches .loop _)
+  let hasLoop := hasLoop f
   if sh.marked then throw "memory accesses in the scope of `noalias` parameters (`Zig.naMark`), which the semantics does not have"
   if let some i := sh.discarded[0]? then
     throw s!"inst {i}: a load that nothing reads (`Zig.loadDiscardBytes`), whose undefined bytes only the semantics rejects"
@@ -2432,7 +2459,6 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   -- The loop lemmas do not have the hypotheses of `Sig`.
   if hasLoop then if let some why := restricted? f then throw s!"a loop in a function with a parameter of {why}"
   if hasLoop && (insts.map (·.ty)).any (hasUnion f) then throw "a loop in a function with a tagged union"
-  if sh.other then throw "a dispatch loop"
   unless sh.byteLocals.isEmpty do throw "a byte local (`Zig.Bytes`)"
   unless Sem.wfBody [] [] f.body.toList do throw "a `br` or `repeat` that leaves no enclosing block or loop"
   let regs := registers f
@@ -2445,7 +2471,7 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   unless (Sem.slotsOf f).map (·.1) == sh.escaping.toList do
     throw "escaping locals out of the translator's order"
   -- The first top-level instruction that contains a loop.
-  let firstLoop := top.findIdx? fun i => (allInsts #[i]).any (·.op matches .loop _)
+  let firstLoop := top.findIdx? fun i => (allInsts #[i]).any (isLoop ·.op)
   -- A loop's lemmas read the escaping locals' addresses from the environment of the loop, and a state
   -- after a loop does not name them: their `alloc`s come before it.
   if let some l := firstLoop then
@@ -2474,7 +2500,7 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     throw "a nested loop in a function with escaping locals"
   for (l, caps) in sh.loops do
     let some li := insts.find? (·.id == l) | throw s!"inst {l}: a loop the translator does not name"
-    let body := match li.op with | .loop b => b | _ => #[]
+    let body := match li.op with | .loop b => b | _ => dispatchCaptureBody li
     let defined := (allInsts body).map (·.id)
     let free := ((allInsts body).toList.flatMap fun i => instIdsOf (opVals i.op)).eraseDups.filter (!defined.contains ·)
     for k in free do
@@ -3120,7 +3146,7 @@ it: Lean's default for each block, for each branch, for each 16 instructions and
 binder deeper for each instruction, so a body of more than 64 also gets a recursion depth for its length, which is
 at least the depth for the names in it. -/
 def stepBudget (f : Func) (insts : Array Inst := allInsts f.body) : Array String :=
-  let branches := insts.filter (·.op matches .condBr .. | .switchBr ..)
+  let branches := insts.filter (·.op matches .condBr .. | .switchBr .. | .loopSwitchBr ..)
   let units := (Sem.slotsOf f).length + branches.size + insts.size / 16
   (if units == 0 then #[] else #[s!"set_option maxHeartbeats {200000 * (units + 1)} in"]) ++
     if insts.size ≤ 64 then #[] else
@@ -3560,7 +3586,7 @@ def packedCasts (f : Func) : Array (TyId × TyId) :=
 def packedEqTys (f : Func) : Array TyId :=
   let tys := instTys f
   ((allInsts f.body).filterMap fun i => match i.op with
-    | .cmp _ a _ | .switchBr a .. => (valTy? tys a).filter (isPackedStruct f)
+    | .cmp _ a _ | .switchBr a .. | .loopSwitchBr a .. => (valTy? tys a).filter (isPackedStruct f)
     | _ => none).toList.eraseDups.toArray
 
 /-- The types whose bits `f` reads, writes or casts, and its packed structs (`packedIn`). -/
@@ -4818,7 +4844,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
   let viewLemmas := ["execFuncV", s!"view_{d}", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
     views.toList.flatMap fun v => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++
       if viewCalls then [s!"r{v.idx}"] else []
-  if (allInsts f.body).any (·.op matches .loop _) then
+  if hasLoop f then
     let (loopLines, stepProof) ← loopCert f sh ns gen air d false (callSet ++ ["execFuncV"])
       { mem := false, views, view := viewTerm, viewCalls }
     out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
@@ -5482,7 +5508,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
         s!"      {genResult f s.argNames (gen f) (isMem f)} := by",
         s!"  conv => rhs; rw [{unfoldName f (gen f)}]"]
       let sh := (shapes.find? (·.1 == f.name)).map (·.2) |>.getD default
-      if (allInsts f.body).any (·.op matches .loop _) then
+      if hasLoop f then
         let (loopLines, stepProof) ← loopCert f sh ns (gen f) (air f) d true calleeLemmas
           { mem := isMem f, answers := "callGen" }
         out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
@@ -5766,7 +5792,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
       s!"  conv => rhs; rw [{unfoldName f (genName f)}]"] ++
       (if s.errNames.isEmpty then #[] else
         #[s!"  simp only [List.contains_cons, List.contains_nil, Bool.or_false] at{s.errArgs}"])
-    let (loops, proof) ← if (allInsts f.body).any (·.op matches .loop _) then
+    let (loops, proof) ← if hasLoop f then
         loopCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns (genName f) (airName f) d calls
           (factNames ++ lemmasOf f) { mem := true, conc := some T }
       else do
@@ -6124,7 +6150,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       if s.errNames.isEmpty then #[] else
         #[s!"  simp only [List.contains_cons, List.contains_nil, Bool.or_false] at{s.errArgs}"]
     let sh := (shapes.find? (·.1 == f.name)).map (·.2) |>.getD default
-    if (allInsts f.body).any (·.op matches .loop _) then
+    if hasLoop f then
       let (loopLines, stepProof) ← loopCert f sh ns (genName f) (airName f) d calls calleeLemmas
         { mem := isMem f }
       lines := lines ++ loopLines ++ stmt ++ stepProof ++ #[""]

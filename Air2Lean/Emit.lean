@@ -6159,7 +6159,7 @@ certificate's kernel check is what makes it trustworthy. -/
 structure CertShape where
   localsName : String
   exitName : String
-  /-- Each `alloc`'s `Locals` field. -/
+  /-- The `Locals` field of each `alloc` and of each labelled switch's selector. -/
   fields : Array (InstId × String)
   escaping : Array InstId
   byteLocals : Array InstId
@@ -6169,8 +6169,8 @@ structure CertShape where
   blockTys : Array (InstId × TyId)
   /-- Each loop's captured parameters `(id, name)`, in order. -/
   loops : Array (InstId × Array (InstId × String))
-  /-- Extra `Exit` constructors or `Locals` fields (dispatch loops). -/
-  other : Bool
+  /-- The labelled switches: each has a `dispatch<k>` constructor. -/
+  dispatches : Array InstId
   /-- Some body is split into `part` definitions (`FCtx.cutPart`). -/
   split : Bool := false
   /-- Each memory access is followed by its mark for a `noalias` scope (`FCtx.noalias`). -/
@@ -6181,13 +6181,14 @@ structure CertShape where
 
 /-- The certificate shape of a function's emission context. -/
 def FCtx.certShape (fc : FCtx) : CertShape :=
-  { localsName := fc.localsName, exitName := fc.exitName, fields := fc.allocFields,
+  { localsName := fc.localsName, exitName := fc.exitName,
+    fields := fc.allocFields ++ fc.dispatchTys.map fun (id, _) => (id, dispatchFieldName id),
     escaping := fc.escaping, byteLocals := fc.byteLocals, brT := fc.brT, repT := fc.repT,
     blockTys := fc.blockTys,
     loops := fc.allInsts.filterMap fun i => match i.op with
-      | .loop _ => some (i.id, (fc.loopParams i).map fun (id, name, _) => (id, name))
+      | .loop _ | .loopSwitchBr .. => some (i.id, (fc.loopParams i).map fun (id, name, _) => (id, name))
       | _ => none,
-    other := !fc.dispatchTys.isEmpty, marked := fc.noalias.isSome,
+    dispatches := fc.dispatchTys.map (·.1), marked := fc.noalias.isSome,
     discarded := fc.allInsts.filterMap fun i => match i.op with
       | .load p => if fc.isMemPtr p && !fc.isVolatileVal p && !fc.isReferenced i.id then some i.id else none
       | _ => none }

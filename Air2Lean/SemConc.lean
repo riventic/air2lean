@@ -71,22 +71,26 @@ theorem bind_congr_returns [SpawnTargets Tgt] {α β : Type} {x : ConcM Tgt α} 
     {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂ :=
   LoopMonad.returns_congr hx h
 
+/-- What the mapped results of a run satisfy, its results satisfy through the map. -/
+theorem returns_of_map [SpawnTargets Tgt] {α β : Type} {P : β → Prop} {f : α → β} {x : ConcM Tgt α}
+    (h : Returns P (f <$> x)) : Returns (fun a => P (f a)) x := by
+  intro n m
+  have := h n m
+  revert this
+  show AllLeaves _ (Zig.CoN.bind _ _) → _
+  generalize x n m = y
+  intro hy
+  induction y with
+  | leaf r => rcases r with _ | _ | a <;> exact hy
+  | sync op m₀ k ih => exact fun r m => ih r m (hy r m)
+
 /-- What every result of a loop of the semantics satisfies, the generated loop it commutes with
 satisfies for its encoded results. -/
 theorem returns_transfer [SpawnTargets Tgt] {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {x₁ : Zig.CM Tgt σ₁ ε₁}
     {x₂ : Zig.CM Tgt σ₂ ε₂} {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂}
     (heq : x₁.run (F s) = mapRes enc F <$> x₂.run s) (hok : Ok P x₁) :
-    Returns (fun r => P (enc r.1)) (x₂.run s) := by
-  have h : Returns (fun r => P r.1) (mapRes enc F <$> x₂.run s) := heq ▸ hok (F s)
-  intro n m
-  have := h n m
-  revert this
-  show AllLeaves _ (Zig.CoN.bind _ _) → _
-  generalize x₂.run s n m = y
-  intro hy
-  induction y with
-  | leaf r => rcases r with _ | _ | a <;> exact hy
-  | sync op m₀ k ih => exact fun r m => ih r m (hy r m)
+    Returns (fun r => P (enc r.1)) (x₂.run s) :=
+  returns_of_map (P := fun r => P r.1) (heq ▸ hok (F s))
 
 /-! ## Normal form
 
