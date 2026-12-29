@@ -243,15 +243,6 @@ def loopInv (P : Proto Tgt Gh) (T : FAssn) {σ : Type} (_ : σ) (G : ThreadId �
     (_ : Nat) : Prop :=
   m.current = 0 ∧ ∃ rM rL, T rM ∧ P.inv (upd G 0 (gH rM rL { ph := .run })) m
 
-/-- The loop's end: `main` holds the mutex and read `ready = true`, or it is out of the mutex, after a
-wait whose result `x` ended the receiver. -/
-def loopPost (P : Proto Tgt Gh) (T : FAssn) (W : ω → Prop) (r : X.E × X.σ) (G : ThreadId → Gh)
-    (m : Mem) (_ : Nat) : Prop :=
-  m.current = 0 ∧ ((r.1 = X.stop ∧ ∃ rM rL, T rM ∧
-      P.inv (upd G 0 (gH rM rL { ph := .run })) m ∧ (G 1).2.ph.hasR = true) ∨
-    ∃ x, r.1 = X.ret (out x) ∧ leave x = true ∧ W x ∧
-      ∃ rM, T rM ∧ P.inv (upd G 0 (gO rM { ph := .run })) m)
-
 variable {io : ι} (hM : (proto (X.lo b V tls) prodOf).Gives (M.env io)) {T : FAssn}
   (hpl : ∀ r, T r → r.Plain) {W : ω → Prop}
   -- the obligation of the wait: `main`, which holds the mutex and read `ready = false`, holds it
@@ -267,40 +258,9 @@ variable {io : ι} (hM : (proto (X.lo b V tls) prodOf).Gives (M.env io)) {T : FA
 
 include hM hpl hw
 
-theorem loop_body (s : X.σ) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (h : loopInv (proto (X.lo b V tls) prodOf) T s G m d) :
-    (proto (X.lo b V tls) prodOf).WP 0 ((X.body (X.lo b V tls).st.ptr io).run s)
-      (fun r G' m' d' =>
-        if X.again r.1 then loopInv (proto (X.lo b V tls) prodOf) T r.2 G' m' d' ∧
-          (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : X.σ) => 0) s)
-        else X.loopPost (proto (X.lo b V tls) prodOf) T W r G' m' d') G m d := by
-  obtain ⟨hc, rM, rL, hT, hi⟩ := h
-  rw [X.body_eq, loopOf]
-  simp only [X.after_eq]
-  fsym [WP.liftMem_pure (projI (Lo := X.lo b V tls) (prodOf := prodOf) _ _) rfl,
-    (fitsL (Lo := X.lo b V tls) (prodOf := prodOf)).wp_tick_plain,
-    wp_holdRun (Lo := X.lo b V tls) (prodOf := prodOf), hw,
-    wp_unlockRun (Lo := X.lo b V tls) (prodOf := prodOf) M rfl rfl io hM, hpl,
-    X.again_rep, X.again_stop, X.again_ret, loopInv, loopPost]
-
 /-- **A receiver**: the producer's 7, or what it makes of the result of a wait that ended it; `main` is
 out of the mutex and of the condition, so it can wait again. -/
 theorem receive_wp {rM : Res} (hT : T rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    (hi : (proto (X.lo b V tls) prodOf).inv (upd G 0 (gO rM { ph := .run })) m) :
-    (proto (X.lo b V tls) prodOf).WP 0 (X.receive (X.lo b V tls).st.ptr io)
-      (fun r G' m' _ => (r = val 7 ∨ ∃ x, r = out x ∧ leave x = true ∧ W x) ∧ m'.current = 0 ∧
-        ∃ rM', T rM' ∧ (proto (X.lo b V tls) prodOf).inv (upd G' 0 (gO rM' { ph := .run })) m')
-      G m d := by
-  rw [X.receive_eq, receiveOf]
-  fsym [WP.liftMem_pure (projI (Lo := X.lo b V tls) (prodOf := prodOf) _ _) rfl,
-    wp_lockM (Lo := X.lo b V tls) (prodOf := prodOf) M rfl rfl io hM,
-    WP.loop _ _ (loopInv (proto (X.lo b V tls) prodOf) T) (fun _ => 0)
-      (X.loopPost (proto (X.lo b V tls) prodOf) T W) (X.loop_body hM hpl hw),
-    wp_holdRun (Lo := X.lo b V tls) (prodOf := prodOf), vOf_ready,
-    wp_unlockRun (Lo := X.lo b V tls) (prodOf := prodOf) M rfl rfl io hM, hpl,
-    loopInv, loopPost, X.k_stop, X.k_ret, readOf, X.fin_ret]
-
-theorem receive_wp' {rM : Res} (hT : T rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : (proto (X.lo b V tls) prodOf).inv (upd G 0 (gO rM { ph := .run })) m) :
     (proto (X.lo b V tls) prodOf).WP 0 (X.receive (X.lo b V tls).st.ptr io)
       (fun r G' m' _ => (r = val 7 ∨ ∃ x, r = out x ∧ leave x = true ∧ W x) ∧ m'.current = 0 ∧
