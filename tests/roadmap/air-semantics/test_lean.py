@@ -1384,7 +1384,8 @@ REGISTRY_CERTIFIED = {'0.14.1': FILES_CERTIFIED, '0.15.2': FILES_CERTIFIED, '0.1
 # theorem that must break. The first oracle has no answer, which satisfies every inequality; the second reads
 # another argument.
 MODEL_MUTANTS = {
-    'model-oracle-stuck': ('⟨models⟩', '⟨fun _ _ => StateT.lift stuck⟩', 'air2lean_model_0_call'),
+    'model-oracle-stuck': ('Models program := ⟨models⟩', 'Models program := ⟨fun _ _ => StateT.lift stuck⟩',
+                           'air2lean_model_0_call'),
     'model-other-decoder': ('air2lean_model_0 ((args.getD 0 .void).toBV 32)', 'air2lean_model_0 ((args.getD 1 .void).toBV 32)',
                             'models_air2lean_model_0'),
 }
