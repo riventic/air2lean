@@ -415,7 +415,7 @@ theorem load_ptr {f : Func} {E : Env} {x : InstId} {tp : TyId} {q : Value} (hx :
     simp only [evalMem, hp]
   rw [hm]
   simp only [operand, hx]
-  cases q <;> first | cases hq | (funext fr m; rfl)
+  cases q <;> first | exact nomatch hq | (funext fr m; rfl)
 
 theorem lift_drop {α β γ : Type} (x : MemM α) (k : α → MemM Unit) (b : β) (c : γ) :
     (liftMem (x >>= fun a => k a >>= fun _ => pure b) >>= fun _ => pure c : SM γ) =
@@ -444,10 +444,10 @@ theorem store_ptr {f : Func} {E : Env} {x : InstId} {tp : TyId} {q : Value} (hx 
   have hs : (liftMem (evalMem f E ⟨id, ty, .store (.inst x) v⟩) >>= fun _ => pure none : SM (Option Value)) =
       StateT.lift (StateT.lift (ptrOperand f E (.inst x)) >>= fun qa => storeAs f E qa.1 qa.2 v) >>= fun _ => pure none := by
     rw [hm]
-    exact lift_drop _ _ _
+    exact lift_drop _ _ _ _
   rw [← hs]
   simp only [operand, hx]
-  cases q <;> first | cases hq | (funext fr m; rfl)
+  cases q <;> first | exact nomatch hq | (funext fr m; rfl)
 
 end Retype
 
