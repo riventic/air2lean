@@ -142,8 +142,9 @@ inductive Value where
   it (`Zig.Byte`: undefined, a pointer's byte, …), as the generated `structure U where bytes :
   Vector Zig.Byte n` is (§Extern and packed unions). Its AIR type (`Env`) tells which union. -/
   | bytes (bs : Array Zig.Byte)
-  /-- A std object that the model owns (`Zig.ModelHandle`): a `std.Thread` by its thread id, `std.Io`.
-  Only the bound concurrent calls take and make one (`evalBound`). -/
+  /-- A std object that the model owns (`Zig.ModelHandle`): a `std.Thread` by its thread id, `std.Io`, and an
+  `Io.Group` without tasks (`Io.Group.init`; one with tasks is no value, as in ZigLean).
+  Only the bound concurrent calls take a thread or an `Io` and make a thread (`evalBound`). -/
   | handle (h : Zig.ModelHandle)
   deriving DecidableEq, Inhabited
 
@@ -923,6 +924,7 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .enum _ _ exhaustive fields, w@(.int ..) => !exhaustive || w.named fields
   | .thread, .handle (.thread _) => true
   | .io, .handle .io => true
+  | .ioGroup, .handle .ioGroup => true
   | _, _ => false
 
 /-- The length of a slice is a `usize` of the target (`Value.slice` keeps it as a `u64`). -/
@@ -1591,6 +1593,13 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
           | .handle .io => some ⟨⟩
           | _ => none)
       else none
+    -- `Io.Group`: 16 bytes, at 64-bit pointers only (`Check.lean`'s `modelLayout`). A group with tasks has other
+    -- bytes, whose load is `.unspecified` (`Zig.IoGroup`'s dictionary).
+    | some .ioGroup => if f.dialect.ptrBytes == 8 then
+        some (encVia (inferInstance : Zig.Enc Zig.IoGroup) (fun _ => .handle .ioGroup) fun
+          | .handle .ioGroup => some ⟨⟩
+          | _ => none)
+      else none
     | some (.ptr ..) =>
       if f.plainPtr t then ptrValEnc f
       else if f.plainSlice t then sliceValEnc f
@@ -1639,10 +1648,10 @@ def errTy (f : Func) (t : TyId) : Bool :=
   | some (.errorSet _) | some (.errorUnion ..) => true
   | _ => false
 
-/-- `std.Thread` or `std.Io`, whose value is a model handle (`Value.handle`). -/
+/-- `std.Thread`, `std.Io` or `Io.Group`, whose value is a model handle (`Value.handle`). -/
 def handleTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with
-  | some .thread | some .io => true
+  | some .thread | some .io | some .ioGroup => true
   | _ => false
 
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, a nullable
@@ -1893,12 +1902,17 @@ def constOf (v : Option Value) : Result Value :=
   | some v => pure v
   | none => stuck
 
+/-- The constant with `n` parts of a type `t` without fields or items: `Io.Group.init`, the one constant of
+`Io.Group`, which has no parts in the decoded AIR (`Air/Json.lean`'s `ioGroupInit`). -/
+def groupInit (f : Func) (t : TyId) (n : Nat) : Result Value :=
+  if f.types[t]? == some .ioGroup && n == 0 then pure (.handle .ioGroup) else stuck
+
 mutual
 
 /-- A constant without an instruction reference: an integer, `bool`, `void`, a pointer or a slice, an
 optional (`null` or a payload), an error, an error union (an error or a payload) and an array, struct or
-tuple of these (`Val.agg`, the items of an array with a sentinel include the sentinel). The type of
-each part is the constant's own. -/
+tuple of these (`Val.agg`, the items of an array with a sentinel include the sentinel), or `Io.Group.init`
+(`groupInit`). The type of each part is the constant's own. -/
 def constAgg (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
@@ -1913,7 +1927,8 @@ def constAgg (f : Func) : Val → Result Value
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
   | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constAgg f v)) else stuck
   | .agg t ⟨elems⟩ =>
-    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck
+    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems))
+    else groupInit f t elems.length
   -- A tagged union: its tag and its payload (`unionTy`).
   | .unionVal t idx v => match unionTagVal? f t idx with
     | some tag => if unionTy f t then do pure (.ofList [tag, ← constAgg f v]) else stuck
@@ -3990,6 +4005,8 @@ def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyI
         undefLanes f t c e.size (constParts f blockOf false (List.replicate n c) elems)
           (packedInits f true (List.replicate n c) elems)
       else joined (some e) ((elems.mapM fun v => (scalarInit f blockOf v).bind (ofTy f c)).map .ofList)
+    -- `Io.Group.init` (`groupInit`).
+    | some .ioGroup, e => if elems.length == 0 then joined e (some (.handle .ioGroup)) else none
     | _, _ => none
   | .optSome t' v =>
     if !sameTy f t' t then none else
@@ -6259,9 +6276,9 @@ def kindReason (f : Func) : Nat → TyId → Option String
         else if layout == "packed" && (packedUnion? f t).isNone then
           some "packed union values with a field that is not packable here: a pointer, or a packed union without a dictionary (stage 4)"
         else none
-    -- A thread's handle and `std.Io` (`Value.handle`): results and arguments of the bound calls.
-    | some .thread | some .io => none
-    | some .ioGroup => some "`std.Io.Group` values (stage 6)"
+    -- A thread's handle, `std.Io` and `Io.Group` (`Value.handle`): the bound calls take and make the first two and
+    -- take a pointer to the last.
+    | some .thread | some .io | some .ioGroup => none
     | some (.future _) => some "`std.Io.Future` values (stage 6)"
     | some (.floatExpr _) => some "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
@@ -6396,8 +6413,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | some (.vector ..) => if (encFor f t).isSome then none
     else some "a vector in memory whose lanes or layout have no memory encoding here (stage 5)"
-  | some .thread | some .io => if (encFor f t).isSome then none
-    else some "a thread's handle or `std.Io` in memory at a target without its encoding (not staged)"
+  | some .thread | some .io | some .ioGroup => if (encFor f t).isSome then none
+    else some "a thread's handle, `std.Io` or `Io.Group` in memory at a target without its encoding (not staged)"
   | _ => some "`void` in memory (not staged)"
 
 /-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
