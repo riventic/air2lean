@@ -8131,6 +8131,11 @@
           "category": "other"
         },
         {
+          "name": "chain-open-calls-unchecked",
+          "path": "tests/roadmap/air-semantics/chain_mutations.py",
+          "category": "other"
+        },
+        {
           "name": "view-call-slot-unchecked",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"

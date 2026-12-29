@@ -38,7 +38,10 @@ CHAIN = {
     # Two programs whose functions have other types: another function behind a pointer.
     'chain-shell-without-types': one('def shell (f : Func) : Func := f.withBody #[] {}',
                                      'def shell (f : Func) : Func := { f.withBody #[] {} with types := #[] }',
-                                     '', proof=['fnTable_shell']),
+                                     '', proof=['fnLookup_shell']),
+    # Two programs whose calls of an open type have other result types.
+    'chain-open-calls-unchecked': one('''∨ q.funcs.toList.map (callTys (openKey (openTys p))) =
+      p.funcs.toList.map (callTys (openKey (openTys p))) ∧''', '∨ True ∧', '', proof=['openCall_of_shells']),
 }
 
 # mutations.py's runner over this family alone.
