@@ -82,7 +82,7 @@ theorem placeholder_ok :
     Drop.dropOk .ub keepAll placeholderFold (fun id => #[10, 3, 1][id]?) placeholder = true := by
   have h : placeholder.ptrTy 10 = true := rfl
   simp [Drop.dropOk, slotsOf, allocsBody, allocsInst, Drop.okBody, Drop.okInst, Drop.aloneOk, Drop.fused,
-    Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, makesPtr, formation, ptrCast, freeBody,
+    Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, makesPtr, formation, ptrCast, Val.isUndef, freeBody,
     freeInst, freeOp, opVals, clearOf, freeVal, placeholder, fn, keepAll, placeholderFold] at h ⊢
   exact h
 

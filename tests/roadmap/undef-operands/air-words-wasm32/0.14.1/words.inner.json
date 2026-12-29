@@ -1,0 +1,370 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-freestanding-none",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "bulk_memory",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "words.inner",
+ "module": "root",
+ "src": {
+  "file": "words.zig",
+  "module": "words",
+  "decl_line": 24
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 2,
+   "tag": "ret_ptr",
+   "ty": 3
+  },
+  {
+   "id": 3,
+   "tag": "struct_field_ptr_index_0",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 21
+  },
+  {
+   "id": 5,
+   "tag": "struct_field_val",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 0
+    }
+   ],
+   "index": 0
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 23
+  },
+  {
+   "id": 7,
+   "tag": "struct_field_val",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 5
+    }
+   ],
+   "index": 2
+  },
+  {
+   "id": 8,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 3
+    },
+    {
+     "inst": 7
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "tag": "struct_field_ptr_index_1",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 33
+  },
+  {
+   "id": 11,
+   "tag": "struct_field_val",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 0
+    }
+   ],
+   "index": 2
+  },
+  {
+   "id": 12,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 35
+  },
+  {
+   "id": 13,
+   "tag": "array_elem_val",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 11
+    },
+    {
+     "ty": 8,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 38
+  },
+  {
+   "id": 15,
+   "tag": "struct_field_val",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 13
+    }
+   ],
+   "index": 0
+  },
+  {
+   "id": 16,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 9
+    },
+    {
+     "inst": 15
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 18,
+   "tag": "ret_load",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "struct",
+   "name": "words.Nest",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "x",
+     "ty": 5,
+     "offset": 0
+    },
+    {
+     "name": "n",
+     "ty": 10,
+     "offset": 12
+    },
+    {
+     "name": "y",
+     "ty": 7,
+     "offset": 16
+    }
+   ],
+   "abi_size": 40,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "words.Two",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "a",
+     "ty": 6,
+     "offset": 0
+    },
+    {
+     "name": "b",
+     "ty": 6,
+     "offset": 4
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 1,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 6,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "words.Three",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "a",
+     "ty": 6,
+     "offset": 0
+    },
+    {
+     "name": "n",
+     "ty": 10,
+     "offset": 4
+    },
+    {
+     "name": "b",
+     "ty": 6,
+     "offset": 8
+    }
+   ],
+   "abi_size": 12,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 10,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "array",
+   "len": 2,
+   "child": 5,
+   "sentinel": false,
+   "abi_size": 24,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  }
+ ]
+}

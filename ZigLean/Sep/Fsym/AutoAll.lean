@@ -13,6 +13,7 @@ import ZigLean.Sep.Inv.ArrMove
 import ZigLean.Sep.Inv.Prefix
 import ZigLean.Sep.Inv.Fill
 import ZigLean.Sep.Inv.Sift
+import ZigLean.Sep.Inv.Switch
 import ZigLean.Sep.Mem.Typed
 import ZigLean.Sep.Thread.Share
 import ZigLean.Sep.Mem.Try

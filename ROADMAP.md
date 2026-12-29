@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(374 rows: 96 open, 278 closed); the open rows are [below](#open-engine-rows).
+(375 rows: 97 open, 278 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -45,10 +45,10 @@ In the order in which it should be finished.
 
 | ID | What is missing for acceptance | Where it stands |
 |---|---|---|
-| [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | rules on main (#1613, #1638); the audit runs at 8f466e0fbb since 2026-12-29 |
+| [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | at 8f466e0fbb 43 of 45 parts pass; part 5: #1660; part 11: `claude/v02-carry-total`; then all parts again |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
-| [P09](#p09-generated-invariants) | loop families without a generator (48 loops); join states of the patched arena's `alloc` | labelled `switch`: `claude/p09-switch-loop`; next families below |
-| [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | `claude/v01-undef-pointers`, `claude/v01-asm-semantics`; steps 7 to 9 |
+| [P09](#p09-generated-invariants) | loop families without a generator (44 loops); join states of the patched arena's `alloc` | next families below |
+| [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | `claude/v01-asm-semantics`, `claude/v01-io-group`; steps 7 to 9 |
 | [V02](#v01-and-v02-certified-translation) | a certificate that Lean accepts for every accepted translation | `claude/v02-certs-accepted`; steps 7, 10 and 12 below |
 
 ### E03: environment operations
@@ -80,10 +80,10 @@ In the order in which it should be finished.
   hand-written states where paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612).
   Two attempts at the cost of one walk (#1617, #1655) lose proofs or make the slowest one slower and do not land
-  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 48 hand-written loop
+  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 44 hand-written loop
   invariants remain, listed by family in [invariant synthesis](docs/invariant-synthesis.md).
-- **Done last:** the order of a binary heap in both directions (#1636).
-- **In work:** loops of a labelled `switch` (`claude/p09-switch-loop`).
+- **Done last:** the order of a binary heap in both directions (#1636); loops of a labelled `switch` (#1662), but for a computed
+  next state (`countdown`, 2).
 - **Next families:** concurrent protocol loops (18), the two outer loops of `des_queue_drain` (16, in 8 translations),
   the running dot product (4), loops that call through a function pointer.
 ### V01 and V02: certified translation
@@ -91,11 +91,11 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 21,622 functions of the committed exports that the translator accepts, the semantics covers 21,103
+Of the 21,858 functions of the committed exports that the translator accepts, the semantics covers 21,512
 (2026-12-29), and the generator writes a certificate for 12,538. Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
 at da969df82f, 865 are accepted since #1645; 198 of `interfaces/air` are rejected and not pinned. A complete run is owed
-and follows `claude/v02-certs-accepted`. The largest groups without semantics are `undefined` pointer operands (173), inline
+and follows `claude/v02-certs-accepted`. The largest groups without semantics are inline
 assembly (105), flagged float operations (63) and `std.Io.Group` values and futures (42 each); a function can count in several.
 | Step | What is left | Branch |
 |---|---|---|
@@ -192,7 +192,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [ptr-from-int-held-block](docs/engine-ledger.md#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | - |
 | [errunion-local-record](docs/engine-ledger.md#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | 2 |
 | [p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | 1 |
-| [invgen-switch-loop](docs/engine-ledger.md#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | 2 |
+| [invgen-switch-loop](docs/engine-ledger.md#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | 1 |
 | [invgen-heap-order](docs/engine-ledger.md#row-invgen-heap-order) | No generator family states the order of a binary heap | 1 |
 | [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 2 |
 | [invgen-credit-call-loop](docs/engine-ledger.md#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | 1 |
@@ -242,6 +242,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-fnptr-array-constant](docs/engine-ledger.md#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | - |
 | [joined-fact-once](docs/engine-ledger.md#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | - |
 | [local-array-literal-store](docs/engine-ledger.md#row-local-array-literal-store) | A store at a literal index of a local array finds no rule | - |
+| [arith-word-argument](docs/engine-ledger.md#row-arith-word-argument) | A word argument of a specification function is compared only as it is written | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

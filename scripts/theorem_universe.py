@@ -69,7 +69,6 @@ GATES = {
     "tests/roadmap/global-payload-pointers/GeneratedProofs.lean":
         "tests/roadmap/global-payload-pointers/check-generated.sh",
     "tests/roadmap/indirect-calls/Bridge.lean": "tests/roadmap/indirect-calls/check.sh",
-    "tests/roadmap/dispatch-templates/TokenizerProof.lean": "tests/roadmap/dispatch-templates/check.sh",
     "tests/roadmap/env-boundaries/Writer/EnvWriter16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/Writer/EnvWriter17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/event-reuse/EventReuse/GroupClient.lean": "tests/roadmap/event-reuse/check.sh",

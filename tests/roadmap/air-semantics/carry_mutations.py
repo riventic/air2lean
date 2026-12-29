@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Mutants of the values carried as bytes (V01): the interpreter's arms (`Air2Lean/Sem.lean`) and the pass that
-writes the translator's decision out (`Air2Lean/SemCarry.lean`); Q02, docs/mutation-map.md.
+"""Mutants of the values carried as bytes (V01): the interpreter's arms (`Air2Lean/Sem.lean`), the pass that
+writes the translator's decision out (`Air2Lean/SemCarry.lean`), and the pass that reads a word for each `undefined`
+pointer (`Air2Lean/SemUndefPtr.lean`); Q02, docs/mutation-map.md.
 
     python3 -B tests/roadmap/air-semantics/carry_mutations.py [--list] [--only NAME]... [--jobs N]
 
@@ -14,7 +15,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mutations  # noqa: E402
-from mutations import one  # noqa: E402
+from mutations import both, one  # noqa: E402
 
 # name -> the edit of Air2Lean/Sem.lean, and the SemArms checks that must fail.
 CARRIED = {
@@ -84,14 +85,28 @@ CARRIED = {
     'store-undefined-zero': one('  | some _, .bytes bs => Zig.storeBytes p align bs',
                                 '  | some _, .bytes bs => Zig.storeBytes p align (bs.map fun | .undef => .int 0 | b => b)',
                                 'carried.store.parts carried.store.undef'),
+    # The cast that reads a word for an `undefined` pointer.
+    'undefined-pointer-no-word': one('then do pure (.ptr (← Zig.undefPtr))', 'then pure (.ptr ⟨none, -1⟩)',
+                                     'words.arg words.result words.block'),
+    'undefined-pointer-address': one('then do pure (.ptr (← Zig.undefPtr))',
+                                     'then do pure (.ptr ⟨none, ((← Zig.arbitraryWord).toNat : Int)⟩)',
+                                     'words.arg words.result words.block'),
+    'undefined-pointer-stricter-cast': one('  | .undef t => f.admitsUndefPtr t && (ptrAlignOf f t).any (b ≤ ·)\n',
+                                           '  | .undef t => f.admitsUndefPtr t\n',
+                                           'undef.cast.stricter undef.cast.stricter.outside'),
 }
 
 # name -> the edit of Air2Lean/SemCarry.lean, and the SemArms checks that must fail.
 PASS = {
-    'carry-operand-left': one('  if c.undefd v || nan && c.exactNan v then', '  if false then',
+    'carry-operand-left': one('  if c.undefd v || ptrs && anyUndef v || nan && c.exactNan v then', '  if false then',
                               'carry.arg.part carry.result'),
+    # An undefined pointer of a value carried as bytes is undefined bytes, unless one of the callees reads a word for it.
+    'carry-pointers-left': one('  if c.undefd v || ptrs && anyUndef v ||', '  if c.undefd v ||',
+                               'words.carried.arg words.carried.result words.carried.make'),
+    'carry-pointer-parts-left': one('    | e => if anyUndef e ||', '    | e => if c.undefd e ||', 'words.carried.result.nested'),
+    'carry-mixed-callees': one('      let word := anyUndef a && ', '      let word := false && ', 'fn.undef.mixed'),
     # A NaN constant: exact bits where the emitter writes them, undefined ones elsewhere.
-    'carry-nan-defined-left': one('  if c.undefd v || nan && c.exactNan v then', '  if c.undefd v then', 'carry.nan.defined'),
+    'carry-nan-defined-left': one(' || nan && c.exactNan v then', ' then', 'carry.nan.defined'),
     'carry-nan-exact-in-optional': one('if !exact && c.exactNan e then viaTuple is t e false', 'if false then viaTuple is t e false',
                                        'carry.nan.opt carry.nan.wrap'),
     'carry-unread-parameter-plain': one('if a.hasUndefExcept f.admitsUndefPtr || a.insts', 'if a.insts', 'carry.arg.unread'),
@@ -109,13 +124,32 @@ PASS = {
     'carry-used-load-as-unused': one('      if !used.contains i.id && ', '      if ', 'carry.load.used'),
 }
 
+# name -> the edit of Air2Lean/SemUndefPtr.lean, and the SemArms checks that must fail: the count and the order of the
+# words, and the operands that read none.
+WORDS = {
+    'words-read-twice': one('  | .undef t => Carry.emit is t (.bitcast false v)\n',
+                            '  | .undef t => do\n    let (is, _) ← Carry.emit is t (.bitcast false v)\n'
+                            '    Carry.emit is t (.bitcast false v)\n',
+                            'words.arg words.result words.block words.make words.item'),
+    'words-parts-reversed': one('  vs.foldlM (init := (is, #[])) fun (is, out) v => do\n',
+                                '  (fun r => (r.1, r.2.reverse)) <$> vs.reverse.foldlM (init := (is, #[])) fun (is, out) v => do\n',
+                                'words.arg.part words.result words.make words.item'),
+    'words-arguments-reversed': both([('    for (a, k) in args.zipIdx do\n', '    for (a, k) in args.zipIdx.reverse do\n'),
+                                      ("      as := as.push a'\n", "      as := #[a'] ++ as\n")], 'words.arg words.arg.part'),
+    'words-for-unread-argument': one('  if !Carry.anyUndef v || v.hasUndefExcept f.admitsUndefPtr then', '  if !Carry.anyUndef v then',
+                                     'words.arg.unread'),
+    'words-for-carried-argument': one('if ns.any fun n => f.raw.args.contains (n, k) then', 'if false then', 'words.carried.arg'),
+    'words-for-carried-value': one('    if raw then return #[i]\n', '    if false then return #[i]\n',
+                                   'words.carried.result words.carried.result.nested words.carried.make'),
+}
+
 # mutations.py's runner over this family alone.
 mutations.SELF = 'tests/roadmap/air-semantics/carry_mutations.py'
-mutations.GROUPS = {'carried': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
-                    'pass': ('Air2Lean/SemCarry.lean', 'tests/roadmap/air-semantics/SemArms.lean')}
-mutations.COMPILED = ['Air2Lean/Sem.lean', 'Air2Lean/SemCarry.lean']
-mutations.MUTANTS = {name: (group, mutant) for group, family in (('carried', CARRIED), ('pass', PASS))
-                     for name, mutant in family.items()}
+FAMILIES = {'carried': ('Air2Lean/Sem.lean', CARRIED), 'pass': ('Air2Lean/SemCarry.lean', PASS),
+            'words': ('Air2Lean/SemUndefPtr.lean', WORDS)}
+mutations.GROUPS = {group: (path, 'tests/roadmap/air-semantics/SemArms.lean') for group, (path, _) in FAMILIES.items()}
+mutations.COMPILED = [path for path, _ in FAMILIES.values()]
+mutations.MUTANTS = {name: (group, mutant) for group, (_, family) in FAMILIES.items() for name, mutant in family.items()}
 
 
 if __name__ == '__main__':

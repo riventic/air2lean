@@ -9,6 +9,7 @@ import Air2Lean.InvGenDigest
 import Air2Lean.InvGenCalls
 import Air2Lean.InvGenRetry
 import Air2Lean.InvGenSwap
+import Air2Lean.InvGenSwitch
 import Air2Lean.Revision
 
 /-!
@@ -32,7 +33,8 @@ mode (all on the lookup path of `LEAN_PATH`: run it under `lake env` after
 module too (its source `FILE` is recorded as an input), and `--contract NAME` names a theorem of
 it, the contract of a function that a loop calls or of an inner loop that it runs
 (`Air2Lean/InvGenSwept.lean`), or a definition: a list node's assertion, a condition on a loop's
-parameters or a sum over a list's items (`Air2Lean/InvGenKeep.lean`), the specification of a loop's items (`Zig.ItemSpec`), or the
+parameters or a sum over a list's items (`Air2Lean/InvGenKeep.lean`), the specification of a loop's items (`Zig.ItemSpec`),
+what is left to compute from a state of a `switch` (`Air2Lean/InvGenSwitch.lean`), or the
 statement of a function that runs a loop (`Air2Lean/InvGenRetry.lean`). With contracts, the output holds the loops that
 use one of them (the others are in the module's file generated without contracts). It reads the module's loops and
 allocator states (`Air2Lean.InvGen.statesOf`), and writes the generated
@@ -108,7 +110,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
           { module := `ZigLean.Sep.Inv.Swept }, { module := `ZigLean.Sep.Inv.Consumed },
           { module := `ZigLean.Sep.Inv.Fold }, { module := `ZigLean.Sep.Inv.Fill },
           { module := `ZigLean.Sep.Inv.Prefix }, { module := `ZigLean.Sep.Inv.Sift },
-          { module := `ZigLean.Sep.Inv.TSum }] ++
+          { module := `ZigLean.Sep.Inv.TSum }, { module := `ZigLean.Sep.Inv.Switch }] ++
         specNames.map fun (m : Name) => ({ module := m } : Import)
     let env ← importModules imports {} (loadExts := true)
     -- The default heartbeat limit: a run is bounded and deterministic, never timed.
@@ -119,7 +121,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
             Air2Lean.InvGen.statesOf module.toName ns.toName pointees else pure #[]
         Air2Lean.InvGen.generate module.toName ns.toName generatorRecord (Json.arr inputs)
           specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
-          #[Air2Lean.InvGen.retryFamily, Air2Lean.InvGen.sweptFamily, Air2Lean.InvGen.keepFamily,
+          #[Air2Lean.InvGen.switchFamily, Air2Lean.InvGen.retryFamily, Air2Lean.InvGen.sweptFamily, Air2Lean.InvGen.keepFamily,
             Air2Lean.InvGen.offerFamily, Air2Lean.InvGen.consumeFamily,
             Air2Lean.InvGen.heapFamily, Air2Lean.InvGen.swapFamily, Air2Lean.InvGen.branchFamily,
             Air2Lean.InvGen.indexedFamily, Air2Lean.InvGen.callsFamily]

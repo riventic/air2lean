@@ -160,7 +160,7 @@ def castAfter : Func :=
 
 theorem cast_moves : Sink.sinkFunc moved castBefore = castAfter := by
   simp [Sink.sinkFunc, Walk.func, Walk.body, Walk.inst, Func.withBody, Sink.sinkHead,
-    Sink.passable, Sink.passOp, makesPtr, ptrCast, Func.ptrTy, Func.plainPtr, Func.nullPtr,
+    Sink.passable, Sink.passOp, makesPtr, ptrCast, Val.isUndef, Func.ptrTy, Func.plainPtr, Func.nullPtr,
     plainPtrOf, Layout.isLanePtr, quiet, formation, checkBody, panicHead, freeBody, freeInst, freeOp, opVals, freeVal,
     castBefore, castAfter, check, fn, moved, types, layouts, ptrLayout]
 

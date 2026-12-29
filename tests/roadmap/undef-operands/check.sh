@@ -74,6 +74,12 @@ for observe in "$work"/observe/*; do
   rows EvalObserve "$observe"
   diff tests/roadmap/undef-operands/expected-observe.txt "$observe/rows.txt"
 done
+# Each `undefined` pointer of an operand reads one oracle word, in operand order (words.zig), at both pointer widths.
+for words in "$work"/words/*; do
+  "${lean_cmd[@]}" -R "$words" -o "$words/UndefWords/Gen.olean" "$words/UndefWords/Gen.lean"
+  rows EvalWords "$words"
+  diff tests/roadmap/undef-operands/expected-words.txt "$words/rows.txt"
+done
 # The former answers: each mutant gives its root a definite result, which expected-observe.txt rejects.
 # mutant NAME ROOT SED DEFINITION: the 0.17.1 translation with the edit SED and DEFINITION after its import.
 mutant() {
