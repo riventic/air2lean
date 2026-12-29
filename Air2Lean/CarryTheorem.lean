@@ -88,16 +88,21 @@ theorem execFunc_step {P : Plan} {f g : Func} {raw : RawValues} (h : step P f ra
         show ∀ b ps r raw, (f.withCarried b ps r raw).name = f.name from fun _ _ _ _ => rfl,
         show ∀ b ps r raw, (f.withCarried b ps r raw).params = ps from fun _ _ _ _ => rfl,
         show ∀ b ps r raw, (f.withCarried b ps r raw).body = b from fun _ _ _ _ => rfl, hw, he, hf]
-      refine .bind_same fun _ => .bind_same fun _ => .bind_same fun slots => ?_
-      refine .bind (body_sim (c := ⟨p, f, vs, o, fun _ => none, slots⟩) hwf ha hnc ho hl f.body.toList _ _
-        ⟨fun _ _ => rfl, fun _ _ _ => .inl ⟨rfl, rfl⟩, fun _ _ _ _ h => by cases h⟩ hb {}) fun e e' h => ?_
-      obtain ⟨e, _⟩ := e
-      obtain ⟨e', _⟩ := e'
-      refine .bind_same fun _ => .bind_same fun _ => ?_
-      have h := h.1
-      cases e with
-      | ret v => cases e' <;> first | exact h.elim | exact .pure h
-      | _ => exact .stuck _
+      have hex := fun slots => body_sim (c := ⟨p, f, vs, o, fun _ => none, slots⟩) (b := (retypeBody P f f.body.toList).toArray)
+        (ps := ps.toArray) (r := if P.me.ret.isSome then carriedId f f.ret else f.ret) (raw := raw) hwf ha hnc ho hl
+        f.body.toList _ _ ⟨fun _ _ => rfl, fun _ _ _ => .inl ⟨rfl, rfl⟩, fun _ _ _ _ h => by cases h⟩ hb {}
+      by_cases ht : p.entryTicked f.name = true <;> by_cases hf : p.framed f.name = true <;>
+        simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] <;>
+        repeat' first
+          | refine .bind (hex _) fun e e' h => ?_
+          | refine .bind_same fun _ => ?_
+      all_goals
+        obtain ⟨e, _⟩ := e
+        obtain ⟨e', _⟩ := e'
+        have h := h.1
+        cases e with
+        | ret v => cases e' <;> first | exact h.elim | exact .pure h
+        | _ => exact .stuck _
     · simp only [execFunc, hv, Bool.false_eq_true, ↓reduceIte]
       exact .stuck _
   · cases h
