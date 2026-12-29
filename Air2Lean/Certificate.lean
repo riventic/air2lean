@@ -955,7 +955,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     | .bool _ => true
     | v => v.constTy?.any ok
   let selector (v : Val) : Except String Unit := do
-    unless typed (fun t => isIntTy f t || isEnumTy f t || isPackedStruct f t || (f.types[t]? matches some .bool | some (.errorSet _))) v do
+    unless typed (fun t => isIntTy f t || isEnumTy f t || isPackedStruct f t ||
+        (f.types[t]? matches some .bool | some (.errorSet _))) v do
       throw s!"inst {i.id}: a switch on a value that is no integer, enum, bool, error or packed struct of the fragment"
     unless v matches .inst _ do vals [v]
   -- A union from a place that does not say that its payload is defined (`Sig.unionNames`): a call's result,
@@ -1726,8 +1727,8 @@ there. -/
 def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
-    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ (selectorTys f).map (·.2) ++ storedTys f ++ bitsTys f ++ atomicTys f ++
-      (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u
+    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ (selectorTys f).map (·.2) ++ storedTys f ++
+      bitsTys f ++ atomicTys f ++ (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u
     for t in ts.map (payloadTy f) ++ (structTys f ++ arrayTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
         if isEnumTy f t && !out.any (·.1 == n) then out := out.push (n, f, t)
@@ -3995,7 +3996,8 @@ def startSelectors (f : Func) (sh : CertShape) (L oracle cellFree air d : String
   let sels := selectorTys f
   if sels.isEmpty then #[] else
   let oracle := if oracle.contains ' ' then s!"({oracle})" else oracle
-  let sel := list (fun ((k, t) : InstId × TyId) => s!"({k}, {((scalar? f t).getD (sig f).ret).enc s!"(default : {L}).{loopField sh k}"})") sels.reverse
+  let enc (k : InstId) (t : TyId) := ((scalar? f t).getD (sig f).ret).enc s!"(default : {L}).{loopField sh k}"
+  let sel := list (fun ((k, t) : InstId × TyId) => s!"({k}, {enc k t})") sels.reverse
   let depth := ((List.range 256).find? fun n => (Sem.flat n f.body.toList).isSome).getD 0
   let zero := s!"(Renumber.cntBody_zero {depth} (by decide +kernel))"
   let calls := if asksOracle f then s!"(.inl {cellFree})" else s!"(.inr {zero})"
@@ -4003,6 +4005,10 @@ def startSelectors (f : Func) (sh : CertShape) (L oracle cellFree air d : String
       s!"    (by intro k items h; simp only [view_{d}] at h; (repeat' split at h) <;> cases h <;>\n" ++
       "      exact Renumber.all_noCell (by intro v; first | rfl | (cases v <;> rfl)) _)]"
     else s!"  rw [Renumber.execFunc_selectors {sel} program {oracle} {air} _ {calls} {zero}]"]
+
+/-- The premise of a clique's completeness that the oracle `o`'s answers name no cell, for a clique with labelled
+switches (`Renumber.least_of_cellFree`). -/
+def cellFreeBinder : String := " (h₀ : Renumber.Oracle.CellFree o)"
 
 /-- The theorem that the answers of the oracle `oracle` name no cell, where a function of `callers` starts from its default
 selectors (`startSelectors`). `binders`, `args`: the parameters of the oracle. -/
@@ -4091,7 +4097,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         let t := ((sh.blockTys.find? (·.1 == k)).map (·.2)).getD 0
         if f.types[t]? matches some Ty.void then s!".br{k}" else s!".br{k} _") ++ sh.repT.toList.map (s!".rep{·}") ++
       (sh.dispatches.filter (!info.outer.contains ·)).toList.map (s!".dispatch{·} _")).map (s!"  | {·}, s => s")
-    out := out ++ #[s!"/-- What an exit of the loop {info.inst.id} of `{f.name}` to an enclosing labelled switch stands for: its selector is written. -/",
+    out := out ++ #[s!"/-- An exit of the loop {info.inst.id} of `{f.name}` to an enclosing labelled switch writes its selector. -/",
       s!"def {p} : {E} → {L} → {L}"] ++ same ++
       info.outer.map (fun k => s!"  | .dispatch{k} v, s => \{ s with {loopField sh k} := v }") ++ #[""]
   let viewSet (cvs : Array ViewParam) := if rm.views.isEmpty then [] else
@@ -5165,7 +5171,8 @@ private def viewCliqueCert (e : CompleteEnv) (c : Clique) (typed : Func → List
   let names := "([" ++ ", ".intercalate (funcs.toList.map (str ·.1.source.name)) ++ "] : List String)"
   let outers := "([" ++ ", ".intercalate (outer.toList.map (str ·.1)) ++ "] : List String)"
   let cells := c.members.any fun decl => !(selectorTys decl.source).isEmpty
-  let binders := "(m₀ : Zig.Mem) (o : Oracle)" ++ (if cells then " (h₀ : Renumber.Oracle.CellFree o)" else "") ++ String.join (funcs.toList.map fun (decl, d) =>
+  let h₀ := if cells then ["h₀"] else []
+  let binders := s!"(m₀ : Zig.Mem) (o : Oracle){if cells then cellFreeBinder else ""}" ++ String.join (funcs.toList.map fun (decl, d) =>
       s!"\n    (h_{d} : ∀ {decl.binders} {" ".intercalate (decl.viewBinders.toList.map fun (n, t) => s!"({n} : {t})")}, " ++
         s!"Lean.Order.PartialOrder.rel\n      ((execFuncV program o {decl.view d} {e.air decl.source} {decl.encArgs}).run m₀) " ++
         s!"((o {str decl.source.name} {decl.encArgs}).run m₀))") ++
@@ -5176,7 +5183,7 @@ private def viewCliqueCert (e : CompleteEnv) (c : Clique) (typed : Func → List
       #[s!"    refine Lean.Order.PartialOrder.rel_trans ?_ ({apply s!"h_{d}" (decl.values.toList ++ (decl.viewBinders.map (·.1)).toList)})"]
     answers := fun decl => (outer.toList.map fun (n, _) => s!"h₂ {str n} (by decide)") ++ typed decl.source ++ ["viewGen"]
     cellFree := "h₀" }
-  let mut out ← e.least c binders (["m₀", "o"] ++ (if cells then ["h₀"] else []) ++ funcs.toList.map (s!"h_{·.2}") ++ ["h₂"])
+  let mut out ← e.least c binders (["m₀", "o"] ++ h₀ ++ funcs.toList.map (s!"h_{·.2}") ++ ["h₂"])
   let agreeing := s!"(viewAgreeing program {names} (viewGen m₀) m₀)"
   let enc := "(by intro v; first | rfl | (cases v <;> rfl))"
   for (decl, d) in funcs do
@@ -5224,7 +5231,7 @@ private def viewCliqueCert (e : CompleteEnv) (c : Clique) (typed : Func → List
       (vs.views.map fun v => s!"  obtain ⟨m{v.idx}, l{v.idx}⟩ := readAt_ok r{v.idx}") ++
       (pf.holds fun v => s!"l{v.idx}").map (indent 2) ++ #[
       s!"  exact viewAgreeing_ge (ns := {names}) (by decide) ({apply s!"{d}_least m₀ {agreeing}"
-        ((if cells then ["(Renumber.cellFree_of_le viewAgreeing_le (viewGen_cellFree m₀))"] else []) ++ closed)}",
+        ((if cells then ["(Renumber.cellFree_of_le (viewAgreeing_le (p := program)) (viewGen_cellFree m₀))"] else []) ++ closed)}",
       s!"    (fun c hc args => viewAgreeing_outer ((by decide : ∀ c ∈ {outers}, c ∉ {names}) c hc) args)",
       s!"    {apply "" (args ++ (decl.viewBinders.map (·.1)).toList)}) hm", ""]
   pure out
@@ -5696,7 +5703,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
         answers := fun decl => (outer.map fun n => s!"h₂ {str n} (by decide)") ++
           ((callsOf decl.source).toList.map fun g => s!"typed_{stem g}_ok").eraseDups ++ ["callGen"]
         cellFree := "h₀" }
-      let binders := s!"(o : Oracle){if cells then " (h₀ : Renumber.Oracle.CellFree o)" else ""}\n    (h₁ : ∀ n ∈ {list own}, ∀ f, program.lookup n = some f → ∀ args, " ++
+      let binders := s!"(o : Oracle){if cells then cellFreeBinder else ""}\n    (h₁ : ∀ n ∈ {list own}, ∀ f, program.lookup n = some f → ∀ args, " ++
         s!"Lean.Order.PartialOrder.rel (execFunc program o f args) (o n args))\n" ++
         s!"    (h₂ : ∀ c ∈ {list outer}, ∀ args, o c args = callGen c args)"
       out := out ++ (← proofs.least c (binders ++ "\n   ") (["o"] ++ h₀ ++ ["h₁", "h₂"])) ++ #[

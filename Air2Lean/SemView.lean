@@ -4382,7 +4382,8 @@ theorem viewAgreeing_closed {p : Prog} [Models p] {ns : List String} {G : Oracle
       RelLe false (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((run p c.name vs).run m) ((G c.name vs).run m₀)) :
     (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ ⊑ (viewAgreeing p ns G m₀ n args).run m₀ := by
-  rcases Result.stuck_or_eq (execFuncV_le viewAgreeing_le p V f args m₀) with h | h
+  have hle : viewAgreeing p ns G m₀ ⊑ G := viewAgreeing_le
+  rcases Result.stuck_or_eq (execFuncV_le hle p V f args m₀) with h | h
   · rw [show (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = stuck from h]
     exact FlatOrder.rel.bot
   · change (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = (execFuncV p G V f args).run m₀ at h
