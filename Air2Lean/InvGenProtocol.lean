@@ -307,6 +307,13 @@ def define (ns : Name) (name : String) (rounds : Array (Array Name)) (entry : Na
         m.current = {cur} ∧ {ex}{facts}\n    \
         {paren P}.inv (Zig.Conc.upd G {paren cur} {paren place}) m\n"
 
+/-- Elaborate the definition `text` as the generated file has it; its first error is thrown. -/
+def elaborate (ns : Name) (text : String) : MetaM Unit := do
+  let (_, msgs) ← Lean.Elab.process s!"namespace {ns}\n{opens}\n\n{text}\nend {ns}\n" (← getEnv) {}
+    (some "<air2lean-invgen check>")
+  for m in msgs.toList do
+    if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString}"
+
 /-- The loop with the body `body` and the exit test `again`, which the program `runner` reaches. -/
 def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (rules : Array Name) :
     MetaM LoopOut := do
@@ -340,8 +347,7 @@ def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (r
   let #[entry] ← entries.get
     | throwError "the ways to the loop end with {(← entries.get).size} steps, not one: {← entries.get}"
   let out ← define ns name (← rounds.get) entry
-  -- (the text has to elaborate; it has no walk that leaves a goal)
-  discard <| stepResiduals ns out
+  elaborate ns out
   return {
     family := "protocol", text := out, pruned := #[], imports := #[]
     credits := Json.mkObj [("none", "a concurrent loop: its run in a protocol counts the stops left, not credits")]

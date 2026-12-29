@@ -3246,11 +3246,19 @@
    "title": "No generator family covers a loop over the shared state of a protocol",
    "status": "open",
    "requester": "P09, claude/p09-switch-loops (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "claude/p09-protocol-loop: generated for the loops of code structures whose iterations end at the place where they started (`Air2Lean/InvGenProtocol.lean`): the invariant is the post of the protocol's last step on the paths that repeat the loop, and `WP.loop_on` (`ZigLean/Sep/Inv/Protocol.lean`) needs no exit post and no step theorem. The waits of the hand-off (2), of `late` and of the gate use it. Open, 14 loops: a place that a local counts (7), a bound on the stops left (`EventCode`), a step that is a hypothesis of the theorem (`CancelCode`), steps that no committed module states (cond-timed, 2), a place that a local or a property gives (`CondCode`, `StackCode`), and rounds of the function's own specification (event-reuse). docs/invariant-synthesis.md has the table.",
    "request": "18 loops speak of a lock, a futex word or ghost tokens (`WP.loop`). The source of the invariant may have to be the statement of the protocol.",
    "workaround_sites": [
-    "Proofs/Sync/Gate/IoCode.lean",
-    "Proofs/Threads/CounterCode.lean"
+    "Proofs/Atomics/StackCode.lean",
+    "Proofs/Iogroup/Counter.lean",
+    "Proofs/Shared/Counted/Loop.lean",
+    "Proofs/Shared/Handoff/CancelCode.lean",
+    "Proofs/Shared/MutexCounter/ThreadCode.lean",
+    "Proofs/Threads/CounterCode.lean",
+    "Proofs/Threadsync/CondCode.lean",
+    "Proofs/Threadsync/EventCode.lean",
+    "tests/roadmap/cond-timed/CondTimed/Client.lean",
+    "tests/roadmap/event-reuse/EventReuse/Paused.lean"
    ],
    "deletion_plan": "Delete the hand-written invariants once the family generates them."
   },
