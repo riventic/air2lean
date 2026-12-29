@@ -2459,7 +2459,7 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   -- The loop lemmas do not have the hypotheses of `Sig`.
   if hasLoop then if let some why := restricted? f then throw s!"a loop in a function with a parameter of {why}"
   -- Not every generated union is an encoding (its payload can be undefined), and a loop's lemmas are over every state.
-  let looped := (loopCtx [] [] f.body).toArray.flatMap (fun (_, body, _, _) => (allInsts body).map (·.ty)) ++
+  let looped := (loopCtx [] [] f.body).flatMap (fun (_, body, _, _) => (allInsts body).map (·.ty)) ++
     (sh.loops.flatMap (·.2)).filterMap (tys[·.1]?) ++
     if hasLoop then allocs.filterMap fun a => tys[a]?.bind (Sem.pointee? f) else #[]
   if looped.any (hasUnion f) then throw "a loop over a tagged union"
