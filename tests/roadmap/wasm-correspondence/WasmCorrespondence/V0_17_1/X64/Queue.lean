@@ -18,53 +18,53 @@ open Zig FAssn WasmCorrespondence
 
 abbrev R := @List.Perm Event
 
-@[fsym_inv] def des_queue_drain.loop14.inv (i2 : Ptr) (i10 : BitVec 32) (A S : Nat) (K : BlockKind) (r : BitVec 64)
+@[fsym_inv] def des_queue_drain.loop14.inv (i2 : Ptr) (i10 : BitVec 32) (A S Z : Nat) (K : BlockKind) (r : BitVec 64)
     (s0 s : des_queue_drainLocals) : FAssn :=
-  FAssn.ex fun bs => ⟪16 * 32 ≤ bs.size ∧ s.seq.toNat ≤ i10.toNat ∧ s.len.toNat + (i10.toNat - s.seq.toNat) ≤ 32 ∧
+  FAssn.ex fun bs => ⟪16 * 32 ≤ bs.size ∧ bs.size = Z ∧ s.seq.toNat ≤ i10.toNat ∧ s.len.toNat + (i10.toNat - s.seq.toNat) ≤ 32 ∧
       HasItems Event bs s.len.toNat ∧ HeapOrder (byKey key) (itemAt Event bs) s.len.toNat ∧
       Contents List.Perm (filled (leftFrom i10.toNat s.seq.toNat) s.x s.seq) (itemAt Event bs) s.len.toNat r⟫ ⋆
     (up (regionIn i2 A S K 8 bs) ⋆ unmetered)
 @[fsym_inv] def des_queue_drain.loop14.meas (i10 : BitVec 32) (s : des_queue_drainLocals) : Nat :=
   i10.toNat - s.seq.toNat
-@[fsym_inv] def des_queue_drain.loop14.post (i2 : Ptr) (i10 : BitVec 32) (A S : Nat) (K : BlockKind) (r : BitVec 64)
+@[fsym_inv] def des_queue_drain.loop14.post (i2 : Ptr) (i10 : BitVec 32) (A S Z : Nat) (K : BlockKind) (r : BitVec 64)
     (s0 : des_queue_drainLocals) (x : des_queue_drainExit × des_queue_drainLocals) : FAssn :=
-  FAssn.ex fun bs => ⟪x.1 = .br13 ∧ 16 * 32 ≤ bs.size ∧ i10.toNat ≤ x.2.seq.toNat ∧ x.2.len.toNat ≤ 32 ∧
+  FAssn.ex fun bs => ⟪x.1 = .br13 ∧ 16 * 32 ≤ bs.size ∧ bs.size = Z ∧ i10.toNat ≤ x.2.seq.toNat ∧ x.2.len.toNat ≤ 32 ∧
       HasItems Event bs x.2.len.toNat ∧ HeapOrder (byKey key) (itemAt Event bs) x.2.len.toNat ∧
       Contents List.Perm (filled (leftFrom i10.toNat x.2.seq.toNat) x.2.x x.2.seq) (itemAt Event bs) x.2.len.toNat r⟫ ⋆
     (up (regionIn i2 A S K 8 bs) ⋆ unmetered)
 
 set_option fsym.report true in
 set_option maxHeartbeats 1000000 in
-theorem pushes (i2 : Ptr) (i10 : BitVec 32) (A S : Nat) (K : BlockKind) (r : BitVec 64) (s0 s : des_queue_drainLocals) :
-    FTotalTriple (des_queue_drain.loop14.inv i2 i10 A S K r s0 s)
+theorem pushes (i2 : Ptr) (i10 : BitVec 32) (A S Z : Nat) (K : BlockKind) (r : BitVec 64) (s0 s : des_queue_drainLocals) :
+    FTotalTriple (des_queue_drain.loop14.inv i2 i10 A S Z K r s0 s)
       ((des_queue_drain.loop14 i2 i10).run s)
       (fun x => if des_queue_drain.again14 x.1 then ⟪des_queue_drain.loop14.meas i10 x.2 < des_queue_drain.loop14.meas i10 s⟫ ⋆
-        des_queue_drain.loop14.inv i2 i10 A S K r s0 x.2 else des_queue_drain.loop14.post i2 i10 A S K r s0 x) := by
+        des_queue_drain.loop14.inv i2 i10 A S Z K r s0 x.2 else des_queue_drain.loop14.post i2 i10 A S Z K r s0 x) := by
   unfold des_queue_drain.loop14 des_queue_drain.loop14.inv des_queue_drain.loop14.post des_queue_drain.loop14.meas
   fsym [before_eq]
 
-@[fsym_inv] def des_queue_drain.loop131.inv (i2 : Ptr) (A S : Nat) (K : BlockKind) (r : BitVec 64)
+@[fsym_inv] def des_queue_drain.loop131.inv (i2 : Ptr) (A S Z : Nat) (K : BlockKind) (r : BitVec 64)
     (s : des_queue_drainLocals) : FAssn :=
-  FAssn.ex fun bs => ⟪16 * 32 ≤ bs.size ∧ s.len.toNat ≤ 32 ∧
+  FAssn.ex fun bs => ⟪16 * 32 ≤ bs.size ∧ bs.size = Z ∧ s.len.toNat ≤ 32 ∧
       HasItems Event bs s.len.toNat ∧ HeapOrder (byKey key) (itemAt Event bs) s.len.toNat ∧
       Contents List.Perm (drained s.last s.hash) (itemAt Event bs) s.len.toNat r⟫ ⋆
     (up (regionIn i2 A S K 8 bs) ⋆ unmetered)
 @[fsym_inv] def des_queue_drain.loop131.meas (s : des_queue_drainLocals) : Nat := s.len.toNat
-@[fsym_inv] def des_queue_drain.loop131.post (i2 : Ptr) (A S : Nat) (K : BlockKind) (r : BitVec 64)
+@[fsym_inv] def des_queue_drain.loop131.post (i2 : Ptr) (A S Z : Nat) (K : BlockKind) (r : BitVec 64)
     (x : des_queue_drainExit × des_queue_drainLocals) : FAssn :=
-  FAssn.ex fun bs => ⟪16 * 32 ≤ bs.size ∧ (match x.1 with
+  FAssn.ex fun bs => ⟪16 * 32 ≤ bs.size ∧ bs.size = Z ∧ (match x.1 with
       | .ret v => Contents List.Perm (fun _ => v) (itemAt Event bs) x.2.len.toNat r
-      | .br130 => Contents List.Perm (drained x.2.last x.2.hash) (itemAt Event bs) x.2.len.toNat r ∧ x.2.len.toNat = 0
+      | .br130 => Contents List.Perm (fun _ => drained x.2.last x.2.hash []) (itemAt Event bs) x.2.len.toNat r ∧ x.2.len.toNat = 0
       | _ => False)⟫ ⋆
     (up (regionIn i2 A S K 8 bs) ⋆ unmetered)
 
 set_option fsym.report true in
 set_option maxHeartbeats 1000000 in
-theorem pops (i2 : Ptr) (A S : Nat) (K : BlockKind) (r : BitVec 64) (s : des_queue_drainLocals) :
-    FTotalTriple (des_queue_drain.loop131.inv i2 A S K r s)
+theorem pops (i2 : Ptr) (A S Z : Nat) (K : BlockKind) (r : BitVec 64) (s : des_queue_drainLocals) :
+    FTotalTriple (des_queue_drain.loop131.inv i2 A S Z K r s)
       ((des_queue_drain.loop131 i2).run s)
       (fun x => if des_queue_drain.again131 x.1 then ⟪des_queue_drain.loop131.meas x.2 < des_queue_drain.loop131.meas s⟫ ⋆
-        des_queue_drain.loop131.inv i2 A S K r x.2 else des_queue_drain.loop131.post i2 A S K r x) := by
+        des_queue_drain.loop131.inv i2 A S Z K r x.2 else des_queue_drain.loop131.post i2 A S Z K r x) := by
   unfold des_queue_drain.loop131 des_queue_drain.loop131.inv des_queue_drain.loop131.post des_queue_drain.loop131.meas
   fsym [before_eq, FTotalTriple.regionLoadItem0 (T := Event) (p := i2),
     FTotalTriple.regionStore0 (T := Event) (p := i2)]

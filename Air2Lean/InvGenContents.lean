@@ -214,8 +214,8 @@ def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
     | return none
   if m.input?.isSome && !F.input then return none
   -- the names
-  let ghosts := #["A0", "S0", "K0", "r0", "ws"]
-  let (mut binders, mut args) := ("", "")
+  let ghosts := #["A0", "S0", "Z0", "K0", "r0", "ws"]
+  let mut (binders, args) := ("", "")
   for x in m.xs do
     let n := (← x.fvarId!.getDecl).userName
     if n.hasMacroScopes || reserved n || ghosts.contains n.toString then throwError "a parameter named {n}"
@@ -235,10 +235,10 @@ def output? (m : Moves) (T : Expr) (fn : Name) : MetaM (Option LoopOut) := do
     | some n => do
       let als ← own.filterMapM fun (t, _) => return natLit? (← whnf t.al)
       let al := als.foldl max 1
-      binders := s!"{binders}(A0 S0 : Nat) (K0 : BlockKind) "
-      args := s!"{args}A0 S0 K0 "
+      binders := s!"{binders}(A0 S0 Z0 : Nat) (K0 : BlockKind) "
+      args := s!"{args}A0 S0 Z0 K0 "
       pure (s!"FAssn.ex fun ws : Array Byte =>\n  ", s!"up (regionIn {base} A0 S0 K0 {al} ws)", s!"(itemAt {T'} ws)",
-        #[s!"{m.held.size} * {n} ≤ ws.size"])
+        #[s!"{m.held.size} * {n} ≤ ws.size", "ws.size = Z0"])
     | none =>
       let down := m.repairs.any (!·.up)
       pure (s!"FAssn.ex fun ws : List {T'} =>\n  ", s!"up (arr {base} ws)", "(listAt ws)",

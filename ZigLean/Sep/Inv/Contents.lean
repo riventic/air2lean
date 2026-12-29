@@ -31,6 +31,9 @@ def stackOf (f : Nat → T) : Nat → List T
   | 0 => []
   | n + 1 => f n :: stackOf f n
 
+/-- A structure that holds nothing. -/
+@[fsym_arith] theorem stackOf_nil {f : Nat → T} {n : Nat} (h : n = 0) : stackOf f n = [] := by subst h; rfl
+
 /-- When two lists are the same contents. -/
 class SameContents (R : List T → List T → Prop) : Prop where
   refl : ∀ c, R c c
