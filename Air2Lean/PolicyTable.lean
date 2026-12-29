@@ -1060,4 +1060,51 @@ theorem tickPolicies_of {p : Program} {codes : List Nat} {refs : List (String ×
     rw [Rows.recursive hc hr rows hf.name, contains_eq, contains_eq, hmem _ _ hf.name, hconc _ _ hf.name]
   rw [h₁, h₂]
 
+/-! ## Functions by their place -/
+
+/-- No number is in `m` or twice in the list. -/
+def distinct (m : Nat) : List Nat → Bool
+  | [] => true
+  | i :: is => !bit m i && forceNat (add m i) fun m => distinct m is
+
+theorem nodup_of_distinct {codes : List Nat} (hc : codes.Nodup) : ∀ {ss acc : List String} {is : List Nat} {m : Nat}, NamedAll codes ss is →
+    Members codes acc m → distinct m is = true → ss.Nodup ∧ ∀ s ∈ ss, s ∉ acc
+  | [], _, [], _, _, _, _ => ⟨List.nodup_nil, fun _ h => absurd h List.not_mem_nil⟩
+  | s :: ss, acc, i :: is, m, h, hm, hd => by
+    rw [distinct, forceNat_eq, Bool.and_eq_true, Bool.not_eq_true', ← hm s i h.1] at hd
+    have ⟨hn, hs⟩ := nodup_of_distinct hc h.2 (hm.cons hc h.1) hd.2
+    refine ⟨List.nodup_cons.mpr ⟨fun hx => hs s hx List.mem_cons_self, hn⟩, fun t ht => ?_⟩
+    rcases List.mem_cons.mp ht with rfl | ht
+    · exact fun hx => Bool.noConfusion (hd.1.symm.trans (List.contains_iff_mem.mpr hx))
+    · exact fun hx => hs t ht (List.mem_cons_of_mem _ hx)
+
+/-- A program with these rows has no two functions with one name. -/
+theorem names_nodup {p : Program} {codes : List Nat} {refs : List (String × String)} {gs : List Fn} (order : increasing codes = true)
+    (rows : Rows codes refs p.funcs.toList gs) (h : distinct 0 (gs.map (·.name)) = true) :
+    (p.funcs.toList.map (·.name)).Nodup := by
+  have named : ∀ {fs : List Func} {gs : List Fn}, Rows codes refs fs gs → NamedAll codes (fs.map (·.name)) (gs.map (·.name)) := by
+    intro fs
+    induction fs with
+    | nil => intro gs h; cases gs with | nil => trivial | cons => exact h.elim
+    | cons f fs ih => intro gs h; cases gs with | nil => exact h.elim | cons g gs => exact ⟨h.1.name, ih h.2⟩
+  exact (nodup_of_distinct (nodup_of_increasing order) (named rows) .nil h).1
+
+/-- The function at place `i`, by its name: no comparison of names. -/
+theorem lookup_of_place {p : Program} (h : (p.funcs.toList.map (·.name)).Nodup) (i : Nat) {f : Func} {name : String}
+    (hi : p.funcs.toList[i]? = some f) (hn : f.name = name) : p.lookup name = some f := by
+  subst hn
+  rw [Program.lookup, ← Array.find?_toList]
+  generalize p.funcs.toList = fs at h hi
+  induction fs generalizing i with
+  | nil => simp at hi
+  | cons g fs ih =>
+    rw [List.map_cons, List.nodup_cons] at h
+    cases i with
+    | zero => cases hi; simp
+    | succ i =>
+      have hf : f ∈ fs := List.mem_of_getElem? hi
+      have : (g.name == f.name) = false := beq_false_of_ne fun he => h.1 (he ▸ List.mem_map_of_mem hf)
+      rw [List.find?_cons, this]
+      exact ih i h.2 hi
+
 end Air2Lean.Eval

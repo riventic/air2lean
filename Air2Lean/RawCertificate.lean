@@ -144,7 +144,7 @@ private def final (f : Func) (d gen source : String) (has : String → Bool) (is
     let rhs := s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {vs.genArgs}"
     let name := if direct then s!"{d}_step (run program)" else if has s!"{d}_run" then s!"{d}_run" else s!"{d}_sound"
     return { binders := s!"{vs.params} {mem} (hwf : m.ClockWf)\n    {vs.reads}", encArgs := vs.encArgs, rhs,
-             bridge := if direct then some s!"run_of_lookup (show program.lookup {str f.name} = some {source} from rfl)" else none,
+             bridge := if direct then some s!"run_of_lookup (show program.lookup {str f.name} = some {source} from lookup_{d})" else none,
              proof := s!"{name} {names} m hwf {reads}", form := .view (!direct && !has s!"{d}_run") }
   let rhs := Certificate.genResult f s.argNames gen isMem
   let bridge := if caller then none else some "← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)"

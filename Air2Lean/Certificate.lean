@@ -5987,7 +5987,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines ++ #[
       s!"/-- The decoded canonical AIR of `{f.name}` in the original program. -/",
       s!"def {airName f} : _root_.Air2Lean.Func := source_{index}\n",
-      s!"theorem lookup_{d} : program.lookup {str f.name} = some {airName f} := rfl",
+      s!"theorem lookup_{d} : program.lookup {str f.name} = some {airName f} :=",
+      s!"  _root_.Air2Lean.Eval.lookup_of_place policies_names {index} rfl rfl",
       s!"theorem tick_{d} : program.tickPolicy {str f.name} = ⟨{bool policy.loop}, {bool policy.entry}, {bool policy.frame}⟩ :=",
       s!"  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies {index} rfl",
       s!"theorem policy_{d} : program.ticked {str f.name} = {bool policy.loop} := congrArg _root_.Air2Lean.TickPolicy.loop tick_{d}",

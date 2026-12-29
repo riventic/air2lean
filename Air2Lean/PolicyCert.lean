@@ -6,8 +6,9 @@ import Air2Lean.PolicyTable
 
 `write` prints the theorem `<name> : <prog>.tickPolicies = #[..]` with the facts that it is composed of
 (`Eval.tickPolicies_of`): the numbers of the names (`<name>_codes`), the targets of each type of an indirect call
-(`<name>_targets_<i>`), a theorem for each function (`<name>_row_<i>`), and the evaluation of the call graph over
-these rows (`<name>_table`).
+(`<name>_targets_<i>`), a theorem for each function (`<name>_row_<i>`) and one for all (`<name>_all`), and the
+evaluation of the call graph over these rows (`<name>_table`). `<name>_names` states that no two functions have one
+name, so that a lookup is a place in the program (`Eval.lookup_of_place`).
 
 Each fact is a declaration of its own, so the kernel drops its work before the next one. A second program that differs
 in the bodies of some functions only (the exported program, `RawCertificate.lean`) takes the facts of the first one for
@@ -119,9 +120,14 @@ def write (name prog source : String) (program : Program) (base : Option Base :=
   if base.isNone then
     lines := lines.push s!"theorem {name}_order : {eval}increasing {codes} = true := by decide +kernel\n"
   let deep := if table.size ≤ 60 then "" else s!"set_option maxRecDepth {512 + 16 * table.size} in\n"
+  lines := lines.push (s!"{deep}theorem {name}_all : {eval}Rows {codes} {refsOf} {prog}.funcs.toList {owner}_rows :=\n" ++
+    s!"  ⟨{", ".intercalate (proofs.push "trivial").toList}⟩\n")
+  if base.isNone then
+    lines := lines.push (s!"theorem {name}_names : ({prog}.funcs.toList.map (·.name)).Nodup :=\n" ++
+      s!"  {eval}names_nodup {name}_order {name}_all (by decide +kernel)\n")
   lines := lines.push (s!"{deep}{heartbeats (table.size / 16)}theorem {name} : {prog}.tickPolicies =\n    #[" ++
     ",\n      ".intercalate (table.toList.map entry) ++
-    s!"] :=\n  {eval}tickPolicies_of (gs := {owner}_rows) {codesOf}_order {(base.map (·.refs)).getD "rfl"}\n    ⟨{", ".intercalate (proofs.push "trivial").toList}⟩\n" ++
+    s!"] :=\n  {eval}tickPolicies_of {codesOf}_order {(base.map (·.refs)).getD "rfl"} {name}_all\n" ++
     s!"    (by decide +kernel) (by decide +kernel) rfl {owner}_table\n")
   return (lines, { name := codesOf, prog := (base.map (·.written.prog)).getD prog, places, targets, rows })
 
