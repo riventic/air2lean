@@ -63,13 +63,15 @@ def write (name prog source : String) (program : Program) (base : Option Base :=
   let facts := program.funcs.map fun f : Func => ({ callees := f.callees refs, tasks := f.tasks, edges := Eval.edges f refs } : Facts)
   let called (f : Func) : List String := (f.allInsts.filterMap fun i => match i.op with
     | .call callee _ => f.calleeValFnTy? callee | _ => none).toList.eraseDups
+  let mut used : Array String := program.funcs.map (·.name) ++ program.modelNames ++ refs.map (·.2)
+  for f in facts do used := used ++ f.callees ++ f.tasks ++ f.edges
   let mut names : Std.HashMap String Nat := {}
-  for n in program.funcs.map (·.name) ++ program.modelNames ++ refs.map (·.2) ++ facts.flatMap fun f => f.callees ++ f.tasks ++ f.edges do
+  for n in used do
     unless names.contains n do names := names.insert n (Eval.nameCode n)
-  let base := base.filter fun b => names.toList.all fun (n, _) => b.written.places.contains n
-  let mut lines := #[]
+  let base : Option Base := base.filter fun b => used.all b.written.places.contains
+  let mut lines : Array String := #[]
   -- The names, in the order of their numbers.
-  let (codes, places) := match base with
+  let (codes, places) : String × Std.HashMap String Nat := match base with
     | some b => (s!"{b.written.name}_codes", b.written.places)
     | none =>
       let sorted := names.toArray.qsort fun a b => a.2 < b.2
@@ -91,8 +93,8 @@ def write (name prog source : String) (program : Program) (base : Option Base :=
         s!"{refsOf} {ty.quote} =\n      {list id found.toList} :=\n  {eval}targets_of (by decide +kernel)\n")
   let targetOf (ty : String) : String := ((targets.find? (·.1 == ty)).map (·.2)).getD ty
   -- The rows.
-  let mut rows := #[]
-  let mut proofs := #[]
+  let mut rows : Array String := #[]
+  let mut proofs : Array String := #[]
   for f in program.funcs, fs in facts, i in [:program.funcs.size] do
     let row := printRow f fs place
     rows := rows.push row
