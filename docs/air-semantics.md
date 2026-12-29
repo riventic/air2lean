@@ -2253,8 +2253,9 @@ under each of its reasons; in parentheses: by this reason only): inline assembly
 `std.Io.Group` values 42 (42), futures 42 (0) and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 A global without a block keeps 2 (2) outside.
 
-Missing certificates, by the first reason of each function: a callee outside the fragment 2786, an instruction outside it
-1375, an access through a pointer outside it 1112, an operand outside it 1107, a store of a type outside it 836.
+Missing certificates, by the first reason of each function: a callee outside the fragment 2650, an operand outside it 1265,
+a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 957, a local that
+the translator and the semantics place differently 573, a store of a type outside it 562.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 
