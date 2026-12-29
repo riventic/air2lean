@@ -1054,7 +1054,7 @@ undefined parts are carried as bytes: it can have the weaker `_raw_defined`
 parts](#values-with-undefined-parts)). The run before the pass is in none of the relations `=`, `⊑` and `≼` to the run
 after it: a load of a struct with an undefined field is `.unspecified` before, and a value after. So these functions and
 their callers have no `_raw`. Their theorem about the exported program before the pass (`beforeProgram`) has a name and a
-relation of its own, `<f>_raw_defined` and `Sem.Retype.EndsAlike`, and the certificate and the census count it apart:
+relation of its own, `<f>_raw_defined` and `Sem.Retype.EndsAlike`, and the certificate's report lists it apart:
 
 * where the exported function's run is a value, or an error other than `.illegal` and `.unspecified` (so a panic or a
   stack overflow), the generated definition ends with the same error, or with the same value and the same memory. A value

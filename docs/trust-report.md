@@ -116,11 +116,11 @@ The Raw pipeline's connection to normalized snapshots, reference validation, cop
 
 ### Values with undefined parts carried as bytes (input of an AIR certificate)
 
-For a function with a value that the translator carries as bytes, an AIR certificate is over the AIR that Sem.carryProgram writes from the translator's decision (Func.raw), not over the canonical AIR. That the pass preserves the meaning of the canonical AIR is unproved. The certificate's report lists each such function; the AIR of every other function is unchanged. Evidence is the interpreter checks of the pass, its mutation tests and the bounded native conformance runs.
+For a function with a value that the translator carries as bytes, an AIR certificate is over the AIR that Sem.carryProgram writes from the translator's decision (Func.raw), not over the canonical AIR. Where the pass only changes types, a theorem of its own name (_raw_defined, Sem.Retype.run_carried) relates the two runs, only for runs whose loaded values have no undefined part; for runs with an undefined part, and for every other function, that the pass preserves the meaning is unproved. The certificate's report lists each such function; the AIR of every other function is unchanged. Evidence is the interpreter checks of the pass, its mutation tests and the bounded native conformance runs.
 
 - Components: `Air2Lean/SemCarry.lean`
 - Premises: [TRU-02](premises.md#tru-02)
-- Further evidence (not a check of this stage): `tests/roadmap/air-semantics/SemArms.lean`, `tests/roadmap/air-semantics/carry_mutations.py`, `tests/roadmap/air-semantics/conformance.py`, `docs/air-semantics.md`
+- Further evidence (not a check of this stage): `tests/roadmap/air-semantics/SemArms.lean`, `tests/roadmap/air-semantics/CanonCarry.lean`, `tests/roadmap/air-semantics/carry_mutations.py`, `tests/roadmap/air-semantics/conformance.py`, `docs/air-semantics.md`
 
 ### Per-version tag normalization
 
