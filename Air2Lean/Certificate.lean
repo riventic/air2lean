@@ -5734,12 +5734,12 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     out := out.push
       s!"  | {str f.name}, args =>\n    {encMap s} <$> {genName f} {" ".intercalate args.toList}"
   -- The callees by name: `simp` then needs no proof that a name is none of `concTable`.
-  for f in frag do
-    if conc.any (usesIn program · |>.contains f.name) || covered.any (·.f.name == f.name) then
-      out := out.push s!"  | {str f.name}, args => Zig.ConcM.liftMem (gen {str f.name} args)"
-  for m in models do
-    if conc.any (usesIn program · |>.contains m.func.name) then
-      out := out.push s!"  | {str m.func.name}, args => Zig.ConcM.shared (models {str m.func.name} args)"
+  let shared := frag.filter fun f => conc.any (usesIn program · |>.contains f.name) || covered.any (·.f.name == f.name)
+  let called := models.filter fun m => conc.any (usesIn program · |>.contains m.func.name)
+  for f in shared do
+    out := out.push s!"  | {str f.name}, args => Zig.ConcM.liftMem (gen {str f.name} args)"
+  for m in called do
+    out := out.push s!"  | {str m.func.name}, args => Zig.ConcM.shared (models {str m.func.name} args)"
   for o in opens do
     out := out.push s!"  | {str o.func.name}, args => openCall {T} program {str o.func.name} args"
   out := out.push <| "  | name, args => " ++ (if registry || open_ then "if program.isModel name then Zig.ConcM.shared (gen name args) else " else "") ++
@@ -5786,23 +5786,22 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
     "theorem genC_fixpoint : FixpointC program genC concTable :=",
     s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
-    -- `rfl` last: on two different arms it evaluates both, and `first` does not catch the depth or the time it needs.
     "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
     "result, panic and stop at a sync op that it has is the generated definition's. -/",
     s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC := by",
     "  refine runConc_le_of_table run_le_gen genC_fixpoint " ++
-      if registry || open_ then "fun name args => ⟨fun h => ?_, fun h => ?_, fun hm ho h => ?_⟩"
-      else "(.of_empty rfl (by decide +kernel) fun name args h => ?_)"] ++
-    (if registry || open_ then #[
-      "  · unfold genC",
-      "    split <;> first | exact absurd h (by decide +kernel) | simp only [h, ite_true] | rfl"] ++
-      (if open_ then #["  · have hm := isModel_of_isOpen h", "    unfold genC",
-        "    split <;> first | exact absurd h (by decide +kernel) | simp only [hm, h, Bool.false_eq_true, ite_false, ite_true] | rfl"]
-      else #["  · exact absurd h (Bool.eq_false_iff.mp (isOpen_of_empty (by decide +kernel) name))"]) ++ #[
-      "  · unfold genC",
-      "    split <;> first | exact absurd (by decide) h | exact absurd hm (by decide +kernel) | exact absurd ho (by decide +kernel) | simp only [hm, ho, Bool.false_eq_true, ite_false] | rfl", ""]
+      if registry || open_ then
+        s!"(.of_others ⟨{", ".intercalate (conc.toList.map (s!"⟨_, lookup_{declOf ·}⟩") ++ ["trivial"])}⟩ fun name args h => ?_)"
+      else "(.of_empty rfl (by decide +kernel) fun name args h => ?_)",
+    "  unfold genC"] ++
+    -- One goal for each arm of `genC`, in their order. No arm compares two terms of the program by evaluation.
+    (if registry || open_ then #["  split"] ++ conc.map (fun _ => "  · exact absurd (by decide +kernel) h") ++
+      shared.map (s!"  · exact others_of_lookup lookup_{declOf ·}") ++
+      called.map (s!"  · exact others_of_isModel air2lean_model_{·.index}_isModel rfl") ++
+      opens.map (s!"  · exact others_of_isOpen {openStem ·.index}_isOpen") ++
+      #[if open_ then "  · rfl" else "  · exact others_of_empty (by decide +kernel)", ""]
     else #[
-    "  unfold genC",
+    -- `rfl` last: on two different arms it evaluates both, and `first` does not catch the depth or the time it needs.
     "  split <;> first | exact absurd (by decide) h | rfl", ""])
   if spawn.outside.isNone then out := out ++ dispatchCert T ns covered others declOf
   for f in conc do
