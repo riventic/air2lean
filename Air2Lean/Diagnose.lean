@@ -547,7 +547,8 @@ def collectProgram (units : Array FileResult) (initial : Log)
     -- both modes agree. Like the CLI, it runs only once every check has passed. Diagnostics
     -- mode takes no emission flags, so this is the default emission (IEEE floats, no std
     -- models, no proof API, the default `SplitBound`) of the program with its carried values
-    -- (`UndefFlow.apply`) under the declared device, which the lowering reads; the namespace and prefix only name declarations.
+    -- (`UndefFlow.apply`) under the declared device, which the lowering reads; the namespace and
+    -- prefix only name declarations.
     if !log.failed && units.all (·.localPassed) then
       let parts := emitParts carried "" #[] spawnPolicy (device := device)
       log := log.record {
