@@ -327,7 +327,8 @@ def close {α : Type} [BEq α] [Hashable α] (s : Std.HashSet α) (rules : List 
 termination_by rules.length
 decreasing_by
   obtain ⟨r, hr, h⟩ := List.any_eq_true.1 h
-  exact List.length_filter_lt_length_iff_exists.2 ⟨r, hr, by simpa using h⟩
+  refine List.length_filter_lt_length_iff_exists.2 ⟨r, hr, ?_⟩
+  simp [h]
 
 /-- The parameters that are carried: those of the type `Zig.Bytes T` (`Func.raw`), and with `closed` those that an
 argument without a value reaches, which no function reads (`Zig.undefArg`), and those of the functions that share a
