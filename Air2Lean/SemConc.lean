@@ -90,7 +90,7 @@ theorem returns_transfer [SpawnTargets Tgt] {σ₁ σ₂ ε₁ ε₂ : Type} {P 
     {x₂ : Zig.CM Tgt σ₂ ε₂} {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂}
     (heq : x₁.run (F s) = mapRes enc F <$> x₂.run s) (hok : Ok P x₁) :
     Returns (fun r => P (enc r.1)) (x₂.run s) :=
-  returns_of_map (P := fun r => P r.1) (heq ▸ hok (F s))
+  returns_of_map (P := fun r : ε₁ × σ₁ => P r.1) (heq ▸ hok (F s))
 
 /-! ## Normal form
 

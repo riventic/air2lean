@@ -92,7 +92,7 @@ variable {σ₁ σ₂ ε₁ ε₂ : Type} (enc : ε₂ → ε₁) (F : σ₂ →
 
 /-- `MonoBind Zig.Result` over the order of its `CCPO`, as the loop rules ask for it. -/
 private instance : @MonoBind (ExceptT Zig.Error Option) _
-    fun α => (inferInstanceAs (CCPO (ExceptT Zig.Error Option α))).toPartialOrder :=
+    (fun α => @CCPO.toPartialOrder _ (inferInstance : CCPO (ExceptT Zig.Error Option α))) :=
   (inferInstance : MonoBind (ExceptT Zig.Error Option))
 
 theorem settle_map {M : Type → Type} [Monad M] [LawfulMonad M] (y : StateT σ₂ M ε₂) (s : σ₂) :

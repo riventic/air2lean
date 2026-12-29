@@ -93,6 +93,7 @@ theorem blind_bind' {α β : Type} {Q : α → Prop} {x : StateT Frame M α} {k 
   intro s s' hs
   rw [key, key, hx s s' hs]
 
+include Tgt in
 theorem blind_bind {α β : Type} {x : StateT Frame M α} {k : α → StateT Frame M β} (hx : Blind D x)
     (hk : ∀ a, Blind D (k a)) : Blind D (x >>= k) := blind_bind' hx (ok_true x) fun a _ => hk a
 
@@ -123,6 +124,7 @@ theorem blind_iteration {α : Type} (c : Ctx M) {x : StateT Frame M α} (h : Bli
   · exact blind_bind (blind_liftMem _) fun _ => h
   · exact h
 
+include Tgt in
 theorem blind_loop {b : StateT Frame M Exit} (a : Exit → Bool) (h : Blind D b) : Blind D (Zig.loop b a) := by
   -- The loop of `b` with the cells hidden after each round.
   let b' : StateT Frame M Exit := fun s => mapRes id (hide D) <$> b.run s
@@ -275,7 +277,8 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [execInst]
     refine blind_bind' (Q := (Value.noCell · = true)) ?_ ?_ fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
-    · refine blind_read hinv hD p (fun k pt path hk => blind_cell hk fun _ => blind_liftR _) fun w hw => ?_
+    · refine blind_read hinv hD p (fun k pt path hk =>
+        blind_cell hk (g := fun o => liftR (cellRead c.func ty o path)) fun _ => blind_liftR _) fun w hw => ?_
       split
       · exact absurd rfl (hw _ _ _)
       · exact blind_liftR _
@@ -293,7 +296,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       ih held ((hinv.hold hh).set _ _ rfl) (BodyOk.cons hreg).2 D hD
     refine blind_read hinv hD p (fun k pt path hk => blind_bind (blind_liftR _) fun x =>
       blind_cell hk (g := fun o => liftR (cellWrite c.func pt o x path) >>= fun w =>
-        modify (fun fr => fr.setCell k w) >>= fun _ => pure none) fun _ =>
+        modify (fun fr : Frame => fr.setCell k w) >>= fun _ => pure none) fun _ =>
         blind_bind (blind_liftR _) fun _ => blind_bind (blind_setCell _ _) fun _ => blind_pure _) fun w hw => ?_
     split
     · exact absurd rfl (hw _ _ _)
@@ -335,7 +338,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       · exact ho v (by simp [topVals])
       · exact rok_stuck
     · split
-      · exact ihr _ (hinv.set _ _ hw) h2 D hD
+      · rename_i x; exact ihr x (hinv.set _ _ (v := x) hw) h2 D hD
       · exact ihe hinv h1.try D hD
       · exact blind_liftR _
   case case24 =>
@@ -363,7 +366,8 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     cases (operandTy env p).bind (retLoadTy? c.func) with
     | none => cases (operandTy env p).bind (retUnit? c.func) <;> first | exact blind_liftR _ | exact blind_pure _
     | some t =>
-      refine blind_read hinv hD p (fun k pt path hk => blind_cell hk fun _ => blind_liftR _) fun w hw => ?_
+      refine blind_read hinv hD p (fun k pt path hk =>
+        blind_cell hk (g := fun o => liftR (cellRead c.func t o path)) fun _ => blind_liftR _) fun w hw => ?_
       split
       · exact absurd rfl (hw _ _ _)
       · exact blind_liftMem _
@@ -375,7 +379,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     refine blind_bind' (Q := (Value.noCell · = true)) (blind_liftMem _)
       (ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun)) fun w hw => ?_
     split
-    · exact ihr _ (hinv.set _ _ hw) h2 D hD
+    · rename_i x; exact ihr x (hinv.set _ _ (v := x) hw) h2 D hD
     · exact ihe hinv h1.tryPtr D hD
     · exact blind_liftR _
   case case31 =>
@@ -478,7 +482,7 @@ theorem run_selectors {c : Ctx M} (hcf : CallsFree c) (hargs : c.args.all Value.
     (fun _ h => h) _ h.noLocal {} (selFrame sel) (hide_selFrame sel _ fun p hp =>
       List.any_eq_true.mpr ⟨p, hp, by simp⟩).symm
   have := congrArg (· >>= fun r => k r.1) hb
-  simpa only [bind_map_left] using this
+  simpa only [bind_map_left, mapRes, id_eq] using this
 
 /-- **A run does not depend on the selectors it starts with**: `execFunc` from the empty frame is the run from any
 values `sel` in cells that are no locals of `f`. -/
@@ -494,8 +498,13 @@ theorem execFunc_selectors (sel : List (InstId × Value)) (prog : Prog) (call : 
         match e with
         | .ret v => pure v
         | _ => BodyMonad.mem (StateT.lift stuck)
-    simp only [ha, ↓reduceIte]
-    refine bind_congr fun _ => bind_congr fun _ => bind_congr fun slots => key slots
+    have hk := bind_congr (x := (allocSlots (slotsOf f) : M _)) key
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [ha, ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
+      first
+        | exact hk
+        | exact bind_congr fun _ => hk
+        | exact bind_congr fun _ => bind_congr fun _ => hk
   · simp only [ha, Bool.false_eq_true, ↓reduceIte]
 
 /-- `execFunc_selectors` for a run with a view. -/
@@ -512,8 +521,12 @@ theorem execFuncV_selectors (sel : List (InstId × Value)) (prog : Prog) (call :
         match e with
         | .ret v => pure v
         | _ => StateT.lift stuck
-    simp only [ha, ↓reduceIte]
-    exact bind_congr fun _ => bind_congr fun _ => key
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [ha, ht, hf, Bool.false_eq_true, ↓reduceIte] at key ⊢ <;>
+      first
+        | exact key
+        | exact bind_congr fun _ => key
+        | exact bind_congr fun _ => bind_congr fun _ => key
   · simp only [ha, Bool.false_eq_true, ↓reduceIte]
 
 end Functions
