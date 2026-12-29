@@ -124,7 +124,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
             Air2Lean.InvGen.statesOf module.toName ns.toName pointees else pure #[]
         -- The loops of code structures: each one's structure stands for the function that runs it, with the
         -- hash of the module as its fingerprint.
-        let shared ← if contracts.isEmpty then pure #[] else Air2Lean.InvGen.Protocol.structureLoops module.toName
+        let shared : Array (Lean.Name × Lean.Name × Lean.Name) ← if contracts.isEmpty then pure #[]
+          else Air2Lean.InvGen.Protocol.structureLoops module.toName
         let source := match inputs[0]? with
           | some (Json.arr #[_, Json.str h]) => h
           | _ => ""

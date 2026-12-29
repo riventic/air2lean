@@ -72,7 +72,14 @@ partial def conjuncts {α : Type} (e : Expr) (facts vars : Array Expr) (k : Arra
     withLocalDeclD n (e.getArg! 0) fun x => conjuncts (f.beta #[x]) facts (vars.push x) k
   else k (facts.push e) vars
 
-/-- The theorem `rule`'s conclusion `P.WP t cmd Q G m d`, if it is a step of a protocol. -/
+/-- What the step `rule` says: a theorem's type, or a **statement**, a definition `params → Prop`, for a step that a
+later module proves or that a walk takes as a hypothesis. (The generator proves nothing by a step.) -/
+def statementOf (rule : Name) : MetaM Expr := do
+  match ← getConstInfo rule with
+  | .defnInfo d => lambdaTelescope d.value fun ps v => mkForallFVars ps v
+  | info => return info.type
+
+/-- The conclusion `P.WP t cmd Q G m d` of a step of a protocol: the command and the post. -/
 def stepOf? (concl : Expr) : Option (Expr × Expr) := do
   let concl := concl.consumeMData
   guard (concl.isAppOfArity `Zig.Conc.Proto.WP 10)
@@ -201,7 +208,7 @@ def stepFor? (rules : Array Name) (c : Expr) : MetaM (Option Name) := do
   let mut found := #[]
   for r in rules do
     let ok ← withoutModifyingState do
-      let (_, _, concl) ← forallMetaTelescope (← getConstInfo r).type
+      let (_, _, concl) ← forallMetaTelescope (← statementOf r)
       let some (cmd, _) := stepOf? concl | return false
       let some g := c.getAppFn.constName? | return false
       let mut e := cmd
@@ -240,7 +247,7 @@ def hasInstance (place : Expr) (vars : Array Expr) (other : Expr) (ours : Array 
 before the loop (`entry`). -/
 def define (ns : Name) (name : String) (rule entry : Name) : MetaM String := do
   let text := show' ns
-  forallTelescope (← getConstInfo rule).type fun xs concl => do
+  forallTelescope (← statementOf rule) fun xs concl => do
     let some (_, Q) := stepOf? concl | throwError "not a step `{rule}`"
     readPost rule Q fun after => do
       let place ← text after.place
@@ -250,7 +257,7 @@ def define (ns : Name) (name : String) (rule entry : Name) : MetaM String := do
         throwError "an iteration moves the thread: the step `{rule}` takes it from the place `{← text before}` to \
           `{place}`, so no place is the same at every iteration"
       -- the place at which the loop is entered, in the variables of the step before it
-      forallTelescope (← getConstInfo entry).type fun ys concl' => do
+      forallTelescope (← statementOf entry) fun ys concl' => do
         let some (_, Q') := stepOf? concl' | throwError "not a step `{entry}`"
         readPost entry Q' fun first => do
           unless ← hasInstance after.place after.vars first.place ys do
@@ -326,8 +333,7 @@ def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (r
 /-- The rules that are steps of a protocol. -/
 def steps (rules : Array Name) : MetaM (Array Name) :=
   rules.filterM fun r => do
-    let some (.thmInfo info) := (← getEnv).find? r | return false
-    forallTelescope info.type fun _ concl => return (stepOf? concl).isSome
+    forallTelescope (← statementOf r) fun _ concl => return (stepOf? concl).isSome
 
 /-- `k` with the fields and the equations of the code structure `S`. -/
 def withStructure {α : Type} (module S : Name) (k : Array Expr → Code → MetaM α) : MetaM α := do
