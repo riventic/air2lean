@@ -132,12 +132,13 @@ theorem stackOf_root (h0 : f₁ 0 = f n) (h : ∀ k, k < n → k ≠ 0 → f₁ 
 instance : Respects List.Perm (List.isEmpty (α := T)) := ⟨fun h => by
   rw [Bool.eq_iff_iff]; simp [List.isEmpty_iff, ← List.length_eq_zero_iff, h.length_eq]⟩
 
-/-- An exit whose value says whether the structure is empty. -/
+/-- An exit whose value says whether the structure is empty. (Arithmetic reads an equation of `Bool`s from its left side:
+the program's own test of the length is `decide (n = 0)`.) -/
 @[fsym_arith] theorem contents_isEmpty [SameContents R] [Respects R (List.isEmpty (α := T))] {v : Bool} :
-    Contents R List.isEmpty f n v = (v = decide (n = 0)) := by
+    Contents R List.isEmpty f n v = (decide (n = 0) = v) := by
   have e : (stackOf f n).isEmpty = decide (n = 0) := by cases n <;> simp [stackOf]
-  exact propext ⟨fun h => (h.eq _ (SameContents.refl _)).symm.trans e,
-    fun h => ⟨fun c hc => (Respects.eq (g := List.isEmpty) hc).trans (e.trans h.symm)⟩⟩
+  exact propext ⟨fun h => e.symm.trans (h.eq _ (SameContents.refl _)),
+    fun h => ⟨fun c hc => (Respects.eq (g := List.isEmpty) hc).trans (e.trans h)⟩⟩
 
 theorem Contents.push [SameContents R] [Respects R g'] (h : Contents R g f n r) (hf : ∀ k, k < n → f₁ k = f k)
     (hp : R (stackOf f' (n + 1)) (stackOf f₁ (n + 1))) (e : SameValue (g' (f₁ n :: stackOf f n)) (g (stackOf f n))) :

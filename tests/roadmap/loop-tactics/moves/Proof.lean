@@ -27,6 +27,7 @@ theorem balanced_total (κ : StackPos) [κ.Budgeted] (p : Ptr) (len : BitVec 64)
       (fun r => ⟪r = if xs.length ≤ 32 then closes xs [] else false⟫ ⋆ room κ (stackCharge 32 1) ⋆ up (arr p xs) ⋆ unmetered) := by
   fsym [balanced]
 
+set_option maxHeartbeats 8000000 in
 /-- `ranked` sums the items from the greatest one down, up to the first 0. -/
 theorem ranked_total (p q : Ptr) (len : BitVec 64) (xs ys : List (BitVec 32)) (h : len.toNat = xs.length)
     (hy : len.toNat = ys.length) (hs : 2 * xs.length < 2 ^ 64) :
