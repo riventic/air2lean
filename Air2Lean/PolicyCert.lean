@@ -121,7 +121,7 @@ def write (name prog source : String) (program : Program) (base : Option Base :=
   let deep := if table.size ≤ 60 then "" else s!"set_option maxRecDepth {512 + 16 * table.size} in\n"
   lines := lines.push (s!"{deep}{heartbeats (table.size / 16)}theorem {name} : {prog}.tickPolicies =\n    #[" ++
     ",\n      ".intercalate (table.toList.map entry) ++
-    s!"] :=\n  {eval}tickPolicies_of {codesOf}_order {(base.map (·.refs)).getD "rfl"}\n    ⟨{", ".intercalate (proofs.push "trivial").toList}⟩\n" ++
+    s!"] :=\n  {eval}tickPolicies_of (gs := {owner}_rows) {codesOf}_order {(base.map (·.refs)).getD "rfl"}\n    ⟨{", ".intercalate (proofs.push "trivial").toList}⟩\n" ++
     s!"    (by decide +kernel) (by decide +kernel) rfl {owner}_table\n")
   return (lines, { name := codesOf, prog := (base.map (·.written.prog)).getD prog, places, targets, rows })
 
