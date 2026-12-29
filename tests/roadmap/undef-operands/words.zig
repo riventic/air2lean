@@ -9,36 +9,36 @@ const Nest = struct { x: Three, n: u32, y: [2]Three };
 const Choice = union(enum) { p: *u32, n: u32 };
 const three: Three = .{ .a = undefined, .n = 5, .b = undefined };
 
-fnboth(a: *u32, b: *u32) Two {
+fn both(a: *u32, b: *u32) Two {
     return .{ .a = a, .b = b };
 }
-fnswapped(a: *u32, b: *u32) Two {
+fn swapped(a: *u32, b: *u32) Two {
     return .{ .a = b, .b = a };
 }
-fnafter(t: Three, p: *u32) Three {
+fn after(t: Three, p: *u32) Three {
     return .{ .a = t.b, .n = t.n, .b = p };
 }
-fnbefore(p: *u32, t: Three) Three {
+fn before(p: *u32, t: Three) Three {
     return .{ .a = p, .n = t.n, .b = t.b };
 }
-fninner(n: Nest) Two {
+fn inner(n: Nest) Two {
     return .{ .a = n.x.b, .b = n.y[1].a };
 }
-fnheld(c: Choice) *u32 {
+fn held(c: Choice) *u32 {
     return switch (c) {
         .p => |p| p,
         .n => unreachable,
     };
 }
 // No function reads the first argument (`Zig.undefArg`).
-fnunread(_: Part, p: *u32) *u32 {
+fn unread(_: Part, p: *u32) *u32 {
     return p;
 }
 // The first argument is carried as bytes.
-fnnumber(x: Part, p: *u32) Three {
+fn number(x: Part, p: *u32) Three {
     return .{ .a = p, .n = x.n, .b = p };
 }
-fnfill(p: *Three) void {
+fn fill(p: *Three) void {
     p.* = three;
 }
 const Op = *const fn (*u32, *u32) Two;
