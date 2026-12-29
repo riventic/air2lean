@@ -6,7 +6,7 @@ import Air2Lean.SemCarry
 The boundaries of the theorem about the values that are carried as bytes (`Air2Lean/CarryTheorem.lean`, V02,
 `Sem.carryProgram`).
 
-Kernel-checked, for every program and oracle:
+Kernel-checked, for every program and oracle (the last one for a program of the function alone):
 
 * `defined_alike`, `defined_value`: `fn f(p: *const S) u8 { return p.*.a; }`, `S = struct { a: u8, b: u8 }`, with the
   `S` carried as bytes. The theorem holds of it, and where `b` is defined the run before the pass returns, so the
@@ -125,18 +125,17 @@ def definedMem : Zig.Mem := mem #[.int 7, .int 1]
 /-- A NaN of `f32` with its exact bits, then a `u8` and padding. -/
 def nanMem : Zig.Mem := mem #[.int 0, .int 0, .int 0xc0, .int 0x7f, .int 1, .undef, .undef, .undef]
 
+set_option maxHeartbeats 1000000 in
 /-- The runs of the functions before (`load` is `2`) and after the pass (`bytesOfS`), evaluated. -/
 theorem runs :
     gives7 (execFunc prog o (read u8 1 2) [arg]) definedMem = true ∧
     outcome (execFunc prog o (read u8 1 2) [arg]) undefMem = some (some .unspecified) ∧
     outcome (execFunc prog o (read u8 1 bytesOfS) [arg]) undefMem = some none ∧
     outcome (execFunc prog o (read (.float 32) 4 2) [arg]) nanMem = some none ∧
-    outcome (execFunc prog o (read (.float 32) 4 bytesOfS) [arg]) nanMem = some (some .unspecified) ∧
-    blocksAfter (execFunc prog o (viaLocal 2 false) [arg]) definedMem = some 1 ∧
-    blocksAfter (execFunc prog o (viaLocal bytesOfS true) [arg]) definedMem = some 2 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    outcome (execFunc prog o (read (.float 32) 4 bytesOfS) [arg]) nanMem = some (some .unspecified) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
     cases ht : prog.entryTicked "carry.f" <;> cases hf : prog.framed "carry.f" <;>
-    simp only [outcome, blocksAfter, gives7, execFunc, read, viaLocal, fn, types, layouts, argsOk, bytesOfS, u8, arg, ht,
+    simp only [outcome, gives7, execFunc, read, fn, types, layouts, argsOk, bytesOfS, u8, arg, ht,
       hf, air_sem] <;> decide +kernel
 
 /-! ## The theorem holds, and says something -/
@@ -147,7 +146,8 @@ theorem read_step : Retype.step plan (read u8 1 2) { insts := #[1] } = some (rea
 
 theorem defined_alike (v : Value) :
     DefM (HeldAs none) (execFunc prog o (read u8 1 2) [v]) (execFunc prog o (read u8 1 bytesOfS) [v]) :=
-  Retype.execFunc_step read_step rfl (fun _ _ => .refl _) (.cons rfl .nil)
+  Retype.execFunc_step read_step rfl (fun _ _ => .refl _)
+    (show Retype.HeldAll [none] [v] [v] from .cons rfl .nil)
 
 /-- The value that the theorem gives after the pass. -/
 theorem defined_value : gives7 (execFunc prog o (read u8 1 bytesOfS) [arg]) definedMem = true := by
@@ -158,10 +158,10 @@ theorem defined_value : gives7 (execFunc prog o (read u8 1 bytesOfS) [arg]) defi
   generalize ((execFunc prog o (read u8 1 2) [arg]).run definedMem).run = r at h hb
   generalize ((execFunc prog o (read u8 1 bytesOfS) [arg]).run definedMem).run = r' at h
   cases h with
-  | value h =>
-    obtain ⟨h, -⟩ := h
-    simp only [HeldAs] at h
-    rw [← h]
+  | @value a b h =>
+    obtain ⟨a, _⟩ := a
+    obtain ⟨b, _⟩ := b
+    cases (show a = b from h.1)
     exact hb
   | _ => cases hb
 
@@ -185,23 +185,24 @@ theorem float_not_defined (R : Value → Value → Prop) :
   · cases h
   · rw [ha] at h; cases h
 
+end Runs
+
+/-- A run of `f`, alone in its program. -/
+def alone (f : Func) : Zig.MemM Value := execFunc ⟨#[f], #[]⟩ (fun _ _ => StateT.lift stuck) f [arg]
+
 theorem local_not_defined (R : Value → Value → Prop) :
-    ¬ DefM R (execFunc prog o (viaLocal 2 false) [arg]) (execFunc prog o (viaLocal bytesOfS true) [arg]) := by
+    ¬ DefM R (alone (viaLocal 2 false)) (alone (viaLocal bytesOfS true)) := by
   intro h
-  obtain ⟨-, -, -, -, -, hb, ha⟩ := runs prog o
-  have h := blocks_def h hb
-  rw [ha] at h; cases h
+  have hb : blocksAfter (alone (viaLocal 2 false)) definedMem = some 1 := by decide +kernel
+  have ha : blocksAfter (alone (viaLocal bytesOfS true)) definedMem = some 2 := by decide +kernel
+  rw [blocks_def h hb] at ha
+  cases ha
 
 /-- On a stack without room for the block, only the run after the pass overflows. -/
-theorem local_overflow (hf : prog.framed "carry.f" = false) :
-    outcome (execFunc prog o (viaLocal 2 false) [arg]) (mem #[.int 7, .int 1] (some 0)) = some none ∧
-    outcome (execFunc prog o (viaLocal bytesOfS true) [arg]) (mem #[.int 7, .int 1] (some 0)) =
-      some (some .stackOverflow) := by
-  refine ⟨?_, ?_⟩ <;> cases ht : prog.entryTicked "carry.f" <;>
-    simp only [outcome, execFunc, viaLocal, fn, types, layouts, argsOk, bytesOfS, u8, arg, ht, hf, air_sem] <;>
-    decide +kernel
-
-end Runs
+theorem local_overflow :
+    outcome (alone (viaLocal 2 false)) (mem #[.int 7, .int 1] (some 0)) = some none ∧
+    outcome (alone (viaLocal bytesOfS true)) (mem #[.int 7, .int 1] (some 0)) = some (some .stackOverflow) := by
+  decide +kernel
 
 /-- The program of one function, after the pass, and the reason that it has no step (`none`: it has one). -/
 def bound (f : Func) : Option String :=

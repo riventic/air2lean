@@ -1075,8 +1075,8 @@ reason where there is none:
   stuck at such a constant, so this theorem would say nothing there;
 * a call through a pointer or of a registry model, a viewed slice, and a concurrent function.
 
-The two false cases and the undefined field are kernel-checked for every program and oracle, and so is a function on
-which the theorem gives a value (`tests/roadmap/air-semantics/CanonCarry.lean`). What is open is in the
+The two false cases and the undefined field are kernel-checked on small functions, and so is a function on which the
+theorem gives a value (`tests/roadmap/air-semantics/CanonCarry.lean`). What is open is in the
 [ledger](engine-ledger.md#row-raw-theorem-gaps).
 
 #### Live-ID and memory boundaries
