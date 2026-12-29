@@ -78,7 +78,7 @@ theorem renVal_id : ∀ v, Renumber.renVal _root_.id v = v
   | .optSome t v | .errUnionOk t v | .unionVal t _ v => by simp only [Renumber.renVal, renVal_id v]
   | .sliceConst t p n => by simp only [Renumber.renVal, renVal_id p, renVal_id n]
   | .inst _ | .int .. | .enumTag .. | .float .. | .bool _ | .void | .optNull _ | .err .. | .errUnionErr .. | .undef _
-  | .func .. | .ptrConst .. | .global .. => rfl
+  | .func .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => rfl
 
 theorem renParts_id : ∀ l, Renumber.renParts _root_.id l = l
   | [] => rfl
@@ -278,8 +278,7 @@ theorem operand_plain {v : Val} (hv : P.plain v = true) : operand f E' v = opera
     | rfl
     | (simp only [operand, h.plain _ (Option.isNone_iff_eq_none.1 hv)])
 
-omit f in
-theorem operandTy_plain {f : Func} (h : EnvRel P f E E') {v : Val} (hv : P.plain v = true) :
+theorem operandTy_plain {v : Val} (hv : P.plain v = true) :
     operandTy E' v = operandTy E v := by
   cases v <;> first
     | rfl
@@ -416,7 +415,14 @@ theorem load_ptr {f : Func} {E : Env} {x : InstId} {tp : TyId} {q : Value} (hx :
     simp only [evalMem, hp]
   rw [hm]
   simp only [operand, hx]
-  cases q <;> first | cases hq | rfl
+  cases q <;> first | cases hq | (funext fr m; rfl)
+
+theorem lift_drop {α β γ : Type} (x : MemM α) (k : α → MemM Unit) (b : β) (c : γ) :
+    (liftMem (x >>= fun a => k a >>= fun _ => pure b) >>= fun _ => pure c : SM γ) =
+      StateT.lift (x >>= k) >>= fun _ => pure c := by
+  show (StateT.lift (x >>= fun a => k a >>= fun _ => pure b) >>= fun _ => pure c : SM γ) = _
+  refine StateT.ext fun fr => ?_
+  simp
 
 /-- The step of a `store` through an address of memory. -/
 theorem store_ptr {f : Func} {E : Env} {x : InstId} {tp : TyId} {q : Value} (hx : E x = some (tp, q))
@@ -431,20 +437,17 @@ theorem store_ptr {f : Func} {E : Env} {x : InstId} {tp : TyId} {q : Value} (hx 
         | _ => do let _ ← liftMem (evalMem f E ⟨id, ty, .store (.inst x) v⟩); pure none : SM (Option Value)) =
       StateT.lift (StateT.lift (ptrOperand f E (.inst x)) >>= fun qa => storeAs f E qa.1 qa.2 v) >>= fun _ => pure none := by
   have hm : evalMem f E ⟨id, ty, .store (.inst x) v⟩ =
-      StateT.lift (ptrOperand f E (.inst x)) >>= fun qa => storeAs f E qa.1 qa.2 v >>= fun _ => pure .void := by
+      StateT.lift (ptrOperand f E (.inst x)) >>= fun qa => (storeAs f E qa.1 qa.2 v >>= fun _ => pure .void) := by
     have hp : (operandTy E (.inst x)).bind (place? f) = none := by
       simp only [operandTy, hx, Option.map_some, Option.bind_some, place?_ptrTy ht]
     simp only [evalMem, hp]
   have hs : (liftMem (evalMem f E ⟨id, ty, .store (.inst x) v⟩) >>= fun _ => pure none : SM (Option Value)) =
       StateT.lift (StateT.lift (ptrOperand f E (.inst x)) >>= fun qa => storeAs f E qa.1 qa.2 v) >>= fun _ => pure none := by
     rw [hm]
-    funext fr
-    simp only [liftMem, StateT.lift, StateT.run, bind, StateT.bind, pure, StateT.pure, BodyMonad.mem]
-    funext m
-    simp only [bind_assoc, pure_bind]
+    exact lift_drop _ _ _
   rw [← hs]
   simp only [operand, hx]
-  cases q <;> first | cases hq | rfl
+  cases q <;> first | cases hq | (funext fr m; rfl)
 
 end Retype
 
