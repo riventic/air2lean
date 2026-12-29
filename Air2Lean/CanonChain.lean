@@ -383,8 +383,8 @@ def openKeyK (ts : List String) (f : Func) (c : Val) : Option String :=
 
 theorem openKeyK_eq (ts : List String) : openKey ts = openKeyK ts := by
   funext f c
-  rw [openKey, openKeyK, Eval.calleeFnTy_eq]
-  cases (Eval.calleeFnTy f c).1 with
+  rw [openKey, openKeyK, ← Eval.calleeFnTy_eq]
+  cases f.calleeValFnTy? c with
   | none => rfl
   | some tn =>
     have h : ts.contains tn = ts.any (Eval.sameText tn) := by
@@ -405,8 +405,11 @@ theorem callTysK_eq (key : Func → Val → Option String) : callTys key = callT
   rw [callTys, callTysK, Eval.allInsts_eq]
   congr 1
   funext i
-  cases i.op <;> try rfl
-  next c _ => cases key f c <;> rfl
+  cases i.op with
+  | call c _ =>
+    dsimp only
+    cases key f c <;> rfl
+  | _ => rfl
 
 /-- Two lists of calls are the same. -/
 def sameTys : List (String × TyId) → List (String × TyId) → Bool
