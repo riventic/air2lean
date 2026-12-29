@@ -2,7 +2,7 @@
 import Air2Lean.SemView
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.PolicyTable
 import Proofs.Options.Gen
 
 set_option linter.unusedSimpArgs false
@@ -3960,44 +3960,81 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2], (@_
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
 
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [32767691264130327586550851815, 2460414033807030782720229626593450, 706049875721659073979076039078432340972536043840383036656953, 22679976644000939437019972424165867351824284194558374009434956253938515230848310551466797552732187442851510218808641295251419028]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨0, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨1, false, false, false, false, [0], [], [0]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨2, false, false, false, false, [0], [], [0, 3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨0, false, false, false, false, [], [], []⟩,
+    ⟨1, false, false, false, false, [0], [], [0]⟩,
+    ⟨2, false, false, false, false, [0], [], [0, 3]⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
+
 theorem policies : program.tickPolicies =
     #[("options.find", { loop := false, entry := false, frame := false }),
       ("options.findOr", { loop := false, entry := false, frame := false }),
       ("options.firstIndexPlusOne", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `options.find` in the original program. -/
 def air_find : _root_.Air2Lean.Func := source_0
 
-theorem lookup_find : program.lookup "options.find" = some air_find := rfl
-theorem policy_find : program.ticked "options.find" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_find : program.entryTicked "options.find" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_find : program.framed "options.find" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_find : program.lookup "options.find" = some air_find :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_find : program.tickPolicy "options.find" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_find : program.ticked "options.find" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_find
+theorem entry_find : program.entryTicked "options.find" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_find
+theorem frame_find : program.framed "options.find" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_find
 
 /-- The decoded canonical AIR of `options.findOr` in the original program. -/
 def air_findOr : _root_.Air2Lean.Func := source_1
 
-theorem lookup_findOr : program.lookup "options.findOr" = some air_findOr := rfl
-theorem policy_findOr : program.ticked "options.findOr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_findOr : program.entryTicked "options.findOr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_findOr : program.framed "options.findOr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_findOr : program.lookup "options.findOr" = some air_findOr :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_findOr : program.tickPolicy "options.findOr" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_findOr : program.ticked "options.findOr" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_findOr
+theorem entry_findOr : program.entryTicked "options.findOr" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_findOr
+theorem frame_findOr : program.framed "options.findOr" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_findOr
 
 /-- The decoded canonical AIR of `options.firstIndexPlusOne` in the original program. -/
 def air_firstIndexPlusOne : _root_.Air2Lean.Func := source_2
 
-theorem lookup_firstIndexPlusOne : program.lookup "options.firstIndexPlusOne" = some air_firstIndexPlusOne := rfl
-theorem policy_firstIndexPlusOne : program.ticked "options.firstIndexPlusOne" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_firstIndexPlusOne : program.entryTicked "options.firstIndexPlusOne" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_firstIndexPlusOne : program.framed "options.firstIndexPlusOne" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_firstIndexPlusOne : program.lookup "options.firstIndexPlusOne" = some air_firstIndexPlusOne :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_firstIndexPlusOne : program.tickPolicy "options.firstIndexPlusOne" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_firstIndexPlusOne : program.ticked "options.firstIndexPlusOne" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_firstIndexPlusOne
+theorem entry_firstIndexPlusOne : program.entryTicked "options.firstIndexPlusOne" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_firstIndexPlusOne
+theorem frame_firstIndexPlusOne : program.framed "options.firstIndexPlusOne" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_firstIndexPlusOne
 
 theorem air_find_name : air_find.name = "options.find" := rfl
 theorem air_find_dialect : air_find.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
@@ -4048,7 +4085,7 @@ theorem air_firstIndexPlusOne_slots : slotsOf air_firstIndexPlusOne = [] := slot
 attribute [local air_sem ↓] air_firstIndexPlusOne_slots
 
 theorem callee_0 : panicOf? "options.find" = none := rfl
-theorem bound_0 : boundStdFn? "options.find" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "options.find" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).unwrapNull" = some .panic := rfl
 
 def typed_find (args : List Value) : Bool := argsOk air_find air_find.params.toList args
@@ -4666,12 +4703,31 @@ theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
 theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨0, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨1, false, false, false, false, [0], [], [0]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨2, false, false, false, false, [0], [], [0, 3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("options.find", { loop := false, entry := false, frame := false }),
       ("options.findOr", { loop := false, entry := false, frame := false }),
       ("options.firstIndexPlusOne", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 def rawNames_eq : Table := ["options.find", "options.findOr", "options.firstIndexPlusOne"]
 
@@ -4695,7 +4751,7 @@ theorem find_raw (p0 : Zig.Slice) (p1 : BitVec 32) (m : Zig.Mem) (hwf : m.ClockW
   have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
       ((run program "options.find" [Value.slice p0, (Value.int false 32 p1)]).run m)
       ((fun v => ((Value.ofOpt (fun x => (Value.int false 64 x)) v), m)) <$> Options.find a0 p1) := by
-    rw [run_of_lookup (show program.lookup "options.find" = some source_0 from rfl)]
+    rw [run_of_lookup (show program.lookup "options.find" = some source_0 from lookup_find)]
     exact find_step (run program) p0 p1 m hwf a0 m0 r0
   rw [raw_run_eq (n := "options.find") (by decide) [Value.slice p0, (Value.int false 32 p1)]]
   exact h

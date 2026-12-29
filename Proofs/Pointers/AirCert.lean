@@ -2,7 +2,7 @@
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.PolicyTable
 import Air2Lean.SemStruct
 import Air2Lean.SemPayloadPtr
 import Proofs.Pointers.Gen
@@ -12375,6 +12375,96 @@ instance : Models program := .empty rfl
 
 instance : ModelsCongr program := .of_empty rfl
 
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [8503986436411901161772489189461, 9413388556553393994524630320234, 2204371989223488258290531532489891, 2396818541195451580988986406938012, 2396821470066215217406879955473608, 2611269070495481966843833813024959, 633114213446357306129320483403508525, 643995930133535596502379397892192560, 140134349825873686005453300015810605704, 157090346398629013347888467325260298099, 165506953714814503848577685990179403161, 9255733644228608777839601193255967403520590]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨9, true, false, false, false, [9], [], [9]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨3, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨10, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_3
+    ⟨8, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_4
+    ⟨5, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_5
+    ⟨2, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_6
+    ⟨6, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_7
+    ⟨0, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_8
+    ⟨7, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_9
+    ⟨11, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_10
+    ⟨4, true, false, false, false, [3], [], [3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_11
+    ⟨1, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨9, true, false, false, false, [9], [], [9]⟩,
+    ⟨3, true, false, false, false, [], [], []⟩,
+    ⟨10, true, false, false, false, [], [], []⟩,
+    ⟨8, true, false, false, false, [], [], []⟩,
+    ⟨5, true, false, false, false, [], [], []⟩,
+    ⟨2, true, false, false, false, [], [], []⟩,
+    ⟨6, true, false, false, false, [], [], []⟩,
+    ⟨0, true, false, false, false, [], [], []⟩,
+    ⟨7, true, false, false, false, [], [], []⟩,
+    ⟨11, true, false, false, false, [], [], []⟩,
+    ⟨4, true, false, false, false, [3], [], [3]⟩,
+    ⟨1, true, false, false, false, [], [], []⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨true, true, true⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
+
 theorem policies : program.tickPolicies =
     #[("pointers.addDown", { loop := true, entry := true, frame := true }),
       ("pointers.addTo", { loop := true, entry := false, frame := false }),
@@ -12388,139 +12478,140 @@ theorem policies : program.tickPolicies =
       ("pointers.setOptJob", { loop := true, entry := false, frame := false }),
       ("pointers.sumTo", { loop := true, entry := false, frame := false }),
       ("pointers.swap", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `pointers.addDown` in the original program. -/
 def air_addDown : _root_.Air2Lean.Func := source_0
 
-theorem lookup_addDown : program.lookup "pointers.addDown" = some air_addDown := rfl
-theorem policy_addDown : program.ticked "pointers.addDown" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_addDown : program.entryTicked "pointers.addDown" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_addDown : program.framed "pointers.addDown" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_addDown : program.lookup "pointers.addDown" = some air_addDown :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_addDown : program.tickPolicy "pointers.addDown" = ⟨true, true, true⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_addDown : program.ticked "pointers.addDown" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_addDown
+theorem entry_addDown : program.entryTicked "pointers.addDown" = true := congrArg _root_.Air2Lean.TickPolicy.entry tick_addDown
+theorem frame_addDown : program.framed "pointers.addDown" = true := congrArg _root_.Air2Lean.TickPolicy.frame tick_addDown
 
 /-- The decoded canonical AIR of `pointers.addTo` in the original program. -/
 def air_addTo : _root_.Air2Lean.Func := source_1
 
-theorem lookup_addTo : program.lookup "pointers.addTo" = some air_addTo := rfl
-theorem policy_addTo : program.ticked "pointers.addTo" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_addTo : program.entryTicked "pointers.addTo" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_addTo : program.framed "pointers.addTo" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_addTo : program.lookup "pointers.addTo" = some air_addTo :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_addTo : program.tickPolicy "pointers.addTo" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_addTo : program.ticked "pointers.addTo" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_addTo
+theorem entry_addTo : program.entryTicked "pointers.addTo" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_addTo
+theorem frame_addTo : program.framed "pointers.addTo" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_addTo
 
 /-- The decoded canonical AIR of `pointers.bumpOpt` in the original program. -/
 def air_bumpOpt : _root_.Air2Lean.Func := source_2
 
-theorem lookup_bumpOpt : program.lookup "pointers.bumpOpt" = some air_bumpOpt := rfl
-theorem policy_bumpOpt : program.ticked "pointers.bumpOpt" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_bumpOpt : program.entryTicked "pointers.bumpOpt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_bumpOpt : program.framed "pointers.bumpOpt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_bumpOpt : program.lookup "pointers.bumpOpt" = some air_bumpOpt :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_bumpOpt : program.tickPolicy "pointers.bumpOpt" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_bumpOpt : program.ticked "pointers.bumpOpt" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_bumpOpt
+theorem entry_bumpOpt : program.entryTicked "pointers.bumpOpt" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_bumpOpt
+theorem frame_bumpOpt : program.framed "pointers.bumpOpt" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_bumpOpt
 
 /-- The decoded canonical AIR of `pointers.copyJob` in the original program. -/
 def air_copyJob : _root_.Air2Lean.Func := source_3
 
-theorem lookup_copyJob : program.lookup "pointers.copyJob" = some air_copyJob := rfl
-theorem policy_copyJob : program.ticked "pointers.copyJob" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem entry_copyJob : program.entryTicked "pointers.copyJob" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem frame_copyJob : program.framed "pointers.copyJob" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem lookup_copyJob : program.lookup "pointers.copyJob" = some air_copyJob :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 3 rfl rfl
+theorem tick_copyJob : program.tickPolicy "pointers.copyJob" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 rfl
+theorem policy_copyJob : program.ticked "pointers.copyJob" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_copyJob
+theorem entry_copyJob : program.entryTicked "pointers.copyJob" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_copyJob
+theorem frame_copyJob : program.framed "pointers.copyJob" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_copyJob
 
 /-- The decoded canonical AIR of `pointers.delay` in the original program. -/
 def air_delay : _root_.Air2Lean.Func := source_4
 
-theorem lookup_delay : program.lookup "pointers.delay" = some air_delay := rfl
-theorem policy_delay : program.ticked "pointers.delay" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem entry_delay : program.entryTicked "pointers.delay" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem frame_delay : program.framed "pointers.delay" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem lookup_delay : program.lookup "pointers.delay" = some air_delay :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 4 rfl rfl
+theorem tick_delay : program.tickPolicy "pointers.delay" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 rfl
+theorem policy_delay : program.ticked "pointers.delay" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_delay
+theorem entry_delay : program.entryTicked "pointers.delay" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_delay
+theorem frame_delay : program.framed "pointers.delay" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_delay
 
 /-- The decoded canonical AIR of `pointers.dueOf` in the original program. -/
 def air_dueOf : _root_.Air2Lean.Func := source_5
 
-theorem lookup_dueOf : program.lookup "pointers.dueOf" = some air_dueOf := rfl
-theorem policy_dueOf : program.ticked "pointers.dueOf" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem entry_dueOf : program.entryTicked "pointers.dueOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem frame_dueOf : program.framed "pointers.dueOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem lookup_dueOf : program.lookup "pointers.dueOf" = some air_dueOf :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 5 rfl rfl
+theorem tick_dueOf : program.tickPolicy "pointers.dueOf" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 rfl
+theorem policy_dueOf : program.ticked "pointers.dueOf" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_dueOf
+theorem entry_dueOf : program.entryTicked "pointers.dueOf" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_dueOf
+theorem frame_dueOf : program.framed "pointers.dueOf" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_dueOf
 
 /-- The decoded canonical AIR of `pointers.maxPtr` in the original program. -/
 def air_maxPtr : _root_.Air2Lean.Func := source_6
 
-theorem lookup_maxPtr : program.lookup "pointers.maxPtr" = some air_maxPtr := rfl
-theorem policy_maxPtr : program.ticked "pointers.maxPtr" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem entry_maxPtr : program.entryTicked "pointers.maxPtr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem frame_maxPtr : program.framed "pointers.maxPtr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem lookup_maxPtr : program.lookup "pointers.maxPtr" = some air_maxPtr :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 6 rfl rfl
+theorem tick_maxPtr : program.tickPolicy "pointers.maxPtr" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 rfl
+theorem policy_maxPtr : program.ticked "pointers.maxPtr" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_maxPtr
+theorem entry_maxPtr : program.entryTicked "pointers.maxPtr" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_maxPtr
+theorem frame_maxPtr : program.framed "pointers.maxPtr" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_maxPtr
 
 /-- The decoded canonical AIR of `pointers.same` in the original program. -/
 def air_same : _root_.Air2Lean.Func := source_7
 
-theorem lookup_same : program.lookup "pointers.same" = some air_same := rfl
-theorem policy_same : program.ticked "pointers.same" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem entry_same : program.entryTicked "pointers.same" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem frame_same : program.framed "pointers.same" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem lookup_same : program.lookup "pointers.same" = some air_same :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 7 rfl rfl
+theorem tick_same : program.tickPolicy "pointers.same" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 rfl
+theorem policy_same : program.ticked "pointers.same" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_same
+theorem entry_same : program.entryTicked "pointers.same" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_same
+theorem frame_same : program.framed "pointers.same" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_same
 
 /-- The decoded canonical AIR of `pointers.setOpt` in the original program. -/
 def air_setOpt : _root_.Air2Lean.Func := source_8
 
-theorem lookup_setOpt : program.lookup "pointers.setOpt" = some air_setOpt := rfl
-theorem policy_setOpt : program.ticked "pointers.setOpt" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem entry_setOpt : program.entryTicked "pointers.setOpt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem frame_setOpt : program.framed "pointers.setOpt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem lookup_setOpt : program.lookup "pointers.setOpt" = some air_setOpt :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 8 rfl rfl
+theorem tick_setOpt : program.tickPolicy "pointers.setOpt" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 rfl
+theorem policy_setOpt : program.ticked "pointers.setOpt" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_setOpt
+theorem entry_setOpt : program.entryTicked "pointers.setOpt" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_setOpt
+theorem frame_setOpt : program.framed "pointers.setOpt" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_setOpt
 
 /-- The decoded canonical AIR of `pointers.setOptJob` in the original program. -/
 def air_setOptJob : _root_.Air2Lean.Func := source_9
 
-theorem lookup_setOptJob : program.lookup "pointers.setOptJob" = some air_setOptJob := rfl
-theorem policy_setOptJob : program.ticked "pointers.setOptJob" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
-theorem entry_setOptJob : program.entryTicked "pointers.setOptJob" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
-theorem frame_setOptJob : program.framed "pointers.setOptJob" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem lookup_setOptJob : program.lookup "pointers.setOptJob" = some air_setOptJob :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 9 rfl rfl
+theorem tick_setOptJob : program.tickPolicy "pointers.setOptJob" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 rfl
+theorem policy_setOptJob : program.ticked "pointers.setOptJob" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_setOptJob
+theorem entry_setOptJob : program.entryTicked "pointers.setOptJob" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_setOptJob
+theorem frame_setOptJob : program.framed "pointers.setOptJob" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_setOptJob
 
 /-- The decoded canonical AIR of `pointers.sumTo` in the original program. -/
 def air_sumTo : _root_.Air2Lean.Func := source_10
 
-theorem lookup_sumTo : program.lookup "pointers.sumTo" = some air_sumTo := rfl
-theorem policy_sumTo : program.ticked "pointers.sumTo" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem entry_sumTo : program.entryTicked "pointers.sumTo" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem frame_sumTo : program.framed "pointers.sumTo" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+theorem lookup_sumTo : program.lookup "pointers.sumTo" = some air_sumTo :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 10 rfl rfl
+theorem tick_sumTo : program.tickPolicy "pointers.sumTo" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 rfl
+theorem policy_sumTo : program.ticked "pointers.sumTo" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_sumTo
+theorem entry_sumTo : program.entryTicked "pointers.sumTo" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sumTo
+theorem frame_sumTo : program.framed "pointers.sumTo" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sumTo
 
 /-- The decoded canonical AIR of `pointers.swap` in the original program. -/
 def air_swap : _root_.Air2Lean.Func := source_11
 
-theorem lookup_swap : program.lookup "pointers.swap" = some air_swap := rfl
-theorem policy_swap : program.ticked "pointers.swap" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
-theorem entry_swap : program.entryTicked "pointers.swap" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
-theorem frame_swap : program.framed "pointers.swap" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
+theorem lookup_swap : program.lookup "pointers.swap" = some air_swap :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 11 rfl rfl
+theorem tick_swap : program.tickPolicy "pointers.swap" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 rfl
+theorem policy_swap : program.ticked "pointers.swap" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_swap
+theorem entry_swap : program.entryTicked "pointers.swap" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_swap
+theorem frame_swap : program.framed "pointers.swap" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_swap
 
 theorem air_addDown_slots : slotsOf air_addDown = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_addDown_slots
@@ -12758,9 +12849,9 @@ theorem air_swap_slots : slotsOf air_swap = [] := slotsOf_flat 1 (by decide +ker
 attribute [local air_sem ↓] air_swap_slots
 
 theorem callee_0 : panicOf? "pointers.addDown" = none := rfl
-theorem bound_0 : boundStdFn? "pointers.addDown" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "pointers.addDown" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
 theorem callee_1 : panicOf? "pointers.addTo" = none := rfl
-theorem bound_1 : boundStdFn? "pointers.addTo" .std = none := (rfl)
+theorem bound_1 : boundStdFn? "pointers.addTo" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -13835,7 +13926,61 @@ theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
 theorem raw_bound_11 : Bound .eq raw_11 source_11 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨9, true, false, false, false, [9], [], [9]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨3, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨10, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_3
+    ⟨8, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_4
+    ⟨5, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_5
+    ⟨2, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_6
+    ⟨6, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_7
+    ⟨0, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_8
+    ⟨7, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_9
+    ⟨11, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_10
+    ⟨4, true, false, false, false, [3], [], [3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_11
+    ⟨1, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("pointers.addDown", { loop := true, entry := true, frame := true }),
       ("pointers.addTo", { loop := true, entry := false, frame := false }),
@@ -13849,7 +13994,8 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("pointers.setOptJob", { loop := true, entry := false, frame := false }),
       ("pointers.sumTo", { loop := true, entry := false, frame := false }),
       ("pointers.swap", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 def rawNames_eq : Table := ["pointers.addDown", "pointers.addTo", "pointers.bumpOpt", "pointers.copyJob", "pointers.maxPtr", "pointers.same", "pointers.setOpt", "pointers.setOptJob", "pointers.sumTo", "pointers.swap"]
 

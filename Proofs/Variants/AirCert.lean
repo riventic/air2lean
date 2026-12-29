@@ -2,7 +2,7 @@
 import Air2Lean.Sem
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.PolicyTable
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemUnion
@@ -17379,6 +17379,96 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
 
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [8169332069860644347008539265596, 9752887243497481823282176537186, 2185441471562366857434410480442540, 566523595752739406341327386513659381, 638621193648621197194259362440160557, 142948340050086238653959534018691968906, 144297148801403492012117376681394032504, 145596884490939286407564611612799817843, 42532588994560185728114608479757289563896, 44351989804867079274004045177836129989922, 9159086448978747072957713022476884943077957, 9537198884640171299071067042517668772067167, 370787278516979288390272718282222913133503597541752613271845253869931210466975343294797850572406785155231723300474086841979505035458784, 1362958428247334026147968905560511427002051202310264729066131136333476930427438300046567479964487604545440607332420876188009386814641686620979851310493598024397582822335411763218302709852115899]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨6, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨0, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨3, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_3
+    ⟨5, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_4
+    ⟨8, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_5
+    ⟨7, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_6
+    ⟨1, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_7
+    ⟨11, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_8
+    ⟨4, false, false, false, false, [], [], [13]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_9
+    ⟨2, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_10
+    ⟨9, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_11
+    ⟨10, false, false, false, false, [0], [], [0]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨6, false, false, false, false, [1], [], [1]⟩,
+    ⟨0, false, false, false, false, [], [], [12]⟩,
+    ⟨3, false, false, false, false, [], [], []⟩,
+    ⟨5, false, false, false, false, [], [], []⟩,
+    ⟨8, false, false, false, false, [], [], []⟩,
+    ⟨7, false, false, false, false, [], [], []⟩,
+    ⟨1, false, false, false, false, [], [], [12]⟩,
+    ⟨11, false, false, false, false, [], [], []⟩,
+    ⟨4, false, false, false, false, [], [], [13]⟩,
+    ⟨2, false, false, false, false, [], [], [12]⟩,
+    ⟨9, false, false, false, false, [], [], []⟩,
+    ⟨10, false, false, false, false, [0], [], [0]⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
+
 theorem policies : program.tickPolicies =
     #[("variants.advance", { loop := false, entry := false, frame := false }),
       ("variants.area", { loop := false, entry := false, frame := false }),
@@ -17392,117 +17482,118 @@ theorem policies : program.tickPolicies =
       ("variants.scale", { loop := false, entry := false, frame := false }),
       ("variants.severity", { loop := false, entry := false, frame := false }),
       ("variants.totalArea", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `variants.advance` in the original program. -/
 def air_advance : _root_.Air2Lean.Func := source_0
 
-theorem lookup_advance : program.lookup "variants.advance" = some air_advance := rfl
-theorem policy_advance : program.ticked "variants.advance" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_advance : program.entryTicked "variants.advance" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_advance : program.framed "variants.advance" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_advance : program.lookup "variants.advance" = some air_advance :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_advance : program.tickPolicy "variants.advance" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_advance : program.ticked "variants.advance" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_advance
+theorem entry_advance : program.entryTicked "variants.advance" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_advance
+theorem frame_advance : program.framed "variants.advance" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_advance
 
 /-- The decoded canonical AIR of `variants.area` in the original program. -/
 def air_area : _root_.Air2Lean.Func := source_1
 
-theorem lookup_area : program.lookup "variants.area" = some air_area := rfl
-theorem policy_area : program.ticked "variants.area" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_area : program.entryTicked "variants.area" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_area : program.framed "variants.area" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_area : program.lookup "variants.area" = some air_area :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_area : program.tickPolicy "variants.area" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_area : program.ticked "variants.area" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_area
+theorem entry_area : program.entryTicked "variants.area" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_area
+theorem frame_area : program.framed "variants.area" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_area
 
 /-- The decoded canonical AIR of `variants.codeOf` in the original program. -/
 def air_codeOf : _root_.Air2Lean.Func := source_2
 
-theorem lookup_codeOf : program.lookup "variants.codeOf" = some air_codeOf := rfl
-theorem policy_codeOf : program.ticked "variants.codeOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_codeOf : program.entryTicked "variants.codeOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_codeOf : program.framed "variants.codeOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_codeOf : program.lookup "variants.codeOf" = some air_codeOf :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_codeOf : program.tickPolicy "variants.codeOf" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_codeOf : program.ticked "variants.codeOf" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_codeOf
+theorem entry_codeOf : program.entryTicked "variants.codeOf" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_codeOf
+theorem frame_codeOf : program.framed "variants.codeOf" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_codeOf
 
 /-- The decoded canonical AIR of `variants.isRound` in the original program. -/
 def air_isRound : _root_.Air2Lean.Func := source_3
 
-theorem lookup_isRound : program.lookup "variants.isRound" = some air_isRound := rfl
-theorem policy_isRound : program.ticked "variants.isRound" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem entry_isRound : program.entryTicked "variants.isRound" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem frame_isRound : program.framed "variants.isRound" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem lookup_isRound : program.lookup "variants.isRound" = some air_isRound :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 3 rfl rfl
+theorem tick_isRound : program.tickPolicy "variants.isRound" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 rfl
+theorem policy_isRound : program.ticked "variants.isRound" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_isRound
+theorem entry_isRound : program.entryTicked "variants.isRound" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_isRound
+theorem frame_isRound : program.framed "variants.isRound" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_isRound
 
 /-- The decoded canonical AIR of `variants.isUrgent` in the original program. -/
 def air_isUrgent : _root_.Air2Lean.Func := source_4
 
-theorem lookup_isUrgent : program.lookup "variants.isUrgent" = some air_isUrgent := rfl
-theorem policy_isUrgent : program.ticked "variants.isUrgent" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem entry_isUrgent : program.entryTicked "variants.isUrgent" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem frame_isUrgent : program.framed "variants.isUrgent" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem lookup_isUrgent : program.lookup "variants.isUrgent" = some air_isUrgent :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 4 rfl rfl
+theorem tick_isUrgent : program.tickPolicy "variants.isUrgent" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 rfl
+theorem policy_isUrgent : program.ticked "variants.isUrgent" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_isUrgent
+theorem entry_isUrgent : program.entryTicked "variants.isUrgent" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_isUrgent
+theorem frame_isUrgent : program.framed "variants.isUrgent" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_isUrgent
 
 /-- The decoded canonical AIR of `variants.lightOf` in the original program. -/
 def air_lightOf : _root_.Air2Lean.Func := source_5
 
-theorem lookup_lightOf : program.lookup "variants.lightOf" = some air_lightOf := rfl
-theorem policy_lightOf : program.ticked "variants.lightOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem entry_lightOf : program.entryTicked "variants.lightOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem frame_lightOf : program.framed "variants.lightOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem lookup_lightOf : program.lookup "variants.lightOf" = some air_lightOf :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 5 rfl rfl
+theorem tick_lightOf : program.tickPolicy "variants.lightOf" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 rfl
+theorem policy_lightOf : program.ticked "variants.lightOf" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_lightOf
+theorem entry_lightOf : program.entryTicked "variants.lightOf" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_lightOf
+theorem frame_lightOf : program.framed "variants.lightOf" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_lightOf
 
 /-- The decoded canonical AIR of `variants.next` in the original program. -/
 def air_next : _root_.Air2Lean.Func := source_6
 
-theorem lookup_next : program.lookup "variants.next" = some air_next := rfl
-theorem policy_next : program.ticked "variants.next" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem entry_next : program.entryTicked "variants.next" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem frame_next : program.framed "variants.next" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem lookup_next : program.lookup "variants.next" = some air_next :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 6 rfl rfl
+theorem tick_next : program.tickPolicy "variants.next" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 rfl
+theorem policy_next : program.ticked "variants.next" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_next
+theorem entry_next : program.entryTicked "variants.next" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_next
+theorem frame_next : program.framed "variants.next" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_next
 
 /-- The decoded canonical AIR of `variants.prioValue` in the original program. -/
 def air_prioValue : _root_.Air2Lean.Func := source_7
 
-theorem lookup_prioValue : program.lookup "variants.prioValue" = some air_prioValue := rfl
-theorem policy_prioValue : program.ticked "variants.prioValue" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem entry_prioValue : program.entryTicked "variants.prioValue" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem frame_prioValue : program.framed "variants.prioValue" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem lookup_prioValue : program.lookup "variants.prioValue" = some air_prioValue :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 7 rfl rfl
+theorem tick_prioValue : program.tickPolicy "variants.prioValue" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 rfl
+theorem policy_prioValue : program.ticked "variants.prioValue" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_prioValue
+theorem entry_prioValue : program.entryTicked "variants.prioValue" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_prioValue
+theorem frame_prioValue : program.framed "variants.prioValue" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_prioValue
 
 /-- The decoded canonical AIR of `variants.radius` in the original program. -/
 def air_radius : _root_.Air2Lean.Func := source_8
 
-theorem lookup_radius : program.lookup "variants.radius" = some air_radius := rfl
-theorem policy_radius : program.ticked "variants.radius" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem entry_radius : program.entryTicked "variants.radius" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem frame_radius : program.framed "variants.radius" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem lookup_radius : program.lookup "variants.radius" = some air_radius :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 8 rfl rfl
+theorem tick_radius : program.tickPolicy "variants.radius" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 rfl
+theorem policy_radius : program.ticked "variants.radius" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_radius
+theorem entry_radius : program.entryTicked "variants.radius" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_radius
+theorem frame_radius : program.framed "variants.radius" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_radius
 
 /-- The decoded canonical AIR of `variants.severity` in the original program. -/
 def air_severity : _root_.Air2Lean.Func := source_10
 
-theorem lookup_severity : program.lookup "variants.severity" = some air_severity := rfl
-theorem policy_severity : program.ticked "variants.severity" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem entry_severity : program.entryTicked "variants.severity" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem frame_severity : program.framed "variants.severity" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+theorem lookup_severity : program.lookup "variants.severity" = some air_severity :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 10 rfl rfl
+theorem tick_severity : program.tickPolicy "variants.severity" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 rfl
+theorem policy_severity : program.ticked "variants.severity" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_severity
+theorem entry_severity : program.entryTicked "variants.severity" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_severity
+theorem frame_severity : program.framed "variants.severity" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_severity
 
 /-- The enum `variants.Light`: its tag, and the value with a tag. -/
 abbrev enum_variants'Light : Type := Variants.Light
@@ -17943,7 +18034,7 @@ theorem air_severity_slots : slotsOf air_severity = [] := slotsOf_flat 3 (by dec
 attribute [local air_sem ↓] air_severity_slots
 
 theorem callee_0 : panicOf? "variants.next" = none := rfl
-theorem bound_0 : boundStdFn? "variants.next" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "variants.next" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).corruptSwitch" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37" = some .panic := rfl
 
@@ -18953,7 +19044,61 @@ theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
 theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨6, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨0, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨3, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_3
+    ⟨5, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_4
+    ⟨8, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_5
+    ⟨7, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_6
+    ⟨1, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_7
+    ⟨11, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_8
+    ⟨4, false, false, false, false, [], [], [13]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_9
+    ⟨2, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_10
+    ⟨9, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_11
+    ⟨10, false, false, false, false, [0], [], [0]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("variants.advance", { loop := false, entry := false, frame := false }),
       ("variants.area", { loop := false, entry := false, frame := false }),
@@ -18967,7 +19112,8 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("variants.scale", { loop := false, entry := false, frame := false }),
       ("variants.severity", { loop := false, entry := false, frame := false }),
       ("variants.totalArea", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 def rawNames_eq : Table := ["variants.advance", "variants.area", "variants.codeOf", "variants.isRound", "variants.isUrgent", "variants.lightOf", "variants.next", "variants.prioValue", "variants.radius", "variants.severity"]
 

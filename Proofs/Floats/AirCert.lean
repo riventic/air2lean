@@ -2,7 +2,7 @@
 import Air2Lean.SemView
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.PolicyTable
 import Air2Lean.SemStruct
 import Air2Lean.SemFloat
 import Proofs.Floats.Gen
@@ -7877,6 +7877,66 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
 
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [574386570616069507778824, 142604092088972355852126581, 35981678527083419943519621052, 36642947165279452575477556944, 4272101530832000858150576921898, 2484740043121560552022124996261057, 2484907387190954720413230223650237, 95292330150683466924784422482583799433199071564568169747374082100356263024653687849313959754835855968843396850542954761330078733061454588]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨6, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨3, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨0, false, false, false, false, [], [], [7]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_3
+    ⟨5, false, false, false, false, [], [], [7]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_4
+    ⟨4, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_5
+    ⟨2, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_6
+    ⟨1, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨6, false, false, false, false, [], [], []⟩,
+    ⟨3, false, false, false, false, [], [], []⟩,
+    ⟨0, false, false, false, false, [], [], [7]⟩,
+    ⟨5, false, false, false, false, [], [], [7]⟩,
+    ⟨4, false, false, false, false, [], [], []⟩,
+    ⟨2, false, false, false, false, [], [], []⟩,
+    ⟨1, false, false, false, false, [], [], []⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
+
 theorem policies : program.tickPolicies =
     #[("floats.celsius", { loop := false, entry := false, frame := false }),
       ("floats.clamp", { loop := false, entry := false, frame := false }),
@@ -7885,84 +7945,85 @@ theorem policies : program.tickPolicies =
       ("floats.hypot2", { loop := false, entry := false, frame := false }),
       ("floats.isNan", { loop := false, entry := false, frame := false }),
       ("floats.lerp", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `floats.celsius` in the original program. -/
 def air_celsius : _root_.Air2Lean.Func := source_0
 
-theorem lookup_celsius : program.lookup "floats.celsius" = some air_celsius := rfl
-theorem policy_celsius : program.ticked "floats.celsius" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_celsius : program.entryTicked "floats.celsius" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_celsius : program.framed "floats.celsius" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_celsius : program.lookup "floats.celsius" = some air_celsius :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_celsius : program.tickPolicy "floats.celsius" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_celsius : program.ticked "floats.celsius" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_celsius
+theorem entry_celsius : program.entryTicked "floats.celsius" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_celsius
+theorem frame_celsius : program.framed "floats.celsius" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_celsius
 
 /-- The decoded canonical AIR of `floats.clamp` in the original program. -/
 def air_clamp : _root_.Air2Lean.Func := source_1
 
-theorem lookup_clamp : program.lookup "floats.clamp" = some air_clamp := rfl
-theorem policy_clamp : program.ticked "floats.clamp" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_clamp : program.entryTicked "floats.clamp" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_clamp : program.framed "floats.clamp" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_clamp : program.lookup "floats.clamp" = some air_clamp :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_clamp : program.tickPolicy "floats.clamp" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_clamp : program.ticked "floats.clamp" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_clamp
+theorem entry_clamp : program.entryTicked "floats.clamp" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_clamp
+theorem frame_clamp : program.framed "floats.clamp" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_clamp
 
 /-- The decoded canonical AIR of `floats.dot` in the original program. -/
 def air_dot : _root_.Air2Lean.Func := source_2
 
-theorem lookup_dot : program.lookup "floats.dot" = some air_dot := rfl
-theorem policy_dot : program.ticked "floats.dot" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_dot : program.entryTicked "floats.dot" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_dot : program.framed "floats.dot" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_dot : program.lookup "floats.dot" = some air_dot :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_dot : program.tickPolicy "floats.dot" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_dot : program.ticked "floats.dot" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_dot
+theorem entry_dot : program.entryTicked "floats.dot" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_dot
+theorem frame_dot : program.framed "floats.dot" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_dot
 
 /-- The decoded canonical AIR of `floats.fitness` in the original program. -/
 def air_fitness : _root_.Air2Lean.Func := source_3
 
-theorem lookup_fitness : program.lookup "floats.fitness" = some air_fitness := rfl
-theorem policy_fitness : program.ticked "floats.fitness" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem entry_fitness : program.entryTicked "floats.fitness" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem frame_fitness : program.framed "floats.fitness" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem lookup_fitness : program.lookup "floats.fitness" = some air_fitness :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 3 rfl rfl
+theorem tick_fitness : program.tickPolicy "floats.fitness" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 rfl
+theorem policy_fitness : program.ticked "floats.fitness" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_fitness
+theorem entry_fitness : program.entryTicked "floats.fitness" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_fitness
+theorem frame_fitness : program.framed "floats.fitness" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_fitness
 
 /-- The decoded canonical AIR of `floats.hypot2` in the original program. -/
 def air_hypot2 : _root_.Air2Lean.Func := source_4
 
-theorem lookup_hypot2 : program.lookup "floats.hypot2" = some air_hypot2 := rfl
-theorem policy_hypot2 : program.ticked "floats.hypot2" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem entry_hypot2 : program.entryTicked "floats.hypot2" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem frame_hypot2 : program.framed "floats.hypot2" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem lookup_hypot2 : program.lookup "floats.hypot2" = some air_hypot2 :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 4 rfl rfl
+theorem tick_hypot2 : program.tickPolicy "floats.hypot2" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 rfl
+theorem policy_hypot2 : program.ticked "floats.hypot2" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_hypot2
+theorem entry_hypot2 : program.entryTicked "floats.hypot2" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_hypot2
+theorem frame_hypot2 : program.framed "floats.hypot2" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_hypot2
 
 /-- The decoded canonical AIR of `floats.isNan` in the original program. -/
 def air_isNan : _root_.Air2Lean.Func := source_5
 
-theorem lookup_isNan : program.lookup "floats.isNan" = some air_isNan := rfl
-theorem policy_isNan : program.ticked "floats.isNan" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem entry_isNan : program.entryTicked "floats.isNan" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem frame_isNan : program.framed "floats.isNan" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem lookup_isNan : program.lookup "floats.isNan" = some air_isNan :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 5 rfl rfl
+theorem tick_isNan : program.tickPolicy "floats.isNan" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 rfl
+theorem policy_isNan : program.ticked "floats.isNan" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_isNan
+theorem entry_isNan : program.entryTicked "floats.isNan" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_isNan
+theorem frame_isNan : program.framed "floats.isNan" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_isNan
 
 /-- The decoded canonical AIR of `floats.lerp` in the original program. -/
 def air_lerp : _root_.Air2Lean.Func := source_6
 
-theorem lookup_lerp : program.lookup "floats.lerp" = some air_lerp := rfl
-theorem policy_lerp : program.ticked "floats.lerp" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem entry_lerp : program.entryTicked "floats.lerp" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem frame_lerp : program.framed "floats.lerp" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem lookup_lerp : program.lookup "floats.lerp" = some air_lerp :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 6 rfl rfl
+theorem tick_lerp : program.tickPolicy "floats.lerp" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 rfl
+theorem policy_lerp : program.ticked "floats.lerp" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_lerp
+theorem entry_lerp : program.entryTicked "floats.lerp" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_lerp
+theorem frame_lerp : program.framed "floats.lerp" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_lerp
 
 theorem air_celsius_name : air_celsius.name = "floats.celsius" := rfl
 theorem air_celsius_dialect : air_celsius.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
@@ -9130,7 +9191,41 @@ theorem raw_bound_5 : Bound .eq raw_5 source_5 :=
 theorem raw_bound_6 : Bound .eq raw_6 source_6 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨6, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨3, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨0, false, false, false, false, [], [], [7]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_3
+    ⟨5, false, false, false, false, [], [], [7]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_4
+    ⟨4, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_5
+    ⟨2, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_6
+    ⟨1, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("floats.celsius", { loop := false, entry := false, frame := false }),
       ("floats.clamp", { loop := false, entry := false, frame := false }),
@@ -9139,7 +9234,8 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("floats.hypot2", { loop := false, entry := false, frame := false }),
       ("floats.isNan", { loop := false, entry := false, frame := false }),
       ("floats.lerp", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 def rawNames_eq : Table := ["floats.celsius", "floats.clamp", "floats.dot", "floats.fitness", "floats.hypot2", "floats.isNan", "floats.lerp"]
 
@@ -9189,7 +9285,7 @@ theorem dot_raw (p0 : Zig.Slice) (p1 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf
   have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
       ((run program "floats.dot" [Value.slice p0, Value.slice p1]).run m)
       ((fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.dot a0 a1) := by
-    rw [run_of_lookup (show program.lookup "floats.dot" = some source_2 from rfl)]
+    rw [run_of_lookup (show program.lookup "floats.dot" = some source_2 from lookup_dot)]
     exact dot_step (run program) p0 p1 m hwf a0 m0 r0 a1 m1 r1
   rw [raw_run_eq (n := "floats.dot") (by decide) [Value.slice p0, Value.slice p1]]
   exact h
@@ -9205,7 +9301,7 @@ theorem fitness_raw (p0 : Zig.Slice) (p1 : Zig.Slice) (p2 : Zig.F64) (p3 : Zig.F
   have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
       ((run program "floats.fitness" [Value.slice p0, Value.slice p1, (Value.float Zig.FloatFmt.f64 p2), (Value.float Zig.FloatFmt.f64 p3)]).run m)
       ((fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.fitness a0 a1 p2 p3) := by
-    rw [run_of_lookup (show program.lookup "floats.fitness" = some source_3 from rfl)]
+    rw [run_of_lookup (show program.lookup "floats.fitness" = some source_3 from lookup_fitness)]
     exact fitness_step (run program) p0 p1 p2 p3 m hwf a0 m0 r0 a1 m1 r1
   rw [raw_run_eq (n := "floats.fitness") (by decide) [Value.slice p0, Value.slice p1, (Value.float Zig.FloatFmt.f64 p2), (Value.float Zig.FloatFmt.f64 p3)]]
   exact h

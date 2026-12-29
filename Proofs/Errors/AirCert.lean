@@ -2,7 +2,7 @@
 import Air2Lean.SemView
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.PolicyTable
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -4286,44 +4286,81 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2], (@_
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
 
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [164120163445062998966642459300918806420, 42525553607685557807558867328533443365352, 10466916835166939378847292117907156876061519]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨2, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨1, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨0, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨2, false, false, false, false, [1], [], [1]⟩,
+    ⟨1, false, false, false, false, [], [], []⟩,
+    ⟨0, false, false, false, false, [1], [], [1]⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
+
 theorem policies : program.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),
       ("errors.sumDigits", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `errors.digitOrZero` in the original program. -/
 def air_digitOrZero : _root_.Air2Lean.Func := source_0
 
-theorem lookup_digitOrZero : program.lookup "errors.digitOrZero" = some air_digitOrZero := rfl
-theorem policy_digitOrZero : program.ticked "errors.digitOrZero" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_digitOrZero : program.entryTicked "errors.digitOrZero" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_digitOrZero : program.framed "errors.digitOrZero" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_digitOrZero : program.lookup "errors.digitOrZero" = some air_digitOrZero :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_digitOrZero : program.tickPolicy "errors.digitOrZero" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_digitOrZero : program.ticked "errors.digitOrZero" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_digitOrZero
+theorem entry_digitOrZero : program.entryTicked "errors.digitOrZero" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_digitOrZero
+theorem frame_digitOrZero : program.framed "errors.digitOrZero" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_digitOrZero
 
 /-- The decoded canonical AIR of `errors.parseDigit` in the original program. -/
 def air_parseDigit : _root_.Air2Lean.Func := source_1
 
-theorem lookup_parseDigit : program.lookup "errors.parseDigit" = some air_parseDigit := rfl
-theorem policy_parseDigit : program.ticked "errors.parseDigit" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_parseDigit : program.entryTicked "errors.parseDigit" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_parseDigit : program.framed "errors.parseDigit" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_parseDigit : program.lookup "errors.parseDigit" = some air_parseDigit :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_parseDigit : program.tickPolicy "errors.parseDigit" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_parseDigit : program.ticked "errors.parseDigit" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_parseDigit
+theorem entry_parseDigit : program.entryTicked "errors.parseDigit" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_parseDigit
+theorem frame_parseDigit : program.framed "errors.parseDigit" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_parseDigit
 
 /-- The decoded canonical AIR of `errors.sumDigits` in the original program. -/
 def air_sumDigits : _root_.Air2Lean.Func := source_2
 
-theorem lookup_sumDigits : program.lookup "errors.sumDigits" = some air_sumDigits := rfl
-theorem policy_sumDigits : program.ticked "errors.sumDigits" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_sumDigits : program.entryTicked "errors.sumDigits" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_sumDigits : program.framed "errors.sumDigits" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_sumDigits : program.lookup "errors.sumDigits" = some air_sumDigits :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_sumDigits : program.tickPolicy "errors.sumDigits" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_sumDigits : program.ticked "errors.sumDigits" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_sumDigits
+theorem entry_sumDigits : program.entryTicked "errors.sumDigits" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sumDigits
+theorem frame_sumDigits : program.framed "errors.sumDigits" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sumDigits
 
 theorem air_digitOrZero_slots : slotsOf air_digitOrZero = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_digitOrZero_slots
@@ -4387,7 +4424,7 @@ attribute [local air_sem ↓] air_sumDigits_slots air_sumDigits_reg1 air_sumDigi
 attribute [local air_sem] air_sumDigits_reg1 air_sumDigits_reg3
 
 theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
-theorem bound_0 : boundStdFn? "errors.parseDigit" .std = none := (rfl)
+theorem bound_0 : boundStdFn? "errors.parseDigit" .std = none := _root_.Air2Lean.Eval.boundStdFn?_none (by decide +kernel)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -4935,12 +4972,31 @@ theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
 theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨2, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨1, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨0, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),
       ("errors.sumDigits", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 def rawNames_eq : Table := ["errors.digitOrZero", "errors.parseDigit", "errors.sumDigits"]
 

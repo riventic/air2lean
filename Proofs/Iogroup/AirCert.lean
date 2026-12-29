@@ -2,7 +2,7 @@
 import Air2Lean.Sem
 import Air2Lean.SemLocals
 import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.PolicyTable
 import Air2Lean.SemSched
 import Air2Lean.SemPackedAtomic
 import Air2Lean.CertPacked
@@ -121970,6 +121970,72 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
 
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [127451677791017314532534631, 37941435771652167935573250259, 8998910459167052640297675692509, 2505245398658229173659086213364549, 594369036997956191232853793543975106, 599894289311144524556136522204769174, 152752839855294582003261693556437089055, 709463616653616202102460604453101805952116690772, 12255204475898068934373150173424934507866377438921069466, 705998210835439692363519835446133814214411157897845985799846, 100085367220337800871663272033940331472748326622600538664683553725389972975, 115950922788987822833341392667784203746734058239870960522922613986597728832, 13275088715136855065519430627372512409236305495913227062908178229027529993719940, 8588680158346091051760608429552937678215612402439639984923191931314622353912882712210645736, 16355683107148857634309820301000842199167245656148556134476782602401317528011600978482516061457923913308, 370787278516979288390272718282222913133503597541752613271845253869931210466975343294797850572406785155231723300474086841979505035458784, 404013651810177664979327306998275479555171921522266081225154445436023458555221847620430514971770693752806427053525849669887058687256947767458064266]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨2, true, true, false, false, [10, 10], [], [10, 10]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨9, true, true, false, false, [14, 14], [], [14, 14]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨6, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_3
+    ⟨4, true, true, false, false, [11], [], [16, 11, 15]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_4
+    ⟨1, false, false, false, false, [], [], [16]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_5
+    ⟨0, true, false, false, false, [9, 4], [], [9, 4]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_6
+    ⟨8, true, true, false, false, [13, 5, 5], [0], [13, 0, 5, 5]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_7
+    ⟨7, true, true, false, false, [12, 3], [0], [12, 0, 3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨2, true, true, false, false, [10, 10], [], [10, 10]⟩,
+    ⟨9, true, true, false, false, [14, 14], [], [14, 14]⟩,
+    ⟨6, true, true, false, false, [], [], []⟩,
+    ⟨4, true, true, false, false, [11], [], [16, 11, 15]⟩,
+    ⟨1, false, false, false, false, [], [], [16]⟩,
+    ⟨0, true, false, false, false, [9, 4], [], [9, 4]⟩,
+    ⟨8, true, true, false, false, [13, 5, 5], [0], [13, 0, 5, 5]⟩,
+    ⟨7, true, true, false, false, [12, 3], [0], [12, 0, 3]⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
+
 theorem policies : program.tickPolicies =
     #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
       ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),
@@ -121979,62 +122045,63 @@ theorem policies : program.tickPolicies =
       ("iogroup.add", { loop := true, entry := false, frame := false }),
       ("iogroup.groupConcurrent", { loop := true, entry := false, frame := false }),
       ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `Io.Mutex.lock` in the original program. -/
 def air_Io_Mutex_lock : _root_.Air2Lean.Func := source_0
 
-theorem lookup_Io_Mutex_lock : program.lookup "Io.Mutex.lock" = some air_Io_Mutex_lock := rfl
-theorem policy_Io_Mutex_lock : program.ticked "Io.Mutex.lock" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_Io_Mutex_lock : program.entryTicked "Io.Mutex.lock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_Io_Mutex_lock : program.framed "Io.Mutex.lock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_Io_Mutex_lock : program.lookup "Io.Mutex.lock" = some air_Io_Mutex_lock :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_Io_Mutex_lock : program.tickPolicy "Io.Mutex.lock" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_Io_Mutex_lock : program.ticked "Io.Mutex.lock" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_Io_Mutex_lock
+theorem entry_Io_Mutex_lock : program.entryTicked "Io.Mutex.lock" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_Io_Mutex_lock
+theorem frame_Io_Mutex_lock : program.framed "Io.Mutex.lock" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_Io_Mutex_lock
 
 /-- The decoded canonical AIR of `Io.Mutex.lockUncancelable` in the original program. -/
 def air_Io_Mutex_lockUncancelable : _root_.Air2Lean.Func := source_1
 
-theorem lookup_Io_Mutex_lockUncancelable : program.lookup "Io.Mutex.lockUncancelable" = some air_Io_Mutex_lockUncancelable := rfl
-theorem policy_Io_Mutex_lockUncancelable : program.ticked "Io.Mutex.lockUncancelable" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_Io_Mutex_lockUncancelable : program.entryTicked "Io.Mutex.lockUncancelable" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_Io_Mutex_lockUncancelable : program.framed "Io.Mutex.lockUncancelable" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_Io_Mutex_lockUncancelable : program.lookup "Io.Mutex.lockUncancelable" = some air_Io_Mutex_lockUncancelable :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_Io_Mutex_lockUncancelable : program.tickPolicy "Io.Mutex.lockUncancelable" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_Io_Mutex_lockUncancelable : program.ticked "Io.Mutex.lockUncancelable" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_Io_Mutex_lockUncancelable
+theorem entry_Io_Mutex_lockUncancelable : program.entryTicked "Io.Mutex.lockUncancelable" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_Io_Mutex_lockUncancelable
+theorem frame_Io_Mutex_lockUncancelable : program.framed "Io.Mutex.lockUncancelable" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_Io_Mutex_lockUncancelable
 
 /-- The decoded canonical AIR of `Io.Mutex.tryLock` in the original program. -/
 def air_Io_Mutex_tryLock : _root_.Air2Lean.Func := source_2
 
-theorem lookup_Io_Mutex_tryLock : program.lookup "Io.Mutex.tryLock" = some air_Io_Mutex_tryLock := rfl
-theorem policy_Io_Mutex_tryLock : program.ticked "Io.Mutex.tryLock" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_Io_Mutex_tryLock : program.entryTicked "Io.Mutex.tryLock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_Io_Mutex_tryLock : program.framed "Io.Mutex.tryLock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_Io_Mutex_tryLock : program.lookup "Io.Mutex.tryLock" = some air_Io_Mutex_tryLock :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_Io_Mutex_tryLock : program.tickPolicy "Io.Mutex.tryLock" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_Io_Mutex_tryLock : program.ticked "Io.Mutex.tryLock" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_Io_Mutex_tryLock
+theorem entry_Io_Mutex_tryLock : program.entryTicked "Io.Mutex.tryLock" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_Io_Mutex_tryLock
+theorem frame_Io_Mutex_tryLock : program.framed "Io.Mutex.tryLock" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_Io_Mutex_tryLock
 
 /-- The decoded canonical AIR of `Io.Mutex.unlock` in the original program. -/
 def air_Io_Mutex_unlock : _root_.Air2Lean.Func := source_3
 
-theorem lookup_Io_Mutex_unlock : program.lookup "Io.Mutex.unlock" = some air_Io_Mutex_unlock := rfl
-theorem policy_Io_Mutex_unlock : program.ticked "Io.Mutex.unlock" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem entry_Io_Mutex_unlock : program.entryTicked "Io.Mutex.unlock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem frame_Io_Mutex_unlock : program.framed "Io.Mutex.unlock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem lookup_Io_Mutex_unlock : program.lookup "Io.Mutex.unlock" = some air_Io_Mutex_unlock :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 3 rfl rfl
+theorem tick_Io_Mutex_unlock : program.tickPolicy "Io.Mutex.unlock" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 rfl
+theorem policy_Io_Mutex_unlock : program.ticked "Io.Mutex.unlock" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_Io_Mutex_unlock
+theorem entry_Io_Mutex_unlock : program.entryTicked "Io.Mutex.unlock" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_Io_Mutex_unlock
+theorem frame_Io_Mutex_unlock : program.framed "Io.Mutex.unlock" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_Io_Mutex_unlock
 
 /-- The decoded canonical AIR of `debug.assert` in the original program. -/
 def air_debug_assert : _root_.Air2Lean.Func := source_4
 
-theorem lookup_debug_assert : program.lookup "debug.assert" = some air_debug_assert := rfl
-theorem policy_debug_assert : program.ticked "debug.assert" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem entry_debug_assert : program.entryTicked "debug.assert" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem frame_debug_assert : program.framed "debug.assert" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem lookup_debug_assert : program.lookup "debug.assert" = some air_debug_assert :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 4 rfl rfl
+theorem tick_debug_assert : program.tickPolicy "debug.assert" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 rfl
+theorem policy_debug_assert : program.ticked "debug.assert" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_debug_assert
+theorem entry_debug_assert : program.entryTicked "debug.assert" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_debug_assert
+theorem frame_debug_assert : program.framed "debug.assert" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_debug_assert
 
 /-- The enum `Io.Mutex.State`: its tag, and the value with a tag. -/
 abbrev enum_Io'Mutex'State : Type := Iogroup.Io_Mutex_State
@@ -122840,7 +122907,7 @@ result, panic and stop at a sync op that it has is the generated definition's. -
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Iogroup.Tgt program table concTable) genC := by
   refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl (by decide +kernel) fun name args h => ?_)
   unfold genC
-  split <;> first | rfl | exact absurd (by decide) h
+  split <;> first | exact absurd (by decide) h | rfl
 
 theorem dispatch_le (t : Iogroup.Tgt) : Lean.Order.PartialOrder.rel (runTask genC t) (Iogroup.dispatch t) := by
   match t with
@@ -123353,7 +123420,45 @@ theorem raw_bound_3 : Bound .le raw_3 source_3 :=
 theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
   Step.bound_of_chain _ _ raw_steps_2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨2, true, true, false, false, [10, 10], [], [10, 10]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨9, true, true, false, false, [14, 14], [], [14, 14]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨6, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_3
+    ⟨4, true, true, false, false, [11], [], [16, 11, 15]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_4
+    ⟨1, false, false, false, false, [], [], [16]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_5
+    ⟨0, true, false, false, false, [9, 4], [], [9, 4]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_6
+    ⟨8, true, true, false, false, [13, 5, 5], [0], [13, 0, 5, 5]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_7
+    ⟨7, true, true, false, false, [12, 3], [0], [12, 0, 3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
       ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),
@@ -123363,7 +123468,8 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("iogroup.add", { loop := true, entry := false, frame := false }),
       ("iogroup.groupConcurrent", { loop := true, entry := false, frame := false }),
       ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 def rawNames_eq : Table := ["debug.assert"]
 
