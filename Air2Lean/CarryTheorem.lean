@@ -54,9 +54,9 @@ theorem argsOk_held {f : Func} : ∀ {ts us : List TyId} {ss : List (Option Shap
       simp only [paramTys] at hp
       split at hp
       · next hs =>
-        obtain ⟨us, hp, rfl⟩ := Option.map_eq_some_iff.1 hp
+        obtain ⟨us', hp', rfl⟩ := Option.map_eq_some_iff.1 hp
         simp only [argsOk, Bool.and_eq_true] at hv ⊢
-        refine ⟨?_, argsOk_held hp ha hv.2⟩
+        refine ⟨?_, argsOk_held hp' ha hv.2⟩
         cases s with
         | none => cases h; exact hv.1
         | some s =>
@@ -74,35 +74,32 @@ theorem execFunc_step {P : Plan} {f g : Func} {raw : RawValues} (h : step P f ra
   unfold step at h
   split at h
   · next ps hps =>
-    simp only at h
-    split at h
-    · next hk =>
-      cases h
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hk
-      obtain ⟨hwf, hb, hs⟩ := hk
-      by_cases hv : argsOk f f.params.toList vs = true
-      · have hw := argsOk_held hps ha hv
-        have hnc := List.all_eq_true.1 (Renumber.noCell_of_argsOk f _ _ hv)
-        have hl : q.ticked f.name = p.ticked f.name := congrArg TickPolicy.loop hp
-        have he : q.entryTicked f.name = p.entryTicked f.name := congrArg TickPolicy.entry hp
-        have hf : q.framed f.name = p.framed f.name := congrArg TickPolicy.frame hp
-        simp only [execFunc, hv, argsOk_withCarried, hs, ↓reduceIte,
-          show ∀ b ps r raw, (f.withCarried b ps r raw).name = f.name from fun _ _ _ _ => rfl,
-          show ∀ b ps r raw, (f.withCarried b ps r raw).params = ps from fun _ _ _ _ => rfl,
-          show ∀ b ps r raw, (f.withCarried b ps r raw).body = b from fun _ _ _ _ => rfl, hw, he, hf]
-        refine .bind_same fun _ => .bind_same fun _ => .bind_same fun slots => ?_
-        refine .bind (body_sim (c := ⟨p, f, vs, o, fun _ => none, slots⟩) hwf ha hnc ho hl f.body.toList _ _
-          ⟨fun _ _ => rfl, fun _ _ _ => .inl ⟨rfl, rfl⟩, fun _ _ _ _ h => by cases h⟩ hb {}) fun e e' h => ?_
-        obtain ⟨e, _⟩ := e
-        obtain ⟨e', _⟩ := e'
-        refine .bind_same fun _ => .bind_same fun _ => ?_
-        have h := h.1
-        cases e with
-        | ret v => cases e' <;> first | exact h.elim | exact .pure h
-        | _ => exact .stuck _
-      · simp only [execFunc, hv, Bool.false_eq_true, ↓reduceIte]
-        exact .stuck _
-    · cases h
+    obtain ⟨hk, h⟩ := Option.ite_none_right_eq_some.1 h
+    cases h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hk
+    obtain ⟨hwf, hb, hs⟩ := hk
+    by_cases hv : argsOk f f.params.toList vs = true
+    · have hw := argsOk_held hps ha hv
+      have hnc := List.all_eq_true.1 (Renumber.noCell_of_argsOk f _ _ hv)
+      have hl : q.ticked f.name = p.ticked f.name := congrArg TickPolicy.loop hp
+      have he : q.entryTicked f.name = p.entryTicked f.name := congrArg TickPolicy.entry hp
+      have hf : q.framed f.name = p.framed f.name := congrArg TickPolicy.frame hp
+      simp only [execFunc, hv, argsOk_withCarried, hs, ↓reduceIte,
+        show ∀ b ps r raw, (f.withCarried b ps r raw).name = f.name from fun _ _ _ _ => rfl,
+        show ∀ b ps r raw, (f.withCarried b ps r raw).params = ps from fun _ _ _ _ => rfl,
+        show ∀ b ps r raw, (f.withCarried b ps r raw).body = b from fun _ _ _ _ => rfl, hw, he, hf]
+      refine .bind_same fun _ => .bind_same fun _ => .bind_same fun slots => ?_
+      refine .bind (body_sim (c := ⟨p, f, vs, o, fun _ => none, slots⟩) hwf ha hnc ho hl f.body.toList _ _
+        ⟨fun _ _ => rfl, fun _ _ _ => .inl ⟨rfl, rfl⟩, fun _ _ _ _ h => by cases h⟩ hb {}) fun e e' h => ?_
+      obtain ⟨e, _⟩ := e
+      obtain ⟨e', _⟩ := e'
+      refine .bind_same fun _ => .bind_same fun _ => ?_
+      have h := h.1
+      cases e with
+      | ret v => cases e' <;> first | exact h.elim | exact .pure h
+      | _ => exact .stuck _
+    · simp only [execFunc, hv, Bool.false_eq_true, ↓reduceIte]
+      exact .stuck _
   · cases h
 
 /-! ## Programs -/
