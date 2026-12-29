@@ -1,7 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
-import Air2Lean.ProgramFacts
+import Air2Lean.PolicyEval
 import Air2Lean.SemStruct
 import Proofs.Basic.Gen
 
@@ -9421,16 +9421,7 @@ theorem policies : program.tickPolicies =
       ("basic.tardiness", { loop := false, entry := false, frame := false }),
       ("basic.totalWeightedTardiness", { loop := false, entry := false, frame := false }),
       ("basic.weightedTardiness", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 75
-    [⟨"basic.absDiff", #[], #[], #[], false, false, false, false⟩,
-      ⟨"basic.clampAdd", #[], #[], #[], false, false, false, false⟩,
-      ⟨"basic.classify", #[], #[], #[], false, false, false, false⟩,
-      ⟨"basic.scale", #[], #[], #[], false, false, false, false⟩,
-      ⟨"basic.sum", #[], #[], #[], false, false, false, false⟩,
-      ⟨"basic.tardiness", #[], #[], #[], false, false, false, false⟩,
-      ⟨"basic.totalWeightedTardiness", #["basic.weightedTardiness"], #["basic.weightedTardiness"], #[], false, false, false, false⟩,
-      ⟨"basic.weightedTardiness", #["basic.tardiness"], #["basic.tardiness"], #[], false, false, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
 
 /-- The decoded canonical AIR of `basic.absDiff` in the original program. -/
 def air_absDiff : _root_.Air2Lean.Func := source_0

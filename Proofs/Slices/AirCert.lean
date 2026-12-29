@@ -1,7 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
-import Air2Lean.ProgramFacts
+import Air2Lean.PolicyEval
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemArray
@@ -37601,30 +37601,7 @@ theorem policies : program.tickPolicies =
       ("slices.sumSlice", { loop := false, entry := false, frame := false }),
       ("slices.sumZ", { loop := true, entry := false, frame := false }),
       ("slices.total", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 98
-    [⟨"slices.at", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.bump", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.bumpAt", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.clear", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.colorName", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.copy", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.copyWithin", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.factorial", #[], #[], #[], false, false, false, false⟩,
-      ⟨"slices.failName", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.fill", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.indexOfScalar", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.lenOr", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.localArr", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.prevItem", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.reverse", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.second", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.sentinelArr", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.subZ", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.sumMid", #["slices.sumSlice"], #["slices.sumSlice"], #[], true, false, false, false⟩,
-      ⟨"slices.sumSlice", #[], #[], #[], false, false, false, false⟩,
-      ⟨"slices.sumZ", #[], #[], #[], true, false, false, false⟩,
-      ⟨"slices.total", #["slices.sumSlice"], #["slices.sumSlice"], #[], true, false, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
 
 /-- The decoded canonical AIR of `slices.at` in the original program. -/
 def air_at : _root_.Air2Lean.Func := source_0
@@ -38710,7 +38687,7 @@ theorem indexOfScalar_loop4_comm (call : Oracle) (args : List Value) (slots : Li
       mapRes enc_indexOfScalar (fun s : Slices.indexOfScalarLocals => (Frame.setCell st 1 (some (Value.int false 64 s.local1)))) <$> (Zig.loop (Slices.indexOfScalar.loop4 x0) Slices.indexOfScalar.again4).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 4) Slices.indexOfScalar.again4 enc_indexOfScalar (fun s : Slices.indexOfScalarLocals => (Frame.setCell st 1 (some (Value.int false 64 s.local1))))
-    (fun s => by funext m; exact indexOfScalar_loop4_body call args slots env st x0 h0 h1 s m)
+    (fun s => StateT.ext fun m => indexOfScalar_loop4_body call args slots env st x0 h0 h1 s m)
     (by intro e; cases e <;> rfl) s
 
 theorem indexOfScalar_loop4_exits (x0 : BitVec 8) (s : Slices.indexOfScalarLocals) (m : Zig.Mem) (r : (Slices.indexOfScalarExit × Slices.indexOfScalarLocals) × Zig.Mem)
@@ -38984,7 +38961,7 @@ theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (slots : List (InstI
       mapRes enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))) <$> (Zig.loop (Slices.sumZ.loop6 x0) Slices.sumZ.again6).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 6) Slices.sumZ.again6 enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))))
-    (fun s => by funext m; exact sumZ_loop6_body call args slots env st x0 h0 h1 h3 s m)
+    (fun s => StateT.ext fun m => sumZ_loop6_body call args slots env st x0 h0 h1 h3 s m)
     (by intro e; cases e <;> rfl) s
 
 theorem sumZ_loop6_exits (x0 : Zig.Ptr) (s : Slices.sumZLocals) (m : Zig.Mem) (r : (Slices.sumZExit × Slices.sumZLocals) × Zig.Mem)

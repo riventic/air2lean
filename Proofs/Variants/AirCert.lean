@@ -1,7 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.ProgramFacts
+import Air2Lean.PolicyEval
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemUnion
@@ -17,7 +17,7 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `variants.scale`: inst 9: an instruction outside the fragment: `setUnionTag`
+* `variants.scale`: inst 2: a local that the translator and the semantics place differently
 * `variants.totalArea`: inst 14: a tagged union from a call, or from the payload of another value
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
@@ -17390,20 +17390,7 @@ theorem policies : program.tickPolicies =
       ("variants.scale", { loop := false, entry := false, frame := false }),
       ("variants.severity", { loop := false, entry := false, frame := false }),
       ("variants.totalArea", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Program.tickPolicies_of_facts 50
-    [⟨"variants.advance", #["variants.next"], #["variants.next"], #[], false, false, false, false⟩,
-      ⟨"variants.area", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.codeOf", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.isRound", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.isUrgent", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.lightOf", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.next", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.prioValue", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.radius", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.scale", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.severity", #[], #[], #[], false, false, false, false⟩,
-      ⟨"variants.totalArea", #["variants.area"], #["variants.area"], #[], false, false, false, false⟩]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
 
 /-- The decoded canonical AIR of `variants.advance` in the original program. -/
 def air_advance : _root_.Air2Lean.Func := source_0
