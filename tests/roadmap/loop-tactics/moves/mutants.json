@@ -1,0 +1,123 @@
+[
+ {
+  "name": "moves-order-dropped",
+  "def": "ranked.loop14.inv",
+  "old": "HeapOrder (gt false) (listAt ws) s.n.toNat",
+  "new": "True",
+  "in": [
+   "ranked_total"
+  ]
+ },
+ {
+  "name": "moves-order-dropped-by-pops",
+  "def": "ranked.loop133.inv",
+  "old": "HeapOrder (gt false) (listAt ws) s.n.toNat",
+  "new": "True",
+  "in": [
+   "ranked_total"
+  ]
+ },
+ {
+  "name": "moves-heap-as-stack",
+  "def": "ranked.loop14.inv",
+  "old": "Contents List.Perm",
+  "new": "Contents Eq",
+  "in": [
+   "ranked_total"
+  ]
+ },
+ {
+  "name": "moves-other-argument",
+  "def": "unwind.loop53.inv",
+  "old": "popSum s.sum",
+  "new": "popSum s0.sum",
+  "in": [
+   "unwind_total"
+  ]
+ },
+ {
+  "name": "moves-input-not-consumed",
+  "def": "unwind.loop14.inv",
+  "old": "listFrom xs s.i.toNat",
+  "new": "xs",
+  "in": [
+   "unwind_total"
+  ]
+ },
+ {
+  "name": "moves-room-dropped",
+  "def": "unwind.loop14.inv",
+  "old": "s.top.toNat + (i5.len.toNat - s.i.toNat) ≤ ws.length",
+  "new": "True",
+  "in": [
+   "unwind_total"
+  ]
+ },
+ {
+  "name": "moves-items-unwritten",
+  "def": "balanced.loop18.inv",
+  "old": "HasItems (BitVec 8) ws s.depth.toNat",
+  "new": "True",
+  "in": [
+   "balanced_total"
+  ]
+ },
+ {
+  "name": "moves-other-result",
+  "def": "balanced.loop18.post",
+  "old": "(fun _ => v)",
+  "new": "(fun _ => !v)",
+  "in": [
+   "balanced_total"
+  ]
+ },
+ {
+  "name": "moves-measure-constant",
+  "def": "unwind.loop53.meas",
+  "old": "s.top.toNat",
+  "new": "1",
+  "in": [
+   "unwind_total"
+  ]
+ },
+ {
+  "name": "moves-program-other-factor",
+  "inv": "Moves/Gen.lean",
+  "def": "unwind.loop53",
+  "old": "(31 : BitVec 32)",
+  "new": "(33 : BitVec 32)",
+  "in": [
+   "unwind_total"
+  ]
+ },
+ {
+  "name": "moves-program-other-bracket",
+  "inv": "Moves/Gen.lean",
+  "def": "balanced.loop18",
+  "old": "i35 != (93 : BitVec 8)",
+  "new": "i35 != (41 : BitVec 8)",
+  "in": [
+   "balanced_total"
+  ]
+ },
+ {
+  "name": "moves-program-other-comparison",
+  "inv": "Moves/Gen.lean",
+  "def": "ranked.loop49",
+  "old": "Zig.gt false i68 i76",
+  "new": "Zig.lt false i68 i76",
+  "in": [
+   "ranked_total"
+  ]
+ },
+ {
+  "name": "moves-program-other-exit",
+  "inv": "Moves/Gen.lean",
+  "def": "ranked.loop133",
+  "old": "i147 == (0 : BitVec 32)",
+  "new": "i147 == (1 : BitVec 32)",
+  "in": [
+   "ranked_total"
+  ]
+ }
+]
