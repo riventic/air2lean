@@ -6991,14 +6991,14 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "95748365735df34ecd97df54545385ced4ac0ac77a66f341a5bd75eba586acc4"
+      "entry_sha256": "27ac074731aa1cb7d4bd402b5a6c7456f1cd9c185c8f1b2ca03ee8d8e8009580"
     },
     "tests/roadmap/air-semantics/test_lean.py#recursive-view-loop-drops-increment": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
-      "entry_sha256": "0893d0d19f08f5bada72ff20a1ce90630b29af02165517ceae219f96cee09a31"
+      "entry_sha256": "6cfc6cba505bc918029b8710ffc80361138444cd16ee9edd61f4e3d8994bb9d2"
     },
     "tests/roadmap/air-semantics/test_lean.py#registry-models-dropped": {
       "killed_by": {
