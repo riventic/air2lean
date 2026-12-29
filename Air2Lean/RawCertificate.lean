@@ -173,6 +173,9 @@ private def final (f : Func) (d gen source : String) (has : String → Bool) (is
   return { binders := s!"{if caller then s.binders else params ++ s.unionBinders} {mem}", encArgs := s.encArgs, bridge, rhs,
            form := .below, proof := s!"{d}_sound {s.argNames}{if caller then s.hypArgs else unions} m" }
 
+/-- `x` on one line: a line break in it can end a field of a structure instance. -/
+private def line {α : Type} [Repr α] (x : α) : String := (repr x).pretty 1000000
+
 /-- `<d>_raw_defined`, the theorem of `f` about its exported form before its values are carried as bytes. `t`: its final
 theorem. `bound`: the run after the pass is related to the canonical one. An argument of bytes is that of a value `v<k>`
 of its shape. -/
@@ -183,9 +186,9 @@ private def definedTheorem (f : Func) (plan : Sem.Retype.Plan) (d : String) (t :
     | .below => pure "h"
     | _ => throw "bytes and a viewed slice"
   let shapes := plan.me.params.zipIdx.filterMap fun (s, k) => s.map (·, k)
-  let shape (s : Sem.Shape) : String := s!"({(repr s).pretty 1000000} : Shape)"
+  let shape (s : Sem.Shape) : String := s!"({line s} : Shape)"
   let values := String.join (shapes.map fun (s, k) => s!" (v{k} : Value) (o{k} : {shape s}.ok v{k} = true)")
-  let bytes := String.join (shapes.map fun (s, k) => s!"  let p{k} : Array Zig.Byte := {shape s}.enc.encode v{k}\n")
+  let bytes := String.join (shapes.map fun (s, k) => s!"  let p{k} : Array Zig.Byte := {shape s}.enc.encode v{k};\n")
   let ps := (Certificate.sig f).ps.toList
   -- Each parameter of bytes is the encoding of its value.
   let drop (binders : String) : String := shapes.foldl (init := binders) fun b (_, k) => b.replace s!"(p{k} : Array Zig.Byte)" ""
@@ -376,7 +379,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       s!"def beforeProgram : Program := \{ program with funcs := {Certificate.arr source (Array.range raw.funcs.size)} }", "",
       "instance : Models beforeProgram := .empty rfl", "",
       "/-- The arguments and the results that are values before and bytes after, by function. -/",
-      s!"def rawSigs : List (String × Retype.Sig) := {list (fun f => s!"({str f.name}, {repr ((planOf plans f.name).map (·.me) |>.getD ⟨[], none⟩)})") alike}", ""]
+      s!"def rawSigs : List (String × Retype.Sig) := {list (fun f => s!"({str f.name}, {line ((planOf plans f.name).map (·.me) |>.getD ⟨[], none⟩)})") alike}", ""]
   -- The facts that `cbv` evaluates, with the size of their functions. It prepares its equations again for each
   -- proof (about 4 s), so small functions share one; a proof of many large ones takes too much memory.
   let mut groups : Array (Nat × Array (String × String)) := #[]
@@ -405,7 +408,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       if let (true, some plan, some b) := (alike.any (·.name == f.name), planOf plans f.name, before.funcs[i]?) then
         size := size + 2 * b.allInsts.size
         lines := lines ++ #[s!"/-- The values of `{source i}` that `raw_{i}` has as bytes. -/", s!"def plan_{i} : Retype.Plan :=",
-          s!"  \{ ids := {repr plan.ids}, ptrs := {repr plan.ptrs}, sigs := rawSigs,", s!"    me := {repr plan.me} }", ""]
+          s!"  \{ ids := {line plan.ids}, ptrs := {line plan.ptrs}, sigs := rawSigs,", s!"    me := {line plan.me} }", ""]
         facts := facts.push (s!"raw_carry_{i}", s!"Retype.step plan_{i} {source i} raw_{i}.raw = some raw_{i}")
         if carried i then facts := facts.push (callsFact "before" f b)
       bounds := bounds.push (i, c.rel, c.back.isEmpty)
