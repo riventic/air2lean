@@ -143,7 +143,8 @@ Four more runners report kills of mutants that are not edits of a retained trans
 - `tests/roadmap/air-semantics/loop_certificates.py` (V02): changes of generated loops (another item of an
   array, another end in a bound check that the AIR does not have, another term of a sum after a `try`), of a
   call through a pointer that no function fits, and of labelled switches (another selector at the entry, at a dispatch
-  or at an exit to the outer switch, a selector not written, a dispatch that repeats the wrong switch, another range). The certificate must fail, first at the theorem that is named.
+  or at an exit to the outer switch, a selector not written, a dispatch that repeats the wrong switch, another range).
+  The certificate must fail, first at the theorem that is named.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make
   the `unordered` load or store of `ZigLean/Mem/Unordered.lean` stronger or weaker (`MODEL_MUTANTS`:

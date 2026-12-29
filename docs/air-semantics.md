@@ -196,7 +196,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Error sets | error parameters and results; `bitcast` between error sets, `@intFromError`, `@errorFromInt`, `cmp_lte_errors_len` | `Zig.ErrName`; `Zig.errorIn`, `Zig.intFromErrorIn`, `Zig.errorFromIntIn` on `errorTable` | normalization. The Lean type `Zig.ErrName` has every name, so a parameter of a declared set adds a hypothesis `e<i>` to `f_step`, `f_run` and `f_complete`: the argument is one of the set's errors (`valOk_err_contains`). `f_fix` and `f_sound` need none | **done**; with a parameter of a declared set, a function that has a loop or a slice parameter is excluded, and one that makes certified calls has no `_complete`; a cast of an error union and a comparison of errors are excluded |
 | Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done**; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
-| Labelled switches | `loop_switch_br`/`switch_dispatch` on an integer, an enum, a `bool` or the tag of a union | the same `f.loop<n>` and `f.again<n>`, the selector in the `Locals` field `dispatchValue<n>`, an exit `.dispatch<n> v` per dispatch | loop commutation up to the writes of the exits ([§Labelled switches](#labelled-switches)) | **done**, also nested, in loops and around loops; not with a tagged union that a loop reads or a local holds |
+| Labelled switches | `loop_switch_br`/`switch_dispatch` on an integer, an enum, a `bool`, an error or the tag of a union | the same `f.loop<n>` and `f.again<n>`, the selector in the `Locals` field `dispatchValue<n>`, an exit `.dispatch<n> v` per dispatch | loop commutation up to the writes of the exits ([§Labelled switches](#labelled-switches)) | **done**, also nested, in loops and around loops; not with a tagged union that a loop reads or a local holds |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | both sides allocate at entry ([§Locals](#locals)) | **done** (in a function with a loop: allocated before it) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
 | Floats | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*`, at either `--float-semantics` | normalization: `Sem.Value.float` holds the generated `Zig.Float fmt`, and the certificate evaluates the tests on the dialect that the generator evaluated ([§Floats](#floats)) | **done** as values, and in memory as the integers; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod` stay outside |
@@ -264,8 +264,10 @@ Rejected: clearing the cell when the switch ends (a change of the semantics for 
 switch still differs), and an optional field in the generated code (each read then needs a proof that it is set).
 
 The completeness of a recursive clique with memory or slices is stated below every oracle that its bodies do not leave
-(`CompleteEnv.least`), also one whose answers name cells: `Renumber.least_of_cellFree` reduces it to the others. A tagged union in a loop stays outside for a plain loop too: the
-generated type has values with an undefined payload, which no loop invariant excludes.
+(`CompleteEnv.least`), also one whose answers name cells: `Renumber.least_of_cellFree` reduces it to the others.
+
+A loop over a tagged union stays outside, plain or labelled: the generated type has values with an undefined payload,
+which are no encodings, and a loop's lemmas are over every state.
 
 ### Locals
 
