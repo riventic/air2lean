@@ -1099,6 +1099,76 @@
       },
       "entry_sha256": "ed73bb84a9fcc9f827a88c559da37251b81db62b6213b6e1016bd09be8d9274c"
     },
+    "tests/roadmap/air-semantics/future_mutations.py#future-async-eager-result-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "02feff0e98347c97bf274b7b9b67442d1356ebc24626c117c7b0e7065ecbaaa9"
+    },
+    "tests/roadmap/air-semantics/future_mutations.py#future-async-id-unwritten": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "69dcb6c534b448b146a7684ce25e4a6462ae65dc9274a87bf707581bb9843ae8"
+    },
+    "tests/roadmap/air-semantics/future_mutations.py#future-async-policy-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "f6db24f5f90aebe8724359cdd1dfd22bc6d0f304e42e60f48a86d7b1e29da3fa"
+    },
+    "tests/roadmap/air-semantics/future_mutations.py#future-await-cancels": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "5aa626225cff7e77e4ccea78924acccc59985dc38fd8d210964616da1d1db40f"
+    },
+    "tests/roadmap/air-semantics/future_mutations.py#future-cancel-awaits": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "75750ce715acde5834b837832473001ee297e9549dcea8c9d66352d41d4ca8bc"
+    },
+    "tests/roadmap/air-semantics/future_mutations.py#future-mem-any-width": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "9bacd7455b09c8de152fccd50b9b58538e893f5f43d6ffaf88654a2e50d43cab"
+    },
+    "tests/roadmap/air-semantics/future_mutations.py#future-task-head-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "986743f0d125a1e7c8ef1df8786128b37af6967211106ea113e3897ea61682ec"
+    },
+    "tests/roadmap/air-semantics/future_mutations.py#future-task-result-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "ea37575b4dd9b234d1121a978f26a4825e0160f02eb9aca02a8f587ca5d7d173"
+    },
+    "tests/roadmap/air-semantics/future_mutations.py#valok-future-any-handle": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "052c3280aa338762535476299b316f1ee6f3137fee537ab3f6a4b28c0770e63b"
+    },
+    "tests/roadmap/air-semantics/future_mutations.py#valok-future-result-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "b94657b9ef4c2da259d7418cee52f55ec18dc3e16a5b3683bf19cfcb9133eb4a"
+    },
     "tests/roadmap/air-semantics/indirect_certificates.py#conversion-alignment-dropped": {
       "killed_by": {
         "kind": "check",
@@ -2287,7 +2357,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "0e85ba721b07011880d734bbc9ca3eaecedae4d11abab0af25d4f8deb51a4e2d"
+      "entry_sha256": "74ae91e5d14e65a213a33dcc6a1f68e0d181775223dd80d314a0de160c666308"
     },
     "tests/roadmap/air-semantics/mutations.py#bound-group-async-unregistered": {
       "killed_by": {
@@ -4009,7 +4079,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "4dccfd558e36eaaf555a2bd1b22e76268999eaadb806fb1543c18e10f13eeee9"
+      "entry_sha256": "b3f288609803ee08b0b82913647c04c2521de52eb316ee2eaf8043d0c36aa408"
     },
     "tests/roadmap/air-semantics/mutations.py#handle-mem-io-any-width": {
       "killed_by": {
