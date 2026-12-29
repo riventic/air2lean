@@ -415,7 +415,7 @@ theorem load_ptr {f : Func} {E : Env} {x : InstId} {tp : TyId} {q : Value} (hx :
     simp only [evalMem, hp]
   rw [hm]
   simp only [operand, hx]
-  cases q <;> first | exact nomatch hq | (funext fr m; rfl)
+  cases q <;> first | exact absurd hq Bool.false_ne_true | (funext fr m; rfl)
 
 theorem lift_drop {α β γ : Type} (x : MemM α) (k : α → MemM Unit) (b : β) (c : γ) :
     (liftMem (x >>= fun a => k a >>= fun _ => pure b) >>= fun _ => pure c : SM γ) =
@@ -447,7 +447,212 @@ theorem store_ptr {f : Func} {E : Env} {x : InstId} {tp : TyId} {q : Value} (hx 
     exact lift_drop _ _ _ _
   rw [← hs]
   simp only [operand, hx]
-  cases q <;> first | exact nomatch hq | (funext fr m; rfl)
+  cases q <;> first | exact absurd hq Bool.false_ne_true | (funext fr m; rfl)
+
+theorem storeAs_none {f : Func} {E : Env} {x : InstId} (hx : E x = none) (q : Zig.Ptr) (a : Nat) :
+    storeAs f E q a (.inst x) = StateT.lift stuck := by
+  simp only [storeAs, operand, operandTy, hx, undefIn, nanIn, Bool.and_false, Bool.or_false, Bool.false_eq_true,
+    ↓reduceIte, Option.map_none]
+  rfl
+
+section Held
+variable {P : Plan} {f : Func} {E E' : Env} (h : EnvRel P f E E')
+include h
+
+/-- A carried value before and after. -/
+theorem held_shape (hwf : P.wf f = true) {x : InstId} {t : TyId} (hx : P.at? x = some t) :
+    ∃ s, shape? f t = some s ∧ ShapeOf f t s ∧ ((E x = none ∧ E' x = none) ∨
+      ∃ v, E x = some (t, v) ∧ s.ok v = true ∧ E' x = some (carriedId f t, .bytes (s.enc.encode v))) := by
+  have hs : (shape? f t).isSome = true := by
+    have : (x, t) ∈ P.ids := by
+      unfold Plan.at? at hx
+      obtain ⟨l₁, l₂, he, -⟩ := List.lookup_eq_some_iff.1 hx
+      rw [he]; simp
+    exact List.all_eq_true.1 hwf _ this
+  obtain ⟨s, hs⟩ := Option.isSome_iff_exists.1 hs
+  refine ⟨s, hs, shape?_of hs, ?_⟩
+  rcases h.held x t hx with h₁ | ⟨v, w, h₁, h₂, hh⟩
+  · exact .inl h₁
+  · rw [hs] at hh
+    obtain ⟨hv, rfl⟩ := hh
+    exact .inr ⟨v, h₁, hv, h₂⟩
+
+/-- **A load** of a carried value. -/
+theorem load_held {x : InstId} (hp : P.isPtr (.inst x) = true) (hpl : P.plain (.inst x) = true) (id : InstId)
+    {ty : TyId} {s : Shape} (hs : ShapeOf f ty s) :
+    DefS (HeldAs (some s))
+      (do match ← liftR (operand f E (.inst x)) with
+        | .cell k _ path => liftR (cellRead f ty ((← get).cells k) path)
+        | .ref t v => liftR (if t = ty then pure v else stuck)
+        | _ => liftMem (evalMem f E ⟨id, ty, .load (.inst x)⟩) : SM Value)
+      (do match ← liftR (operand f E' (.inst x)) with
+        | .cell k _ path => liftR (cellRead f (carriedId f ty) ((← get).cells k) path)
+        | .ref t v => liftR (if t = carriedId f ty then pure v else stuck)
+        | _ => liftMem (evalMem f E' ⟨id, carriedId f ty, .load (.inst x)⟩) : SM Value) := by
+  cases hx : E x with
+  | none =>
+    simp only [operand, hx]
+    exact DefS.bind (R := fun _ _ => False) (DefS.stuck _) fun _ _ h => h.elim
+  | some q =>
+    obtain ⟨tp, q⟩ := q
+    have hx' : E' x = some (tp, q) := by rw [h.plain x (Option.isNone_iff_eq_none.1 hpl), hx]
+    obtain ⟨ht, hq⟩ := h.ptr x hp tp q hx
+    rw [load_ptr hx ht hq, load_ptr hx' ht hq]
+    have hpo : ptrOperand f E' (.inst x) = ptrOperand f E (.inst x) := by
+      simp only [ptrOperand, operandTy, operand, hx, hx']
+    rw [hpo]
+    exact .lift (.bind_same fun qa => loadAs_held hs qa.1 qa.2)
+
+/-- **A store** of a carried value. -/
+theorem store_held (hwf : P.wf f = true) {x y : InstId} {t : TyId} (hp : P.isPtr (.inst x) = true)
+    (hpl : P.plain (.inst x) = true) (hy : P.at? y = some t) (id : InstId) (ty : TyId) :
+    DefS (fun u w => u = none ∧ w = none)
+      (do match ← liftR (operand f E (.inst x)) with
+        | .cell k pt path => do
+          let x ← liftR (cellVal f E (.inst y))
+          let w ← liftR (cellWrite f pt ((← get).cells k) x path)
+          modify (·.setCell k w)
+          pure none
+        | .refNew => some <$> liftR (refStore f E (.inst x) (.inst y))
+        | _ => do let _ ← liftMem (evalMem f E ⟨id, ty, .store (.inst x) (.inst y)⟩); pure none : SM (Option Value))
+      (do match ← liftR (operand f E' (.inst x)) with
+        | .cell k pt path => do
+          let x ← liftR (cellVal f E' (.inst y))
+          let w ← liftR (cellWrite f pt ((← get).cells k) x path)
+          modify (·.setCell k w)
+          pure none
+        | .refNew => some <$> liftR (refStore f E' (.inst x) (.inst y))
+        | _ => do let _ ← liftMem (evalMem f E' ⟨id, ty, .store (.inst x) (.inst y)⟩); pure none : SM (Option Value)) := by
+  cases hx : E x with
+  | none =>
+    simp only [operand, hx]
+    exact DefS.bind (R := fun _ _ => False) (DefS.stuck _) fun _ _ h => h.elim
+  | some q =>
+    obtain ⟨tp, q⟩ := q
+    have hx' : E' x = some (tp, q) := by rw [h.plain x (Option.isNone_iff_eq_none.1 hpl), hx]
+    obtain ⟨ht, hq⟩ := h.ptr x hp tp q hx
+    rw [store_ptr hx ht hq, store_ptr hx' ht hq]
+    have hpo : ptrOperand f E' (.inst x) = ptrOperand f E (.inst x) := by
+      simp only [ptrOperand, operandTy, operand, hx, hx']
+    rw [hpo]
+    refine .bind (R := (· = ·)) (.lift (.bind_same fun qa => ?_)) fun _ _ _ => .pure ⟨rfl, rfl⟩
+    obtain ⟨s, -, hs, he⟩ := held_shape h hwf hy
+    rcases he with ⟨h₁, -⟩ | ⟨v, h₁, hv, h₂⟩
+    · rw [storeAs_none h₁]; exact .stuck _
+    · rw [storeAs_inst hs h₁ hv, storeAs_inst_carried hs.lt h₂]
+      exact .refl _
+
+/-- The type of a part that `partOk` accepts. -/
+theorem part_cond {id : InstId} {ty : TyId} {r : Shape} (ht : ∀ u, P.at? id = some u → u = ty)
+    (hr : shape? f ty = some r) :
+    P.sh f id = (if (P.at? id).isSome then some r else none) ∧
+      P.ty f id ty = if (P.at? id).isSome then carriedId f ty else ty := by
+  cases hi : P.at? id with
+  | none => simp [Plan.sh, Plan.ty, hi]
+  | some u => cases ht u hi; simp [Plan.sh, Plan.ty, hi, hr]
+
+/-- **A read of a field.** -/
+theorem fieldVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {k : Nat} (hx : P.at? x = some t)
+    (ht : ∀ u, P.at? id = some u → u = ty) (hr : partOk f ty ((shape? f t).bind (·.field? k)) = true) :
+    DefS (HeldAs (P.sh f id)) (evalStep f E ⟨id, ty, .structFieldVal (.inst x) k⟩ : SM Value)
+      (evalStep f E' ⟨id, P.ty f id ty, .structFieldVal (.inst x) k⟩) := by
+  obtain ⟨s, hst, hs, he⟩ := held_shape h hwf hx
+  simp only [partOk, hst, Option.bind_some, Bool.and_eq_true, beq_iff_eq] at hr
+  obtain ⟨r, hk⟩ := Option.isSome_iff_exists.1 hr.1
+  have hrt : shape? f ty = some r := hr.2.trans hk
+  obtain ⟨h₁, h₂⟩ := part_cond h ht hrt
+  rw [h₁, h₂]
+  show DefS _ (StateT.lift (StateT.lift (evalPure f E _)) : SM Value) (StateT.lift (StateT.lift (evalPure f E' _)))
+  refine .lift (.lift ?_)
+  have hstr : structTy f t = true := by
+    cases hs.kind with
+    | int _ _ _ _ hs | bool _ hs | enum _ _ _ _ _ _ _ _ _ hs | items _ _ _ _ _ _ hs => subst hs; cases hk
+    | fields cs hc _ =>
+      have hc : partTys? f t = some cs := hc
+      unfold partTys? at hc
+      unfold structTy
+      split at hc
+      · next hty =>
+        rw [hty]
+        split at hc
+        · cases hc
+        · next hl => simp only [bne, hl, Bool.not_false, Bool.true_or]
+      · next hty => rw [hty]
+      · cases hc
+  rcases he with ⟨h₁, -⟩ | ⟨v, h₁, hv, h₂⟩
+  · simp only [evalPure, operandTy, operand, h₁, Option.map_none, Option.getD_none]
+    exact .of_undefined _ (.inl (by split <;> (try split) <;> (try split) <;> rfl))
+  · have hn : f.types[carriedId f t]? = none := types_carriedId
+    have hn' := tyOf_none hn
+    simp only [evalPure, operandTy, operand, h₁, h₂, Option.map_some, Option.getD_some, hstr, ↓reduceIte, pure_bind,
+      show structTy f (carriedId f t) = false by simp only [structTy, hn],
+      show unionTy f (carriedId f t) = false by simp [unionTy, hn, hn'],
+      show untaggedUnion f (carriedId f t) = false by simp [untaggedUnion, hn, hn'], Bool.false_eq_true]
+    exact field_held hs (shape?_of hrt) hk hv _
+
+theorem errs_index {v : Val} (hv : idxOk P v = true) : Errs (indexOperand f E v) := by
+  have ho : Errs (operand f E v) := by
+    cases v <;> first
+      | exact absurd hv Bool.false_ne_true
+      | (simp only [operand]; split <;> first | exact .pure _ | (intro e he; cases he))
+      | (simp only [operand, constVal]; repeat' split
+         all_goals first | exact .pure _ | (intro e he; cases he))
+  have hi : ∀ w (x : Value), Errs (x.asInt w) := fun w x => by
+    unfold Value.asInt
+    repeat' split
+    all_goals first | exact .pure _ | (intro e he; cases he)
+  unfold indexOperand
+  refine ho.bind fun x => ?_
+  split
+  · exact (hi 32 x).bind fun _ => .pure _
+  · exact hi 64 x
+
+/-- **A read of an item.** -/
+theorem itemVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {idx : Val} (hx : P.at? x = some t)
+    (ht : ∀ u, P.at? id = some u → u = ty) (hi : idxOk P idx = true)
+    (hr : partOk f ty ((shape? f t).bind (·.item?)) = true) :
+    DefS (HeldAs (P.sh f id)) (evalStep f E ⟨id, ty, .arrayElemVal (.inst x) idx⟩ : SM Value)
+      (evalStep f E' ⟨id, P.ty f id ty, .arrayElemVal (.inst x) idx⟩) := by
+  obtain ⟨s, hst, hs, he⟩ := held_shape h hwf hx
+  simp only [partOk, hst, Option.bind_some, Bool.and_eq_true, beq_iff_eq] at hr
+  obtain ⟨r, hk⟩ := Option.isSome_iff_exists.1 hr.1
+  have hrt : shape? f ty = some r := hr.2.trans hk
+  obtain ⟨h₁, h₂⟩ := part_cond h ht hrt
+  rw [h₁, h₂]
+  show DefS _ (StateT.lift (StateT.lift (evalPure f E _)) : SM Value) (StateT.lift (StateT.lift (evalPure f E' _)))
+  refine .lift (.lift ?_)
+  have harr : arrayTy f t = true := by
+    cases hs.kind with
+    | int _ _ _ _ hs | bool _ hs | enum _ _ _ _ _ _ _ _ _ hs => subst hs; cases hk
+    | fields _ _ hs => obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := fieldsShape?_eq hs; cases hk
+    | items _ _ _ _ hty =>
+      have hty : f.types[t]? = some _ := hty
+      simp only [arrayTy, hty, Bool.true_or]
+  have hidx : indexOperand f E' idx = indexOperand f E idx := by
+    have : P.plain idx = true := by cases idx <;> first | rfl | exact hi | exact absurd hi Bool.false_ne_true
+    simp only [indexOperand, operand_plain h this]
+  rcases he with ⟨h₁, -⟩ | ⟨v, h₁, hv, h₂⟩
+  · simp only [evalPure, operandTy, operand, h₁, Option.map_none, Option.getD_none]
+    exact .of_undefined _ (.inl (by split <;> rfl))
+  · have hn : f.types[carriedId f t]? = none := types_carriedId
+    simp only [evalPure, operandTy, operand, h₁, h₂, Option.map_some, Option.getD_some, harr, ↓reduceIte, pure_bind,
+      show arrayTy f (carriedId f t) = false by simp [arrayTy, hn], Bool.false_eq_true, hidx]
+    have he := errs_index h (P := P) (E := E) hi
+    generalize indexOperand f E idx = k at he ⊢
+    cases hk' : k.run with
+    | none => exact .of_undefined _ (.inl (by obtain rfl : k = ExceptT.mk none := hk'; rfl))
+    | some o => cases o with
+      | error e =>
+        obtain rfl : k = throw e := hk'
+        rcases he e rfl with rfl | rfl
+        · exact .of_undefined _ (.inr (.inl rfl))
+        · exact .of_undefined _ (.inr (.inr rfl))
+      | ok i =>
+        obtain rfl : k = pure i := hk'
+        rw [pure_bind]
+        exact item_held hs (shape?_of hrt) hk hv i _
+
+end Held
 
 end Retype
 
