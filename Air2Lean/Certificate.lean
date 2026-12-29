@@ -5785,6 +5785,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
     "theorem genC_fixpoint : FixpointC program genC concTable :=",
     s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
+    -- `rfl` last: on two different arms it evaluates both, and `first` does not catch the depth or the time it needs.
     "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
     "result, panic and stop at a sync op that it has is the generated definition's. -/",
     s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC := by",
@@ -5793,15 +5794,15 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
       else "(.of_empty rfl (by decide +kernel) fun name args h => ?_)"] ++
     (if registry || open_ then #[
       "  · unfold genC",
-      "    split <;> first | rfl | exact absurd h (by decide +kernel) | simp only [h, ite_true]"] ++
+      "    split <;> first | exact absurd h (by decide +kernel) | simp only [h, ite_true] | rfl"] ++
       (if open_ then #["  · have hm := isModel_of_isOpen h", "    unfold genC",
-        "    split <;> first | rfl | exact absurd h (by decide +kernel) | simp only [hm, h, Bool.false_eq_true, ite_false, ite_true]"]
+        "    split <;> first | exact absurd h (by decide +kernel) | simp only [hm, h, Bool.false_eq_true, ite_false, ite_true] | rfl"]
       else #["  · exact absurd h (Bool.eq_false_iff.mp (isOpen_of_empty (by decide +kernel) name))"]) ++ #[
       "  · unfold genC",
-      "    split <;> first | rfl | exact absurd (by decide) h | exact absurd hm (by decide +kernel) | exact absurd ho (by decide +kernel) | simp only [hm, ho, Bool.false_eq_true, ite_false]", ""]
+      "    split <;> first | exact absurd (by decide) h | exact absurd hm (by decide +kernel) | exact absurd ho (by decide +kernel) | simp only [hm, ho, Bool.false_eq_true, ite_false] | rfl", ""]
     else #[
     "  unfold genC",
-    "  split <;> first | rfl | exact absurd (by decide) h", ""])
+    "  split <;> first | exact absurd (by decide) h | rfl", ""])
   if spawn.outside.isNone then out := out ++ dispatchCert T ns covered others declOf
   for f in conc do
     let d := declOf f
