@@ -23,9 +23,11 @@ writes that decision into the AIR, for the interpreter (`Air2Lean/Sem.lean` §Th
   (`Zig.loadDiscardBytes`): Zig 0.14.1 and 0.15.2 load a whole array for its length;
 * a `try` on a carried error union is the `is_err`, `cond_br` and `unwrap_errunion_payload` that it abbreviates;
 * a local that such a value is stored to or loaded from is a stack block, as the bytes of a register local are no
-  value: a cast of its address that nothing uses says so (`regAlloc`, `copyAlloc`).
+  value: a cast of its address that nothing uses says so, where it is none already (`regAlloc`, `copyAlloc`).
 
-A function without any of these stays as it is. The pass decides nothing: what it does not
+A function without any of these stays as it is, and one whose instructions have no type of `extend` keeps its type
+table. Where the pass only gives instructions the type of the bytes, `Sem.Retype.run_carried`
+(`Air2Lean/CarryTheorem.lean`) relates the runs before and after it. The pass decides nothing: what it does not
 write out keeps its operand, which the interpreter reports (`Sem.unsupported`). The generated code, not this pass,
 is the certificates' other side: a certificate of a function with a value carried as bytes is of the program after
 it, so the pass is trusted for that function (the certificate's report lists them), and an argument that no function
@@ -116,6 +118,8 @@ structure Ctx where
   facts : Facts
   /-- The function before the pass. -/
   f : Func
+  /-- The size of the type table after the pass: `f`'s, or that of `extend`. -/
+  size : Nat
   /-- The type of each instruction, by id. -/
   tys : Std.HashMap InstId TyId
   /-- The instructions that are carried, by id. -/
@@ -139,8 +143,8 @@ def Ctx.tupleOf (c : Ctx) (t : TyId) : TyId := c.f.types.size + t
 def Ctx.bytesOf (c : Ctx) (t : TyId) : TyId := 2 * c.f.types.size + t
 def Ctx.boolTy (c : Ctx) : TyId := 3 * c.f.types.size + 1
 def Ctx.noreturnTy (c : Ctx) : TyId := 3 * c.f.types.size + 2
-/-- `carriedId` in the table of `extend`. -/
-def Ctx.carriedTy (c : Ctx) (t : TyId) : TyId := (3 * c.f.types.size + 3) + 1 + t
+/-- `carriedId` in the table after the pass. -/
+def Ctx.carriedTy (c : Ctx) (t : TyId) : TyId := c.size + 1 + t
 
 /-- An operand that no `Value` of its type stands for: a constant with an undefined part. An undefined pointer is a
 value (`Zig.undefPtr`). -/
@@ -259,7 +263,7 @@ def flatInst (i : Inst) : M (Array Inst) := do
   match i.op with
   | .load _ => return #[{ i with ty := if c.unused.contains i.id then c.carriedTy (c.bytesOf i.ty) else ty }]
   | .alloc =>
-    if c.blocks.contains i.id then return (← emit #[i] i.ty (.bitcast false (.inst i.id))).1
+    if c.blocks.contains i.id && (regAlloc c.f i.id i.ty || copyAlloc c.f i.id i.ty) then return (← emit #[i] i.ty (.bitcast false (.inst i.id))).1
     else return #[i]
   | .ret v => if c.facts.rets.contains c.f.name then place true v .ret else return #[i]
   | .br t v => if c.carried.contains t then place true v (.br t) else return #[i]
@@ -420,12 +424,17 @@ def func (facts : Facts) (f : Func) (insts : Array Inst) : Func :=
     | .load (.inst p) | .retLoad (.inst p) =>
       if carried.contains i.id || unused.contains i.id then root[p]? else none
     | _ => none
-  let g := extend f
-  let c : Ctx := { facts, f, tys, carried, unused, blocks := .ofArray (f.raw.locals ++ loaded) }
-  { g with
-    body := ((Expand.body ⟨c.instTy, flatInst, tryInst⟩ f.body.toList).run c |>.run (firstFresh insts)).1
-    params := ps.map fun (t, raw) => if raw then c.carriedTy t else t
-    ret := if facts.rets.contains f.name then c.carriedTy f.ret else f.ret }
+  -- The function with the types of `g`.
+  let over (g : Func) : Func :=
+    let c : Ctx :=
+      { facts, f, size := g.types.size, tys, carried, unused, blocks := .ofArray (f.raw.locals ++ loaded) }
+    { g with
+      body := ((Expand.body ⟨c.instTy, flatInst, tryInst⟩ f.body.toList).run c |>.run (firstFresh insts)).1
+      params := ps.map fun (t, raw) => if raw then c.carriedTy t else t
+      ret := if facts.rets.contains f.name then c.carriedTy f.ret else f.ret }
+  -- Past the types of `f` and their bytes: a type that only `extend` has.
+  let g := over f
+  if g.allInsts.any (·.ty > 2 * f.types.size) then over (extend f) else g
 
 end Carry
 

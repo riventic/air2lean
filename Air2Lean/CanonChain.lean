@@ -308,8 +308,8 @@ theorem lookup_name {p : Prog} {n : String} {f : Func} (h : p.lookup n = some f)
   exact beq_iff_eq.mp this
 
 /-- One policy for each name that both policy tables have with one entry. -/
-theorem samePolicy_of_tables {r : Rel} {p q : Prog} {names : List String} {xs ys : Array (String × TickPolicy)}
-    (hp : p.tickPolicies = xs) (hq : q.tickPolicies = ys) (h : Linked r p q names)
+theorem samePolicy_of_lookup {p q : Prog} {names : List String} {xs ys : Array (String × TickPolicy)}
+    (hp : p.tickPolicies = xs) (hq : q.tickPolicies = ys) (h : ∀ n ∈ names, ∃ f, p.lookup n = some f)
     (ht : (xs.toList.all fun e => !names.contains e.1 || ys.toList.contains e) = true) :
     SamePolicy p q names := by
   have entry : ∀ {p : Prog} {e : String × TickPolicy}, e ∈ p.tickPolicies → e.2 = p.tickPolicy e.1 := by
@@ -317,24 +317,27 @@ theorem samePolicy_of_tables {r : Rel} {p q : Prog} {names : List String} {xs ys
     obtain ⟨f, -, rfl⟩ := Array.mem_map.mp he
     rfl
   intro n hn
-  have hl : ∃ f, p.lookup n = some f := by
-    induction names with
-    | nil => cases hn
-    | cons k t ih =>
-      rcases List.mem_cons.mp hn with rfl | hn
-      · obtain ⟨⟨f, -, hf, -⟩, -⟩ := h; exact ⟨f, hf⟩
-      · refine ih h.2 (List.all_eq_true.mpr fun e he => ?_) hn
-        have := List.all_eq_true.mp ht e he
-        simp only [List.contains_cons, Bool.or_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff] at this ⊢
-        rcases this with h | h
-        · exact .inl h.2
-        · exact .inr h
-  obtain ⟨f, hf⟩ := hl
+  obtain ⟨f, hf⟩ := h n hn
   have hm : (n, p.tickPolicy n) ∈ p.tickPolicies :=
     Array.mem_map.mpr ⟨f, Array.mem_of_find?_eq_some hf, by rw [lookup_name hf]; rfl⟩
   have := List.all_eq_true.mp ht (n, p.tickPolicy n) (Array.mem_toList_iff.mpr (hp ▸ hm))
   simp only [List.contains_iff_mem.mpr hn, Bool.not_true, Bool.false_or] at this
   exact entry (hq ▸ Array.mem_toList_iff.mp (List.contains_iff_mem.mp this))
+
+theorem Linked.get {r : Rel} {p q : Prog} {names : List String} (h : Linked r p q names) {n : String} (hn : n ∈ names) :
+    ∃ f g, p.lookup n = some f ∧ q.lookup n = some g ∧ Bound r f g := by
+  induction names with
+  | nil => cases hn
+  | cons k t ih =>
+    rcases List.mem_cons.mp hn with rfl | hn
+    · exact h.1
+    · exact ih h.2 hn
+
+/-- `samePolicy_of_lookup` for linked programs. -/
+theorem samePolicy_of_tables {r : Rel} {p q : Prog} {names : List String} {xs ys : Array (String × TickPolicy)}
+    (hp : p.tickPolicies = xs) (hq : q.tickPolicies = ys) (h : Linked r p q names)
+    (ht : (xs.toList.all fun e => !names.contains e.1 || ys.toList.contains e) = true) : SamePolicy p q names :=
+  samePolicy_of_lookup hp hq (fun _ hn => have ⟨f, _, hf, _⟩ := h.get hn; ⟨f, hf⟩) ht
 
 /-! ### What the whole program contributes
 
@@ -621,16 +624,6 @@ theorem openCall_of_shells {Tgt : Type} {p q : Prog} [Environment Tgt p] [Enviro
 
 section Programs
 variable {r : Rel} {p q : Prog} [Models p] [Models q] {names conc : List String}
-
-omit [Models p] [Models q] in
-theorem Linked.get (h : Linked r p q names) {n : String} (hn : n ∈ names) :
-    ∃ f g, p.lookup n = some f ∧ q.lookup n = some g ∧ Bound r f g := by
-  induction names with
-  | nil => cases hn
-  | cons k t ih =>
-    rcases List.mem_cons.mp hn with rfl | hn
-    · exact h.1
-    · exact ih h.2 hn
 
 /-- The two bodies of a name run in the relation, each in its own program. -/
 theorem Linked.exec {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]

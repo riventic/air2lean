@@ -206,6 +206,55 @@ theorem run_carried {called : List String} (h : Carried p q sigs sigs) (hm : Sam
 
 end Programs
 
+/-- Two programs without a registry have no model to compare. -/
+theorem sameModels_of_empty {p q : Prog} [Models p] [Models q] (hp : p.models = #[]) (hq : q.models = #[]) :
+    SameModels p q where
+  isModel n := by rw [isModel_of_empty hp, isModel_of_empty hq]
+  modelCall n args := by rw [modelCall_stuck (isModel_of_empty hp n), modelCall_stuck (isModel_of_empty hq n)]
+
+/-- One policy for the functions with a signature, from the policy tables of the two programs. -/
+theorem Carried.samePolicy {p q : Prog} {sigs : List (String × Sig)} {xs ys : Array (String × TickPolicy)}
+    (h : Carried p q sigs sigs) (hp : p.tickPolicies = xs) (hq : q.tickPolicies = ys)
+    (ht : (xs.toList.all fun e => !(sigs.map (·.1)).contains e.1 || ys.toList.contains e) = true) :
+    SamePolicy p q (sigs.map (·.1)) :=
+  samePolicy_of_lookup hp hq (fun n hn => by
+    obtain ⟨⟨n, s⟩, hs, rfl⟩ := List.mem_map.1 hn
+    obtain ⟨f, _, _, hf, _⟩ := h.get hs
+    exact ⟨f, hf⟩) ht
+
+/-- **The statement of a certificate** about a function whose values are carried as bytes. The run `x` of the exported
+function is stuck, illegal or `.unspecified`, and nothing is said of the generated definition's run `y`; or the two end
+alike: with one error, or with one memory and one value, which `y` gives as its bytes where `s` is a shape. -/
+def EndsAlike (s : Option Shape) (x y : Result (Value × Zig.Mem)) : Prop :=
+  DefR (fun p q => HeldAs s p.1 q.1 ∧ p.2 = q.2) x y
+
+/-- The run before the step, that of the canonical program after it, and the generated definition's. -/
+theorem EndsAlike.of_run {s : Option Shape} {r : Rel} {x y z : MemM Value} (h : x ≾[HeldAs s] y) (hr : RlM r y z)
+    {m : Zig.Mem} {w : Result (Value × Zig.Mem)} (hw : z.run m ⊑ w) : EndsAlike s (x.run m) w := by
+  have h := h m
+  have hr := RlM.ub_at (hr.mono (s := .ub) (by cases r <;> rfl)) m
+  unfold EndsAlike
+  unfold DefR at h ⊢
+  rcases hr with hr | hr
+  · rw [hr] at h
+    generalize (x.run m).run = o at h
+    cases h with
+    | stuck => exact .stuck
+    | illegal => exact .illegal
+    | unspecified => exact .unspecified
+    | error => exact .illegal
+  · have hw : FlatOrder.rel (b := none) (y.run m).run w.run := PartialOrder.rel_trans hr hw
+    generalize (x.run m).run = o at h
+    generalize (y.run m).run = o' at h hw
+    generalize w.run = o'' at hw
+    cases hw with
+    | refl => exact h
+    | bot =>
+      cases h with
+      | stuck => exact .stuck
+      | illegal => exact .illegal
+      | unspecified => exact .unspecified
+
 end Retype
 
 end Air2Lean.Sem

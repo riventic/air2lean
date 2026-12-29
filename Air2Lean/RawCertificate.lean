@@ -1,4 +1,5 @@
 import Air2Lean.CanonCertificate
+import Air2Lean.CarryPlan
 import Air2Lean.Certificate
 
 /-!
@@ -17,6 +18,17 @@ rewrite (`<f>_raw`):
 * `rawOpen`: for concurrent functions, they call the same functions of the environment (`Sem.openCall`);
 * `raw_run_<r>`, `raw_conc_<r>`: the two programs run in the relation `r` on the functions bound in it
   (`Sem.run_linked`, `Sem.runConc_linked`).
+
+`Sem.carryProgram` is no rewrite: the canonical program is one with its values with undefined parts carried as bytes,
+and the run before it is in none of these relations to the run after it. A function that carries such a value, and
+every caller of one, has another theorem about its exported form, `<f>_raw_defined`, in the relation
+`Sem.Retype.EndsAlike`:
+
+* `before_<i>`, `beforeProgram`: the exported function and program before the pass; `rawProgram` is the one after it;
+* `plan_<i>`, `raw_carry_<i>`: the step from the one to the other, evaluated (`Sem.Retype.step`);
+* `raw_carried`: the two programs run alike on these functions (`Sem.Retype.run_carried`).
+
+It says nothing of a run that is `.unspecified` before the pass, as one that loads a value with an undefined part is.
 
 The steps are hints of the native rewrites. Each is evaluated here first, so that a function whose chain does
 not check gets a reason and no theorem, as does every function that calls it.
@@ -160,6 +172,35 @@ private def final (f : Func) (d gen source : String) (has : String → Bool) (is
   return { binders := s!"{if caller then s.binders else params ++ s.unionBinders} {mem}", encArgs := s.encArgs, bridge, rhs,
            form := .below, proof := s!"{d}_sound {s.argNames}{if caller then s.hypArgs else unions} m" }
 
+/-- `<d>_raw_defined`, the theorem of `f` about its exported form before its values are carried as bytes. `t`: its final
+theorem. `bound`: the run after the pass is related to the canonical one. An argument of bytes is that of a value `v<k>`
+of its shape. -/
+private def definedTheorem (f : Func) (plan : Sem.Retype.Plan) (d : String) (t : Final) (bound : String)
+    (canon : String → String) : Except String (Array String) := do
+  let below ← match t.form with
+    | .eq => pure "rel_of_eq h"
+    | .below => pure "h"
+    | _ => throw "bytes and a viewed slice"
+  let shapes := plan.me.params.zipIdx.filterMap fun (s, k) => s.map (·, k)
+  let shape (s : Sem.Shape) : String := s!"({(repr s).pretty 1000000} : Shape)"
+  let values := String.join (shapes.map fun (s, k) => s!" (v{k} : Value) (o{k} : {shape s}.ok v{k} = true)")
+  let bytes := String.join (shapes.map fun (s, k) => s!"  let p{k} : Array Zig.Byte := {shape s}.enc.encode v{k}\n")
+  let ps := (Certificate.sig f).ps.toList
+  -- Each parameter of bytes is the encoding of its value.
+  let drop (binders : String) : String := shapes.foldl (init := binders) fun b (_, k) => b.replace s!"(p{k} : Array Zig.Byte)" ""
+  let args := ", ".intercalate <| ps.map fun (k, sc) => if shapes.any (·.2 == k) then s!"v{k}" else sc.enc s!"p{k}"
+  let held := (List.range ps.length).foldr (init := ".nil") fun k rest =>
+    s!".cons {if shapes.any (·.2 == k) then s!"⟨o{k}, rfl⟩" else "rfl"} ({rest})"
+  let ret := match plan.me.ret with
+    | some s => s!"(some {shape s})"
+    | none => "none"
+  return #[s!"/-- `{f.name}`, as exported, for runs whose loaded values have no undefined part (`Sem.Retype.EndsAlike`). -/",
+    s!"theorem {d}_raw_defined{values} {drop t.binders} :", s!"{bytes}    Retype.EndsAlike {ret}",
+    s!"      ((run beforeProgram {str f.name} [{args}]).run m)", s!"      ({t.rhs}) := by",
+    "  intro" ++ String.join (shapes.map fun (_, k) => s!" p{k}"),
+    s!"  have h : {t.stmt (canon t.encArgs)} := by"] ++ (t.bridge.map (s!"    rw [{·}]")).toArray ++
+    #[s!"    exact {t.proof}", s!"  exact .of_run (raw_carried (n := {str f.name}) rfl ({held})) ({bound}) ({below})", ""]
+
 /-- A list of functions as a proof of `Linked`. -/
 private def linked (indices : Array Nat) : String :=
   indices.foldr (init := "trivial") fun i t =>
@@ -184,10 +225,12 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let some body := text.dropSuffix? tail | throw "the certificate has another end"
   let body := body.toString
   -- `Sem.carryProgram` leaves every other function as it is, and so does this section its exported form.
-  let carried (i : Nat) : Bool := (canonical.funcs[i]?.map (·.types.size)) != (program.funcs[i]?.map (·.types.size))
-  let raw := Certificate.withBlocks { program with funcs := exported.map (·.func) } parts.globalIds
-  let bytes := (Certificate.carriedInput raw #[]).1
-  let raw := { raw with funcs := raw.funcs.mapIdx fun i f => if carried i then bytes.funcs[i]?.getD f else f }
+  let carried (i : Nat) : Bool := match canonical.funcs[i]?, program.funcs[i]? with
+    | some f, some g => !CanonCertificate.sameFunction f g
+    | _, _ => true
+  let before := Certificate.withBlocks { program with funcs := exported.map (·.func) } parts.globalIds
+  let bytes := (Certificate.carriedInput before #[]).1
+  let raw := { before with funcs := before.funcs.mapIdx fun i f => if carried i then bytes.funcs[i]?.getD f else f }
   let registry := !program.models.isEmpty
   -- What `rawAlike` states. The functions of the two programs are compared by name below.
   for f in program.funcs, g in raw.funcs do
@@ -223,13 +266,37 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     else
       let isView := views.any (·.name == f.name)
       discard <| final f d "" "" has (memFuncs.contains f.name) isView (reaching.contains f.name) (caller f)
+  -- The functions that carry a value as bytes, and their callers: `beforeProgram` is about these.
+  let mut bytesIn := frag.filter fun f => carried (index f.name)
+  for _ in frag do
+    bytesIn := frag.filter fun f => bytesIn.any (·.name == f.name) ||
+      (Certificate.usesIn program f).any fun c => bytesIn.any (·.name == c)
+  -- The step of each one from its exported form, and of all the functions that they call.
+  let sigs := before.funcs.toList.map fun f => (f.name, Sem.Retype.sigOf f)
+  let mut steps : Array (Except String Sem.Retype.Plan) := (before.funcs.zip raw.funcs).map fun (f, g) => do
+    unless frag.any (·.name == f.name) do throw "a function without a certificate"
+    if conc.any (·.name == f.name) then throw "bytes in a concurrent function"
+    if reaching.contains f.name || views.any (·.name == f.name) then throw "bytes and a viewed slice"
+    if (callsIn f).any program.isModel then throw "bytes and a call of a registry model"
+    let plan := Sem.Retype.planOf sigs f
+    unless (Sem.Retype.step plan f g.raw).any (CanonCertificate.sameFunction · g) do throw (Sem.Retype.reason plan f)
+    return plan
+  let planOf (steps : Array (Except String Sem.Retype.Plan)) (n : String) : Option Sem.Retype.Plan := do
+    (← steps[← program.funcs.findIdx? (·.name == n)]?).toOption
+  for _ in frag do
+    for f in frag do
+      let bad := (callsIn f).find? fun c => !(Sem.panicOf? c).isSome && (planOf steps c).isNone
+      if let (some c, some _) := (bad, planOf steps f.name) then
+        steps := steps.set! (index f.name) (.error s!"calls `{c}`")
   -- Each function's chain, then up to the calls: a function runs in the weakest relation of its callees.
   let mut status : Array (Except String Chain) := #[]
   for f in program.funcs, i in [:program.funcs.size] do
     let (some e, some g) := (exported[i]?, raw.funcs[i]?) | throw s!"no exported function of {f.name}"
     unless g.name == f.name do throw s!"the exported function of {f.name} is {g.name}"
     status := status.push (e.steps.bind fun (steps, back) => do
-      if carried i then throw "values with undefined parts, which `Sem.carryProgram` writes into the AIR without a theorem"
+      if bytesIn.any (·.name == f.name) then
+        if let .error e := steps[i]! then
+          throw s!"values with undefined parts, which `Sem.carryProgram` writes into the AIR without a theorem: {e}"
       unless rawPolicies[i]? == policies[i]? do throw "another step policy before the rewrites"
       if concFuncs.contains f.name then
         unless sameOpens do throw "other calls of the environment before the rewrites"
@@ -262,9 +329,16 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let concRel : Rel := if !whole then .ub else
     (plain ++ conc).foldl (fun r f => match relOf f with | .ok s => join r s | .error _ => r) .eq
   let concOf (r : Rel) : Rel := if whole && concRel.within r then concRel else join r .le
+  -- The functions of `beforeProgram`'s theorem: those that carry bytes, their callers, and all that these call.
+  let isBytes (f : Func) : Bool := bytesIn.any (·.name == f.name)
+  let mut alike := frag.filter fun f => isBytes f && has? f
+  for _ in frag do
+    alike := frag.filter fun f => alike.any (·.name == f.name) || alike.any fun g => (callsIn g).contains f.name
   let mut lines : Array String := #[]
   lines := lines.push <| note <| frag.map fun f => s!"* `{f.name}` raw: " ++ match relOf f with
-    | .ok .eq => "an equality" | .ok .le => "`⊑`" | .ok .ub => "`≼`, up to illegal behaviour before"
+    | .ok r => if isBytes f then "`EndsAlike` (`_raw_defined`), only for runs whose loaded values have no undefined part"
+      else match r with
+        | .eq => "an equality" | .le => "`⊑`" | .ub => "`≼`, up to illegal behaviour before"
     | .error e => s!"no theorem ({e})"
   if frag.all fun (f : Func) => !has? f then
     return body ++ "\n".intercalate lines.toList ++ "\n" ++ tail
@@ -283,6 +357,25 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     "/-- The two programs differ in the bodies of their functions only. -/",
     "theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl", "",
     s!"theorem rawAlike : Alike rawProgram program :=\n  .of_shells rawShells rfl {if registry then "(.inr ⟨by decide +kernel, rfl⟩)" else "(.inl rfl)"}", ""]
+  -- The functions of `beforeProgram`: `raw_<i>` for one that the pass leaves as it is.
+  let source (i : Nat) : String := if carried i then s!"before_{i}" else s!"raw_{i}"
+  unless alike.isEmpty do
+    for b in before.funcs, i in [:before.funcs.size] do
+      let (true, some g) := (carried i, raw.funcs[i]?) | continue
+      let whole := (Reify.func b).mapError (s!"source-program quotation for {b.name}: " ++ ·)
+      let quoted ← if !CanonCertificate.sameFunction { b with body := g.body, params := g.params, ret := g.ret } g then whole
+        else match Certificate.printBody b.body with
+          | some body => pure (s!"\{ raw_{i} with params := {b.params}, ret := {b.ret}, body :=\n    {body} }")
+          | none => whole
+      let depth := Certificate.nesting quoted
+      let deep := if depth ≤ 200 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
+      lines := lines ++ #[s!"/-- `raw_{i}` before `Sem.carryProgram`: `{b.name}` as exported, decoded. -/",
+        s!"{deep}def before_{i} : Func :=\n  {quoted}", ""]
+    lines := lines ++ #["/-- The exported program before `Sem.carryProgram`. -/",
+      s!"def beforeProgram : Program := \{ program with funcs := {Certificate.arr source (Array.range raw.funcs.size)} }", "",
+      "instance : Models beforeProgram := .empty rfl", "",
+      "/-- The arguments and the results that are values before and bytes after, by function. -/",
+      s!"def rawSigs : List (String × Retype.Sig) := {list (fun f => s!"({str f.name}, {repr ((planOf steps f.name).map (·.me) |>.getD ⟨[], none⟩)})") alike}", ""]
   -- The facts that `cbv` evaluates, with the size of their functions. It prepares its equations again for each
   -- proof (about 4 s), so small functions share one; a proof of many large ones takes too much memory.
   let mut groups : Array (Nat × Array (String × String)) := #[]
@@ -308,6 +401,12 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       unless c.back.isEmpty do
         facts := facts.push (s!"raw_end_{i}", s!"(Step.chain .eq {back} source_{i}).isSome = true")
       if isMem then facts := facts.push (callsFact "raw" f g)
+      if let (true, some plan, some b) := (alike.any (·.name == f.name), planOf steps f.name, before.funcs[i]?) then
+        size := size + 2 * b.allInsts.size
+        lines := lines ++ #[s!"/-- The values of `{source i}` that `raw_{i}` has as bytes. -/", s!"def plan_{i} : Retype.Plan :=",
+          s!"  \{ ids := {repr plan.ids}, ptrs := {repr plan.ptrs}, sigs := rawSigs,", s!"    me := {repr plan.me} }", ""]
+        facts := facts.push (s!"raw_carry_{i}", s!"Retype.step plan_{i} {source i} raw_{i}.raw = some raw_{i}")
+        if carried i then facts := facts.push (callsFact "before" f b)
       bounds := bounds.push (i, c.rel, c.back.isEmpty)
     if facts.isEmpty then continue
     groups := match groups.back? with
@@ -354,6 +453,22 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       s!"  run_linked (r := .{n}) (called := rawCalled_{n}) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))",
       s!"    (closed_of_calls {calls "raw" fs})", s!"    (closed_of_calls {calls "source" fs})",
       s!"    {if ms.isEmpty then "(fun _ h => .inl h)" else "(by decide +kernel)"} hn args", ""]
+  unless alike.isEmpty do
+    let entry (f : Func) (t : String) : String :=
+      let i := index f.name
+      s!"⟨⟨{source i}, raw_{i}, plan_{i}, rfl, rfl, rfl, rfl, {fact s!"raw_carry_{i}"}⟩, {t}⟩"
+    let closed (side : Nat → String) := alike.foldr (init := "trivial") fun f t =>
+      let i := index f.name
+      s!"⟨⟨{side i}, false, _, rfl, {fact (((side i).replace s!"_{i}" "") ++ s!"_calls_{i}")}, .inl rfl, by decide +kernel⟩, {t}⟩"
+    lines := lines ++ #["-- The step policy of the exported program before the pass."] ++
+      Certificate.policiesCert "beforePolicies" "beforeProgram" before ++ #[
+      "/-- **The exported program and the one with bytes in it** run alike on these functions. -/",
+      "theorem raw_carried {n : String} {s : Retype.Sig} (hs : rawSigs.lookup n = some s) {vs ws : List Value}",
+      "    (ha : Retype.HeldAll s.params vs ws) : DefM (HeldAs s.ret) (run beforeProgram n vs) (run rawProgram n ws) :=",
+      s!"  have h : Retype.Carried beforeProgram rawProgram rawSigs rawSigs := {alike.foldr entry "trivial"}",
+      "  Retype.run_carried (called := rawSigs.map (·.1)) h (Retype.sameModels_of_empty rfl rfl)",
+      "    (h.samePolicy beforePolicies rawPolicies (by decide +kernel))",
+      s!"    (closed_of_calls {closed source})", s!"    (closed_of_calls {closed (s!"raw_{·}")}) (fun _ h => .inl h) hs ha", ""]
   -- The canonical program answers the names of `table` as `table` does, where these are closed under calls.
   if plain.any fun f => has? f then
     let ms := modelsOf plain
@@ -370,6 +485,11 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let canon := s!"(run program {str f.name} [{t.encArgs}]).run m"
     let (belowStmt, belowProof) := t.below x
     let bound := s!"raw_run_{relName r} (n := {str f.name}) (by decide) [{t.encArgs}]"
+    if isBytes f then
+      let some plan := planOf steps f.name | continue
+      lines := lines ++ (← definedTheorem f plan d t (bound := s!"raw_run_{relName r} (n := {str f.name}) (by decide) _")
+        (canon := fun args => s!"(run program {str f.name} [{args}]).run m"))
+      continue
     let (stmt, proof) := match r with
       | .eq => (t.stmt x, #[s!"  rw [{bound}]", "  exact h"])
       | .le => (belowStmt, #[s!"  have hr := RlM.le_at ({bound}) m", s!"  exact {belowProof}"])
