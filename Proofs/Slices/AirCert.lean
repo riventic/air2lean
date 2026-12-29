@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
+import Air2Lean.CanonChain
 import Air2Lean.PolicyEval
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
@@ -20,7 +21,8 @@ Outside the certificate fragment:
 * `slices.reverse`: inst 10: a register local set late in a function with a loop
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
-is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
+by a theorem about an exported function (`_raw`).
 A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
 generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
@@ -39680,5 +39682,1156 @@ theorem total_run (p0 : Zig.Ptr) (m : Zig.Mem) (hwf : m.ReadsWf) :
 def callers : Table := [
   "slices.sumMid",
   "slices.total"]
+
+/-! ## The exported functions
+
+`<f>_raw` is the theorem of `<f>` about the function before every Canon rewrite. By function:
+
+* `slices.at` raw: `≼`, up to illegal behaviour before
+* `slices.bump` raw: an equality
+* `slices.bumpAt` raw: `≼`, up to illegal behaviour before
+* `slices.clear` raw: an equality
+* `slices.colorName` raw: an equality
+* `slices.copy` raw: an equality
+* `slices.copyWithin` raw: `⊑`
+* `slices.factorial` raw: an equality
+* `slices.failName` raw: an equality
+* `slices.fill` raw: an equality
+* `slices.indexOfScalar` raw: `≼`, up to illegal behaviour before
+* `slices.lenOr` raw: `⊑`
+* `slices.localArr` raw: `≼`, up to illegal behaviour before
+* `slices.prevItem` raw: `≼`, up to illegal behaviour before
+* `slices.second` raw: `≼`, up to illegal behaviour before
+* `slices.sentinelArr` raw: `≼`, up to illegal behaviour before
+* `slices.subZ` raw: `⊑`
+* `slices.sumMid` raw: `⊑`
+* `slices.sumSlice` raw: an equality
+* `slices.sumZ` raw: `≼`, up to illegal behaviour before
+* `slices.total` raw: an equality
+-/
+
+/-- `slices.at` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_0 : Func :=
+  { source_0 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.store (.inst 2) (.inst 0))⟩,
+    ⟨4, 5, (.bitcast false (.inst 2))⟩,
+    ⟨5, 4, (.line 2)⟩,
+    ⟨6, 0, (.load (.inst 4))⟩,
+    ⟨7, 6, (.elemPtr (.inst 6) (.inst 1))⟩,
+    ⟨8, 2, (.load (.inst 7))⟩,
+    ⟨9, 4, (.line 2)⟩,
+    ⟨10, 7, (.ret (.inst 8))⟩] }
+
+/-- `slices.bump` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_1 : Func :=
+  { source_1 with body :=
+    #[⟨0, 1, (.line 2)⟩,
+    ⟨1, 0, (.load (.ptrConst 2 0 0))⟩,
+    ⟨2, 1, (.line 2)⟩,
+    ⟨3, 0, (.arith .add .checked (.inst 1) (.int 0 (1 : Int)))⟩,
+    ⟨4, 1, (.store (.ptrConst 2 0 0) (.inst 3))⟩,
+    ⟨5, 1, (.line 3)⟩,
+    ⟨6, 0, (.load (.ptrConst 2 0 0))⟩,
+    ⟨7, 1, (.line 3)⟩,
+    ⟨8, 3, (.ret (.inst 6))⟩] }
+
+/-- `slices.bumpAt` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_2 : Func :=
+  { source_2 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.store (.inst 2) (.inst 0))⟩,
+    ⟨4, 5, (.bitcast false (.inst 2))⟩,
+    ⟨5, 4, (.line 2)⟩,
+    ⟨6, 0, (.load (.inst 4))⟩,
+    ⟨7, 6, (.cmp .lt (.inst 1) (.int 1 (4 : Int)))⟩,
+    ⟨10, 4, (.block #[⟨11, 7, (.condBr (.inst 7) #[⟨12, 7, (.br 10 .void)⟩] #[⟨8, 7, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 1), (.int 1 (4 : Int))])⟩,
+    ⟨9, 7, .unreach⟩])⟩])⟩,
+    ⟨13, 9, (.elemPtr (.inst 6) (.inst 1))⟩,
+    ⟨14, 2, (.load (.inst 13))⟩,
+    ⟨15, 2, (.arith .add .wrap (.inst 14) (.int 2 (1 : Int)))⟩,
+    ⟨16, 4, (.store (.inst 13) (.inst 15))⟩,
+    ⟨17, 4, (.line 3)⟩,
+    ⟨18, 0, (.load (.inst 4))⟩,
+    ⟨19, 9, (.elemPtr (.inst 18) (.int 1 (3 : Int)))⟩,
+    ⟨20, 2, (.load (.inst 19))⟩,
+    ⟨21, 4, (.line 3)⟩,
+    ⟨22, 7, (.ret (.inst 20))⟩] }
+
+/-- `slices.clear` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_3 : Func :=
+  { source_3 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.line 2)⟩,
+    ⟨2, 2, (.sliceLen (.inst 0))⟩,
+    ⟨3, 1, (.memset (.inst 0) (.undef 3))⟩,
+    ⟨4, 4, (.ret .void)⟩] }
+
+/-- `slices.colorName` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_4 : Func :=
+  { source_4 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, (.isNamedEnum (.inst 0))⟩,
+    ⟨5, 2, (.block #[⟨6, 4, (.condBr (.inst 2) #[⟨7, 4, (.br 5 .void)⟩] #[⟨3, 4, (.call (.func "debug.FullPanic((function 'defaultPanic')).invalidEnumValue" true none) #[])⟩,
+    ⟨4, 4, .unreach⟩])⟩])⟩,
+    ⟨8, 6, (.tagName (.inst 0))⟩,
+    ⟨9, 2, (.line 2)⟩,
+    ⟨10, 1, (.bitcast false (.inst 8))⟩,
+    ⟨11, 4, (.ret (.inst 10))⟩] }
+
+/-- `slices.copy` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_5 : Func :=
+  { source_5 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 2, (.line 2)⟩,
+    ⟨3, 3, (.sliceLen (.inst 0))⟩,
+    ⟨4, 3, (.sliceLen (.inst 1))⟩,
+    ⟨5, 4, (.cmp .eq (.inst 3) (.inst 4))⟩,
+    ⟨8, 2, (.block #[⟨9, 5, (.condBr (.inst 5) #[⟨10, 5, (.br 8 .void)⟩] #[⟨6, 5, (.call (.func "debug.FullPanic((function 'defaultPanic')).copyLenMismatch" true none) #[])⟩,
+    ⟨7, 5, .unreach⟩])⟩])⟩,
+    ⟨11, 7, (.slicePtr (.inst 1))⟩,
+    ⟨12, 8, (.slicePtr (.inst 0))⟩,
+    ⟨13, 7, (.ptrAdd false (.inst 11) (.inst 3))⟩,
+    ⟨14, 8, (.ptrAdd false (.inst 12) (.inst 3))⟩,
+    ⟨15, 4, (.cmp .ge (.inst 12) (.inst 13))⟩,
+    ⟨16, 4, (.cmp .ge (.inst 11) (.inst 14))⟩,
+    ⟨17, 4, (.bit .or (.inst 15) (.inst 16))⟩,
+    ⟨20, 2, (.block #[⟨21, 5, (.condBr (.inst 17) #[⟨22, 5, (.br 20 .void)⟩] #[⟨18, 5, (.call (.func "debug.FullPanic((function 'defaultPanic')).memcpyAlias" true none) #[])⟩,
+    ⟨19, 5, .unreach⟩])⟩])⟩,
+    ⟨23, 2, (.memcpy false (.inst 0) (.inst 11))⟩,
+    ⟨24, 5, (.ret .void)⟩] }
+
+/-- `slices.copyWithin` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_6 : Func :=
+  { source_6 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 1, (.arg 2)⟩,
+    ⟨3, 1, (.arg 3)⟩,
+    ⟨4, 3, .alloc⟩,
+    ⟨5, 2, (.store (.inst 4) (.inst 0))⟩,
+    ⟨6, 4, (.bitcast false (.inst 4))⟩,
+    ⟨7, 2, (.line 2)⟩,
+    ⟨8, 0, (.load (.inst 6))⟩,
+    ⟨9, 5, (.slicePtr (.inst 8))⟩,
+    ⟨10, 5, (.ptrAdd false (.inst 9) (.inst 1))⟩,
+    ⟨11, 1, (.arith .add .unchecked (.inst 1) (.inst 3))⟩,
+    ⟨12, 1, (.sliceLen (.inst 8))⟩,
+    ⟨13, 6, (.cmp .le (.inst 11) (.inst 12))⟩,
+    ⟨16, 2, (.block #[⟨17, 7, (.condBr (.inst 13) #[⟨18, 7, (.br 16 .void)⟩] #[⟨14, 7, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 11), (.inst 12)])⟩,
+    ⟨15, 7, .unreach⟩])⟩])⟩,
+    ⟨19, 0, (.slice (.inst 10) (.inst 3))⟩,
+    ⟨20, 2, (.line 2)⟩,
+    ⟨21, 0, (.load (.inst 6))⟩,
+    ⟨22, 5, (.slicePtr (.inst 21))⟩,
+    ⟨23, 5, (.ptrAdd false (.inst 22) (.inst 2))⟩,
+    ⟨24, 1, (.arith .add .unchecked (.inst 2) (.inst 3))⟩,
+    ⟨25, 1, (.sliceLen (.inst 21))⟩,
+    ⟨26, 6, (.cmp .le (.inst 24) (.inst 25))⟩,
+    ⟨29, 2, (.block #[⟨30, 7, (.condBr (.inst 26) #[⟨31, 7, (.br 29 .void)⟩] #[⟨27, 7, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 24), (.inst 25)])⟩,
+    ⟨28, 7, .unreach⟩])⟩])⟩,
+    ⟨32, 0, (.slice (.inst 23) (.inst 3))⟩,
+    ⟨33, 1, (.sliceLen (.inst 19))⟩,
+    ⟨34, 1, (.sliceLen (.inst 32))⟩,
+    ⟨35, 6, (.cmp .eq (.inst 33) (.inst 34))⟩,
+    ⟨38, 2, (.block #[⟨39, 7, (.condBr (.inst 35) #[⟨40, 7, (.br 38 .void)⟩] #[⟨36, 7, (.call (.func "debug.FullPanic((function 'defaultPanic')).copyLenMismatch" true none) #[])⟩,
+    ⟨37, 7, .unreach⟩])⟩])⟩,
+    ⟨41, 5, (.slicePtr (.inst 32))⟩,
+    ⟨42, 2, (.memcpy true (.inst 19) (.inst 41))⟩,
+    ⟨43, 7, (.ret .void)⟩] }
+
+/-- `slices.factorial` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_7 : Func :=
+  { source_7 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, (.cmp .lt (.inst 0) (.int 0 (8 : Int)))⟩,
+    ⟨5, 2, (.block #[⟨6, 4, (.condBr (.inst 2) #[⟨7, 4, (.br 5 .void)⟩] #[⟨3, 4, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 0), (.int 0 (8 : Int))])⟩,
+    ⟨4, 4, .unreach⟩])⟩])⟩,
+    ⟨8, 1, (.arrayElemVal (.agg 6 #[(.int 1 (1 : Int)), (.int 1 (1 : Int)), (.int 1 (2 : Int)), (.int 1 (6 : Int)), (.int 1 (24 : Int)), (.int 1 (120 : Int)), (.int 1 (720 : Int)), (.int 1 (5040 : Int))]) (.inst 0))⟩,
+    ⟨9, 2, (.line 2)⟩,
+    ⟨10, 4, (.ret (.inst 8))⟩] }
+
+/-- `slices.failName` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_8 : Func :=
+  { source_8 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, (.block #[⟨3, 2, (.line 2)⟩,
+    ⟨4, 4, (.cmp .eq (.inst 0) (.int 0 (0 : Int)))⟩,
+    ⟨7, 5, (.condBr (.inst 4) #[⟨5, 5, (.br 2 (.err 3 "Empty"))⟩] #[⟨6, 5, (.br 2 (.err 3 "TooLong"))⟩])⟩])⟩,
+    ⟨8, 2, (.dbg (some "e") (some (.inst 2)))⟩,
+    ⟨9, 2, (.line 3)⟩,
+    ⟨10, 6, (.bitcast false (.inst 2))⟩,
+    ⟨11, 7, (.errorName (.inst 10))⟩,
+    ⟨12, 2, (.line 3)⟩,
+    ⟨13, 1, (.bitcast false (.inst 11))⟩,
+    ⟨14, 5, (.ret (.inst 13))⟩] }
+
+/-- `slices.fill` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_9 : Func :=
+  { source_9 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 2, (.line 2)⟩,
+    ⟨3, 3, (.sliceLen (.inst 0))⟩,
+    ⟨4, 2, (.memset (.inst 0) (.inst 1))⟩,
+    ⟨5, 4, (.ret .void)⟩] }
+
+/-- `slices.indexOfScalar` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_10 : Func :=
+  { source_10 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, .alloc⟩,
+    ⟨2, 3, (.store (.inst 1) (.int 4 (0 : Int)))⟩,
+    ⟨3, 3, (.line 2)⟩,
+    ⟨4, 3, (.block #[⟨5, 5, (.loop #[⟨6, 4, (.load (.inst 1))⟩,
+    ⟨7, 3, (.block #[⟨8, 6, (.bitcast false (.inst 6))⟩,
+    ⟨9, 7, (.cmp .lt (.inst 8) (.int 6 (12 : Int)))⟩,
+    ⟨26, 5, (.condBr (.inst 9) #[⟨10, 8, (.elemPtr (.ptrConst 9 0 0) (.inst 6))⟩,
+    ⟨11, 0, (.load (.inst 10))⟩,
+    ⟨12, 3, (.dbg (some "x") (some (.inst 11)))⟩,
+    ⟨13, 3, (.dbg (some "i") (some (.inst 6)))⟩,
+    ⟨14, 3, (.line 3)⟩,
+    ⟨15, 3, (.block #[⟨16, 7, (.cmp .eq (.inst 11) (.inst 0))⟩,
+    ⟨21, 5, (.condBr (.inst 16) #[⟨17, 3, (.line 3)⟩,
+    ⟨18, 1, (.wrapOptional (.inst 6))⟩,
+    ⟨19, 5, (.ret (.inst 18))⟩] #[⟨20, 5, (.br 15 .void)⟩])⟩])⟩,
+    ⟨22, 3, (.line 4)⟩,
+    ⟨23, 3, (.dbg none none)⟩,
+    ⟨24, 5, (.br 7 .void)⟩] #[⟨25, 5, (.br 4 .void)⟩])⟩])⟩,
+    ⟨27, 4, (.arith .add .unchecked (.inst 6) (.int 4 (1 : Int)))⟩,
+    ⟨28, 3, (.store (.inst 1) (.inst 27))⟩,
+    ⟨29, 5, (.repeat 5)⟩])⟩])⟩,
+    ⟨30, 3, (.line 5)⟩,
+    ⟨31, 5, (.ret (.optNull 1))⟩] }
+
+/-- `slices.lenOr` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_11 : Func :=
+  { source_11 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 1, (.block #[⟨3, 3, (.isNonNull (.inst 0))⟩,
+    ⟨14, 4, (.condBr (.inst 3) #[⟨4, 5, (.optPayload (.inst 0))⟩,
+    ⟨5, 6, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.inst 4))⟩,
+    ⟨7, 7, (.bitcast false (.inst 5))⟩,
+    ⟨8, 2, (.dbg (some "x") (some (.inst 4)))⟩,
+    ⟨9, 2, (.line 2)⟩,
+    ⟨10, 8, (.sliceFieldPtr true (.inst 7))⟩,
+    ⟨11, 1, (.load (.inst 10))⟩,
+    ⟨12, 4, (.br 2 (.inst 11))⟩] #[⟨13, 4, (.br 2 (.int 1 (0 : Int)))⟩])⟩])⟩,
+    ⟨15, 2, (.line 2)⟩,
+    ⟨16, 4, (.ret (.inst 2))⟩] }
+
+/-- `slices.localArr` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_12 : Func :=
+  { source_12 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.agg 4 #[(.int 1 (1 : Int)), (.int 1 (2 : Int)), (.int 1 (3 : Int)), (.int 1 (4 : Int))]))⟩,
+    ⟨5, 2, (.dbg (some "a") (some (.inst 2)))⟩,
+    ⟨6, 2, (.line 3)⟩,
+    ⟨7, 0, (.div .rem (.inst 0) (.int 0 (4 : Int)))⟩,
+    ⟨8, 2, (.line 3)⟩,
+    ⟨9, 5, (.cmp .lt (.inst 7) (.int 0 (4 : Int)))⟩,
+    ⟨12, 2, (.block #[⟨13, 6, (.condBr (.inst 9) #[⟨14, 6, (.br 12 .void)⟩] #[⟨10, 6, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 7), (.int 0 (4 : Int))])⟩,
+    ⟨11, 6, .unreach⟩])⟩])⟩,
+    ⟨15, 8, (.elemPtr (.inst 2) (.inst 7))⟩,
+    ⟨16, 1, (.load (.inst 15))⟩,
+    ⟨17, 2, (.line 3)⟩,
+    ⟨18, 1, (.arith .add .checked (.inst 16) (.int 1 (1 : Int)))⟩,
+    ⟨19, 2, (.store (.inst 15) (.inst 18))⟩,
+    ⟨20, 2, (.line 4)⟩,
+    ⟨21, 8, (.elemPtr (.inst 2) (.int 0 (0 : Int)))⟩,
+    ⟨22, 1, (.load (.inst 21))⟩,
+    ⟨23, 2, (.line 4)⟩,
+    ⟨24, 8, (.elemPtr (.inst 2) (.int 0 (3 : Int)))⟩,
+    ⟨25, 1, (.load (.inst 24))⟩,
+    ⟨26, 2, (.line 4)⟩,
+    ⟨27, 1, (.arith .add .checked (.inst 22) (.inst 25))⟩,
+    ⟨28, 2, (.line 4)⟩,
+    ⟨29, 6, (.ret (.inst 27))⟩] }
+
+/-- `slices.prevItem` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_13 : Func :=
+  { source_13 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 0, (.ptrAdd false (.inst 0) (.int 3 (2 : Int)))⟩,
+    ⟨3, 2, (.dbg (some "q") (some (.inst 2)))⟩,
+    ⟨4, 2, (.line 3)⟩,
+    ⟨5, 0, (.ptrAdd true (.inst 2) (.int 3 (1 : Int)))⟩,
+    ⟨6, 4, .alloc⟩,
+    ⟨7, 2, (.store (.inst 6) (.inst 5))⟩,
+    ⟨8, 5, (.bitcast false (.inst 6))⟩,
+    ⟨9, 2, (.line 3)⟩,
+    ⟨10, 0, (.load (.inst 8))⟩,
+    ⟨11, 6, (.elemPtr (.inst 10) (.int 3 (0 : Int)))⟩,
+    ⟨12, 1, (.load (.inst 11))⟩,
+    ⟨13, 2, (.line 3)⟩,
+    ⟨14, 7, (.ret (.inst 12))⟩] }
+
+/-- `slices.reverse` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_14 : Func :=
+  { source_14 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, .alloc⟩,
+    ⟨2, 1, (.store (.inst 1) (.inst 0))⟩,
+    ⟨3, 3, (.bitcast false (.inst 1))⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨5, 1, (.block #[⟨6, 1, (.line 2)⟩,
+    ⟨7, 4, (.sliceFieldPtr true (.inst 3))⟩,
+    ⟨8, 5, (.load (.inst 7))⟩,
+    ⟨9, 6, (.bitcast false (.inst 8))⟩,
+    ⟨10, 7, (.cmp .eq (.inst 9) (.int 6 (0 : Int)))⟩,
+    ⟨14, 8, (.condBr (.inst 10) #[⟨11, 1, (.line 2)⟩,
+    ⟨12, 8, (.ret .void)⟩] #[⟨13, 8, (.br 5 .void)⟩])⟩])⟩,
+    ⟨15, 1, (.line 3)⟩,
+    ⟨16, 9, .alloc⟩,
+    ⟨17, 1, (.store (.inst 16) (.int 5 (0 : Int)))⟩,
+    ⟨18, 1, (.dbg (some "i") (some (.inst 16)))⟩,
+    ⟨19, 1, (.line 4)⟩,
+    ⟨20, 9, .alloc⟩,
+    ⟨21, 1, (.line 4)⟩,
+    ⟨22, 4, (.sliceFieldPtr true (.inst 3))⟩,
+    ⟨23, 5, (.load (.inst 22))⟩,
+    ⟨24, 1, (.line 4)⟩,
+    ⟨25, 5, (.arith .sub .checked (.inst 23) (.int 5 (1 : Int)))⟩,
+    ⟨26, 1, (.store (.inst 20) (.inst 25))⟩,
+    ⟨27, 1, (.dbg (some "j") (some (.inst 20)))⟩,
+    ⟨28, 1, (.block #[⟨29, 8, (.loop #[⟨30, 1, (.block #[⟨31, 1, (.line 5)⟩,
+    ⟨32, 5, (.load (.inst 16))⟩,
+    ⟨33, 5, (.load (.inst 20))⟩,
+    ⟨34, 6, (.bitcast false (.inst 32))⟩,
+    ⟨35, 6, (.bitcast false (.inst 33))⟩,
+    ⟨36, 7, (.cmp .lt (.inst 34) (.inst 35))⟩,
+    ⟨108, 8, (.condBr (.inst 36) #[⟨37, 1, (.block #[⟨38, 1, (.line 9)⟩,
+    ⟨39, 5, (.load (.inst 16))⟩,
+    ⟨40, 1, (.line 9)⟩,
+    ⟨41, 0, (.load (.inst 3))⟩,
+    ⟨42, 5, (.sliceLen (.inst 41))⟩,
+    ⟨43, 7, (.cmp .lt (.inst 39) (.inst 42))⟩,
+    ⟨46, 1, (.block #[⟨47, 8, (.condBr (.inst 43) #[⟨48, 8, (.br 46 .void)⟩] #[⟨44, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 39), (.inst 42)])⟩,
+    ⟨45, 8, .unreach⟩])⟩])⟩,
+    ⟨49, 11, (.elemPtr (.inst 41) (.inst 39))⟩,
+    ⟨50, 12, (.load (.inst 49))⟩,
+    ⟨51, 1, (.dbg (some "t") (some (.inst 50)))⟩,
+    ⟨52, 1, (.line 10)⟩,
+    ⟨53, 5, (.load (.inst 16))⟩,
+    ⟨54, 1, (.line 10)⟩,
+    ⟨55, 0, (.load (.inst 3))⟩,
+    ⟨56, 5, (.sliceLen (.inst 55))⟩,
+    ⟨57, 7, (.cmp .lt (.inst 53) (.inst 56))⟩,
+    ⟨60, 1, (.block #[⟨61, 8, (.condBr (.inst 57) #[⟨62, 8, (.br 60 .void)⟩] #[⟨58, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 53), (.inst 56)])⟩,
+    ⟨59, 8, .unreach⟩])⟩])⟩,
+    ⟨63, 11, (.elemPtr (.inst 55) (.inst 53))⟩,
+    ⟨64, 5, (.load (.inst 20))⟩,
+    ⟨65, 1, (.line 10)⟩,
+    ⟨66, 0, (.load (.inst 3))⟩,
+    ⟨67, 5, (.sliceLen (.inst 66))⟩,
+    ⟨68, 7, (.cmp .lt (.inst 64) (.inst 67))⟩,
+    ⟨71, 1, (.block #[⟨72, 8, (.condBr (.inst 68) #[⟨73, 8, (.br 71 .void)⟩] #[⟨69, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 64), (.inst 67)])⟩,
+    ⟨70, 8, .unreach⟩])⟩])⟩,
+    ⟨74, 11, (.elemPtr (.inst 66) (.inst 64))⟩,
+    ⟨75, 12, (.load (.inst 74))⟩,
+    ⟨76, 1, (.store (.inst 63) (.inst 75))⟩,
+    ⟨77, 1, (.line 11)⟩,
+    ⟨78, 5, (.load (.inst 20))⟩,
+    ⟨79, 1, (.line 11)⟩,
+    ⟨80, 0, (.load (.inst 3))⟩,
+    ⟨81, 5, (.sliceLen (.inst 80))⟩,
+    ⟨82, 7, (.cmp .lt (.inst 78) (.inst 81))⟩,
+    ⟨85, 1, (.block #[⟨86, 8, (.condBr (.inst 82) #[⟨87, 8, (.br 85 .void)⟩] #[⟨83, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 78), (.inst 81)])⟩,
+    ⟨84, 8, .unreach⟩])⟩])⟩,
+    ⟨88, 11, (.elemPtr (.inst 80) (.inst 78))⟩,
+    ⟨89, 1, (.store (.inst 88) (.inst 50))⟩,
+    ⟨90, 1, (.line 12)⟩,
+    ⟨91, 1, (.dbg none none)⟩,
+    ⟨92, 8, (.br 37 .void)⟩])⟩,
+    ⟨93, 1, (.line 5)⟩,
+    ⟨95, 1, (.line 6)⟩,
+    ⟨96, 5, (.load (.inst 16))⟩,
+    ⟨97, 1, (.line 6)⟩,
+    ⟨98, 5, (.arith .add .checked (.inst 96) (.int 5 (1 : Int)))⟩,
+    ⟨99, 1, (.store (.inst 16) (.inst 98))⟩,
+    ⟨100, 1, (.line 7)⟩,
+    ⟨101, 5, (.load (.inst 20))⟩,
+    ⟨102, 1, (.line 7)⟩,
+    ⟨103, 5, (.arith .sub .checked (.inst 101) (.int 5 (1 : Int)))⟩,
+    ⟨104, 1, (.store (.inst 20) (.inst 103))⟩,
+    ⟨106, 8, (.br 30 .void)⟩] #[⟨107, 8, (.br 28 .void)⟩])⟩])⟩,
+    ⟨109, 8, (.repeat 29)⟩])⟩])⟩,
+    ⟨110, 8, (.ret .void)⟩] }
+
+/-- `slices.second` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_15 : Func :=
+  { source_15 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 0, (.ptrAdd false (.inst 0) (.int 3 (1 : Int)))⟩,
+    ⟨3, 4, .alloc⟩,
+    ⟨4, 2, (.store (.inst 3) (.inst 2))⟩,
+    ⟨5, 5, (.bitcast false (.inst 3))⟩,
+    ⟨6, 2, (.line 2)⟩,
+    ⟨7, 0, (.load (.inst 5))⟩,
+    ⟨8, 6, (.elemPtr (.inst 7) (.int 3 (0 : Int)))⟩,
+    ⟨9, 1, (.load (.inst 8))⟩,
+    ⟨10, 2, (.line 2)⟩,
+    ⟨11, 7, (.ret (.inst 9))⟩] }
+
+/-- `slices.sentinelArr` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_16 : Func :=
+  { source_16 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 4, (.fieldPtr (.inst 2) 0)⟩,
+    ⟨4, 5, (.elemPtr (.inst 3) (.int 0 (0 : Int)))⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨6, 1, (.trunc (.inst 0))⟩,
+    ⟨7, 2, (.store (.inst 4) (.inst 6))⟩,
+    ⟨8, 5, (.elemPtr (.inst 3) (.int 0 (1 : Int)))⟩,
+    ⟨9, 2, (.store (.inst 8) (.int 1 (2 : Int)))⟩,
+    ⟨10, 5, (.elemPtr (.inst 3) (.int 0 (2 : Int)))⟩,
+    ⟨11, 2, (.store (.inst 10) (.int 1 (3 : Int)))⟩,
+    ⟨12, 5, (.elemPtr (.inst 3) (.int 0 (3 : Int)))⟩,
+    ⟨13, 2, (.store (.inst 12) (.int 1 (0 : Int)))⟩,
+    ⟨14, 5, (.fieldPtr (.inst 2) 1)⟩,
+    ⟨15, 2, (.store (.inst 14) (.int 1 (7 : Int)))⟩,
+    ⟨16, 2, (.dbg (some "x") (some (.inst 2)))⟩,
+    ⟨17, 2, (.line 3)⟩,
+    ⟨18, 2, (.dbg (some "p") (some (.inst 2)))⟩,
+    ⟨19, 2, (.line 4)⟩,
+    ⟨20, 6, (.load (.inst 2))⟩,
+    ⟨21, 3, .alloc⟩,
+    ⟨22, 2, (.store (.inst 21) (.inst 20))⟩,
+    ⟨23, 7, (.bitcast false (.inst 21))⟩,
+    ⟨24, 2, (.dbg (some "y") (some (.inst 20)))⟩,
+    ⟨25, 2, (.line 5)⟩,
+    ⟨26, 2, (.dbg (some "lit") (some (.agg 8 #[(.int 1 (120 : Int)), (.int 1 (121 : Int)), (.int 1 (122 : Int)), (.int 1 (0 : Int))])))⟩,
+    ⟨27, 2, (.line 6)⟩,
+    ⟨28, 9, (.fieldPtr (.inst 23) 0)⟩,
+    ⟨29, 2, (.line 6)⟩,
+    ⟨30, 10, (.cmp .le (.inst 0) (.int 0 (3 : Int)))⟩,
+    ⟨33, 2, (.block #[⟨34, 11, (.condBr (.inst 30) #[⟨35, 11, (.br 33 .void)⟩] #[⟨31, 11, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 0), (.int 0 (3 : Int))])⟩,
+    ⟨32, 11, .unreach⟩])⟩])⟩,
+    ⟨36, 13, (.elemPtr (.inst 28) (.inst 0))⟩,
+    ⟨37, 1, (.load (.inst 36))⟩,
+    ⟨38, 2, (.line 6)⟩,
+    ⟨39, 10, (.cmp .le (.inst 0) (.int 0 (3 : Int)))⟩,
+    ⟨42, 2, (.block #[⟨43, 11, (.condBr (.inst 39) #[⟨44, 11, (.br 42 .void)⟩] #[⟨40, 11, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 0), (.int 0 (3 : Int))])⟩,
+    ⟨41, 11, .unreach⟩])⟩])⟩,
+    ⟨45, 1, (.arrayElemVal (.agg 8 #[(.int 1 (120 : Int)), (.int 1 (121 : Int)), (.int 1 (122 : Int)), (.int 1 (0 : Int))]) (.inst 0))⟩,
+    ⟨46, 1, (.arith .add .wrap (.inst 37) (.inst 45))⟩,
+    ⟨47, 2, (.line 6)⟩,
+    ⟨48, 13, (.fieldPtr (.inst 23) 1)⟩,
+    ⟨49, 1, (.load (.inst 48))⟩,
+    ⟨50, 1, (.arith .add .wrap (.inst 46) (.inst 49))⟩,
+    ⟨51, 2, (.line 6)⟩,
+    ⟨52, 11, (.ret (.inst 50))⟩] }
+
+/-- `slices.subZ` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_17 : Func :=
+  { source_17 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 1, (.arg 2)⟩,
+    ⟨3, 3, .alloc⟩,
+    ⟨4, 4, (.store (.inst 3) (.inst 0))⟩,
+    ⟨5, 5, (.bitcast false (.inst 3))⟩,
+    ⟨6, 4, (.line 2)⟩,
+    ⟨7, 0, (.load (.inst 5))⟩,
+    ⟨8, 6, (.slicePtr (.inst 7))⟩,
+    ⟨9, 6, (.ptrAdd false (.inst 8) (.inst 1))⟩,
+    ⟨10, 7, (.cmp .le (.inst 1) (.inst 2))⟩,
+    ⟨13, 4, (.block #[⟨14, 8, (.condBr (.inst 10) #[⟨15, 8, (.br 13 .void)⟩] #[⟨11, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd" true none) #[(.inst 1), (.inst 2)])⟩,
+    ⟨12, 8, .unreach⟩])⟩])⟩,
+    ⟨16, 1, (.arith .sub .unchecked (.inst 2) (.inst 1))⟩,
+    ⟨17, 1, (.sliceLen (.inst 7))⟩,
+    ⟨18, 1, (.arith .add .checked (.inst 2) (.int 1 (1 : Int)))⟩,
+    ⟨19, 7, (.cmp .le (.inst 18) (.inst 17))⟩,
+    ⟨22, 4, (.block #[⟨23, 8, (.condBr (.inst 19) #[⟨24, 8, (.br 22 .void)⟩] #[⟨20, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 18), (.inst 17)])⟩,
+    ⟨21, 8, .unreach⟩])⟩])⟩,
+    ⟨25, 2, (.slice (.inst 9) (.inst 16))⟩,
+    ⟨26, 10, (.sliceElemVal (.inst 25) (.inst 16))⟩,
+    ⟨27, 7, (.cmp .eq (.int 10 (0 : Int)) (.inst 26))⟩,
+    ⟨32, 4, (.block #[⟨33, 8, (.condBr (.inst 27) #[⟨34, 8, (.br 32 .void)⟩] #[⟨30, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_1459dd027f9d" true none) #[(.int 10 (0 : Int)), (.inst 26)])⟩,
+    ⟨31, 8, .unreach⟩])⟩])⟩,
+    ⟨35, 4, (.line 2)⟩,
+    ⟨36, 8, (.ret (.inst 25))⟩] }
+
+/-- `slices.sumMid` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_18 : Func :=
+  { source_18 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, .alloc⟩,
+    ⟨2, 3, (.store (.inst 1) (.inst 0))⟩,
+    ⟨3, 4, (.bitcast false (.inst 1))⟩,
+    ⟨4, 3, (.line 2)⟩,
+    ⟨5, 5, (.sliceFieldPtr true (.inst 3))⟩,
+    ⟨6, 6, (.load (.inst 5))⟩,
+    ⟨7, 3, (.line 2)⟩,
+    ⟨8, 6, (.arith .sub .checked (.inst 6) (.int 6 (1 : Int)))⟩,
+    ⟨9, 3, (.line 2)⟩,
+    ⟨10, 0, (.load (.inst 3))⟩,
+    ⟨11, 7, (.slicePtr (.inst 10))⟩,
+    ⟨12, 7, (.ptrAdd false (.inst 11) (.int 6 (1 : Int)))⟩,
+    ⟨13, 8, (.cmp .le (.int 6 (1 : Int)) (.inst 8))⟩,
+    ⟨16, 3, (.block #[⟨17, 9, (.condBr (.inst 13) #[⟨18, 9, (.br 16 .void)⟩] #[⟨14, 9, (.call (.func "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd" true none) #[(.int 6 (1 : Int)), (.inst 8)])⟩,
+    ⟨15, 9, .unreach⟩])⟩])⟩,
+    ⟨19, 6, (.arith .sub .unchecked (.inst 8) (.int 6 (1 : Int)))⟩,
+    ⟨20, 6, (.sliceLen (.inst 10))⟩,
+    ⟨21, 8, (.cmp .le (.inst 8) (.inst 20))⟩,
+    ⟨24, 3, (.block #[⟨25, 9, (.condBr (.inst 21) #[⟨26, 9, (.br 24 .void)⟩] #[⟨22, 9, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 8), (.inst 20)])⟩,
+    ⟨23, 9, .unreach⟩])⟩])⟩,
+    ⟨27, 0, (.slice (.inst 12) (.inst 19))⟩,
+    ⟨28, 11, (.bitcast false (.inst 27))⟩,
+    ⟨29, 3, (.line 2)⟩,
+    ⟨30, 1, (.call (.func "slices.sumSlice" false none) #[(.inst 28)])⟩,
+    ⟨31, 3, (.line 2)⟩,
+    ⟨32, 9, (.ret (.inst 30))⟩] }
+
+/-- `slices.sumSlice` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_19 : Func :=
+  { source_19 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.int 1 (0 : Int)))⟩,
+    ⟨4, 2, (.dbg (some "t") (some (.inst 2)))⟩,
+    ⟨5, 4, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.int 5 (0 : Int)))⟩,
+    ⟨7, 2, (.line 3)⟩,
+    ⟨8, 5, (.sliceLen (.inst 0))⟩,
+    ⟨9, 2, (.block #[⟨10, 6, (.loop #[⟨11, 5, (.load (.inst 5))⟩,
+    ⟨12, 2, (.block #[⟨13, 7, (.bitcast false (.inst 11))⟩,
+    ⟨14, 7, (.bitcast false (.inst 8))⟩,
+    ⟨15, 8, (.cmp .lt (.inst 13) (.inst 14))⟩,
+    ⟨27, 6, (.condBr (.inst 15) #[⟨16, 1, (.sliceElemVal (.inst 0) (.inst 11))⟩,
+    ⟨17, 2, (.dbg (some "x") (some (.inst 16)))⟩,
+    ⟨18, 2, (.line 3)⟩,
+    ⟨19, 1, (.load (.inst 2))⟩,
+    ⟨20, 2, (.line 3)⟩,
+    ⟨21, 1, (.arith .add .checked (.inst 19) (.inst 16))⟩,
+    ⟨22, 2, (.store (.inst 2) (.inst 21))⟩,
+    ⟨23, 2, (.line 3)⟩,
+    ⟨24, 2, (.dbg none none)⟩,
+    ⟨25, 6, (.br 12 .void)⟩] #[⟨26, 6, (.br 9 .void)⟩])⟩])⟩,
+    ⟨28, 5, (.arith .add .unchecked (.inst 11) (.int 5 (1 : Int)))⟩,
+    ⟨29, 2, (.store (.inst 5) (.inst 28))⟩,
+    ⟨30, 6, (.repeat 10)⟩])⟩])⟩,
+    ⟨31, 2, (.line 4)⟩,
+    ⟨32, 1, (.load (.inst 2))⟩,
+    ⟨33, 2, (.line 4)⟩,
+    ⟨34, 6, (.ret (.inst 32))⟩] }
+
+/-- `slices.sumZ` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_20 : Func :=
+  { source_20 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, .alloc⟩,
+    ⟨2, 3, (.store (.inst 1) (.inst 0))⟩,
+    ⟨3, 4, (.bitcast false (.inst 1))⟩,
+    ⟨4, 3, (.line 2)⟩,
+    ⟨5, 5, .alloc⟩,
+    ⟨6, 3, (.store (.inst 5) (.int 1 (0 : Int)))⟩,
+    ⟨7, 3, (.dbg (some "sum") (some (.inst 5)))⟩,
+    ⟨8, 3, (.line 3)⟩,
+    ⟨9, 6, .alloc⟩,
+    ⟨10, 3, (.store (.inst 9) (.int 7 (0 : Int)))⟩,
+    ⟨11, 3, (.dbg (some "i") (some (.inst 9)))⟩,
+    ⟨12, 3, (.block #[⟨13, 8, (.loop #[⟨14, 3, (.block #[⟨15, 3, (.line 4)⟩,
+    ⟨16, 7, (.load (.inst 9))⟩,
+    ⟨17, 3, (.line 4)⟩,
+    ⟨18, 0, (.load (.inst 3))⟩,
+    ⟨19, 9, (.elemPtr (.inst 18) (.inst 16))⟩,
+    ⟨20, 10, (.load (.inst 19))⟩,
+    ⟨21, 11, (.cmp .ne (.inst 20) (.int 10 (0 : Int)))⟩,
+    ⟨44, 8, (.condBr (.inst 21) #[⟨23, 3, (.line 4)⟩,
+    ⟨24, 1, (.load (.inst 5))⟩,
+    ⟨25, 7, (.load (.inst 9))⟩,
+    ⟨26, 3, (.line 4)⟩,
+    ⟨27, 0, (.load (.inst 3))⟩,
+    ⟨28, 9, (.elemPtr (.inst 27) (.inst 25))⟩,
+    ⟨29, 10, (.load (.inst 28))⟩,
+    ⟨30, 1, (.intCast false (.inst 29))⟩,
+    ⟨31, 3, (.line 4)⟩,
+    ⟨32, 1, (.arith .add .checked (.inst 24) (.inst 30))⟩,
+    ⟨33, 3, (.store (.inst 5) (.inst 32))⟩,
+    ⟨34, 3, (.line 4)⟩,
+    ⟨35, 3, (.dbg none none)⟩,
+    ⟨37, 3, (.line 4)⟩,
+    ⟨38, 7, (.load (.inst 9))⟩,
+    ⟨39, 3, (.line 4)⟩,
+    ⟨40, 7, (.arith .add .checked (.inst 38) (.int 7 (1 : Int)))⟩,
+    ⟨41, 3, (.store (.inst 9) (.inst 40))⟩,
+    ⟨42, 8, (.br 14 .void)⟩] #[⟨43, 8, (.br 12 .void)⟩])⟩])⟩,
+    ⟨45, 8, (.repeat 13)⟩])⟩])⟩,
+    ⟨46, 3, (.line 5)⟩,
+    ⟨47, 1, (.load (.inst 5))⟩,
+    ⟨48, 3, (.line 5)⟩,
+    ⟨49, 8, (.ret (.inst 47))⟩] }
+
+/-- `slices.total` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
+def raw_21 : Func :=
+  { source_21 with body :=
+    #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 2, (.line 2)⟩,
+    ⟨2, 3, (.arrayToSlice (.inst 0))⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨4, 1, (.call (.func "slices.sumSlice" false none) #[(.inst 2)])⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨6, 5, (.ret (.inst 4))⟩] }
+
+/-- The exported program. -/
+def rawProgram : Program := { program with funcs := #[raw_0, raw_1, raw_2, raw_3, raw_4, raw_5, raw_6, raw_7, raw_8, raw_9, raw_10, raw_11, raw_12, raw_13, raw_14, raw_15, raw_16, raw_17, raw_18, raw_19, raw_20, raw_21] }
+
+instance : Models rawProgram := .empty rfl
+
+/-- The two programs differ in the bodies of their functions only. -/
+theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl
+
+theorem rawAlike : Alike rawProgram program :=
+  .of_shells rawShells rfl (.inl rfl)
+
+/-- The steps from `raw_0` to `source_0`. -/
+def rawSteps_0 : List Step := [(.copies [2, 3, 4, 6]), (.drop [] [(7, .pair false)] (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 5 4 .nil)) 7 6 (.node (.node .nil 8 2 .nil) 9 4 (.node .nil 10 7 .nil)))), (.rename (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 5 4 (.node (.node .nil 8 2 .nil) 9 5 (.node .nil 10 3 .nil))) (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 8 (.node (.node .nil 3 10 .nil) 4 5 (.node .nil 5 9 .nil))) 6)]
+
+/-- The steps from `raw_1` to `source_1`. -/
+def rawSteps_1 : List Step := [(.rename (.node (.node (.node .nil 0 5 .nil) 1 0 (.node .nil 2 6 (.node .nil 3 1 .nil))) 4 2 (.node (.node .nil 5 7 .nil) 6 3 (.node .nil 7 8 (.node .nil 8 4 .nil)))) (.node (.node (.node .nil 0 1 .nil) 1 3 (.node .nil 2 4 (.node .nil 3 6 .nil))) 4 8 (.node (.node .nil 5 0 .nil) 6 2 (.node .nil 7 5 (.node .nil 8 7 .nil)))) 9)]
+
+/-- The steps from `raw_2` to `source_2`. -/
+def rawSteps_2 : List Step := [(.copies [2, 3, 4, 6, 18]), (.drop [] [(19, .pair false)] (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 5 4 .nil)) 7 6 (.node (.node .nil 8 7 .nil) 9 7 (.node .nil 10 4 (.node .nil 11 7 .nil)))) 12 7 (.node (.node (.node .nil 13 9 .nil) 14 2 (.node .nil 15 2 (.node .nil 16 4 .nil))) 17 4 (.node (.node .nil 19 9 .nil) 20 2 (.node .nil 21 4 (.node .nil 22 7 .nil)))))), (.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 5 14 .nil)) 7 2 (.node (.node .nil 8 6 .nil) 9 7 (.node .nil 10 3 (.node .nil 11 4 .nil)))) 12 5 (.node (.node (.node .nil 13 8 .nil) 14 9 (.node .nil 15 10 .nil)) 16 11 (.node (.node .nil 17 15 .nil) 20 12 (.node .nil 21 16 (.node .nil 22 13 .nil))))) (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 7 .nil)) 3 10 (.node (.node .nil 4 11 .nil) 5 12 (.node .nil 6 8 (.node .nil 7 9 .nil)))) 8 13 (.node (.node (.node .nil 9 14 .nil) 10 15 (.node .nil 11 16 .nil)) 12 20 (.node (.node .nil 13 22 .nil) 14 5 (.node .nil 15 17 (.node .nil 16 21 .nil))))) 17)]
+
+/-- The steps from `raw_3` to `source_3`. -/
+def rawSteps_3 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 4 .nil)) 2 1 (.node .nil 3 2 (.node .nil 4 3 .nil))) (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node .nil 3 4 (.node .nil 4 1 .nil))) 5)]
+
+/-- The steps from `raw_4` to `source_4`. -/
+def rawSteps_4 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 10 .nil)) 2 1 (.node .nil 3 5 (.node .nil 4 6 .nil))) 5 2 (.node (.node .nil 6 3 (.node .nil 7 4 .nil)) 8 7 (.node (.node .nil 9 11 .nil) 10 8 (.node .nil 11 9 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 5 (.node .nil 3 6 (.node .nil 4 7 .nil))) 5 3 (.node (.node .nil 6 4 (.node .nil 7 8 .nil)) 8 10 (.node (.node .nil 9 11 .nil) 10 1 (.node .nil 11 9 .nil)))) 12)]
+
+/-- The steps from `raw_5` to `source_5`. -/
+def rawSteps_5 : List Step := [.boolOps, (.rename (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 24 (.node .nil 3 2 (.node .nil 4 3 .nil))) 5 4 (.node (.node .nil 6 8 (.node .nil 7 9 .nil)) 8 5 (.node (.node .nil 9 6 .nil) 10 7 (.node .nil 11 10 .nil)))) 12 11 (.node (.node (.node .nil 13 12 (.node .nil 14 13 .nil)) 15 14 (.node .nil 16 15 (.node .nil 17 16 .nil))) 18 20 (.node (.node .nil 19 21 (.node .nil 20 17 .nil)) 21 18 (.node (.node .nil 22 19 .nil) 23 22 (.node .nil 24 23 .nil))))) (.node (.node (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node .nil 3 4 (.node .nil 4 5 .nil))) 5 8 (.node (.node .nil 6 9 (.node .nil 7 10 .nil)) 8 6 (.node (.node .nil 9 7 .nil) 10 11 (.node .nil 11 12 .nil)))) 12 13 (.node (.node (.node .nil 13 14 (.node .nil 14 15 .nil)) 15 16 (.node .nil 16 17 (.node .nil 17 20 .nil))) 18 21 (.node (.node .nil 19 22 (.node .nil 20 18 .nil)) 21 19 (.node (.node .nil 22 23 .nil) 23 24 (.node .nil 24 2 .nil))))) 25)]
+
+/-- The steps from `raw_6` to `source_6`. -/
+def rawSteps_6 : List Step := [(.copies [4, 5, 6, 8, 21]), (.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 (.node .nil 3 3 .nil))) 7 37 (.node (.node .nil 9 4 .nil) 10 5 (.node .nil 11 6 (.node .nil 12 7 .nil)))) 13 8 (.node (.node (.node .nil 14 12 .nil) 15 13 (.node .nil 16 9 (.node .nil 17 10 .nil))) 18 11 (.node (.node .nil 19 14 .nil) 20 38 (.node .nil 22 15 (.node .nil 23 16 .nil))))) 24 17 (.node (.node (.node (.node .nil 25 18 .nil) 26 19 (.node .nil 27 23 (.node .nil 28 24 .nil))) 29 20 (.node (.node .nil 30 21 .nil) 31 22 (.node .nil 32 25 (.node .nil 33 26 .nil)))) 34 27 (.node (.node (.node .nil 35 28 .nil) 36 32 (.node .nil 37 33 (.node .nil 38 29 .nil))) 39 30 (.node (.node .nil 40 31 .nil) 41 34 (.node .nil 42 35 (.node .nil 43 36 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 (.node .nil 3 3 .nil))) 4 9 (.node (.node .nil 5 10 .nil) 6 11 (.node .nil 7 12 (.node .nil 8 13 .nil)))) 9 16 (.node (.node (.node .nil 10 17 .nil) 11 18 (.node .nil 12 14 (.node .nil 13 15 .nil))) 14 19 (.node (.node .nil 15 22 .nil) 16 23 (.node .nil 17 24 (.node .nil 18 25 .nil))))) 19 26 (.node (.node (.node (.node .nil 20 29 .nil) 21 30 (.node .nil 22 31 (.node .nil 23 27 .nil))) 24 28 (.node (.node .nil 25 32 .nil) 26 33 (.node .nil 27 34 (.node .nil 28 35 .nil)))) 29 38 (.node (.node (.node .nil 30 39 .nil) 31 40 (.node .nil 32 36 (.node .nil 33 37 .nil))) 34 41 (.node (.node .nil 35 42 .nil) 36 43 (.node .nil 37 7 (.node .nil 38 20 .nil)))))) 39)]
+
+/-- The steps from `raw_7` to `source_7`. -/
+def rawSteps_7 : List Step := [(.rename (.node (.node (.node .nil 0 0 (.node .nil 1 9 .nil)) 2 1 (.node .nil 3 5 (.node .nil 4 6 .nil))) 5 2 (.node (.node .nil 6 3 (.node .nil 7 4 .nil)) 8 7 (.node .nil 9 10 (.node .nil 10 8 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 5 (.node .nil 3 6 (.node .nil 4 7 .nil))) 5 3 (.node (.node .nil 6 4 (.node .nil 7 8 .nil)) 8 10 (.node .nil 9 1 (.node .nil 10 9 .nil)))) 11)]
+
+/-- The steps from `raw_8` to `source_8`. -/
+def rawSteps_8 : List Step := [(.rename (.node (.node (.node (.node .nil 0 0 .nil) 1 10 (.node .nil 2 1 .nil)) 3 11 (.node (.node .nil 4 2 .nil) 5 4 (.node .nil 6 5 .nil))) 7 3 (.node (.node (.node .nil 8 12 .nil) 9 13 (.node .nil 10 6 .nil)) 11 7 (.node (.node .nil 12 14 .nil) 13 8 (.node .nil 14 9 .nil)))) (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 4 .nil)) 3 7 (.node (.node .nil 4 5 .nil) 5 6 (.node .nil 6 10 .nil))) 7 11 (.node (.node (.node .nil 8 13 .nil) 9 14 (.node .nil 10 1 .nil)) 11 3 (.node (.node .nil 12 8 .nil) 13 9 (.node .nil 14 12 .nil)))) 15)]
+
+/-- The steps from `raw_9` to `source_9`. -/
+def rawSteps_9 : List Step := [(.rename (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 5 (.node (.node .nil 3 2 .nil) 4 3 (.node .nil 5 4 .nil))) (.node (.node .nil 0 0 (.node .nil 1 1 .nil)) 2 3 (.node (.node .nil 3 4 .nil) 4 5 (.node .nil 5 2 .nil))) 6)]
+
+/-- The steps from `raw_10` to `source_10`. -/
+def rawSteps_10 : List Step := [(.drop [] [(10, .pair false)] (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 3 (.node (.node .nil 4 3 .nil) 5 5 (.node .nil 6 4 .nil))) 7 3 (.node (.node (.node .nil 8 6 .nil) 9 7 (.node .nil 10 8 .nil)) 11 0 (.node (.node .nil 12 3 .nil) 13 3 (.node .nil 14 3 .nil)))) 15 3 (.node (.node (.node (.node .nil 16 7 .nil) 17 3 (.node .nil 18 1 .nil)) 19 5 (.node (.node .nil 20 5 .nil) 21 5 (.node .nil 22 3 .nil))) 23 3 (.node (.node (.node .nil 24 5 .nil) 25 5 (.node .nil 26 5 .nil)) 27 4 (.node (.node .nil 28 3 .nil) 29 5 (.node .nil 30 3 (.node .nil 31 5 .nil))))))), (.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 3 23 (.node (.node .nil 4 3 .nil) 5 4 (.node .nil 6 5 .nil))) 7 6 (.node (.node (.node .nil 8 7 .nil) 9 8 (.node .nil 11 10 .nil)) 12 24 (.node (.node .nil 13 25 .nil) 14 26 (.node .nil 15 11 .nil)))) 16 12 (.node (.node (.node (.node .nil 17 27 .nil) 18 14 (.node .nil 19 15 .nil)) 20 16 (.node (.node .nil 21 13 .nil) 22 28 (.node .nil 23 29 .nil))) 24 17 (.node (.node (.node .nil 25 18 .nil) 26 9 (.node .nil 27 19 .nil)) 28 20 (.node (.node .nil 29 21 .nil) 30 30 (.node .nil 31 22 .nil))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 3 4 (.node (.node .nil 4 5 .nil) 5 6 (.node .nil 6 7 .nil))) 7 8 (.node (.node (.node .nil 8 9 .nil) 9 26 (.node .nil 10 11 .nil)) 11 15 (.node (.node .nil 12 16 .nil) 13 21 (.node .nil 14 18 .nil)))) 15 19 (.node (.node (.node (.node .nil 16 20 .nil) 17 24 (.node .nil 18 25 .nil)) 19 27 (.node (.node .nil 20 28 .nil) 21 29 (.node .nil 22 31 .nil))) 23 3 (.node (.node (.node .nil 24 12 .nil) 25 13 (.node .nil 26 14 .nil)) 27 17 (.node (.node .nil 28 22 .nil) 29 23 (.node .nil 30 30 .nil))))) 31)]
+
+/-- The steps from `raw_11` to `source_11`. -/
+def rawSteps_11 : List Step := [(.copies [5, 6, 7, 11]), (.rename (.node (.node (.node .nil 0 0 (.node .nil 1 9 .nil)) 2 1 (.node (.node .nil 3 2 .nil) 4 4 (.node .nil 8 10 .nil))) 9 11 (.node (.node .nil 10 5 (.node .nil 12 6 .nil)) 13 7 (.node (.node .nil 14 3 .nil) 15 12 (.node .nil 16 8 .nil)))) (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node (.node .nil 3 14 .nil) 4 4 (.node .nil 5 10 .nil))) 6 12 (.node (.node .nil 7 13 (.node .nil 8 16 .nil)) 9 1 (.node (.node .nil 10 8 .nil) 11 9 (.node .nil 12 15 .nil)))) 13)]
+
+/-- The steps from `raw_12` to `source_12`. -/
+def rawSteps_12 : List Step := [(.drop [] [(21, .pair false), (24, .pair false)] (.node (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node (.node .nil 3 2 .nil) 5 2 (.node .nil 6 2 .nil))) 7 0 (.node (.node (.node .nil 8 2 .nil) 9 5 (.node .nil 10 6 .nil)) 11 6 (.node (.node .nil 12 2 .nil) 13 6 (.node .nil 14 6 .nil)))) 15 8 (.node (.node (.node .nil 16 1 (.node .nil 17 2 .nil)) 18 1 (.node (.node .nil 19 2 .nil) 20 2 (.node .nil 21 8 .nil))) 22 1 (.node (.node (.node .nil 23 2 .nil) 24 8 (.node .nil 25 1 .nil)) 26 2 (.node (.node .nil 27 1 .nil) 28 2 (.node .nil 29 6 .nil)))))), (.rename (.node (.node (.node (.node .nil 0 0 (.node .nil 1 18 .nil)) 2 1 (.node (.node .nil 3 2 .nil) 5 19 (.node .nil 6 20 .nil))) 7 3 (.node (.node .nil 8 21 (.node .nil 9 4 .nil)) 10 8 (.node (.node .nil 11 9 .nil) 12 5 (.node .nil 13 6 .nil)))) 14 7 (.node (.node (.node .nil 15 10 (.node .nil 16 11 .nil)) 17 22 (.node (.node .nil 18 12 .nil) 19 13 (.node .nil 20 23 .nil))) 22 14 (.node (.node .nil 23 24 (.node .nil 25 15 .nil)) 26 25 (.node (.node .nil 27 16 .nil) 28 26 (.node .nil 29 17 .nil))))) (.node (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node (.node .nil 3 7 .nil) 4 9 (.node .nil 5 12 .nil))) 6 13 (.node (.node .nil 7 14 (.node .nil 8 10 .nil)) 9 11 (.node (.node .nil 10 15 .nil) 11 16 (.node .nil 12 18 .nil)))) 13 19 (.node (.node (.node .nil 14 22 (.node .nil 15 25 .nil)) 16 27 (.node (.node .nil 17 29 .nil) 18 1 (.node .nil 19 5 .nil))) 20 6 (.node (.node .nil 21 8 (.node .nil 22 17 .nil)) 23 20 (.node (.node .nil 24 23 .nil) 25 26 (.node .nil 26 28 .nil))))) 27)]
+
+/-- The steps from `raw_13` to `source_13`. -/
+def rawSteps_13 : List Step := [(.copies [6, 7, 8, 10]), (.drop [] [(11, .pair false)] (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 0 (.node .nil 3 2 (.node .nil 4 2 .nil))) 5 0 (.node (.node .nil 9 2 (.node .nil 11 6 .nil)) 12 1 (.node .nil 13 2 (.node .nil 14 7 .nil))))), (.rename (.node (.node (.node .nil 0 0 .nil) 1 5 (.node .nil 2 1 (.node .nil 3 6 .nil))) 4 7 (.node (.node .nil 5 2 (.node .nil 9 8 .nil)) 12 3 (.node .nil 13 9 (.node .nil 14 4 .nil)))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 5 (.node .nil 3 12 .nil))) 4 14 (.node (.node .nil 5 1 (.node .nil 6 3 .nil)) 7 4 (.node .nil 8 9 (.node .nil 9 13 .nil)))) 10)]
+
+/-- The steps from `raw_15` to `source_15`. -/
+def rawSteps_15 : List Step := [(.copies [3, 4, 5, 7]), (.drop [] [(8, .pair false)] (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 0 .nil)) 6 2 (.node (.node .nil 8 6 .nil) 9 1 (.node .nil 10 2 (.node .nil 11 7 .nil))))), (.rename (.node (.node (.node .nil 0 0 .nil) 1 4 (.node .nil 2 1 .nil)) 6 5 (.node (.node .nil 9 2 .nil) 10 6 (.node .nil 11 3 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 9 .nil)) 3 11 (.node (.node .nil 4 1 .nil) 5 6 (.node .nil 6 10 .nil))) 7)]
+
+/-- The steps from `raw_16` to `source_16`. -/
+def rawSteps_16 : List Step := [(.drop [] [(36, .pair false)] (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node .nil 3 4 (.node .nil 4 5 .nil))) 5 2 (.node (.node .nil 6 1 (.node .nil 7 2 .nil)) 8 5 (.node (.node .nil 9 2 .nil) 10 5 (.node .nil 11 2 .nil)))) 12 5 (.node (.node (.node .nil 13 2 (.node .nil 14 5 .nil)) 15 2 (.node (.node .nil 16 2 .nil) 17 2 (.node .nil 18 2 .nil))) 19 2 (.node (.node .nil 20 6 (.node .nil 21 3 .nil)) 22 2 (.node (.node .nil 23 7 .nil) 24 2 (.node .nil 25 2 .nil))))) 26 2 (.node (.node (.node (.node .nil 27 2 (.node .nil 28 9 .nil)) 29 2 (.node .nil 30 10 (.node .nil 31 11 .nil))) 32 11 (.node (.node .nil 33 2 (.node .nil 34 11 .nil)) 35 11 (.node (.node .nil 36 13 .nil) 37 1 (.node .nil 38 2 .nil)))) 39 10 (.node (.node (.node .nil 40 11 (.node .nil 41 11 .nil)) 42 2 (.node (.node .nil 43 11 .nil) 44 11 (.node .nil 45 1 .nil))) 46 1 (.node (.node .nil 47 2 (.node .nil 48 13 .nil)) 49 1 (.node (.node .nil 50 1 .nil) 51 2 (.node .nil 52 11 .nil))))))), (.dupTyped [39, 42, 43, 44, 40, 41] (.node (.node (.node (.node (.node .nil 0 0 (.node .nil 1 2 .nil)) 2 3 (.node .nil 3 4 (.node .nil 4 5 .nil))) 5 2 (.node (.node .nil 6 1 (.node .nil 7 2 .nil)) 8 5 (.node (.node .nil 9 2 .nil) 10 5 (.node .nil 11 2 .nil)))) 12 5 (.node (.node (.node .nil 13 2 (.node .nil 14 5 .nil)) 15 2 (.node .nil 16 2 (.node .nil 17 2 .nil))) 18 2 (.node (.node .nil 19 2 (.node .nil 20 6 .nil)) 21 3 (.node (.node .nil 22 2 .nil) 23 7 (.node .nil 24 2 .nil))))) 25 2 (.node (.node (.node (.node .nil 26 2 (.node .nil 27 2 .nil)) 28 9 (.node .nil 29 2 (.node .nil 30 10 .nil))) 31 11 (.node (.node .nil 32 11 (.node .nil 33 2 .nil)) 34 11 (.node (.node .nil 35 11 .nil) 37 1 (.node .nil 38 2 .nil)))) 39 10 (.node (.node (.node .nil 40 11 (.node .nil 41 11 .nil)) 42 2 (.node (.node .nil 43 11 .nil) 44 11 (.node .nil 45 1 .nil))) 46 1 (.node (.node .nil 47 2 (.node .nil 48 13 .nil)) 49 1 (.node (.node .nil 50 1 .nil) 51 2 (.node .nil 52 11 .nil))))))), (.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 32 (.node .nil 2 1 (.node .nil 3 2 .nil))) 4 3 (.node (.node .nil 5 33 (.node .nil 6 4 .nil)) 7 5 (.node .nil 8 6 (.node .nil 9 7 .nil)))) 10 8 (.node (.node (.node .nil 11 9 (.node .nil 12 10 .nil)) 13 11 (.node .nil 14 12 (.node .nil 15 13 .nil))) 16 34 (.node (.node .nil 17 35 (.node .nil 18 36 .nil)) 19 37 (.node .nil 20 14 (.node .nil 21 15 .nil))))) 22 16 (.node (.node (.node (.node .nil 23 17 (.node .nil 24 38 .nil)) 25 39 (.node .nil 26 40 (.node .nil 27 41 .nil))) 28 18 (.node (.node .nil 29 42 (.node .nil 30 19 .nil)) 31 23 (.node .nil 32 24 (.node .nil 33 20 .nil)))) 34 21 (.node (.node (.node .nil 35 22 (.node .nil 37 25 .nil)) 38 43 (.node .nil 45 26 (.node .nil 46 27 .nil))) 47 44 (.node (.node .nil 48 28 (.node .nil 49 29 .nil)) 50 30 (.node .nil 51 45 (.node .nil 52 31 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 (.node .nil 3 4 .nil))) 4 6 (.node (.node .nil 5 7 (.node .nil 6 8 .nil)) 7 9 (.node .nil 8 10 (.node .nil 9 11 .nil)))) 10 12 (.node (.node (.node .nil 11 13 (.node .nil 12 14 .nil)) 13 15 (.node .nil 14 20 (.node .nil 15 21 .nil))) 16 22 (.node (.node .nil 17 23 (.node .nil 18 28 .nil)) 19 30 (.node .nil 20 33 (.node .nil 21 34 .nil))))) 22 35 (.node (.node (.node (.node .nil 23 31 (.node .nil 24 32 .nil)) 25 37 (.node .nil 26 45 (.node .nil 27 46 .nil))) 28 48 (.node (.node .nil 29 49 (.node .nil 30 50 .nil)) 31 52 (.node .nil 32 1 (.node .nil 33 5 .nil)))) 34 16 (.node (.node (.node .nil 35 17 (.node .nil 36 18 .nil)) 37 19 (.node .nil 38 24 (.node .nil 39 25 .nil))) 40 26 (.node (.node .nil 41 27 (.node .nil 42 29 .nil)) 43 38 (.node .nil 44 47 (.node .nil 45 51 .nil)))))) 46)]
+
+/-- The steps from `raw_17` to `source_17`. -/
+def rawSteps_17 : List Step := [(.copies [3, 4, 5, 7]), (.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 6 29 (.node (.node .nil 8 3 .nil) 9 4 (.node .nil 10 5 .nil))) 11 9 (.node (.node (.node .nil 12 10 .nil) 13 6 (.node .nil 14 7 .nil)) 15 8 (.node (.node .nil 16 11 .nil) 17 12 (.node .nil 18 13 .nil)))) 19 14 (.node (.node (.node (.node .nil 20 18 .nil) 21 19 (.node .nil 22 15 .nil)) 23 16 (.node (.node .nil 24 17 .nil) 25 20 (.node .nil 26 21 .nil))) 27 22 (.node (.node (.node .nil 30 26 .nil) 31 27 (.node .nil 32 23 .nil)) 33 24 (.node (.node .nil 34 25 .nil) 35 30 (.node .nil 36 28 .nil))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 1 (.node .nil 2 2 .nil)) 3 8 (.node (.node .nil 4 9 .nil) 5 10 (.node .nil 6 13 .nil))) 7 14 (.node (.node (.node .nil 8 15 .nil) 9 11 (.node .nil 10 12 .nil)) 11 16 (.node (.node .nil 12 17 .nil) 13 18 (.node .nil 14 19 .nil)))) 15 22 (.node (.node (.node (.node .nil 16 23 .nil) 17 24 (.node .nil 18 20 .nil)) 19 21 (.node (.node .nil 20 25 .nil) 21 26 (.node .nil 22 27 .nil))) 23 32 (.node (.node (.node .nil 24 33 .nil) 25 34 (.node .nil 26 30 .nil)) 27 31 (.node (.node .nil 28 36 .nil) 29 6 (.node .nil 30 35 .nil))))) 31)]
+
+/-- The steps from `raw_18` to `source_18`. -/
+def rawSteps_18 : List Step := [(.copies [1, 2, 3, 6, 10]), (.rename (.node (.node (.node (.node .nil 0 0 (.node .nil 4 23 .nil)) 5 1 (.node (.node .nil 7 24 .nil) 8 2 (.node .nil 9 25 .nil))) 11 3 (.node (.node .nil 12 4 (.node .nil 13 5 .nil)) 14 9 (.node (.node .nil 15 10 .nil) 16 6 (.node .nil 17 7 .nil)))) 18 8 (.node (.node (.node .nil 19 11 (.node .nil 20 12 .nil)) 21 13 (.node (.node .nil 22 17 .nil) 23 18 (.node .nil 24 14 .nil))) 25 15 (.node (.node (.node .nil 26 16 .nil) 27 19 (.node .nil 28 20 .nil)) 29 26 (.node (.node .nil 30 21 .nil) 31 27 (.node .nil 32 22 .nil))))) (.node (.node (.node (.node .nil 0 0 (.node .nil 1 5 .nil)) 2 8 (.node (.node .nil 3 11 .nil) 4 12 (.node .nil 5 13 .nil))) 6 16 (.node (.node .nil 7 17 (.node .nil 8 18 .nil)) 9 14 (.node (.node .nil 10 15 .nil) 11 19 (.node .nil 12 20 .nil)))) 13 21 (.node (.node (.node .nil 14 24 (.node .nil 15 25 .nil)) 16 26 (.node (.node .nil 17 22 .nil) 18 23 (.node .nil 19 27 .nil))) 20 28 (.node (.node (.node .nil 21 30 .nil) 22 32 (.node .nil 23 4 .nil)) 24 7 (.node (.node .nil 25 9 .nil) 26 29 (.node .nil 27 31 .nil))))) 28)]
+
+/-- The steps from `raw_19` to `source_19`. -/
+def rawSteps_19 : List Step := [(.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 25 (.node .nil 2 1 .nil)) 3 2 (.node (.node .nil 4 26 .nil) 5 3 (.node .nil 6 4 (.node .nil 7 27 .nil)))) 8 5 (.node (.node (.node .nil 9 6 .nil) 10 7 (.node .nil 11 8 .nil)) 12 9 (.node (.node .nil 13 10 .nil) 14 11 (.node .nil 15 12 (.node .nil 16 14 .nil))))) 17 28 (.node (.node (.node (.node .nil 18 29 .nil) 19 15 (.node .nil 20 30 .nil)) 21 16 (.node (.node .nil 22 17 .nil) 23 31 (.node .nil 24 32 (.node .nil 25 18 .nil)))) 26 19 (.node (.node (.node .nil 27 13 .nil) 28 20 (.node .nil 29 21 .nil)) 30 22 (.node (.node .nil 31 33 .nil) 32 23 (.node .nil 33 34 (.node .nil 34 24 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 3 .nil)) 3 5 (.node (.node .nil 4 6 .nil) 5 8 (.node .nil 6 9 (.node .nil 7 10 .nil)))) 8 11 (.node (.node (.node .nil 9 12 .nil) 10 13 (.node .nil 11 14 .nil)) 12 15 (.node (.node .nil 13 27 .nil) 14 16 (.node .nil 15 19 (.node .nil 16 21 .nil))))) 17 22 (.node (.node (.node (.node .nil 18 25 .nil) 19 26 (.node .nil 20 28 .nil)) 21 29 (.node (.node .nil 22 30 .nil) 23 32 (.node .nil 24 34 (.node .nil 25 1 .nil)))) 26 4 (.node (.node (.node .nil 27 7 .nil) 28 17 (.node .nil 29 18 .nil)) 30 20 (.node (.node .nil 31 23 .nil) 32 24 (.node .nil 33 31 (.node .nil 34 33 .nil)))))) 35)]
+
+/-- The steps from `raw_20` to `source_20`. -/
+def rawSteps_20 : List Step := [(.copies [1, 2, 3, 18, 27]), (.drop [] [(19, .pair false), (28, .pair false)] (.node (.node (.node (.node (.node .nil 0 0 .nil) 4 3 (.node .nil 5 5 (.node .nil 6 3 .nil))) 7 3 (.node (.node .nil 8 3 (.node .nil 9 6 .nil)) 10 3 (.node .nil 11 3 (.node .nil 12 3 .nil)))) 13 8 (.node (.node (.node .nil 14 3 .nil) 15 3 (.node .nil 16 7 (.node .nil 17 3 .nil))) 19 9 (.node (.node .nil 20 10 (.node .nil 21 11 .nil)) 23 3 (.node .nil 24 1 (.node .nil 25 7 .nil))))) 26 3 (.node (.node (.node (.node .nil 28 9 .nil) 29 10 (.node .nil 30 1 (.node .nil 31 3 .nil))) 32 1 (.node (.node .nil 33 3 (.node .nil 34 3 .nil)) 35 3 (.node .nil 37 3 (.node .nil 38 7 .nil)))) 39 3 (.node (.node (.node .nil 40 7 .nil) 41 3 (.node .nil 42 8 (.node .nil 43 8 .nil))) 44 8 (.node (.node .nil 45 8 (.node .nil 46 3 .nil)) 47 1 (.node .nil 48 3 (.node .nil 49 8 .nil))))))), (.rename (.node (.node (.node (.node (.node .nil 0 0 .nil) 4 26 (.node .nil 5 1 (.node .nil 6 2 .nil))) 7 27 (.node (.node .nil 8 28 .nil) 9 3 (.node .nil 10 4 (.node .nil 11 29 .nil)))) 12 5 (.node (.node (.node .nil 13 6 .nil) 14 7 (.node .nil 15 30 (.node .nil 16 8 .nil))) 17 31 (.node (.node .nil 20 9 (.node .nil 21 10 .nil)) 23 32 (.node .nil 24 12 (.node .nil 25 13 .nil))))) 26 33 (.node (.node (.node (.node .nil 29 14 .nil) 30 15 (.node .nil 31 34 (.node .nil 32 16 .nil))) 33 17 (.node (.node .nil 34 35 .nil) 35 36 (.node .nil 37 37 (.node .nil 38 18 .nil)))) 39 38 (.node (.node (.node .nil 40 19 .nil) 41 20 (.node .nil 42 21 (.node .nil 43 22 .nil))) 44 11 (.node (.node .nil 45 23 (.node .nil 46 39 .nil)) 47 24 (.node .nil 48 40 (.node .nil 49 25 .nil)))))) (.node (.node (.node (.node (.node .nil 0 0 .nil) 1 5 (.node .nil 2 6 (.node .nil 3 9 .nil))) 4 10 (.node (.node .nil 5 12 .nil) 6 13 (.node .nil 7 14 (.node .nil 8 16 .nil)))) 9 20 (.node (.node (.node .nil 10 21 .nil) 11 44 (.node .nil 12 24 (.node .nil 13 25 .nil))) 14 29 (.node (.node .nil 15 30 (.node .nil 16 32 .nil)) 17 33 (.node .nil 18 38 (.node .nil 19 40 .nil))))) 20 41 (.node (.node (.node (.node .nil 21 42 .nil) 22 43 (.node .nil 23 45 (.node .nil 24 47 .nil))) 25 49 (.node (.node .nil 26 4 .nil) 27 7 (.node .nil 28 8 (.node .nil 29 11 .nil)))) 30 15 (.node (.node (.node .nil 31 17 .nil) 32 23 (.node .nil 33 26 (.node .nil 34 31 .nil))) 35 34 (.node (.node .nil 36 35 (.node .nil 37 37 .nil)) 38 39 (.node .nil 39 46 (.node .nil 40 48 .nil)))))) 41)]
+
+/-- The steps from `raw_21` to `source_21`. -/
+def rawSteps_21 : List Step := [(.rename (.node (.node (.node .nil 0 0 .nil) 1 4 (.node .nil 2 1 .nil)) 3 5 (.node (.node .nil 4 2 .nil) 5 6 (.node .nil 6 3 .nil))) (.node (.node (.node .nil 0 0 .nil) 1 2 (.node .nil 2 4 .nil)) 3 6 (.node (.node .nil 4 1 .nil) 5 3 (.node .nil 6 5 .nil))) 7)]
+
+attribute [local cbv_eval] callee_0 callee_1 callee_2 callee_3 callee_4 callee_5
+
+set_option maxHeartbeats 1036000 in
+set_option cbv.maxSteps 1690000 in
+set_option maxRecDepth 11950 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_0 :
+    Walk.everyBody (callsTo false []) source_0.body.toList = true ∧
+    Step.chain .ub rawSteps_0 raw_0 = Step.chain .eq [] source_0 ∧
+    Walk.everyBody (callsTo false []) raw_0.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_1.body.toList = true ∧
+    Step.chain .eq rawSteps_1 raw_1 = Step.chain .eq [] source_1 ∧
+    Walk.everyBody (callsTo false []) raw_1.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) source_2.body.toList = true ∧
+    Step.chain .ub rawSteps_2 raw_2 = Step.chain .eq [] source_2 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) raw_2.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_3.body.toList = true ∧
+    Step.chain .eq rawSteps_3 raw_3 = Step.chain .eq [] source_3 ∧
+    Walk.everyBody (callsTo false []) raw_3.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).invalidEnumValue"]) source_4.body.toList = true ∧
+    Step.chain .eq rawSteps_4 raw_4 = Step.chain .eq [] source_4 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).invalidEnumValue"]) raw_4.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).copyLenMismatch", "debug.FullPanic((function 'defaultPanic')).memcpyAlias"]) source_5.body.toList = true ∧
+    Step.chain .eq rawSteps_5 raw_5 = Step.chain .eq [] source_5 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).copyLenMismatch", "debug.FullPanic((function 'defaultPanic')).memcpyAlias"]) raw_5.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+
+set_option maxHeartbeats 988000 in
+set_option cbv.maxSteps 1570000 in
+set_option maxRecDepth 11350 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_1 :
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "debug.FullPanic((function 'defaultPanic')).copyLenMismatch"]) source_6.body.toList = true ∧
+    Step.chain .le rawSteps_6 raw_6 = Step.chain .eq [] source_6 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds", "debug.FullPanic((function 'defaultPanic')).copyLenMismatch"]) raw_6.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) source_7.body.toList = true ∧
+    Step.chain .eq rawSteps_7 raw_7 = Step.chain .eq [] source_7 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) raw_7.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_8.body.toList = true ∧
+    Step.chain .eq rawSteps_8 raw_8 = Step.chain .eq [] source_8 ∧
+    Walk.everyBody (callsTo false []) raw_8.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_9.body.toList = true ∧
+    Step.chain .eq rawSteps_9 raw_9 = Step.chain .eq [] source_9 ∧
+    Walk.everyBody (callsTo false []) raw_9.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+
+set_option maxHeartbeats 1172000 in
+set_option cbv.maxSteps 2030000 in
+set_option maxRecDepth 13650 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_2 :
+    Walk.everyBody (callsTo false []) source_10.body.toList = true ∧
+    Step.chain .ub rawSteps_10 raw_10 = Step.chain .eq [] source_10 ∧
+    Walk.everyBody (callsTo false []) raw_10.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_11.body.toList = true ∧
+    Step.chain .le rawSteps_11 raw_11 = Step.chain .eq [] source_11 ∧
+    Walk.everyBody (callsTo false []) raw_11.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) source_12.body.toList = true ∧
+    Step.chain .ub rawSteps_12 raw_12 = Step.chain .eq [] source_12 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) raw_12.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_13.body.toList = true ∧
+    Step.chain .ub rawSteps_13 raw_13 = Step.chain .eq [] source_13 ∧
+    Walk.everyBody (callsTo false []) raw_13.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_15.body.toList = true ∧
+    Step.chain .ub rawSteps_15 raw_15 = Step.chain .eq [] source_15 ∧
+    Walk.everyBody (callsTo false []) raw_15.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+
+set_option maxHeartbeats 1060000 in
+set_option cbv.maxSteps 1750000 in
+set_option maxRecDepth 12250 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_3 :
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) source_16.body.toList = true ∧
+    Step.chain .ub rawSteps_16 raw_16 = Step.chain .eq [] source_16 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).outOfBounds"]) raw_16.body.toList = true ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd", "debug.FullPanic((function 'defaultPanic')).outOfBounds", "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_1459dd027f9d"]) source_17.body.toList = true ∧
+    Step.chain .le rawSteps_17 raw_17 = Step.chain .eq [] source_17 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd", "debug.FullPanic((function 'defaultPanic')).outOfBounds", "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_1459dd027f9d"]) raw_17.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+
+set_option maxHeartbeats 924000 in
+set_option cbv.maxSteps 1410000 in
+set_option maxRecDepth 10550 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_4 :
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd", "debug.FullPanic((function 'defaultPanic')).outOfBounds", "slices.sumSlice"]) source_18.body.toList = true ∧
+    Step.chain .le rawSteps_18 raw_18 = Step.chain .eq [] source_18 ∧
+    Walk.everyBody (callsTo false ["debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd", "debug.FullPanic((function 'defaultPanic')).outOfBounds", "slices.sumSlice"]) raw_18.body.toList = true ∧
+    Walk.everyBody (callsTo false []) source_19.body.toList = true ∧
+    Step.chain .eq rawSteps_19 raw_19 = Step.chain .eq [] source_19 ∧
+    Walk.everyBody (callsTo false []) raw_19.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+
+set_option maxHeartbeats 812000 in
+set_option cbv.maxSteps 1130000 in
+set_option maxRecDepth 9150 in
+/-- The steps from exported functions to the canonical ones, evaluated, and the names that each calls. -/
+theorem raw_steps_5 :
+    Walk.everyBody (callsTo false []) source_20.body.toList = true ∧
+    Step.chain .ub rawSteps_20 raw_20 = Step.chain .eq [] source_20 ∧
+    Walk.everyBody (callsTo false []) raw_20.body.toList = true ∧
+    Walk.everyBody (callsTo false ["slices.sumSlice"]) source_21.body.toList = true ∧
+    Step.chain .eq rawSteps_21 raw_21 = Step.chain .eq [] source_21 ∧
+    Walk.everyBody (callsTo false ["slices.sumSlice"]) raw_21.body.toList = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> cbv
+
+theorem raw_bound_0 : Bound .ub raw_0 source_0 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.1 rfl
+
+theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.1 rfl
+
+theorem raw_bound_2 : Bound .ub raw_2 source_2 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_3 : Bound .eq raw_3 source_3 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_5 : Bound .eq raw_5 source_5 :=
+  Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_6 : Bound .le raw_6 source_6 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.1 rfl
+
+theorem raw_bound_7 : Bound .eq raw_7 source_7 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.1 rfl
+
+theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_9 : Bound .eq raw_9 source_9 :=
+  Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_10 : Bound .ub raw_10 source_10 :=
+  Step.bound_of_chain _ _ raw_steps_2.2.1 rfl
+
+theorem raw_bound_11 : Bound .le raw_11 source_11 :=
+  Step.bound_of_chain _ _ raw_steps_2.2.2.2.2.1 rfl
+
+theorem raw_bound_12 : Bound .ub raw_12 source_12 :=
+  Step.bound_of_chain _ _ raw_steps_2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_13 : Bound .ub raw_13 source_13 :=
+  Step.bound_of_chain _ _ raw_steps_2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_15 : Bound .ub raw_15 source_15 :=
+  Step.bound_of_chain _ _ raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
+
+theorem raw_bound_16 : Bound .ub raw_16 source_16 :=
+  Step.bound_of_chain _ _ raw_steps_3.2.1 rfl
+
+theorem raw_bound_17 : Bound .le raw_17 source_17 :=
+  Step.bound_of_chain _ _ raw_steps_3.2.2.2.2.1 rfl
+
+theorem raw_bound_18 : Bound .le raw_18 source_18 :=
+  Step.bound_of_chain _ _ raw_steps_4.2.1 rfl
+
+theorem raw_bound_19 : Bound .eq raw_19 source_19 :=
+  Step.bound_of_chain _ _ raw_steps_4.2.2.2.2.1 rfl
+
+theorem raw_bound_20 : Bound .ub raw_20 source_20 :=
+  Step.bound_of_chain _ _ raw_steps_5.2.1 rfl
+
+theorem raw_bound_21 : Bound .eq raw_21 source_21 :=
+  Step.bound_of_chain _ _ raw_steps_5.2.2.2.2.1 rfl
+
+-- The exported program's step policy.
+set_option maxHeartbeats 400000 in
+theorem rawPolicies : rawProgram.tickPolicies =
+    #[("slices.at", { loop := true, entry := false, frame := false }),
+      ("slices.bump", { loop := true, entry := false, frame := false }),
+      ("slices.bumpAt", { loop := true, entry := false, frame := false }),
+      ("slices.clear", { loop := true, entry := false, frame := false }),
+      ("slices.colorName", { loop := true, entry := false, frame := false }),
+      ("slices.copy", { loop := true, entry := false, frame := false }),
+      ("slices.copyWithin", { loop := true, entry := false, frame := false }),
+      ("slices.factorial", { loop := false, entry := false, frame := false }),
+      ("slices.failName", { loop := true, entry := false, frame := false }),
+      ("slices.fill", { loop := true, entry := false, frame := false }),
+      ("slices.indexOfScalar", { loop := true, entry := false, frame := false }),
+      ("slices.lenOr", { loop := true, entry := false, frame := false }),
+      ("slices.localArr", { loop := true, entry := false, frame := false }),
+      ("slices.prevItem", { loop := true, entry := false, frame := false }),
+      ("slices.reverse", { loop := true, entry := false, frame := false }),
+      ("slices.second", { loop := true, entry := false, frame := false }),
+      ("slices.sentinelArr", { loop := true, entry := false, frame := false }),
+      ("slices.subZ", { loop := true, entry := false, frame := false }),
+      ("slices.sumMid", { loop := true, entry := false, frame := false }),
+      ("slices.sumSlice", { loop := false, entry := false, frame := false }),
+      ("slices.sumZ", { loop := true, entry := false, frame := false }),
+      ("slices.total", { loop := true, entry := false, frame := false })] :=
+  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+
+def rawNames_eq : Table := ["slices.bump", "slices.clear", "slices.colorName", "slices.copy", "slices.factorial", "slices.failName", "slices.fill", "slices.sumSlice", "slices.total"]
+
+def rawCalled_eq : Table := rawNames_eq
+
+theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
+    (run rawProgram n args) = (run program n args) :=
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_19, source_19, rfl, rfl, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rfl, rfl, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rfl, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rfl, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, rfl, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, rfl, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (fun _ h => .inl h) hn args
+
+def rawNames_le : Table := ["slices.bump", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.lenOr", "slices.subZ", "slices.sumMid", "slices.sumSlice", "slices.total"]
+
+def rawCalled_le : Table := rawNames_le
+
+theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
+    RlM .le (run rawProgram n args) (run program n args) :=
+  have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_11, source_11, rfl, rfl, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_17, source_17, rfl, rfl, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rfl, rfl, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rfl, rfl, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rfl, rfl, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .le) (called := rawCalled_le) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rfl, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rfl, raw_steps_3.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rfl, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rfl, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rfl, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, rfl, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, rfl, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, rfl, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, rfl, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (fun _ h => .inl h) hn args
+
+def rawNames_ub : Table := ["slices.at", "slices.bump", "slices.bumpAt", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.indexOfScalar", "slices.lenOr", "slices.localArr", "slices.prevItem", "slices.second", "slices.sentinelArr", "slices.subZ", "slices.sumMid", "slices.sumSlice", "slices.sumZ", "slices.total"]
+
+def rawCalled_ub : Table := rawNames_ub
+
+theorem raw_run_ub {n : String} (hn : n ∈ rawNames_ub) (args : List Value) :
+    RlM .ub (run rawProgram n args) (run program n args) :=
+  have h : Linked .ub rawProgram program rawNames_ub := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rfl, rfl, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rfl, rfl, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rfl, rfl, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_15, source_15, rfl, rfl, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rfl, rfl, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rfl, rfl, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rfl, rfl, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rfl, rfl, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rfl, rfl, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_21, source_21, rfl, rfl, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .ub) (called := rawCalled_ub) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
+    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rfl, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rfl, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_12, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_13, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_15, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_16, false, _, rfl, raw_steps_3.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rfl, raw_steps_3.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rfl, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rfl, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_20, false, _, rfl, raw_steps_5.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rfl, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, rfl, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, rfl, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, rfl, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, rfl, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, rfl, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, rfl, raw_steps_5.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, rfl, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (fun _ h => .inl h) hn args
+
+theorem rawClosedTable : Closed program table (table ++ []) = true :=
+  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, rfl, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, rfl, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, rfl, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, rfl, raw_steps_5.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+
+/-- `slices.at`, as exported. -/
+theorem at_raw (p0 : Zig.Ptr) (p1 : BitVec 64) (m : Zig.Mem) :
+    ((run rawProgram "slices.at" [(Value.ptr p0), (Value.int false 64 p1)]).run m).run = some (.error .illegal) ∨
+      Lean.Order.PartialOrder.rel ((run rawProgram "slices.at" [(Value.ptr p0), (Value.int false 64 p1)]).run m)
+      ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.«at» p0 p1).run m) := by
+  have h : (run program "slices.at" [(Value.ptr p0), (Value.int false 64 p1)]).run m =
+      (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.«at» p0 p1).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact at_run p0 p1 m
+  exact (RlM.ub_at (raw_run_ub (n := "slices.at") (by decide) [(Value.ptr p0), (Value.int false 64 p1)]) m).imp id fun hr => h ▸ hr
+
+/-- `slices.bump`, as exported. -/
+theorem bump_raw  (m : Zig.Mem) :
+    (run rawProgram "slices.bump" []).run m =
+      (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.bump ).run m := by
+  have h : (run program "slices.bump" []).run m =
+      (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.bump ).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact bump_run  m
+  rw [raw_run_eq (n := "slices.bump") (by decide) []]
+  exact h
+
+/-- `slices.bumpAt`, as exported. -/
+theorem bumpAt_raw (p0 : Zig.Ptr) (p1 : BitVec 64) (m : Zig.Mem) :
+    ((run rawProgram "slices.bumpAt" [(Value.ptr p0), (Value.int false 64 p1)]).run m).run = some (.error .illegal) ∨
+      Lean.Order.PartialOrder.rel ((run rawProgram "slices.bumpAt" [(Value.ptr p0), (Value.int false 64 p1)]).run m)
+      ((fun r => ((Value.int false 8 r.1), r.2)) <$> (Slices.bumpAt p0 p1).run m) := by
+  have h : (run program "slices.bumpAt" [(Value.ptr p0), (Value.int false 64 p1)]).run m =
+      (fun r => ((Value.int false 8 r.1), r.2)) <$> (Slices.bumpAt p0 p1).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact bumpAt_run p0 p1 m
+  exact (RlM.ub_at (raw_run_ub (n := "slices.bumpAt") (by decide) [(Value.ptr p0), (Value.int false 64 p1)]) m).imp id fun hr => h ▸ hr
+
+/-- `slices.clear`, as exported. -/
+theorem clear_raw (p0 : Zig.Slice) (m : Zig.Mem) :
+    (run rawProgram "slices.clear" [(Value.slice p0)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.clear p0).run m := by
+  have h : (run program "slices.clear" [(Value.slice p0)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.clear p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact clear_run p0 m
+  rw [raw_run_eq (n := "slices.clear") (by decide) [(Value.slice p0)]]
+  exact h
+
+/-- `slices.colorName`, as exported. -/
+theorem colorName_raw (p0 : enum_slices'Color) (m : Zig.Mem) :
+    (run rawProgram "slices.colorName" [(Value.int false 2 (enum_slices'Color.bits p0))]).run m =
+      (fun r => ((Value.slice r.1), r.2)) <$> (Slices.colorName p0).run m := by
+  have h : (run program "slices.colorName" [(Value.int false 2 (enum_slices'Color.bits p0))]).run m =
+      (fun r => ((Value.slice r.1), r.2)) <$> (Slices.colorName p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact colorName_run p0 m
+  rw [raw_run_eq (n := "slices.colorName") (by decide) [(Value.int false 2 (enum_slices'Color.bits p0))]]
+  exact h
+
+/-- `slices.copy`, as exported. -/
+theorem copy_raw (p0 : Zig.Slice) (p1 : Zig.Slice) (m : Zig.Mem) :
+    (run rawProgram "slices.copy" [(Value.slice p0), (Value.slice p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.copy p0 p1).run m := by
+  have h : (run program "slices.copy" [(Value.slice p0), (Value.slice p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.copy p0 p1).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact copy_run p0 p1 m
+  rw [raw_run_eq (n := "slices.copy") (by decide) [(Value.slice p0), (Value.slice p1)]]
+  exact h
+
+/-- `slices.copyWithin`, as exported. -/
+theorem copyWithin_raw (p0 : Zig.Slice) (p1 : BitVec 64) (p2 : BitVec 64) (p3 : BitVec 64) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((run rawProgram "slices.copyWithin" [(Value.slice p0), (Value.int false 64 p1), (Value.int false 64 p2), (Value.int false 64 p3)]).run m)
+      ((fun r => (Value.void, r.2)) <$> (Slices.copyWithin p0 p1 p2 p3).run m) := by
+  have h : (run program "slices.copyWithin" [(Value.slice p0), (Value.int false 64 p1), (Value.int false 64 p2), (Value.int false 64 p3)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.copyWithin p0 p1 p2 p3).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact copyWithin_run p0 p1 p2 p3 m
+  have hr := RlM.le_at (raw_run_le (n := "slices.copyWithin") (by decide) [(Value.slice p0), (Value.int false 64 p1), (Value.int false 64 p2), (Value.int false 64 p3)]) m
+  exact h ▸ hr
+
+/-- `slices.factorial`, as exported. -/
+theorem factorial_raw (p0 : BitVec 64) (m : Zig.Mem) :
+    (run rawProgram "slices.factorial" [(Value.int false 64 p0)]).run m =
+      (fun v => ((Value.int false 16 v), m)) <$> Slices.factorial p0 := by
+  have h : (run program "slices.factorial" [(Value.int false 64 p0)]).run m =
+      (fun v => ((Value.int false 16 v), m)) <$> Slices.factorial p0 := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact factorial_run p0 m
+  rw [raw_run_eq (n := "slices.factorial") (by decide) [(Value.int false 64 p0)]]
+  exact h
+
+/-- `slices.failName`, as exported. -/
+theorem failName_raw (p0 : BitVec 8) (m : Zig.Mem) :
+    (run rawProgram "slices.failName" [(Value.int false 8 p0)]).run m =
+      (fun r => ((Value.slice r.1), r.2)) <$> (Slices.failName p0).run m := by
+  have h : (run program "slices.failName" [(Value.int false 8 p0)]).run m =
+      (fun r => ((Value.slice r.1), r.2)) <$> (Slices.failName p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact failName_run p0 m
+  rw [raw_run_eq (n := "slices.failName") (by decide) [(Value.int false 8 p0)]]
+  exact h
+
+/-- `slices.fill`, as exported. -/
+theorem fill_raw (p0 : Zig.Slice) (p1 : BitVec 8) (m : Zig.Mem) :
+    (run rawProgram "slices.fill" [(Value.slice p0), (Value.int false 8 p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.fill p0 p1).run m := by
+  have h : (run program "slices.fill" [(Value.slice p0), (Value.int false 8 p1)]).run m =
+      (fun r => (Value.void, r.2)) <$> (Slices.fill p0 p1).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact fill_run p0 p1 m
+  rw [raw_run_eq (n := "slices.fill") (by decide) [(Value.slice p0), (Value.int false 8 p1)]]
+  exact h
+
+/-- `slices.indexOfScalar`, as exported. -/
+theorem indexOfScalar_raw (p0 : BitVec 8) (m : Zig.Mem) :
+    ((run rawProgram "slices.indexOfScalar" [(Value.int false 8 p0)]).run m).run = some (.error .illegal) ∨
+      Lean.Order.PartialOrder.rel ((run rawProgram "slices.indexOfScalar" [(Value.int false 8 p0)]).run m)
+      ((fun r => ((Value.ofOpt (fun x => (Value.int false 64 x)) r.1), r.2)) <$> (Slices.indexOfScalar p0).run m) := by
+  have h : (run program "slices.indexOfScalar" [(Value.int false 8 p0)]).run m =
+      (fun r => ((Value.ofOpt (fun x => (Value.int false 64 x)) r.1), r.2)) <$> (Slices.indexOfScalar p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact indexOfScalar_run p0 m
+  exact (RlM.ub_at (raw_run_ub (n := "slices.indexOfScalar") (by decide) [(Value.int false 8 p0)]) m).imp id fun hr => h ▸ hr
+
+/-- `slices.lenOr`, as exported. -/
+theorem lenOr_raw (p0 : Option (Zig.Slice)) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((run rawProgram "slices.lenOr" [(Value.ofOpt (fun x => (Value.slice x)) p0)]).run m)
+      ((fun r => ((Value.int false 64 r.1), r.2)) <$> (Slices.lenOr p0).run m) := by
+  have h : (run program "slices.lenOr" [(Value.ofOpt (fun x => (Value.slice x)) p0)]).run m =
+      (fun r => ((Value.int false 64 r.1), r.2)) <$> (Slices.lenOr p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact lenOr_run p0 m
+  have hr := RlM.le_at (raw_run_le (n := "slices.lenOr") (by decide) [(Value.ofOpt (fun x => (Value.slice x)) p0)]) m
+  exact h ▸ hr
+
+/-- `slices.localArr`, as exported. -/
+theorem localArr_raw (p0 : BitVec 64) (m : Zig.Mem) :
+    ((run rawProgram "slices.localArr" [(Value.int false 64 p0)]).run m).run = some (.error .illegal) ∨
+      Lean.Order.PartialOrder.rel ((run rawProgram "slices.localArr" [(Value.int false 64 p0)]).run m)
+      ((fun r => ((Value.int false 8 r.1), r.2)) <$> (Slices.localArr p0).run m) := by
+  have h : (run program "slices.localArr" [(Value.int false 64 p0)]).run m =
+      (fun r => ((Value.int false 8 r.1), r.2)) <$> (Slices.localArr p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact localArr_run p0 m
+  exact (RlM.ub_at (raw_run_ub (n := "slices.localArr") (by decide) [(Value.int false 64 p0)]) m).imp id fun hr => h ▸ hr
+
+/-- `slices.prevItem`, as exported. -/
+theorem prevItem_raw (p0 : Zig.Ptr) (m : Zig.Mem) :
+    ((run rawProgram "slices.prevItem" [(Value.ptr p0)]).run m).run = some (.error .illegal) ∨
+      Lean.Order.PartialOrder.rel ((run rawProgram "slices.prevItem" [(Value.ptr p0)]).run m)
+      ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.prevItem p0).run m) := by
+  have h : (run program "slices.prevItem" [(Value.ptr p0)]).run m =
+      (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.prevItem p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact prevItem_run p0 m
+  exact (RlM.ub_at (raw_run_ub (n := "slices.prevItem") (by decide) [(Value.ptr p0)]) m).imp id fun hr => h ▸ hr
+
+/-- `slices.second`, as exported. -/
+theorem second_raw (p0 : Zig.Ptr) (m : Zig.Mem) :
+    ((run rawProgram "slices.second" [(Value.ptr p0)]).run m).run = some (.error .illegal) ∨
+      Lean.Order.PartialOrder.rel ((run rawProgram "slices.second" [(Value.ptr p0)]).run m)
+      ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.second p0).run m) := by
+  have h : (run program "slices.second" [(Value.ptr p0)]).run m =
+      (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.second p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact second_run p0 m
+  exact (RlM.ub_at (raw_run_ub (n := "slices.second") (by decide) [(Value.ptr p0)]) m).imp id fun hr => h ▸ hr
+
+/-- `slices.sentinelArr`, as exported. -/
+theorem sentinelArr_raw (p0 : BitVec 64) (m : Zig.Mem) :
+    ((run rawProgram "slices.sentinelArr" [(Value.int false 64 p0)]).run m).run = some (.error .illegal) ∨
+      Lean.Order.PartialOrder.rel ((run rawProgram "slices.sentinelArr" [(Value.int false 64 p0)]).run m)
+      ((fun r => ((Value.int false 8 r.1), r.2)) <$> (Slices.sentinelArr p0).run m) := by
+  have h : (run program "slices.sentinelArr" [(Value.int false 64 p0)]).run m =
+      (fun r => ((Value.int false 8 r.1), r.2)) <$> (Slices.sentinelArr p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact sentinelArr_run p0 m
+  exact (RlM.ub_at (raw_run_ub (n := "slices.sentinelArr") (by decide) [(Value.int false 64 p0)]) m).imp id fun hr => h ▸ hr
+
+/-- `slices.subZ`, as exported. -/
+theorem subZ_raw (p0 : Zig.Slice) (p1 : BitVec 64) (p2 : BitVec 64) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((run rawProgram "slices.subZ" [(Value.slice p0), (Value.int false 64 p1), (Value.int false 64 p2)]).run m)
+      ((fun r => ((Value.slice r.1), r.2)) <$> (Slices.subZ p0 p1 p2).run m) := by
+  have h : (run program "slices.subZ" [(Value.slice p0), (Value.int false 64 p1), (Value.int false 64 p2)]).run m =
+      (fun r => ((Value.slice r.1), r.2)) <$> (Slices.subZ p0 p1 p2).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact subZ_run p0 p1 p2 m
+  have hr := RlM.le_at (raw_run_le (n := "slices.subZ") (by decide) [(Value.slice p0), (Value.int false 64 p1), (Value.int false 64 p2)]) m
+  exact h ▸ hr
+
+/-- `slices.sumMid`, as exported. -/
+theorem sumMid_raw (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ReadsWf) :
+    RelN ReadErr true false ((run rawProgram "slices.sumMid" [(Value.slice p0)]).run m)
+      ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.sumMid p0).run m) := by
+  have h : RelN ReadErr false false ((run program "slices.sumMid" [(Value.slice p0)]).run m)
+      ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.sumMid p0).run m) := by
+    exact sumMid_run p0 m hwf
+  have hr := RlM.le_at (raw_run_le (n := "slices.sumMid") (by decide) [(Value.slice p0)]) m
+  exact RelN.of_le hr h
+
+/-- `slices.sumSlice`, as exported. -/
+theorem sumSlice_raw (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (BitVec 32)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (BitVec 32) 4 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run rawProgram "slices.sumSlice" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 32 v), m)) <$> Slices.sumSlice a0) := by
+  have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "slices.sumSlice" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 32 v), m)) <$> Slices.sumSlice a0) := by
+    rw [run_of_lookup (show program.lookup "slices.sumSlice" = some source_19 from rfl)]
+    exact sumSlice_step (run program) p0 m hwf a0 m0 r0
+  rw [raw_run_eq (n := "slices.sumSlice") (by decide) [Value.slice p0]]
+  exact h
+
+/-- `slices.sumZ`, as exported. -/
+theorem sumZ_raw (p0 : Zig.Ptr) (m : Zig.Mem) :
+    ((run rawProgram "slices.sumZ" [(Value.ptr p0)]).run m).run = some (.error .illegal) ∨
+      Lean.Order.PartialOrder.rel ((run rawProgram "slices.sumZ" [(Value.ptr p0)]).run m)
+      ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.sumZ p0).run m) := by
+  have h : (run program "slices.sumZ" [(Value.ptr p0)]).run m =
+      (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.sumZ p0).run m := by
+    rw [← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)]
+    exact sumZ_run p0 m
+  exact (RlM.ub_at (raw_run_ub (n := "slices.sumZ") (by decide) [(Value.ptr p0)]) m).imp id fun hr => h ▸ hr
+
+/-- `slices.total`, as exported. -/
+theorem total_raw (p0 : Zig.Ptr) (m : Zig.Mem) (hwf : m.ReadsWf) :
+    RelN ReadErr false false ((run rawProgram "slices.total" [(Value.ptr p0)]).run m)
+      ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.total p0).run m) := by
+  have h : RelN ReadErr false false ((run program "slices.total" [(Value.ptr p0)]).run m)
+      ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.total p0).run m) := by
+    exact total_run p0 m hwf
+  rw [raw_run_eq (n := "slices.total") (by decide) [(Value.ptr p0)]]
+  exact h
 
 end Slices.AirCert
