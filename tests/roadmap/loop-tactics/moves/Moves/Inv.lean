@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Moves.popSum","Moves.pushSum","Moves.closes","Moves.rankSum","Moves.fillRank"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","b051d9e576b6ac9d57dcc13c8a2223b699bbcb14692250e650d642c09549301c"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenCalls","f19cf8d89727aff8052c11015bcf130ff2945a15071861d30c2cab00fadfded9"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenContents","5bcbb1f624e05fdc0a40b2626eabbf268944c982ea15c966edd03c920029ea5b"],["Air2Lean.InvGenDigest","f8a4e52a7d80cce4b2ad7fa800c13ec6c6c44d8c295681c2d347d9b71776ded5"],["Air2Lean.InvGenHeap","a90ba7586196755ae9ebb9f727a99113df83669de55034a14b047529dc663d59"],["Air2Lean.InvGenIndexed","b3d01d1f24c985d26a358cc228b1703c216ac7d94b8bb702a6fdf7705fb8af8b"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","fded4451c0a751db1c9a319a696045adaf45ee1cf7d86af98e3cd7474346abfd"],["Air2Lean.InvGenOffer","aca177c6f5ae71f344a758354173192edb3db0b72c9cf23d65a26b53a6a6467b"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","667429063a56657e364d1b88143ea5f9f83e67a000ebd1a1a511933774702d5f"],["Air2Lean.InvGenSwitch","6d3b710990a1809db08e5e95278a8fc714d48dbcf9bb0b1e97b39f9e2a724c8b"],["Air2Lean.InvGenValue","7d9cdab4e0e100a3f9cdf0e030bffa847df33b97191c29ab0c34d75b6f8240f4"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"81de9a945cfd35981b273fba4d2d072f123b06b68b8c4e76c459fb7e513e48fb"},"inputs":[["tests/roadmap/loop-tactics/moves/Moves/Gen.lean","eef352c80a5a562fbdb248152bfabd5a537ee19cfb79e6b58e8fc9714fea895f"],["tests/roadmap/loop-tactics/moves/MovesSpec.lean","6e4b7db0859769c4ff2a5800aa197ac824fc9035227be89d17b75ab3fd376d69"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"contents","fingerprint":"6b3508814e59dad6bf281c375013f21e49094d614006c33c0ad4f214907e489f","function":"balanced","loop":"balanced.loop18","pruned":[]},{"fingerprint":"1ff9979a7886ff3f8ace6af786cc7a26377497589a50049206ed3416ec376c0e","function":"blind","loop":"blind.loop10","none":"`popSum`: a pop from a structure that may be empty; `pushSum`: a parameter of the type `List (BitVec 32)`, and the loop reads no input; `rankSum`: a pop from a structure that may be empty; `fillRank`: a parameter of the type `List (BitVec 32)`, and the loop reads no input"},{"fingerprint":"d9db9ffa74b4dddf2647ebf573c91c1fecc4da73bddac4b60eed93736b1f0b23","function":"ranked","loop":"ranked.loop133","none":"`popSum`: the structure is a heap, and no instance `Respects List.Perm` says that its value does not depend on the order of the contents; `pushSum`: a parameter of the type `List (BitVec 32)`, and the loop reads no input; `rankSum`: not kept by an iteration: `SiftDown (gt false) i155.toNat (listAt ws) (0#64).toNat (listAt (ws.set 0 ws[i155.toNat])) (0#64).toNat` (side_condition_not_proved); `fillRank`: a parameter of the type `List (BitVec 32)`, and the loop reads no input"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"contents","fingerprint":"d9db9ffa74b4dddf2647ebf573c91c1fecc4da73bddac4b60eed93736b1f0b23","function":"ranked","loop":"ranked.loop14","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"d9db9ffa74b4dddf2647ebf573c91c1fecc4da73bddac4b60eed93736b1f0b23","function":"ranked","loop":"ranked.loop178","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"d9db9ffa74b4dddf2647ebf573c91c1fecc4da73bddac4b60eed93736b1f0b23","function":"ranked","loop":"ranked.loop49","pruned":[]},{"fingerprint":"a4029d0d294ad4a119164d6b71d755db591de7cac3d5102721af221526a39c5b","function":"skewed","loop":"skewed.loop10","none":"`popSum`: not kept by an iteration: `Contents Eq (popSum (addWrap (mulWrap s.sum 33#32) ws[i17.toNat])) (listAt ws) i17.toNat r0` (postcondition_not_proved); `pushSum`: a parameter of the type `List (BitVec 32)`, and the loop reads no input; `rankSum`: not kept by an iteration: `Contents Eq (rankSum (addWrap (mulWrap s.sum 33#32) ws[i17.toNat])) (listAt ws) i17.toNat r0` (postcondition_not_proved); `fillRank`: a parameter of the type `List (BitVec 32)`, and the loop reads no input"},{"fingerprint":"de9554b09b7756cc82972921ff78525f731fd9314c616b331b7ad445419be51e","function":"twice","loop":"twice.loop15","none":"an iteration changes the length `top` by 2"},{"fingerprint":"162a622fb408876b259e0b6a1ca2d33e0eef643ffc8ead07593ea14f0ee11ea2","function":"unload","loop":"unload.loop9","none":"a store to `p2.elem 4 ?m.93`, which is not in the structure"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"contents","fingerprint":"cf001ab1e623e5800ff831091811fbe6adab3e43d8d6b001a55840b49a1672b9","function":"unwind","loop":"unwind.loop14","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"contents","fingerprint":"cf001ab1e623e5800ff831091811fbe6adab3e43d8d6b001a55840b49a1672b9","function":"unwind","loop":"unwind.loop53","pruned":[]}],"module":"Moves.Gen","namespace":"Moves","output":"c4cd11fd03bea148e603d813d533c62588840b7a7abb35cd96164e463f68a3a6","specs":["MovesSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Moves.popSum","Moves.pushSum","Moves.closes","Moves.rankSum","Moves.fillRank"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","b051d9e576b6ac9d57dcc13c8a2223b699bbcb14692250e650d642c09549301c"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenCalls","f19cf8d89727aff8052c11015bcf130ff2945a15071861d30c2cab00fadfded9"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenContents","5bcbb1f624e05fdc0a40b2626eabbf268944c982ea15c966edd03c920029ea5b"],["Air2Lean.InvGenDigest","f8a4e52a7d80cce4b2ad7fa800c13ec6c6c44d8c295681c2d347d9b71776ded5"],["Air2Lean.InvGenHeap","030e78236978c2d5f7ee3845a6749fe1a5bcf143fb52e410f0000ae4055289f7"],["Air2Lean.InvGenIndexed","b3d01d1f24c985d26a358cc228b1703c216ac7d94b8bb702a6fdf7705fb8af8b"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","fded4451c0a751db1c9a319a696045adaf45ee1cf7d86af98e3cd7474346abfd"],["Air2Lean.InvGenOffer","aca177c6f5ae71f344a758354173192edb3db0b72c9cf23d65a26b53a6a6467b"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","667429063a56657e364d1b88143ea5f9f83e67a000ebd1a1a511933774702d5f"],["Air2Lean.InvGenSwitch","6d3b710990a1809db08e5e95278a8fc714d48dbcf9bb0b1e97b39f9e2a724c8b"],["Air2Lean.InvGenValue","7d9cdab4e0e100a3f9cdf0e030bffa847df33b97191c29ab0c34d75b6f8240f4"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"d1aad6148a91b81125a478c100bf5d62a1c16cb947af28f676c35b46acebb113"},"inputs":[["tests/roadmap/loop-tactics/moves/Moves/Gen.lean","eef352c80a5a562fbdb248152bfabd5a537ee19cfb79e6b58e8fc9714fea895f"],["tests/roadmap/loop-tactics/moves/MovesSpec.lean","6e4b7db0859769c4ff2a5800aa197ac824fc9035227be89d17b75ab3fd376d69"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"contents","fingerprint":"6b3508814e59dad6bf281c375013f21e49094d614006c33c0ad4f214907e489f","function":"balanced","loop":"balanced.loop18","pruned":[]},{"fingerprint":"1ff9979a7886ff3f8ace6af786cc7a26377497589a50049206ed3416ec376c0e","function":"blind","loop":"blind.loop10","none":"`popSum`: a pop from a structure that may be empty; `pushSum`: a parameter of the type `List (BitVec 32)`, and the loop reads no input; `rankSum`: a pop from a structure that may be empty; `fillRank`: a parameter of the type `List (BitVec 32)`, and the loop reads no input"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"contents","fingerprint":"d9db9ffa74b4dddf2647ebf573c91c1fecc4da73bddac4b60eed93736b1f0b23","function":"ranked","loop":"ranked.loop133","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"contents","fingerprint":"d9db9ffa74b4dddf2647ebf573c91c1fecc4da73bddac4b60eed93736b1f0b23","function":"ranked","loop":"ranked.loop14","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"d9db9ffa74b4dddf2647ebf573c91c1fecc4da73bddac4b60eed93736b1f0b23","function":"ranked","loop":"ranked.loop178","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"heap","fingerprint":"d9db9ffa74b4dddf2647ebf573c91c1fecc4da73bddac4b60eed93736b1f0b23","function":"ranked","loop":"ranked.loop49","pruned":[]},{"fingerprint":"a4029d0d294ad4a119164d6b71d755db591de7cac3d5102721af221526a39c5b","function":"skewed","loop":"skewed.loop10","none":"`popSum`: not kept by an iteration: `Contents Eq (popSum (addWrap (mulWrap s.sum 33#32) ws[i17.toNat])) (listAt ws) i17.toNat r0` (postcondition_not_proved); `pushSum`: a parameter of the type `List (BitVec 32)`, and the loop reads no input; `rankSum`: not kept by an iteration: `Contents Eq (rankSum (addWrap (mulWrap s.sum 33#32) ws[i17.toNat])) (listAt ws) i17.toNat r0` (postcondition_not_proved); `fillRank`: a parameter of the type `List (BitVec 32)`, and the loop reads no input"},{"fingerprint":"de9554b09b7756cc82972921ff78525f731fd9314c616b331b7ad445419be51e","function":"twice","loop":"twice.loop15","none":"an iteration changes the length `top` by 2"},{"fingerprint":"162a622fb408876b259e0b6a1ca2d33e0eef643ffc8ead07593ea14f0ee11ea2","function":"unload","loop":"unload.loop9","none":"a store to `p2.elem 4 ?m.93`, which is not in the structure"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"contents","fingerprint":"cf001ab1e623e5800ff831091811fbe6adab3e43d8d6b001a55840b49a1672b9","function":"unwind","loop":"unwind.loop14","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"contents","fingerprint":"cf001ab1e623e5800ff831091811fbe6adab3e43d8d6b001a55840b49a1672b9","function":"unwind","loop":"unwind.loop53","pruned":[]}],"module":"Moves.Gen","namespace":"Moves","output":"0b58c4d5b56f27512eb1b1c7dc0b1d1936aa9f7980d28772bc72ee570fbc82a7","specs":["MovesSpec"],"version":3}
 import Moves.Gen
 import MovesSpec
 import ZigLean.Sep.Inv.Contents
@@ -57,6 +57,45 @@ open Zig Zig Zig.FAssn
 @[fsym_inv] def balanced.loop18.meas (i10 : Slice) (i11 : Ptr) (s : balancedLocals) : Nat :=
   i10.len.toNat - s.i.toNat
 
+/-- The invariant of `ranked.loop133`, a loop that pops the items of a heap in `i8.ptr`: what `rankSum` says of its contents is `r0`. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def ranked.loop133.inv (i8 : Slice) (r0 : BitVec 32) (s0 s : rankedLocals) : FAssn :=
+  FAssn.ex fun n' : BitVec 64 =>
+  FAssn.ex fun sum' : BitVec 32 =>
+  FAssn.ex fun i_air2lean1' : BitVec 64 =>
+  FAssn.ex fun m' : BitVec 64 =>
+  FAssn.ex fun ws : List (BitVec 32) =>
+  ⟪i8.len.toNat = ws.length ∧
+      2 * ws.length < 2 ^ 64 ∧
+      s.n.toNat ≤ ws.length ∧
+      s = { s0 with n := n', sum := sum', i_air2lean1 := i_air2lean1', m := m' } ∧
+      HeapOrder (gt false) (listAt ws) s.n.toNat ∧
+      Contents List.Perm (rankSum s.sum) (listAt ws) s.n.toNat r0⟫ ⋆
+    up (arr i8.ptr ws) ⋆
+    unmetered
+
+/-- The exit of `ranked.loop133`. -/
+@[fsym_inv] def ranked.loop133.post (i8 : Slice) (r0 : BitVec 32) (s0 : rankedLocals) (r : rankedExit × rankedLocals) : FAssn :=
+  FAssn.ex fun n' : BitVec 64 =>
+  FAssn.ex fun sum' : BitVec 32 =>
+  FAssn.ex fun i_air2lean1' : BitVec 64 =>
+  FAssn.ex fun m' : BitVec 64 =>
+  FAssn.ex fun ws : List (BitVec 32) =>
+  ⟪i8.len.toNat = ws.length ∧
+      2 * ws.length < 2 ^ 64 ∧
+      r.2 = { s0 with n := n', sum := sum', i_air2lean1 := i_air2lean1', m := m' } ∧
+      (match r.1 with
+      | .ret v => Contents List.Perm (fun _ => v) (listAt ws) r.snd.n.toNat r0
+      | .br132 => HeapOrder (gt false) (listAt ws) r.snd.n.toNat ∧
+      r.snd.n.toNat = 0 ∧
+      Contents List.Perm (fun _ => rankSum r.snd.sum []) (listAt ws) r.snd.n.toNat r0
+      | _ => False)⟫ ⋆
+    up (arr i8.ptr ws) ⋆
+    unmetered
+
+/-- The measure of `ranked.loop133`: the items that the structure holds. -/
+@[fsym_inv] def ranked.loop133.meas (i8 : Slice) (s : rankedLocals) : Nat :=
+  s.n.toNat
+
 /-- The invariant of `ranked.loop14`, a loop that pushes items on a heap in `i8.ptr`: what `fillRank` says of its contents is `r0`. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def ranked.loop14.inv (i5 : Slice) (i8 : Slice) (xs : List (BitVec 32)) (r0 : BitVec 32) (s0 s : rankedLocals) : FAssn :=
   FAssn.ex fun n' : BitVec 64 =>
@@ -101,9 +140,9 @@ Nothing is said of `m`, which an iteration changes. -/
   FAssn.ex fun i_air2lean1' : BitVec 64 =>
   FAssn.ex fun m' : BitVec 64 =>
   FAssn.ex fun w0 : List (BitVec 32) =>
-  ⟪s0.n.toNat ≤ h0.length ∧
+  ⟪s0.n.toNat ≤ w0.length ∧
       s0.n.toNat ≤ i8.len.toNat ∧
-      2 * h0.length < 2 ^ 64 ∧
+      2 * w0.length < 2 ^ 64 ∧
       s.i_air2lean1.toNat ≤ s0.n.toNat ∧
       w0.length = h0.length ∧
       SiftDown (gt false) s0.n.toNat (listAt h0) s0.i_air2lean1.toNat (listAt w0) s.i_air2lean1.toNat ∧
@@ -131,7 +170,7 @@ Nothing is said of `m`, which an iteration changes. -/
 @[fsym_inv] def ranked.loop49.inv (i8 : Slice) (h0 : List (BitVec 32)) (s0 s : rankedLocals) : FAssn :=
   FAssn.ex fun i' : BitVec 64 =>
   FAssn.ex fun w0 : List (BitVec 32) =>
-  ⟪s0.i.toNat + 1 ≤ h0.length ∧
+  ⟪s0.i.toNat + 1 ≤ w0.length ∧
       s0.i.toNat + 1 ≤ i8.len.toNat ∧
       s.i.toNat ≤ s0.i.toNat ∧
       w0.length = h0.length ∧
