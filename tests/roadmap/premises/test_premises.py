@@ -1813,10 +1813,11 @@ class CompiledTests(unittest.TestCase):
                                ["Zig.add.match_1"]), "user_name": "Zig.add.match_1.eq_1"}
         report["nodes"][-2]["module"] = "Proofs.Asm.Proofs"  # Zig.add.eq_1
         report["nodes"] += [self.node("Zig.add.match_1", "ZigLean.Basic"), private]
-        made = ["Zig.add.eq_1", private["name"]]
+        report["nodes"].append(self.node("Zig.add.congr_simp", "Proofs.Asm.Proofs", "theorem", ["Zig.add"]))
+        made = ["Zig.add.eq_1", "Zig.add.congr_simp", private["name"]]
         report["theorems"] += [{"name": n, "module": "Proofs.Asm.Proofs", "axioms": []} for n in made]
         result = premises.compiled(report, self.fixture.root, self.config, None)
-        self.assertEqual(result["runtime_theorems_skipped"], skipped + 2)
+        self.assertEqual(result["runtime_theorems_skipped"], skipped + 3)
         self.assertFalse({t["name"] for t in result["theorems"]} & set(made))
         private["dependencies"] = []
         result = premises.compiled(report, self.fixture.root, self.config, None)
