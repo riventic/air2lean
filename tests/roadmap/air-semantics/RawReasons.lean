@@ -58,7 +58,8 @@ def main : IO UInt32 := do
     ("raw.function.others", theorems noFinal > 0 && (report noFinal).length == certified),
     ("raw.steps.reason", reason steps "basic.tardiness" == some "no theorem (a rewrite without a binding)"),
     ("raw.steps.caller", (report steps).any (·.endsWith "no theorem (calls `basic.tardiness`)")),
-    ("raw.steps.others", theorems steps + 2 == certified),
+    -- `weightedTardiness` calls it, and `totalWeightedTardiness` that one.
+    ("raw.steps.others", theorems steps + 3 == certified),
     ("raw.missing.kept", missing.startsWith text && theorems missing == 0 && (report missing).length == certified),
     ("raw.ending.kept", kept elsewhere (text.dropEnd ending.length).toString "the certificate has another end"),
     ("raw.types.kept", types.startsWith text && theorems types == 0 && (report types).length == certified),

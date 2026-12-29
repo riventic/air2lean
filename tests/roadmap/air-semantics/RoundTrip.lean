@@ -66,8 +66,10 @@ def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
     | some g => pure g
     | none => throw (IO.userError s!"{f.name}: no golden AIR file")
   let source ← match Sem.withGlobals ⟨source, raw.models⟩ with
-    | .ok s => pure <| (s.prog.funcs.zip (Certificate.carriedInput s.prog #[]).1.funcs).zip raw.funcs |>.map
-        fun ((g, carried), f) => if f.types.size == g.types.size then g else carried
+    | .ok s =>
+      let carried := (Certificate.carriedInput s.prog #[]).1.funcs
+      pure <| ((s.prog.funcs.zip carried).zip raw.funcs).map fun ((g, c), f) =>
+        if f.types.size == g.types.size then g else c
     | .error e => throw (IO.userError s!"{dir}: {e}")
   for f in raw.funcs, g in source do
     unless Certificate.printFunc f == Certificate.printFunc g && (Certificate.printFunc g).isSome do
