@@ -181,9 +181,8 @@ partial def ways (code : Code) (e : Expr) (w : Way) (k : Way → MetaM Unit) : M
 
 /-- The value of the exit test `again` at `v`, if the code tells it. -/
 def repeats? (code : Code) (again v : Expr) : MetaM (Option Bool) := do
-  let mut e := (mkApp again v).headBeta
-  if let some e' ← rewrite? code e then e := e'
-  let e ← whnf e
+  let e := (mkApp again v).headBeta
+  let e ← whnf ((← rewrite? code e).getD e)
   return if e.isConstOf ``Bool.true then some true else if e.isConstOf ``Bool.false then some false else none
 
 /-- `S.f s x…` for a definition `s` that makes the structure: the field's value at `x…`. -/
@@ -191,10 +190,10 @@ def fieldOf? (e : Expr) : MetaM (Option Expr) := do
   let some f := e.getAppFn.constName? | return none
   let some info := (← getEnv).getProjectionFnInfo? f | return none
   let args := e.getAppArgs
-  let some s := args[info.nparams]? | return none
-  let some (c, sargs) := (← whnf s).constructorApp? (← getEnv) | return none
+  let some s := args[info.numParams]? | return none
+  let some (c, sargs) ← constructorApp? (← whnf s) | return none
   let some v := sargs[c.numParams + info.i]? | return none
-  return some (v.beta (args.extract (info.nparams + 1) args.size))
+  return some (v.beta (args.extract (info.numParams + 1) args.size))
 
 /-- The step among `rules` that is about the call `c`: of the same operation, or of an implementation's operation
 that `c` is. Two of them that are is an error. -/
@@ -385,7 +384,7 @@ def protocolFamily : Family := fun ns body again contracts => do
     -- a loop of a translated function: the function runs it
     let some idx := env.getModuleIdxFor? body | return none
     let module := env.header.moduleNames[idx.toNat]!
-    for (F, value) in ← codesOf module do
+    for (_, value) in ← codesOf module do
       if (← loopApps value).any (·.1 == body) then
         return some (← lambdaTelescope value fun _ v => do
           lambdaTelescope code fun xs _ => Protocol.read ns name { module } (mkAppN (.const body []) xs)

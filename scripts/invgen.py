@@ -146,8 +146,18 @@ FIRST = [
       for ns in ENV_READ),
     *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
       for ns in ENV_THREADED),
+    ('Proofs/Shared/Handoff/ThreadInv.lean', '.', 'Proofs.Shared.Handoff.ThreadForms', 'Zig.Handoff'),
+    ('Proofs/Shared/Handoff/IoInv.lean', '.', 'Proofs.Shared.Handoff.IoForms', 'Zig.Handoff'),
+    ('Proofs/Shared/Late/Inv.lean', '.', 'Proofs.Shared.Late.Forms', 'Zig.Late'),
+    ('Proofs/Sync/Gate/IoInv.lean', '.', 'Proofs.Sync.Gate.IoForms', 'Zig.Gate'),
     *((f'{WASM}/{ns.replace(".", "/")}/Inv.lean', WASM, f'{ns}.Gen', ns) for ns in WASM_QUEUES),
 ]
+
+# The modules of `FIRST` that are no translation: their loops are fields of a code structure, which stands for
+# the generated code of several translations (Air2Lean/InvGenProtocol.lean). No export is behind one, so the
+# generator gets no source map, and the fingerprint of a loop's code is the hash of the module.
+STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms', 'Proofs.Shared.Late.Forms',
+              'Proofs.Sync.Gate.IoForms'}
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
 # specification module that states them (of the fixture root, or of the repository's own Lake
@@ -155,6 +165,10 @@ FIRST = [
 # module's other loops are in its target without contracts.
 FIRST_CONTRACTS = {
     'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.node', 'Lists.Alloc.destroy_fields']),
+    **{f'Proofs/Shared/Handoff/{unit}Inv.lean':
+           ('Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait']) for unit in ('Thread', 'Io')},
+    'Proofs/Shared/Late/Inv.lean': ('Proofs.Shared.Late.Ops', ['Zig.Late.wp_lockM', 'Zig.Late.wp_cwait']),
+    'Proofs/Sync/Gate/IoInv.lean': ('Proofs.Sync.Gate.Ops', ['Zig.Gate.wp_lockK', 'Zig.Gate.wp_cwait']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (
@@ -245,10 +259,10 @@ VARIANTS = {
 
 def variants():
     """`(variant root, path of the first translation's target, the variant's target)` for each
-    target of `FIRST` and each variant of its root."""
+    target of `FIRST` that is a translation and each variant of its root."""
     return [(f'{directory}/{name}', path,
              (f'{directory}/{name}/{Path(path).relative_to(root).as_posix()}', f'{directory}/{name}', module, namespace))
-            for path, root, module, namespace in FIRST
+            for path, root, module, namespace in FIRST if module not in STRUCTURES
             for directory, names in [VARIANTS.get(root, ('', []))] for name in names]
 
 
@@ -523,13 +537,13 @@ def prepare(root, module, namespace, work, spec, contracts, over=None, air=None)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import lean_overlay
     src = source(root, module)
-    doc, text = sidecar(src, work, air)
+    doc, text = ({'functions': []}, None) if module in STRUCTURES else sidecar(src, work, air)
     if air:
         (over / module_path(module)).parent.mkdir(parents=True, exist_ok=True)
         (over / module_path(module)).write_bytes(text)
     if over:  # (recorded: the program the invariants are generated from)
         src = str(over / module_path(module))
-    (work / 'fingerprints.json').write_text(json.dumps(fingerprints(doc)))
+    (work / 'fingerprints.json').write_text(json.dumps([] if module in STRUCTURES else fingerprints(doc)))
     (work / 'headers.json').write_text(json.dumps(pointees(doc)))
     # The modules the generator imports, as the fixture root gives them: the root's own modules
     # and, for a variant of a program of the Lake package, the package's modules that import them
