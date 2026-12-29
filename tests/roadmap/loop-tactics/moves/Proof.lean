@@ -27,17 +27,18 @@ theorem balanced_total (κ : StackPos) [κ.Budgeted] (p : Ptr) (len : BitVec 64)
       (fun r => ⟪r = if xs.length ≤ 32 then closes xs [] else false⟫ ⋆ room κ (stackCharge 32 1) ⋆ up (arr p xs) ⋆ unmetered) := by
   fsym [balanced]
 
-/-- `heaped` makes the items a heap. Its contents are said by what popping them all computes. -/
+/-- `heaped` makes the items a heap of the returned length. Its contents are said by what popping them all computes. -/
 theorem heaped_total (p q : Ptr) (len : BitVec 64) (xs ys : List (BitVec 32)) (h : len.toNat = xs.length)
     (hy : len.toNat = ys.length) :
     FTotalTriple (up (arr p xs) ⋆ up (arr q ys) ⋆ unmetered) (heaped p len q)
-      (fun _ => FAssn.ex fun zs : List (BitVec 32) =>
-        ⟪HeapOrder (Zig.gt false) (listAt zs) xs.length ∧
-          Contents List.Perm (rankSum 0#32) (listAt zs) xs.length (fillRank xs [])⟫ ⋆
+      (fun r => FAssn.ex fun zs : List (BitVec 32) =>
+        ⟪HeapOrder (Zig.gt false) (listAt zs) r.toNat ∧
+          Contents List.Perm (rankSum 0#32) (listAt zs) r.toNat (fillRank xs [])⟫ ⋆
         up (arr p xs) ⋆ up (arr q zs) ⋆ unmetered) := by
   fsym [heaped]
 
 set_option maxHeartbeats 1000000 in
+set_option maxRecDepth 4000 in
 /-- `ranked` sums the items from the greatest one down, up to the first 0. -/
 theorem ranked_total (κ : StackPos) [κ.Budgeted] (p : Ptr) (len : BitVec 64) (xs : List (BitVec 32))
     (h : len.toNat = xs.length) :

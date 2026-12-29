@@ -43,8 +43,8 @@ export fn balanced(xs: [*]const u8, len: usize) bool {
     return depth == 0;
 }
 
-/// A heap in a slice whose first item is a greatest one: all items are pushed.
-export fn heaped(xs: [*]const u32, len: usize, buf: [*]u32) void {
+/// A heap in a slice whose first item is a greatest one: all items are pushed. It returns the heap's length.
+export fn heaped(xs: [*]const u32, len: usize, buf: [*]u32) usize {
     const items = xs[0..len];
     const heap = buf[0..len];
     var n: usize = 0;
@@ -62,6 +62,7 @@ export fn heaped(xs: [*]const u32, len: usize, buf: [*]u32) void {
             i = parent;
         }
     }
+    return n;
 }
 
 /// The same heap in a local array: at most 32 items are pushed, and then popped into a checksum, the
