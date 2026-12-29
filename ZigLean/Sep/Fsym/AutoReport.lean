@@ -18,8 +18,15 @@ namespace Zig.Auto
 
 /-- The program `f` after a command with several paths (a function of the command's result): a path
 whose program is `atJoin n f v` has ended, and waits for the other paths of the join `n`. The mark `0`
-is a join point of the program (`have k := f; if c then … k v … else k w`) that no walk has opened. -/
-def atJoin {α : Type u} (_n : Nat) (f : α) : α := f
+is a join point of the program (`have k := f; if c then … k v … else k w`) that no walk has opened.
+
+An abbreviation to the kernel alone: where the walk drops a mark, the kernel compares `atJoin n f v` with `f v`, a
+`match` on the path's result. It would unfold the `match` first (a matcher is an abbreviation), then the `if` in its arm,
+and evaluate the condition, a test of items read from memory, before it opens the mark. -/
+abbrev atJoin {α : Type u} (_n : Nat) (f : α) : α := f
+
+set_option allowUnsafeReducibility true in
+attribute [semireducible] atJoin
 
 open Lean in
 /-- The marks of the joins removed (`atJoin n f` is `f`). -/

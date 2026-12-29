@@ -55,11 +55,11 @@ ROOT = Path(__file__).resolve().parent.parent
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
 # closed forms of the item-move and the item-swap family and their updates, the families of allocators
 # over nodes, over one child and of slots, the rules of the keeping and the consuming walks, the fold of a
-# local, an array written by index, and the prefix and the sums of a branching iteration.
+# local, an array written by index, the prefix and the sums of a branching iteration, and the sifts of a heap.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove', 'ZigLean.Sep.Inv.ArrFlip',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
            'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Fill',
-           'ZigLean.Sep.Inv.Prefix', 'ZigLean.Sep.Inv.TSum']
+           'ZigLean.Sep.Inv.Prefix', 'ZigLean.Sep.Inv.TSum', 'ZigLean.Sep.Inv.Sift']
 BUILD_COMMAND = ['lake', 'build', '-q', 'Air2Lean.InvGenMain', *LIBRARY]
 
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
@@ -69,6 +69,10 @@ ENV_STD = ('EnvStd14', 'EnvStd15', 'EnvStdA64v14', 'EnvStdA64v15')
 ENV_READ = ('EnvStd16', 'EnvStd17', 'EnvStdA64v16', 'EnvStdA64v17')
 # Those of std_thrfile.zig: std's `Io.Threaded.fileClose` in a program with one thread, and in a concurrent one.
 ENV_THREADED = tuple(f'EnvThr{conc}{target}' for conc in ('', 'Conc') for target in ('16', '17', 'A64v16', 'A64v17'))
+# The event queue of tests/roadmap/wasm-correspondence/kernels.zig, for each Zig version and target.
+WASM = 'tests/roadmap/wasm-correspondence'
+WASM_QUEUES = tuple(f'WasmCorrespondence.{version}.{target}' for version in ('V0_17_1', 'V0_16_0')
+                    for target in ('X64', 'A64', 'Wasm32', 'Wasi'))
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -89,6 +93,7 @@ FIRST = [
      'Items.Gen', 'Items'),
     ('tests/roadmap/loop-tactics/indexed/Indexed/Inv.lean', 'tests/roadmap/loop-tactics/indexed',
      'Indexed.Gen', 'Indexed'),
+    ('tests/roadmap/loop-tactics/sift/Sift/Inv.lean', 'tests/roadmap/loop-tactics/sift', 'Sift.Gen', 'Sift'),
     ('tests/roadmap/loop-tactics/digest/Digest/Inv.lean', 'tests/roadmap/loop-tactics/digest',
      'Digest.Gen', 'Digest'),
     ('tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean', 'tests/roadmap/loop-tactics/blocks',
@@ -136,6 +141,7 @@ FIRST = [
       for ns in ENV_READ),
     *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
       for ns in ENV_THREADED),
+    *((f'{WASM}/{ns.replace(".", "/")}/Inv.lean', WASM, f'{ns}.Gen', ns) for ns in WASM_QUEUES),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -175,6 +181,7 @@ FIRST_CONTRACTS = {
        for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
     **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
            (f'{ns}.CloseSpec', [f'{ns}.Proofs.closeFd_{"spec" if "Conc" in ns else "thread"}']) for ns in ENV_THREADED},
+    **{f'{WASM}/{ns.replace(".", "/")}/Inv.lean': (f'{ns}.Order', [f'{ns}.before_eq']) for ns in WASM_QUEUES},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
@@ -212,6 +219,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/items': ('tests/roadmap/loop-tactics/items/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/indexed': ('tests/roadmap/loop-tactics/indexed/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/sift': ('tests/roadmap/loop-tactics/sift/variants', ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/digest': ('tests/roadmap/loop-tactics/digest/variants',
                                           ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/blocks': ('tests/roadmap/loop-tactics/blocks/variants',

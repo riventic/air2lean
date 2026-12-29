@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 371 rows, 93 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 372 rows, 94 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -117,6 +117,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-model-behind-pointer](#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
 | [cert-open-aggregate](#row-cert-open-aggregate) | No certificate for a call of an open function type with an aggregate, optional or error union | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
 | [cert-fnptr-array-constant](#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
+| [joined-fact-once](#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | review of #1636 (2026-12-28) | - | - |
 
 ## Closed rows
 
@@ -4343,3 +4344,12 @@ Progress: Not started; refused by a reason of its own.
 Request: Such a constant has a value in `Sem` (`constAgg`), an address, but no generated term: `constTerm` (Air2Lean/Certificate.lean) has no arm for a pointer, so `arrayConstReason` refuses the function. Reproducers: `layout.applyOp` of the examples and `applyOp` in tests/roadmap/indirect-calls/indirect_calls.zig.
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-joined-fact-once"></a>
+### #joined-fact-once a rule whose side goals the cases of joined paths prove is applied twice
+
+Status: **open**. Requester: review of #1636 (2026-12-28).
+
+Progress: Not started. Cost only, no goal is lost.
+
+Request: `byPaths` proves a side goal by the cases of the joined paths. `walkCore` then states it as a hypothesis (`newFacts`, `assertFacts`), so that the cases are in one proof: it restores the state before the rule and walks from there, and the rule is tried a second time with the facts in the context. Wanted: state the facts and keep the first application, its side goals closed by the new hypotheses. The time that this saves is not measured.

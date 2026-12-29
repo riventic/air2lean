@@ -785,6 +785,9 @@ program: the statement it makes is a goal of the same judgment.
 * **Where the joined state is not enough**, the cases are used on demand: a side goal, a condition or an
   unreachable branch is proved case by case (`byPaths`, the walk stays one), and a step that no rule
   takes is tried in each case (`perPath`); those paths join again after that command.
+  What `byPaths` proved becomes a hypothesis (`assertFacts`), so the cases are in one proof and not in each term
+  that needs the fact. A disequality does not (`newFacts`): `omega` would split on it in every later search, and a
+  `switch` decides one for each case that is not taken.
   A step that is stuck in every case is stuck: no case is walked twice, and the views of the joined
   state are tried without the cases, as each case tried its own.
 * **What a join forgets.** Paths that leave a block at different places and meet at an outer rest have often
@@ -1255,7 +1258,9 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    relate itself (elsewhere the fact is linear, and `omega` reads it as it is); the sum
    `a.toNat * w` is still `(d.toNat + b.toNat) * w`. Atoms that facts equate
    (`x.toNat = y.toNat`, `y.toNat = xs[i].toNat`) are one atom in a product: the one that has an equation, else the one
-   that reads an item, stands for all of them. A word variable inside an operation that `omega` does not read
+   that reads an item, stands for all of them. For this step two reads of one collection are connected whatever
+   their indices, and literals in an index are added up (`xs[i + 1 + 1]` is `xs[i + 2]`).
+   A word variable inside an operation that `omega` does not read
    (`x ^^^ w`) is rewritten by what a fact says of it: `w.toNat = r` gives `w = BitVec.ofNat n r`, in a second pass
    beside the one above (the byte that a checksum widens). The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
    non-recursive normal forms for a counter-dependent invariant (`tsumSubLt` where the term is not

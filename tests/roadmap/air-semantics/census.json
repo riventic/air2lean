@@ -119,7 +119,7 @@
   "a read-only copy, a value in the semantics and a local of the translator":
    {"big-endian": 24, "pointer-width": 4},
   "a register local inside a nested body":
-   {"alloc-arena": 5, "alloc-translated": 8, "c-libc": 1, "c-ptr-arith": 90, "emit-large": 1, "extern-abi": 2, "loop-tactics": 8},
+   {"alloc-arena": 5, "alloc-translated": 8, "c-libc": 1, "c-ptr-arith": 90, "emit-large": 1, "extern-abi": 2, "loop-tactics": 20},
   "a register local set after a loop":
    {"allocation-policy": 3, "c-libc": 1, "examples/lists": 3, "extern-abi": 1, "perf-budgets": 1},
   "a register local set late in a function with a loop":

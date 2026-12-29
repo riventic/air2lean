@@ -8,7 +8,8 @@ The families whose invariant states a value that the loop computes read it off t
 an iteration only reads (`sourcesOf`, with the text that owns them, `sourceText`), and a stored value as a term over the
 loop's index, the items read and the values at the iteration's start (`valueAt`). A call has the value that a given
 equation says (`--contract`), or that its definition is by unfolding (`evaluate`). Used by the loops that write an array
-by index (`Air2Lean/InvGenIndexed.lean`) and by the ones that fold a value (`Air2Lean/InvGenDigest.lean`).
+by index (`Air2Lean/InvGenIndexed.lean`), repair a heap (`Air2Lean/InvGenHeap.lean`) or fold a value
+(`Air2Lean/InvGenDigest.lean`).
 -/
 
 open Lean Meta
@@ -19,7 +20,8 @@ namespace Value
 
 open Offer (Run norm)
 
-/-- An access of the body at `base[k]`: the pointer `base.elem stride k`. -/
+/-- An access of the body at `base[k]`: the pointer `base.elem stride k`, or `base.elemOf stride k` where a `usize`
+has not 64 bits. -/
 structure Access where
   base : Expr
   stride : Nat
@@ -27,9 +29,9 @@ structure Access where
 
 /-- The access through the pointer `ptr`. -/
 def access? (ptr : Expr) : Option Access := do
-  guard (ptr.isAppOfArity `Zig.Ptr.elem 3)
+  guard (ptr.isAppOfArity `Zig.Ptr.elem 3 || ptr.isAppOfArity `Zig.Ptr.elemOf 4)
   let stride ← natLit? (ptr.getArg! 1)
-  return { base := ptr.getArg! 0, stride, k := ptr.getArg! 2 }
+  return { base := ptr.getArg! 0, stride, k := ptr.appArg! }
 
 /-- The size of a type, given its encoding. -/
 def sizeOf (T d : Expr) : MetaM Nat := do
