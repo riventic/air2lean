@@ -3,9 +3,9 @@
 # switch.zig (Zig 0.17.1), regenerate the loops' ranks, invariants, measures and exit posts from the functions that
 # say what is left from each state (SwitchSpec.lean, air2lean-invgen `--contract`), kernel-check
 # Proof.lean, whose `fsym` walks apply each loop's generated invariant, and run the seeded mutants
-# (mutants.json): of the invariants (another state's function, an item passed twice, a state's test or the bound
-# dropped, a rank that orders nothing) and of the translation (another next state, an item not passed, a count
-# forgotten). Each must fail the function's theorem.
+# (mutants.json): of the invariants (another state's function, a state's test, the bound or the value at the first
+# item left dropped, the outer state forgotten, a measure that orders no states) and of the translation (another next
+# state, another count or factor). Each must fail the function's theorem.
 # The two loops outside the family have no invariant: Switch/Inv.lean's record, which is regenerated,
 # states why.
 # Needs the built translator (lake build air2lean); no Zig compiler.
