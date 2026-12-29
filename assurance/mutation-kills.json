@@ -698,7 +698,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/carry_mutations.py"
       },
-      "entry_sha256": "9346ebfbad4f50862afd100b2559c28529d46f986037f27e859486763122ffc8"
+      "entry_sha256": "149c3174c9f59a43203c54c1833fac40df8b69fa3f450c1199288c7ff97ef7b8"
     },
     "tests/roadmap/air-semantics/carry_mutations.py#carry-operand-left": {
       "killed_by": {
@@ -719,7 +719,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/carry_mutations.py"
       },
-      "entry_sha256": "71383ca17aa8559e02ff70221e69042fa6223bfc8e60f61788b4f00435728926"
+      "entry_sha256": "53aea29b14a53b5777dad15788922c0ea4fcf1a27d47a36b7b8c4bdd388a71af"
     },
     "tests/roadmap/air-semantics/carry_mutations.py#carry-pointers-left": {
       "killed_by": {
@@ -747,21 +747,21 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/carry_mutations.py"
       },
-      "entry_sha256": "8a368dfc41a0a6b2a5ed4b77001876df317b6a299c7cd7558312353d26ff186c"
+      "entry_sha256": "837b59b18d20fecff6deee7132af3117207551bb3731b43b374d037b51ba7e41"
     },
     "tests/roadmap/air-semantics/carry_mutations.py#carry-try-swapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/carry_mutations.py"
       },
-      "entry_sha256": "67c5e6f776c71f1b53840327c941dba829ea2182ec3873c265ba200b116bb588"
+      "entry_sha256": "ba87c0fcbb1e4d4d323b1bc2afcd2195e90399bf62d436eb89557935d873c88f"
     },
     "tests/roadmap/air-semantics/carry_mutations.py#carry-unread-parameter-plain": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/carry_mutations.py"
       },
-      "entry_sha256": "37a94c331ff50bf2bea87a4f1a1bddc6451c78238ff233a5a6dd33970f12805b"
+      "entry_sha256": "e22f9ee53e96fd61b47479a3883443390992648dcaa8e7eaf194322229249eca"
     },
     "tests/roadmap/air-semantics/carry_mutations.py#carry-unused-load-decoded": {
       "killed_by": {
@@ -1034,7 +1034,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/carry_mutations.py"
       },
-      "entry_sha256": "42d1ca7228239e6ca961c7123ecf2c7608b2f92f11a3e7b8d75a612df84e332e"
+      "entry_sha256": "64d0eb181102a0d17be54af02b1f0f3ea83b50f56d683b3da831a435aef349c5"
     },
     "tests/roadmap/air-semantics/carry_mutations.py#words-read-twice": {
       "killed_by": {
