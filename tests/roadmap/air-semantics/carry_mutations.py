@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Mutants of the values carried as bytes (V01): the interpreter's arms (`Air2Lean/Sem.lean`) and the pass that
-writes the translator's decision out (`Air2Lean/SemCarry.lean`); Q02, docs/mutation-map.md.
+"""Mutants of the values carried as bytes (V01): the interpreter's arms (`Air2Lean/Sem.lean`), the pass that
+writes the translator's decision out (`Air2Lean/SemCarry.lean`), and the pass that reads a word for each `undefined`
+pointer (`Air2Lean/SemUndefPtr.lean`); Q02, docs/mutation-map.md.
 
     python3 -B tests/roadmap/air-semantics/carry_mutations.py [--list] [--only NAME]... [--jobs N]
 
