@@ -104,8 +104,8 @@ MUTATIONS = {
     'gcd-rem-as-divtrunc': ('Recursion', '(.div .rem (.inst 0) (.inst 1))', '(.div .divTrunc (.inst 0) (.inst 1))', 'gcd_step', 'def'),
     'iseven-ret-false': ('Recursion', '(.ret (.bool true))', '(.ret (.bool false))', 'isEven_step', 'def'),
     # The step policy table (`Eval.tickPolicies_of`): a function that is said to loop.
-    'policy-loop-flag': ('Errors', '("errors.sumDigits", { loop := false, entry := false, frame := false })',
-                         '("errors.sumDigits", { loop := true, entry := false, frame := false })', 'policies', 'once'),
+    'policy-loop-flag': ('Errors', 'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := false, entry := false, frame := false })',
+                         'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := true, entry := false, frame := false })', 'policies', 'once'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
     'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
     'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
