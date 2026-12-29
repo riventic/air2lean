@@ -1,5 +1,6 @@
 import Air2Lean.CarryStep
 import Air2Lean.SemFree
+import Air2Lean.SemUb
 
 /-!
 # Carried values: one body (V02)
@@ -191,12 +192,6 @@ end
 def caseOk (P : Plan) (sc : SwitchCase) : Bool :=
   sc.items.toList.all P.plain && sc.ranges.toList.all fun r => P.plain r.1 && P.plain r.2
 
-/-- An index that an instruction or an integer constant gives. -/
-def idxOk (P : Plan) : Val → Bool
-  | .inst x => (P.at? x).isNone
-  | .int .. => true
-  | _ => false
-
 /-- A read of the part `r` of `s` as the instruction's own type `t` has it. -/
 def partOk (f : Func) (t : TyId) (r : Option Shape) : Bool := r.isSome && shape? f t == r
 
@@ -221,7 +216,7 @@ def ok (P : Plan) (f g : Func) (i : Inst) : Bool :=
     | some t => partOk f i.ty ((shape? f t).bind (·.field? k))
   | .arrayElemVal a idx => match P.of? a with
     | none => (P.at? i.id).isNone && P.plain idx
-    | some t => idxOk P idx && partOk f i.ty ((shape? f t).bind (·.item?))
+    | some t => P.plain idx && partOk f i.ty ((shape? f t).bind (·.item?))
   | .call (.func n _ _) args => (panicOf? n).isSome ||
       match P.sigs.lookup n with
       | some s => (boundFn? f n).isNone && (f.abiCall? n none).isNone && args.toList.map (P.shOf f) == s.params &&
@@ -551,6 +546,16 @@ theorem part_cond {id : InstId} {ty : TyId} {r : Shape} (ht : ∀ u, P.at? id = 
   | none => simp [Plan.sh, Plan.ty, hi]
   | some u => cases ht u hi; simp [Plan.sh, Plan.ty, hi, hr]
 
+omit h in
+theorem evalMem_fieldVal (id : InstId) (ty : TyId) (a : Val) (k : Nat) :
+    evalMem f E ⟨id, ty, .structFieldVal a k⟩ = StateT.lift (evalPure f E ⟨id, ty, .structFieldVal a k⟩) := by
+  simp only [evalMem, evalLanes, laneOf?, evalVec]
+
+omit h in
+theorem evalMem_itemVal (id : InstId) (ty : TyId) (a k : Val) :
+    evalMem f E ⟨id, ty, .arrayElemVal a k⟩ = StateT.lift (evalPure f E ⟨id, ty, .arrayElemVal a k⟩) := by
+  simp only [evalMem, evalLanes, laneOf?, evalVec]
+
 /-- **A read of a field.** -/
 theorem fieldVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {k : Nat} (hx : P.at? x = some t)
     (ht : ∀ u, P.at? id = some u → u = ty) (hr : partOk f ty ((shape? f t).bind (·.field? k)) = true) :
@@ -562,7 +567,7 @@ theorem fieldVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {k : N
   have hrt : shape? f ty = some r := hr.2.trans hk
   obtain ⟨h₁, h₂⟩ := part_cond h ht hrt
   rw [h₁, h₂]
-  show DefS _ (StateT.lift (StateT.lift (evalPure f E _)) : SM Value) (StateT.lift (StateT.lift (evalPure f E' _)))
+  rw [evalStep_memM, evalStep_memM, evalMem_fieldVal, evalMem_fieldVal]
   refine .lift (.lift ?_)
   have hstr : structTy f t = true := by
     cases hs.kind with
@@ -590,26 +595,9 @@ theorem fieldVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {k : N
       show untaggedUnion f (carriedId f t) = false by simp [untaggedUnion, hn, hn'], Bool.false_eq_true]
     exact field_held hs (shape?_of hrt) hk hv _
 
-theorem errs_index {v : Val} (hv : idxOk P v = true) : Errs (indexOperand f E v) := by
-  have ho : Errs (operand f E v) := by
-    cases v <;> first
-      | exact absurd hv Bool.false_ne_true
-      | (simp only [operand]; split <;> first | exact .pure _ | (intro e he; cases he))
-      | (simp only [operand, constVal]; repeat' split
-         all_goals first | exact .pure _ | (intro e he; cases he))
-  have hi : ∀ w (x : Value), Errs (x.asInt w) := fun w x => by
-    unfold Value.asInt
-    repeat' split
-    all_goals first | exact .pure _ | (intro e he; cases he)
-  unfold indexOperand
-  refine ho.bind fun x => ?_
-  split
-  · exact (hi 32 x).bind fun _ => .pure _
-  · exact hi 64 x
-
 /-- **A read of an item.** -/
 theorem itemVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {idx : Val} (hx : P.at? x = some t)
-    (ht : ∀ u, P.at? id = some u → u = ty) (hi : idxOk P idx = true)
+    (ht : ∀ u, P.at? id = some u → u = ty) (hi : P.plain idx = true)
     (hr : partOk f ty ((shape? f t).bind (·.item?)) = true) :
     DefS (HeldAs (P.sh f id)) (evalStep f E ⟨id, ty, .arrayElemVal (.inst x) idx⟩ : SM Value)
       (evalStep f E' ⟨id, P.ty f id ty, .arrayElemVal (.inst x) idx⟩) := by
@@ -619,7 +607,7 @@ theorem itemVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {idx : 
   have hrt : shape? f ty = some r := hr.2.trans hk
   obtain ⟨h₁, h₂⟩ := part_cond h ht hrt
   rw [h₁, h₂]
-  show DefS _ (StateT.lift (StateT.lift (evalPure f E _)) : SM Value) (StateT.lift (StateT.lift (evalPure f E' _)))
+  rw [evalStep_memM, evalStep_memM, evalMem_itemVal, evalMem_itemVal]
   refine .lift (.lift ?_)
   have harr : arrayTy f t = true := by
     cases hs.kind with
@@ -628,29 +616,21 @@ theorem itemVal_held (hwf : P.wf f = true) {x id : InstId} {t ty : TyId} {idx : 
     | items _ _ _ _ hty =>
       have hty : f.types[t]? = some _ := hty
       simp only [arrayTy, hty, Bool.true_or]
-  have hidx : indexOperand f E' idx = indexOperand f E idx := by
-    have : P.plain idx = true := by cases idx <;> first | rfl | exact hi | exact absurd hi Bool.false_ne_true
-    simp only [indexOperand, operand_plain h this]
+  have hidx : indexOperand f E' idx = indexOperand f E idx := by simp only [indexOperand, operand_plain h hi]
   rcases he with ⟨h₁, -⟩ | ⟨v, h₁, hv, h₂⟩
   · simp only [evalPure, operandTy, operand, h₁, Option.map_none, Option.getD_none]
     exact .of_undefined _ (.inl (by split <;> rfl))
   · have hn : f.types[carriedId f t]? = none := types_carriedId
     simp only [evalPure, operandTy, operand, h₁, h₂, Option.map_some, Option.getD_some, harr, ↓reduceIte, pure_bind,
       show arrayTy f (carriedId f t) = false by simp [arrayTy, hn], Bool.false_eq_true, hidx]
-    have he := errs_index h (P := P) (E := E) hi
+    have he := indexOperand_run f E idx
     generalize indexOperand f E idx = k at he ⊢
-    cases hk' : k.run with
-    | none => exact .of_undefined _ (.inl (by obtain rfl : k = ExceptT.mk none := hk'; rfl))
-    | some o => cases o with
-      | error e =>
-        obtain rfl : k = throw e := hk'
-        rcases he e rfl with rfl | rfl
-        · exact .of_undefined _ (.inr (.inl rfl))
-        · exact .of_undefined _ (.inr (.inr rfl))
-      | ok i =>
-        obtain rfl : k = pure i := hk'
-        rw [pure_bind]
-        exact item_held hs (shape?_of hrt) hk hv i _
+    rcases he with he | ⟨i, he⟩
+    · obtain rfl : k = ExceptT.mk none := he
+      exact .of_undefined _ (.inl rfl)
+    · obtain rfl : k = pure i := he
+      rw [pure_bind]
+      exact item_held hs (shape?_of hrt) hk hv i _
 
 end Held
 
