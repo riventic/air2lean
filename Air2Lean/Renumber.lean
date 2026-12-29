@@ -1019,7 +1019,8 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     have hc : (renVal ρ a).constTy? = a.constTy? := by cases a <;> rfl
     have hp : placeholder f ty (renVal ρ a) = placeholder f ty a := by cases a <;> rfl
     have hv : indexOperand f E₁ .void = indexOperand f E₂ .void := rfl
-    simp only [renFlat, evalMem, lanePtrAt, evalPure, optPtrOperand, castPtr, ptrOperand, hc, hp, hv, h]
+    have hu : ∀ b, undefCast f (renVal ρ a) b = undefCast f a b := fun _ => by cases a <;> rfl
+    simp only [renFlat, evalMem, lanePtrAt, evalPure, optPtrOperand, castPtr, ptrOperand, hc, hp, hv, hu, h]
   case elemPtr p idx =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
@@ -1372,14 +1373,16 @@ theorem mok_libmLanes (f : Func) (op : LibmOp) (c : TyId) (vs : List Value) :
 theorem mok_castPtr {f : Func} {E : Env} {a : Val} (h : OkR (Value.noCell · = true) (operand f E a))
     (b : Nat) : ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((castPtr f E a b).run m) := by
   unfold castPtr
-  refine mok_bind_lift h fun w hw => ?_
   split
-  · exact mok_pure hw
-  · refine mok_bind fun ⟨q, al⟩ => ?_
-    simp only [alignTo]
+  · exact mok_bind fun _ => mok_pure rfl
+  · refine mok_bind_lift h fun w hw => ?_
     split
-    · exact mok_bind fun _ => mok_pure rfl
-    · exact mok_pure rfl
+    · exact mok_pure hw
+    · refine mok_bind fun ⟨q, al⟩ => ?_
+      simp only [alignTo]
+      split
+      · exact mok_bind fun _ => mok_pure rfl
+      · exact mok_pure rfl
 
 /-- A cast to a pointer of the address of a read-only copy is that address or stuck. -/
 theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe : Bool) {a : InstId}
@@ -1403,7 +1406,7 @@ theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe 
   rcases hv with rfl | ⟨_, _, rfl⟩
   all_goals
     simp only [evalMem, laneTy_of_ptrTy hp, show placeholder f ty (.inst a) = false from rfl, hop, hp,
-      Bool.false_eq_true, ↓reduceIte, ho, castPtr, hpo]
+      Bool.false_eq_true, ↓reduceIte, ho, castPtr, undefCast, hpo]
     split
     · exact .inl rfl
     · split

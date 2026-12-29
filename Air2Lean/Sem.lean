@@ -4610,14 +4610,25 @@ def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
   | some (some (size, align)) => Zig.checkParent size align r
   | none => StateT.lift stuck
 
+/-- Is the operand `a` of a cast to a pointer of the alignment `b` an `undefined` pointer
+(`Func.admitsUndefPtr`) of an alignment that is no weaker? To a stricter alignment the generated code writes
+the operand twice (`Zig.checkAlign`), so it reads two words: outside. -/
+def undefCast (f : Func) (a : Val) (b : Nat) : Bool :=
+  match a with
+  | .undef t => f.admitsUndefPtr t && (ptrAlignOf f t).any (b ≤ ·)
+  | _ => false
+
 /-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
-stays the address of that copy. -/
-def castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : MemM Value := do
-  match ← StateT.lift (operand f env a) with
-  | .ref t v => pure (.ref t v)
-  | _ => do
-    let (q, al) ← StateT.lift (ptrOperand f env a)
-    alignTo al b q
+stays the address of that copy. An `undefined` pointer is the next word of the oracle (`Zig.undefPtr`): the one
+operand that an instruction reads it for, as `undefPtrProgram` gives every other one this cast. -/
+def castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : MemM Value :=
+  if undefCast f a b then do pure (.ptr (← Zig.undefPtr))
+  else do
+    match ← StateT.lift (operand f env a) with
+    | .ref t v => pure (.ref t v)
+    | _ => do
+      let (q, al) ← StateT.lift (ptrOperand f env a)
+      alignTo al b q
 
 /-- The key of the `threadlocal` global `g` (`Global.tlsKey`), for a `runtime_nav_ptr` of the type `rt`, a
 plain pointer to the global's type; `none` for every other type and global. -/
@@ -6310,6 +6321,20 @@ def undefReason : String :=
   "operands with an `undefined` part that no instruction carries as bytes: a constant of a `packed` struct, " ++
     "a vector or a slice with one, or a place that takes no bytes (not staged)"
 
+/-- Why a constant with an `undefined` pointer is no operand. `undefPtrProgram` gives the pointer an instruction
+(`undefCast`) where the generated code writes the operand once. -/
+def undefPtrReason : String :=
+  "`undefined` pointers in an operand that no instruction reads a word for: a callee, an argument of a thread or OS " ++
+    "call, a vector, a pointer without an alignment in the export or one that can be null, or an operation other " ++
+    "than a result, a call, an aggregate or an item of one (not staged)"
+
+/-- Does the instruction `i` read a word for its operand, an `undefined` pointer (`castPtr`)? -/
+def readsUndefPtr (f : Func) (i : Inst) : Bool :=
+  match i.op with
+  | .bitcast _ a@(.undef t) =>
+    f.ptrTy i.ty && (nullCast? f t i.ty).isNone && (ptrAlignOf f i.ty).any (undefCast f a)
+  | _ => false
+
 mutual
 
 /-- Why `operand` has no value for the constant `v`, or `none`. `storeOk`: `v` is the value of a `store`, which
@@ -6321,7 +6346,7 @@ def constReason (f : Func) (storeOk inAgg : Bool) : Val → Option String
   | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constReason f storeOk true v
   | .undef t =>
     if storeOk then none
-    else if f.admitsUndefPtr t then some "`undefined` pointers in an operand: an arbitrary address, `Zig.undefPtr` (not staged)"
+    else if f.admitsUndefPtr t then some undefPtrReason
     else some undefReason
   -- A callee is no operand (`shapeReasons`); the address of a function is a pointer constant.
   | .func .. => some "a function itself as an operand (not staged)"
@@ -6755,7 +6780,7 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
       if made && v.isUndef then [] else
       match (match stored with
         | some (memset, w) => if w == v then storedReason f memset v else constReason f false false v
-        | none => constReason f false false v) with
+        | none => if readsUndefPtr f i then none else constReason f false false v) with
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal
@@ -8240,7 +8265,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
+  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr undefCast Env.hold_none
   onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? bitFieldOffset? fieldVal copyPart lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
