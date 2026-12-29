@@ -317,6 +317,7 @@ decreasing_by
 
 end
 
+set_option wf.preprocess false in
 /-- The least set with `s` that has all of `to` for each of the `rules` `(on, to)` of which it has one of `on`. A
 rule runs once, so the rules that are left are fewer in every round. -/
 def close {α : Type} [BEq α] [Hashable α] (s : Std.HashSet α) (rules : List (Array α × Array α)) : Std.HashSet α :=
