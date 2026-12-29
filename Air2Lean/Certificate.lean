@@ -3082,16 +3082,83 @@ structure LoopCertData where
   parents : List InstId
   caps : Array (InstId × String)
   cells : Array InstId
-  /-- `body` as the certificate prints it (`printBodyOrThrow`). -/
-  printed : String
+  /-- `body` as the certificate prints it (`printBodyOrThrow`): of a labelled switch, its cases and its `else`. -/
+  printed : List String
+  /-- The labelled switches around the loop: an exit to one of them has written its selector in the interpreter's
+  frame, and not in the generated state. -/
+  outer : Array InstId
+
+/-- Is the loop that of a labelled switch? -/
+def LoopCertData.labelled (info : LoopCertData) : Bool := info.inst.op matches .loopSwitchBr ..
+
+/-- One round of the loop, `Sem.execLoop`'s or `Sem.execDispatch`'s iteration. -/
+def LoopCertData.round (info : LoopCertData) (ctx : String) : String :=
+  let printed := " ".intercalate info.printed
+  if info.labelled then s!"(execRound {ctx} {info.inst.id} {printed} env)"
+  else s!"(execIteration {ctx} (Array.toList {printed}) env)"
+
+/-- The loop of the interpreter, its body the term `parts` (default: as printed). -/
+def LoopCertData.run (info : LoopCertData) (ctx : String) (parts : List String := info.printed) : String :=
+  s!"({if info.labelled then "execDispatch" else "execLoop"} {ctx} {info.inst.id} {" ".intercalate parts} env)"
+
+/-- The variables for the parts of the body with their types, so that a step finds the loop by its id. -/
+def LoopCertData.parts (info : LoopCertData) : List (String × String) :=
+  if info.labelled then [("B", "Array SwitchCase"), ("D", "Array Inst")] else [("B", "Array Inst")]
+
+def LoopCertData.partBinders (info : LoopCertData) : String :=
+  " ".intercalate (info.parts.map fun (x, t) => s!"({x} : {t})")
+
+def LoopCertData.partHyps (info : LoopCertData) : String :=
+  " ".intercalate (info.parts.zipWith (fun (x, _) text => s!"(h{x} : {x} = {text})") info.printed)
+
+def LoopCertData.substParts (info : LoopCertData) : String :=
+  "subst " ++ " ".intercalate (info.parts.map fun (x, _) => s!"h{x}")
+
+/-- The tactic that opens the interpreter's loop. -/
+def LoopCertData.unfold (info : LoopCertData) : String :=
+  if info.labelled then "rw [execDispatch_eq]" else "unfold execLoop"
+
+/-- The exits of the interpreter's loop (`Sem.execLoop_ok`, `Sem.execDispatch_ok`). -/
+def LoopCertData.exitsOk (info : LoopCertData) : String :=
+  let wf := "(by simp [wfBody, wfInst, wfCases])"
+  if info.labelled then s!"(execDispatch_ok _ {info.inst.id} _ _ env {info.blocks} {info.parents} {wf} {wf})"
+  else s!"(execLoop_ok _ {info.inst.id} _ env {info.blocks} {info.parents} {wf})"
+
+/-- The write that an exit of the loop stands for (`Sem.settle`), if there is an enclosing labelled switch. -/
+def LoopCertData.pend? (info : LoopCertData) (d : String) : Option String :=
+  if info.outer.isEmpty then none else some s!"pend_{d}_{info.inst.id}"
+
+/-- The state after the loop's result `(e, s)`, as the interpreter has it. -/
+def LoopCertData.settled (info : LoopCertData) (d e s : String) : String :=
+  match info.pend? d with | some p => s!"({p} {e} {s})" | none => s
+
+/-- The map of a result `(exit, state)` of the generated loop to the interpreter's. -/
+def LoopCertData.resMap (info : LoopCertData) (d enc F : String) : String :=
+  match info.pend? d with | some p => s!"exitRes {enc} {F} {p}" | none => s!"mapRes {enc} {F}"
+
+/-- The library rule `rule` of loops, up to the writes of the exits if there are any (`Air2Lean/SemDispatch.lean`). `pre`
+and `post`: its arguments before and after the round's lemma. -/
+def LoopCertData.rule (info : LoopCertData) (rule d again enc F pre body post : String) : List String :=
+  let n := info.inst.id
+  let ha := "(by intro e; cases e <;> rfl)"
+  match info.pend? d with
+  | none => [s!"exact {rule} _ _ (Exit.again {n}) {again} {enc} {F}{pre}", s!"  {body}", s!"  {ha} {post}"]
+  | some p => [s!"exact {rule}_exit (a₁ := Exit.again {n}) (a₂ := {again}) (enc := {enc}) (F := {F}) (P := {p})",
+      s!"  {ha} (by intro e s h; cases e <;> first | rfl | cases h){pre}", s!"  {body} {post}"]
 
 private def loopCertDatum (sh : CertShape) (regs : Array InstId)
     (ctx : Inst × Array Inst × List InstId × List InstId) : Except String LoopCertData :=
   let (inst, body, blocks, parents) := ctx
-  (printBodyOrThrow s!"loop {inst.id}" body).map fun printed =>
-    { inst, body, blocks, parents,
-      caps := ((sh.loops.find? (·.1 == inst.id)).map (·.2)).getD #[],
-      cells := cellsIn regs body, printed }
+  let what := s!"loop {inst.id}"
+  let printed ← match inst.op with
+    | .loopSwitchBr _ cs e => do
+      let some cases := printCases cs | throw s!"{what}: an instruction the certificate printer does not print"
+      pure [cases, ← printBodyOrThrow what e]
+    | _ => do pure [← printBodyOrThrow what body]
+  pure { inst, body, blocks, parents, printed
+         caps := ((sh.loops.find? (·.1 == inst.id)).map (·.2)).getD #[]
+         cells := cellsIn regs body
+         outer := (parents.filter sh.dispatches.contains).toArray }
 
 def loopCertData (f : Func) (sh : CertShape) (regs : Array InstId) :
     Except String (Array LoopCertData) :=
@@ -3104,7 +3171,8 @@ def loopScalar (f : Func) (tys : Std.HashMap InstId TyId) (blank : Scalar) (k : 
   ((tys[k]?).bind (scalar? f)).getD blank
 
 def loopCellScalar (f : Func) (tys : Std.HashMap InstId TyId) (blank : Scalar) (a : InstId) : Scalar :=
-  ((tys[a]?).bind (Sem.pointee? f) |>.bind (scalar? f)).getD blank
+  let ty? := (tys[a]?).bind (Sem.pointee? f) <|> ((selectorTys f).find? (·.1 == a)).map (·.2)
+  (ty?.bind (scalar? f)).getD blank
 
 def loopField (sh : CertShape) (a : InstId) : String :=
   ((sh.fields.find? (·.1 == a)).map (·.2)).getD s!"local{a}"
@@ -3895,6 +3963,25 @@ def concFacts (c : StructCtx) (f : Func) (air : String) : List String × Array S
         s!"theorem {air}_wordBits{t} (v : {enumName n}) : Zig.Packed.toBits v = {enumName n}.bits v := rfl"
   return (names, out)
 
+/-- The lemmas of a step of a function with labelled switches: what its exits stand for (`LoopCertData.pend?`), a round and
+the run from the default selectors. -/
+def dispatchSet (loops : Array LoopCertData) (d : String) : List String :=
+  if !loops.any (·.labelled) then [] else
+    ["execRound", "Renumber.execFuncAt", "Renumber.execFuncVAt", "Renumber.selFrame"] ++
+      match (loops.filterMap (·.pend? d)).toList with | [] => [] | ps => "exitRes" :: ps
+
+/-- The first step of a function with labelled switches: the run starts from the default selectors of the generated
+locals `L` (`Renumber.execFunc_selectors`), so that the frame is that of a generated state from the start. -/
+def startSelectors (f : Func) (sh : CertShape) (L oracle air : String) (viewed : Bool) : Array String :=
+  let sels := selectorTys f
+  if sels.isEmpty then #[] else
+  let sel := list (fun ((k, t) : InstId × TyId) => s!"({k}, {((scalar? f t).getD (sig f).ret).enc s!"(default : {L}).{loopField sh k}"})") sels.reverse
+  let depth := ((List.range 256).find? fun n => (Sem.flat n f.body.toList).isSome).getD 0
+  let zero := s!"(Renumber.cntBody_zero {depth} (by decide +kernel))"
+  #[if viewed then s!"  rw [Renumber.execFuncV_selectors {sel} program {oracle} _ {air} _ (.inr {zero}) {zero}\n" ++
+      "    (by TODO)]"
+    else s!"  rw [Renumber.execFunc_selectors {sel} program {oracle} {air} _ (.inr {zero}) {zero}]"]
+
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
 lemmas, the exit encoding, and per loop (innermost first) the one-iteration lemma, the loop
 commutation, the loop's exits and the rewrite used at the loop; then the step proof. -/
@@ -3930,9 +4017,10 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let blank := (sig f).ret
   let scalarOf := loopScalar f tys blank
   let viewOf (k : InstId) : Option ViewParam := rm.views.find? (·.arg == k)
-  let regs := registers f
+  let regs := frameCells f
   let cellScalar := loopCellScalar f tys blank
-  -- The frame of a generated state `t`: `st` with every register's cell, written in increasing
+  let ctxs ← loopCertData f sh regs
+  -- The frame of a generated state `t`: `st` with the cell of every register and selector, written in increasing
   -- id order (`Frame.setCell_comm`'s normal form). The escaping locals' pointers are in the
   -- environment (`localsReason`).
   let frameOf := loopFrame sh regs cellScalar
@@ -3950,11 +4038,24 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       else s!"  | .br{k} v => .br {k} {((blockScalar? f t).getD blank).enc "v"}")
   for k in sh.repT do
     out := out.push s!"  | .rep{k} => .rep {k}"
+  for k in sh.dispatches do
+    out := out.push s!"  | .dispatch{k} _ => .rep {k}"
   out := out.push ""
+  for info in ctxs do
+    let some p := info.pend? d | continue
+    -- Every constructor has its equation: `simp` then needs no proof that an exit is no other one.
+    let same := ((if (sig f).ret.ignoresValue && (retScalar? f f.ret).isSome then ".ret" else ".ret _") ::
+      sh.brT.toList.map (fun k =>
+        let t := ((sh.blockTys.find? (·.1 == k)).map (·.2)).getD 0
+        if f.types[t]? matches some Ty.void then s!".br{k}" else s!".br{k} _") ++ sh.repT.toList.map (s!".rep{·}") ++
+      (sh.dispatches.filter (!info.outer.contains ·)).toList.map (s!".dispatch{·} _")).map (s!"  | {·}, s => s")
+    out := out ++ #[s!"/-- What an exit of the loop {info.inst.id} of `{f.name}` to an enclosing labelled switch stands for: its selector is written. -/",
+      s!"def {p} : {E} → {L} → {L}"] ++ same ++
+      info.outer.map (fun k => s!"  | .dispatch{k} v, s => \{ s with {loopField sh k} := v }") ++ #[""]
   let viewSet (cvs : Array ViewParam) := if rm.views.isEmpty then [] else
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
       [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
-  let baseSet := fieldLemmas f air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
+  let baseSet := fieldLemmas f air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++ dispatchSet ctxs d ++
     calleeLemmas ++ switchRules f ++ (if calls then gens else [])
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
   -- exit, restricted to the exits the loop has (`bind_congr_ok`).
@@ -3976,13 +4077,10 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         #[s!"    | (refine Eq.symm ?_; split <;> refine Eq.symm ?_ <;> simp (config := \{ failIfUnchanged := false }){stepOpt rm.simpOpt} only [*, {set}])"]
       else #[]) ++
       closeAlts f set rm.simpOpt air
-  let ctxs ← loopCertData f sh regs
   let mut done : Array (InstId × Nat × String) := #[]
   for info in ctxs do
     let n := info.inst.id
     let body := info.body
-    let bs := info.blocks
-    let ls := info.parents
     -- A captured view slice is its parameter's `p<i>`, and the generated loop gets its items `a<i>`.
     let caps := info.caps
     let ownCaps := caps.filter fun (k, _) => (viewOf k).isNone
@@ -3990,7 +4088,6 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let vb := binders cvs
     let va := argsOf cvs
     let cells := info.cells
-    let B := info.printed
     let xs := caps.map fun (k, _) => match viewOf k with | some v => s!"a{v.idx}" | none => s!"x{k}"
     let xBinders := " ".intercalate (ownCaps.toList.map fun (k, _) => s!"(x{k} : {(scalarOf k).lean})")
     let capVal (val : InstId → String) (k : InstId) : String := match viewOf k with
@@ -4003,6 +4100,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let app (args : Array String) := s!"{gen}.loop{n}{String.join (args.toList.map (" " ++ ·))}"
     let again := s!"{gen}.again{n}"
     let F := frameOf
+    let settled (e s : String) := F "st" (info.settled d e s)
     -- Inner loops of this body: their rewrites and exits.
     let bodyIds := (allInsts body).map (·.id)
     let inner := done.filter fun (k, _) => bodyIds.contains k
@@ -4010,39 +4108,37 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let bodySet := baseSet ++ viewSet cvs ++ (caps.toList.map fun (k, _) => s!"h{k}") ++
       (cells.toList.map fun a => s!"h{a}") ++ innerSet ++ ["Env.val", "Frame.cell"]
     let ownXs := ownCaps.map fun (k, _) => s!"x{k}"
-    let bodyRhs := if rm.conc.isSome then s!"(fun r => ({enc} r.1, {F "st" "r.2"})) <$> ({app xs}).run s"
-      else if rm.mem then s!"((fun r => ({enc} r.1, {F "st" "r.2"})) <$> ({app xs}).run s).run m"
-      else s!"(fun r => (({enc} r.1, {F "st" "r.2"}), m)) <$> ({app xs}).run s"
+    let bodyRhs := if rm.conc.isSome then s!"(fun r => ({enc} r.1, {settled "r.1" "r.2"})) <$> ({app xs}).run s"
+      else if rm.mem then s!"((fun r => ({enc} r.1, {settled "r.1" "r.2"})) <$> ({app xs}).run s).run m"
+      else s!"(fun r => (({enc} r.1, {settled "r.1" "r.2"}), m)) <$> ({app xs}).run s"
     out := out ++ stepBudget f (allInsts body) ++ #[
       s!"theorem {d}_loop{n}_body {callBinder}{vb}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {xBinders}",
       s!"    {hyps (s!"x{·}")} (s : {L}){if rm.conc.isSome then "" else " (m : Zig.Mem)"} :",
-      (let run := s!"(execIteration {ctx} (Array.toList {B}) env).run {F "st" "s"}"
+      (let run := s!"{info.round ctx}.run {F "st" "s"}"
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
       s!"      {bodyRhs} := by",
       s!"  conv => rhs; rw [{unfoldName f s!"{gen}.loop{n}"}]",
       s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
     let bodyArgs := s!"{callArg}{va}args slots env st {" ".intercalate ownXs.toList} {hNames}"
+    let stateMap (st : String) := s!"(fun s : {L} => {F st "s"})"
+    let commHead := #[
+      s!"theorem {d}_loop{n}_comm {callBinder}{vb}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {xBinders}",
+      s!"    {hyps (s!"x{·}")} (s : {L}){if rm.mem then "" else " (m : Zig.Mem)"} :"]
     if rm.mem then
-      out := out ++ #[
-        s!"theorem {d}_loop{n}_comm {callBinder}{vb}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {xBinders}",
-        s!"    {hyps (s!"x{·}")} (s : {L}) :",
-        s!"    (execLoop {ctx} {n} {B} env).run {F "st" "s"} =",
-        s!"      mapRes {enc} (fun s : {L} => {F "st" "s"}) <$> (Zig.loop ({app xs}) {again}).run s := by",
-        "  unfold execLoop",
-        s!"  exact loop_comm _ _ (Exit.again {n}) {again} {enc} (fun s : {L} => {F "st" "s"})",
-        (if rm.conc.isSome then s!"    (fun s => {d}_loop{n}_body {bodyArgs} s)"
-         else s!"    (fun s => StateT.ext fun m => {d}_loop{n}_body {bodyArgs} s m)"),
-        "    (by intro e; cases e <;> rfl) s", ""]
+      out := out ++ commHead ++ #[
+        s!"    {info.run ctx}.run {F "st" "s"} =",
+        s!"      {info.resMap d enc (stateMap "st")} <$> (Zig.loop ({app xs}) {again}).run s := by",
+        s!"  {info.unfold}"] ++
+        ((info.rule "loop_comm" d again enc (stateMap "st") ""
+          (if rm.conc.isSome then s!"(fun s => {d}_loop{n}_body {bodyArgs} s)"
+           else s!"(fun s => StateT.ext fun m => {d}_loop{n}_body {bodyArgs} s m)") "s").map ("  " ++ ·)).toArray ++ #[""]
     else
-      out := out ++ #[
-        s!"theorem {d}_loop{n}_comm {callBinder}{vb}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {xBinders}",
-        s!"    {hyps (s!"x{·}")} (s : {L}) (m : Zig.Mem) :",
-        s!"    ((execLoop {ctx} {n} {B} env).run {F "st" "s"}).run m =",
-        s!"      (fun r => (mapRes {enc} (fun s : {L} => {F "st" "s"}) r, m)) <$> (Zig.loop ({app xs}) {again}).run s := by",
-        "  unfold execLoop",
-        s!"  exact loop_comm_pure _ _ (Exit.again {n}) {again} {enc} (fun s : {L} => {F "st" "s"})",
-        s!"    (fun s m => {d}_loop{n}_body {bodyArgs} s m)",
-        "    (by intro e; cases e <;> rfl) s m", ""]
+      out := out ++ commHead ++ #[
+        s!"    ({info.run ctx}.run {F "st" "s"}).run m =",
+        s!"      (fun r => ({info.resMap d enc (stateMap "st")} r, m)) <$> (Zig.loop ({app xs}) {again}).run s := by",
+        s!"  {info.unfold}"] ++
+        ((info.rule "loop_comm_pure" d again enc (stateMap "st") ""
+          s!"(fun s m => {d}_loop{n}_body {bodyArgs} s m)" "s m").map ("  " ++ ·)).toArray ++ #[""]
     let canon := (caps.toList.map fun (k, _) => (k, capVal (s!"x{·}") k)) ++
       cells.toList.map fun a => (a, s!"(.cell {a} {tys[a]?.getD 0} [])")
     let envTerm := canon.foldl (init := "(fun _ => none)") fun acc (k, v) =>
@@ -4052,27 +4148,33 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let hrTy := if rm.mem then s!"(r : ({E} × {L}) × Zig.Mem)\n    (hr : (((Zig.loop ({app xs}) {again}).run s).run m).run = some (.ok r))"
       else s!"(r : {E} × {L})\n    (hr : ((Zig.loop ({app xs}) {again}).run s).run = some (.ok r))"
     let rr := if rm.mem then "r.1.1" else "r.1"
+    let on (e : String) := s!"Exit.again {n} {e} = false ∧ exitOk {info.blocks} {info.parents} {e} = true"
+    let empty := stateMap "({} : Frame)"
     if rm.conc.isSome then
-      let on (e : String) := s!"Exit.again {n} {e} = false ∧ exitOk {bs} {ls} {e} = true"
       out := out ++ #[
         s!"theorem {d}_loop{n}_exits {vb}{xBinders} (s : {L}) :",
         s!"    Returns (fun r => {on s!"({enc} r.1)"}) ((Zig.loop ({app xs}) {again}).run s) := by",
-        s!"  let env : Env := {envTerm}",
-        s!"  exact returns_transfer (P := fun e => {on "e"}) (F := fun s : {L} => {F "({} : Frame)" "s"})",
-        s!"    ({d}_loop{n}_comm {commArgs})",
-        s!"    (execLoop_ok _ {n} _ env {bs} {ls} (by simp [wfBody, wfInst, wfCases]))", ""]
-    else out := out ++ #[
-      s!"theorem {d}_loop{n}_exits {exitBinder}{vb}{xBinders} (s : {L}){if rm.mem then " (m : Zig.Mem)" else ""} {hrTy} :",
-      s!"    Exit.again {n} ({enc} {rr}) = false ∧ exitOk {bs} {ls} ({enc} {rr}) = true := by",
-      s!"  let env : Env := {envTerm}"] ++
-      (if rm.mem then #[
-        s!"  exact ok_transfer (F := fun s : {L} => {F "({} : Frame)" "s"})",
-        s!"    ({d}_loop{n}_comm {commArgs})",
-        s!"    (execLoop_ok _ {n} _ env {bs} {ls} (by simp [wfBody, wfInst, wfCases])) m r hr", ""]
-      else #[
-        s!"  exact ok_transfer_pure (F := fun s : {L} => {F "({} : Frame)" "s"})",
-        s!"    (fun m => {d}_loop{n}_comm {commArgs} m)",
-        s!"    (execLoop_ok _ {n} _ env {bs} {ls} (by simp [wfBody, wfInst, wfCases])) r hr", ""])
+        s!"  let env : Env := {envTerm}"] ++
+        (if (info.pend? d).isSome then #[
+          s!"  refine returns_of_map (P := fun r => {on "r.1"}) (f := {info.resMap d enc empty}) ?_",
+          s!"  rw [← {d}_loop{n}_comm {commArgs}]",
+          s!"  exact {info.exitsOk} _", ""]
+        else #[
+          s!"  exact returns_transfer (P := fun e => {on "e"}) (F := {empty})",
+          s!"    ({d}_loop{n}_comm {commArgs})",
+          s!"    {info.exitsOk}", ""])
+    else
+      let comm := if rm.mem then s!"({d}_loop{n}_comm {commArgs})" else s!"(fun m => {d}_loop{n}_comm {commArgs} m)"
+      let results := if rm.mem then "m r hr" else "r hr"
+      let transfer := if rm.mem then "ok_transfer" else "ok_transfer_pure"
+      out := out ++ #[
+        s!"theorem {d}_loop{n}_exits {exitBinder}{vb}{xBinders} (s : {L}){if rm.mem then " (m : Zig.Mem)" else ""} {hrTy} :",
+        s!"    {on s!"({enc} {rr})"} := by",
+        s!"  let env : Env := {envTerm}"] ++
+        (match info.pend? d with
+          | some p => #[s!"  exact {transfer}_exit (enc := {enc}) (F := {empty}) (P := {p})",
+              s!"    {info.exitsOk}", s!"    {comm} {results}", ""]
+          | none => #[s!"  exact {transfer} (F := {empty})", s!"    {comm}", s!"    {info.exitsOk} {results}", ""])
     -- The rewrite at the loop: values decoded from the environment and the frame.
     let decOf (k : InstId) : String := match viewOf k with
       | some v => s!"a{v.idx}"
@@ -4095,18 +4197,16 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"(hc{a} : st.cells {a} = some {(cellScalar a).enc ((cellScalar a).decT s!"(st.cell {a})")})"
     let eqs := regs.toList.map fun a => s!"Frame.setCell_eq _ _ _ hc{a}"
     let useArgs := s!"{callArg}{useViewArgs}args slots env st {" ".intercalate ownDecs.toList} {hNames} {stateOf "st"}"
-    let rhs := if rm.mem then
-        s!"      mapRes {enc} (fun s : {L} => {F "st" "s"}) <$>\n        (Zig.loop ({app decs}) {again}).run {stateOf "st"} := by"
-      else
-        s!"      StateT.lift (mapRes {enc} (fun s : {L} => {F "st" "s"}) <$>\n        (Zig.loop ({app decs}) {again}).run {stateOf "st"}) := by"
+    let res := s!"{info.resMap d enc (stateMap "st")} <$>\n        (Zig.loop ({app decs}) {again}).run {stateOf "st"}"
+    let rhs := if rm.mem then s!"      {res} := by" else s!"      StateT.lift ({res}) := by"
     out := out ++ #[
-      s!"theorem {d}_loop{n} {callBinder}{useBinders}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)",
-      s!"    (hB : B = {B})",
+      s!"theorem {d}_loop{n} {callBinder}{useBinders}(args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) {info.partBinders}",
+      s!"    {info.partHyps}",
       s!"    {useHyps}{sizeHyps}",
       s!"    {" ".intercalate hst} :",
-      s!"    (execLoop {ctx} {n} B env).run st =",
+      s!"    {info.run ctx (info.parts.map (·.1))}.run st =",
       rhs,
-      "  subst hB",
+      s!"  {info.substParts}",
       s!"  have e : {F "st" (stateOf "st")} = st := by",
       "    dsimp only",
       s!"    rw [{", ".intercalate eqs}]",
@@ -4120,7 +4220,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   -- A loop after another one is rewritten once the first one's exit is known.
   let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"]
-  pure (out, #[s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
+  pure (out, startSelectors f sh L oracle air (!rm.views.isEmpty) ++
+    #[s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
 
 /-- How a completeness proof runs the functions of its clique. -/
 private structure CompleteMode where

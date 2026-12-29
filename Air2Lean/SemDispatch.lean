@@ -90,6 +90,11 @@ open Lean.Order
 
 variable {σ₁ σ₂ ε₁ ε₂ : Type} (enc : ε₂ → ε₁) (F : σ₂ → σ₁) (P : ε₂ → σ₂ → σ₂)
 
+/-- `MonoBind Zig.Result` over the order of its `CCPO`, as the loop rules ask for it. -/
+private instance : @MonoBind (ExceptT Zig.Error Option) _
+    fun α => (inferInstanceAs (CCPO (ExceptT Zig.Error Option α))).toPartialOrder :=
+  (inferInstance : MonoBind (ExceptT Zig.Error Option))
+
 theorem settle_map {M : Type → Type} [Monad M] [LawfulMonad M] (y : StateT σ₂ M ε₂) (s : σ₂) :
     mapRes enc F <$> (settle P y).run s = exitRes enc F P <$> y.run s := by
   rw [settle_run, Functor.map_map]

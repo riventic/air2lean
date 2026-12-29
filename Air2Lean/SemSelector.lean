@@ -17,6 +17,8 @@ The proof: `Blind D x` says that `x` gives the same, up to the cells `D`, from t
 -/
 
 namespace Air2Lean.Renumber
+
+open Zig hiding Env
 open Air2Lean.Sem
 
 /-- The frame without the cells `D`. -/
@@ -112,7 +114,8 @@ theorem blind_open {α : Type} (id : InstId) (v : Option Value) {x : StateT Fram
     Blind D (modify (fun fr => fr.setCell id v) >>= fun _ => x) := fun s s' hs => by
   have h := congrArg (mapRes _root_.id (hide D) <$> ·) (hx _ _ (hide_written hs id v))
   simp only [Functor.map_map, mapRes, _root_.id, hide_openAt] at h
-  simpa only [StateT.run_bind, StateT.run_modify, pure_bind, mapRes, _root_.id] using h
+  simp only [StateT.run_bind, StateT.run_modify, pure_bind]
+  exact h
 
 theorem blind_iteration {α : Type} (c : Ctx M) {x : StateT Frame M α} (h : Blind D x) : Blind D (iteration c x) := by
   unfold iteration
@@ -227,15 +230,18 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     simp only [execInst]
     exact ih hinv (BodyOk.cons hreg).1.loop D hD
   case case7 | case9 =>
-    intros; rename_i hop _ _ D _
-    simp only [execInst, hop]
+    intro i; obtain ⟨id, ty, op⟩ := i; intros; rename_i hop _ _ D _
+    simp only at hop; subst hop
+    simp only [execInst]
     exact blind_bind (blind_liftR _) fun _ => blind_pure _
   case case8 =>
-    intros; rename_i hop _ _ D _
-    simp only [execInst, hop]; exact blind_pure _
+    intro i; obtain ⟨id, ty, op⟩ := i; intros; rename_i hop _ _ D _
+    simp only at hop; subst hop
+    simp only [execInst]; exact blind_pure _
   case case10 | case11 =>
-    intros; rename_i hop _ _ D _
-    simp only [execInst, hop]; exact blind_liftR _
+    intro i; obtain ⟨id, ty, op⟩ := i; intros; rename_i hop _ _ D _
+    simp only at hop; subst hop
+    simp only [execInst]; exact blind_liftR _
   case case12 =>
     intro i rest env cv th el hop iht ihe hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -314,8 +320,9 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       (ok_callPtr c (hcf.oracle (BodyOk.cons hreg).1) callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2 D hD
   case case21 | case22 =>
-    intros; rename_i hop ih hinv hreg D hD
-    simp only [execInst, hop]; exact ih hinv (BodyOk.cons hreg).2 D hD
+    intro i; obtain ⟨id, ty, op⟩ := i; intros; rename_i hop ih hinv hreg D hD
+    simp only at hop; subst hop
+    simp only [execInst]; exact ih hinv (BodyOk.cons hreg).2 D hD
   case case23 =>
     intro i rest env v eb hop ihr ihe hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
