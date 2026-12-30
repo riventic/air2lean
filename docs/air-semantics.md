@@ -2086,12 +2086,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-30: 22840 functions in 1540 translations, 716 of them rejected and 22124 accepted. `Sem` covers
-21982 of the accepted ones. The generator writes a certificate for 13344. That is an upper bound, not the number that
-Lean accepts: 966 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
+On 2026-12-30: 22849 functions in 1543 translations, 716 of them rejected and 22133 accepted. `Sem` covers
+21991 of the accepted ones. The generator writes a certificate for 13433. That is an upper bound, not the number that
+Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
 with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 569 of the
-13344 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+13433 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22 a reason
@@ -2354,8 +2354,8 @@ under each of its reasons; in parentheses: by this reason only): flagged float o
 and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
-Missing certificates, by the first reason of each function: a callee outside the fragment 2449, an operand outside it 1263,
-a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
+Missing certificates, by the first reason of each function: a callee outside the fragment 2443, an operand outside it 1263,
+a certificate that Lean rejects 950 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
 the translator and the semantics place differently 613, a store of a type outside it 562. A block of inline assembly
 keeps 37 outside: 34 by an output into a local that the generated code has in `Locals`, 2 by a device contract and 1 by a spin hint.
 
