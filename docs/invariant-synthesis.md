@@ -1362,12 +1362,14 @@ A thread that waits for others runs a loop such as `while (!ready) cond.wait(&mu
 **Input.** The specification is the protocol, by its **steps**: the theorems `P.WP t (call …) Q G m d` that say from which
 place the thread may make a call (a premise `P.inv (upd G t place) m`) and at which place it is after it (the post). They
 are the protocol's own operations (`Proofs/Shared/Handoff/Ops.lean`), given by `--contract`. A step may also be a
-definition of a proposition, for one that a later module proves.
+definition of a proposition, for one that a later module proves. A step is any command: a call, a store under a mutex, an
+atomic operation, a spawn or a join. Its post may give the place at an earlier memory (`∃ m₁, P.inv (upd G₁ t place) m₁ ∧ …`):
+between a spawn and the store of the thread's handle, the invariant does not hold of the memory now.
 
 **What is read off the code** (`Air2Lean/InvGenProtocol.lean`). The loops are those of a **code structure**, which stands
 for the generated code of several translations: its fields are the parts (`body`, `again`), with their equations over
 normal forms (`body_eq`, `main_eq`). `scripts/invgen.py` lists the modules (`STRUCTURES`); no export is behind one, so
-the hash of the module is the fingerprint of its loops. The generator reads the paths through the body, the exit test at the end of
+the hash of the module is the fingerprint of its loops. The loops of a translated function are read the same way. The generator reads the paths through the body, the exit test at the end of
 each one, and the steps on it.
 
 **The invariant.** A path that repeats the loop ends at the place that its last step gives. The invariant is that step's
@@ -1379,15 +1381,34 @@ The variables of the step that it names are its parameters. The generator proves
 body, because their premises (which mutex, which environment) are the arguments of the module's proof: the record says so
 (`unwalked`), and a wrong invariant fails in that proof.
 
+**A place that a local counts.** If the steps of an iteration move the thread, its place may be a function of a local that
+the iteration changes: `work` of `mutexCounter` is at `gOut ids rp k` after `k` rounds, and its local `i` is `k`. The generator
+follows the locals along each path that repeats the loop and takes the ones that the path adds a number `d` to. In the last
+step's post it looks for the natural-number variable `k` such that every path leads from the place at `v` to the place at
+`v + d`. The invariant is the post with the local's value for it:
+
+    K.count.inv … (s : K.σ) G m _ = m.current = t ∧ ∃ k, (K.i s).toNat = k ∧ k ≤ 2 ∧ P.inv (upd G t (gOut ids rp k)) m
+
+The bound comes from the steps' premises (`k < 2` of the increment). Another local that counts together with the first one
+gets its own equation, so a checked sum of it does not overflow. The number at the entry (the local's start, if the code
+tells it) has to be the place's at the last step before the loop. Without a step before the loop, the walk's own premise says
+where the thread is.
+
+The walk uses `Zig.Conc.Proto.WP.loop_count`: `WP.loop_on` for a loop that ends when the local is a given number, so what
+follows the loop starts at the place of that number.
+
 **No exit post, no step theorem.** `Zig.Conc.Proto.WP.loop_on` (`ZigLean/Sep/Inv/Protocol.lean`) is the loop rule with the
 goal's own post: an iteration that ends the loop goes on with what follows it. So one `fsym` walks the function through
 the loop, and what the thread learns in its last iteration (`ready = true`) stays in the context.
 
-**Outside**, each with its reason in the record (`tests/roadmap/loop-tactics/protocol` has one loop of each):
+**Outside**, each with its reason in the record (`tests/roadmap/loop-tactics/protocol` and `places` have one loop of each):
 
 * a path that repeats the loop without a step (`spin`): nothing says where the thread is;
 * a step from another place than the thread is at (`drop`: the second iteration waits out of the mutex);
-* steps that lead from the place to another one (`swap`): no place is the same at every iteration;
+* steps that lead from the place to another one which no local counts (`swap`, `loose`), or by another number than the one
+  that the iteration adds to the local (`skip`);
+* a counting local that starts at a value which the code does not tell (`sinceArg`: an argument), or at another number than
+  the thread's place (`ahead`);
 * a loop that is entered at another place (`late`), or that no step precedes (`bare`);
 * a loop in the body (`outer`), an exit that the equations do not tell, a call by two of the given steps.
 
@@ -1400,14 +1421,16 @@ the loop, and what the thread learns in its last iteration (`ready = true`) stay
 | `Shared/Handoff/CancelCode` | the same place as `ThreadCode`, with a part in `T` | the wait is a parameter of the code, and its step is a hypothesis of the theorem (`hw`), which no module states by itself | no: it needs that hypothesis as a definition. Its proof uses `WP.loop_on` |
 | `cond-timed` `receive`, `receiveUntimed` | the same place, with the clock's state | the wait's post | no: the instances of the sync contracts that the steps are about are a module that `check.sh` writes for each translation, so no committed module can state the steps |
 | `Threadsync/EventCode` `waitUntilSet` | the waiter at `w1` with its deadline block, and `d ≤ D` | the wait's post; the bound on the stops left from the function's own post | no: the family states no bound on the stops |
-| `Shared/MutexCounter/ThreadCode`, `Shared/Counted/Loop` | the place after `k` rounds, where a local is `k` | the steps move the place, and the local counts them; `Counted` adds the client's own fact `I k` | no: the place moves |
-| `Iogroup/Counter`, `Threads/CounterCode` (4) | the threads spawned or joined so far, the counter's value, memory before the protocol starts | a count, and the function's specification | no: the place moves |
+| `Shared/MutexCounter/ThreadCode` | the place after `k` rounds, where a local is `k` | the steps' posts, and the local that counts | not yet: the family covers it, and the file still has the hand-written invariant |
+| `Iogroup/Counter`, `Threads/CounterCode` (`bump`, the spawns, the joins) | the increments done, the threads spawned or joined so far | the steps' posts, and the local that counts | not yet (4): as the row above; `Threads/CounterCode` has no step theorems |
+| `Shared/Counted/Loop` | the client's own fact `I k`, where a local is `k` | a parameter of the theorem, for every `I`; the walk of the body is a hypothesis (`hbody`) | no: no step of a protocol says what `I` is |
+| `Threads/CounterCode` (the contexts) | the slots below `i` are written, and no thread is spawned | the store's effect on the array | no: `main` runs alone before the protocol starts, so there is no place. It is a fill of an array, in a `WP` |
 | `Atomics/StackCode` | a place where the push is still to do (`g.pushing u`) | a property of the place, not a place; the steps are atomic operations, not calls | no |
 | `Threadsync/CondCode` | the place that the last read state gives (`afterSRead h c (st s)`) | a local | no: the place is a function of a local |
 | `event-reuse` | the round `s.i` of the run, with the states of the clock and of the event | the function's specification | no |
 
-So the statement of the protocol is enough where each iteration ends at the place at which it started. The next members are a
-place that a local counts (7 loops) and a bound on the stops (1).
+So the statement of the protocol is enough where each iteration ends at the place at which it started, or at one that a local
+counts. The next steps are the conversion of the 5 loops marked "not yet", and a bound on the stops (1).
 
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
@@ -2036,7 +2059,7 @@ one of them. "Asked" gives the generator's own reason for the loop.
 
 | Loops | Count | Family | Why |
 |---|---|---|---|
-| `WP.loop` over a protocol: `Proofs/Atomics`, `Iogroup`, `Shared` (3), `Threads` (4), `Threadsync` (2); `tests/roadmap/cond-timed` (2), `event-reuse` (1) | 14 | none | the iterations move the thread's place, or the place is not one that a step of the protocol gives; each loop's reason is in "Loops over a protocol's shared state" |
+| `WP.loop` over a protocol: `Proofs/Atomics`, `Iogroup`, `Shared` (3), `Threads` (4), `Threadsync` (2); `tests/roadmap/cond-timed` (2), `event-reuse` (1) | 14 | none | 5 are in the protocol family's reach and not converted yet; for the others, the place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |

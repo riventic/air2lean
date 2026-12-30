@@ -445,12 +445,12 @@ def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (afte
       used := used.push x
   nameless (xs.filter (!used.contains ·)) do
   let reserved := [`σ, `G, `m] ++ (if locals?.isSome then [`s, `K] else [])
-  let mut binders := ""
-  for x in used.reverse do
+  for x in used ++ after.vars do
     let d ← x.fvarId!.getDecl
     if !d.binderInfo.isInstImplicit && (d.userName.hasMacroScopes || reserved.contains d.userName) then
       throwError "a variable of the step `{rule}` with the name `{d.userName}`"
-    binders := binders ++ (← binder x text)
+  let mut binders := ""
+  for x in used.reverse do binders := binders ++ (← binder x text)
   let (P, γ) := (← text after.proto, ← text (← inferType after.place))
   let cur ← text after.thread
   let vars ← after.vars.mapM fun v => do
