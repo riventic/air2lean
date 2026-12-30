@@ -2125,7 +2125,7 @@ def itemSwitch (f : Func) : Bool :=
   let tys := instTys f
   (allInsts f.body).any fun i => match i.op with
     | .switchBr v .. | .loopSwitchBr v .. =>
-      (valTy? tys v).any fun t => f.types[t]? matches some .bool | some (.errorSet _)
+      (valTy? tys v).any fun t => (f.types[t]? matches some .bool | some (.errorSet _))
     | _ => false
 
 /-- The rules of the comparisons in a `switch`: of an `enumSwitch`, a constructor's tag against the items' tags; of an
