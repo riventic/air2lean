@@ -280,7 +280,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let deep := if depth ≤ 200 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
     let after := if carried i then ", with its values with undefined parts carried as bytes (`Sem.carryProgram`)" else ""
     lines := lines ++ #[s!"/-- `{g.name}` as exported, decoded (`normalizeCanonical`), before every rewrite{after}. -/",
-      s!"{deep}def raw_{i} : Func :=\n  {quoted}", ""]
+      s!"{deep}noncomputable def raw_{i} : Func :=\n  {quoted}", ""]
   let sources := (Array.range raw.funcs.size).map fun i => s!"raw_{i}"
   lines := lines ++ #["/-- The exported program. -/",
     s!"def rawProgram : Program := \{ program with funcs := {Certificate.arr id sources} }", "",
