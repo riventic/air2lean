@@ -3872,7 +3872,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: E03, claude/e03-compiled-premises (2026-12-26).
 
-Progress: #1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. All 45 parts passed at d2f285b7fc, a commit of main, with kernel replay and `theorem_universe.py combine` (2026-12-30). Closes when they pass at the commit that closes E03; that run started on 2026-12-30 at ceede42c5b.
+Progress: #1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. All 45 parts passed at d2f285b7fc and at ceede42c5b, both commits of main, with kernel replay and `theorem_universe.py combine` (2026-12-30). Closes together with E03.
 
 Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file was audited by `theorem_universe.py audit`, whose report was not compared before #1613, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
 

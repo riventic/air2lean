@@ -45,7 +45,7 @@ In the order in which it should be finished.
 
 | ID | What is missing for acceptance | Where it stands |
 |---|---|---|
-| [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | passed at d2f285b7fc (45 of 45 parts, `combine`); running again at ceede42c5b; then the findings of the acceptance review |
+| [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | passed at ceede42c5b (45 of 45 parts and `combine`, 2026-12-30); open: two decisions of the maintainer |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
 | [P09](#p09-generated-invariants) | loop families without a generator (44 loops); join states of the patched arena's `alloc` | next families below |
 | [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | `claude/v01-asm-semantics`, `claude/v01-futures`; steps 7 to 9 |
@@ -54,12 +54,12 @@ In the order in which it should be finished.
 ### E03: environment operations
 
 - **Open clause:** no claim without an explicit boundary. The audit compares the premises of the committed fixtures'
-  compiled theorems with the index. All 45 parts passed at d2f285b7fc on 2026-12-30
+  compiled theorems with the index. All 45 parts passed at d2f285b7fc and again at ceede42c5b on 2026-12-30
   ([premise-index-committed-fixtures](docs/engine-ledger.md#row-premise-index-committed-fixtures), #1613, #1638).
 - **Done:** a translation made at check time is compared by its gate (#1600). A thread's start, `await` and `cancel` may change the caller's `errno` (#1588, #1609).
 - **Review of the acceptance text (2026-12-30):** no claim without a boundary was found. Two points are the maintainer's: a contract for
   the WASM import `boxhub_rule_decide`, or its exclusion, and one sentence in ENV-03 (the model's `close` never fails).
-- **Next:** the same audit at current main, then those two points.
+- **Next:** those two points; the audit is complete.
 - **Beside it:** `Io.Threaded.operate`, for which a thread's `threadlocal` instances are now a resource
   ([threaded-status-word](docs/engine-ledger.md#row-threaded-status-word),
   [fork-join-tls](docs/engine-ledger.md#row-fork-join-tls)); a turn budget for the event contract and charged
