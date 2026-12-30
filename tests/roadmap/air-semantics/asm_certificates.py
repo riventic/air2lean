@@ -141,7 +141,8 @@ def check_part(namespace, gen, cert):
                if part == namespace]
     if namespace == 'Pack':
         mutants += [(reject_table, name, cert, *mutation) for name, mutation in TABLE.items()]
-    test_lean.together(mutants)
+    if mutants:
+        test_lean.together(mutants)
 
 
 def main():

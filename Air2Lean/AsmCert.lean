@@ -166,6 +166,7 @@ def rowFacts (dialect : Dialect → String) (ns : String) (frag : Array Func) : 
   for ((o, rw), k) in outs.zipIdx do
     lines := lines.push s!"theorem asmRw_{k} : AsmOperand.isReadWrite {o} = {bool rw} := by decide +kernel"
   let names := (List.range rows.size).map (s!"asm_{·}") ++ (List.range outs.size).map (s!"asmRw_{·}")
+  let names := if rows.any fun (_, d, _) => d.isa.any (·.mayFault) then names ++ ["Zig.Asm.isaFault_eq"] else names
   unless names.isEmpty do
     lines := lines ++ one s!"attribute [local air_sem] {" ".intercalate names}"
   return lines

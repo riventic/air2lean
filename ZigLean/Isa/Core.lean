@@ -328,4 +328,14 @@ def isaFault {α : Type} (fault : Option Zig.Isa.Fault) (v : α) : Result α :=
 @[simp] theorem isaFault_unspecified {α : Type} (v : α) :
     isaFault (some .unspecified) v = throw .unspecified := rfl
 
+/-- The fault of a block without its result. -/
+def isaFails (fault : Option Zig.Isa.Fault) : Result Unit := isaFault fault ()
+
+/-- `isaFault` as a step before the result: with the monad laws, a run after a block that can fault has one form. A
+certificate with such a block (`Air2Lean/AsmCert.lean`) uses it. -/
+theorem isaFault_eq {α : Type} (fault : Option Zig.Isa.Fault) (v : α) :
+    isaFault fault v = isaFails fault >>= fun _ => pure v := by
+  match fault with
+  | none | some .trap | some .unspecified => rfl
+
 end Zig.Asm
