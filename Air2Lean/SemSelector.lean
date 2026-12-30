@@ -158,6 +158,60 @@ theorem blind_read {f : Func} {env : Env} (hinv : InvEnv f env) {D : InstId → 
       exact hcell k pt path (hD k (operand_local hinv p hw))
     · exact hg w fun k pt path e => h ⟨k, pt, path, e⟩
 
+/-- An assembly block reads and writes the cells of locals only. -/
+theorem blind_asmStep {f : Func} {env : Env} (hinv : InvEnv f env) {D : InstId → Bool} (hD : NoLocal f D)
+    (run : AsmRun) (i : Inst) : Blind D (asmStep run f env i : StateT Frame M Value) := by
+  have hk : ∀ {o : AsmOperand} {d : AsmCell}, asmCell? f env o = some d → D d.1 = false := by
+    intro o d h
+    obtain ⟨r, -, h⟩ := Option.bind_eq_some_iff.mp h
+    unfold cellOf? at h
+    split at h
+    · rename_i hw; cases h; exact hD _ (operand_local hinv r hw)
+    · cases h
+  have hcells : ∀ d, some d ∈ asmCells f env i.op → D d.1 = false := by
+    intro d h
+    obtain ⟨id, ty, op⟩ := i
+    cases op <;> first
+      | (obtain ⟨o, _, h⟩ := List.mem_map.1 h; exact hk h)
+      | cases h
+  have hwrites : ∀ (cs : List (Option AsmCell)) (vs : List Value), (∀ d, some d ∈ cs → D d.1 = false) →
+      Blind D (asmWrites f (cs.zip vs) : StateT Frame M Unit) := by
+    intro cs
+    induction cs with
+    | nil => intro vs _; exact blind_pure _
+    | cons c cs ih =>
+      intro vs h
+      have hr := fun vs => ih vs fun d hd => h d (List.mem_cons_of_mem _ hd)
+      cases vs with
+      | nil => exact blind_pure _
+      | cons v vs =>
+        cases c with
+        | none => exact hr vs
+        | some c =>
+          obtain ⟨k, pt, path⟩ := c
+          exact blind_bind (blind_cell (h _ List.mem_cons_self) (g := fun o => liftR (cellWrite f pt o (some v) path))
+            fun _ => blind_liftR _) fun _ => blind_bind (blind_setCell _ _) fun _ => hr vs
+  have heval : ∀ s s' : Frame, hide D s = hide D s' → evalAsm run f env s.cells i = evalAsm run f env s'.cells i := by
+    intro s s' hs
+    obtain ⟨id, ty, op⟩ := i
+    cases op
+    case asm source vol clobbers outs ins =>
+      have ho : ∀ o ∈ outs.toList, asmOutput f env s.cells ty o = asmOutput f env s'.cells ty o := fun o _ => by
+        unfold asmOutput
+        cases hc : asmCell? f env o with
+        | none => rfl
+        | some d => simp only [hide_cell hs (hk hc)]
+      simp only [evalAsm, mapM_agree _ _ _ ho]
+    all_goals rfl
+  unfold asmStep
+  split
+  · intro s s' hs
+    simp only [StateT.run_bind, StateT.run_get, pure_bind, heval s s' hs]
+    have h := blind_bind (D := D) (blind_liftMem (M := M) (evalAsm run f env s'.cells i))
+      (fun r => blind_bind (hwrites (asmCells f env i.op) r.2 hcells) fun _ => blind_pure r.1) s s' hs
+    simpa only [StateT.run_bind] using h
+  · exact blind_liftR _
+
 include hcf hargs hview
 
 /-- A body is blind to cells that are neither a local's nor an enclosing labelled switch's. -/
@@ -310,7 +364,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
   case case20 =>
     intro i rest env name nr sp args hop hn ih hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp) rfl
     simp only [execInst, hn]
     exact blind_bind' (blind_offFrame (offFrame_callValue c env name sp args))
       (ok_callValue c (hcf.oracle (BodyOk.cons hreg).1 (by simp [asks, hn])) name sp fun v hv => ho v (List.mem_cons_of_mem _ hv))
@@ -318,7 +372,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
   case case30 =>
     intro i rest env callee args hnf hop ih hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp) rfl
     rw [execInst_call hnf]
     exact blind_bind' (blind_offFrame (offFrame_callPtr c env callee args))
       (ok_callPtr c (hcf.oracle (BodyOk.cons hreg).1 (asks_ptr hnf)) callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
@@ -331,7 +385,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
     intro i rest env v eb hop ihr ihe hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨h1, h2⟩ := BodyOk.cons hreg
-    have ho := operands_noCell hinv h1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv h1 (by simp) (by simp) (by simp) (by simp) rfl
     simp only [execInst]
     refine blind_bind' (Q := (Value.noCell · = true)) (blind_liftR _) (ok_lift ?_) fun w hw => ?_
     · unfold errUnionOperand
@@ -354,7 +408,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
   case case25 =>
     intro i rest env k idx hop hv ih hinv hreg D hD
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp) rfl
     simp only [execInst, hv]
     exact blind_bind' (blind_liftMem _)
       (ok_liftMem (evalMem_cf _ _ _ (evalPure_cf _ _ _ ho) (evalLanes_cf _ _ _ ho) nofun nofun))
@@ -394,7 +448,11 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       (fun n e => h15 n e) (fun n v e => h16 n v e) (fun v b e => h17 v b e)
       (fun k idx e => h18 k idx e) (fun p e => h19 p e) (fun p b e => h20 p b e)
       (fun v cs el e => h21 v cs el e) (fun t v e => h22 t v e)]
-    exact blind_bind' (blind_offFrame (offFrame_evalStep c.prog.asm c.func env _))
+    have hstep : Blind D (evalStep c.prog.asm c.func env ⟨id, ty, op⟩ : StateT Frame M Value) := by
+      cases hm : asmOp op with
+      | true => cases op <;> first | cases hm | exact blind_asmStep hinv hD _ _
+      | false => exact blind_offFrame (offFrame_evalStep c.prog.asm c.func env _ hm)
+    exact blind_bind' hstep
       (evalStep_slotOk hinv (BodyOk.cons hreg).1 (fun p e => h12 p e) fun p v e => h13 p v e) fun v hv =>
       ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2 D hD
 
