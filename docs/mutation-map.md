@@ -99,7 +99,7 @@ The seeded mutants of the generated loop invariants (`tests/roadmap/loop-tactics
 P09) follow the same rule in `tests/roadmap/loop-tactics/invgen_mutants.py`: the mutated `Inv.lean`
 must elaborate and the proof must fail inside the mutant's named theorems.
 
-Four more runners report kills of mutants that are not edits of a retained translation:
+These runners also report kills of mutants that are not edits of a retained translation:
 
 - `tests/roadmap/packed-casts/check.sh` (L07): each line of `expected/wrong.txt` is the result of a
   wrong model of a cast. Put in place of the model's line of that name, it must fail the comparison
@@ -144,6 +144,9 @@ Four more runners report kills of mutants that are not edits of a retained trans
   dropped, another sentinel, a null result admitted; and of the calls that the environment answers
   (`tests/roadmap/interfaces`): no call, two calls, another pointer, other arguments. The
   certificate must fail, first at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
+  (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
+  another error numbering. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/chain_mutations.py` (V02): mutants of the chain from the exported function to the
   canonical one (`Air2Lean/CanonChain.lean`): a link without its condition. The module's own proof must fail.
 - `tests/roadmap/air-semantics/loop_certificates.py` (V02): changes of generated loops (another item of an

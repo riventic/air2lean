@@ -244,8 +244,8 @@ def check_example(binary, ex, work):
     if any(not re.search(rf'^theorem {stem(ex, n)}_view ', text, re.M) for n in certified):
         assert re.search(r'^theorem run_le_gen ', text, re.M)
     if certified:
-        # The step policies are one kernel evaluation (the call graph computed once); each
-        # function's `policy_`/`entry_` lemma is a projection of it.
+        # One theorem states the step policies (the call graph computed once), from a row for each
+        # function; a function's `tick_` theorem is its entry, `policy_`/`entry_` are projections of that.
         assert len(re.findall(r'^theorem policies : program\.tickPolicies =', text, re.M)) == 1, ex
         assert not re.search(r'^theorem (policy|entry)_\w+ .*\n.*decide \+kernel', text, re.M), ex
 

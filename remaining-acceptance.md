@@ -1123,8 +1123,10 @@ functions with a block are covered, a spin hint and two device blocks stay outsi
 over assembly are open (V02).
 `std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureAsync`),
 and the dispatcher writes the task's result into its record; no certificate rule yet (V02).
-Open by function count: flagged float operations and a registry model behind a pointer
-(ledger `sem-model-behind-pointer`).
+A call through a pointer runs a registry model at its address, with the result type of a direct call or of the exported
+signature ([PR1676](https://github.com/riventic/air2lean/pull/1676)); refused with a reason: ledger
+`sem-model-auto-result`, `sem-model-beside-bytes`, `sem-translated-model-cut`.
+Open by function count: flagged float operations.
 
 ## V02 — Normalization and emission preservation
 
@@ -1157,7 +1159,12 @@ cover `@bitCast` between a packed struct and an integer, `bool`, float, enum or 
 conversions and calls of an open interface ([PR1649](https://github.com/riventic/air2lean/pull/1649)), and registers set late in a function without a loop
 ([PR1656](https://github.com/riventic/air2lean/pull/1656)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), labelled switches
 have one library rule (`loop_comm_exit`, `Renumber.execFunc_selectors`, [PR1666](https://github.com/riventic/air2lean/pull/1666); not a loop over a tagged union), and the step
-policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). Open: casts between a packed struct and an array or a vector, calls of OS rows, stores of errors of a declared set, untagged unions, tuples, and a complete run of
+policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). A call of an OS row has one certificate rule for the whole
+family, `Cert.osRun_pure`: the call is the row's definition at the operands' values, and nothing of `ZigLean/Os/` is unfolded
+([PR1673](https://github.com/riventic/air2lean/pull/1673)); `sched_getaffinity` is refused by name. A function with allowlisted
+assembly blocks (integer operands, read-write and memory outputs, faults, environment reads) has a certificate whose program
+names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). Open: assembly outputs into a local kept in `Locals`, vector
+operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
 ## V03 — Exporter and compiler correspondence

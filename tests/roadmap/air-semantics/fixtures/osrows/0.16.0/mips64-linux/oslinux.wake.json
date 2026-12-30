@@ -1,0 +1,309 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "big",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-be-v1",
+  "target_triple": "mips64-linux.5.10...6.19-muslabi64",
+  "pointer_bits": 64,
+  "endian": "big",
+  "abi": "muslabi64",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "mips64r2",
+  "features": [
+   "fp64",
+   "gp64",
+   "mips1",
+   "mips2",
+   "mips3",
+   "mips32",
+   "mips32r2",
+   "mips3_32",
+   "mips3_32r2",
+   "mips4",
+   "mips4_32",
+   "mips4_32r2",
+   "mips5",
+   "mips5_32r2",
+   "mips64",
+   "mips64r2"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "oslinux.wake",
+ "module": "root",
+ "src": {
+  "file": "oslinux.zig",
+  "module": "oslinux",
+  "decl_line": 81
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 28
+  },
+  {
+   "id": 4,
+   "tag": "bitcast",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 28
+  },
+  {
+   "id": 6,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 4,
+    "func": "os.linux.futex_3arg",
+    "module": "std",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 4
+    },
+    {
+     "ty": 5,
+     "val": "129"
+    },
+    {
+     "ty": 6,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 8,
+   "tag": "ret_safe",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 6
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 6,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 8,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32) usize"
+  },
+  {
+   "k": "struct",
+   "name": "os.linux.FUTEX_OP",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "cmd",
+     "ty": 9
+    },
+    {
+     "name": "private",
+     "ty": 10
+    },
+    {
+     "name": "realtime",
+     "ty": 10
+    },
+    {
+     "name": "_reserved",
+     "ty": 11
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "other",
+   "name": "anyopaque"
+  },
+  {
+   "k": "enum",
+   "name": "os.linux.FUTEX_COMMAND",
+   "module": "std",
+   "tag": 12,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "WAIT",
+     "value": "0"
+    },
+    {
+     "name": "WAKE",
+     "value": "1"
+    },
+    {
+     "name": "FD",
+     "value": "2"
+    },
+    {
+     "name": "REQUEUE",
+     "value": "3"
+    },
+    {
+     "name": "CMP_REQUEUE",
+     "value": "4"
+    },
+    {
+     "name": "WAKE_OP",
+     "value": "5"
+    },
+    {
+     "name": "LOCK_PI",
+     "value": "6"
+    },
+    {
+     "name": "UNLOCK_PI",
+     "value": "7"
+    },
+    {
+     "name": "TRYLOCK_PI",
+     "value": "8"
+    },
+    {
+     "name": "WAIT_BITSET",
+     "value": "9"
+    },
+    {
+     "name": "WAKE_BITSET",
+     "value": "10"
+    },
+    {
+     "name": "WAIT_REQUEUE_PI",
+     "value": "11"
+    },
+    {
+     "name": "CMP_REQUEUE_PI",
+     "value": "12"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 23,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 7,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

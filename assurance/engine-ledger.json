@@ -3363,8 +3363,8 @@
    "title": "The interpreter has no arm for the OS rows",
    "status": "open",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). Open: a certificate rule (`instReason` refuses a function that calls a row, by name), and `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).",
-   "request": "A call that `FCtx.osCall` emits is outside `Sem`, so no function over a futex, clock or lock row of the OS has a certificate.",
+   "progress": "PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). PR #1673: one certificate rule for all of these rows (`Cert.osRun_pure`), also in spawned functions that read the OS environment. Open: `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).",
+   "request": "A call that `FCtx.osCall` emits was outside `Sem`, so no function over a futex, clock or lock row of the OS had a certificate. What is left: `sched_getaffinity`.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
   },
@@ -3763,7 +3763,7 @@
    "title": "No certificate for a register local that is set late in a function with a loop",
    "status": "open",
    "requester": "V02, claude/v02-arrays (2026-12-26)",
-   "progress": "PR #1656: a function without a loop gets its certificate (61 of 82). Open: the 21 functions with a loop. Sampled new certificates that Lean does not accept yet: 6 of asm-crc32 `Crc(...).final` (recursion depth in `lookup_`) and 2 of wasm-correspondence `kernels.int_mix` (0.16.0 and 0.17.1, above 12000 MiB).",
+   "progress": "PR #1656: a function without a loop gets its certificate (61 of 82). Open: the 21 functions with a loop. Sampled new certificates that Lean does not accept yet: 2 of wasm-correspondence `kernels.int_mix` (0.16.0 and 0.17.1, above 12000 MiB).",
    "request": "`simp` takes time exponential in the steps after a store through a pointer in a loop, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig. Needed: the store rule of Air2Lean/SemLocals.lean gives a normal form that later steps do not reopen.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3865,7 +3865,7 @@
    "title": "The census counts certificates that Lean does not check",
    "status": "open",
    "requester": "V02, coordinator (2026-12-27)",
-   "progress": "PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. PR #1654 fixes the certificates of batch 39 that were generated and rejected (array items, loops with a bound around a `try`, a call through a pointer that no function fits) and gives the checker the registries' Lean modules. Measured with the rules of batches 40 and 41 (2026-12-28): undef-values/air 127 of 127 functions check; interfaces/air 275 of 473 (with PR #1645 and PR #1653), 198 rejected and not pinned, because `update` needs the result of every certificate, so `certificate_check.py run --only interfaces/air` exits 1 until the next complete `update`. The 198: (a) all 166 functions of interfaces/air/*/kinds, whose certificates need more than 12000 MiB; main at 8ebca70691 is no better: all 76 functions that had a certificate there are rejected for the same reason; (b) 32 functions of lists, pair, scalars and wide on Zig 0.14.1 and 0.15.2, certified since PR #1649, whose shared theorem `runConc_le_gen` reaches the recursion depth (lists, pair) or 200000 heartbeats (scalars, wide); smallest example interfaces/air/0.15.2/lists, a concurrent table of two functions (`lists.freeAll`, `mem.Allocator.destroy`). PR #1645 evaluates the step policies on reduced terms (`Air2Lean/PolicyEval.lean`): 865 of the 970 pinned functions check; the pin still names them until the complete `update`. It does not remove (a) and (b). (c) std-sha2 (12 functions) and emit-large (45): no certificate checks, not for memory (at most 9110 MiB): Lean's compiler reaches its recursion depth on the definitions of the long quoted functions (`source_3` and `source_8`; `source_9`, `source_7` and `source_12`), and `program` depends on them. (d) 48 pinned functions of vector-layouts/air-strided-lanes, for memory or heartbeats, and 4 of `fill.receiveAll`. (e) `u192Lanes` of big-endian/air/0.16.0/wide_align/s390x-linux, certified since PR #1653: a vector made of literal lanes is a plain aggregate in the normal form, and the rule of the cast to an array (`laneCast_vec`) takes only `Value.ofVec`. Open: these causes, a complete run over the functions that the generator certifies (sampled ones that Lean does not accept: row cert-late-register; one certificate of undef-values/air/0.16.0 with 35 functions and the one of io-open/air/0.17.1 need more memory than their lanes had and were not run), a scheduled job for it, and the functions of modules with a recursive declaration group (557), which it does not elaborate.",
+   "progress": "PR #1618: tests/roadmap/air-semantics/certificate_check.py elaborates the certificate of every translation of the census and reads the axioms of its theorems; certificate-failures.json pins the functions whose certificate Lean rejects and may only shrink; the census counts them apart. Measured at da969df82f: 5744 of 6714 functions check and 970 are pinned, 934 of them for memory. PR #1654 fixes the certificates of batch 39 that were generated and rejected (array items, loops with a bound around a `try`, a call through a pointer that no function fits) and gives the checker the registries' Lean modules. Measured with the rules of batches 40 and 41 (2026-12-28): undef-values/air 127 of 127 functions check; interfaces/air 275 of 473. PR #1677 gives each step policy a number and evaluates it over a table (`Air2Lean/PolicyTable.lean`), and cuts the shared theorem of the concurrent programs: interfaces/air 473 of 473 functions check, at most 8862 MiB and 969 s for one certificate. This removes causes (a), the memory of `kinds`, and (b), the recursion depth and heartbeats of `runConc_le_gen`. PR #1645 evaluates the step policies on reduced terms (`Air2Lean/PolicyEval.lean`): 865 of the 970 pinned functions check; the pin still names them until the complete `update`. (c) std-sha2 (12 functions) and emit-large (45): no certificate checks, not for memory (at most 9110 MiB): Lean's compiler reaches its recursion depth on the definitions of the long quoted functions (`source_3` and `source_8`; `source_9`, `source_7` and `source_12`), and `program` depends on them. (d) 48 pinned functions of vector-layouts/air-strided-lanes, for memory or heartbeats, and 4 of `fill.receiveAll`. (e) `u192Lanes` of big-endian/air/0.16.0/wide_align/s390x-linux, certified since PR #1653: a vector made of literal lanes is a plain aggregate in the normal form, and the rule of the cast to an array (`laneCast_vec`) takes only `Value.ofVec`. Open: these causes, a complete run over the functions that the generator certifies (sampled ones that Lean does not accept: row cert-late-register; one certificate of undef-values/air/0.16.0 with 35 functions and the one of io-open/air/0.17.1 need more memory than their lanes had and were not run), a scheduled job for it, and the functions of modules with a recursive declaration group (557), which it does not elaborate.",
    "request": "`air2lean --air-certificate` writes a certificate, and the census counts its functions as certified. Only the certificates of the examples and of a few fixtures are elaborated. Nothing false is proved, because an unchecked certificate is no theorem, but the count is an upper bound and V02's acceptance asks for a checked relation. Needed: a run that elaborates the certificate of every translation of the census, a pinned list of the ones that fail, which may only shrink, and a census that counts the checked ones.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3875,7 +3875,7 @@
    "title": "The kernel's comparison of long type names costs the square of their length",
    "status": "open",
    "requester": "V02, claude/v02-cheap-certs (2026-12-27)",
-   "progress": "Each called function type has a theorem of its own (`policies_targets_i`, `Eval.targets_of` in Air2Lean/PolicyEval.lean), so its memory is freed before the next. It compares the called type with the taken functions as they are found (`Eval.refs`), no longer the names of the taken functions with one another (2026-12-27; tests/roadmap/global-init on air-threaded: from more than 12 GB to 5.6 GB). A table that gives each name a number, checked by `rfl`, was measured and not kept: 4 s in the kernel, but 17 s in Lean's elaborator for each table.",
+   "progress": "Each called function type has a theorem of its own (`policies_targets_i`, `Eval.targets_of` in Air2Lean/PolicyEval.lean), so its memory is freed before the next. It compares the called type with the taken functions as they are found (`Eval.refs`), no longer the names of the taken functions with one another (2026-12-27; tests/roadmap/global-init on air-threaded: from more than 12 GB to 5.6 GB). A table that gives each name a number, checked by `rfl`, was measured and not kept: 4 s in the kernel, but 17 s in Lean's elaborator for each table. PR #1677 numbers the policies (`Air2Lean/PolicyTable.lean`), and `Eval.tickPolicies_of` is now there; `Eval.targetsIn` still compares type names, so the row stays open.",
    "request": "The kernel turns a string literal into bytes by nested `List.concat`, so reading the first characters of a name of n characters takes about n steps for each. `Eval.targetsIn` compares the name of a called function type with the names of all address-taken functions: in tests/roadmap/io-threaded (Zig 0.17.1, 114 names of up to 478 characters) 13 to 21 s for each called type, 66 s and 5.2 GB for all policies together. Programs with `Io.VTable` are affected (6 of the 1273 different certificates of 2026-12-27). Wanted: type names compared by an index into one table of names, in the quoted program or beside it.",
    "workaround_sites": [],
    "deletion_plan": "With an index the theorems `policies_targets_i` go, and `Eval.tickPolicies_of` evaluates the targets itself."
@@ -3913,9 +3913,9 @@
   {
    "id": "sem-model-behind-pointer",
    "title": "The interpreter refuses a call through a pointer that can reach a registry model",
-   "status": "open",
+   "status": "closed",
    "requester": "V01/V02, claude/v01-open-calls (2026-12-28)",
-   "progress": "Not started.",
+   "progress": "DONE (claude/v01-model-pointer): `Program.callRet?` gives a model that is called through its address alone the result type of the exported signature of its function type, `ModelRegistry.check` holds that signature against the binding, and `Program.fnTypeReason` lets the call run `Sem.modelCall`. What stays refused has its own rows: sem-model-auto-result, sem-model-beside-bytes, sem-translated-model-cut.",
    "request": "A function pointer whose type a registry model has can hold the model's address, and `Program.fnTypeReason` refuses the call (20 functions). Needed: `Program.fnAt` gives the model, and the call runs `Sem.modelCall`. Reproducer: tests/roadmap/callbacks.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3967,6 +3967,46 @@
    "requester": "P09, #1662 (2026-12-29)",
    "progress": "Not started.",
    "request": "`numberFrom .start (addWrap (mulWrap v 10) i45) cs = numberFrom .start (v * 10#32 + BitVec.ofNat 32 (c.toNat - 48)) cs`, with `i45.toNat + 48 = c.toNat` known, is not proved: `arithCore` normalizes both sides and then compares the calls as atoms, and `congrApp` sees the sides before the normalization. So a loop that parses digits through casts gets no generated invariant. Wanted: `congrApp` on the normalized sides.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "sem-model-auto-result",
+   "title": "The interpreter refuses a registry model of a Zig function that is reached through its address alone",
+   "status": "open",
+   "requester": "V01, claude/v01-model-pointer (2026-12-30)",
+   "progress": "Not started.",
+   "request": "The export writes no result type for a function type of the calling convention `auto` (`fn_types`, docs/air-json.md), so `Program.callRet?` has none for a model without a direct call, and `Program.fnTypeReason` refuses the call. No census function has it. Two ways out. (A) Take the type from the calls through a pointer of the type: `Alike.of_shells` then needs the same pointer calls in both programs (`sameCalls (openKeyK ..)`), and `callRet?_renumber` and `sameModels_renumber` need `Inj (σ f)`; these narrow existing lemmas, so it is the maintainer's decision. (B) The exporter writes `ret` for `auto` too (`writeFnType` and the signature walk in zig-patch/air-json/json.zig, one source for all versions), and `Schema.fnTypeKeys` and `Json.parseFnTypes` read it; no lemma changes. Its cost: new patched compilers for the four versions, and new exports: 10132 of the 10656 committed exports with the table have an `auto` entry, though only those that need the type must change while the field is optional. The AIR golden comparison ignores `fn_types`, but the result types that only a signature names are appended to `types`; an `std.Io` user would list those of about a hundred `Io.VTable` slots. Reproducer: `fn.model.auto` and `fn.reason.model.auto` in tests/roadmap/air-semantics/SemArms.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-model-beside-bytes",
+   "title": "The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes",
+   "status": "open",
+   "requester": "V01, claude/v01-model-pointer (2026-12-30)",
+   "progress": "Not started.",
+   "request": "`Sem.carryProgram` converts the arguments and the result of a pointer call once for all its targets, and a registry model takes and gives values, so `Program.targetsReason` refuses the mix. The generated call converts per arm (`FCtx.callResult`). Needed: a conversion per target at the call. No census function has it. Reproducer: `fn.reason.model.bytes` in tests/roadmap/air-semantics/SemArms.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-translated-model-cut",
+   "title": "Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function",
+   "status": "open",
+   "requester": "V01, claude/v01-model-pointer (2026-12-30)",
+   "progress": "Not started.",
+   "request": "`Program.fnRow?` gives `none` (illegal behaviour) for every address-taken function without AIR under the translated io model. `FCtx.lowerCall` throws `.illegal` only for a name outside `funcNames`, which has the registry's models, so there the generated code calls the model while `Sem` says `.illegal`. `Program.fnTypeReason` refuses such a call (`Program.cutsModel`), so no function counts as covered and no certificate is offered. Needed: `none` only for a name that is no model either (`!p.isModel name`). `Program.fnTable_map` then needs `(hmodels : q.models = p.models)`, which its one user `fnLookup_map` has. No committed translation has a registry model's address under that io model. Reproducer: `fn.reason.model.cut` in tests/roadmap/air-semantics/SemArms.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "runtime-root-conc-logic",
+   "title": "The runtime root still reaches the proofs of the schedule logic",
+   "status": "open",
+   "requester": "coordinator, #1675 (2026-12-30)",
+   "progress": "Not started. The float proofs, `ZigLean.Conc.Fair` and `ZigLean.Conc.Total` left the root in #1675.",
+   "request": "`ZigLean` imports `ZigLean.Conc`, which imports `ZigLean.Conc.Logic` (98 theorems) and `ZigLean.Conc.Progress` (5 theorems, imports `Logic`). A change of the scheduler that breaks one of these proofs stops every differential build, so a mutant of it has a setup error, not a verdict. It is not the split of #1675, because generated code uses the logic: `Tgt.spawnInit` names `Zig.Conc.Proto`, the loop specifications name `Zig.Conc.Proto.WP` and are proved by the theorem `WP.loop`, and `Zig.spinLoopHintC` is defined in `Progress`. 34 tracked files that name the logic reach it only through the root, 29 of them translations. Wanted: a module with `Proto` and the program primitives for the root; the emitter writes `import ZigLean.Conc.Logic` where it writes a loop specification of a concurrent function, and the translations are regenerated; then `ZigLean.Conc.Logic` joins the theory floor (`assurance/runtime-root.json`).",
    "workaround_sites": [],
    "deletion_plan": ""
   }
