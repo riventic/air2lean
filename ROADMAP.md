@@ -47,7 +47,7 @@ In the order in which it should be finished.
 |---|---|---|
 | [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | at 8f466e0fbb 43 of 45 parts pass; part 5: #1660; part 11: `claude/v02-carry-total`; then all parts again |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
-| [P09](#p09-generated-invariants) | loop families without a generator (44 loops); join states of the patched arena's `alloc` | next families below |
+| [P09](#p09-generated-invariants) | loop families without a generator (40 loops); join states of the patched arena's `alloc` | next families below |
 | [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | `claude/v01-asm-semantics`, `claude/v01-futures`; steps 7 to 9 |
 | [V02](#v01-and-v02-certified-translation) | a certificate that Lean accepts for every accepted translation | `claude/v02-certs-accepted`; steps 7, 10 and 12 below |
 
@@ -80,11 +80,11 @@ In the order in which it should be finished.
   hand-written states where paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612).
   Two attempts at the cost of one walk (#1617, #1655) lose proofs or make the slowest one slower and do not land
-  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 44 hand-written loop
+  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 40 hand-written loop
   invariants remain, listed by family in [invariant synthesis](docs/invariant-synthesis.md).
 - **Done last:** the order of a binary heap in both directions (#1636); loops of a labelled `switch` (#1662), but for a computed
-  next state (`countdown`, 2).
-- **Next families:** concurrent protocol loops (18), the two outer loops of `des_queue_drain` (16, in 8 translations),
+  next state (`countdown`, 2); waits on a protocol's shared state (#1672).
+- **Next families:** the other concurrent protocol loops (14), the two outer loops of `des_queue_drain` (16, in 8 translations),
   the running dot product (4), loops that call through a function pointer.
 ### V01 and V02: certified translation
 
@@ -195,7 +195,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | 1 |
 | [invgen-switch-loop](docs/engine-ledger.md#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | 1 |
 | [invgen-heap-order](docs/engine-ledger.md#row-invgen-heap-order) | No generator family states the order of a binary heap | 1 |
-| [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 2 |
+| [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 10 |
 | [invgen-credit-call-loop](docs/engine-ledger.md#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | 1 |
 | [invgen-device-trace](docs/engine-ledger.md#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | 1 |
 | [invgen-sweep-slice-items](docs/engine-ledger.md#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | - |

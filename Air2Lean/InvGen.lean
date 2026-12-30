@@ -462,6 +462,8 @@ def contractOf (rule : Name) : MetaM Name := do
       return rule
     if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isAppOf `Zig.ItemSpec) then return rule
     if info.isTheorem && concl.isAppOf ``Eq then return rule
+    -- (a step of a protocol: `Air2Lean/InvGenProtocol.lean` finds the calls that make it)
+    if info.isTheorem && concl.isAppOf `Zig.Conc.Proto.WP then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
     -- (a pure function's call is lifted into the triple's monad)
     let cmd := unlift cmd
@@ -3057,13 +3059,16 @@ invariant (`none`), and the function that runs the loop with its fingerprint (`f
 `docs/stable-generation.md`), so that a stale file says which loops' functions changed. `states`
 (the module's allocator states, `Air2Lean.InvGen.statesOf`) follow the loops, each with its entry in
 the record's `states`: its family or why it has no invariant, and the function that creates it. The
-current environment must import `ZigLean.Sep.Fsym.AutoAll`: the pruning walks run `fsym`. -/
+current environment must import `ZigLean.Sep.Fsym.AutoAll`: the pruning walks run `fsym`.
+`shared`: the loops of the code structures of `module`, which is no translation then
+(`Air2Lean/InvGenProtocol.lean`): the file is about them. -/
 def generate (module ns : Name) (generator inputs : Json) (specs contracts : Array Name := #[])
     (fingerprints : Array (String × String)) (pointees : Pointees := {})
-    (states : Array StateOut := #[]) (families last : Array Family := #[]) :
+    (states : Array StateOut := #[]) (families last : Array Family := #[])
+    (shared : Array (Name × Name) := #[]) :
     MetaM (String × Array (String × String)) := do
   let rules ← contracts.mapM fun r => return (← contractOf r, r)
-  let all ← loopsOf module ns
+  let all ← if shared.isEmpty then loopsOf module ns else pure shared
   if all.isEmpty && states.isEmpty then
     throwError "module {module} runs no `Zig.loop` and has no allocator state"
   -- The inner loops that each body runs. A loop is generated after them: the walks of its step

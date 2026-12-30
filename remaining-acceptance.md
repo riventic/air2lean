@@ -993,7 +993,10 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   (`ZigLean/Sep/Inv/Sift.lean`), used by `des_queue_drain` in 8 translations.
 - **Loops of a labelled `switch`** (2026-12-29). Generated since [PR1662](https://github.com/riventic/air2lean/pull/1662): the rank of the states, the measure and the
   invariant, from a function of the specification that says what a state has still to compute (`Air2Lean/InvGenSwitch.lean`), used
-  by the tokenizer of `dispatch-templates`. 44 hand-written loop invariants remain.
+  by the tokenizer of `dispatch-templates`.
+- **Loops over a protocol's shared state** (2026-12-29). Generated from the protocol's steps where each iteration ends at the
+  place at which it started (`Air2Lean/InvGenProtocol.lean`): the waits of the hand-off (`std.Thread` and `Io`), of `late` and of
+  the gate. 40 hand-written loop invariants remain, 14 of them over a protocol.
 
 ## I01 — Zig build integration and root selection
 

@@ -72,7 +72,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
 | [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/dispatch/CountdownProof.lean` | Delete the hand-written `inv` of the file once the family generates it. |
 | [invgen-heap-order](#row-invgen-heap-order) | No generator family states the order of a binary heap | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/wasm-correspondence/WasmCorrespondence/Queue.lean` | Delete the hand-written invariants of the four loops once the family generates them. |
-| [invgen-protocol-loop](#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | P09, claude/p09-switch-loops (2026-12-26) | `Proofs/Sync/Gate/IoCode.lean`, `Proofs/Threads/CounterCode.lean` | Delete the hand-written invariants once the family generates them. |
+| [invgen-protocol-loop](#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | P09, claude/p09-switch-loops (2026-12-26) | `Proofs/Atomics/StackCode.lean`, `Proofs/Iogroup/Counter.lean`, `Proofs/Shared/Counted/Loop.lean`, `Proofs/Shared/Handoff/CancelCode.lean`, `Proofs/Shared/MutexCounter/ThreadCode.lean`, `Proofs/Threads/CounterCode.lean`, `Proofs/Threadsync/CondCode.lean`, `Proofs/Threadsync/EventCode.lean`, `tests/roadmap/cond-timed/CondTimed/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete the hand-written invariants once the family generates them. |
 | [invgen-credit-call-loop](#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/queue-adt/QueueAdt/Bounds.lean` | Delete `allInv` once the family generates it. |
 | [invgen-device-trace](#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/volatile-effects/DeviceEffects/Proofs.lean` | Delete the hand-written invariant once the family generates it. |
 | [invgen-sweep-slice-items](#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | P09, claude/p09-switch-loops (2026-12-26) | - | None: nothing works around it. |
@@ -3635,11 +3635,11 @@ Deletion plan: Delete the hand-written invariants of the four loops once the fam
 
 Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
 
-Progress: Not started.
+Progress: claude/p09-protocol-loop: generated for the loops of code structures whose iterations end at the place where they started (`Air2Lean/InvGenProtocol.lean`): the invariant is the post of the protocol's last step on the paths that repeat the loop, and `WP.loop_on` (`ZigLean/Sep/Inv/Protocol.lean`) needs no exit post and no step theorem. The waits of the hand-off (2), of `late` and of the gate use it. Open, 14 loops: a place that a local counts (7), a bound on the stops left (`EventCode`), a step that is a hypothesis of the theorem (`CancelCode`), steps that no committed module states (cond-timed, 2), a place that a local or a property gives (`CondCode`, `StackCode`), and rounds of the function's own specification (event-reuse). docs/invariant-synthesis.md has the table.
 
 Request: 18 loops speak of a lock, a futex word or ghost tokens (`WP.loop`). The source of the invariant may have to be the statement of the protocol.
 
-Workaround sites: `Proofs/Sync/Gate/IoCode.lean`, `Proofs/Threads/CounterCode.lean`
+Workaround sites: `Proofs/Atomics/StackCode.lean`, `Proofs/Iogroup/Counter.lean`, `Proofs/Shared/Counted/Loop.lean`, `Proofs/Shared/Handoff/CancelCode.lean`, `Proofs/Shared/MutexCounter/ThreadCode.lean`, `Proofs/Threads/CounterCode.lean`, `Proofs/Threadsync/CondCode.lean`, `Proofs/Threadsync/EventCode.lean`, `tests/roadmap/cond-timed/CondTimed/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean`
 
 Deletion plan: Delete the hand-written invariants once the family generates them.
 
