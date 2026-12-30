@@ -458,7 +458,8 @@ def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (afte
   -- (a quantifier or a weaker connective would take what follows it)
   let conj (e : Expr) : MetaM String := do
     let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf
-    return if bare then s!"{← text e} ∧" else s!"({← text e}) ∧"
+    let e ← text e
+    return if bare then s!"{e} ∧" else s!"({e}) ∧"
   let parts := #[s!"m.current = {cur} ∧"] ++ vars ++ (← after.facts.mapM conj)
   let locals ← match locals? with
     | some s => do
