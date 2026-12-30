@@ -665,6 +665,62 @@
       },
       "block_sha256": "61fb0f9325f58139bbf734c98be62ddfaba0e7c55c2d40d4e20044e249d3301f"
     },
+    "tests/roadmap/air-semantics/asm_certificates.py#asm-arguments-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_certificates.py"
+      },
+      "entry_sha256": "2d21898b9ed9cf2e2f5e5b86ba8b43384991be72243c5476ad012c20646c3562"
+    },
+    "tests/roadmap/air-semantics/asm_certificates.py#asm-environment-read-once": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_certificates.py"
+      },
+      "entry_sha256": "633ed41a2c38fa7ec6b6f99d1e40eec32ca1613df938dd6d95c038f28393b650"
+    },
+    "tests/roadmap/air-semantics/asm_certificates.py#asm-fault-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_certificates.py"
+      },
+      "entry_sha256": "cdf3f6c516ffa7f174dc07fe25f6c5da8e165eb0b7b29e31eca8912f7e0b07c9"
+    },
+    "tests/roadmap/air-semantics/asm_certificates.py#asm-guard-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_certificates.py"
+      },
+      "entry_sha256": "6251d038c1ced46e9a120a9e2d8850773736fb7bba5f58e33aaa0a888b42974e"
+    },
+    "tests/roadmap/air-semantics/asm_certificates.py#asm-other-definition": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_certificates.py"
+      },
+      "entry_sha256": "1e367271799a13a1c7fb5246d191b414b61f075dd813b06c4cc3315eb9cc29b2"
+    },
+    "tests/roadmap/air-semantics/asm_certificates.py#asm-row-missing": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_certificates.py"
+      },
+      "entry_sha256": "88cbce5c9461d892df19ff24c2b4ae78c0ee9c445229237cd3f13a91ce140dfb"
+    },
+    "tests/roadmap/air-semantics/asm_certificates.py#asm-row-other-definition": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_certificates.py"
+      },
+      "entry_sha256": "656c762bf0da83b0f7a6e844f228f9ef16dc0078523a65d7b01a511551a9aa99"
+    },
+    "tests/roadmap/air-semantics/asm_certificates.py#asm-stored-elsewhere": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/asm_certificates.py"
+      },
+      "entry_sha256": "1af21b3bc5ed1d2c79496680c1da2c21088d071d7ea7f3e6018016405d516d18"
+    },
     "tests/roadmap/air-semantics/asm_mutations.py#asm-alias-unchecked": {
       "killed_by": {
         "kind": "check",
