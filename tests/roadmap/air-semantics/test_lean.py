@@ -1519,23 +1519,34 @@ def check_regressions():
         assert result.returncode == 0, result.stdout + result.stderr
 
 
+# The options of a deep quotation of an exported function after its comment, which is no Lean syntax.
+COMMENT_FIRST = re.compile(r'^(set_option maxRecDepth \d+ in\n)(/-- .* -/\n)(?=noncomputable def raw_)', re.M)
+
+
 def check_long_quotation(binary, tmp):
     """A certificate reduces its quoted functions and never runs them (`noncomputable`): Lean's compiler does not
     get through the quotation of a long function, here the compression functions of SHA-2."""
-    _, cert, _ = certify(binary, ROOT / 'tests/roadmap/std-sha2/air/linux/0.17.1', tmp, 'LongQuotation', 'sha2.')
+    _, cert, _ = certify(binary, ROOT / 'tests/roadmap/std-sha2/air/linux/0.15.2', tmp, 'LongQuotation', 'sha2.')
     source = re.sub(r'^import LongQuotationGen\n', '', cert.read_text(), flags=re.M)
     program = source.index('\n\n', source.index('\ndef program : '))
+    exported = re.findall(r'^(?:set_option maxRecDepth \d+ in\n)?/-- .* -/\nnoncomputable def raw_\d+ : .*?\n\n', source, re.M | re.S)
+    assert len(exported) == len(re.findall(r'def raw_\d+ : ', source)), 'every exported function'
+    text = '\n\n'.join((source[:program], *exported, 'end LongQuotation.AirCert\n'))
     quotations = tmp / 'Quotations.lean'
-    quotations.write_text(source[:program] + '\n\nend LongQuotation.AirCert\n')
+    quotations.write_text(text)
     check_certificate(quotations, tmp)
-    print('long quotations: the program of std-sha2 elaborates')
-    name, mutant = 'quotation-compiled', tmp / 'CompiledQuotations.lean'
-    mutant.write_text(quotations.read_text().replace('noncomputable ', ''))
-    result = run_certificate(mutant, tmp)
-    assert result.returncode != 0 and 'maximum recursion depth has been reached' in result.stdout, \
-        (name, result.stdout[-2000:], result.stderr[-2000:])
-    log_kill(SELF, name, SELF)
-    print(f'mutant {name}: rejected')
+    print(f'long quotations: std-sha2 elaborates, with {len(exported)} exported functions')
+    after_comment, count = COMMENT_FIRST.subn(r'\2\1', text)
+    assert count, 'no deep quotation of an exported function'
+    for name, mutated, error in (
+            ('quotation-compiled', text.replace('noncomputable ', ''), 'maximum recursion depth has been reached'),
+            ('quotation-option-after-comment', after_comment, "unexpected token 'set_option'")):
+        mutant = tmp / f'Mutant-{name}.lean'
+        mutant.write_text(mutated)
+        result = run_certificate(mutant, tmp)
+        assert result.returncode != 0 and error in result.stdout, (name, result.stdout[-2000:], result.stderr[-2000:])
+        log_kill(SELF, name, SELF)
+        print(f'mutant {name}: rejected')
 
 
 def check_round_trip():
