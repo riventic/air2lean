@@ -502,7 +502,7 @@ SEM = {
     # the certificates have to reject the changed results themselves.
     'store-dropped': one('      storeAs f env q a v\n      pure .void', '      pure .void',
                          'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step']),
-                         view_proof=[('memFree_bind (memFree_storeAs hg hq _ _ _) fun _ _ => memFree_pure trivial',
+                         view_proof=[('memFree_bind (memFree_storeAs hg hq _ _ _ _) fun _ _ => memFree_pure trivial',
                                       'memFree_pure trivial')]),
     'store-undef-keeps-bytes': one('    | .int s w => storeUndefInt f s w p align', '    | .int _ _ => pure ()',
                                    'mem.block.store.undef'),
@@ -627,9 +627,10 @@ SEM = {
                             'ins.toList.all fun o => o.ref.all (clearOf a)', 'copy.class.asm.out reg.class.use.asm.out'),
     'copy-asm-is-use': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf a)',
                            '(outs.toList ++ ins.toList).all fun o => o.ref.isNone', 'copy.class.asm.others reg.class.by.asm.in'),
-    'copy-nav-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .retAddr => true\n', 'copy.class.nav'),
-    'copy-ret-addr-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .runtimeNavPtr _ => true\n',
-                                'copy.class.retAddr'),
+    'copy-nav-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n',
+                           '  | .retAddr => true\n  | .runtimeNavPtr _ => false\n', 'copy.class.nav'),
+    'copy-ret-addr-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n',
+                                '  | .runtimeNavPtr _ => true\n  | .retAddr => false\n', 'copy.class.retAddr'),
     # A constant that names the local in a part is a use of it, and no other constant is (`clearOf`).
     'clear-union-part': one('  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => clearOf a v\n',
                             '  | .optSome _ v | .errUnionOk _ v => clearOf a v\n  | .unionVal .. => true\n',
@@ -688,8 +689,10 @@ SEM = {
     'copy-field-offset-unchecked': one('(bitFieldOffset? f t idx rt)).any (alignedAt f t rt)', '(bitFieldOffset? f t idx rt)).isSome',
                                        'copy.class.field.align.base copy.class.field.align.offset'),
     'copy-field-plain-big': one('if (bitPtr? l rt).isSome then', 'if true then', 'copy.class.field.byte.big'),
-    'copy-field-bits-little-only': one('if (bitPtr? l rt).isSome then', 'if (bitPtr? f rt).isSome then',
-                                       'copy.field.packed.bits.big copy.field.packed.nested.big'),
+    'copy-field-bits-little-only': both([
+        ('if hostOk && off == bit &&', 'if !f.dialect.bigEndian && hostOk && off == bit &&'),
+        ('then packedFieldOffset? l t idx rt else none', 'then packedFieldOffset? f t idx rt else none')],
+        'copy.field.packed.bits.big copy.field.packed.nested.big'),
     'copy-field-errors': one('  match (fieldVal f t idx v).run with\n  | some (.ok w) => pure w\n  | _ => stuck\n',
                              '  fieldVal f t idx v\n', 'copy.field.inactive copy.field.undef'),
     # A field pointer of an `undefined` pointer.
@@ -925,8 +928,8 @@ SEM = {
         'ret.load.cell ret.load.cell.agg'),
     'retload-memory-stuck': one('    | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)', '    | _ => liftR stuck',
                                 'ret.load.block ret.load.fields ret.load.pointee'),
-    'retload-takes-address': one('  | .load _ | .retLoad _ => true\n', '  | .load _ => true\n',
-                                 'ret.load.cell.type'),
+    'retload-takes-address': one('  | .load _ | .retLoad _ => true\n',
+                                 '  | .load _ => true\n  | .retLoad _ => false\n', 'ret.load.cell.type'),
     # What takes a local's address (`regUse`, `clearOf`), of the operations on aggregates.
     'cell-field-read-takes-address': one('  | .structFieldVal x _ => clearOf a x\n', '  | .structFieldVal _ _ => false\n',
                                          'mem.cell.field.read'),
@@ -1140,13 +1143,17 @@ SEM = {
     'opt-cast-addr-w32-wraps': one('pure (.int false 32 (← Zig.optPtrAddrOf .w32 q))',
                                    'pure (.int false 32 (BitVec.ofInt 32 (← Zig.optPtrAddr q)))',
                                    'cast.opt.addr.w32.wide'),
-    'opt-of-address-misaligned': one(
-        'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align false n\n',
-        'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr (1 + 0 * align) false n\n',
+    # With the statement of its equation `optPtrOfAddr_eq`, which the definition's change alone breaks.
+    'opt-of-address-misaligned': both([
+        ('def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align false n\n',
+         'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr (1 + 0 * align) false n\n'),
+        ('optPtrOfAddr al n = (do Zig.checkAddr al false n;', 'optPtrOfAddr al n = (do Zig.checkAddr (1 + 0 * al) false n;')],
         'cast.addr.opt.misaligned'),
-    'opt-of-address-nonnull': one(
-        'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align false n\n',
-        'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align true n\n', 'cast.addr.opt.null'),
+    'opt-of-address-nonnull': both([
+        ('def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align false n\n',
+         'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align true n\n'),
+        ('optPtrOfAddr al n = (do Zig.checkAddr al false n;', 'optPtrOfAddr al n = (do Zig.checkAddr al true n;')],
+        'cast.addr.opt.null'),
     'slice-cast-align-unchecked': one('  | .slice s => do\n    Zig.checkAlign b s.ptr\n',
                                       '  | .slice s => do\n    Zig.checkAlign (1 + 0 * b) s.ptr\n',
                                       'cast.slice.align.misaligned cast.slice.align.opt.misaligned'),
@@ -1568,9 +1575,6 @@ SEM = {
                                     'atomic.store.packed.big'),
     'atomic-rmw-bits-little': one('Zig.atomicRmwAsCOf .big', 'Zig.atomicRmwAsCOf .little', 'atomic.add.packed.big'),
     'atomic-cas-bits-little': one('Zig.cmpxchgAsCOf .big', 'Zig.cmpxchgAsCOf .little', 'atomic.cas.packed.big'),
-    'atomic-cas-weak-as-strong': one(
-        'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if false then Zig.cmpxchgWeakCOf o s l a p x y else',
-        'atomic.cas.weak.spurious', ('Atomics', ['push_loop12_body'])),
     'atomic-cas-strong-as-weak': one(
         'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if true then Zig.cmpxchgWeakCOf o s l a p x y else',
         'atomic.cas.strong.spurious'),

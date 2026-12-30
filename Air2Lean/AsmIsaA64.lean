@@ -54,8 +54,7 @@ def a64Gpr? (name : String) : Option (Fin 31 × Size) := do
     | 'x' :: ds => some (Size.x, ds)
     | 'w' :: ds => some (Size.w, ds)
     | _ => none
-  guard (!digits.isEmpty && digits.all Char.isDigit)
-  let n ← (String.ofList digits).toNat?
+  let n ← asmNat? digits
   guard (toString n == String.ofList digits)
   if h : n < 31 then some (⟨n, h⟩, sz) else none
 
@@ -122,10 +121,10 @@ def a64Imm? (text : String) : Option Int :=
 /-- The operand text `text` of an instruction (module comment). -/
 def a64Arg (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width)
     (text : String) : Except AsmIsaError A64Arg := do
-  if text.startsWith "%[" then
-    unless text.endsWith "]" && !(text.drop 2 |>.dropEnd 1).contains ']' do
+  if let '%' :: '[' :: rest := text.toList then
+    unless rest.getLast? == some ']' && !rest.dropLast.contains ']' do
       throw (.uncovered s!"operand '{text}' (trailing text)")
-    let (name, modifier) ← match ((text.drop 2).dropEnd 1).toString.splitOn ":" with
+    let (name, modifier) ← match (asmCut (· == ':') rest.dropLast).map String.ofList with
       | [name] => pure (name, "")
       | [name, modifier] => pure (name, modifier)
       | _ => throw (.uncovered s!"operand '{text}'")
@@ -151,7 +150,7 @@ def a64Arg (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width
   if let some v := a64Imm? text then return .imm v
   if let some c := a64Cond? text then return .cond c
   -- A shift needs its amount; an extension's defaults to 0.
-  let words := (text.splitOn " ").filter (!·.isEmpty)
+  let words := (asmPieces (· == ' ') text.toList).map String.ofList
   let amount? : Option Nat := match words with
     | [_, n] => (a64Imm? n).bind fun v => if 0 ≤ v then some v.toNat else none
     | _ => none
@@ -560,7 +559,7 @@ def asmIsaA64 : AsmIsaModel Instr Reg where
   isVec | .v _ => true | .x _ | .nzcv => false
   regName := a64RegName
   covers source stmts := do
-    if source.contains ';' then
+    if source.toList.contains ';' then
       throw (.uncovered "a template with ';': it separates statements on ELF targets and starts a \
         comment on Apple targets (write one instruction per line)")
     for stmt in stmts do

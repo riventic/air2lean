@@ -117,13 +117,30 @@ lookup and derived classification. For each selected function `f`, `air_f` names
 function; native round-trip checks compare the complete program to the decoded golden AIR.
 One theorem `policies` states the step-policy table `program.tickPolicies` (every function's
 loop and entry ticks, the call groups and classifications computed once); each function's
-`policy_f`/`entry_f` reads its entry (`Program.tickPolicy_of_tickPolicies`). The emitter reads the
-same table. Its proof (`Eval.tickPolicies_of`, `Air2Lean/PolicyEval.lean`) is one kernel evaluation of
-the analyses with evaluated lists, each proven equal to the original; the original definitions, written for the
-compiler, take more than 12 GB in the kernel for a program of 25 functions, the evaluated ones 2.4 GB. The
-kernel's work on a string literal grows with the square of its length, and the name of a function type can have
-hundreds of characters: a theorem of its own (`policies_targets_i`) states the targets of each type of an
-indirect call. `Certificate.policiesCert` writes these theorems for any quoted program.
+`tick_f` reads its entry (`Program.tickPolicy_of_tickPolicies`), and `policy_f`/`entry_f`/`frame_f` are
+projections of that. The emitter reads the same table.
+
+The kernel evaluates no analysis on the whole program. Its work on a string literal grows with the square of
+the length, arrays are lists to it, and it keeps what it has computed until the end of a declaration. So the proof
+(`Eval.tickPolicies_of`, `Air2Lean/PolicyTable.lean`) is split:
+
+* `policies_codes` gives each name a number, and `policies_targets_i` the targets of each type of an indirect call.
+* `policies_row_i` states what the analyses read of function `i` (its flags, callees, tasks and call edges, by
+  number). This is the only part that reads function bodies, a declaration for each.
+* `policies_table` evaluates the closures and the call groups on these rows. Sets of names are the bits of a number,
+  which the kernel computes with directly.
+
+`Air2Lean.PolicyCert.write` writes these theorems for any quoted program. The exported program (`rawPolicies`) takes
+the rows of the functions that no rewrite changed from `policies`, and the table too if all rows are equal.
+
+Other facts about the whole program are stated once and read by place, not found by name again:
+
+* A function's lookup and step policy are its place in the program (`Eval.lookup_of_place`, `Program.tickPolicy_of_tickPolicies`).
+* The oracles `gen` and `genC` are lists of the generated definitions (`Sem.answer`, `Air2Lean/CertAnswers.lean`). The
+  equation `gen_at_i` of a name is its place in the list, and the certificate adds it to `air_sem`.
+* `plain_i` states for 32 callees at once that they are no panic handler and have no thread or OS model
+  (`Air2Lean/CertCallees.lean`). The symbols of these models are numbers that the library computes (`Eval.modelCodes`).
+* `fnTable_i` is the table of a function type, for all calls through a pointer (`Air2Lean/CertIndirect.lean`).
 
 A requested certificate that cannot be built at all (the compiler metadata of a recursive
 group, an inconsistent proof clique) fails the
@@ -207,8 +224,9 @@ Per instruction family, the emission strategy and its proof obligation:
 | Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; in memory whole, by its tag and by its fields; not in an optional or another union, not from a call, not a register local built field by field |
 | Globals | a pointer constant into a global with a block, as the operand of an access | `⟨some b, off⟩`, with `b` the block in `mem0` | normalization: `Global.block` is part of the certificate's program, whose blocks the generator compares with the emitter's table first (`Certificate.withBlocks`; tables that differ leave every global without a block) | **done** for every global that has a block (row *Globals* above), and for the calling thread's instance of a `threadlocal` one (`runtime_nav_ptr`); not a function with a slice parameter that names a global (its view is over every memory) |
 | Byte locals, arrays, unions in memory, enums in memory, threads, external models | — | — | each needs its values in `Sem.Value` first | outside |
-| Inline assembly | a block of the allowlist (row *Inline assembly* above) | `airIsa_<hash>` in the wrapper of `ZigLean/Asm.lean` | the certificate's program must answer its blocks with those definitions | outside |
+| Inline assembly | a block of the allowlist (row *Inline assembly* above) | `airIsa_<hash>` in the wrapper of `ZigLean/Asm.lean` | the certificate's program answers its blocks with those definitions ([§Certificates of assembly blocks](#certificates-of-assembly-blocks)); outside: an output into a local that the generated code keeps in `Locals`, a vector operand, a memory region, a spin hint, a block of a device contract |
 | Calls through a pointer | a call of a pointer value: a parameter, a load, a field of a vtable, an optional's payload, a register | the chain of comparisons with the program's function addresses (`FCtx.lowerCall`) | the lookup of the address in the program's table is that chain (`Program.fnAt_rows`, `Air2Lean/SemTargets.lean`, instantiated once per function and called type, `Air2Lean/CertIndirect.lean`); each arm is then a direct call. The calls can run only the functions of `Program.fnTargets` (`fnAt_mem`), which must have certificates too (`Sem.callsIn`) | **done** for every pointer type that the interpreter calls (row *Calls through a pointer* above) |
+| Calls of the OS | a call that a row of the OS model binds: mappings, `sched_yield`, the `errno` cell, clocks, futex, ulock, `os_unfair_lock` | `Zig.Os.<definition>`, lifted by `Zig.callM`, `Zig.callC` or `Zig.callSharedC` | none: both sides call the same definition ([§Concurrent functions](#concurrent-functions), *The rule of the OS rows*) | **done**, but `sched_getaffinity`, which has no arm |
 
 ### Loops
 
@@ -843,8 +861,19 @@ is the scheduler's part, outside the function's meaning.
   meaning over memory; in a concurrent function a mapping stops first (`ConcM.shared`). A row of the scheduler or a
   clock is stuck in a sequential one. The clocks read the environment that the program's run is given
   (`SpawnTargets.osEnv`); without one they are stuck. `mmap`, `munmap` and `mremap` are stuck on a target other than
-  Linux and macOS, and `sched_getaffinity` has no arm. A certificate has no rule for these rows yet: a
-  function that calls one is refused with that reason.
+  Linux and macOS, and `sched_getaffinity` has no arm.
+* **The rule of the OS rows** (`Air2Lean/CertOs.lean`). A certificate has one rule for the whole family,
+  `Cert.osRun_pure`: on operands with the values `x`, the call is the row's definition at `x`, and the result's
+  encoding. The generated code calls the same definition, so the step ends there and nothing of `ZigLean/Os/` is
+  unfolded; a new row needs its arm in `evalOs`, and its flags operands in `Certificate.osFlags`. What the two sides
+  read in different ways are facts of the function (`Certificate.osFacts`): the target's OS, the futex ABI (byte order,
+  error numbers, where the kernel half starts) and the 32 bits of a flags operand, from the law of its type
+  (`Cert.flagBits_via` for a computed one, `Cert.bits32_of` for a constant, over the `PackedVia` of atomic ops and
+  packed structs). In a program with a clock the concurrent section is for every OS environment
+  (`variable [Zig.Os.HasEnv]`): the interpreter's run has the one that the generated definitions take (`os_env`), so a
+  spawned function can read it too. A row asks no call oracle, so the names closed under calls (`callsIn`, `Closed`)
+  need no entry for it. Outside: `sched_getaffinity` (`osReason`), flags of a type without such a law, and constant
+  flags with an undefined part.
 * **The law of the rows** (`Air2Lean/SemSync.lean`). `RowCall` lists the operations of the rows on the values of
   the generated code; `RowCall.run` is the call that the translator emits, in `Zig.CM Tgt σ` with any locals
   `σ`. One theorem, `RowCall.run_eq`, says for every row, argument and `σ` that the call is a lifted tree
@@ -908,8 +937,7 @@ an enum, with and without a cancelation, wakes, tasks of a group (two, one per t
 
 Outside, with the reason in the certificate: `Io.async` and `Io.Future` (the interpreter has them), a futex wait on a word that is no 32-bit
 integer or enum (a packed struct), a spawn in a program with `threadlocal`
-globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
-the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
+globals or open interfaces (its generated dispatcher is no function of the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
 encoding of the struct, over which the equation of its target is).
 
 The certified spawners are `threads.race` and `threads.disjoint`, and those of `tests/roadmap/spawn-arms` (no captured value, several, two workers at
@@ -1066,6 +1094,8 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
   theorem's obligation. The kernel evaluates it on the two quoted functions (`raw_steps_<k>`, by `cbv`), and
   `Step.bound_of_chain` composes the generic theorems to `raw_bound_<i>`: the function before is bound to the one
   after under every call oracle that keeps `Oracle.CellFree`. The steps are hints: wrong ones do not check.
+  The equation lemmas that `cbv` needs are proved once, in `Air2Lean/CertEquations.lean`, which these certificates
+  import; without it each certificate would prove them again (minutes).
 * **Per program**, `run_linked` and `runConc_linked` lift that to the two programs' own runs, on names closed
   under calls (`closed_of_calls`, calls through a pointer included) whose step policies agree (`rawPolicies`; the
   loops and calls of a function decide where a run costs a step). The two programs also need the same functions
@@ -1766,16 +1796,15 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `vectors` | lane-wise: `checkedAdd`, `satAdd`, `splatAdd`, `sMod`, `sRem`, `uDotWrap`, `vAbs`, `vBits`, `vLess`, `vMinMax`, `vNarrow`, `vShift`; `@reduce`: `andLanes`, `orLanes`, `xorLanes`, `maxLane`, `minLane`, `uMinLane`; `pick` (`@select`), `reverse`, `interleave` (`@shuffle`); `addTo`, `twiceInMem` (vectors in memory) | `_run` |
 | `iogroup` | `debug.assert`; `Io.Mutex.tryLock`, `lock`, `lockUncancelable`, `unlock` (atomic ops and futex waits on an enum) | `_run` |
 | `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
-| `asm` | — | — |
+| `asm` | `bswap32`, `lzcnt64`, `popcnt64` (an assembly block each) | `_run` |
 
-125 of the 146 functions of these 14 examples certify. Every other function is listed in its
+130 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
-| an instruction outside the fragment | 7 |
 | a store of a type outside the fragment (`std.Io.Group`); a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`) | 1 each |
+| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`); a local that the translator and the semantics place differently; a local that an assembly block writes (`asm.divmod`: the block runs in memory, and the generated code keeps the local in `Locals`) | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but
@@ -2057,17 +2086,37 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-30: 22602 functions in 1507 translations, 716 of them rejected and 21886 accepted. `Sem` covers
-21728 of the accepted ones. The generator writes a certificate for 12628. That is an upper bound, not the number that
-Lean accepts: 966 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
+On 2026-12-30: 22849 functions in 1543 translations, 716 of them rejected and 22133 accepted. `Sem` covers
+21991 of the accepted ones. The generator writes a certificate for 13433. That is an upper bound, not the number that
+Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
-with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 557 of the
-12628 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 569 of the
+13433 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22 a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
 does not cover every type, so the tags do not give the share of covered functions.
+
+### Certificates of assembly blocks
+
+What a block computes is a parameter of the interpreter (`Program.asm`). A certificate of a function with a block
+gives it a table (`AsmRun.table`, `Air2Lean/CertAsm.lean`). A row is the site as the AIR has it (dialect, template,
+constraints, operand names, widths, clobbers, regions) and the generated definition `airIsa_<hash>`, with its
+`_fault`, that answers there. The step of the function is then an equality with the generated step:
+
+* the file shows which definition answers which site, and the theorem's `program` depends on it;
+* a site without a row is stuck, which equals no generated step, so a missing row fails the proof;
+* no `airIsa_<hash>` is unfolded, so a row with another definition than the generated call fails the proof.
+
+The theorem does not say that `airIsa_<hash>` is what the CPU does with the template: that is premise ASM-07 of the
+architecture, as for the generated code itself. Only a certificate with a row rests on it, and only on the half of its
+own architecture, since `CertAsm.lean` and the interpreter name no instruction model. An environment read has no row; its
+value is the environment's word (premise ASM-05).
+
+`Air2Lean/AsmCert.lean` writes the rows, one equation per row (`asm_<k>`) and the allowlist entry of each block. The
+kernel evaluates the entry, on aarch64 with the decoder, which therefore reads the template by structural recursion on
+its characters (`Air2Lean/AsmFeatures.lean`).
 
 ### Checked certificates
 
@@ -2092,12 +2141,12 @@ repeats only the certificates that it changes, one of `Sem.lean` repeats all.
 On 2026-12-27 (macOS and Linux hosts together): 1273 different certificates for 6714 functions; 5744 functions
 check and 970 are named. That took 11.1 hours of Lean, at most 450 s for one certificate; one process may take
 12000 MiB. So the full run is one of main health or a nightly job, not of a pull request, and no job runs it yet.
-Four of the 970 check since then (`opaque_ptrs.optErase` at each version) and are no longer named.
+Twenty of the 970 check since then (`opaque_ptrs.optErase` at each version, and 16 functions of `asm-crc32`
+with a long name) and are no longer named.
 
 | Cause in `certificate-failures.json` | Functions | Translations |
 |---|---|---|
 | elaboration above 12000 MiB (the kernel evaluation `policies`, or the proofs of loops and concurrent functions) | 934 | 67 |
-| recursion depth in the lookup of a long function name | 16 | 6 |
 | recursion depth of a quoted function | 12 | 4 |
 | the big-endian encoding of an integer with excess alignment stays an unreduced `if` | 2 | 1 |
 | step of a loop body: heartbeat timeout | 2 | 1 |
@@ -2107,28 +2156,24 @@ On 2026-12-28, with the rules of batches 40 and 41 and `PolicyEval`, these fixtu
 | Fixture | Functions with a certificate | Lean accepts | Lean rejects |
 |---|---|---|---|
 | `undef-values/air` | 127 | 127 | 0 |
-| `interfaces/air` | 473 | 275 | 198 |
+| `interfaces/air` | 473 | 473 (on 2026-12-30) | 0 |
 | `std-sha2` | 12 | 0 | 12 |
 | `emit-large` | 45 | 0 | 45 |
 
-The 198 are not in `certificate-failures.json`: `update` needs the result of every certificate, and that complete run,
-over all functions that the generator certifies, is owed. Until its `update`, `run --only interfaces/air` exits 1. There
-are two causes (ledger `certificates-not-elaborated`), which `PolicyEval` does not remove:
+On 2026-12-28 Lean rejected 198 of the 473 (ledger `certificates-not-elaborated`). All 166 functions of `kinds` needed
+more than 12000 MiB for one certificate; now the largest takes 8862 MiB and 969 s, since facts about the whole program
+are stated once and read by place. For 32 functions of `lists`, `pair`, `scalars` and `wide`, the theorem
+`runConc_le_gen` compared names by evaluating the definitions; now it has a proof for each name (`Sem.Arms`).
 
-* 166 functions, all those of `interfaces/air/*/kinds`: the certificate needs more than 12000 MiB. 76 of them
-  had a certificate before batch 41, which Lean rejects for the same reason.
-* 32 functions of `lists`, `pair`, `scalars` and `wide` on Zig 0.14.1 and 0.15.2 (`mem.Allocator.free`, `destroy` and
-  their callers), which have a certificate since #1649: the theorem that the functions of the concurrent table share,
-  `runConc_le_gen`, reaches the recursion depth or the heartbeat limit. The smallest example is `lists` on 0.15.2, whose
-  table has two functions.
+`certificate-failures.json` still names functions whose certificate checks: `update` needs the result of every
+certificate, and that complete run, over all functions that the generator certifies, is owed.
 
 No certificate of `std-sha2` and `emit-large` checks, and memory and time are not the reason (at most 9110 MiB and 750 s
 for one). Lean's compiler reaches its recursion depth on the definition of a long quoted function: `source_3` and
 `source_8` of `std-sha2`, `source_9`, `source_7` and `source_12` of `emit-large/air/fuzz_e108`, `fuzz_e127` and
 `fuzz_e140`. `program` depends on it, and every theorem on `program`.
 
-Samples of other fixtures found 8 more that Lean rejects: 6 of `asm-crc32`'s `Crc(...).final` and 2 of
-`kernels.int_mix` (ledger `cert-late-register`).
+Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
 
 The functions of a module with a recursive declaration group (`metadata`) are neither checked nor named.
 
@@ -2231,7 +2276,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `tests/roadmap/air-semantics/start_mutations.py`: the same for the memory at program start
   (`Air2Lean/SemGlobals.lean`, row *Globals*) and the bytes of a constant (`constBytes`,
   `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`. `future_mutations.py`: the same for
-  `Io.async`, `Io.Future` and a future's task in the dispatcher.
+  `Io.async`, `Io.Future` and a future's task in the dispatcher. `weak_cas_mutations.py`: the weak
+  compare-exchange as a strong one, with `Air2Lean/Renumber.lean` built again.
 * `tests/roadmap/air-semantics/asm_mutations.py`: the same for assembly blocks (`Air2Lean/SemAsm.lean`,
   `Air2Lean/SemAsmIsa.lean`): the operands' order, an output, a memory operand, a region, a clobber, a fault.
 * `tests/roadmap/air-semantics/carry_mutations.py`: the same for the values carried as bytes (row *Values with
@@ -2242,6 +2288,13 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   bound around a `try` (an item offer, `fs.File.readAll` and `writeAll` of 0.15.2 beside models), of a call
   through a pointer that no function fits, and of labelled switches (`switches/switches.zig`,
   `switches/recursive.zig`, `loop-tactics/switch`); each mutant of a generated module fails its certificate.
+* `tests/roadmap/air-semantics/asm_certificates.py`: the certificates of assembly blocks at every exported version: two
+  blocks that differ in their operands' names only, a fault (`blocks/blocks.zig`), memory operands and environment
+  reads. Each mutant of a generated module fails its certificate, and so does a table of answers without a site's row or
+  with another definition in it.
+* `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
+  Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
+  its target) fails the step theorem of its function.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
@@ -2299,12 +2352,13 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-30 (a function counts
 under each of its reasons; in parentheses: by this reason only): flagged float operations 63 (47)
-and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
+and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
-Missing certificates, by the first reason of each function: a callee outside the fragment 2650, an operand outside it 1265,
-a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 957, a local that
-the translator and the semantics place differently 573, a store of a type outside it 562.
+Missing certificates, by the first reason of each function: a callee outside the fragment 2443, an operand outside it 1263,
+a certificate that Lean rejects 950 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
+the translator and the semantics place differently 613, a store of a type outside it 562. A block of inline assembly
+keeps 37 outside: 34 by an output into a local that the generated code has in `Locals`, 2 by a device contract and 1 by a spin hint.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 

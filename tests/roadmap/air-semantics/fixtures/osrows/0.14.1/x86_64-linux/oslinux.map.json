@@ -1,0 +1,564 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "oslinux.map",
+ "module": "root",
+ "src": {
+  "file": "oslinux.zig",
+  "module": "oslinux",
+  "decl_line": 14
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 2,
+   "tag": "block",
+   "ty": 1,
+   "body": [
+    {
+     "id": 3,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 2,
+     "column": 22
+    },
+    {
+     "id": 4,
+     "tag": "call",
+     "ty": 3,
+     "callee": {
+      "ty": 4,
+      "func": "posix.mmap",
+      "module": "std",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "ty": 5,
+       "null": true
+      },
+      {
+       "inst": 0
+      },
+      {
+       "ty": 6,
+       "val": "3"
+      },
+      {
+       "ty": 7,
+       "elems": [
+        {
+         "ty": 8,
+         "enum": "2"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "true"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 10,
+         "val": "0"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 11,
+         "val": "0"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 12,
+         "val": "0"
+        },
+        {
+         "ty": 9,
+         "val": "false"
+        },
+        {
+         "ty": 12,
+         "val": "0"
+        }
+       ]
+      },
+      {
+       "ty": 13,
+       "val": "-1"
+      },
+      {
+       "ty": 14,
+       "val": "0"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "tag": "is_non_err",
+     "ty": 9,
+     "args": [
+      {
+       "inst": 4
+      }
+     ]
+    },
+    {
+     "id": 11,
+     "tag": "cond_br",
+     "ty": 15,
+     "args": [
+      {
+       "inst": 5
+      }
+     ],
+     "then": [
+      {
+       "id": 6,
+       "tag": "unwrap_errunion_payload",
+       "ty": 16,
+       "args": [
+        {
+         "inst": 4
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "tag": "wrap_optional",
+       "ty": 1,
+       "args": [
+        {
+         "inst": 6
+        }
+       ]
+      },
+      {
+       "id": 8,
+       "tag": "br",
+       "ty": 15,
+       "target": 2,
+       "args": [
+        {
+         "inst": 7
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 9,
+       "tag": "unwrap_errunion_err",
+       "ty": 17,
+       "args": [
+        {
+         "inst": 4
+        }
+       ]
+      },
+      {
+       "id": 10,
+       "tag": "br",
+       "ty": 15,
+       "target": 2,
+       "args": [
+        {
+         "ty": 1,
+         "null": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 13,
+   "tag": "ret_safe",
+   "ty": 15,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 16,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "error_union",
+   "error": 17,
+   "payload": 16,
+   "abi_size": 24,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (?[*]align(4096) u8, usize, u32, os.linux.MAP__struct_1357, i32, u64) error{MemoryMappingNotSupported,AccessDenied,PermissionDenied,LockedMemoryLimitExceeded,ProcessFdQuotaExceeded,SystemFdQuotaExceeded,OutOfMemory,MappingAlreadyExists,Unexpected}![]align(4096) u8"
+  },
+  {
+   "k": "optional",
+   "child": 18,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "os.linux.MAP__struct_1357",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "TYPE",
+     "ty": 8
+    },
+    {
+     "name": "FIXED",
+     "ty": 9
+    },
+    {
+     "name": "ANONYMOUS",
+     "ty": 9
+    },
+    {
+     "name": "32BIT",
+     "ty": 9
+    },
+    {
+     "name": "_7",
+     "ty": 10
+    },
+    {
+     "name": "GROWSDOWN",
+     "ty": 9
+    },
+    {
+     "name": "_9",
+     "ty": 11
+    },
+    {
+     "name": "DENYWRITE",
+     "ty": 9
+    },
+    {
+     "name": "EXECUTABLE",
+     "ty": 9
+    },
+    {
+     "name": "LOCKED",
+     "ty": 9
+    },
+    {
+     "name": "NORESERVE",
+     "ty": 9
+    },
+    {
+     "name": "POPULATE",
+     "ty": 9
+    },
+    {
+     "name": "NONBLOCK",
+     "ty": 9
+    },
+    {
+     "name": "STACK",
+     "ty": 9
+    },
+    {
+     "name": "HUGETLB",
+     "ty": 9
+    },
+    {
+     "name": "SYNC",
+     "ty": 9
+    },
+    {
+     "name": "FIXED_NOREPLACE",
+     "ty": 9
+    },
+    {
+     "name": "_21",
+     "ty": 12
+    },
+    {
+     "name": "UNINITIALIZED",
+     "ty": 9
+    },
+    {
+     "name": "_",
+     "ty": 12
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "enum",
+   "name": "os.linux.MAP_TYPE",
+   "module": "std",
+   "tag": 19,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "SHARED",
+     "value": "1"
+    },
+    {
+     "name": "PRIVATE",
+     "value": "2"
+    },
+    {
+     "name": "SHARED_VALIDATE",
+     "value": "3"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 2,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 5,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": false,
+   "child": 20,
+   "ptr_align": 4096,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "AccessDenied",
+    "LockedMemoryLimitExceeded",
+    "MappingAlreadyExists",
+    "MemoryMappingNotSupported",
+    "OutOfMemory",
+    "PermissionDenied",
+    "ProcessFdQuotaExceeded",
+    "SystemFdQuotaExceeded",
+    "Unexpected"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": false,
+   "child": 20,
+   "ptr_align": 4096,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 4,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

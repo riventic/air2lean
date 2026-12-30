@@ -93,6 +93,7 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 # This file and the fixture of the rejected bindings, as the kill ledger names them (Q02).
 SELF = 'tests/roadmap/air-semantics/test_lean.py'
 DEPS = certificate_check.census.load('lean-deps')
+QUERY = certificate_check.census.load('certificate-query')
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
@@ -106,6 +107,17 @@ MUTATIONS = {
     # The step policy table (`Eval.tickPolicies_of`): a function that is said to loop.
     'policy-loop-flag': ('Errors', 'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := false, entry := false, frame := false })',
                          'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := true, entry := false, frame := false })', 'policies', 'once'),
+    # What it is composed of: a row without a callee, a row that says that the function uses memory, a table with a
+    # recursive function, a function looked up at another one's place.
+    'policy-row-callee': ('Errors', ' source_0\n    ⟨2, false, false, false, false, [1], [], [1]⟩',
+                          ' source_0\n    ⟨2, false, false, false, false, [], [], [1]⟩', 'policies_row_0', 'once'),
+    'policy-row-memory': ('Errors', ' source_2\n    ⟨0, false,', ' source_2\n    ⟨0, true,', 'policies_row_2', 'once'),
+    'policy-table-recursive': ('Errors', ' policies_rows [] [] =\n    [⟨false,', ' policies_rows [] [] =\n    [⟨true,',
+                               'policies_table', 'once'),
+    'policy-lookup-place': ('Errors', 'lookup_of_place policies_names 0 rfl rfl', 'lookup_of_place policies_names 1 rfl rfl',
+                            'lookup_digitOrZero', 'once'),
+    # The equation of a call's answer (`Sem.answer_at`) at another name's place.
+    'gen-equation-place': ('Errors', 'answer_at gen_names 0 rfl args', 'answer_at gen_names 1 rfl args', 'gen_at_0', 'once'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
     'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
     'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
@@ -297,10 +309,12 @@ BUILT, BUILD_LOCK = set(), threading.Lock()
 
 def build_imports(path):
     """Lake builds the library modules that `path` imports: a generated module or certificate imports some that
-    nothing else of a checkout has built (the OS rows, the rules of one kind of value)."""
+    nothing else of a checkout has built (the OS rows, the rules of one kind of value). Not while a translation beside it
+    queries the compiler over the same library (scripts/certificate-query.py)."""
     with BUILD_LOCK:  # Lake has no lock of its own
         if missing := sorted(m for m in DEPS.imports(path) - BUILT if m.split('.')[0] in DEPS.lib_roots()):
-            subprocess.run(['lake', 'build', *missing], cwd=ROOT, check=True)
+            with QUERY.library_lock(ROOT, exclusive=True):
+                subprocess.run(['lake', 'build', *missing], cwd=ROOT, check=True)
             BUILT.update(missing)
 
 
@@ -404,7 +418,7 @@ def reject_first(name, mutated, theorem, tmp):
     output = result.stdout + result.stderr
     assert result.returncode != 0, f'mutant {name} ({theorem}) still checks'
     lines = mutated.splitlines()
-    start = next(i for i, l in enumerate(lines) if l.startswith(f'theorem {theorem} '))
+    start = next(i for i, l in enumerate(lines) if l.removeprefix('@[local air_sem] ').startswith(f'theorem {theorem} '))
     end = next(i for i in range(start + 1, len(lines)) if lines[i] == '')
     errors = [int(l.split(':')[1]) for l in output.splitlines()
               if l.startswith(str(mutant)) and ': error' in l]
@@ -1344,6 +1358,9 @@ DISPATCH_MUTANTS = {
         [('  if p.isModel name then ConcM.shared (modelCall p name args)\n',
           '  if p.isModel name then ConcM.liftMem (modelCall p name args)\n'),
          ('G name args = ConcM.shared (H name args)', 'G name args = ConcM.liftMem (H name args)'),
+         ('  if p.isModel name then ConcM.shared (H name args)', '  if p.isModel name then ConcM.liftMem (H name args)'),
+         ('    ConcM.shared x = others', '    ConcM.liftMem x = others'),
+         ('    (if p.isModel name then ConcM.shared (H name args)', '    (if p.isModel name then ConcM.liftMem (H name args)'),
          ('show (if p.isModel name then ConcM.shared (', 'show (if p.isModel name then ConcM.liftMem ('),
          ('exact shared_mono (hH name args)',
           'exact ConcM.monotone_liftMem (fun x : MemM Value => x) monotone_id _ _ (hH name args)'),

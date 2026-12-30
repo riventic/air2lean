@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(379 rows: 97 open, 282 closed); the open rows are [below](#open-engine-rows).
+(380 rows: 98 open, 282 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -91,12 +91,11 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 21,972 functions of the committed exports that the translator accepts, the semantics covers 21,834
-(2026-12-30), and the generator writes a certificate for 12,735 (Lean checks 11,200, rejects 966, and 569 need
-compiler metadata that the check lacks). Lean does not accept all of those
+Of the 22,133 functions of the committed exports that the translator accepts, the semantics covers 21,991
+(2026-12-30), and the generator writes a certificate for 13,433 (11,914 not pinned as rejected, 950 pinned, and 569
+need compiler metadata that the check lacks). Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
-at da969df82f, 865 are accepted since #1645; 198 of `interfaces/air` are rejected and not pinned. A complete run is owed
-and follows `claude/v02-certs-accepted`. The largest group without semantics is flagged float
+at da969df82f, 865 are accepted since #1645; all 473 of `interfaces/air` are accepted since #1677. A complete run is owed. The largest group without semantics is flagged float
 operations (63).
 | Step | What is left | Branch |
 |---|---|---|
@@ -244,6 +243,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [sem-model-beside-bytes](docs/engine-ledger.md#row-sem-model-beside-bytes) | The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes | - |
 | [sem-translated-model-cut](docs/engine-ledger.md#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | - |
 | [sift-down-list-cost](docs/engine-ledger.md#row-sift-down-list-cost) | The walk of a sift down over a list takes minutes | - |
+| [runtime-root-conc-logic](docs/engine-ledger.md#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

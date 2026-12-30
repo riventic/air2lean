@@ -57,19 +57,42 @@ NAMESPACE, GEN, CERT = 'Census', 'CertGen', 'Cert'
 UNCLASSIFIED = 'unclassified'
 # The limits of one Lean process: a unit above them is stopped, and its functions fail.
 TIMEOUT_S, MEMORY_MIB = 1800, 12000
+# One declaration after the other: asynchronous proofs wait for the kernel in memory, all at once in a large certificate.
+SEQUENTIAL = '-DElab.async=false'
 MARKER = 'AIR2LEAN_CERTIFICATE_AXIOMS:'
 STANDARD_AXIOMS = frozenset(('Classical.choice', 'Quot.sound', 'propext'))
-# After the certificate, in the same file (a file with an error gives no module to import): every
-# theorem of the file with its axioms.
+# After the certificate, in the same file (a file with an error gives no module to import): every theorem of the
+# file with its axioms. `Lean.collectAxioms` walks the file's declarations again for each theorem, which takes longer
+# than the certificate for one of 1500. Here a theorem passes over what an earlier one has reached (`seen`), if that
+# rests on the standard axioms only; so a theorem's list may have a standard axiom that only an earlier one uses.
 AUDIT = f'''
 open Lean in
+partial def certificateAudit (env : Environment) (todo : Array Name) (seen axioms : NameSet) : MetaM (NameSet × NameSet) := do
+  if todo.isEmpty then return (seen, axioms)
+  let name := todo.back!
+  let todo := todo.pop
+  if seen.contains name then return ← certificateAudit env todo seen axioms
+  let seen := seen.insert name
+  if (env.getModuleIdxFor? name).isSome then
+    return ← certificateAudit env todo seen ((← collectAxioms name).foldl .insert axioms)
+  let some info := env.checked.get.find? name | certificateAudit env todo seen axioms
+  let axioms := if info matches .axiomInfo _ then axioms.insert name else axioms
+  let constructors := if let .inductInfo value := info then value.ctors.toArray else #[]
+  let value := ((info.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+  certificateAudit env (todo ++ info.type.getUsedConstants ++ value ++ constructors) seen axioms
+
+open Lean in
 run_meta do
+  let standard := #[{', '.join('`' + name for name in sorted(STANDARD_AXIOMS))}]
+  let env ← getEnv
+  let mut (seen, axioms) : NameSet × NameSet := (.empty, .empty)
   let mut found : Array (String × Json) := #[]
-  for (name, info) in (← getEnv).constants.map₂.toList do
+  for (name, info) in env.constants.map₂.toList do
     if info matches .thmInfo _ then
-      let axioms ← collectAxioms name
+      let (reached, used) ← certificateAudit env #[name] seen axioms
+      if used.toList.all standard.contains then (seen, axioms) := (reached, used)
       found := found.push (((privateToUserName? name).getD name).toString (escape := false),
-        toJson (axioms.map (·.toString)))
+        toJson (used.toList.map (·.toString)))
   IO.println ("{MARKER}" ++ (Json.mkObj found.toList).compress)
 '''
 
@@ -173,7 +196,7 @@ def verdict(cert, result):
     for theorem in declared:
         own = theorem.removeprefix('completeHelpers.')
         for name, stem in by_length:
-            if re.match(rf'(?:air_|lookup_|policy_|entry_|frame_)?{re.escape(stem)}(?:[_.]|$)', own):
+            if re.match(rf'(?:air_|lookup_|tick_|policy_|entry_|frame_)?{re.escape(stem)}(?:[_.]|$)', own):
                 owned[name].add(own.partition(stem)[2])
                 if theorem in bad:
                     out[name].append(theorem)
@@ -246,7 +269,7 @@ def elaborate(directory, output, limit_mib=MEMORY_MIB):
     if not status:
         audited = directory / 'Audited.lean'
         audited.write_text(cert.read_text() + AUDIT)
-        status, errors, rest, stopped, result['cert_s'] = lean(directory, limit_mib, audited)
+        status, errors, rest, stopped, result['cert_s'] = lean(directory, limit_mib, SEQUENTIAL, audited)
         reports = [text[len(MARKER):] for text in rest if text.startswith(MARKER)]
         result.update(errors=errors, axioms=json.loads(reports[0]) if len(reports) == 1 else None)
     result.update(status=status, stopped=stopped, mib=peak())

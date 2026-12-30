@@ -1,6 +1,7 @@
 """Confined controls for certificate preparation; no Lean compiler is invoked."""
 import contextlib
 import copy
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -36,6 +37,7 @@ class Preparation(unittest.TestCase):
             'translator': self.revision('Air2Lean.Control'), 'runtime': self.revision('ZigLean.Control')}
         self.sources, self.outputs, self.calls = [], [], []
         self.mutation = None
+        self.stale, self.builds = False, []
         self.payload = {'fixpoint_groups': []}
         for target in (patch.object(QUERY, 'ROOT', self.root),
                        patch.object(QUERY.assumptions, 'run', self.run_command),
@@ -60,6 +62,10 @@ class Preparation(unittest.TestCase):
     def run_command(self, command, **kwargs):
         self.calls.append(command)
         if command[:3] == ['lake', '--rehash', 'build']:
+            if '--no-build' not in command:
+                self.builds.append(self.library_free(fcntl.LOCK_SH))
+            elif self.stale:
+                raise RuntimeError('not up to date')
             return ''
         if command == ['lake', 'env', 'printenv', 'LEAN_PATH']:
             return str(self.library) + '\n'
@@ -73,6 +79,8 @@ class Preparation(unittest.TestCase):
         driver = Path(command[-1]).read_text()
         self.assertIn('run_meta do\n', driver)
         self.assertIn('Air2Lean.Assurance.partialFixpointData', driver)
+        self.assertFalse(self.library_free(fcntl.LOCK_EX), 'a build may not run beside the query')
+        self.assertTrue(self.library_free(fcntl.LOCK_SH), 'another query may')
         if self.mutation == 'source':
             self.sources[0].write_text('changed after compilation')
         if self.mutation == 'artifact':
@@ -81,6 +89,15 @@ class Preparation(unittest.TestCase):
             (self.library / 'New.olean').write_bytes(b'new lookup input')
         result = QUERY.MARKER + json.dumps(self.payload) + '\n'
         return result * 2 if self.mutation == 'duplicate' else result
+
+    def library_free(self, mode):
+        """Another invocation would get the library's lock in the mode `mode` now."""
+        with (self.root / '.lake/assurance/library.lock').open('a') as other:
+            try:
+                fcntl.flock(other, mode | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return False
+            return True
 
     def compile_command(self, command, env=None):
         return subprocess.CompletedProcess(command, 0, self.run_command(command))
@@ -92,6 +109,14 @@ class Preparation(unittest.TestCase):
         self.assertEqual(result['preparation']['sources'], {'Fresh.Gen': expected})
         self.assertEqual(len(self.outputs), 1)
         self.assertFalse(self.outputs[0].exists(), 'private outputs must be cleaned after the query')
+
+    def test_library_is_built_alone_and_only_when_stale(self):
+        QUERY.query(self.request)
+        self.assertEqual(self.builds, [])
+        self.stale = True
+        QUERY.query(self.request)
+        self.assertEqual(self.builds, [False], 'a query may not run beside the build')
+        self.assertTrue(self.library_free(fcntl.LOCK_EX), 'the lock is released')
 
     def test_split_plan_compiles_dependencies_before_umbrella(self):
         self.request['modules'] = [

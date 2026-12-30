@@ -51,7 +51,8 @@ MUTANTS = {
     'regions-format-uncovered': ('if [16, 32, 64].contains bits', 'if [16, 32, 64, 128].contains bits', {'wide.product'}),
 }
 OPS, RULES = Path('ZigLean/Float/FastOps.lean'), Path('ZigLean/Sep/Fsym/FastFloat.lean')
-# name -> (file, old, new, the theorems that must fail)
+OPS_PROOFS = ROOT / 'ZigLean/Float/FastOpsLemmas.lean'
+# name -> (file, old, new, the theorems that must fail: of OPS_PROOFS for a change of OPS, else of the file)
 MODEL = {
     # An operand that is NaN or infinite is no longer `.illegal`.
     'model-guard-dropped': (OPS, 'if e.Fits then pure e else throw .illegal', 'pure e', ['Float.fastFit_of_not_finite']),
@@ -93,7 +94,11 @@ def mutated(name):
 
 def check_elaboration(name, tmp):
     """A mutant of MODEL or GENERATED."""
-    if name in MODEL:
+    if name in MODEL and MODEL[name][0] == OPS:
+        source, dirs, broken = OPS_PROOFS, [Path(tmp) / 'lib'], MODEL[name][3]
+        shadow(ROOT / '.lake/build/lib/lean', OPS, dirs[0])
+        build_gen(name, dirs[0], OPS, mutated(name), dirs[0])
+    elif name in MODEL:
         source, dirs = Path(tmp) / f'{name}.lean', []
         source.write_text(mutated(name), encoding='utf-8')
         broken = MODEL[name][3]

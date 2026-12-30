@@ -49,6 +49,7 @@ EXCLUDED = {
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
+    'asm': ['asm.bswap32', 'asm.lzcnt64', 'asm.popcnt64'],
     'atomics': ['atomic.Value(u32).init', 'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.mpWriter',
                 'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.sbRelaxed', 'atomics.stackPush',
                 'atomics.twoPlusTwoW', 'atomics.ww'],
@@ -243,8 +244,8 @@ def check_example(binary, ex, work):
     if any(not re.search(rf'^theorem {stem(ex, n)}_view ', text, re.M) for n in certified):
         assert re.search(r'^theorem run_le_gen ', text, re.M)
     if certified:
-        # The step policies are one kernel evaluation (the call graph computed once); each
-        # function's `policy_`/`entry_` lemma is a projection of it.
+        # One theorem states the step policies (the call graph computed once), from a row for each
+        # function; a function's `tick_` theorem is its entry, `policy_`/`entry_` are projections of that.
         assert len(re.findall(r'^theorem policies : program\.tickPolicies =', text, re.M)) == 1, ex
         assert not re.search(r'^theorem (policy|entry)_\w+ .*\n.*decide \+kernel', text, re.M), ex
 
@@ -484,7 +485,7 @@ def check_census(binary, work):
 
 def check_no_escape_hatches():
     paths = [*sorted((ROOT / 'Air2Lean').glob('Sem*.lean')), *sorted((ROOT / 'Air2Lean').glob('Canon*.lean')),
-             *sorted((ROOT / 'Air2Lean').glob('Renumber*.lean')), ROOT / 'Air2Lean/Certificate.lean',
+             *sorted((ROOT / 'Air2Lean').glob('Renumber*.lean')), *(ROOT / 'Air2Lean' / name for name in ('AsmCert.lean', 'CertAsm.lean', 'Certificate.lean')),
              *(ROOT / 'Proofs' / ex.capitalize() / 'AirCert.lean' for ex in EXAMPLES)]
     for path in paths:
         code = re.sub(r'/-.*?-/|--[^\n]*', '', path.read_text(), flags=re.S)

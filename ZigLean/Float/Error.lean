@@ -33,16 +33,6 @@ namespace Zig
 
 namespace FloatFmt
 
-/-- Unit roundoff `u = 2^-prec`. -/
-def unitRoundoff (fmt : FloatFmt) : Rat := (2 : Rat) ^ (-(fmt.prec : Int))
-
-/-- Absolute underflow error `η = 2^(emin - prec)`: half the subnormal spacing. -/
-def underflowError (fmt : FloatFmt) : Rat := (2 : Rat) ^ (fmt.emin - fmt.prec)
-
-/-- Overflow threshold `2^emax`. Every exact value of smaller magnitude rounds to a finite
-value. It is conservative: magnitudes below `(2 - 2^-prec)·2^emax` also stay finite. -/
-def overflowBound (fmt : FloatFmt) : Rat := (2 : Rat) ^ fmt.emax
-
 theorem unitRoundoff_pos (fmt : FloatFmt) : 0 < fmt.unitRoundoff := Rat.zpow_pos (by decide)
 
 theorem underflowError_pos (fmt : FloatFmt) : 0 < fmt.underflowError := Rat.zpow_pos (by decide)

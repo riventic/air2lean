@@ -1,3 +1,4 @@
+import Air2Lean.CertAnswers
 import Air2Lean.Renumber
 import Air2Lean.SemLocals
 
@@ -560,6 +561,12 @@ theorem returns_shared {P : α → Prop} [SpawnTargets Tgt] {x : MemM α} (h : R
     Returns P (Zig.ConcM.shared x : Zig.ConcM Tgt α) :=
   LoopMonad.returns_bind (M := Zig.ConcM Tgt) (LoopMonad.returns_true _) fun _ _ =>
     LoopMonad.returns_mem (M := Zig.ConcM Tgt) h
+
+/-- The oracle of a certificate (`answer`), a proof for each of its names. -/
+theorem cellFree_of_answers {other : Oracle M} {arms : List (String × (List Value → M Value))}
+    (ha : Arms (fun _ x => Oracle.CellFree fun _ => x) arms) (ho : Oracle.CellFree other) :
+    Oracle.CellFree (answer other arms) := fun name args h =>
+  answer_of (P := fun _ x => Oracle.CellFree fun _ => x) name (fun _ => ho name) ha name args h
 
 end Answers
 

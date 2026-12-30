@@ -6096,6 +6096,8 @@ structure EmitParts where
   /-- Each function's certificate shape (`CertShape`). -/
   shapes : Array (String × CertShape) := #[]
   spawn : CertSpawn := {}
+  /-- The device contract: the blocks that it declares are device events. -/
+  device : Option DeviceContract := none
   /-- The recursive declaration groups above a bound (`DeclGroup.overLimit`). -/
   groupLimits : Array GroupLimit := #[]
   /-- The definitions of the assembly blocks (`collectAsmOps`), whose names must differ. -/
@@ -6335,10 +6337,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
       outside :=
         if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
         else if !openTys.isEmpty then some "the program has an open interface"
-        else if (targets.map (·.1) ++ groupTasks.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
-          some "a spawned function reads the OS environment"
         else none }
-    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits, asmDefs, globalIds := ids,
+    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, device, groupLimits, asmDefs, globalIds := ids,
     dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
       if encNames.contains name || !(s.ty matches .struct .. | .enum ..) then none
       else some (emitEnc structNames s) }
