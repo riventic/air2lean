@@ -4164,7 +4164,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       s!"    {hyps (s!"x{·}")} (s : {L}){if rm.conc.isSome then "" else " (m : Zig.Mem)"} :",
       (let run := s!"{info.round ctx}.run {F "st" "s"}"
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
-      s!"      {bodyRhs} := by"] ++ info.openState f !inner.isEmpty ++ #[
+      s!"      {bodyRhs} := by"] ++ info.openState f (!inner.isEmpty) ++ #[
       s!"  conv => rhs; rw [{unfoldName f s!"{gen}.loop{n}"}]",
       s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
     let bodyArgs := s!"{callArg}{va}args slots env st {" ".intercalate ownXs.toList} {hNames}"
@@ -4739,7 +4739,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
     if head == s!"b_{member.stem}" then some s!"e_{member.stem}" else none
   let air := e.air decl.source
   let inner := available.filterMap fun (helper, _, _) => if helper.source.name == decl.source.name then helper.loop else none
-  if let some info := decl.loop then out := out ++ (info.openState decl.source !inner.isEmpty).map (indent 2)
+  if let some info := decl.loop then out := out ++ (info.openState decl.source (!inner.isEmpty)).map (indent 2)
   -- With a loop the function stays folded, as in `loopCert`.
   let definitions := ["air_sem", "id_map'"] ++
     (if decl.shape.loops.isEmpty then openAir decl.source air else

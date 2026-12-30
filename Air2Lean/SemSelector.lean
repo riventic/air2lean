@@ -576,7 +576,7 @@ theorem cellFree_of_le {o G : Oracle} (h : o ⊑ G) (hG : Oracle.CellFree G) : O
   intro n args ha m r hr
   rcases Result.stuck_or_eq (h n args m) with e | e
   · rw [show (o n args).run m = stuck from e] at hr; cases hr
-  · exact hG n args ha m r ((congrArg _ (show (o n args).run m = (G n args).run m from e)) ▸ hr)
+  · rw [show (o n args).run m = (G n args).run m from e] at hr; exact hG n args ha m r hr
 
 /-- A result that names a cell is no behaviour. -/
 def noCells (v : Value) : MemM Value := if v.noCell then pure v else StateT.lift stuck
@@ -589,10 +589,11 @@ theorem returns_noCells (x : MemM Value) : Returns (Value.noCell · = true) (x >
     · exact returns_stuck (M := MemM)
 
 theorem noCells_of_returns {x : MemM Value} (h : Returns (Value.noCell · = true) x) : x >>= noCells = x := by
-  rw [LoopMonad.returns_congr (M := MemM) h (k₂ := pure) fun v hv => if_pos hv, bind_pure]
+  exact (LoopMonad.returns_congr (M := MemM) h (k₁ := noCells) (k₂ := pure) fun v hv => by
+    unfold noCells; exact if_pos hv).trans (bind_pure x)
 
 theorem noCells_le (x : MemM Value) : x >>= noCells ⊑ x := by
-  refine PartialOrder.rel_trans (MonoBind.bind_mono_right (g := pure) fun v => ?_) (rel_of_eq (bind_pure x))
+  refine PartialOrder.rel_trans (MonoBind.bind_mono_right (f₂ := pure) fun v => ?_) (rel_of_eq (bind_pure x))
   unfold noCells
   split
   · exact PartialOrder.rel_refl
