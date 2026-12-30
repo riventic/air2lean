@@ -3140,7 +3140,7 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
       stateRecords := stateRecords.push (Json.mkObj (head ++ [("none", Json.str why)]))
       skipped := skipped.push (state, why)
   let body := s!"import {module}\n\
-    {String.join (specs.toList.map (s!"import {·}\n"))}\
+    {String.join ((specs.toList.filter (· != module)).map (s!"import {·}\n"))}\
     {String.join ((libs.qsort (·.toString < ·.toString)).toList.map (s!"import {·}\n"))}\
     import ZigLean.Sep.Core.Ghost\n\
     import ZigLean.Sep.Fsym.AutoAttr\n\

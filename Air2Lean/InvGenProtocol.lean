@@ -426,6 +426,10 @@ def binder (x : Expr) (type : Expr → MetaM String) : MetaM String := do
   return if d.binderInfo.isInstImplicit then s!"[{ty}] "
     else if ty == "Type" then s!"\{{d.userName} : {ty}} " else s!"({d.userName} : {ty}) "
 
+/-- `k` where the variables `xs` have no names, so that they do not shadow the ones that a text has. -/
+def nameless {α : Type} (xs : Array Expr) (k : MetaM α) : MetaM α := do
+  withLCtx (xs.foldl (fun l x => l.setUserName x.fvarId! `_) (← getLCtx)) (← getLocalInstances) k
+
 /-- The definition of an invariant. `locals?`: the locals `s` that it speaks of. `out` writes a term of the code and of the
 step in terms of the definition's own variables. -/
 def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (after : After) (code : Code)
@@ -439,18 +443,23 @@ def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (afte
     let uses (e : Expr) := e.containsFVar x.fvarId!
     if !hidden.contains x && (all.any uses || (← used.anyM fun y => return uses (← inferType y))) then
       used := used.push x
+  nameless (xs.filter (!used.contains ·)) do
   let reserved := [`σ, `G, `m] ++ (if locals?.isSome then [`s, `K] else [])
-  let mut binders := ""
-  for x in used.reverse do
+  for x in used ++ after.vars do
     let d ← x.fvarId!.getDecl
     if !d.binderInfo.isInstImplicit && (d.userName.hasMacroScopes || reserved.contains d.userName) then
       throwError "a variable of the step `{rule}` with the name `{d.userName}`"
-    binders := binders ++ (← binder x text)
+  let mut binders := ""
+  for x in used.reverse do binders := binders ++ (← binder x text)
   let (P, γ) := (← text after.proto, ← text (← inferType after.place))
   let cur ← text after.thread
   let vars ← after.vars.mapM fun v => do
     return s!"∃ {(← v.fvarId!.getDecl).userName} : {← text (← inferType v)},"
-  let conj (e : Expr) := return s!"{← text e} ∧"
+  -- (a quantifier or a weaker connective would take what follows it)
+  let conj (e : Expr) : MetaM String := do
+    let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf
+    let e ← text e
+    return if bare then s!"{e} ∧" else s!"({e}) ∧"
   let parts := #[s!"m.current = {cur} ∧"] ++ vars ++ (← after.facts.mapM conj)
   let locals ← match locals? with
     | some s => do
@@ -498,7 +507,7 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
       let some bounds := bounds.mapM id | continue
       let all := (bounds[0]?.getD #[]).filter fun b => bounds.all (·.contains b)
       found := found.push (k, place, terms.extract 1 terms.size, all.foldl (fun bs b => if bs.contains b then bs else bs.push b) #[])
-    let shown ← text main.value
+    let shown ← nameless xs (text main.value)
     let #[(k, place, facts, bounds)] := found
       | throwError "{moved}, and {found.size} variables of the step `{rule}` give the place by the local `{shown}`, \
           to which an iteration adds {main.step}"
@@ -528,9 +537,7 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
     let hidden := if target.isFVar && xs.contains target then #[target] else #[]
     let doc := s!"The invariant of `{name}`, a loop whose iterations move the thread: the place, which the step \
       `{relName ns rule}` gives,\nis the one at the local `{shown}`."
-    -- (the hidden variables give their names to the ones that stand for them)
-    let lctx := (hidden.push k).foldl (fun l x => l.setUserName x.fvarId! `_) (← getLCtx)
-    let lctx := lctx.setUserName v.fvarId! (← k.fvarId!.getUserName)
+    let lctx := (← getLCtx).setUserName v.fvarId! (← k.fvarId!.getUserName)
     let write (K? : Option Expr) : MetaM String := do
       let parts ← match K? with
         | some K => (getStructureFields (← getEnv) code.struct).mapM (mkProjection K)
