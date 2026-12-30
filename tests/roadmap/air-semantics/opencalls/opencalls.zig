@@ -57,7 +57,9 @@ comptime {
     _ = &check;
     _ = &checked;
     _ = &any;
-    _ = &slice;
+    // A slice parameter is outside the certificates of a 32-bit target, and so is then every function here: the
+    // environment can call each of them.
+    if (@sizeOf(usize) == 8) _ = &slice;
     _ = &event;
     _ = &count;
 }

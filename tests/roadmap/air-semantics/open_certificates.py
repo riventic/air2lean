@@ -5,7 +5,7 @@
 
 fixtures/opencalls, a vtable whose functions the environment answers (opencalls/opencalls.zig): at every exported Zig
 version and target, each function but those of `EXCLUDED` has a certificate, for every environment. Lean checks those
-of `CHECKED`: 64-bit and 32-bit, little and big-endian. Each mutant of a generated module must fail the certificate at
+of `CHECKED`: 64-bit little and big-endian, and 32-bit little-endian (the translator has no 32-bit big-endian target). Each mutant of a generated module must fail the certificate at
 the step theorem of its function, and nowhere else. The runner is test_lean.py's.
 """
 import argparse
@@ -24,8 +24,7 @@ OPENCALLS = HERE / 'fixtures/opencalls'
 REGISTRY = HERE / 'opencalls/registry.json'
 # The functions without a certificate, and why: a word of the reason.
 EXCLUDED = {}
-CHECKED = ['0.17.1/x86_64-linux', '0.17.1/s390x-linux', '0.17.1/wasm32-freestanding', '0.17.1/mips-linux',
-           '0.14.1/x86_64-linux']
+CHECKED = ['0.17.1/x86_64-linux', '0.17.1/s390x-linux', '0.17.1/wasm32-freestanding', '0.14.1/x86_64-linux']
 # name -> (function, text of the generated module, its replacement), of the export in the dictionary's name.
 MUTANTS = {'0.17.1/x86_64-linux': {}}
 
