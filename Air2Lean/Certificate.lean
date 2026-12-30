@@ -3878,9 +3878,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let L := s!"{ns}.{sh.localsName}"
   let E := s!"{ns}.{sh.exitName}"
   let enc := s!"enc_{d}"
-  let gens := if rm.conc.isSome then ["genC", "gen"] else [rm.answers]
   let oracleTy := match rm.conc with | some T => s!"Oracle (Zig.ConcM {T})" | none => "Oracle"
-  let oracle := if rm.viewCalls then "(viewGen m₀)" else if calls then gens.head! else "call"
+  let oracle := if rm.viewCalls then "(viewGen m₀)" else if calls then (if rm.conc.isSome then "genC" else rm.answers) else "call"
   -- The oracle's parameter. A loop's exits do not depend on the answers, except that a hypothesis
   -- `r<i>` names `m₀`.
   let callBinder := if rm.viewCalls then "(m₀ : Zig.Mem) " else if calls then "" else s!"(call : {oracleTy}) "
@@ -3930,7 +3929,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
       [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
   let baseSet := fieldLemmas f air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
-    calleeLemmas ++ switchRules f ++ (if calls then gens else [])
+    calleeLemmas ++ switchRules f ++ (if !calls then [] else if rm.answers == "gen" then ["air_gen"] else [rm.answers])
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
   -- exit, restricted to the exits the loop has (`bind_congr_ok`).
   let close (loops : List (InstId × Nat × String)) (set : List String) : Array String :=
@@ -5673,7 +5672,7 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
       s!"theorem dispatch_{d}{t.binders} :",
       s!"    runTask genC ({t.term t.vars} : {T}) = {ns}.dispatch {t.term t.vars} := by",
       s!"  show ({if t.group then s!"Zig.ConcM.groupTask g ({run})" else run} : Zig.ConcM {T} Unit) = _",
-      s!"  simp only [genC, gen, {ns}.dispatch, Cert.discard_map, air_sem]", ""]
+      s!"  simp only [air_gen, {ns}.dispatch, Cert.discard_map, air_sem]", ""]
   let arms := covered.map (fun t =>
       s!"  | {t.term t.vars} => exact rel_of_eq ({" ".intercalate
         (s!"dispatch_{t.stem declOf}" :: (if t.group then ["g"] else []) ++
@@ -5692,6 +5691,22 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
     s!"    (Zig.Sched.run env {ns}.dispatch fuel o (genC name args) m₀).run = some r :=",
     "  program_le runConc_le_gen (fun t => by rw [tls_none]; exact dispatch_le t) env fuel o m₀ name args h", ""]
   return out
+
+/-- The oracle `name` of the type `oracle`, in the monad `monad`: a definition for each name of `arms`, over `args`, and
+`other` for any other name (`Sem.answer`). `<name>_at_<i>` is the equation of the name at place `i`; the set `air_gen`
+has them all. -/
+private def answersCert (name oracle monad doc other : String) (arms : Array (String × String)) : Array String :=
+  let deep := PolicyCert.depth arms.size
+  let arm (a : String × String) := s!"  ({str a.1}, fun {if (a.2.splitOn "args").length > 1 then "args" else "_"} =>\n    {a.2})"
+  #[s!"{deep}def {name}Arms : List (String × (List Value → {monad} Value)) := [\n{",\n".intercalate (arms.map arm).toList}]\n",
+    s!"{deep}theorem {name}_names : ({name}Arms.map (·.1)).Nodup := names_of (by decide +kernel)\n",
+    s!"/-- {doc} -/\ndef {name} : {oracle} := answer ({other}) {name}Arms\n"] ++
+  (arms.zipIdx.map fun (a, i) =>
+    s!"{deep}@[local air_gen] theorem {name}_at_{i} (args : List Value) : {name} {str a.1} args =\n    {a.2} :=\n  answer_at {name}_names {i} rfl args") ++ #[""]
+
+/-- The registry models that `gen` names. -/
+private def calledModels (program : Program) (frag conc : Array Func) (models : Array CertModel) : Array CertModel :=
+  models.filter fun m => frag.any (calleesIn program · |>.contains m.func.name) || conc.any (usesIn program · |>.contains m.func.name)
 
 /-- The certificates of the concurrent functions `conc` (`Air2Lean/SemConc.lean`): for every depth,
 start memory and answer of the scheduler, the tree of sync ops of the AIR run is the generated
@@ -5725,26 +5740,21 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
       "  run_le_of_table trivial" ++ (if registry then " (.of_ext fun _ _ _ => rfl)" else ""), ""]
   out := out ++ #["/-- The certified concurrent functions, by fully qualified name. -/",
     "def concTable : Table := [\n" ++
-      ",\n".intercalate (conc.toList.map fun f => s!"  {str f.name}") ++ "]\n",
-    "/-- The generated definitions as a call oracle of the concurrent functions; a function without a",
-    "sync op runs with no stop. -/", s!"def genC : {O}"]
-  for f in conc do
-    let s := sig f
-    let args := s.ps.map fun (i, sc) => sc.dec i
-    out := out.push
-      s!"  | {str f.name}, args =>\n    {encMap s} <$> {genName f} {" ".intercalate args.toList}"
+      ",\n".intercalate (conc.toList.map fun f => s!"  {str f.name}") ++ "]\n"]
   -- The callees by name: `simp` then needs no proof that a name is none of `concTable`.
   let shared := frag.filter fun f => conc.any (usesIn program · |>.contains f.name) || covered.any (·.f.name == f.name)
   let called := models.filter fun m => conc.any (usesIn program · |>.contains m.func.name)
-  for f in shared do
-    out := out.push s!"  | {str f.name}, args => Zig.ConcM.liftMem (gen {str f.name} args)"
-  for m in called do
-    out := out.push s!"  | {str m.func.name}, args => Zig.ConcM.shared (models {str m.func.name} args)"
-  for o in opens do
-    out := out.push s!"  | {str o.func.name}, args => openCall {T} program {str o.func.name} args"
-  out := out.push <| "  | name, args => " ++ (if registry || open_ then "if program.isModel name then Zig.ConcM.shared (gen name args) else " else "") ++
-    (if open_ then s!"if program.isOpen name then openCall {T} program name args else " else "") ++
-    "Zig.ConcM.liftMem (gen name args)\n"
+  out := out ++ answersCert "genC" O s!"Zig.ConcM {T}" ("The generated definitions as a call oracle of the concurrent functions; " ++
+      "a function without a\nsync op runs with no stop.")
+    ("fun name args => " ++ (if registry || open_ then "if program.isModel name then Zig.ConcM.shared (gen name args) else " else "") ++
+      (if open_ then s!"if program.isOpen name then openCall {T} program name args else " else "") ++
+      "Zig.ConcM.liftMem (gen name args)")
+    (conc.map (fun f =>
+        let s := sig f
+        (f.name, s!"{encMap s} <$> {genName f} {" ".intercalate (s.ps.map fun (i, sc) => sc.dec i).toList}")) ++
+      shared.map (fun f => (f.name, s!"Zig.ConcM.liftMem (gen {str f.name} args)")) ++
+      called.map (fun m => (m.func.name, s!"Zig.ConcM.shared (models {str m.func.name} args)")) ++
+      opens.map fun o => (o.func.name, s!"openCall {T} program {str o.func.name} args"))
   let mut fixes : Array String := #[]
   for f in conc do
     let d := declOf f
@@ -5773,36 +5783,36 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
       else do
         pure ((← fieldFacts f (airName f)).push "", flatStep f (", ".intercalate (fieldLemmas f (airName f) ++ switchRules f ++ ["air_sem", s!"policy_{d}",
           s!"entry_{d}", s!"frame_{d}"] ++ factNames ++ lemmasOf f ++ s.hypRules ++
-          (if calls then ["genC", "gen"] else []))) explicitProofs (airName f))
+          (if calls then ["air_gen"] else []))) explicitProofs (airName f))
     out := out ++ facts ++ loops ++ stmt ++ proof ++ #["",
       s!"theorem {d}_fix (args : List Value)",
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
       s!"    execFunc program genC {airName f} args = genC {str f.name} args := by"] ++
       invertArgs f (airName f) "  " ++ generalizeArgs f "  " false ++ #[
       s!"  rw [{d}_step {if calls then "" else "genC "}{stepArgs f}]",
-      s!"  simp only [{", ".intercalate ("genC" :: s.hypRules ++ ["air_sem"])}]", ""]
+      s!"  simp only [{", ".intercalate ("air_gen" :: s.hypRules ++ ["air_sem"])}]", ""]
     fixes := fixes.push s!"(by intro f args hp ha; rw [lookup_{d}] at hp; cases hp; exact {d}_fix args ha)"
+  let inGen := calledModels program frag conc models
+  let armProofs : Array String :=
+    (conc.mapIdx fun i _ => s!"fun h => absurd (List.mem_of_getElem? (i := {i}) rfl) h") ++
+    shared.map (s!"fun _ _ => others_of_lookup lookup_{declOf ·}") ++
+    called.map (fun m => s!"fun _ args => others_of_isModel air2lean_model_{m.index}_isModel " ++
+      match inGen.findIdx? (·.index == m.index) with
+      | some i => if frag.isEmpty then "rfl" else s!"(gen_at_{frag.size + i} args).symm"
+      | none => "rfl") ++
+    opens.map (s!"fun _ _ => others_of_isOpen {openStem ·.index}_isOpen") ++ #["trivial"]
   out := out ++ #[
     "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
     "theorem genC_fixpoint : FixpointC program genC concTable :=",
     s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
     "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
     "result, panic and stop at a sync op that it has is the generated definition's. -/",
-    s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC := by",
-    "  refine runConc_le_of_table run_le_gen genC_fixpoint " ++
-      if registry || open_ then
-        s!"(.of_others ⟨{", ".intercalate (conc.toList.map (s!"⟨_, lookup_{declOf ·}⟩") ++ ["trivial"])}⟩ fun name args h => ?_)"
-      else "(.of_empty rfl (by decide +kernel) fun name args h => ?_)",
-    "  unfold genC"] ++
-    -- One goal for each arm of `genC`, in their order. No arm compares two terms of the program by evaluation.
-    (if registry || open_ then #["  split"] ++ conc.map (fun _ => "  · exact absurd (by decide +kernel) h") ++
-      shared.map (s!"  · exact others_of_lookup lookup_{declOf ·}") ++
-      called.map (s!"  · exact others_of_isModel air2lean_model_{·.index}_isModel rfl") ++
-      opens.map (s!"  · exact others_of_isOpen {openStem ·.index}_isOpen") ++
-      #[if open_ then "  · rfl" else "  · exact others_of_empty (by decide +kernel)", ""]
-    else #[
-    -- `rfl` last: on two different arms it evaluates both, and `first` does not catch the depth or the time it needs.
-    "  split <;> first | exact absurd (by decide) h | rfl", ""])
+    s!"{PolicyCert.depth program.funcs.size}theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC :=",
+    "  runConc_le_of_table run_le_gen genC_fixpoint (.of_answers (arms := genCArms)",
+    s!"    ⟨{", ".intercalate (conc.toList.map (s!"⟨_, lookup_{declOf ·}⟩") ++ ["trivial"])}⟩",
+    -- A proof for each item of `genCArms`, in their order.
+    s!"    ⟨{",\n      ".intercalate armProofs.toList}⟩",
+    s!"    fun _ _ => {if open_ then "rfl" else if registry then "others_of_empty (by decide +kernel)" else "others_of_plain rfl (by decide +kernel)"})", ""]
   if spawn.outside.isNone then out := out ++ dispatchCert T ns covered others declOf
   for f in conc do
     let d := declOf f
@@ -5815,12 +5825,14 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
         s!"theorem {d}_sound {" ".intercalate (s.ps.toList.map fun (i, sc) => s!"(p{i} : {sc.lean})")}{s.unionBinders} :",
         s!"    Lean.Order.PartialOrder.rel ({run})", s!"      ({rhs}) := by",
         s!"  have h := runConc_le_gen {str f.name} [{s.encArgs}]",
-        s!"  simp only [{", ".intercalate (["genC"] ++ s.unionNames.map ("↓" ++ ·) ++ ["air_sem"])}] at h", "  exact h", ""]
+        s!"  simp only [{", ".intercalate (["air_gen"] ++ s.unionNames.map ("↓" ++ ·) ++ ["air_sem"])}] at h", "  exact h", ""]
       else #[
         s!"/-- `{f.name}` makes no certified call: its AIR semantics equals the generated definition. -/",
         s!"theorem {d}_run {s.binders} :", s!"    {run} =", s!"      {rhs} := by",
         s!"  rw [runConc_of_lookup (by decide) lookup_{d}]", s!"  exact {d}_step _ {s.argNames}{s.hypArgs}", ""]
   return if open_ then out ++ #["end", ""] else out
+
+def tickValue (p : TickPolicy) : String := s!"⟨{bool p.loop}, {bool p.entry}, {bool p.frame}⟩"
 
 /-- The certificate file for the complete original `program` and the actual emitted
 declaration plan. Native effects/costs remain derived from `program`; declaration names,
@@ -5891,7 +5903,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "-- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.",
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
-      "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyTable\nimport Air2Lean.CertCallees" ++
+      "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyTable\nimport Air2Lean.CertCallees\nimport Air2Lean.CertAnswers" ++
       (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
       (if frag.any fun f => concFuncs.contains f.name && !f.openFnTys.isEmpty then "\nimport Air2Lean.SemOpen" else "") ++
       (if frag.any (!·.abiCalls.isEmpty) then "\nimport Air2Lean.CertAbi" else "") ++
@@ -5988,12 +6000,13 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"def {airName f} : _root_.Air2Lean.Func := source_{index}\n",
       s!"theorem lookup_{d} : program.lookup {str f.name} = some {airName f} :=",
       s!"  _root_.Air2Lean.Eval.lookup_of_place policies_names {index} rfl rfl",
-      s!"theorem tick_{d} : program.tickPolicy {str f.name} = ⟨{bool policy.loop}, {bool policy.entry}, {bool policy.frame}⟩ :=",
+      s!"theorem tick_{d} : program.tickPolicy {str f.name} = {tickValue policy} :=",
       s!"  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies {index} rfl",
       s!"theorem policy_{d} : program.ticked {str f.name} = {bool policy.loop} := congrArg _root_.Air2Lean.TickPolicy.loop tick_{d}",
       s!"theorem entry_{d} : program.entryTicked {str f.name} = {bool policy.entry} := congrArg _root_.Air2Lean.TickPolicy.entry tick_{d}",
       s!"theorem frame_{d} : program.framed {str f.name} = {bool policy.frame} := congrArg _root_.Air2Lean.TickPolicy.frame tick_{d}\n"]
   for (_, f, t) in enums do lines := lines ++ (← enumDecls f t ns parts.structNames)
+  lines := lines ++ tableFacts program frag
   let structs : StructCtx := { ns, structNames := parts.structNames }
   let mut declared : Array String := #[]
   let mut instances : Array String := #[]
@@ -6014,7 +6027,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         lines := lines ++ (← decls structs f t)
     lines := lines ++ (← openFacts structs f (airName f))
     lines := lines ++ (← localFacts f (airName f))
-    lines := lines ++ indirectFacts program f (airName f) ++ abiFacts program f (callsIn f) (airName f)
+    lines := lines ++ indirectFacts program frag f (airName f) ++ abiFacts program f (callsIn f) (airName f)
   -- The semantics has the error numbering itself, the generated code its definition.
   if (errorTableOf funcs).isSome then
     lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]
@@ -6083,18 +6096,14 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   lines := lines.push "/-- The certified functions, by fully qualified name. -/"
   lines := lines.push ("def table : Table := [\n" ++
     ",\n".intercalate (frag.toList.map fun f => s!"  {str f.name}") ++ "]\n")
-  lines := lines.push "/-- The generated definitions as a call oracle (arguments decoded by type). -/"
-  lines := lines.push "def gen : Oracle"
-  for f in frag do
-    let s := sig f
-    let args := s.ps.map fun (i, sc) => sc.dec i
-    let app := s!"(fun {s.ret.binder} => {s.ret.enc "v"}) <$> {genName f} {" ".intercalate args.toList}"
-    lines := lines.push s!"  | {str f.name}, args =>\n    {if isMem f then app else s!"StateT.lift ({app})"}"
-  if registry then
-    for m in models do
-      if frag.any (callsIn · |>.contains m.func.name) then
-        lines := lines.push s!"  | {str m.func.name}, args => models {str m.func.name} args"
-  lines := lines.push <| if registry then "  | name, args => models name args\n" else "  | _, _ => StateT.lift stuck\n"
+  let called := calledModels program frag conc models
+  lines := lines ++ answersCert "gen" "Oracle" "Zig.MemM" "The generated definitions as a call oracle (arguments decoded by type)."
+    (if registry then "models" else "fun _ _ => StateT.lift stuck")
+    (frag.map (fun f =>
+        let s := sig f
+        let app := s!"(fun {s.ret.binder} => {s.ret.enc "v"}) <$> {genName f} {" ".intercalate (s.ps.map fun (i, sc) => sc.dec i).toList}"
+        (f.name, if isMem f then app else s!"StateT.lift ({app})")) ++
+      called.map fun m => (m.func.name, s!"models {str m.func.name} args"))
   let mut fixes : Array String := #[]
   for f in frag do
     let d := declOf f.name
@@ -6105,7 +6114,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     let calleeLemmas := reductionLemmasOf f
     let simpSet := ", ".intercalate
       (openAir f (airName f) ++ ["air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
-        calleeLemmas ++ s.hypRules ++ (if calls then ["gen"] else []))
+        calleeLemmas ++ s.hypRules ++ (if calls then ["air_gen"] else []))
     let what := if calls then ", with the generated program answering its calls,"
       else " (under any call oracle)"
     let stmt := stepBudget f ++ #[
@@ -6132,7 +6141,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     -- `StateT.ext` states both sides as runs without a unification that may evaluate the decoded arguments.
     let fix := fix ++ #["  refine StateT.ext fun m => ?_",
       s!"  rw [{d}_step {if calls then "" else "gen "}{stepArgs f}]",
-      s!"  simp only [{", ".intercalate ("gen" :: s.hypRules ++ ["air_sem"])}]", ""]
+      s!"  simp only [{", ".intercalate ("air_gen" :: s.hypRules ++ ["air_sem"])}]", ""]
     lines := lines ++ fix
     fixes := fixes.push s!"(by intro f args hp ha; rw [lookup_{d}] at hp; cases hp; exact {d}_fix args ha)"
   lines := lines ++ #[
@@ -6142,9 +6151,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "/-- The AIR semantics restricted to the certified names, using the complete original",
     "program's lookup and cost policy, is below the",
     "generated program: every terminating AIR behaviour is the generated definition's. -/",
-    "theorem run_le_gen : Lean.Order.PartialOrder.rel (runOn program table) gen :=",
-    "  run_le_of_table gen_fixpoint" ++ (if registry then " (.of_ext fun name args h => by\n" ++
-      "    unfold gen; split <;> first | rfl | exact absurd h (by decide +kernel))" else ""), ""]
+    s!"{PolicyCert.depth program.funcs.size}theorem run_le_gen : Lean.Order.PartialOrder.rel (runOn program table) gen :=",
+    "  run_le_of_table gen_fixpoint" ++ if !registry then "" else
+      s!" (.of_answers (arms := genArms)\n    ⟨{", ".intercalate (frag.toList.map (s!"not_model lookup_{declOf ·.name}") ++
+        called.toList.map (fun _ => "fun _ _ => rfl") ++ ["trivial"])}⟩)", ""]
   -- Exact agreement without calls: one unfolding of `run`.
   for f in frag do
     if calling f then continue
@@ -6173,7 +6183,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"      ({genRes f s.argNames}) := by",
       s!"  have h : Lean.Order.PartialOrder.rel ((runOn program table {str f.name} [{s.encArgs}]).run m)",
       s!"      ((gen {str f.name} [{s.encArgs}]).run m) := run_le_gen {str f.name} [{s.encArgs}] m",
-      s!"  simp only [{", ".intercalate (["gen"] ++ s.unionNames.map ("↓" ++ ·) ++ ["air_sem"])}] at h", "  exact h", ""]
+      s!"  simp only [{", ".intercalate (["air_gen"] ++ s.unionNames.map ("↓" ++ ·) ++ ["air_sem"])}] at h", "  exact h", ""]
   let completion (decl : CompleteDecl) := if decl.loop.isSome then
       s!"completeHelpers.{decl.emitted.name}_complete" else s!"{declOf decl.source.name}_complete"
   let ordinary := ordinaryMember ns

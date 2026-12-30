@@ -361,19 +361,59 @@ theorem startsWith_eq (pat s : String) : s.startsWith pat = startsWith (bytes pa
     apply Array.toList_inj.mp
     simpa [bytes] using ht.symm
 
+/-- `startsWith` on the numbers of the bytes. -/
+theorem startsWith_code : ∀ a b : List UInt8, startsWith a b = Nat.beq (code b % 257 ^ a.length) (code a)
+  | [], b => by simp only [startsWith, code, List.length_nil, Nat.pow_zero, Nat.mod_one]; rfl
+  | a :: as, [] => by
+    rw [startsWith, eq_comm, Bool.eq_false_iff]
+    intro h
+    have := Nat.eq_of_beq_eq_true h
+    simp only [code, Nat.zero_mod] at this
+    omega
+  | a :: as, b :: bs => by
+    have ha := a.toNat_lt
+    have hb := b.toNat_lt
+    have hm : (b.toNat + 1 + 257 * code bs) % 257 ^ (as.length + 1) = b.toNat + 1 + 257 * (code bs % 257 ^ as.length) := by
+      rw [Nat.pow_succ, Nat.mul_comm _ 257, Nat.mod_mul]
+      have h₁ : (b.toNat + 1 + 257 * code bs) % 257 = b.toNat + 1 := by omega
+      have h₂ : (b.toNat + 1 + 257 * code bs) / 257 = code bs := by omega
+      rw [h₁, h₂]
+    rw [startsWith, startsWith_code as bs, Bool.eq_iff_iff, Nat.beq_eq, List.length_cons]
+    simp only [code, hm]
+    split
+    · next h => rw [Nat.beq_eq, Nat.eq_of_beq_eq_true h]; omega
+    · next h =>
+      refine ⟨nofun, fun he => ?_⟩
+      have : a.toNat = b.toNat := by omega
+      rw [this, Nat.beq_refl] at h; cases h
+
+/-- The starts that the name of a model has: the symbols of `stdModels`, and the futures and selects. -/
+def modelStarts : List String := (stdModels.toList.map (·.symbol)) ++ ["Io.Future(", "Io.Select("]
+
+/-- `modelStarts` as numbers, each with the number that takes as many bytes of a name: the kernel's work on the bytes of
+a literal is most of what the policies cost, so these are read once, here. -/
+def modelCodes : List (Nat × Nat) := by_elab do
+  return Lean.toExpr (modelStarts.map fun s => (nameCode s, 257 ^ (bytes s).length))
+
+theorem modelCodes_eq : modelCodes = modelStarts.map fun s => (nameCode s, 257 ^ (bytes s).length) := by decide +kernel
+
 /-- A row of `stdModels` may be the model of `name`. -/
 def mayModel (name : String) : Bool :=
-  force (bytes name) fun name =>
-    (stdModels.toList.any fun row => startsWith (bytes row.symbol) name) ||
-      startsWith (bytes "Io.Future(") name || startsWith (bytes "Io.Select(") name
+  forceNat (nameCode name) fun c => modelCodes.any fun s => Nat.beq (c % s.2) s.1
+
+theorem mayModel_eq (name : String) : mayModel name = modelStarts.any fun s => startsWith (bytes s) (bytes name) := by
+  rw [mayModel, forceNat_eq, modelCodes_eq, List.any_map]
+  congr 1; funext s
+  exact (startsWith_code ..).symm
 
 theorem stdModel?_eq (name : String) (io : IoModel) :
     stdModel? name io = if mayModel name then stdModel? name io else none := by
   split
   · rfl
   · next h =>
-    simp only [mayModel, force_eq, Bool.or_eq_true, not_or, Bool.not_eq_true] at h
-    obtain ⟨⟨hrow, hfuture⟩, hselect⟩ := h
+    simp only [mayModel_eq, modelStarts, List.any_append, List.any_map, List.any_cons, List.any_nil, Bool.or_false,
+      Bool.or_eq_true, not_or, Bool.not_eq_true] at h
+    obtain ⟨hrow, hfuture, hselect⟩ := h
     have hname : name = String.ofList name.toList := (String.ofList_toList).symm
     rcases stdModelBase_prefix name with ⟨base, hbase, hp⟩ | hp | hp
     · have : anyStdModel? name = none := by

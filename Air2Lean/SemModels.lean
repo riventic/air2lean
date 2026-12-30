@@ -1,3 +1,4 @@
+import Air2Lean.CertAnswers
 import Air2Lean.SemConc
 /-!
 # Registry models in a certificate
@@ -101,6 +102,16 @@ theorem modelCall_of_stuck {p : Prog} [Models p] {name : String} {args : List Va
 theorem ModelsBelow.of_ext {p : Prog} [Models p] {G : Oracle}
     (h : ∀ name args, p.isModel name = true → G name args = Models.ext p name args) : ModelsBelow p G :=
   fun name args hm => by rw [h name args hm]; exact modelCall_le_ext name args
+
+/-- `of_ext` for the oracle of a certificate (`answer`), a proof for each of its names. -/
+theorem ModelsBelow.of_answers {p : Prog} [Models p] {arms : List (String × (List Value → MemM Value))}
+    (h : Arms (fun name x => p.isModel name = true → ∀ args, x args = Models.ext p name args) arms) :
+    ModelsBelow p (answer (Models.ext p) arms) :=
+  .of_ext fun name args hm => answer_of (P := fun name x => p.isModel name = true → ∀ args, x args = Models.ext p name args)
+    name (fun _ _ => rfl) h hm args
+
+theorem not_model {p : Prog} {name : String} {f : Func} {Q : Prop} (h : p.lookup name = some f) (hm : p.isModel name = true) : Q :=
+  (Bool.false_ne_true ((isModel_of_lookup h).symm.trans hm)).elim
 
 /-- The generated concurrent definitions answer a model's call before which another thread can run. -/
 @[air_sem] theorem shared_map {Tgt α β : Type} (g : α → β) (x : MemM α) :

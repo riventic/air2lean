@@ -161,15 +161,15 @@ private def final (f : Func) (d gen source : String) (has : String → Bool) (is
            form := .below, proof := s!"{d}_sound {s.argNames}{if caller then s.hypArgs else unions} m" }
 
 /-- A list of functions as a proof of `Linked`. -/
-private def linked (indices : Array Nat) : String :=
+private def linked (lookup : String → Nat → String) (indices : Array Nat) : String :=
   indices.foldr (init := "trivial") fun i t =>
-    s!"⟨⟨raw_{i}, source_{i}, rfl, rfl, raw_bound_{i}.mono (by decide)⟩, {t}⟩"
+    s!"⟨⟨raw_{i}, source_{i}, {lookup "raw" i}, {lookup "source" i}, raw_bound_{i}.mono (by decide)⟩, {t}⟩"
 
 /-- A list of functions as a proof of `Calls`, each with whether it calls through a pointer. `side`: `raw` or
 `source`. `fact`: the proof of a fact by name. -/
-private def called (fact : String → String) (side : String) (functions : Array (Nat × Bool)) : String :=
+private def called (lookup : String → Nat → String) (fact : String → String) (side : String) (functions : Array (Nat × Bool)) : String :=
   functions.foldr (init := "trivial") fun (i, ptrs) t =>
-    s!"⟨⟨{side}_{i}, {bool ptrs}, _, rfl, {fact s!"{side}_calls_{i}"}, {if ptrs then ".inr (by decide +kernel)" else ".inl rfl"}, by decide +kernel⟩, {t}⟩"
+    s!"⟨⟨{side}_{i}, {bool ptrs}, _, {lookup side i}, {fact s!"{side}_calls_{i}"}, {if ptrs then ".inr (by decide +kernel)" else ".inl rfl"}, by decide +kernel⟩, {t}⟩"
 
 /-- The section's report, a line per function. -/
 private def note (lines : Array String) : String := "\n".intercalate
@@ -255,7 +255,12 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let has? (f : Func) : Bool := bound? (fun _ => true) (relOf f)
   let within (r : Rel) (fs : Array Func) := fs.filter fun f => bound? (·.within r) (relOf f)
   let names (fs : Array Func) := list (str ·.name) fs
-  let links (fs : Array Func) := linked (fs.map (index ·.name))
+  -- The theorem that the program of a side has the function at place `i` under its name.
+  let lookup (side : String) (i : Nat) : String :=
+    if side == "raw" then s!"rawLookup_{i}" else s!"lookup_{declOf ((program.funcs[i]?.map (·.name)).getD "")}"
+  let links (fs : Array Func) := linked lookup (fs.map (index ·.name))
+  let ticks (fs : Array Func) := fs.foldr (init := "trivial") fun f t =>
+    s!"⟨rawTick_{index f.name}.trans tick_{declOf f.name}.symm, {t}⟩"
   let used (r : Rel) (fs : Array Func) := fs.any fun f => bound? (· == r) (relOf f)
   -- A concurrent function of a program with other relations runs over smaller tables: only `⊑` then.
   let whole := (within .ub (plain ++ conc)).size == (plain ++ conc).size
@@ -330,7 +335,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       proofs := proofs.insert name
         (s!"raw_steps_{k}" ++ String.join (List.replicate n ".2") ++ if n + 1 == facts.size then "" else ".1")
   let fact (name : String) : String := proofs.getD name s!"no fact {name}"
-  let calls (side : String) (fs : Array Func) := called fact side <| fs.map fun f =>
+  let calls (side : String) (fs : Array Func) := called lookup fact side <| fs.map fun f =>
     let i := index f.name
     (i, ((if side == "raw" then raw else program).funcs[i]?).any Certificate.callsIndirect)
   -- The registry models that the functions call.
@@ -344,6 +349,10 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       "  refs_of_shells rawShells", "", "-- The exported program's step policy."] ++
     (PolicyCert.write "rawPolicies" "rawProgram" "raw" raw (some {
       written := (PolicyCert.write "policies" "program" "source" program).2, same, refs := "rawRefs" })).1
+  lines := lines ++ #["theorem rawPolicies_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names", ""] ++
+    (frag.filter has?).map (fun f =>
+      s!"theorem rawLookup_{index f.name} : rawProgram.lookup {str f.name} = some raw_{index f.name} :=\n  _root_.Air2Lean.Eval.lookup_of_place rawPolicies_names {index f.name} rfl rfl\n" ++
+      s!"theorem rawTick_{index f.name} : rawProgram.tickPolicy {str f.name} = {Certificate.tickValue rawPolicies[index f.name]!.2} :=\n  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies {index f.name} rfl") ++ #[""]
   let run := "run rawProgram"
   for r in [Rel.eq, .le, .ub] do
     unless used r mems do continue
@@ -356,7 +365,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       s!"{PolicyCert.depth raw.funcs.size}theorem raw_run_{n} \{n : String} (hn : n ∈ rawNames_{n}) (args : List Value) :",
       s!"    {if r == .eq then s!"{stmt "rawProgram"} = {stmt "program"}" else s!"RlM .{n} {stmt "rawProgram"} {stmt "program"}"} :=",
       s!"  have h : Linked .{n} rawProgram program rawNames_{n} := {links fs}",
-      s!"  run_linked (r := .{n}) (called := rawCalled_{n}) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))",
+      s!"  run_linked (r := .{n}) (called := rawCalled_{n}) h rawAlike (samePolicy_of {ticks fs})",
       s!"    (closed_of_calls {calls "raw" fs})", s!"    (closed_of_calls {calls "source" fs})",
       s!"    {if ms.isEmpty then "(fun _ h => .inl h)" else "(by decide +kernel)"} hn args", ""]
   -- The canonical program answers the names of `table` as `table` does, where these are closed under calls.
@@ -404,8 +413,8 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       s!"    RlM .{n} ({stmt "rawProgram" table concTable}) ({stmt "program" "table" "concTable"}) :="] ++
       #[s!"  have h : Linked .{n} rawProgram program {table} := {links ps}",
         s!"  have hc : Linked .{n} rawProgram program {concTable} := {links cs}",
-        s!"  have hr := runConc_linked (r := .{n}) {T} h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel)) rawOpen",
-        "    hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args"] ++
+        s!"  have hr := runConc_linked (r := .{n}) {T} h rawAlike (samePolicy_of {ticks ps}) rawOpen",
+        s!"    hc (samePolicy_of {ticks cs}) n args"] ++
       (if full then #["  hr", ""] else
         #["  RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))", ""])
   for f in conc do

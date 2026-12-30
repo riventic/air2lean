@@ -1,5 +1,6 @@
 import Air2Lean.SemUb
 import Air2Lean.SemGlobals
+import Air2Lean.CertAnswers
 
 /-!
 # The semantics of concurrent AIR functions
@@ -114,15 +115,6 @@ def Lifts (p : Prog) [Environment Tgt p] (conc : List String) (G : Oracle (ConcM
     (p.isOpen name = true → G name args = openCall Tgt p name args) ∧
     (p.isModel name = false → p.isOpen name = false → name ∉ conc → G name args = ConcM.liftMem (H name args))
 
-omit [SpawnTargets Tgt] in
-/-- The case of a program without a registry. -/
-theorem Lifts.of_empty {p : Prog} [Environment Tgt p] {conc : List String} {G : Oracle (ConcM Tgt)} {H : Oracle}
-    (h : p.models = #[]) (ho : p.funcs.all (·.openFnTys.isEmpty) = true)
-    (hm : ∀ name args, name ∉ conc → G name args = ConcM.liftMem (H name args)) :
-    Lifts p conc G H := fun name args =>
-  ⟨fun h' => (Bool.false_ne_true ((isModel_of_empty h name).symm.trans h')).elim,
-    fun h' => (Bool.false_ne_true ((isOpen_of_empty ho name).symm.trans h')).elim, fun _ _ => hm name args⟩
-
 variable (Tgt) in
 omit [SpawnTargets Tgt] in
 /-- `Lifts` as one function: the answer for a name outside `conc`. -/
@@ -156,6 +148,13 @@ theorem Lifts.of_others {conc : List String} {G : Oracle (ConcM Tgt)} (hc : Foun
     exact Bool.false_ne_true ((isOpen_of_lookup hl).symm.trans h)
   · rw [hm name args hn, others, ite_eq_right (Bool.eq_false_iff.mp h), ite_eq_right (Bool.eq_false_iff.mp ho)]
 
+/-- `Lifts` for the oracle of a certificate (`answer`), a proof for each of its names. -/
+theorem Lifts.of_answers {conc : List String} {other : Oracle (ConcM Tgt)} {arms : List (String × (List Value → ConcM Tgt Value))}
+    (hc : Found p conc) (ha : Arms (fun name x => name ∉ conc → ∀ args, x args = others Tgt p H name args) arms)
+    (ho : ∀ name args, other name args = others Tgt p H name args) : Lifts p conc (answer other arms) H :=
+  .of_others hc fun name args hn => answer_of (P := fun name x => name ∉ conc → ∀ args, x args = others Tgt p H name args)
+    name (fun _ => ho name) ha hn args
+
 theorem others_of_lookup {f : Func} (h : p.lookup name = some f) : ConcM.liftMem (H name args) = others Tgt p H name args := by
   rw [others, ite_eq_right (Bool.eq_false_iff.mp (isModel_of_lookup h)), ite_eq_right (Bool.eq_false_iff.mp (isOpen_of_lookup h))]
 
@@ -170,6 +169,11 @@ theorem others_of_isOpen (h : p.isOpen name = true) : openCall Tgt p name args =
 theorem others_of_empty (ho : p.funcs.all (·.openFnTys.isEmpty) = true) :
     (if p.isModel name then ConcM.shared (H name args) else ConcM.liftMem (H name args)) = others Tgt p H name args := by
   rw [others, ite_eq_right (Bool.eq_false_iff.mp (isOpen_of_empty ho name))]
+
+/-- Without a registry or an open type. -/
+theorem others_of_plain (h : p.models = #[]) (ho : p.funcs.all (·.openFnTys.isEmpty) = true) :
+    ConcM.liftMem (H name args) = others Tgt p H name args := by
+  rw [others, ite_eq_right (Bool.eq_false_iff.mp (isModel_of_empty h name)), ite_eq_right (Bool.eq_false_iff.mp (isOpen_of_empty ho name))]
 end
 
 /-- Soundness of any fixpoint, as `runOn_le_of_fixpoint`: `G` answers the names in `conc` with a

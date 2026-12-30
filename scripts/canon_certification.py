@@ -88,7 +88,7 @@ GENERIC_ROOTS = {
     # The rewrites of a function composed (`Step.bound_of_chain`), and two programs with bound functions
     # run in the same relation (`run_linked`, `runConc_linked`): a certificate's `<f>_raw` theorems.
     "Air2Lean.CanonChain": frozenset(f"Air2Lean.Sem.{name}" for name in (
-        "execBody_oracle", "execFunc_oracle", "samePolicy_of_tables", "Alike.of_shells", "openCall_of_shells",
+        "execBody_oracle", "execFunc_oracle", "samePolicy_of", "Alike.of_shells", "openCall_of_shells",
         "closed_of_calls", "runOn_linked", "run_linked", "runConc_linked", "runConc_names_le", "Step.bound",
         "Step.chain_bound", "Step.bound_of_chain")),
 }
