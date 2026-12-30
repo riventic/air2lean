@@ -172,7 +172,7 @@ theorem Value.PtrsIn.of_noPtr {R : Zig.Ptr → Prop} : ∀ {v : Value}, v.noPtr 
   | .aggCons v t, h => by
     simp only [Value.noPtr, Bool.and_eq_true] at h
     exact ⟨Value.PtrsIn.of_noPtr h.1, Value.PtrsIn.of_noPtr h.2⟩
-  | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _ | .handle _, _
+  | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _ | .handle _, _ | .expr .., _
   | .cell .., _ | .undef, _ | .refNew, _ | .errName _, _ | .errErr _, _ => trivial
 
 /-! ### Pointer fragments in raw unions
@@ -302,7 +302,7 @@ theorem items_ptrsIn : ∀ {w : Value} {vs : List Value}, w.PtrsIn R → w.items
   | .int .., _, _, h | .float .., _, _, h | .bool _, _, _, h | .void, _, _, h | .ptr _, _, _, h
   | .slice _, _, _, h | .optNone, _, _, h | .optSome _, _, _, h | .errOk _, _, _, h
   | .errErr _, _, _, h | .errName _, _, _, h | .bytes _, _, _, h | .cell .., _, _, h | .undef, _, _, h
-  | .handle _, _, _, h => by cases h
+  | .handle _, _, _, h | .expr .., _, _, h => by cases h
 
 /-- Encoding preserves membership of pointers, including individual pointer fragments. -/
 def EncIn (R : Zig.Ptr → Prop) (e : Zig.Enc Value) : Prop := ∀ v, v.PtrsIn R → BytesIn R (e.encode v)
@@ -1799,7 +1799,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   | .alloc => regAlloc f i.id i.ty
   | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
   | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ | .runtimeNavPtr _
-  | .retAddr | .libm .. | .asm .. => false
+  | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
@@ -2866,7 +2866,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     {env : Env} (hg : GlobalsRo m₀ f) (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
       | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ | .retAddr | .libm .. | .asm .. => False
+        | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => False
       | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (evalMem f env i) := by
@@ -3123,7 +3123,7 @@ theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : In
     {S : List ViewCall} {i : Inst} (h : roInst f V VT S i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
     | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ | .retAddr | .libm .. | .asm .. => False
+        | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => False
     | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
