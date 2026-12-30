@@ -79,9 +79,9 @@ def asmEntryIs (arch : String) (op : Op) (sem : AsmSemantics) (regions : List As
   (op.asmAllowEntry? arch).any fun e => e.semantics == sem && (e.regions == regions && e.os == os)
 
 /-- `evalAsm` with the entry's three fields. -/
-def evalAsmAs (run : AsmRun) (f : Func) (env : Env) (cells : InstId → Option Value) (ty : TyId) (sem : AsmSemantics) (regions : List AsmRegion)
-    (os : List String) (source : String) (clobbers : Array String) (outputs inputs : Array AsmOperand) :
-    MemM (Value × List Value) := do
+def evalAsmAs (run : AsmRun) (f : Func) (env : Env) (cells : InstId → Option Value) (ty : TyId)
+    (sem : AsmSemantics) (regions : List AsmRegion) (os : List String) (source : String)
+    (clobbers : Array String) (outputs inputs : Array AsmOperand) : MemM (Value × List Value) := do
   let outs ← StateT.lift (outputs.toList.mapM (asmOutput f env cells ty))
   let ins ← StateT.lift (inputs.toList.mapM (asmInput f env))
   runAsm (asmOps f) run f.types f.dialect (asmEntryOf sem regions os) source clobbers outs ins
