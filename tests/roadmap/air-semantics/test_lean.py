@@ -1519,6 +1519,25 @@ def check_regressions():
         assert result.returncode == 0, result.stdout + result.stderr
 
 
+def check_long_quotation(binary, tmp):
+    """A certificate reduces its quoted functions and never runs them (`noncomputable`): Lean's compiler does not
+    get through the quotation of a long function, here the compression functions of SHA-2."""
+    _, cert, _ = certify(binary, ROOT / 'tests/roadmap/std-sha2/air/linux/0.17.1', tmp, 'LongQuotation', 'sha2.')
+    source = re.sub(r'^import LongQuotationGen\n', '', cert.read_text(), flags=re.M)
+    program = source.index('\n\n', source.index('\ndef program : '))
+    quotations = tmp / 'Quotations.lean'
+    quotations.write_text(source[:program] + '\n\nend LongQuotation.AirCert\n')
+    check_certificate(quotations, tmp)
+    print('long quotations: the program of std-sha2 elaborates')
+    name, mutant = 'quotation-compiled', tmp / 'CompiledQuotations.lean'
+    mutant.write_text(quotations.read_text().replace('noncomputable ', ''))
+    result = run_certificate(mutant, tmp)
+    assert result.returncode != 0 and 'maximum recursion depth has been reached' in result.stdout, \
+        (name, result.stdout[-2000:], result.stderr[-2000:])
+    log_kill(SELF, name, SELF)
+    print(f'mutant {name}: rejected')
+
+
 def check_round_trip():
     fixture = ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean'
     result = lean(fixture)
@@ -1556,7 +1575,7 @@ def main():
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_carried, check_struct_values, check_union_values, check_array_values, check_bit_operations,
                      check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
-                     check_places, check_registry, check_casts, check_compares, check_parts)])
+                     check_places, check_registry, check_casts, check_compares, check_parts, check_long_quotation)])
     print('AIR semantics Lean checks passed')
 
 
