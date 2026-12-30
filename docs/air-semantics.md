@@ -2312,9 +2312,9 @@ under each of its reasons; in parentheses: by this reason only): flagged float o
 and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
-Missing certificates, by the first reason of each function: a callee outside the fragment 2650, an operand outside it 1265,
-a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 957, a local that
-the translator and the semantics place differently 573, a store of a type outside it 562.
+Missing certificates, by the first reason of each function: a callee outside the fragment 2451, an operand outside it 1263,
+a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
+the translator and the semantics place differently 613, a store of a type outside it 562.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 
