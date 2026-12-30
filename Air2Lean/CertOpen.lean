@@ -90,4 +90,8 @@ theorem argsOk_cons_of {f : Func} {t : TyId} {ts : List TyId} {v : Value} {vs : 
   rw [argsOk, h, hs]
   rfl
 
+/-- An arm of a certificate's environment at arguments of its types. -/
+theorem openArm {c : Bool} {x y : ConcM Tgt Value} (h : c = true) (hx : x = y) :
+    (if c = true then x else ConcM.liftMem (StateT.lift stuck)) = y := (ite_eq_left h).trans hx
+
 end Air2Lean.Sem

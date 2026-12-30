@@ -5611,7 +5611,7 @@ def openArgs (c : StructCtx) (func : Func) (air d call : String) (wrap : String 
   (#[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
     s!"theorem typed_{d}_ok {s.binders} : typed_{d} [{s.encArgs}] = true :=",
     s!"  show argsOk {air} {list toString func.params} [{s.encArgs}] = true from\n    {typed}", ""],
-   s!"\n  (if_pos (typed_{d}_ok {s.argNames}{s.hypArgs})).trans\n    (congrArg (fun r => {wrap "r"}) {same.getD "rfl"})")
+   s!"\n  openArm (typed_{d}_ok {s.argNames}{s.hypArgs})\n    (congrArg (fun r => {wrap "r"}) {same.getD "rfl"})")
 
 /-- The environment of the program's open interfaces (`Sem.Environment`), from the parameter `Ext` of the
 certificate: for each open type that the certified functions call, the equation `<d>_call` for all pointers and
