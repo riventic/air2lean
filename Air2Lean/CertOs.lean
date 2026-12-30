@@ -80,16 +80,17 @@ def flagBits (d? : Option PackedDict) (r : Result Value) : Result (BitVec 32) :=
 theorem bits32_eq (f : Func) (env : Env) (v : Val) :
     bits32 f env v = flagBits ((operandTy env v).bind (packable? f)) (operand f env v) := by
   unfold bits32 flagBits
-  split
-  · split
+  cases (operandTy env v).bind (packable? f) with
+  | none => rfl
+  | some d =>
+    dsimp only
+    split
     · unfold packedOperand
       rw [bind_assoc]
-      refine bind_congr fun x => ?_
-      split
-      · rw [pure_bind]
-      · rfl
+      congr 1
+      funext x
+      split <;> rfl
     · rfl
-  · rfl
 
 /-- The bits of a value are those of the generated instance (`g`: as the generated code writes them). -/
 theorem flagBits_via {E : Type} {d : PackedDict} {i : Zig.Packed E d.bits} {enc : E → Value} {dec : Value → E}
