@@ -95,8 +95,7 @@ Of the 21,972 functions of the committed exports that the translator accepts, th
 (2026-12-30), and the generator writes a certificate for 12,735 (Lean checks 11,200, rejects 966, and 569 need
 compiler metadata that the check lacks). Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
-at da969df82f, 865 are accepted since #1645; 198 of `interfaces/air` are rejected and not pinned. A complete run is owed
-and follows `claude/v02-certs-accepted`. The largest group without semantics is flagged float
+at da969df82f, 865 are accepted since #1645; all 473 of `interfaces/air` are accepted since #1677. A complete run is owed. The largest group without semantics is flagged float
 operations (63).
 | Step | What is left | Branch |
 |---|---|---|

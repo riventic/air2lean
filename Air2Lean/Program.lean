@@ -84,7 +84,7 @@ def reachableBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
 /-- Tarjan's walk over node positions (`sccVisit`). `index` holds the preorder number plus one
 (0: unvisited); `comp` the component of every finished member, `flags` the recursive flag of
 every component in completion order. -/
-private structure SccState where
+structure SccState where
   index : Array Nat
   low : Array Nat
   onStack : Array Bool
@@ -95,7 +95,7 @@ private structure SccState where
   counter : Nat
 
 /-- Pop the component of `root` off the Tarjan stack as component `id`. -/
-private def sccPop (root id : Nat) : Nat → SccState → SccState
+def sccPop (root id : Nat) : Nat → SccState → SccState
   | 0, s => s
   | fuel + 1, s =>
     match s.stack.back? with
@@ -108,7 +108,7 @@ private def sccPop (root id : Nat) : Nat → SccState → SccState
 /-- Tarjan's depth-first walk from position `v`, in successor order. A descent enters an
 unvisited position, so `positions + 1` fuel never runs out. A component completes at its root,
 the member where the walk entered it, which is its last member in DFS post-order. -/
-@[nospecialize] private def sccVisit (succ : Array (Array Nat)) :
+@[nospecialize] def sccVisit (succ : Array (Array Nat)) :
     Nat → Nat → SccState → SccState
   | 0, _, s => s
   | fuel + 1, v, s =>
@@ -135,7 +135,7 @@ the member where the walk entered it, which is its last member in DFS post-order
 successor outside the keys is dropped (`successorTable`); each key is resolved to its position
 once, and the walk then indexes arrays by position. A repeated successor is not removed: the
 walk finds it visited, and its lowpoint update is idempotent. -/
-private def sccCore {κ : Type} [BEq κ] (keys : Array κ) (succs : Array (Array κ)) :
+def sccCore {κ : Type} [BEq κ] (keys : Array κ) (succs : Array (Array κ)) :
     Array (Array Nat × Bool) :=
   let positions := keys.size
   let first (k : κ) : Option Nat := keys.findIdx? (· == k)
@@ -328,12 +328,13 @@ def Program.tickPolicies (p : Program) : Array (String × TickPolicy) :=
     (f.name, TickPolicy.of (recursiveIn groups f.name) (mem.contains f.name) (conc.contains f.name))
 
 /-- Every entry of the table is the policy of its name (`Program.tickPolicy`), whatever the
-table was computed to be (`h`, by one kernel evaluation in a certificate). -/
+table was computed to be (`h`, in a certificate). -/
 theorem Program.tickPolicy_of_tickPolicies {p : Program} {xs : Array (String × TickPolicy)}
-    (h : p.tickPolicies = xs) (i : Nat) (hi : i < xs.size) :
-    p.tickPolicy xs[i].1 = xs[i].2 := by
+    (h : p.tickPolicies = xs) (i : Nat) {name : String} {policy : TickPolicy} (hi : xs.toList[i]? = some (name, policy)) :
+    p.tickPolicy name = policy := by
   subst h
-  simp only [tickPolicies, Array.getElem_map]
+  simp only [tickPolicies, Array.toList_map, List.getElem?_map, Option.map_eq_some_iff, Prod.mk.injEq] at hi
+  obtain ⟨f, -, rfl, rfl⟩ := hi
   rfl
 
 /-! ## Global blocks

@@ -2,7 +2,7 @@ import Air2Lean.CanonBoolOps
 import Air2Lean.CanonDebug
 import Air2Lean.CanonDupCheck
 import Air2Lean.CanonLanes
-import Air2Lean.PolicyEval
+import Air2Lean.PolicyTable
 import Air2Lean.RenumberProgram
 import Air2Lean.SemCheck
 import Air2Lean.SemCopies
@@ -311,34 +311,16 @@ theorem lookup_name {p : Prog} {n : String} {f : Func} (h : p.lookup n = some f)
   have := Array.find?_some (p := fun f : Func => f.name == n) h
   exact beq_iff_eq.mp this
 
-/-- One policy for each name that both policy tables have with one entry. -/
-theorem samePolicy_of_tables {r : Rel} {p q : Prog} {names : List String} {xs ys : Array (String × TickPolicy)}
-    (hp : p.tickPolicies = xs) (hq : q.tickPolicies = ys) (h : Linked r p q names)
-    (ht : (xs.toList.all fun e => !names.contains e.1 || ys.toList.contains e) = true) :
-    SamePolicy p q names := by
-  have entry : ∀ {p : Prog} {e : String × TickPolicy}, e ∈ p.tickPolicies → e.2 = p.tickPolicy e.1 := by
-    intro p e he
-    obtain ⟨f, -, rfl⟩ := Array.mem_map.mp he
-    rfl
-  intro n hn
-  have hl : ∃ f, p.lookup n = some f := by
-    induction names with
-    | nil => cases hn
-    | cons k t ih =>
-      rcases List.mem_cons.mp hn with rfl | hn
-      · obtain ⟨⟨f, -, hf, -⟩, -⟩ := h; exact ⟨f, hf⟩
-      · refine ih h.2 (List.all_eq_true.mpr fun e he => ?_) hn
-        have := List.all_eq_true.mp ht e he
-        simp only [List.contains_cons, Bool.or_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff] at this ⊢
-        rcases this with h | h
-        · exact .inl h.2
-        · exact .inr h
-  obtain ⟨f, hf⟩ := hl
-  have hm : (n, p.tickPolicy n) ∈ p.tickPolicies :=
-    Array.mem_map.mpr ⟨f, Array.mem_of_find?_eq_some hf, by rw [lookup_name hf]; rfl⟩
-  have := List.all_eq_true.mp ht (n, p.tickPolicy n) (Array.mem_toList_iff.mpr (hp ▸ hm))
-  simp only [List.contains_iff_mem.mpr hn, Bool.not_true, Bool.false_or] at this
-  exact entry (hq ▸ Array.mem_toList_iff.mp (List.contains_iff_mem.mp this))
+/-- `SamePolicy`, a proof for each name. -/
+def SamePolicies (p q : Prog) : List String → Prop
+  | [] => True
+  | n :: t => p.tickPolicy n = q.tickPolicy n ∧ SamePolicies p q t
+
+theorem samePolicy_of {p q : Prog} : ∀ {names : List String}, SamePolicies p q names → SamePolicy p q names
+  | _ :: _, h, n, hn => by
+    rcases List.mem_cons.mp hn with rfl | hn
+    · exact h.1
+    · exact samePolicy_of h.2 n hn
 
 /-! ### What the whole program contributes
 
@@ -457,6 +439,18 @@ theorem fnLookup_of_shells {p q : Prog} (h : q.funcs.toList.map shell = p.funcs.
     (hm : q.models = p.models) (hasm : q.asm = p.asm) : q.fnLookup = p.fnLookup := by
   have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
   rw [← fnLookup_shell p, ← fnLookup_shell q, ha, hm, hasm]
+
+theorem names_of_shells {p q : Prog} (h : p.funcs.toList.map shell = q.funcs.toList.map shell)
+    (hn : (p.funcs.toList.map (·.name)).Nodup) : (q.funcs.toList.map (·.name)).Nodup := by
+  have names (funcs : List Func) : funcs.map (·.name) = (funcs.map shell).map (·.name) := by rw [List.map_map]; rfl
+  rwa [names, ← h, ← names]
+
+/-- The address-taken functions are none of the bodies' (`Eval.tickPolicies_of`). -/
+theorem refs_of_shells {p q : Prog} (h : q.funcs.toList.map shell = p.funcs.toList.map shell) :
+    Eval.refs q.funcs = Eval.refs p.funcs := by
+  have shells (funcs : Array Func) : Eval.refs ⟨funcs.toList.map shell⟩ = Eval.refs funcs := by
+    simp only [Eval.refs, List.flatMap_map]; rfl
+  rw [← shells, h, shells]
 
 theorem isNone_shell (p : Prog) (name : String) :
     (p.lookup name).isNone = ((p.funcs.map shell).find? (·.name == name)).isNone := by
@@ -790,7 +784,7 @@ def Calls (p : Prog) (called : List String) : List String → Prop
   | [] => True
   | n :: t => (∃ f ptrs cs, p.lookup n = some f ∧ Walk.everyBody (callsTo ptrs cs) f.body.toList = true ∧
       (ptrs = false ∨ (p.fnTargets f).all called.contains = true) ∧
-      (cs.all fun c => (panicOf? c).isSome || called.contains c) = true) ∧ Calls p called t
+      (cs.all fun c => called.any (Eval.sameName c) || (panicOf? c).isSome) = true) ∧ Calls p called t
 
 omit [Models p] in
 theorem closed_of_calls {called : List String} (h : Calls p called names) : Closed p names called = true := by
@@ -810,7 +804,8 @@ theorem closed_of_calls {called : List String} (h : Calls p called names) : Clos
     · next heq =>
       simp only at heq
       subst heq
-      exact List.all_eq_true.mp hc _ (List.contains_iff_mem.mp hi')
+      have := List.all_eq_true.mp hc _ (List.contains_iff_mem.mp hi')
+      rwa [← Eval.names_contains, Bool.or_comm] at this
     · next hnf heq =>
       simp only at heq
       subst heq
