@@ -1,1 +1,132 @@
-[]
+[
+ {
+  "name": "partial-step-other-item",
+  "def": "dot.loop*.inv",
+  "old": "(v1 u)",
+  "new": "(v1 (u + 1))",
+  "in": [
+   "dot_total"
+  ]
+ },
+ {
+  "name": "partial-step-other-operation",
+  "def": "horner.loop*.inv",
+  "old": ".sub (",
+  "new": ".add (",
+  "in": [
+   "horner_total"
+  ]
+ },
+ {
+  "name": "partial-step-not-multiplied",
+  "def": "product.loop*.inv",
+  "old": "x * v0 u",
+  "new": "x + v0 u",
+  "in": [
+   "product_total"
+  ]
+ },
+ {
+  "name": "partial-step-other-value",
+  "def": "powers.loop*.inv",
+  "old": "x * (10 :",
+  "new": "x * (11 :",
+  "in": [
+   "powers_total"
+  ]
+ },
+ {
+  "name": "partial-other-start",
+  "def": "product.loop*.inv",
+  "old": "s0.local4.toNat s0.p",
+  "new": "s0.local4.toNat (s0.p + 1)",
+  "in": [
+   "product_total"
+  ]
+ },
+ {
+  "name": "partial-one-item-more",
+  "def": "powers.loop*.inv",
+  "old": "h1 s.local5.toNat w1",
+  "new": "h1 (s.local5.toNat + 1) w1",
+  "in": [
+   "powers_total"
+  ]
+ },
+ {
+  "name": "partial-exit-fold-forgotten",
+  "def": "product.loop*.post",
+  "old": "r.2.p⟫",
+  "new": "r.2.p ∨ True⟫",
+  "in": [
+   "product_total"
+  ]
+ },
+ {
+  "name": "partial-items-unknown",
+  "def": "dot.loop*.inv",
+  "old": "FirstItems v1 c1",
+  "new": "FirstItems v0 c0",
+  "in": [
+   "dot_total"
+  ]
+ },
+ {
+  "name": "partial-region-size-dropped",
+  "def": "horner.loop*.inv",
+  "old": "8 * ",
+  "new": "0 * ",
+  "in": [
+   "horner_total"
+  ]
+ },
+ {
+  "name": "partial-measure-constant",
+  "def": "product.loop*.meas",
+  "old": " - s.local4.toNat",
+  "new": "",
+  "in": [
+   "product_total"
+  ]
+ },
+ {
+  "name": "partial-program-other-operation",
+  "inv": "Partial/Gen.lean",
+  "def": "product.loop*",
+  "old": "Zig.mul false",
+  "new": "Zig.add false",
+  "in": [
+   "product_total"
+  ]
+ },
+ {
+  "name": "partial-program-other-factor",
+  "inv": "Partial/Gen.lean",
+  "def": "powers.loop*",
+  "old": "(10 : BitVec 64)",
+  "new": "(11 : BitVec 64)",
+  "in": [
+   "powers_total"
+  ]
+ },
+ {
+  "name": "partial-program-sum-negated",
+  "inv": "Partial/Gen.lean",
+  "def": "dot.loop*",
+  "old": "Zig.Float.fastAdd",
+  "new": "Zig.Float.fastSub",
+  "in": [
+   "dot_total"
+  ]
+ },
+ {
+  "name": "partial-program-item-added",
+  "inv": "Partial/Gen.lean",
+  "def": "horner.loop*",
+  "old": "Zig.Float.fastSub",
+  "new": "Zig.Float.fastAdd",
+  "in": [
+   "horner_total"
+  ]
+ }
+]
