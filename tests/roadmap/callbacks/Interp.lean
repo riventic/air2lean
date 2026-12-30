@@ -70,9 +70,10 @@ def main : IO Unit := do
   let s ← IO.ofExcept (Sem.withGlobals (← program (← need "CALLBACKS_AIR") (← need "CALLBACKS_REGISTRY")))
   let some own := s.mem .fresh | throw (IO.userError "the program has an `extern` global")
   let block (n : String) : IO Nat := do
-    let some b := s.prog.funcs.findSome? fun f => f.globals.findSome? fun g => match g.init with
+    let found := s.prog.funcs.findSome? fun f => f.globals.findSome? fun g => match g.init with
       | some (.func m ..) => if m == n then g.block else none
-      | _ => none | throw (IO.userError s!"`{n}` has no block")
+      | _ => none
+    let some b := found | throw (IO.userError s!"`{n}` has no block")
     pure b
   let model ← block "extern:ext_visit"
   let sum ← block "callbacks.sumVisit"
