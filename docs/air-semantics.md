@@ -1035,6 +1035,8 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
   theorem's obligation. The kernel evaluates it on the two quoted functions (`raw_steps_<k>`, by `cbv`), and
   `Step.bound_of_chain` composes the generic theorems to `raw_bound_<i>`: the function before is bound to the one
   after under every call oracle that keeps `Oracle.CellFree`. The steps are hints: wrong ones do not check.
+  The equation lemmas that `cbv` needs are proved once, in `Air2Lean/CertEquations.lean`, which these certificates
+  import; without it each certificate would prove them again (minutes).
 * **Per program**, `run_linked` and `runConc_linked` lift that to the two programs' own runs, on names closed
   under calls (`closed_of_calls`, calls through a pointer included) whose step policies agree (`rawPolicies`; the
   loops and calls of a function decide where a run costs a step). The two programs also need the same functions
