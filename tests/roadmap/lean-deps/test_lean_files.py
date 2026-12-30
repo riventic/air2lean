@@ -350,6 +350,15 @@ class RuntimeRoot(TinyRepo):
                          ["proof-only module Lib.Proofs is reachable from the root Lib.Tool: "
                           "Lib.Proofs <- Lib.Tool"])
 
+    def test_the_second_root_reaches_its_floor_through_a_chain(self):
+        self.write("Lib/Step.lean", "import Lib.A\nimport Lib.Proofs\n")
+        self.write("Lib/Tool.lean", "import Lib.B\nimport Lib.Step\n")
+        self.assertEqual(
+            ld.runtime_root_violations({"roots": [{"root": "Lib.Root", "theory_floor": ["Lib.Lemmas"]},
+                                                  {"root": "Lib.Tool", "theory_floor": ["Lib.Lemmas"]}]}),
+            ["proof-only module Lib.Lemmas is reachable from the root Lib.Tool: "
+             "Lib.Lemmas <- Lib.Proofs <- Lib.Step <- Lib.Tool"])
+
     def test_malformed_declarations_are_errors(self):
         for roots in (None, [], ["Lib.Root"]):
             self.assertEqual(len(ld.runtime_root_violations({"roots": roots})), 1)
