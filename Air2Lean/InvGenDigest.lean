@@ -222,8 +222,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   -- the names
   let ghosts := (List.range folds.size).toArray.flatMap (fun j => #[s!"A{j}", s!"S{j}", s!"K{j}", s!"h{j}", s!"w{j}"]) ++
     (List.range (sources.size + 1)).toArray.flatMap (fun j => #[s!"b{j}", s!"v{j}"]) ++
-    (if regions then (List.range sources.size).toArray.flatMap (fun j => #[s!"B{j}", s!"Z{j}", s!"L{j}", s!"c{j}"]) else #[]) ++
-    (if premises.isEmpty then #[] else (List.range folds.size).toArray.map (s!"x{·}"))
+    (if regions then (List.range sources.size).toArray.flatMap (fun j => #[s!"B{j}", s!"Z{j}", s!"L{j}", s!"c{j}"]) else #[])
   for x in xs do
     let n := (← x.fvarId!.getDecl).userName
     if n.hasMacroScopes || reserved n || n == `x || ghosts.contains n.toString then throwError "a parameter named {n}"
@@ -387,25 +386,21 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
         let φ := s!"{len} ≤ {← text (← mkAppM ``BitVec.toNat #[n])}"
         unless facts.contains φ do facts := facts.push φ
   let loT := if index?.isSome then s!"s0.{position}.toNat" else "0"
+  let named := (List.range folds.size).toArray.filter fun j => premises.any (mentions news[j]! ·)
   let state (l n : String) : Array String := (folds.zipIdx).map fun (f, j) =>
     let (old, new) := match f.place with
       | .loc f => (s!"s0.{f}", s!"{l}.{f}")
       | _ => (s!"h{j}", s!"w{j}")
-    s!"Folded ({stepTexts[j]!}) {loT} {old} {n} {new}"
-  -- (each folded value that a premise names is the fold up to there)
+    -- (a value that a premise names is known by its equation: the walk puts it into the premise)
+    if named.contains j then s!"{new} = foldUp ({stepTexts[j]!}) {loT} {n} {paren old}" else s!"Folded ({stepTexts[j]!}) {loT} {old} {n} {new}"
+  -- the premises at every iteration: a folded value that one names is the fold up to there
   let rounds := match front? with
     | some w => if w.items == 1 then len else s!"{len} / {w.items}"
     | none => len
-  let needs ← withLocalDeclsD (named "x" (folds.map (·.ty))) fun olds => premises.mapM fun φ => do
-    let mut (vars, before) := ("", "")
-    for (f, j) in folds.zipIdx do
-      unless mentions news[j]! φ do continue
-      let start := match f.place with | .loc f => s!"s0.{f}" | _ => s!"h{j}"
-      vars := s!"{vars} (x{j} : {← text f.ty})"
-      before := s!"{before}Folded ({stepTexts[j]!}) {loT} {start} u x{j} → "
-    let says ← typedText (φ.replaceFVars news olds)
-    if vars.isEmpty && !mentions u φ then return paren says
-    return s!"(∀ (u : Nat){vars}, {loT} ≤ u → u < {rounds} → {before}{says})"
+  let upTo ← (List.range folds.size).toArray.mapM fun j => mkAppM `Zig.foldUp #[steps[j]!.get!, lo, u, start j]
+  let needs ← premises.mapM fun φ => do
+    let φ := φ.replaceFVars news upTo
+    if mentions u φ then return s!"(∀ u : Nat, {loT} ≤ u → u < {rounds} → {← typedText φ})" else return paren (← typedText φ)
   let exitPlace := match front? with
     | some w => #[s!"r.2.{position}.len.toNat < {w.least}"] ++ place "r.2"
     | none => #[s!"r.2.{position}.toNat = {len}"]
@@ -419,7 +414,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     place := place "s" ++ state "s" (count "s"), sweep := atoms,
     left := hidden, kept := facts ++ state "r.2" (if index?.isSome then paren len else count "r.2"), swept := atoms,
     exitSays := "the items passed are folded", frameText := #[], hyps := "",
-    uses := used.map fun n => s!"_root_.{n}", depth := 32 * (steps.map fun st => tableLength st.get!).foldl max 0,
+    uses := used.map (s!"_root_.{·}") ++ (if named.isEmpty then #[] else #["_root_.Zig.foldUp_succ"]), depth := 32 * (steps.map fun st => tableLength st.get!).foldl max 0,
     fails := "an iteration does not fold the step", imports := #[`ZigLean.Sep.Inv.Fill] }
 
 end Digest
