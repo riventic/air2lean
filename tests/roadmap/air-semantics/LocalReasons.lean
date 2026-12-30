@@ -27,8 +27,8 @@ def load (id p : InstId) : Inst := ⟨id, 0, .load (.inst p)⟩
 
 /-- A block with the outputs `outs`, each a constraint and its place, and the inputs `ins`. -/
 def asm (id : InstId) (outs : List (String × InstId)) (ins : List Val := []) : Inst :=
-  ⟨id, 2, .asm "" true #[] (outs.map fun (c, p) => ⟨c, "x", some (.inst p)⟩).toArray
-    (ins.map fun v => ⟨"r", "y", some v⟩).toArray⟩
+  ⟨id, 2, .asm "" true #[] (outs.map fun (c, p) => AsmOperand.mk c "x" (some (.inst p))).toArray
+    (ins.map fun v => AsmOperand.mk "r" "y" (some v)).toArray⟩
 
 /-- The reason for `f(%0: u32)` with the local 1 of the type `u32`, or of `P` with its fields at 2 and 3 (`pair`). -/
 def reason (pair : Bool) (body : List Inst) : Option String :=
