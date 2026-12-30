@@ -30,9 +30,22 @@ theorem WP.loop_on (body : CM Tgt σ ε) (again : ε → Bool)
       · simp only [ha, ↓reduceIte] at hq ⊢
         exact ⟨hq.1, .inl hq.2⟩) (step s G m n hi)) s G m n h
 
-/-- **The place at a number**: a loop that a local counts ends at the place `g i`, and its end says that `i` is the number `k`
-of the post. (`g` is the rule's argument.) -/
-theorem inv_count {g : Nat → γ} {i k : Nat} {G : ThreadId → γ} {m : Mem} (h : P.inv (upd G t (g i)) m) (hk : i = k) :
-    P.inv (upd G t (g k)) m := hk ▸ h
+/-- **A loop that a local counts** (`WP.loop_on`): its exits are at the place `g i`, where `i` is what the local counts, and the
+code after the loop goes on from the place `g k` of the number `k` at which the loop ends. (`g` and `k` are the rule's
+arguments.) -/
+theorem WP.loop_count {g : Nat → γ} (k : Nat) (body : CM Tgt σ ε) (again : ε → Bool)
+    (inv : σ → (ThreadId → γ) → Mem → Nat → Prop)
+    {Q : ε × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (step : ∀ s G m n, inv s G m n → P.WP t (body.run s) (fun r G' m' d =>
+      if again r.1 then inv r.2 G' m' d ∧ d < n
+      else ∃ i, i = k ∧ P.inv (upd G' t (g i)) m' ∧ (P.inv (upd G' t (g k)) m' → Q r G' m' d)) G m n)
+    {s : σ} {G : ThreadId → γ} {m : Mem} {n : Nat} (h : inv s G m n) :
+    P.WP t ((Zig.loop body again).run s) Q G m n :=
+  WP.loop_on body again inv (fun s G m n hi => WP.mono (fun r G' m' d hq => by
+    cases ha : again r.1
+    · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hq ⊢
+      obtain ⟨i, rfl, hi, hq⟩ := hq
+      exact hq hi
+    · simpa [ha] using hq) (step s G m n hi)) h
 
 end Zig.Conc.Proto
