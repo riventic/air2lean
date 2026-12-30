@@ -1148,6 +1148,13 @@
       },
       "entry_sha256": "ea37575b4dd9b234d1121a978f26a4825e0160f02eb9aca02a8f587ca5d7d173"
     },
+    "tests/roadmap/air-semantics/future_mutations.py#future-task-type-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/future_mutations.py"
+      },
+      "entry_sha256": "2e517d6e6c3ca69ec5aadbc9225d5ff81956c1fd298764ee413f570d061d36e7"
+    },
     "tests/roadmap/air-semantics/future_mutations.py#valok-future-any-handle": {
       "killed_by": {
         "kind": "check",
