@@ -1870,6 +1870,10 @@ With the transcendental functions (row *Words of the oracle*) `floatops.op16`, `
 functions at Zig 0.17.1, 167 of 191 at Zig 0.16.0. On aarch64-macos `--examples floatops` compares 6 functions
 and 39331 cases at each version (37915 equal values, 1416 excluded as unspecified), no disagreement.
 
+Calls through a function value add `layout.applyOp` at both versions. Pointers to a lane that are made
+by a `ptr_cast`, as Zig 0.17.1 does (0.16.0: `ptr_elem_ptr`, which ran before), add `layout.laneSet` and
+`layout.maskStore` there: 300 cases each, no disagreement. The corpus now has 195 functions, and 183 of them run at each version.
+
 The corpus is small, so the order of the next arms comes from the same classifier over every committed
 AIR export ([§Census](#census)). On the exports that these three families found unchanged, 4962
 functions were outside before them and 4060 are after, and none is newly outside.
