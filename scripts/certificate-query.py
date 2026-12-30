@@ -6,6 +6,8 @@ admission or a generator of proof rules. The final certificate is checked by Lea
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -84,6 +86,32 @@ def revision_inputs(request: dict) -> dict:
     return selected
 
 
+@contextlib.contextmanager
+def library_lock(root: Path, *, exclusive: bool = False):
+    """Hold the workspace's compiled library: shared while a query depends on its files, exclusively while modules
+    are built into it. Without it a build beside a query changes the lookup inputs that the query binds, and the
+    query refuses. An invocation waits for the lock with `library-turn.lock` held, so new readers do not starve a build."""
+    lock = root / '.lake/assurance/library.lock'
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open('a') as held:
+        with lock.with_name('library-turn.lock').open('a') as turn:
+            fcntl.flock(turn, fcntl.LOCK_EX)
+            fcntl.flock(held, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        yield
+
+
+def build_library(modules: list[str], run) -> None:
+    """Lake builds `modules`, if one of them is not up to date."""
+    with library_lock(ROOT):
+        try:
+            run(['lake', '--rehash', 'build', '--no-build', *modules])
+            return
+        except RuntimeError:  # Not up to date, or a failure that the build then reports.
+            pass
+    with library_lock(ROOT, exclusive=True):
+        run(['lake', '--rehash', 'build', *modules])
+
+
 def query(request: dict) -> dict:
     target, modules = plan(request)
     invoked_sources = revision_inputs(request)
@@ -93,8 +121,8 @@ def query(request: dict) -> dict:
     # These are the actual rendered imports, not a whole-tree build. Prepare before
     # freezing the extractor/lookup inputs, as in the existing compiled-unit workflow.
     if external:
-        run(['lake', '--rehash', 'build', *external])
-    with assumptions.prepared_tool(ROOT, run) as tool, tempfile.TemporaryDirectory(
+        build_library(external, run)
+    with library_lock(ROOT), assumptions.prepared_tool(ROOT, run) as tool, tempfile.TemporaryDirectory(
             prefix='air2lean-certificate-') as directory:
         base = Path(directory)
         source_root, library = base / 'src', base / 'lib'

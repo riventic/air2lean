@@ -117,13 +117,30 @@ lookup and derived classification. For each selected function `f`, `air_f` names
 function; native round-trip checks compare the complete program to the decoded golden AIR.
 One theorem `policies` states the step-policy table `program.tickPolicies` (every function's
 loop and entry ticks, the call groups and classifications computed once); each function's
-`policy_f`/`entry_f` reads its entry (`Program.tickPolicy_of_tickPolicies`). The emitter reads the
-same table. Its proof (`Eval.tickPolicies_of`, `Air2Lean/PolicyEval.lean`) is one kernel evaluation of
-the analyses with evaluated lists, each proven equal to the original; the original definitions, written for the
-compiler, take more than 12 GB in the kernel for a program of 25 functions, the evaluated ones 2.4 GB. The
-kernel's work on a string literal grows with the square of its length, and the name of a function type can have
-hundreds of characters: a theorem of its own (`policies_targets_i`) states the targets of each type of an
-indirect call. `Certificate.policiesCert` writes these theorems for any quoted program.
+`tick_f` reads its entry (`Program.tickPolicy_of_tickPolicies`), and `policy_f`/`entry_f`/`frame_f` are
+projections of that. The emitter reads the same table.
+
+The kernel evaluates no analysis on the whole program. Its work on a string literal grows with the square of
+the length, arrays are lists to it, and it keeps what it has computed until the end of a declaration. So the proof
+(`Eval.tickPolicies_of`, `Air2Lean/PolicyTable.lean`) is split:
+
+* `policies_codes` gives each name a number, and `policies_targets_i` the targets of each type of an indirect call.
+* `policies_row_i` states what the analyses read of function `i` (its flags, callees, tasks and call edges, by
+  number). This is the only part that reads function bodies, a declaration for each.
+* `policies_table` evaluates the closures and the call groups on these rows. Sets of names are the bits of a number,
+  which the kernel computes with directly.
+
+`Air2Lean.PolicyCert.write` writes these theorems for any quoted program. The exported program (`rawPolicies`) takes
+the rows of the functions that no rewrite changed from `policies`, and the table too if all rows are equal.
+
+Other facts about the whole program are stated once and read by place, not found by name again:
+
+* A function's lookup and step policy are its place in the program (`Eval.lookup_of_place`, `Program.tickPolicy_of_tickPolicies`).
+* The oracles `gen` and `genC` are lists of the generated definitions (`Sem.answer`, `Air2Lean/CertAnswers.lean`). The
+  equation `gen_at_i` of a name is its place in the list, and the certificate adds it to `air_sem`.
+* `plain_i` states for 32 callees at once that they are no panic handler and have no thread or OS model
+  (`Air2Lean/CertCallees.lean`). The symbols of these models are numbers that the library computes (`Eval.modelCodes`).
+* `fnTable_i` is the table of a function type, for all calls through a pointer (`Air2Lean/CertIndirect.lean`).
 
 A requested certificate that cannot be built at all (the compiler metadata of a recursive
 group, an inconsistent proof clique) fails the
@@ -1077,6 +1094,8 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
   theorem's obligation. The kernel evaluates it on the two quoted functions (`raw_steps_<k>`, by `cbv`), and
   `Step.bound_of_chain` composes the generic theorems to `raw_bound_<i>`: the function before is bound to the one
   after under every call oracle that keeps `Oracle.CellFree`. The steps are hints: wrong ones do not check.
+  The equation lemmas that `cbv` needs are proved once, in `Air2Lean/CertEquations.lean`, which these certificates
+  import; without it each certificate would prove them again (minutes).
 * **Per program**, `run_linked` and `runConc_linked` lift that to the two programs' own runs, on names closed
   under calls (`closed_of_calls`, calls through a pointer included) whose step policies agree (`rawPolicies`; the
   loops and calls of a function decide where a run costs a step). The two programs also need the same functions
@@ -2118,20 +2137,17 @@ On 2026-12-28, with the rules of batches 40 and 41 and `PolicyEval`, these fixtu
 | Fixture | Functions with a certificate | Lean accepts | Lean rejects |
 |---|---|---|---|
 | `undef-values/air` | 127 | 127 | 0 |
-| `interfaces/air` | 473 | 275 | 198 |
+| `interfaces/air` | 473 | 473 (on 2026-12-30) | 0 |
 | `std-sha2` | 12 | 0 | 12 |
 | `emit-large` | 45 | 0 | 45 |
 
-The 198 are not in `certificate-failures.json`: `update` needs the result of every certificate, and that complete run,
-over all functions that the generator certifies, is owed. Until its `update`, `run --only interfaces/air` exits 1. There
-are two causes (ledger `certificates-not-elaborated`), which `PolicyEval` does not remove:
+On 2026-12-28 Lean rejected 198 of the 473 (ledger `certificates-not-elaborated`). All 166 functions of `kinds` needed
+more than 12000 MiB for one certificate; now the largest takes 8862 MiB and 969 s, since facts about the whole program
+are stated once and read by place. For 32 functions of `lists`, `pair`, `scalars` and `wide`, the theorem
+`runConc_le_gen` compared names by evaluating the definitions; now it has a proof for each name (`Sem.Arms`).
 
-* 166 functions, all those of `interfaces/air/*/kinds`: the certificate needs more than 12000 MiB. 76 of them
-  had a certificate before batch 41, which Lean rejects for the same reason.
-* 32 functions of `lists`, `pair`, `scalars` and `wide` on Zig 0.14.1 and 0.15.2 (`mem.Allocator.free`, `destroy` and
-  their callers), which have a certificate since #1649: the theorem that the functions of the concurrent table share,
-  `runConc_le_gen`, reaches the recursion depth or the heartbeat limit. The smallest example is `lists` on 0.15.2, whose
-  table has two functions.
+`certificate-failures.json` still names functions whose certificate checks: `update` needs the result of every
+certificate, and that complete run, over all functions that the generator certifies, is owed.
 
 No certificate of `std-sha2` and `emit-large` checks, and memory and time are not the reason (at most 9110 MiB and 750 s
 for one). Lean's compiler reaches its recursion depth on the definition of a long quoted function: `source_3` and

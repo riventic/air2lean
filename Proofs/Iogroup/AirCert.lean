@@ -1,8 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.CertEquations
+import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Air2Lean.SemSched
 import Air2Lean.SemPackedAtomic
 import Air2Lean.CertPacked
@@ -121970,6 +121972,72 @@ def program : _root_.Air2Lean.Program := { funcs := #[source_0, source_1, source
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
 
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [127451677791017314532534631, 37941435771652167935573250259, 8998910459167052640297675692509, 2505245398658229173659086213364549, 594369036997956191232853793543975106, 599894289311144524556136522204769174, 152752839855294582003261693556437089055, 709463616653616202102460604453101805952116690772, 12255204475898068934373150173424934507866377438921069466, 705998210835439692363519835446133814214411157897845985799846, 100085367220337800871663272033940331472748326622600538664683553725389972975, 115950922788987822833341392667784203746734058239870960522922613986597728832, 13275088715136855065519430627372512409236305495913227062908178229027529993719940, 8588680158346091051760608429552937678215612402439639984923191931314622353912882712210645736, 16355683107148857634309820301000842199167245656148556134476782602401317528011600978482516061457923913308, 370787278516979288390272718282222913133503597541752613271845253869931210466975343294797850572406785155231723300474086841979505035458784, 404013651810177664979327306998275479555171921522266081225154445436023458555221847620430514971770693752806427053525849669887058687256947767458064266]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨2, true, true, false, false, [10, 10], [], [10, 10]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨9, true, true, false, false, [14, 14], [], [14, 14]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨6, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_3
+    ⟨4, true, true, false, false, [11], [], [16, 11, 15]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_4
+    ⟨1, false, false, false, false, [], [], [16]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_5
+    ⟨0, true, false, false, false, [9, 4], [], [9, 4]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_6
+    ⟨8, true, true, false, false, [13, 5, 5], [0], [13, 0, 5, 5]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_7
+    ⟨7, true, true, false, false, [12, 3], [0], [12, 0, 3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨2, true, true, false, false, [10, 10], [], [10, 10]⟩,
+    ⟨9, true, true, false, false, [14, 14], [], [14, 14]⟩,
+    ⟨6, true, true, false, false, [], [], []⟩,
+    ⟨4, true, true, false, false, [11], [], [16, 11, 15]⟩,
+    ⟨1, false, false, false, false, [], [], [16]⟩,
+    ⟨0, true, false, false, false, [9, 4], [], [9, 4]⟩,
+    ⟨8, true, true, false, false, [13, 5, 5], [0], [13, 0, 5, 5]⟩,
+    ⟨7, true, true, false, false, [12, 3], [0], [12, 0, 3]⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
+
 theorem policies : program.tickPolicies =
     #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
       ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),
@@ -121979,62 +122047,63 @@ theorem policies : program.tickPolicies =
       ("iogroup.add", { loop := true, entry := false, frame := false }),
       ("iogroup.groupConcurrent", { loop := true, entry := false, frame := false }),
       ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `Io.Mutex.lock` in the original program. -/
 def air_Io_Mutex_lock : _root_.Air2Lean.Func := source_0
 
-theorem lookup_Io_Mutex_lock : program.lookup "Io.Mutex.lock" = some air_Io_Mutex_lock := rfl
-theorem policy_Io_Mutex_lock : program.ticked "Io.Mutex.lock" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_Io_Mutex_lock : program.entryTicked "Io.Mutex.lock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_Io_Mutex_lock : program.framed "Io.Mutex.lock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_Io_Mutex_lock : program.lookup "Io.Mutex.lock" = some air_Io_Mutex_lock :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_Io_Mutex_lock : program.tickPolicy "Io.Mutex.lock" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_Io_Mutex_lock : program.ticked "Io.Mutex.lock" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_Io_Mutex_lock
+theorem entry_Io_Mutex_lock : program.entryTicked "Io.Mutex.lock" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_Io_Mutex_lock
+theorem frame_Io_Mutex_lock : program.framed "Io.Mutex.lock" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_Io_Mutex_lock
 
 /-- The decoded canonical AIR of `Io.Mutex.lockUncancelable` in the original program. -/
 def air_Io_Mutex_lockUncancelable : _root_.Air2Lean.Func := source_1
 
-theorem lookup_Io_Mutex_lockUncancelable : program.lookup "Io.Mutex.lockUncancelable" = some air_Io_Mutex_lockUncancelable := rfl
-theorem policy_Io_Mutex_lockUncancelable : program.ticked "Io.Mutex.lockUncancelable" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_Io_Mutex_lockUncancelable : program.entryTicked "Io.Mutex.lockUncancelable" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_Io_Mutex_lockUncancelable : program.framed "Io.Mutex.lockUncancelable" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_Io_Mutex_lockUncancelable : program.lookup "Io.Mutex.lockUncancelable" = some air_Io_Mutex_lockUncancelable :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_Io_Mutex_lockUncancelable : program.tickPolicy "Io.Mutex.lockUncancelable" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_Io_Mutex_lockUncancelable : program.ticked "Io.Mutex.lockUncancelable" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_Io_Mutex_lockUncancelable
+theorem entry_Io_Mutex_lockUncancelable : program.entryTicked "Io.Mutex.lockUncancelable" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_Io_Mutex_lockUncancelable
+theorem frame_Io_Mutex_lockUncancelable : program.framed "Io.Mutex.lockUncancelable" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_Io_Mutex_lockUncancelable
 
 /-- The decoded canonical AIR of `Io.Mutex.tryLock` in the original program. -/
 def air_Io_Mutex_tryLock : _root_.Air2Lean.Func := source_2
 
-theorem lookup_Io_Mutex_tryLock : program.lookup "Io.Mutex.tryLock" = some air_Io_Mutex_tryLock := rfl
-theorem policy_Io_Mutex_tryLock : program.ticked "Io.Mutex.tryLock" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_Io_Mutex_tryLock : program.entryTicked "Io.Mutex.tryLock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_Io_Mutex_tryLock : program.framed "Io.Mutex.tryLock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_Io_Mutex_tryLock : program.lookup "Io.Mutex.tryLock" = some air_Io_Mutex_tryLock :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_Io_Mutex_tryLock : program.tickPolicy "Io.Mutex.tryLock" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_Io_Mutex_tryLock : program.ticked "Io.Mutex.tryLock" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_Io_Mutex_tryLock
+theorem entry_Io_Mutex_tryLock : program.entryTicked "Io.Mutex.tryLock" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_Io_Mutex_tryLock
+theorem frame_Io_Mutex_tryLock : program.framed "Io.Mutex.tryLock" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_Io_Mutex_tryLock
 
 /-- The decoded canonical AIR of `Io.Mutex.unlock` in the original program. -/
 def air_Io_Mutex_unlock : _root_.Air2Lean.Func := source_3
 
-theorem lookup_Io_Mutex_unlock : program.lookup "Io.Mutex.unlock" = some air_Io_Mutex_unlock := rfl
-theorem policy_Io_Mutex_unlock : program.ticked "Io.Mutex.unlock" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem entry_Io_Mutex_unlock : program.entryTicked "Io.Mutex.unlock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem frame_Io_Mutex_unlock : program.framed "Io.Mutex.unlock" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem lookup_Io_Mutex_unlock : program.lookup "Io.Mutex.unlock" = some air_Io_Mutex_unlock :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 3 rfl rfl
+theorem tick_Io_Mutex_unlock : program.tickPolicy "Io.Mutex.unlock" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 rfl
+theorem policy_Io_Mutex_unlock : program.ticked "Io.Mutex.unlock" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_Io_Mutex_unlock
+theorem entry_Io_Mutex_unlock : program.entryTicked "Io.Mutex.unlock" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_Io_Mutex_unlock
+theorem frame_Io_Mutex_unlock : program.framed "Io.Mutex.unlock" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_Io_Mutex_unlock
 
 /-- The decoded canonical AIR of `debug.assert` in the original program. -/
 def air_debug_assert : _root_.Air2Lean.Func := source_4
 
-theorem lookup_debug_assert : program.lookup "debug.assert" = some air_debug_assert := rfl
-theorem policy_debug_assert : program.ticked "debug.assert" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem entry_debug_assert : program.entryTicked "debug.assert" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem frame_debug_assert : program.framed "debug.assert" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem lookup_debug_assert : program.lookup "debug.assert" = some air_debug_assert :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 4 rfl rfl
+theorem tick_debug_assert : program.tickPolicy "debug.assert" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 rfl
+theorem policy_debug_assert : program.ticked "debug.assert" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_debug_assert
+theorem entry_debug_assert : program.entryTicked "debug.assert" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_debug_assert
+theorem frame_debug_assert : program.framed "debug.assert" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_debug_assert
 
 /-- The enum `Io.Mutex.State`: its tag, and the value with a tag. -/
 abbrev enum_Io'Mutex'State : Type := Iogroup.Io_Mutex_State
@@ -122101,11 +122170,19 @@ theorem bound_4 : boundStdFn? "Io.futexWake__anon_abb0e28be9a9" .std = some (.th
 def table : Table := [
   "debug.assert"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("debug.assert", fun args =>
+    StateT.lift ((fun _ => Value.void) <$> Iogroup.debug_assert ((args.getD 0 .void).toBool)))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["debug.assert"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "debug.assert", args =>
-    StateT.lift ((fun _ => Value.void) <$> Iogroup.debug_assert ((args.getD 0 .void).toBool))
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "debug.assert" args =
+    StateT.lift ((fun _ => Value.void) <$> Iogroup.debug_assert ((args.getD 0 .void).toBool)) :=
+  answer_at gen_names 0 rfl args
 
 set_option maxHeartbeats 400000 in
 /-- `debug.assert`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -122125,7 +122202,7 @@ theorem debug_assert_fix (args : List Value)
   rw [valOk_bool h0]
   refine StateT.ext fun m => ?_
   rw [debug_assert_step gen v0.toBool]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -122169,18 +122246,35 @@ def concTable : Table := [
   "Io.Mutex.tryLock",
   "Io.Mutex.unlock"]
 
+def genCArms : List (String × (List Value → Zig.ConcM Iogroup.Tgt Value)) := [
+  ("Io.Mutex.lock", fun args =>
+    (fun v => (Value.ofExcept (fun _ => Value.void) v)) <$> Iogroup.Io_Mutex_lock ((args.getD 0 .void).toPtr) ⟨⟩),
+  ("Io.Mutex.lockUncancelable", fun args =>
+    (fun _ => Value.void) <$> Iogroup.Io_Mutex_lockUncancelable ((args.getD 0 .void).toPtr) ⟨⟩),
+  ("Io.Mutex.tryLock", fun args =>
+    (fun v => (Value.bool v)) <$> Iogroup.Io_Mutex_tryLock ((args.getD 0 .void).toPtr)),
+  ("Io.Mutex.unlock", fun args =>
+    (fun _ => Value.void) <$> Iogroup.Io_Mutex_unlock ((args.getD 0 .void).toPtr) ⟨⟩)]
+
+theorem genC_names : (genCArms.map (·.1)).Nodup :=
+  names_of (names := ["Io.Mutex.lock", "Io.Mutex.lockUncancelable", "Io.Mutex.tryLock", "Io.Mutex.unlock"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle of the concurrent functions; a function without a
 sync op runs with no stop. -/
-def genC : Oracle (Zig.ConcM Iogroup.Tgt)
-  | "Io.Mutex.lock", args =>
-    (fun v => (Value.ofExcept (fun _ => Value.void) v)) <$> Iogroup.Io_Mutex_lock ((args.getD 0 .void).toPtr) ⟨⟩
-  | "Io.Mutex.lockUncancelable", args =>
-    (fun _ => Value.void) <$> Iogroup.Io_Mutex_lockUncancelable ((args.getD 0 .void).toPtr) ⟨⟩
-  | "Io.Mutex.tryLock", args =>
-    (fun v => (Value.bool v)) <$> Iogroup.Io_Mutex_tryLock ((args.getD 0 .void).toPtr)
-  | "Io.Mutex.unlock", args =>
-    (fun _ => Value.void) <$> Iogroup.Io_Mutex_unlock ((args.getD 0 .void).toPtr) ⟨⟩
-  | name, args => Zig.ConcM.liftMem (gen name args)
+def genC : Oracle (Zig.ConcM Iogroup.Tgt) := answer (fun name args => Zig.ConcM.liftMem (gen name args)) genCArms
+
+@[local air_sem] theorem genC_at_0 (args : List Value) : genC "Io.Mutex.lock" args =
+    (fun v => (Value.ofExcept (fun _ => Value.void) v)) <$> Iogroup.Io_Mutex_lock ((args.getD 0 .void).toPtr) ⟨⟩ :=
+  answer_at genC_names 0 rfl args
+@[local air_sem] theorem genC_at_1 (args : List Value) : genC "Io.Mutex.lockUncancelable" args =
+    (fun _ => Value.void) <$> Iogroup.Io_Mutex_lockUncancelable ((args.getD 0 .void).toPtr) ⟨⟩ :=
+  answer_at genC_names 1 rfl args
+@[local air_sem] theorem genC_at_2 (args : List Value) : genC "Io.Mutex.tryLock" args =
+    (fun v => (Value.bool v)) <$> Iogroup.Io_Mutex_tryLock ((args.getD 0 .void).toPtr) :=
+  answer_at genC_names 2 rfl args
+@[local air_sem] theorem genC_at_3 (args : List Value) : genC "Io.Mutex.unlock" args =
+    (fun _ => Value.void) <$> Iogroup.Io_Mutex_unlock ((args.getD 0 .void).toPtr) ⟨⟩ :=
+  answer_at genC_names 3 rfl args
 
 theorem air_Io_Mutex_lock_atomic0 : atomicFor? air_Io_Mutex_lock .cmpxchg 8 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
 theorem air_Io_Mutex_lock_atomic1 : atomicFor? air_Io_Mutex_lock (.rmw .xchg) 8 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
@@ -122444,7 +122538,7 @@ theorem Io_Mutex_lock_fix (args : List Value)
   replace h1 : valOk .io v1 = true := h1
   rw [valOk_io h1]
   rw [Io_Mutex_lock_step genC v0.toPtr ⟨⟩]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_Io_Mutex_lockUncancelable_atomic0 : atomicFor? air_Io_Mutex_lockUncancelable .cmpxchg 7 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
 theorem air_Io_Mutex_lockUncancelable_atomic1 : atomicFor? air_Io_Mutex_lockUncancelable (.rmw .xchg) 7 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
@@ -122684,7 +122778,7 @@ theorem Io_Mutex_lockUncancelable_fix (args : List Value)
   replace h1 : valOk .io v1 = true := h1
   rw [valOk_io h1]
   rw [Io_Mutex_lockUncancelable_step genC v0.toPtr ⟨⟩]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_Io_Mutex_tryLock_atomic0 : atomicFor? air_Io_Mutex_tryLock .cmpxchg 7 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
 theorem air_Io_Mutex_tryLock_packedOk7 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) (fun x => (enum_Io'Mutex'State.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) w = true := Cert.packed_ok air_Io_Mutex_tryLock_packed7.via hw
@@ -122746,7 +122840,7 @@ theorem Io_Mutex_tryLock_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 13) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [Io_Mutex_tryLock_step genC v0.toPtr]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_Io_Mutex_unlock_atomic0 : atomicFor? air_Io_Mutex_unlock (.rmw .xchg) 8 = some (.bits (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) 32 false) := rfl
 theorem air_Io_Mutex_unlock_packedOk8 (w : Value) (hw : Encodes (fun e => Value.int false 32 (enum_Io'Mutex'State.bits e)) (fun x => (enum_Io'Mutex'State.ofBits (x.toBV 32))) w) : PackedDict.ok (enumPacked false 32 true #[("unlocked", 0), ("locked_once", 1), ("contended", 2)]) w = true := Cert.packed_ok air_Io_Mutex_unlock_packed8.via hw
@@ -122829,7 +122923,7 @@ theorem Io_Mutex_unlock_fix (args : List Value)
   replace h1 : valOk .io v1 = true := h1
   rw [valOk_io h1]
   rw [Io_Mutex_unlock_step genC v0.toPtr ⟨⟩]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified concurrent function's AIR equation. -/
 theorem genC_fixpoint : FixpointC program genC concTable :=
@@ -122837,10 +122931,15 @@ theorem genC_fixpoint : FixpointC program genC concTable :=
 
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
-theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Iogroup.Tgt program table concTable) genC := by
-  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl (by decide +kernel) fun name args h => ?_)
-  unfold genC
-  split <;> first | rfl | exact absurd (by decide) h
+theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Iogroup.Tgt program table concTable) genC :=
+  runConc_le_of_table run_le_gen genC_fixpoint (.of_answers (arms := genCArms)
+    ⟨⟨_, lookup_Io_Mutex_lock⟩, ⟨_, lookup_Io_Mutex_lockUncancelable⟩, ⟨_, lookup_Io_Mutex_tryLock⟩, ⟨_, lookup_Io_Mutex_unlock⟩, trivial⟩
+    ⟨fun h => absurd (List.mem_of_getElem? (i := 0) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 1) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 2) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 3) rfl) h,
+      trivial⟩
+    fun _ _ => others_of_plain rfl (by decide +kernel))
 
 theorem dispatch_le (t : Iogroup.Tgt) : Lean.Order.PartialOrder.rel (runTask genC t) (Iogroup.dispatch t) := by
   match t with
@@ -123353,7 +123452,45 @@ theorem raw_bound_3 : Bound .le raw_3 source_3 :=
 theorem raw_bound_4 : Bound .eq raw_4 source_4 :=
   Step.bound_of_chain _ _ raw_steps_2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨2, true, true, false, false, [10, 10], [], [10, 10]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨9, true, true, false, false, [14, 14], [], [14, 14]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨6, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_3
+    ⟨4, true, true, false, false, [11], [], [16, 11, 15]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_4
+    ⟨1, false, false, false, false, [], [], [16]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_5
+    ⟨0, true, false, false, false, [9, 4], [], [9, 4]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_6
+    ⟨8, true, true, false, false, [13, 5, 5], [0], [13, 0, 5, 5]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_7
+    ⟨7, true, true, false, false, [12, 3], [0], [12, 0, 3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("Io.Mutex.lock", { loop := true, entry := false, frame := false }),
       ("Io.Mutex.lockUncancelable", { loop := true, entry := false, frame := false }),
@@ -123363,7 +123500,31 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("iogroup.add", { loop := true, entry := false, frame := false }),
       ("iogroup.groupConcurrent", { loop := true, entry := false, frame := false }),
       ("iogroup.groupCounter", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
+
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "Io.Mutex.lock" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "Io.Mutex.lock" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "Io.Mutex.lockUncancelable" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "Io.Mutex.lockUncancelable" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "Io.Mutex.tryLock" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "Io.Mutex.tryLock" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "Io.Mutex.unlock" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "Io.Mutex.unlock" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+theorem rawLookup_4 : rawProgram.lookup "debug.assert" = some raw_4 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 4 rfl rfl
+theorem rawTick_4 : rawProgram.tickPolicy "debug.assert" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 4 rfl
 
 def rawNames_eq : Table := ["debug.assert"]
 
@@ -123371,14 +123532,14 @@ def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, trivial⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_4, false, _, rfl, raw_steps_2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩)
-    (closed_of_calls ⟨⟨source_4, false, _, rfl, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_4, source_4, rawLookup_4, lookup_debug_assert, raw_bound_4.mono (by decide)⟩, trivial⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_4.trans tick_debug_assert.symm, trivial⟩)
+    (closed_of_calls ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩)
+    (closed_of_calls ⟨⟨source_4, false, _, lookup_debug_assert, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_4, false, _, rfl, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩
+  closed_of_calls ⟨⟨source_4, false, _, lookup_debug_assert, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩
 
 /-- `debug.assert`, as exported. -/
 theorem debug_assert_raw (p0 : Bool) (m : Zig.Mem) :
@@ -123398,10 +123559,10 @@ theorem rawOpen : openCall Iogroup.Tgt program = openCall Iogroup.Tgt rawProgram
 
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Iogroup.Tgt rawProgram table concTable n args) (runConc Iogroup.Tgt program table concTable n args) :=
-  have h : Linked .le rawProgram program table := ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, trivial⟩
-  have hc : Linked .le rawProgram program concTable := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, trivial⟩⟩⟩⟩
-  have hr := runConc_linked (r := .le) Iogroup.Tgt h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel)) rawOpen
-    hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args
+  have h : Linked .le rawProgram program table := ⟨⟨raw_4, source_4, rawLookup_4, lookup_debug_assert, raw_bound_4.mono (by decide)⟩, trivial⟩
+  have hc : Linked .le rawProgram program concTable := ⟨⟨raw_0, source_0, rawLookup_0, lookup_Io_Mutex_lock, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_Io_Mutex_lockUncancelable, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_Io_Mutex_tryLock, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_Io_Mutex_unlock, raw_bound_3.mono (by decide)⟩, trivial⟩⟩⟩⟩
+  have hr := runConc_linked (r := .le) Iogroup.Tgt h rawAlike (samePolicy_of ⟨rawTick_4.trans tick_debug_assert.symm, trivial⟩) rawOpen
+    hc (samePolicy_of ⟨rawTick_0.trans tick_Io_Mutex_lock.symm, ⟨rawTick_1.trans tick_Io_Mutex_lockUncancelable.symm, ⟨rawTick_2.trans tick_Io_Mutex_tryLock.symm, ⟨rawTick_3.trans tick_Io_Mutex_unlock.symm, trivial⟩⟩⟩⟩) n args
   hr
 
 /-- `Io.Mutex.lock`, as exported. -/

@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(378 rows: 97 open, 281 closed); the open rows are [below](#open-engine-rows).
+(379 rows: 98 open, 281 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -95,8 +95,7 @@ Of the 21,972 functions of the committed exports that the translator accepts, th
 (2026-12-30), and the generator writes a certificate for 12,735 (Lean checks 11,200, rejects 966, and 569 need
 compiler metadata that the check lacks). Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
-at da969df82f, 865 are accepted since #1645; 198 of `interfaces/air` are rejected and not pinned. A complete run is owed
-and follows `claude/v02-certs-accepted`. The largest group without semantics is flagged float
+at da969df82f, 865 are accepted since #1645; all 473 of `interfaces/air` are accepted since #1677. A complete run is owed. The largest group without semantics is flagged float
 operations (63).
 | Step | What is left | Branch |
 |---|---|---|
@@ -244,6 +243,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [sem-model-auto-result](docs/engine-ledger.md#row-sem-model-auto-result) | The interpreter refuses a registry model of a Zig function that is reached through its address alone | - |
 | [sem-model-beside-bytes](docs/engine-ledger.md#row-sem-model-beside-bytes) | The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes | - |
 | [sem-translated-model-cut](docs/engine-ledger.md#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | - |
+| [runtime-root-conc-logic](docs/engine-ledger.md#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

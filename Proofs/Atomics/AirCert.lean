@@ -1,8 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.CertEquations
+import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Air2Lean.SemSched
 import Air2Lean.SemStruct
 import Proofs.Atomics.Gen
@@ -45004,6 +45006,90 @@ def program : _root_.Air2Lean.Program := { funcs := #[source_0, source_1, source
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
 
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [486420625662751974513405, 589207856008597519939606, 140046286618558749098089793, 34066219054437325652875475434, 161207532469266221725699751751725606723, 162628866129545746243915190251579393672, 36725056039843505268369794059900901325769, 36725056039843505336729677674468055402961, 38193507503113565910459817874519020412133, 2115598566920917161619326277014123023440841664, 47677775540697347230699057886132226143002727020409035, 10581840403153810832078194145112852653927888295196077908, 97743752473412419924330388680374621702382419620066728475980151974914957667, 101694180156663190054065545867990967289500003697999263035792672214206013585, 107635449437691379549365650655587516157668287216013891581512613615131168204, 107682056925439358831316065729719172897791312155468623572750410016332489329, 205014776712227492793427421357919856913719249821867182418466941331735280190, 6199957048817306120353294712975058044451404407761006981716159337152272210592062576905323022092485624645938320637927528064183367381]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨10, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨4, true, true, false, false, [10, 16, 2], [5], [10, 16, 5, 2]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨7, true, true, false, false, [10, 13, 2], [11], [10, 13, 11, 2]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_3
+    ⟨5, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_4
+    ⟨11, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_5
+    ⟨3, true, true, false, false, [], [], [17]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_6
+    ⟨0, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_7
+    ⟨6, true, true, false, false, [10, 10, 14, 14, 2, 2, 2], [0, 0], [10, 10, 14, 0, 14, 0, 2, 2, 2]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_8
+    ⟨8, true, true, false, false, [10, 15, 15, 2, 2, 2], [3, 3], [10, 15, 3, 15, 3, 2, 2, 2, 17, 17, 17]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_9
+    ⟨9, true, true, false, false, [10, 10, 12, 12, 2, 2, 2], [1, 1], [10, 10, 12, 1, 12, 1, 2, 2, 2]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_10
+    ⟨1, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨10, false, false, false, false, [], [], []⟩,
+    ⟨4, true, true, false, false, [10, 16, 2], [5], [10, 16, 5, 2]⟩,
+    ⟨7, true, true, false, false, [10, 13, 2], [11], [10, 13, 11, 2]⟩,
+    ⟨5, true, true, false, false, [], [], []⟩,
+    ⟨11, true, true, false, false, [], [], []⟩,
+    ⟨3, true, true, false, false, [], [], [17]⟩,
+    ⟨0, true, true, false, false, [], [], []⟩,
+    ⟨6, true, true, false, false, [10, 10, 14, 14, 2, 2, 2], [0, 0], [10, 10, 14, 0, 14, 0, 2, 2, 2]⟩,
+    ⟨8, true, true, false, false, [10, 15, 15, 2, 2, 2], [3, 3], [10, 15, 3, 15, 3, 2, 2, 2, 17, 17, 17]⟩,
+    ⟨9, true, true, false, false, [10, 10, 12, 12, 2, 2, 2], [1, 1], [10, 10, 12, 1, 12, 1, 2, 2, 2]⟩,
+    ⟨1, true, true, false, false, [], [], []⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨false, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
+
 theorem policies : program.tickPolicies =
     #[("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
       ("atomics.mpRelAcq", { loop := true, entry := false, frame := false }),
@@ -45016,128 +45102,129 @@ theorem policies : program.tickPolicies =
       ("atomics.stackPush", { loop := true, entry := false, frame := false }),
       ("atomics.twoPlusTwoW", { loop := true, entry := false, frame := false }),
       ("atomics.ww", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `atomic.Value(u32).init` in the original program. -/
 def air_atomic_Value_u32_init : _root_.Air2Lean.Func := source_0
 
-theorem lookup_atomic_Value_u32_init : program.lookup "atomic.Value(u32).init" = some air_atomic_Value_u32_init := rfl
-theorem policy_atomic_Value_u32_init : program.ticked "atomic.Value(u32).init" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_atomic_Value_u32_init : program.entryTicked "atomic.Value(u32).init" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_atomic_Value_u32_init : program.framed "atomic.Value(u32).init" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_atomic_Value_u32_init : program.lookup "atomic.Value(u32).init" = some air_atomic_Value_u32_init :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_atomic_Value_u32_init : program.tickPolicy "atomic.Value(u32).init" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_atomic_Value_u32_init : program.ticked "atomic.Value(u32).init" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_atomic_Value_u32_init
+theorem entry_atomic_Value_u32_init : program.entryTicked "atomic.Value(u32).init" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_atomic_Value_u32_init
+theorem frame_atomic_Value_u32_init : program.framed "atomic.Value(u32).init" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_atomic_Value_u32_init
 
 /-- The decoded canonical AIR of `atomics.mpRelAcq` in the original program. -/
 def air_mpRelAcq : _root_.Air2Lean.Func := source_1
 
-theorem lookup_mpRelAcq : program.lookup "atomics.mpRelAcq" = some air_mpRelAcq := rfl
-theorem policy_mpRelAcq : program.ticked "atomics.mpRelAcq" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_mpRelAcq : program.entryTicked "atomics.mpRelAcq" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_mpRelAcq : program.framed "atomics.mpRelAcq" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_mpRelAcq : program.lookup "atomics.mpRelAcq" = some air_mpRelAcq :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_mpRelAcq : program.tickPolicy "atomics.mpRelAcq" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_mpRelAcq : program.ticked "atomics.mpRelAcq" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_mpRelAcq
+theorem entry_mpRelAcq : program.entryTicked "atomics.mpRelAcq" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_mpRelAcq
+theorem frame_mpRelAcq : program.framed "atomics.mpRelAcq" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_mpRelAcq
 
 /-- The decoded canonical AIR of `atomics.mpRelaxed` in the original program. -/
 def air_mpRelaxed : _root_.Air2Lean.Func := source_2
 
-theorem lookup_mpRelaxed : program.lookup "atomics.mpRelaxed" = some air_mpRelaxed := rfl
-theorem policy_mpRelaxed : program.ticked "atomics.mpRelaxed" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_mpRelaxed : program.entryTicked "atomics.mpRelaxed" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_mpRelaxed : program.framed "atomics.mpRelaxed" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_mpRelaxed : program.lookup "atomics.mpRelaxed" = some air_mpRelaxed :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_mpRelaxed : program.tickPolicy "atomics.mpRelaxed" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_mpRelaxed : program.ticked "atomics.mpRelaxed" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_mpRelaxed
+theorem entry_mpRelaxed : program.entryTicked "atomics.mpRelaxed" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_mpRelaxed
+theorem frame_mpRelaxed : program.framed "atomics.mpRelaxed" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_mpRelaxed
 
 /-- The decoded canonical AIR of `atomics.mpWriter` in the original program. -/
 def air_mpWriter : _root_.Air2Lean.Func := source_3
 
-theorem lookup_mpWriter : program.lookup "atomics.mpWriter" = some air_mpWriter := rfl
-theorem policy_mpWriter : program.ticked "atomics.mpWriter" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem entry_mpWriter : program.entryTicked "atomics.mpWriter" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem frame_mpWriter : program.framed "atomics.mpWriter" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem lookup_mpWriter : program.lookup "atomics.mpWriter" = some air_mpWriter :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 3 rfl rfl
+theorem tick_mpWriter : program.tickPolicy "atomics.mpWriter" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 rfl
+theorem policy_mpWriter : program.ticked "atomics.mpWriter" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_mpWriter
+theorem entry_mpWriter : program.entryTicked "atomics.mpWriter" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_mpWriter
+theorem frame_mpWriter : program.framed "atomics.mpWriter" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_mpWriter
 
 /-- The decoded canonical AIR of `atomics.mpWriterRelaxed` in the original program. -/
 def air_mpWriterRelaxed : _root_.Air2Lean.Func := source_4
 
-theorem lookup_mpWriterRelaxed : program.lookup "atomics.mpWriterRelaxed" = some air_mpWriterRelaxed := rfl
-theorem policy_mpWriterRelaxed : program.ticked "atomics.mpWriterRelaxed" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem entry_mpWriterRelaxed : program.entryTicked "atomics.mpWriterRelaxed" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem frame_mpWriterRelaxed : program.framed "atomics.mpWriterRelaxed" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem lookup_mpWriterRelaxed : program.lookup "atomics.mpWriterRelaxed" = some air_mpWriterRelaxed :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 4 rfl rfl
+theorem tick_mpWriterRelaxed : program.tickPolicy "atomics.mpWriterRelaxed" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 rfl
+theorem policy_mpWriterRelaxed : program.ticked "atomics.mpWriterRelaxed" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_mpWriterRelaxed
+theorem entry_mpWriterRelaxed : program.entryTicked "atomics.mpWriterRelaxed" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_mpWriterRelaxed
+theorem frame_mpWriterRelaxed : program.framed "atomics.mpWriterRelaxed" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_mpWriterRelaxed
 
 /-- The decoded canonical AIR of `atomics.push` in the original program. -/
 def air_push : _root_.Air2Lean.Func := source_5
 
-theorem lookup_push : program.lookup "atomics.push" = some air_push := rfl
-theorem policy_push : program.ticked "atomics.push" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem entry_push : program.entryTicked "atomics.push" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem frame_push : program.framed "atomics.push" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem lookup_push : program.lookup "atomics.push" = some air_push :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 5 rfl rfl
+theorem tick_push : program.tickPolicy "atomics.push" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 rfl
+theorem policy_push : program.ticked "atomics.push" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_push
+theorem entry_push : program.entryTicked "atomics.push" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_push
+theorem frame_push : program.framed "atomics.push" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_push
 
 /-- The decoded canonical AIR of `atomics.sb` in the original program. -/
 def air_sb : _root_.Air2Lean.Func := source_6
 
-theorem lookup_sb : program.lookup "atomics.sb" = some air_sb := rfl
-theorem policy_sb : program.ticked "atomics.sb" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem entry_sb : program.entryTicked "atomics.sb" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem frame_sb : program.framed "atomics.sb" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem lookup_sb : program.lookup "atomics.sb" = some air_sb :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 6 rfl rfl
+theorem tick_sb : program.tickPolicy "atomics.sb" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 rfl
+theorem policy_sb : program.ticked "atomics.sb" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_sb
+theorem entry_sb : program.entryTicked "atomics.sb" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sb
+theorem frame_sb : program.framed "atomics.sb" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sb
 
 /-- The decoded canonical AIR of `atomics.sbRelaxed` in the original program. -/
 def air_sbRelaxed : _root_.Air2Lean.Func := source_7
 
-theorem lookup_sbRelaxed : program.lookup "atomics.sbRelaxed" = some air_sbRelaxed := rfl
-theorem policy_sbRelaxed : program.ticked "atomics.sbRelaxed" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem entry_sbRelaxed : program.entryTicked "atomics.sbRelaxed" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem frame_sbRelaxed : program.framed "atomics.sbRelaxed" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem lookup_sbRelaxed : program.lookup "atomics.sbRelaxed" = some air_sbRelaxed :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 7 rfl rfl
+theorem tick_sbRelaxed : program.tickPolicy "atomics.sbRelaxed" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 rfl
+theorem policy_sbRelaxed : program.ticked "atomics.sbRelaxed" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_sbRelaxed
+theorem entry_sbRelaxed : program.entryTicked "atomics.sbRelaxed" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sbRelaxed
+theorem frame_sbRelaxed : program.framed "atomics.sbRelaxed" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sbRelaxed
 
 /-- The decoded canonical AIR of `atomics.stackPush` in the original program. -/
 def air_stackPush : _root_.Air2Lean.Func := source_8
 
-theorem lookup_stackPush : program.lookup "atomics.stackPush" = some air_stackPush := rfl
-theorem policy_stackPush : program.ticked "atomics.stackPush" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem entry_stackPush : program.entryTicked "atomics.stackPush" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem frame_stackPush : program.framed "atomics.stackPush" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem lookup_stackPush : program.lookup "atomics.stackPush" = some air_stackPush :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 8 rfl rfl
+theorem tick_stackPush : program.tickPolicy "atomics.stackPush" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 rfl
+theorem policy_stackPush : program.ticked "atomics.stackPush" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_stackPush
+theorem entry_stackPush : program.entryTicked "atomics.stackPush" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_stackPush
+theorem frame_stackPush : program.framed "atomics.stackPush" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_stackPush
 
 /-- The decoded canonical AIR of `atomics.twoPlusTwoW` in the original program. -/
 def air_twoPlusTwoW : _root_.Air2Lean.Func := source_9
 
-theorem lookup_twoPlusTwoW : program.lookup "atomics.twoPlusTwoW" = some air_twoPlusTwoW := rfl
-theorem policy_twoPlusTwoW : program.ticked "atomics.twoPlusTwoW" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
-theorem entry_twoPlusTwoW : program.entryTicked "atomics.twoPlusTwoW" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
-theorem frame_twoPlusTwoW : program.framed "atomics.twoPlusTwoW" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem lookup_twoPlusTwoW : program.lookup "atomics.twoPlusTwoW" = some air_twoPlusTwoW :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 9 rfl rfl
+theorem tick_twoPlusTwoW : program.tickPolicy "atomics.twoPlusTwoW" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 rfl
+theorem policy_twoPlusTwoW : program.ticked "atomics.twoPlusTwoW" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_twoPlusTwoW
+theorem entry_twoPlusTwoW : program.entryTicked "atomics.twoPlusTwoW" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_twoPlusTwoW
+theorem frame_twoPlusTwoW : program.framed "atomics.twoPlusTwoW" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_twoPlusTwoW
 
 /-- The decoded canonical AIR of `atomics.ww` in the original program. -/
 def air_ww : _root_.Air2Lean.Func := source_10
 
-theorem lookup_ww : program.lookup "atomics.ww" = some air_ww := rfl
-theorem policy_ww : program.ticked "atomics.ww" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem entry_ww : program.entryTicked "atomics.ww" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem frame_ww : program.framed "atomics.ww" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+theorem lookup_ww : program.lookup "atomics.ww" = some air_ww :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 10 rfl rfl
+theorem tick_ww : program.tickPolicy "atomics.ww" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 rfl
+theorem policy_ww : program.ticked "atomics.ww" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_ww
+theorem entry_ww : program.entryTicked "atomics.ww" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_ww
+theorem frame_ww : program.framed "atomics.ww" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_ww
 
 /-- struct `atomic.Value(u32)`: the aggregate of its fields' values, and the structure of an aggregate. -/
 abbrev struct_atomic'Value!40!u32!41! : Type := Atomics.atomic_Value_u32
@@ -45802,8 +45889,9 @@ attribute [local air_sem] air_twoPlusTwoW_reg0 air_twoPlusTwoW_copy0 air_twoPlus
 theorem air_ww_slots : slotsOf air_ww = [] := slotsOf_flat 2 (by decide +kernel)
 attribute [local air_sem ↓] air_ww_slots
 
-theorem callee_0 : panicOf? "atomic.Value(u32).init" = none := rfl
-theorem bound_0 : boundStdFn? "atomic.Value(u32).init" .std = none := (rfl)
+theorem plain_0 : plain .std ["atomic.Value(u32).init"] = true := by decide +kernel
+theorem callee_0 : panicOf? "atomic.Value(u32).init" = none := (plain_at plain_0 0 rfl).1
+theorem bound_0 : boundStdFn? "atomic.Value(u32).init" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "Thread.spawn__anon_ae7cf9c7699f" = none := rfl
 theorem bound_1 : boundStdFn? "Thread.spawn__anon_ae7cf9c7699f" .std = some (.thread .spawn) := (rfl)
 theorem callee_2 : panicOf? "Thread.join" = none := rfl
@@ -45822,11 +45910,19 @@ theorem bound_7 : boundStdFn? "Thread.spawn__anon_99d3205b4060" .std = some (.th
 def table : Table := [
   "atomic.Value(u32).init"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("atomic.Value(u32).init", fun args =>
+    StateT.lift ((fun v => (struct_atomic'Value!40!u32!41!.enc v)) <$> Atomics.atomic_Value_u32_init ((args.getD 0 .void).toBV 32)))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["atomic.Value(u32).init"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "atomic.Value(u32).init", args =>
-    StateT.lift ((fun v => (struct_atomic'Value!40!u32!41!.enc v)) <$> Atomics.atomic_Value_u32_init ((args.getD 0 .void).toBV 32))
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "atomic.Value(u32).init" args =
+    StateT.lift ((fun v => (struct_atomic'Value!40!u32!41!.enc v)) <$> Atomics.atomic_Value_u32_init ((args.getD 0 .void).toBV 32)) :=
+  answer_at gen_names 0 rfl args
 
 /-- `atomic.Value(u32).init`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem atomic_Value_u32_init_step (call : Oracle) (p0 : BitVec 32) (m : Zig.Mem) :
@@ -45845,7 +45941,7 @@ theorem atomic_Value_u32_init_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [atomic_Value_u32_init_step gen (v0.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -45924,31 +46020,70 @@ def concTable : Table := [
   "atomics.twoPlusTwoW",
   "atomics.ww"]
 
+def genCArms : List (String × (List Value → Zig.ConcM Atomics.Tgt Value)) := [
+  ("atomics.mpRelAcq", fun _ =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelAcq ),
+  ("atomics.mpRelaxed", fun _ =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelaxed ),
+  ("atomics.mpWriter", fun args =>
+    (fun _ => Value.void) <$> Atomics.mpWriter ((args.getD 0 .void).toPtr)),
+  ("atomics.mpWriterRelaxed", fun args =>
+    (fun _ => Value.void) <$> Atomics.mpWriterRelaxed ((args.getD 0 .void).toPtr)),
+  ("atomics.push", fun args =>
+    (fun _ => Value.void) <$> Atomics.push ((args.getD 0 .void).toPtr)),
+  ("atomics.sb", fun args =>
+    (fun _ => Value.void) <$> Atomics.sb ((args.getD 0 .void).toPtr)),
+  ("atomics.sbRelaxed", fun _ =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.sbRelaxed ),
+  ("atomics.stackPush", fun _ =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.stackPush ),
+  ("atomics.twoPlusTwoW", fun _ =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.twoPlusTwoW ),
+  ("atomics.ww", fun args =>
+    (fun _ => Value.void) <$> Atomics.ww ((args.getD 0 .void).toPtr)),
+  ("atomic.Value(u32).init", fun args =>
+    Zig.ConcM.liftMem (gen "atomic.Value(u32).init" args))]
+
+theorem genC_names : (genCArms.map (·.1)).Nodup :=
+  names_of (names := ["atomics.mpRelAcq", "atomics.mpRelaxed", "atomics.mpWriter", "atomics.mpWriterRelaxed", "atomics.push", "atomics.sb", "atomics.sbRelaxed", "atomics.stackPush", "atomics.twoPlusTwoW", "atomics.ww", "atomic.Value(u32).init"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle of the concurrent functions; a function without a
 sync op runs with no stop. -/
-def genC : Oracle (Zig.ConcM Atomics.Tgt)
-  | "atomics.mpRelAcq", args =>
-    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelAcq 
-  | "atomics.mpRelaxed", args =>
-    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelaxed 
-  | "atomics.mpWriter", args =>
-    (fun _ => Value.void) <$> Atomics.mpWriter ((args.getD 0 .void).toPtr)
-  | "atomics.mpWriterRelaxed", args =>
-    (fun _ => Value.void) <$> Atomics.mpWriterRelaxed ((args.getD 0 .void).toPtr)
-  | "atomics.push", args =>
-    (fun _ => Value.void) <$> Atomics.push ((args.getD 0 .void).toPtr)
-  | "atomics.sb", args =>
-    (fun _ => Value.void) <$> Atomics.sb ((args.getD 0 .void).toPtr)
-  | "atomics.sbRelaxed", args =>
-    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.sbRelaxed 
-  | "atomics.stackPush", args =>
-    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.stackPush 
-  | "atomics.twoPlusTwoW", args =>
-    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.twoPlusTwoW 
-  | "atomics.ww", args =>
-    (fun _ => Value.void) <$> Atomics.ww ((args.getD 0 .void).toPtr)
-  | "atomic.Value(u32).init", args => Zig.ConcM.liftMem (gen "atomic.Value(u32).init" args)
-  | name, args => Zig.ConcM.liftMem (gen name args)
+def genC : Oracle (Zig.ConcM Atomics.Tgt) := answer (fun name args => Zig.ConcM.liftMem (gen name args)) genCArms
+
+@[local air_sem] theorem genC_at_0 (args : List Value) : genC "atomics.mpRelAcq" args =
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelAcq  :=
+  answer_at genC_names 0 rfl args
+@[local air_sem] theorem genC_at_1 (args : List Value) : genC "atomics.mpRelaxed" args =
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelaxed  :=
+  answer_at genC_names 1 rfl args
+@[local air_sem] theorem genC_at_2 (args : List Value) : genC "atomics.mpWriter" args =
+    (fun _ => Value.void) <$> Atomics.mpWriter ((args.getD 0 .void).toPtr) :=
+  answer_at genC_names 2 rfl args
+@[local air_sem] theorem genC_at_3 (args : List Value) : genC "atomics.mpWriterRelaxed" args =
+    (fun _ => Value.void) <$> Atomics.mpWriterRelaxed ((args.getD 0 .void).toPtr) :=
+  answer_at genC_names 3 rfl args
+@[local air_sem] theorem genC_at_4 (args : List Value) : genC "atomics.push" args =
+    (fun _ => Value.void) <$> Atomics.push ((args.getD 0 .void).toPtr) :=
+  answer_at genC_names 4 rfl args
+@[local air_sem] theorem genC_at_5 (args : List Value) : genC "atomics.sb" args =
+    (fun _ => Value.void) <$> Atomics.sb ((args.getD 0 .void).toPtr) :=
+  answer_at genC_names 5 rfl args
+@[local air_sem] theorem genC_at_6 (args : List Value) : genC "atomics.sbRelaxed" args =
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.sbRelaxed  :=
+  answer_at genC_names 6 rfl args
+@[local air_sem] theorem genC_at_7 (args : List Value) : genC "atomics.stackPush" args =
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.stackPush  :=
+  answer_at genC_names 7 rfl args
+@[local air_sem] theorem genC_at_8 (args : List Value) : genC "atomics.twoPlusTwoW" args =
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.twoPlusTwoW  :=
+  answer_at genC_names 8 rfl args
+@[local air_sem] theorem genC_at_9 (args : List Value) : genC "atomics.ww" args =
+    (fun _ => Value.void) <$> Atomics.ww ((args.getD 0 .void).toPtr) :=
+  answer_at genC_names 9 rfl args
+@[local air_sem] theorem genC_at_10 (args : List Value) : genC "atomic.Value(u32).init" args =
+    Zig.ConcM.liftMem (gen "atomic.Value(u32).init" args) :=
+  answer_at genC_names 10 rfl args
 
 theorem air_mpRelAcq_atomic0 : atomicFor? air_mpRelAcq .load 3 = some (.int false 32 32) := rfl
 theorem air_mpRelAcq_init1 : (initCount? air_mpRelAcq 10 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 5)])) = true := rfl
@@ -45960,13 +46095,13 @@ theorem mpRelAcq_step  :
     execFunc program genC air_mpRelAcq [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelAcq  := by
   conv => rhs; rw [Atomics.mpRelAcq]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelAcq_name, air_mpRelAcq_dialect, air_mpRelAcq_body, air_mpRelAcq_types, air_mpRelAcq_layouts, air_mpRelAcq_params, air_mpRelAcq_abiCalls, air_mpRelAcq_ioModel, air_sem, policy_mpRelAcq, entry_mpRelAcq, frame_mpRelAcq, air_mpRelAcq_atomic0, air_mpRelAcq_init1, air_mpRelAcq_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriter, source_1, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelAcq_name, air_mpRelAcq_dialect, air_mpRelAcq_body, air_mpRelAcq_types, air_mpRelAcq_layouts, air_mpRelAcq_params, air_mpRelAcq_abiCalls, air_mpRelAcq_ioModel, air_sem, policy_mpRelAcq, entry_mpRelAcq, frame_mpRelAcq, air_mpRelAcq_atomic0, air_mpRelAcq_init1, air_mpRelAcq_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriter, source_1, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelAcq_name, air_mpRelAcq_dialect, air_mpRelAcq_body, air_mpRelAcq_types, air_mpRelAcq_layouts, air_mpRelAcq_params, air_mpRelAcq_abiCalls, air_mpRelAcq_ioModel, air_sem, policy_mpRelAcq, entry_mpRelAcq, frame_mpRelAcq, air_mpRelAcq_atomic0, air_mpRelAcq_init1, air_mpRelAcq_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriter, source_1, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelAcq_name, air_mpRelAcq_dialect, air_mpRelAcq_body, air_mpRelAcq_types, air_mpRelAcq_layouts, air_mpRelAcq_params, air_mpRelAcq_abiCalls, air_mpRelAcq_ioModel, air_sem, policy_mpRelAcq, entry_mpRelAcq, frame_mpRelAcq, air_mpRelAcq_atomic0, air_mpRelAcq_init1, air_mpRelAcq_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriter, source_1, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2])
     | rfl)
 
 theorem mpRelAcq_fix (args : List Value)
@@ -45975,7 +46110,7 @@ theorem mpRelAcq_fix (args : List Value)
   replace h : argsOk air_mpRelAcq [] args = true := h
   obtain rfl := argsOk_nil h
   rw [mpRelAcq_step ]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_mpRelaxed_atomic0 : atomicFor? air_mpRelaxed .load 3 = some (.int false 32 32) := rfl
 theorem air_mpRelaxed_init1 : (initCount? air_mpRelaxed 10 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 5)])) = true := rfl
@@ -45987,13 +46122,13 @@ theorem mpRelaxed_step  :
     execFunc program genC air_mpRelaxed [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelaxed  := by
   conv => rhs; rw [Atomics.mpRelaxed]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelaxed_name, air_mpRelaxed_dialect, air_mpRelaxed_body, air_mpRelaxed_types, air_mpRelaxed_layouts, air_mpRelaxed_params, air_mpRelaxed_abiCalls, air_mpRelaxed_ioModel, air_sem, policy_mpRelaxed, entry_mpRelaxed, frame_mpRelaxed, air_mpRelaxed_atomic0, air_mpRelaxed_init1, air_mpRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriterRelaxed, source_2, callee_0, bound_0, callee_2, bound_2, callee_3, bound_3, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelaxed_name, air_mpRelaxed_dialect, air_mpRelaxed_body, air_mpRelaxed_types, air_mpRelaxed_layouts, air_mpRelaxed_params, air_mpRelaxed_abiCalls, air_mpRelaxed_ioModel, air_sem, policy_mpRelaxed, entry_mpRelaxed, frame_mpRelaxed, air_mpRelaxed_atomic0, air_mpRelaxed_init1, air_mpRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriterRelaxed, source_2, callee_0, bound_0, callee_2, bound_2, callee_3, bound_3]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelaxed_name, air_mpRelaxed_dialect, air_mpRelaxed_body, air_mpRelaxed_types, air_mpRelaxed_layouts, air_mpRelaxed_params, air_mpRelaxed_abiCalls, air_mpRelaxed_ioModel, air_sem, policy_mpRelaxed, entry_mpRelaxed, frame_mpRelaxed, air_mpRelaxed_atomic0, air_mpRelaxed_init1, air_mpRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriterRelaxed, source_2, callee_0, bound_0, callee_2, bound_2, callee_3, bound_3, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_mpRelaxed_name, air_mpRelaxed_dialect, air_mpRelaxed_body, air_mpRelaxed_types, air_mpRelaxed_layouts, air_mpRelaxed_params, air_mpRelaxed_abiCalls, air_mpRelaxed_ioModel, air_sem, policy_mpRelaxed, entry_mpRelaxed, frame_mpRelaxed, air_mpRelaxed_atomic0, air_mpRelaxed_init1, air_mpRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_mpWriterRelaxed, source_2, callee_0, bound_0, callee_2, bound_2, callee_3, bound_3])
     | rfl)
 
 theorem mpRelaxed_fix (args : List Value)
@@ -46002,7 +46137,7 @@ theorem mpRelaxed_fix (args : List Value)
   replace h : argsOk air_mpRelaxed [] args = true := h
   obtain rfl := argsOk_nil h
   rw [mpRelaxed_step ]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_mpWriter_atomic0 : atomicFor? air_mpWriter .store 6 = some (.int false 32 32) := rfl
 theorem air_mpWriter_name : air_mpWriter.name = "atomics.mpWriter" := rfl
@@ -46049,7 +46184,7 @@ theorem mpWriter_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 12) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [mpWriter_step genC v0.toPtr]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_mpWriterRelaxed_atomic0 : atomicFor? air_mpWriterRelaxed .store 6 = some (.int false 32 32) := rfl
 theorem air_mpWriterRelaxed_name : air_mpWriterRelaxed.name = "atomics.mpWriterRelaxed" := rfl
@@ -46096,7 +46231,7 @@ theorem mpWriterRelaxed_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 12) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [mpWriterRelaxed_step genC v0.toPtr]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_push_atomic0 : atomicFor? air_push .load 9 = some (.int false 32 32) := rfl
 theorem air_push_atomic1 : atomicFor? air_push .cmpxchg 9 = some (.int false 32 32) := rfl
@@ -46315,7 +46450,7 @@ theorem push_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 22) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [push_step genC v0.toPtr]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_sb_atomic0 : atomicFor? air_sb .store 6 = some (.int false 32 32) := rfl
 theorem air_sb_atomic1 : atomicFor? air_sb .load 6 = some (.int false 32 32) := rfl
@@ -46376,7 +46511,7 @@ theorem sb_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 16) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [sb_step genC v0.toPtr]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_sbRelaxed_init0 : (initCount? air_sbRelaxed 10 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 10)])) = true := rfl
 theorem air_sbRelaxed_init1 : (initCount? air_sbRelaxed 10 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 17)])) = true := rfl
@@ -46389,13 +46524,13 @@ theorem sbRelaxed_step  :
     execFunc program genC air_sbRelaxed [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.sbRelaxed  := by
   conv => rhs; rw [Atomics.sbRelaxed]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_sbRelaxed_name, air_sbRelaxed_dialect, air_sbRelaxed_body, air_sbRelaxed_types, air_sbRelaxed_layouts, air_sbRelaxed_params, air_sbRelaxed_abiCalls, air_sbRelaxed_ioModel, air_sem, policy_sbRelaxed, entry_sbRelaxed, frame_sbRelaxed, air_sbRelaxed_init0, air_sbRelaxed_init1, air_sbRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_sb, source_7, callee_0, bound_0, callee_2, bound_2, callee_5, bound_5, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_sbRelaxed_name, air_sbRelaxed_dialect, air_sbRelaxed_body, air_sbRelaxed_types, air_sbRelaxed_layouts, air_sbRelaxed_params, air_sbRelaxed_abiCalls, air_sbRelaxed_ioModel, air_sem, policy_sbRelaxed, entry_sbRelaxed, frame_sbRelaxed, air_sbRelaxed_init0, air_sbRelaxed_init1, air_sbRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_sb, source_7, callee_0, bound_0, callee_2, bound_2, callee_5, bound_5]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_sbRelaxed_name, air_sbRelaxed_dialect, air_sbRelaxed_body, air_sbRelaxed_types, air_sbRelaxed_layouts, air_sbRelaxed_params, air_sbRelaxed_abiCalls, air_sbRelaxed_ioModel, air_sem, policy_sbRelaxed, entry_sbRelaxed, frame_sbRelaxed, air_sbRelaxed_init0, air_sbRelaxed_init1, air_sbRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_sb, source_7, callee_0, bound_0, callee_2, bound_2, callee_5, bound_5, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_sbRelaxed_name, air_sbRelaxed_dialect, air_sbRelaxed_body, air_sbRelaxed_types, air_sbRelaxed_layouts, air_sbRelaxed_params, air_sbRelaxed_abiCalls, air_sbRelaxed_ioModel, air_sem, policy_sbRelaxed, entry_sbRelaxed, frame_sbRelaxed, air_sbRelaxed_init0, air_sbRelaxed_init1, air_sbRelaxed_sentinel10, spawn_policy, Option.toList_none, Value.items?_ofList, target_sb, source_7, callee_0, bound_0, callee_2, bound_2, callee_5, bound_5])
     | rfl)
 
 theorem sbRelaxed_fix (args : List Value)
@@ -46404,7 +46539,7 @@ theorem sbRelaxed_fix (args : List Value)
   replace h : argsOk air_sbRelaxed [] args = true := h
   obtain rfl := argsOk_nil h
   rw [sbRelaxed_step ]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_stackPush_atomic0 : atomicFor? air_stackPush .load 6 = some (.int false 32 32) := rfl
 theorem air_stackPush_init1 : (initCount? air_stackPush 12 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 11)])) = true := rfl
@@ -46418,13 +46553,13 @@ theorem stackPush_step  :
     execFunc program genC air_stackPush [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.stackPush  := by
   conv => rhs; rw [Atomics.stackPush]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_stackPush_name, air_stackPush_dialect, air_stackPush_body, air_stackPush_types, air_stackPush_layouts, air_stackPush_params, air_stackPush_abiCalls, air_stackPush_ioModel, air_sem, policy_stackPush, entry_stackPush, frame_stackPush, air_stackPush_atomic0, air_stackPush_init1, air_stackPush_init2, air_stackPush_sentinel12, spawn_policy, Option.toList_none, Value.items?_ofList, target_push, source_8, callee_0, bound_0, callee_2, bound_2, callee_4, callee_6, bound_6, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_stackPush_name, air_stackPush_dialect, air_stackPush_body, air_stackPush_types, air_stackPush_layouts, air_stackPush_params, air_stackPush_abiCalls, air_stackPush_ioModel, air_sem, policy_stackPush, entry_stackPush, frame_stackPush, air_stackPush_atomic0, air_stackPush_init1, air_stackPush_init2, air_stackPush_sentinel12, spawn_policy, Option.toList_none, Value.items?_ofList, target_push, source_8, callee_0, bound_0, callee_2, bound_2, callee_4, callee_6, bound_6]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_stackPush_name, air_stackPush_dialect, air_stackPush_body, air_stackPush_types, air_stackPush_layouts, air_stackPush_params, air_stackPush_abiCalls, air_stackPush_ioModel, air_sem, policy_stackPush, entry_stackPush, frame_stackPush, air_stackPush_atomic0, air_stackPush_init1, air_stackPush_init2, air_stackPush_sentinel12, spawn_policy, Option.toList_none, Value.items?_ofList, target_push, source_8, callee_0, bound_0, callee_2, bound_2, callee_4, callee_6, bound_6, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_stackPush_name, air_stackPush_dialect, air_stackPush_body, air_stackPush_types, air_stackPush_layouts, air_stackPush_params, air_stackPush_abiCalls, air_stackPush_ioModel, air_sem, policy_stackPush, entry_stackPush, frame_stackPush, air_stackPush_atomic0, air_stackPush_init1, air_stackPush_init2, air_stackPush_sentinel12, spawn_policy, Option.toList_none, Value.items?_ofList, target_push, source_8, callee_0, bound_0, callee_2, bound_2, callee_4, callee_6, bound_6])
     | rfl)
 
 theorem stackPush_fix (args : List Value)
@@ -46433,7 +46568,7 @@ theorem stackPush_fix (args : List Value)
   replace h : argsOk air_stackPush [] args = true := h
   obtain rfl := argsOk_nil h
   rw [stackPush_step ]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_twoPlusTwoW_atomic0 : atomicFor? air_twoPlusTwoW .load 5 = some (.int false 32 32) := rfl
 theorem air_twoPlusTwoW_init1 : (initCount? air_twoPlusTwoW 8 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 6)])) = true := rfl
@@ -46447,13 +46582,13 @@ theorem twoPlusTwoW_step  :
     execFunc program genC air_twoPlusTwoW [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.twoPlusTwoW  := by
   conv => rhs; rw [Atomics.twoPlusTwoW]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_twoPlusTwoW_name, air_twoPlusTwoW_dialect, air_twoPlusTwoW_body, air_twoPlusTwoW_types, air_twoPlusTwoW_layouts, air_twoPlusTwoW_params, air_twoPlusTwoW_abiCalls, air_twoPlusTwoW_ioModel, air_sem, policy_twoPlusTwoW, entry_twoPlusTwoW, frame_twoPlusTwoW, air_twoPlusTwoW_atomic0, air_twoPlusTwoW_init1, air_twoPlusTwoW_init2, air_twoPlusTwoW_sentinel8, spawn_policy, Option.toList_none, Value.items?_ofList, target_ww, source_9, callee_0, bound_0, callee_2, bound_2, callee_7, bound_7, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_twoPlusTwoW_name, air_twoPlusTwoW_dialect, air_twoPlusTwoW_body, air_twoPlusTwoW_types, air_twoPlusTwoW_layouts, air_twoPlusTwoW_params, air_twoPlusTwoW_abiCalls, air_twoPlusTwoW_ioModel, air_sem, policy_twoPlusTwoW, entry_twoPlusTwoW, frame_twoPlusTwoW, air_twoPlusTwoW_atomic0, air_twoPlusTwoW_init1, air_twoPlusTwoW_init2, air_twoPlusTwoW_sentinel8, spawn_policy, Option.toList_none, Value.items?_ofList, target_ww, source_9, callee_0, bound_0, callee_2, bound_2, callee_7, bound_7]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_twoPlusTwoW_name, air_twoPlusTwoW_dialect, air_twoPlusTwoW_body, air_twoPlusTwoW_types, air_twoPlusTwoW_layouts, air_twoPlusTwoW_params, air_twoPlusTwoW_abiCalls, air_twoPlusTwoW_ioModel, air_sem, policy_twoPlusTwoW, entry_twoPlusTwoW, frame_twoPlusTwoW, air_twoPlusTwoW_atomic0, air_twoPlusTwoW_init1, air_twoPlusTwoW_init2, air_twoPlusTwoW_sentinel8, spawn_policy, Option.toList_none, Value.items?_ofList, target_ww, source_9, callee_0, bound_0, callee_2, bound_2, callee_7, bound_7, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_twoPlusTwoW_name, air_twoPlusTwoW_dialect, air_twoPlusTwoW_body, air_twoPlusTwoW_types, air_twoPlusTwoW_layouts, air_twoPlusTwoW_params, air_twoPlusTwoW_abiCalls, air_twoPlusTwoW_ioModel, air_sem, policy_twoPlusTwoW, entry_twoPlusTwoW, frame_twoPlusTwoW, air_twoPlusTwoW_atomic0, air_twoPlusTwoW_init1, air_twoPlusTwoW_init2, air_twoPlusTwoW_sentinel8, spawn_policy, Option.toList_none, Value.items?_ofList, target_ww, source_9, callee_0, bound_0, callee_2, bound_2, callee_7, bound_7])
     | rfl)
 
 theorem twoPlusTwoW_fix (args : List Value)
@@ -46462,7 +46597,7 @@ theorem twoPlusTwoW_fix (args : List Value)
   replace h : argsOk air_twoPlusTwoW [] args = true := h
   obtain rfl := argsOk_nil h
   rw [twoPlusTwoW_step ]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_ww_atomic0 : atomicFor? air_ww .store 6 = some (.int false 32 32) := rfl
 theorem air_ww_name : air_ww.name = "atomics.ww" := rfl
@@ -46517,54 +46652,65 @@ theorem ww_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 11) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [ww_step genC v0.toPtr]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified concurrent function's AIR equation. -/
 theorem genC_fixpoint : FixpointC program genC concTable :=
   ⟨(by intro f args hp ha; rw [lookup_mpRelAcq] at hp; cases hp; exact mpRelAcq_fix args ha), (by intro f args hp ha; rw [lookup_mpRelaxed] at hp; cases hp; exact mpRelaxed_fix args ha), (by intro f args hp ha; rw [lookup_mpWriter] at hp; cases hp; exact mpWriter_fix args ha), (by intro f args hp ha; rw [lookup_mpWriterRelaxed] at hp; cases hp; exact mpWriterRelaxed_fix args ha), (by intro f args hp ha; rw [lookup_push] at hp; cases hp; exact push_fix args ha), (by intro f args hp ha; rw [lookup_sb] at hp; cases hp; exact sb_fix args ha), (by intro f args hp ha; rw [lookup_sbRelaxed] at hp; cases hp; exact sbRelaxed_fix args ha), (by intro f args hp ha; rw [lookup_stackPush] at hp; cases hp; exact stackPush_fix args ha), (by intro f args hp ha; rw [lookup_twoPlusTwoW] at hp; cases hp; exact twoPlusTwoW_fix args ha), (by intro f args hp ha; rw [lookup_ww] at hp; cases hp; exact ww_fix args ha), trivial⟩
 
-set_option maxHeartbeats 400000 in
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
-theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable) genC := by
-  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl (by decide +kernel) fun name args h => ?_)
-  unfold genC
-  split <;> first | rfl | exact absurd (by decide) h
+theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable) genC :=
+  runConc_le_of_table run_le_gen genC_fixpoint (.of_answers (arms := genCArms)
+    ⟨⟨_, lookup_mpRelAcq⟩, ⟨_, lookup_mpRelaxed⟩, ⟨_, lookup_mpWriter⟩, ⟨_, lookup_mpWriterRelaxed⟩, ⟨_, lookup_push⟩, ⟨_, lookup_sb⟩, ⟨_, lookup_sbRelaxed⟩, ⟨_, lookup_stackPush⟩, ⟨_, lookup_twoPlusTwoW⟩, ⟨_, lookup_ww⟩, trivial⟩
+    ⟨fun h => absurd (List.mem_of_getElem? (i := 0) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 1) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 2) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 3) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 4) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 5) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 6) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 7) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 8) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 9) rfl) h,
+      fun _ _ => others_of_lookup lookup_atomic_Value_u32_init,
+      trivial⟩
+    fun _ _ => others_of_plain rfl (by decide +kernel))
 
 /-- A thread spawned for `atomics.mpWriter` runs it on the captured arguments: the generated dispatcher runs
 the same definition. -/
 theorem dispatch_mpWriter (c0 : Zig.Ptr) :
     runTask genC ((.mpWriter c0) : Atomics.Tgt) = Atomics.dispatch (.mpWriter c0) := by
   show (discard (genC "atomics.mpWriter" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
-  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+  simp only [Atomics.dispatch, Cert.discard_map, air_sem]
 
 /-- A thread spawned for `atomics.mpWriterRelaxed` runs it on the captured arguments: the generated dispatcher runs
 the same definition. -/
 theorem dispatch_mpWriterRelaxed (c0 : Zig.Ptr) :
     runTask genC ((.mpWriterRelaxed c0) : Atomics.Tgt) = Atomics.dispatch (.mpWriterRelaxed c0) := by
   show (discard (genC "atomics.mpWriterRelaxed" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
-  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+  simp only [Atomics.dispatch, Cert.discard_map, air_sem]
 
 /-- A thread spawned for `atomics.sb` runs it on the captured arguments: the generated dispatcher runs
 the same definition. -/
 theorem dispatch_sb (c0 : Zig.Ptr) :
     runTask genC ((.sb c0) : Atomics.Tgt) = Atomics.dispatch (.sb c0) := by
   show (discard (genC "atomics.sb" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
-  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+  simp only [Atomics.dispatch, Cert.discard_map, air_sem]
 
 /-- A thread spawned for `atomics.push` runs it on the captured arguments: the generated dispatcher runs
 the same definition. -/
 theorem dispatch_push (c0 : Zig.Ptr) :
     runTask genC ((.push c0) : Atomics.Tgt) = Atomics.dispatch (.push c0) := by
   show (discard (genC "atomics.push" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
-  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+  simp only [Atomics.dispatch, Cert.discard_map, air_sem]
 
 /-- A thread spawned for `atomics.ww` runs it on the captured arguments: the generated dispatcher runs
 the same definition. -/
 theorem dispatch_ww (c0 : Zig.Ptr) :
     runTask genC ((.ww c0) : Atomics.Tgt) = Atomics.dispatch (.ww c0) := by
   show (discard (genC "atomics.ww" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
-  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+  simp only [Atomics.dispatch, Cert.discard_map, air_sem]
 
 theorem dispatch_le (t : Atomics.Tgt) : Lean.Order.PartialOrder.rel (runTask genC t) (Atomics.dispatch t) := by
   match t with
@@ -46591,7 +46737,7 @@ theorem mpRelAcq_sound  :
     Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable "atomics.mpRelAcq" [])
       ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelAcq ) := by
   have h := runConc_le_gen "atomics.mpRelAcq" []
-  simp only [genC, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `atomics.mpRelaxed`: every behaviour of its AIR run is the generated definition's. -/
@@ -46599,7 +46745,7 @@ theorem mpRelaxed_sound  :
     Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable "atomics.mpRelaxed" [])
       ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.mpRelaxed ) := by
   have h := runConc_le_gen "atomics.mpRelaxed" []
-  simp only [genC, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `atomics.mpWriter` makes no certified call: its AIR semantics equals the generated definition. -/
@@ -46635,7 +46781,7 @@ theorem sbRelaxed_sound  :
     Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable "atomics.sbRelaxed" [])
       ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.sbRelaxed ) := by
   have h := runConc_le_gen "atomics.sbRelaxed" []
-  simp only [genC, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `atomics.stackPush`: every behaviour of its AIR run is the generated definition's. -/
@@ -46643,7 +46789,7 @@ theorem stackPush_sound  :
     Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable "atomics.stackPush" [])
       ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.stackPush ) := by
   have h := runConc_le_gen "atomics.stackPush" []
-  simp only [genC, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `atomics.twoPlusTwoW`: every behaviour of its AIR run is the generated definition's. -/
@@ -46651,7 +46797,7 @@ theorem twoPlusTwoW_sound  :
     Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable "atomics.twoPlusTwoW" [])
       ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Atomics.twoPlusTwoW ) := by
   have h := runConc_le_gen "atomics.twoPlusTwoW" []
-  simp only [genC, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `atomics.ww` makes no certified call: its AIR semantics equals the generated definition. -/
@@ -47522,7 +47668,57 @@ theorem raw_bound_9 : Bound .le raw_9 source_9 :=
 theorem raw_bound_10 : Bound .le raw_10 source_10 :=
   Step.bound_of_chain _ _ raw_steps_8 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨10, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨4, true, true, false, false, [10, 16, 2], [5], [10, 16, 5, 2]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨7, true, true, false, false, [10, 13, 2], [11], [10, 13, 11, 2]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_3
+    ⟨5, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_4
+    ⟨11, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_5
+    ⟨3, true, true, false, false, [], [], [17]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_6
+    ⟨0, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_7
+    ⟨6, true, true, false, false, [10, 10, 14, 14, 2, 2, 2], [0, 0], [10, 10, 14, 0, 14, 0, 2, 2, 2]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_8
+    ⟨8, true, true, false, false, [10, 15, 15, 2, 2, 2], [3, 3], [10, 15, 3, 15, 3, 2, 2, 2, 17, 17, 17]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_9
+    ⟨9, true, true, false, false, [10, 10, 12, 12, 2, 2, 2], [1, 1], [10, 10, 12, 1, 12, 1, 2, 2, 2]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_10
+    ⟨1, true, true, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
       ("atomics.mpRelAcq", { loop := true, entry := false, frame := false }),
@@ -47535,7 +47731,55 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("atomics.stackPush", { loop := true, entry := false, frame := false }),
       ("atomics.twoPlusTwoW", { loop := true, entry := false, frame := false }),
       ("atomics.ww", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
+
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "atomic.Value(u32).init" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "atomic.Value(u32).init" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "atomics.mpRelAcq" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "atomics.mpRelAcq" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "atomics.mpRelaxed" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "atomics.mpRelaxed" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "atomics.mpWriter" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "atomics.mpWriter" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+theorem rawLookup_4 : rawProgram.lookup "atomics.mpWriterRelaxed" = some raw_4 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 4 rfl rfl
+theorem rawTick_4 : rawProgram.tickPolicy "atomics.mpWriterRelaxed" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 4 rfl
+theorem rawLookup_5 : rawProgram.lookup "atomics.push" = some raw_5 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 5 rfl rfl
+theorem rawTick_5 : rawProgram.tickPolicy "atomics.push" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 5 rfl
+theorem rawLookup_6 : rawProgram.lookup "atomics.sb" = some raw_6 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 6 rfl rfl
+theorem rawTick_6 : rawProgram.tickPolicy "atomics.sb" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 6 rfl
+theorem rawLookup_7 : rawProgram.lookup "atomics.sbRelaxed" = some raw_7 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 7 rfl rfl
+theorem rawTick_7 : rawProgram.tickPolicy "atomics.sbRelaxed" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 7 rfl
+theorem rawLookup_8 : rawProgram.lookup "atomics.stackPush" = some raw_8 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 8 rfl rfl
+theorem rawTick_8 : rawProgram.tickPolicy "atomics.stackPush" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 8 rfl
+theorem rawLookup_9 : rawProgram.lookup "atomics.twoPlusTwoW" = some raw_9 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 9 rfl rfl
+theorem rawTick_9 : rawProgram.tickPolicy "atomics.twoPlusTwoW" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 9 rfl
+theorem rawLookup_10 : rawProgram.lookup "atomics.ww" = some raw_10 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 10 rfl rfl
+theorem rawTick_10 : rawProgram.tickPolicy "atomics.ww" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 10 rfl
 
 def rawNames_eq : Table := ["atomic.Value(u32).init"]
 
@@ -47543,14 +47787,14 @@ def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, trivial⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_atomic_Value_u32_init.symm, trivial⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_u32_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_u32_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, trivial⟩
 
 /-- `atomic.Value(u32).init`, as exported. -/
 theorem atomic_Value_u32_init_raw (p0 : BitVec 32) (m : Zig.Mem) :
@@ -47574,18 +47818,18 @@ def rawConc_le : Table := ["atomics.mpRelAcq", "atomics.mpRelaxed", "atomics.mpW
 
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Atomics.Tgt rawProgram rawTable_le rawConc_le n args) (runConc Atomics.Tgt program table concTable n args) :=
-  have h : Linked .le rawProgram program rawTable_le := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, trivial⟩
-  have hc : Linked .le rawProgram program rawConc_le := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  have hr := runConc_linked (r := .le) Atomics.Tgt h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel)) rawOpen
-    hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args
+  have h : Linked .le rawProgram program rawTable_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
+  have hc : Linked .le rawProgram program rawConc_le := ⟨⟨raw_1, source_1, rawLookup_1, lookup_mpRelAcq, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_mpRelaxed, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_mpWriter, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_mpWriterRelaxed, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_push, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_sb, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_sbRelaxed, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_twoPlusTwoW, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_ww, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  have hr := runConc_linked (r := .le) Atomics.Tgt h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_atomic_Value_u32_init.symm, trivial⟩) rawOpen
+    hc (samePolicy_of ⟨rawTick_1.trans tick_mpRelAcq.symm, ⟨rawTick_2.trans tick_mpRelaxed.symm, ⟨rawTick_3.trans tick_mpWriter.symm, ⟨rawTick_4.trans tick_mpWriterRelaxed.symm, ⟨rawTick_5.trans tick_push.symm, ⟨rawTick_6.trans tick_sb.symm, ⟨rawTick_7.trans tick_sbRelaxed.symm, ⟨rawTick_9.trans tick_twoPlusTwoW.symm, ⟨rawTick_10.trans tick_ww.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩) n args
   RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))
 
 theorem raw_conc_ub (n : String) (args : List Value) :
     RlM .ub (runConc Atomics.Tgt rawProgram table concTable n args) (runConc Atomics.Tgt program table concTable n args) :=
-  have h : Linked .ub rawProgram program table := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, trivial⟩
-  have hc : Linked .ub rawProgram program concTable := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  have hr := runConc_linked (r := .ub) Atomics.Tgt h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel)) rawOpen
-    hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args
+  have h : Linked .ub rawProgram program table := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_u32_init, raw_bound_0.mono (by decide)⟩, trivial⟩
+  have hc : Linked .ub rawProgram program concTable := ⟨⟨raw_1, source_1, rawLookup_1, lookup_mpRelAcq, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_mpRelaxed, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_mpWriter, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_mpWriterRelaxed, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_push, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_sb, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_sbRelaxed, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_stackPush, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_twoPlusTwoW, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_ww, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  have hr := runConc_linked (r := .ub) Atomics.Tgt h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_atomic_Value_u32_init.symm, trivial⟩) rawOpen
+    hc (samePolicy_of ⟨rawTick_1.trans tick_mpRelAcq.symm, ⟨rawTick_2.trans tick_mpRelaxed.symm, ⟨rawTick_3.trans tick_mpWriter.symm, ⟨rawTick_4.trans tick_mpWriterRelaxed.symm, ⟨rawTick_5.trans tick_push.symm, ⟨rawTick_6.trans tick_sb.symm, ⟨rawTick_7.trans tick_sbRelaxed.symm, ⟨rawTick_8.trans tick_stackPush.symm, ⟨rawTick_9.trans tick_twoPlusTwoW.symm, ⟨rawTick_10.trans tick_ww.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩) n args
   hr
 
 /-- `atomics.mpRelAcq`, as exported. -/

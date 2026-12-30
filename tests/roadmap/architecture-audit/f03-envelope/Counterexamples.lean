@@ -1,4 +1,4 @@
-import ZigLean.Float.FastOps
+import ZigLean.Float.FastOpsLemmas
 
 /-!
 # F03 design audit: kernel-checked counterexamples and their answers
