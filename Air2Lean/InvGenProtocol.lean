@@ -426,21 +426,20 @@ def binder (x : Expr) (type : Expr → MetaM String) : MetaM String := do
   return if d.binderInfo.isInstImplicit then s!"[{ty}] "
     else if ty == "Type" then s!"\{{d.userName} : {ty}} " else s!"({d.userName} : {ty}) "
 
-/-- The definition of an invariant. `count?`: the locals `s` and the conjuncts on them. `out` writes a term of the code and of
-the step in terms of the definition's own variables. -/
+/-- The definition of an invariant. `locals?`: the locals `s` that it speaks of. `out` writes a term of the code and of the
+step in terms of the definition's own variables. -/
 def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (after : After) (code : Code)
-    (count? : Option (Expr × Array Expr)) (hidden : Array Expr := #[]) (out : Expr → Expr := id) :
+    (locals? : Option Expr) (hidden : Array Expr := #[]) (out : Expr → Expr := id) :
     MetaM String := do
   let text (e : Expr) := show' ns (out e)
-  let own := match count? with | some (_, cs) => cs | none => #[]
   -- the step's variables that the invariant names, with the ones of their types, in its order
   let mut used := #[]
-  let all := #[after.proto, after.thread, after.place] ++ after.facts ++ own
+  let all := #[after.proto, after.thread, after.place] ++ after.facts
   for x in xs.reverse do
     let uses (e : Expr) := e.containsFVar x.fvarId!
     if !hidden.contains x && (all.any uses || (← used.anyM fun y => return uses (← inferType y))) then
       used := used.push x
-  let reserved := [`σ, `G, `m] ++ (if count?.isSome then [`s, `K] else [])
+  let reserved := [`σ, `G, `m] ++ (if locals?.isSome then [`s, `K] else [])
   let mut binders := ""
   for x in used.reverse do
     let d ← x.fvarId!.getDecl
@@ -452,9 +451,9 @@ def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (afte
   let vars ← after.vars.mapM fun v => do
     return s!"∃ {(← v.fvarId!.getDecl).userName} : {← text (← inferType v)},"
   let conj (e : Expr) := return s!"{← text e} ∧"
-  let parts := #[s!"m.current = {cur} ∧"] ++ (← own.mapM conj) ++ vars ++ (← after.facts.mapM conj)
-  let locals ← match count? with
-    | some (s, _) => do
+  let parts := #[s!"m.current = {cur} ∧"] ++ vars ++ (← after.facts.mapM conj)
+  let locals ← match locals? with
+    | some s => do
       let mut bs := ""
       for x in code.params do bs := bs ++ (← binder x text)
       unless code.struct.isAnonymous do
@@ -498,9 +497,9 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
         catch _ => return none
       let some bounds := bounds.mapM id | continue
       let all := (bounds[0]?.getD #[]).filter fun b => bounds.all (·.contains b)
-      found := found.push (place, terms.extract 1 terms.size, all.foldl (fun bs b => if bs.contains b then bs else bs.push b) #[])
+      found := found.push (k, place, terms.extract 1 terms.size, all.foldl (fun bs b => if bs.contains b then bs else bs.push b) #[])
     let shown ← text main.value
-    let #[(place, facts, bounds)] := found
+    let #[(k, place, facts, bounds)] := found
       | throwError "{moved}, and {found.size} variables of the step `{rule}` give the place by the local `{shown}`, \
           to which an iteration adds {main.step}"
     -- the locals at the start
@@ -520,25 +519,23 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
           unless ← hasInstance first' after.vars first.place (ys ++ first.vars) do
             throwError "the loop is entered at the place `{← text first.place}` (the step `{step}`), and the local \
               `{shown}`, which is {n} there, gives `{given}`"
-    let count (c : Counter) := mkAppM ``BitVec.toNat #[c.value]
-    let value ← count main
-    let own := (← bounds.mapM fun b => mkAppM ``LE.le #[value, b]) ++ (← same.mapM fun c => do
-      if ← isDefEq (← inferType c.value) (← inferType main.value) then mkEq c.value main.value
-      else mkEq (← count c) value)
-    let after := { after with
-      place := place.replaceFVar v value, facts := facts.map (·.replaceFVar v value) }
+    -- (the number has a name, the step's own: a walk takes it from the place, not from the local)
+    let counts ← (#[main] ++ same).mapM fun c => do mkEq (← mkAppM ``BitVec.toNat #[c.value]) v
+    let bounds ← bounds.mapM fun b => mkAppM ``LE.le #[v, b]
+    let after := { after with place, vars := #[v] ++ after.vars, facts := counts ++ bounds ++ facts }
     -- the step's spawn targets are the program's
     let target := (← inferType after.proto).getArg! 0
     let hidden := if target.isFVar && xs.contains target then #[target] else #[]
     let doc := s!"The invariant of `{name}`, a loop whose iterations move the thread: the place, which the step \
       `{relName ns rule}` gives,\nis the one at the local `{shown}`."
-    -- (the hidden variable gives its name to the program's)
-    let lctx := hidden.foldl (fun l x => l.setUserName x.fvarId! `_) (← getLCtx)
+    -- (the hidden variables give their names to the ones that stand for them)
+    let lctx := (hidden.push k).foldl (fun l x => l.setUserName x.fvarId! `_) (← getLCtx)
+    let lctx := lctx.setUserName v.fvarId! (← k.fvarId!.getUserName)
     let write (K? : Option Expr) : MetaM String := do
       let parts ← match K? with
         | some K => (getStructureFields (← getEnv) code.struct).mapM (mkProjection K)
         | none => pure #[]
-      render ns name doc rule xs after code (some (s, own)) hidden fun e =>
+      render ns name doc rule xs after code (some s) hidden fun e =>
         (e.replaceFVars hidden (hidden.map fun _ => Tgt)).replaceFVars code.fields parts
     withLCtx lctx (← getLocalInstances) do
     if code.struct.isAnonymous then write none
