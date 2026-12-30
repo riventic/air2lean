@@ -1,9 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
+import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Proofs.Options.Gen
 
 set_option linter.unusedSimpArgs false
@@ -4731,16 +4732,31 @@ theorem rawPolicies : rawProgram.tickPolicies =
   _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
     (by decide +kernel) (by decide +kernel) rfl policies_table
 
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "options.find" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "options.find" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "options.findOr" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "options.findOr" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "options.firstIndexPlusOne" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "options.firstIndexPlusOne" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+
 def rawNames_eq : Table := ["options.find", "options.findOr", "options.firstIndexPlusOne"]
 
 def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_find, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_findOr, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_firstIndexPlusOne, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_find.symm, ⟨rawTick_1.trans tick_findOr.symm, ⟨rawTick_2.trans tick_firstIndexPlusOne.symm, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_find, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_findOr, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_firstIndexPlusOne, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 /-- `options.find`, as exported. -/

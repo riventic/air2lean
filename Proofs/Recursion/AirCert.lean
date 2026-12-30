@@ -1,9 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
+import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Proofs.Recursion.Gen
 
 set_option linter.unusedSimpArgs false
@@ -3921,17 +3922,34 @@ def table : Table := [
   "recursion.isEven",
   "recursion.isOdd"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("recursion.fact", fun args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Recursion.fact ((args.getD 0 .void).toBV 32))),
+  ("recursion.gcd", fun args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Recursion.gcd ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32))),
+  ("recursion.isEven", fun args =>
+    StateT.lift ((fun v => (Value.bool v)) <$> Recursion.isEven ((args.getD 0 .void).toBV 32))),
+  ("recursion.isOdd", fun args =>
+    StateT.lift ((fun v => (Value.bool v)) <$> Recursion.isOdd ((args.getD 0 .void).toBV 32)))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["recursion.fact", "recursion.gcd", "recursion.isEven", "recursion.isOdd"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "recursion.fact", args =>
-    StateT.lift ((fun v => (Value.int false 32 v)) <$> Recursion.fact ((args.getD 0 .void).toBV 32))
-  | "recursion.gcd", args =>
-    StateT.lift ((fun v => (Value.int false 32 v)) <$> Recursion.gcd ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32))
-  | "recursion.isEven", args =>
-    StateT.lift ((fun v => (Value.bool v)) <$> Recursion.isEven ((args.getD 0 .void).toBV 32))
-  | "recursion.isOdd", args =>
-    StateT.lift ((fun v => (Value.bool v)) <$> Recursion.isOdd ((args.getD 0 .void).toBV 32))
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "recursion.fact" args =
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Recursion.fact ((args.getD 0 .void).toBV 32)) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "recursion.gcd" args =
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Recursion.gcd ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)) :=
+  answer_at gen_names 1 rfl args
+@[local air_sem] theorem gen_at_2 (args : List Value) : gen "recursion.isEven" args =
+    StateT.lift ((fun v => (Value.bool v)) <$> Recursion.isEven ((args.getD 0 .void).toBV 32)) :=
+  answer_at gen_names 2 rfl args
+@[local air_sem] theorem gen_at_3 (args : List Value) : gen "recursion.isOdd" args =
+    StateT.lift ((fun v => (Value.bool v)) <$> Recursion.isOdd ((args.getD 0 .void).toBV 32)) :=
+  answer_at gen_names 3 rfl args
 
 set_option maxHeartbeats 600000 in
 /-- `recursion.fact`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
@@ -3939,7 +3957,7 @@ theorem fact_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_fact [(Value.int false 32 p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Recursion.fact p0 := by
   conv => rhs; rw [Recursion.fact]
-  simp (maxSteps := 2000000) only [air_fact, air_sem, policy_fact, entry_fact, frame_fact, source_0, callee_0, bound_0, gen]
+  simp (maxSteps := 2000000) only [air_fact, air_sem, policy_fact, entry_fact, frame_fact, source_0, callee_0, bound_0]
 
 theorem fact_fix (args : List Value)
     (h : argsOk air_fact air_fact.params.toList args = true) :
@@ -3951,7 +3969,7 @@ theorem fact_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [fact_step (v0.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 800000 in
 /-- `recursion.gcd`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
@@ -3959,7 +3977,7 @@ theorem gcd_step (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_gcd [(Value.int false 32 p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Recursion.gcd p0 p1 := by
   conv => rhs; rw [Recursion.gcd]
-  simp (maxSteps := 2000000) only [air_gcd, air_sem, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, bound_2, gen]
+  simp (maxSteps := 2000000) only [air_gcd, air_sem, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, bound_2]
 
 theorem gcd_fix (args : List Value)
     (h : argsOk air_gcd air_gcd.params.toList args = true) :
@@ -3974,7 +3992,7 @@ theorem gcd_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [gcd_step (v0.toBV 32) (v1.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `recursion.isEven`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
@@ -3982,7 +4000,7 @@ theorem isEven_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_isEven [(Value.int false 32 p0)]).run m =
       (fun v => ((Value.bool v), m)) <$> Recursion.isEven p0 := by
   conv => rhs; rw [Recursion.isEven]
-  simp (maxSteps := 2000000) only [air_isEven, air_sem, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, bound_3, gen]
+  simp (maxSteps := 2000000) only [air_isEven, air_sem, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, bound_3]
 
 theorem isEven_fix (args : List Value)
     (h : argsOk air_isEven air_isEven.params.toList args = true) :
@@ -3994,7 +4012,7 @@ theorem isEven_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [isEven_step (v0.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `recursion.isOdd`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
@@ -4002,7 +4020,7 @@ theorem isOdd_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_isOdd [(Value.int false 32 p0)]).run m =
       (fun v => ((Value.bool v), m)) <$> Recursion.isOdd p0 := by
   conv => rhs; rw [Recursion.isOdd]
-  simp (maxSteps := 2000000) only [air_isOdd, air_sem, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, bound_4, gen]
+  simp (maxSteps := 2000000) only [air_isOdd, air_sem, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, bound_4]
 
 theorem isOdd_fix (args : List Value)
     (h : argsOk air_isOdd air_isOdd.params.toList args = true) :
@@ -4014,7 +4032,7 @@ theorem isOdd_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [isOdd_step (v0.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -4032,7 +4050,7 @@ theorem fact_sound (p0 : BitVec 32) (m : Zig.Mem) :
       ((fun v => ((Value.int false 32 v), m)) <$> Recursion.fact p0) := by
   have h : Lean.Order.PartialOrder.rel ((runOn program table "recursion.fact" [(Value.int false 32 p0)]).run m)
       ((gen "recursion.fact" [(Value.int false 32 p0)]).run m) := run_le_gen "recursion.fact" [(Value.int false 32 p0)] m
-  simp only [gen, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `recursion.gcd`: every terminating AIR run is the generated definition's. -/
@@ -4041,7 +4059,7 @@ theorem gcd_sound (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
       ((fun v => ((Value.int false 32 v), m)) <$> Recursion.gcd p0 p1) := by
   have h : Lean.Order.PartialOrder.rel ((runOn program table "recursion.gcd" [(Value.int false 32 p0), (Value.int false 32 p1)]).run m)
       ((gen "recursion.gcd" [(Value.int false 32 p0), (Value.int false 32 p1)]).run m) := run_le_gen "recursion.gcd" [(Value.int false 32 p0), (Value.int false 32 p1)] m
-  simp only [gen, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `recursion.isEven`: every terminating AIR run is the generated definition's. -/
@@ -4050,7 +4068,7 @@ theorem isEven_sound (p0 : BitVec 32) (m : Zig.Mem) :
       ((fun v => ((Value.bool v), m)) <$> Recursion.isEven p0) := by
   have h : Lean.Order.PartialOrder.rel ((runOn program table "recursion.isEven" [(Value.int false 32 p0)]).run m)
       ((gen "recursion.isEven" [(Value.int false 32 p0)]).run m) := run_le_gen "recursion.isEven" [(Value.int false 32 p0)] m
-  simp only [gen, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `recursion.isOdd`: every terminating AIR run is the generated definition's. -/
@@ -4059,7 +4077,7 @@ theorem isOdd_sound (p0 : BitVec 32) (m : Zig.Mem) :
       ((fun v => ((Value.bool v), m)) <$> Recursion.isOdd p0) := by
   have h : Lean.Order.PartialOrder.rel ((runOn program table "recursion.isOdd" [(Value.int false 32 p0)]).run m)
       ((gen "recursion.isOdd" [(Value.int false 32 p0)]).run m) := run_le_gen "recursion.isOdd" [(Value.int false 32 p0)] m
-  simp only [gen, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `recursion.fact`: the generated definition terminates only as the AIR does: it is below `run`. -/
@@ -4459,20 +4477,39 @@ theorem rawPolicies : rawProgram.tickPolicies =
   _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
     (by decide +kernel) (by decide +kernel) rfl policies_table
 
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "recursion.fact" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "recursion.fact" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "recursion.gcd" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "recursion.gcd" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "recursion.isEven" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "recursion.isEven" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "recursion.isOdd" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "recursion.isOdd" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+
 def rawNames_eq : Table := ["recursion.fact", "recursion.gcd", "recursion.isEven", "recursion.isOdd"]
 
 def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, trivial⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_fact, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_gcd, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_isEven, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_isOdd, raw_bound_3.mono (by decide)⟩, trivial⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_fact.symm, ⟨rawTick_1.trans tick_gcd.symm, ⟨rawTick_2.trans tick_isEven.symm, ⟨rawTick_3.trans tick_isOdd.symm, trivial⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_fact, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_gcd, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_isEven, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_isOdd, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_fact, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_gcd, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_isEven, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_isOdd, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩
 
 /-- `recursion.fact`, as exported. -/
 theorem fact_raw (p0 : BitVec 32) (m : Zig.Mem) :

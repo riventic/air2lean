@@ -1,9 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
+import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Air2Lean.SemFloat
 import Proofs.Floatconv.Gen
 
@@ -6362,29 +6363,64 @@ def table : Table := [
   "floatconv.toI32",
   "floatconv.toU64"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("floatconv.bits32", fun args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Floatconv.bits32 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32))),
+  ("floatconv.f16ToF128", fun args =>
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f128 v)) <$> Floatconv.f16ToF128 ((args.getD 0 .void).toFloat Zig.FloatFmt.f16))),
+  ("floatconv.f64ToF16", fun args =>
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f16 v)) <$> Floatconv.f64ToF16 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64))),
+  ("floatconv.f80ToF64", fun args =>
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.f80ToF64 ((args.getD 0 .void).toFloat Zig.FloatFmt.f80))),
+  ("floatconv.fromI64", fun args =>
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f32 v)) <$> Floatconv.fromI64 ((args.getD 0 .void).toBV 64))),
+  ("floatconv.fromU128", fun args =>
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.fromU128 ((args.getD 0 .void).toBV 128))),
+  ("floatconv.ofBits64", fun args =>
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.ofBits64 ((args.getD 0 .void).toBV 64))),
+  ("floatconv.toByte", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Floatconv.toByte ((args.getD 0 .void).toFloat Zig.FloatFmt.f32))),
+  ("floatconv.toI32", fun args =>
+    StateT.lift ((fun v => (Value.int true 32 v)) <$> Floatconv.toI32 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64))),
+  ("floatconv.toU64", fun args =>
+    StateT.lift ((fun v => (Value.int false 64 v)) <$> Floatconv.toU64 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32)))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["floatconv.bits32", "floatconv.f16ToF128", "floatconv.f64ToF16", "floatconv.f80ToF64", "floatconv.fromI64", "floatconv.fromU128", "floatconv.ofBits64", "floatconv.toByte", "floatconv.toI32", "floatconv.toU64"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "floatconv.bits32", args =>
-    StateT.lift ((fun v => (Value.int false 32 v)) <$> Floatconv.bits32 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32))
-  | "floatconv.f16ToF128", args =>
-    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f128 v)) <$> Floatconv.f16ToF128 ((args.getD 0 .void).toFloat Zig.FloatFmt.f16))
-  | "floatconv.f64ToF16", args =>
-    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f16 v)) <$> Floatconv.f64ToF16 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64))
-  | "floatconv.f80ToF64", args =>
-    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.f80ToF64 ((args.getD 0 .void).toFloat Zig.FloatFmt.f80))
-  | "floatconv.fromI64", args =>
-    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f32 v)) <$> Floatconv.fromI64 ((args.getD 0 .void).toBV 64))
-  | "floatconv.fromU128", args =>
-    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.fromU128 ((args.getD 0 .void).toBV 128))
-  | "floatconv.ofBits64", args =>
-    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.ofBits64 ((args.getD 0 .void).toBV 64))
-  | "floatconv.toByte", args =>
-    StateT.lift ((fun v => (Value.int false 8 v)) <$> Floatconv.toByte ((args.getD 0 .void).toFloat Zig.FloatFmt.f32))
-  | "floatconv.toI32", args =>
-    StateT.lift ((fun v => (Value.int true 32 v)) <$> Floatconv.toI32 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64))
-  | "floatconv.toU64", args =>
-    StateT.lift ((fun v => (Value.int false 64 v)) <$> Floatconv.toU64 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32))
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "floatconv.bits32" args =
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Floatconv.bits32 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32)) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "floatconv.f16ToF128" args =
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f128 v)) <$> Floatconv.f16ToF128 ((args.getD 0 .void).toFloat Zig.FloatFmt.f16)) :=
+  answer_at gen_names 1 rfl args
+@[local air_sem] theorem gen_at_2 (args : List Value) : gen "floatconv.f64ToF16" args =
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f16 v)) <$> Floatconv.f64ToF16 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64)) :=
+  answer_at gen_names 2 rfl args
+@[local air_sem] theorem gen_at_3 (args : List Value) : gen "floatconv.f80ToF64" args =
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.f80ToF64 ((args.getD 0 .void).toFloat Zig.FloatFmt.f80)) :=
+  answer_at gen_names 3 rfl args
+@[local air_sem] theorem gen_at_4 (args : List Value) : gen "floatconv.fromI64" args =
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f32 v)) <$> Floatconv.fromI64 ((args.getD 0 .void).toBV 64)) :=
+  answer_at gen_names 4 rfl args
+@[local air_sem] theorem gen_at_5 (args : List Value) : gen "floatconv.fromU128" args =
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.fromU128 ((args.getD 0 .void).toBV 128)) :=
+  answer_at gen_names 5 rfl args
+@[local air_sem] theorem gen_at_6 (args : List Value) : gen "floatconv.ofBits64" args =
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floatconv.ofBits64 ((args.getD 0 .void).toBV 64)) :=
+  answer_at gen_names 6 rfl args
+@[local air_sem] theorem gen_at_7 (args : List Value) : gen "floatconv.toByte" args =
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Floatconv.toByte ((args.getD 0 .void).toFloat Zig.FloatFmt.f32)) :=
+  answer_at gen_names 7 rfl args
+@[local air_sem] theorem gen_at_8 (args : List Value) : gen "floatconv.toI32" args =
+    StateT.lift ((fun v => (Value.int true 32 v)) <$> Floatconv.toI32 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64)) :=
+  answer_at gen_names 8 rfl args
+@[local air_sem] theorem gen_at_9 (args : List Value) : gen "floatconv.toU64" args =
+    StateT.lift ((fun v => (Value.int false 64 v)) <$> Floatconv.toU64 ((args.getD 0 .void).toFloat Zig.FloatFmt.f32)) :=
+  answer_at gen_names 9 rfl args
 
 /-- `floatconv.bits32`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem bits32_step (call : Oracle) (p0 : Zig.F32) (m : Zig.Mem) :
@@ -6403,7 +6439,7 @@ theorem bits32_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   refine StateT.ext fun m => ?_
   rw [bits32_step gen (v0.toFloat Zig.FloatFmt.f32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floatconv.f16ToF128`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem f16ToF128_step (call : Oracle) (p0 : Zig.F16) (m : Zig.Mem) :
@@ -6422,7 +6458,7 @@ theorem f16ToF128_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   refine StateT.ext fun m => ?_
   rw [f16ToF128_step gen (v0.toFloat Zig.FloatFmt.f16)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floatconv.f64ToF16`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem f64ToF16_step (call : Oracle) (p0 : Zig.F64) (m : Zig.Mem) :
@@ -6441,7 +6477,7 @@ theorem f64ToF16_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   refine StateT.ext fun m => ?_
   rw [f64ToF16_step gen (v0.toFloat Zig.FloatFmt.f64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floatconv.f80ToF64`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem f80ToF64_step (call : Oracle) (p0 : Zig.F80) (m : Zig.Mem) :
@@ -6460,7 +6496,7 @@ theorem f80ToF64_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   refine StateT.ext fun m => ?_
   rw [f80ToF64_step gen (v0.toFloat Zig.FloatFmt.f80)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floatconv.fromI64`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem fromI64_step (call : Oracle) (p0 : BitVec 64) (m : Zig.Mem) :
@@ -6479,7 +6515,7 @@ theorem fromI64_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [fromI64_step gen (v0.toBV 64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floatconv.fromU128`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem fromU128_step (call : Oracle) (p0 : BitVec 128) (m : Zig.Mem) :
@@ -6498,7 +6534,7 @@ theorem fromU128_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [fromU128_step gen (v0.toBV 128)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floatconv.ofBits64`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem ofBits64_step (call : Oracle) (p0 : BitVec 64) (m : Zig.Mem) :
@@ -6517,7 +6553,7 @@ theorem ofBits64_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [ofBits64_step gen (v0.toBV 64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floatconv.toByte`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem toByte_step (call : Oracle) (p0 : Zig.F32) (m : Zig.Mem) :
@@ -6536,7 +6572,7 @@ theorem toByte_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   refine StateT.ext fun m => ?_
   rw [toByte_step gen (v0.toFloat Zig.FloatFmt.f32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floatconv.toI32`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem toI32_step (call : Oracle) (p0 : Zig.F64) (m : Zig.Mem) :
@@ -6555,7 +6591,7 @@ theorem toI32_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   refine StateT.ext fun m => ?_
   rw [toI32_step gen (v0.toFloat Zig.FloatFmt.f64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floatconv.toU64`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem toU64_step (call : Oracle) (p0 : Zig.F32) (m : Zig.Mem) :
@@ -6574,7 +6610,7 @@ theorem toU64_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   refine StateT.ext fun m => ?_
   rw [toU64_step gen (v0.toFloat Zig.FloatFmt.f32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -6981,20 +7017,63 @@ theorem rawPolicies : rawProgram.tickPolicies =
   _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
     (by decide +kernel) (by decide +kernel) rfl policies_table
 
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "floatconv.bits32" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "floatconv.bits32" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "floatconv.f16ToF128" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "floatconv.f16ToF128" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "floatconv.f64ToF16" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "floatconv.f64ToF16" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "floatconv.f80ToF64" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "floatconv.f80ToF64" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+theorem rawLookup_4 : rawProgram.lookup "floatconv.fromI64" = some raw_4 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 4 rfl rfl
+theorem rawTick_4 : rawProgram.tickPolicy "floatconv.fromI64" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 4 rfl
+theorem rawLookup_5 : rawProgram.lookup "floatconv.fromU128" = some raw_5 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 5 rfl rfl
+theorem rawTick_5 : rawProgram.tickPolicy "floatconv.fromU128" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 5 rfl
+theorem rawLookup_6 : rawProgram.lookup "floatconv.ofBits64" = some raw_6 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 6 rfl rfl
+theorem rawTick_6 : rawProgram.tickPolicy "floatconv.ofBits64" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 6 rfl
+theorem rawLookup_7 : rawProgram.lookup "floatconv.toByte" = some raw_7 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 7 rfl rfl
+theorem rawTick_7 : rawProgram.tickPolicy "floatconv.toByte" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 7 rfl
+theorem rawLookup_8 : rawProgram.lookup "floatconv.toI32" = some raw_8 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 8 rfl rfl
+theorem rawTick_8 : rawProgram.tickPolicy "floatconv.toI32" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 8 rfl
+theorem rawLookup_9 : rawProgram.lookup "floatconv.toU64" = some raw_9 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 9 rfl rfl
+theorem rawTick_9 : rawProgram.tickPolicy "floatconv.toU64" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 9 rfl
+
 def rawNames_eq : Table := ["floatconv.bits32", "floatconv.f16ToF128", "floatconv.f64ToF16", "floatconv.f80ToF64", "floatconv.fromI64", "floatconv.fromU128", "floatconv.ofBits64", "floatconv.toByte", "floatconv.toI32", "floatconv.toU64"]
 
 def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_bits32, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_f16ToF128, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_f64ToF16, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_f80ToF64, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_fromI64, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_fromU128, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_ofBits64, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_toByte, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_toI32, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_toU64, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_bits32.symm, ⟨rawTick_1.trans tick_f16ToF128.symm, ⟨rawTick_2.trans tick_f64ToF16.symm, ⟨rawTick_3.trans tick_f80ToF64.symm, ⟨rawTick_4.trans tick_fromI64.symm, ⟨rawTick_5.trans tick_fromU128.symm, ⟨rawTick_6.trans tick_ofBits64.symm, ⟨rawTick_7.trans tick_toByte.symm, ⟨rawTick_8.trans tick_toI32.symm, ⟨rawTick_9.trans tick_toU64.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_bits32, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_f16ToF128, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_f64ToF16, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_f80ToF64, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_fromI64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_fromU128, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_ofBits64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_toByte, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_toI32, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_toU64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_bits32, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_f16ToF128, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_f64ToF16, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_f80ToF64, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_fromI64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_fromU128, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_ofBits64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_toByte, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_toI32, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_toU64, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 /-- `floatconv.bits32`, as exported. -/
 theorem bits32_raw (p0 : Zig.F32) (m : Zig.Mem) :

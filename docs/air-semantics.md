@@ -2122,20 +2122,17 @@ On 2026-12-28, with the rules of batches 40 and 41 and `PolicyEval`, these fixtu
 | Fixture | Functions with a certificate | Lean accepts | Lean rejects |
 |---|---|---|---|
 | `undef-values/air` | 127 | 127 | 0 |
-| `interfaces/air` | 473 | 275 | 198 |
+| `interfaces/air` | 473 | 473 (on 2026-12-30) | 0 |
 | `std-sha2` | 12 | 0 | 12 |
 | `emit-large` | 45 | 0 | 45 |
 
-The 198 are not in `certificate-failures.json`: `update` needs the result of every certificate, and that complete run,
-over all functions that the generator certifies, is owed. Until its `update`, `run --only interfaces/air` exits 1. There
-are two causes (ledger `certificates-not-elaborated`), which `PolicyEval` does not remove:
+On 2026-12-28 Lean rejected 198 of the 473 (ledger `certificates-not-elaborated`). All 166 functions of `kinds` needed
+more than 12000 MiB for one certificate; now the largest takes 8867 MiB and 1068 s, since facts about the whole program
+are stated once and read by place. For 32 functions of `lists`, `pair`, `scalars` and `wide`, the theorem
+`runConc_le_gen` compared names by evaluating the definitions; now it has a proof for each name (`Sem.Arms`).
 
-* 166 functions, all those of `interfaces/air/*/kinds`: the certificate needs more than 12000 MiB. 76 of them
-  had a certificate before batch 41, which Lean rejects for the same reason.
-* 32 functions of `lists`, `pair`, `scalars` and `wide` on Zig 0.14.1 and 0.15.2 (`mem.Allocator.free`, `destroy` and
-  their callers), which have a certificate since #1649: the theorem that the functions of the concurrent table share,
-  `runConc_le_gen`, reaches the recursion depth or the heartbeat limit. The smallest example is `lists` on 0.15.2, whose
-  table has two functions.
+`certificate-failures.json` still names functions whose certificate checks: `update` needs the result of every
+certificate, and that complete run, over all functions that the generator certifies, is owed.
 
 No certificate of `std-sha2` and `emit-large` checks, and memory and time are not the reason (at most 9110 MiB and 750 s
 for one). Lean's compiler reaches its recursion depth on the definition of a long quoted function: `source_3` and

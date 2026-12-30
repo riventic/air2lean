@@ -1,9 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
+import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Air2Lean.SemSched
 import Air2Lean.SemPackedAtomic
 import Air2Lean.CertPacked
@@ -42498,15 +42499,29 @@ def table : Table := [
   "atomic.Value(u32).init",
   "threads.writeFlag"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("atomic.Value(threads.Phase).init", fun args =>
+    StateT.lift ((fun v => (struct_atomic'Value!40!threads'Phase!41!.enc v)) <$> Threads.atomic_Value_threads_Phase_init (enum_threads'Phase.ofBits ((args.getD 0 .void).toBV 32)))),
+  ("atomic.Value(u32).init", fun args =>
+    StateT.lift ((fun v => (struct_atomic'Value!40!u32!41!.enc v)) <$> Threads.atomic_Value_u32_init ((args.getD 0 .void).toBV 32))),
+  ("threads.writeFlag", fun args =>
+    (fun _ => Value.void) <$> Threads.writeFlag ((args.getD 0 .void).toPtr))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "threads.writeFlag"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "atomic.Value(threads.Phase).init", args =>
-    StateT.lift ((fun v => (struct_atomic'Value!40!threads'Phase!41!.enc v)) <$> Threads.atomic_Value_threads_Phase_init (enum_threads'Phase.ofBits ((args.getD 0 .void).toBV 32)))
-  | "atomic.Value(u32).init", args =>
-    StateT.lift ((fun v => (struct_atomic'Value!40!u32!41!.enc v)) <$> Threads.atomic_Value_u32_init ((args.getD 0 .void).toBV 32))
-  | "threads.writeFlag", args =>
-    (fun _ => Value.void) <$> Threads.writeFlag ((args.getD 0 .void).toPtr)
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "atomic.Value(threads.Phase).init" args =
+    StateT.lift ((fun v => (struct_atomic'Value!40!threads'Phase!41!.enc v)) <$> Threads.atomic_Value_threads_Phase_init (enum_threads'Phase.ofBits ((args.getD 0 .void).toBV 32))) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "atomic.Value(u32).init" args =
+    StateT.lift ((fun v => (struct_atomic'Value!40!u32!41!.enc v)) <$> Threads.atomic_Value_u32_init ((args.getD 0 .void).toBV 32)) :=
+  answer_at gen_names 1 rfl args
+@[local air_sem] theorem gen_at_2 (args : List Value) : gen "threads.writeFlag" args =
+    (fun _ => Value.void) <$> Threads.writeFlag ((args.getD 0 .void).toPtr) :=
+  answer_at gen_names 2 rfl args
 
 /-- `atomic.Value(threads.Phase).init`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem atomic_Value_threads_Phase_init_step (call : Oracle) (p0 : enum_threads'Phase) (m : Zig.Mem) :
@@ -42525,7 +42540,7 @@ theorem atomic_Value_threads_Phase_init_fix (args : List Value)
   rw [enum_threads'Phase.inv h0]
   refine StateT.ext fun m => ?_
   rw [atomic_Value_threads_Phase_init_step gen (enum_threads'Phase.ofBits (v0.toBV 32))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `atomic.Value(u32).init`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem atomic_Value_u32_init_step (call : Oracle) (p0 : BitVec 32) (m : Zig.Mem) :
@@ -42544,7 +42559,7 @@ theorem atomic_Value_u32_init_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [atomic_Value_u32_init_step gen (v0.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `threads.writeFlag`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem writeFlag_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
@@ -42563,7 +42578,7 @@ theorem writeFlag_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   refine StateT.ext fun m => ?_
   rw [writeFlag_step gen v0.toPtr]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -42657,27 +42672,65 @@ def concTable : Table := [
   "threads.swapFlag",
   "threads.xchgRace"]
 
+def genCArms : List (String × (List Value → Zig.ConcM Threads.Tgt Value)) := [
+  ("threads.bump", fun args =>
+    (fun _ => Value.void) <$> Threads.bump ((args.getD 0 .void).toPtr)),
+  ("threads.claim", fun args =>
+    (fun _ => Value.void) <$> Threads.claim ((args.getD 0 .void).toPtr)),
+  ("threads.claimOnce", fun _ =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.claimOnce ),
+  ("threads.disjoint", fun args =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)),
+  ("threads.race", fun args =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)),
+  ("threads.swapFlag", fun args =>
+    (fun _ => Value.void) <$> Threads.swapFlag ((args.getD 0 .void).toPtr)),
+  ("threads.xchgRace", fun args =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.xchgRace ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)),
+  ("atomic.Value(threads.Phase).init", fun args =>
+    Zig.ConcM.liftMem (gen "atomic.Value(threads.Phase).init" args)),
+  ("atomic.Value(u32).init", fun args =>
+    Zig.ConcM.liftMem (gen "atomic.Value(u32).init" args)),
+  ("threads.writeFlag", fun args =>
+    Zig.ConcM.liftMem (gen "threads.writeFlag" args))]
+
+theorem genC_names : (genCArms.map (·.1)).Nodup :=
+  names_of (names := ["threads.bump", "threads.claim", "threads.claimOnce", "threads.disjoint", "threads.race", "threads.swapFlag", "threads.xchgRace", "atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "threads.writeFlag"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle of the concurrent functions; a function without a
 sync op runs with no stop. -/
-def genC : Oracle (Zig.ConcM Threads.Tgt)
-  | "threads.bump", args =>
-    (fun _ => Value.void) <$> Threads.bump ((args.getD 0 .void).toPtr)
-  | "threads.claim", args =>
-    (fun _ => Value.void) <$> Threads.claim ((args.getD 0 .void).toPtr)
-  | "threads.claimOnce", args =>
-    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.claimOnce 
-  | "threads.disjoint", args =>
-    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)
-  | "threads.race", args =>
-    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)
-  | "threads.swapFlag", args =>
-    (fun _ => Value.void) <$> Threads.swapFlag ((args.getD 0 .void).toPtr)
-  | "threads.xchgRace", args =>
-    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.xchgRace ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)
-  | "atomic.Value(threads.Phase).init", args => Zig.ConcM.liftMem (gen "atomic.Value(threads.Phase).init" args)
-  | "atomic.Value(u32).init", args => Zig.ConcM.liftMem (gen "atomic.Value(u32).init" args)
-  | "threads.writeFlag", args => Zig.ConcM.liftMem (gen "threads.writeFlag" args)
-  | name, args => Zig.ConcM.liftMem (gen name args)
+def genC : Oracle (Zig.ConcM Threads.Tgt) := answer (fun name args => Zig.ConcM.liftMem (gen name args)) genCArms
+
+@[local air_sem] theorem genC_at_0 (args : List Value) : genC "threads.bump" args =
+    (fun _ => Value.void) <$> Threads.bump ((args.getD 0 .void).toPtr) :=
+  answer_at genC_names 0 rfl args
+@[local air_sem] theorem genC_at_1 (args : List Value) : genC "threads.claim" args =
+    (fun _ => Value.void) <$> Threads.claim ((args.getD 0 .void).toPtr) :=
+  answer_at genC_names 1 rfl args
+@[local air_sem] theorem genC_at_2 (args : List Value) : genC "threads.claimOnce" args =
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.claimOnce  :=
+  answer_at genC_names 2 rfl args
+@[local air_sem] theorem genC_at_3 (args : List Value) : genC "threads.disjoint" args =
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32) :=
+  answer_at genC_names 3 rfl args
+@[local air_sem] theorem genC_at_4 (args : List Value) : genC "threads.race" args =
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32) :=
+  answer_at genC_names 4 rfl args
+@[local air_sem] theorem genC_at_5 (args : List Value) : genC "threads.swapFlag" args =
+    (fun _ => Value.void) <$> Threads.swapFlag ((args.getD 0 .void).toPtr) :=
+  answer_at genC_names 5 rfl args
+@[local air_sem] theorem genC_at_6 (args : List Value) : genC "threads.xchgRace" args =
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.xchgRace ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32) :=
+  answer_at genC_names 6 rfl args
+@[local air_sem] theorem genC_at_7 (args : List Value) : genC "atomic.Value(threads.Phase).init" args =
+    Zig.ConcM.liftMem (gen "atomic.Value(threads.Phase).init" args) :=
+  answer_at genC_names 7 rfl args
+@[local air_sem] theorem genC_at_8 (args : List Value) : genC "atomic.Value(u32).init" args =
+    Zig.ConcM.liftMem (gen "atomic.Value(u32).init" args) :=
+  answer_at genC_names 8 rfl args
+@[local air_sem] theorem genC_at_9 (args : List Value) : genC "threads.writeFlag" args =
+    Zig.ConcM.liftMem (gen "threads.writeFlag" args) :=
+  answer_at genC_names 9 rfl args
 
 theorem air_bump_atomic0 : atomicFor? air_bump (.rmw .add) 5 = some (.int false 32 32) := rfl
 
@@ -42838,7 +42891,7 @@ theorem bump_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 12) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [bump_step genC v0.toPtr]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_claim_atomic0 : atomicFor? air_claim .cmpxchg 7 = some (.bits (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) 32 false) := rfl
 theorem air_claim_atomic1 : atomicFor? air_claim (.rmw .add) 15 = some (.int false 32 32) := rfl
@@ -42917,7 +42970,7 @@ theorem claim_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 18) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [claim_step genC v0.toPtr]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_claimOnce_atomic0 : atomicFor? air_claimOnce .load 9 = some (.int false 32 32) := rfl
 theorem air_claimOnce_atomic1 : atomicFor? air_claimOnce .load 5 = some (.bits (enumPacked false 32 true #[("idle", 0), ("busy", 1), ("done", 2)]) 32 false) := rfl
@@ -42947,13 +43000,13 @@ theorem claimOnce_step  :
     execFunc program genC air_claimOnce [] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.claimOnce  := by
   conv => rhs; rw [Threads.claimOnce]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claimOnce_name, air_claimOnce_dialect, air_claimOnce_body, air_claimOnce_types, air_claimOnce_layouts, air_claimOnce_params, air_claimOnce_abiCalls, air_claimOnce_ioModel, air_sem, policy_claimOnce, entry_claimOnce, frame_claimOnce, air_claimOnce_atomic0, air_claimOnce_atomic1, air_claimOnce_init2, air_claimOnce_sentinel13, spawn_policy, Option.toList_none, Value.items?_ofList, target_claim, source_4, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claimOnce_name, air_claimOnce_dialect, air_claimOnce_body, air_claimOnce_types, air_claimOnce_layouts, air_claimOnce_params, air_claimOnce_abiCalls, air_claimOnce_ioModel, air_sem, policy_claimOnce, entry_claimOnce, frame_claimOnce, air_claimOnce_atomic0, air_claimOnce_atomic1, air_claimOnce_init2, air_claimOnce_sentinel13, spawn_policy, Option.toList_none, Value.items?_ofList, target_claim, source_4, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claimOnce_name, air_claimOnce_dialect, air_claimOnce_body, air_claimOnce_types, air_claimOnce_layouts, air_claimOnce_params, air_claimOnce_abiCalls, air_claimOnce_ioModel, air_sem, policy_claimOnce, entry_claimOnce, frame_claimOnce, air_claimOnce_atomic0, air_claimOnce_atomic1, air_claimOnce_init2, air_claimOnce_sentinel13, spawn_policy, Option.toList_none, Value.items?_ofList, target_claim, source_4, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_claimOnce_name, air_claimOnce_dialect, air_claimOnce_body, air_claimOnce_types, air_claimOnce_layouts, air_claimOnce_params, air_claimOnce_abiCalls, air_claimOnce_ioModel, air_sem, policy_claimOnce, entry_claimOnce, frame_claimOnce, air_claimOnce_atomic0, air_claimOnce_atomic1, air_claimOnce_init2, air_claimOnce_sentinel13, spawn_policy, Option.toList_none, Value.items?_ofList, target_claim, source_4, callee_0, bound_0, callee_1, bound_1, callee_2, bound_2, callee_3, bound_3])
     | rfl)
 
 theorem claimOnce_fix (args : List Value)
@@ -42962,7 +43015,7 @@ theorem claimOnce_fix (args : List Value)
   replace h : argsOk air_claimOnce [] args = true := h
   obtain rfl := argsOk_nil h
   rw [claimOnce_step ]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_disjoint_init0 : (initCount? air_disjoint 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 6)])) = true := rfl
 theorem air_disjoint_init1 : (initCount? air_disjoint 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 11)])) = true := rfl
@@ -42995,7 +43048,7 @@ theorem disjoint_fix (args : List Value)
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
   rw [disjoint_step genC (v0.toBV 32) (v1.toBV 32)]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_race_init0 : (initCount? air_race 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 4)])) = true := rfl
 theorem air_race_init1 : (initCount? air_race 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 9)])) = true := rfl
@@ -43028,7 +43081,7 @@ theorem race_fix (args : List Value)
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
   rw [race_step genC (v0.toBV 32) (v1.toBV 32)]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_swapFlag_atomic0 : atomicFor? air_swapFlag (.rmw .xchg) 7 = some (.int false 32 32) := rfl
 theorem air_swapFlag_name : air_swapFlag.name = "threads.swapFlag" := rfl
@@ -43075,7 +43128,7 @@ theorem swapFlag_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 11) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [swapFlag_step genC v0.toPtr]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 theorem air_xchgRace_atomic0 : atomicFor? air_xchgRace .load 0 = some (.int false 32 32) := rfl
 theorem air_xchgRace_init1 : (initCount? air_xchgRace 9 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 5)])) = true := rfl
@@ -43089,13 +43142,13 @@ theorem xchgRace_step (p0 : BitVec 32) (p1 : BitVec 32) :
     execFunc program genC air_xchgRace [(Value.int false 32 p0), (Value.int false 32 p1)] =
       (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.xchgRace p0 p1 := by
   conv => rhs; rw [Threads.xchgRace]
-  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_abiCalls, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, genC, gen]
+  simp (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_abiCalls, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_abiCalls, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5, genC, gen])
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 2000000) only [air_xchgRace_name, air_xchgRace_dialect, air_xchgRace_body, air_xchgRace_types, air_xchgRace_layouts, air_xchgRace_params, air_xchgRace_abiCalls, air_xchgRace_ioModel, air_sem, policy_xchgRace, entry_xchgRace, frame_xchgRace, air_xchgRace_atomic0, air_xchgRace_init1, air_xchgRace_init2, air_xchgRace_sentinel9, spawn_policy, Option.toList_none, Value.items?_ofList, target_swapFlag, source_10, callee_1, bound_1, callee_3, bound_3, callee_5, bound_5])
     | rfl)
 
 theorem xchgRace_fix (args : List Value)
@@ -43110,7 +43163,7 @@ theorem xchgRace_fix (args : List Value)
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
   rw [xchgRace_step (v0.toBV 32) (v1.toBV 32)]
-  simp only [genC, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified concurrent function's AIR equation. -/
 theorem genC_fixpoint : FixpointC program genC concTable :=
@@ -43118,38 +43171,49 @@ theorem genC_fixpoint : FixpointC program genC concTable :=
 
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
-theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Threads.Tgt program table concTable) genC := by
-  refine runConc_le_of_table run_le_gen genC_fixpoint (.of_empty rfl (by decide +kernel) fun name args h => ?_)
-  unfold genC
-  split <;> first | exact absurd (by decide) h | rfl
+theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Threads.Tgt program table concTable) genC :=
+  runConc_le_of_table run_le_gen genC_fixpoint (.of_answers (arms := genCArms)
+    ⟨⟨_, lookup_bump⟩, ⟨_, lookup_claim⟩, ⟨_, lookup_claimOnce⟩, ⟨_, lookup_disjoint⟩, ⟨_, lookup_race⟩, ⟨_, lookup_swapFlag⟩, ⟨_, lookup_xchgRace⟩, trivial⟩
+    ⟨fun h => absurd (List.mem_of_getElem? (i := 0) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 1) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 2) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 3) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 4) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 5) rfl) h,
+      fun h => absurd (List.mem_of_getElem? (i := 6) rfl) h,
+      fun _ _ => others_of_lookup lookup_atomic_Value_threads_Phase_init,
+      fun _ _ => others_of_lookup lookup_atomic_Value_u32_init,
+      fun _ _ => others_of_lookup lookup_writeFlag,
+      trivial⟩
+    fun _ _ => others_of_plain rfl (by decide +kernel))
 
 /-- A thread spawned for `threads.claim` runs it on the captured arguments: the generated dispatcher runs
 the same definition. -/
 theorem dispatch_claim (c0 : Zig.Ptr) :
     runTask genC ((.claim c0) : Threads.Tgt) = Threads.dispatch (.claim c0) := by
   show (discard (genC "threads.claim" [(Value.ptr c0)]) : Zig.ConcM Threads.Tgt Unit) = _
-  simp only [genC, gen, Threads.dispatch, Cert.discard_map, air_sem]
+  simp only [Threads.dispatch, Cert.discard_map, air_sem]
 
 /-- A thread spawned for `threads.writeFlag` runs it on the captured arguments: the generated dispatcher runs
 the same definition. -/
 theorem dispatch_writeFlag (c0 : Zig.Ptr) :
     runTask genC ((.writeFlag c0) : Threads.Tgt) = Threads.dispatch (.writeFlag c0) := by
   show (discard (genC "threads.writeFlag" [(Value.ptr c0)]) : Zig.ConcM Threads.Tgt Unit) = _
-  simp only [genC, gen, Threads.dispatch, Cert.discard_map, air_sem]
+  simp only [Threads.dispatch, Cert.discard_map, air_sem]
 
 /-- A thread spawned for `threads.bump` runs it on the captured arguments: the generated dispatcher runs
 the same definition. -/
 theorem dispatch_bump (c0 : Zig.Ptr) :
     runTask genC ((.bump c0) : Threads.Tgt) = Threads.dispatch (.bump c0) := by
   show (discard (genC "threads.bump" [(Value.ptr c0)]) : Zig.ConcM Threads.Tgt Unit) = _
-  simp only [genC, gen, Threads.dispatch, Cert.discard_map, air_sem]
+  simp only [Threads.dispatch, Cert.discard_map, air_sem]
 
 /-- A thread spawned for `threads.swapFlag` runs it on the captured arguments: the generated dispatcher runs
 the same definition. -/
 theorem dispatch_swapFlag (c0 : Zig.Ptr) :
     runTask genC ((.swapFlag c0) : Threads.Tgt) = Threads.dispatch (.swapFlag c0) := by
   show (discard (genC "threads.swapFlag" [(Value.ptr c0)]) : Zig.ConcM Threads.Tgt Unit) = _
-  simp only [genC, gen, Threads.dispatch, Cert.discard_map, air_sem]
+  simp only [Threads.dispatch, Cert.discard_map, air_sem]
 
 theorem dispatch_le (t : Threads.Tgt) : Lean.Order.PartialOrder.rel (runTask genC t) (Threads.dispatch t) := by
   match t with
@@ -43189,7 +43253,7 @@ theorem claimOnce_sound  :
     Lean.Order.PartialOrder.rel (runConc Threads.Tgt program table concTable "threads.claimOnce" [])
       ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.claimOnce ) := by
   have h := runConc_le_gen "threads.claimOnce" []
-  simp only [genC, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `threads.disjoint` makes no certified call: its AIR semantics equals the generated definition. -/
@@ -43218,7 +43282,7 @@ theorem xchgRace_sound (p0 : BitVec 32) (p1 : BitVec 32) :
     Lean.Order.PartialOrder.rel (runConc Threads.Tgt program table concTable "threads.xchgRace" [(Value.int false 32 p0), (Value.int false 32 p1)])
       ((fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.xchgRace p0 p1) := by
   have h := runConc_le_gen "threads.xchgRace" [(Value.int false 32 p0), (Value.int false 32 p1)]
-  simp only [genC, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-! ## The exported functions
@@ -44061,16 +44125,59 @@ theorem rawPolicies : rawProgram.tickPolicies =
   _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
     (by decide +kernel) (by decide +kernel) rfl policies_table
 
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "atomic.Value(threads.Phase).init" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "atomic.Value(threads.Phase).init" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "atomic.Value(u32).init" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "atomic.Value(u32).init" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "threads.bump" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "threads.bump" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "threads.claim" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "threads.claim" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+theorem rawLookup_4 : rawProgram.lookup "threads.claimOnce" = some raw_4 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 4 rfl rfl
+theorem rawTick_4 : rawProgram.tickPolicy "threads.claimOnce" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 4 rfl
+theorem rawLookup_5 : rawProgram.lookup "threads.disjoint" = some raw_5 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 5 rfl rfl
+theorem rawTick_5 : rawProgram.tickPolicy "threads.disjoint" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 5 rfl
+theorem rawLookup_7 : rawProgram.lookup "threads.race" = some raw_7 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 7 rfl rfl
+theorem rawTick_7 : rawProgram.tickPolicy "threads.race" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 7 rfl
+theorem rawLookup_8 : rawProgram.lookup "threads.swapFlag" = some raw_8 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 8 rfl rfl
+theorem rawTick_8 : rawProgram.tickPolicy "threads.swapFlag" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 8 rfl
+theorem rawLookup_9 : rawProgram.lookup "threads.writeFlag" = some raw_9 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 9 rfl rfl
+theorem rawTick_9 : rawProgram.tickPolicy "threads.writeFlag" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 9 rfl
+theorem rawLookup_10 : rawProgram.lookup "threads.xchgRace" = some raw_10 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 10 rfl rfl
+theorem rawTick_10 : rawProgram.tickPolicy "threads.xchgRace" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 10 rfl
+
 def rawNames_eq : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init"]
 
 def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, trivial⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, trivial⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_atomic_Value_threads_Phase_init.symm, ⟨rawTick_1.trans tick_atomic_Value_u32_init.symm, trivial⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_threads_Phase_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_atomic_Value_u32_init, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩)
     (fun _ h => .inl h) hn args
 
 def rawNames_le : Table := ["atomic.Value(threads.Phase).init", "atomic.Value(u32).init", "threads.writeFlag"]
@@ -44079,14 +44186,14 @@ def rawCalled_le : Table := rawNames_le
 
 theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     RlM .le (run rawProgram n args) (run program n args) :=
-  have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
-  run_linked (r := .le) (called := rawCalled_le) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_4.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
+  have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_writeFlag, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
+  run_linked (r := .le) (called := rawCalled_le) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_atomic_Value_threads_Phase_init.symm, ⟨rawTick_1.trans tick_atomic_Value_u32_init.symm, ⟨rawTick_9.trans tick_writeFlag.symm, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_4.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_threads_Phase_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_atomic_Value_u32_init, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_writeFlag, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_atomic_Value_threads_Phase_init, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_atomic_Value_u32_init, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_writeFlag, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩
 
 /-- `atomic.Value(threads.Phase).init`, as exported. -/
 theorem atomic_Value_threads_Phase_init_raw (p0 : enum_threads'Phase) (m : Zig.Mem) :
@@ -44128,10 +44235,10 @@ theorem rawOpen : openCall Threads.Tgt program = openCall Threads.Tgt rawProgram
 
 theorem raw_conc_le (n : String) (args : List Value) :
     RlM .le (runConc Threads.Tgt rawProgram table concTable n args) (runConc Threads.Tgt program table concTable n args) :=
-  have h : Linked .le rawProgram program table := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
-  have hc : Linked .le rawProgram program concTable := ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩
-  have hr := runConc_linked (r := .le) Threads.Tgt h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel)) rawOpen
-    hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args
+  have h : Linked .le rawProgram program table := ⟨⟨raw_0, source_0, rawLookup_0, lookup_atomic_Value_threads_Phase_init, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_atomic_Value_u32_init, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_writeFlag, raw_bound_9.mono (by decide)⟩, trivial⟩⟩⟩
+  have hc : Linked .le rawProgram program concTable := ⟨⟨raw_2, source_2, rawLookup_2, lookup_bump, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_claim, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_claimOnce, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_disjoint, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_race, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_swapFlag, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_xchgRace, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩
+  have hr := runConc_linked (r := .le) Threads.Tgt h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_atomic_Value_threads_Phase_init.symm, ⟨rawTick_1.trans tick_atomic_Value_u32_init.symm, ⟨rawTick_9.trans tick_writeFlag.symm, trivial⟩⟩⟩) rawOpen
+    hc (samePolicy_of ⟨rawTick_2.trans tick_bump.symm, ⟨rawTick_3.trans tick_claim.symm, ⟨rawTick_4.trans tick_claimOnce.symm, ⟨rawTick_5.trans tick_disjoint.symm, ⟨rawTick_7.trans tick_race.symm, ⟨rawTick_8.trans tick_swapFlag.symm, ⟨rawTick_10.trans tick_xchgRace.symm, trivial⟩⟩⟩⟩⟩⟩⟩) n args
   hr
 
 /-- `threads.bump`, as exported. -/

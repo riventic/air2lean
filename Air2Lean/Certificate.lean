@@ -4030,7 +4030,7 @@ def cellFreeCert (callers : Array Func) (oracle : String) (binders args : String
     -- `gen` and `genC` are lists (`answersCert`): a goal for each item and one for the other names.
     if oracle == "gen" || oracle == "genC" then
       s!"  unfold {oracle}\n  refine Renumber.cellFree_of_answers ?_ ?_\n  repeat' first | exact True.intro | refine And.intro ?_ ?_\n" ++
-      "  all_goals (intro name args h; beta_reduce)"
+      "  all_goals (intro name args h; dsimp only)"
     else s!"  intro name args h\n  unfold {oracle}", "  all_goals repeat' first",
     "    | exact Renumber.returns_enc_lift (by intro v; first | rfl | (cases v <;> rfl) | simp only [air_sem]) _",
     "    | exact Renumber.returns_enc (by intro v; first | rfl | (cases v <;> rfl) | simp only [air_sem]) _",

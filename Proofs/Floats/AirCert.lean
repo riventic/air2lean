@@ -1,9 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
+import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Air2Lean.SemStruct
 import Air2Lean.SemFloat
 import Proofs.Floats.Gen
@@ -8335,19 +8336,39 @@ def table : Table := [
   "floats.isNan",
   "floats.lerp"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("floats.celsius", fun args =>
+    StateT.lift ((fun v => (Value.ofOpt (fun x => (Value.float Zig.FloatFmt.f32 x)) v)) <$> Floats.celsius ((args.getD 0 .void).toFloat Zig.FloatFmt.f32))),
+  ("floats.clamp", fun args =>
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f32 v)) <$> Floats.clamp ((args.getD 0 .void).toFloat Zig.FloatFmt.f32) ((args.getD 1 .void).toFloat Zig.FloatFmt.f32) ((args.getD 2 .void).toFloat Zig.FloatFmt.f32))),
+  ("floats.hypot2", fun args =>
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floats.hypot2 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64) ((args.getD 1 .void).toFloat Zig.FloatFmt.f64))),
+  ("floats.isNan", fun args =>
+    StateT.lift ((fun v => (Value.bool v)) <$> Floats.isNan ((args.getD 0 .void).toFloat Zig.FloatFmt.f64))),
+  ("floats.lerp", fun args =>
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floats.lerp ((args.getD 0 .void).toFloat Zig.FloatFmt.f64) ((args.getD 1 .void).toFloat Zig.FloatFmt.f64) ((args.getD 2 .void).toFloat Zig.FloatFmt.f64)))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["floats.celsius", "floats.clamp", "floats.hypot2", "floats.isNan", "floats.lerp"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "floats.celsius", args =>
-    StateT.lift ((fun v => (Value.ofOpt (fun x => (Value.float Zig.FloatFmt.f32 x)) v)) <$> Floats.celsius ((args.getD 0 .void).toFloat Zig.FloatFmt.f32))
-  | "floats.clamp", args =>
-    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f32 v)) <$> Floats.clamp ((args.getD 0 .void).toFloat Zig.FloatFmt.f32) ((args.getD 1 .void).toFloat Zig.FloatFmt.f32) ((args.getD 2 .void).toFloat Zig.FloatFmt.f32))
-  | "floats.hypot2", args =>
-    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floats.hypot2 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64) ((args.getD 1 .void).toFloat Zig.FloatFmt.f64))
-  | "floats.isNan", args =>
-    StateT.lift ((fun v => (Value.bool v)) <$> Floats.isNan ((args.getD 0 .void).toFloat Zig.FloatFmt.f64))
-  | "floats.lerp", args =>
-    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floats.lerp ((args.getD 0 .void).toFloat Zig.FloatFmt.f64) ((args.getD 1 .void).toFloat Zig.FloatFmt.f64) ((args.getD 2 .void).toFloat Zig.FloatFmt.f64))
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "floats.celsius" args =
+    StateT.lift ((fun v => (Value.ofOpt (fun x => (Value.float Zig.FloatFmt.f32 x)) v)) <$> Floats.celsius ((args.getD 0 .void).toFloat Zig.FloatFmt.f32)) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "floats.clamp" args =
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f32 v)) <$> Floats.clamp ((args.getD 0 .void).toFloat Zig.FloatFmt.f32) ((args.getD 1 .void).toFloat Zig.FloatFmt.f32) ((args.getD 2 .void).toFloat Zig.FloatFmt.f32)) :=
+  answer_at gen_names 1 rfl args
+@[local air_sem] theorem gen_at_2 (args : List Value) : gen "floats.hypot2" args =
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floats.hypot2 ((args.getD 0 .void).toFloat Zig.FloatFmt.f64) ((args.getD 1 .void).toFloat Zig.FloatFmt.f64)) :=
+  answer_at gen_names 2 rfl args
+@[local air_sem] theorem gen_at_3 (args : List Value) : gen "floats.isNan" args =
+    StateT.lift ((fun v => (Value.bool v)) <$> Floats.isNan ((args.getD 0 .void).toFloat Zig.FloatFmt.f64)) :=
+  answer_at gen_names 3 rfl args
+@[local air_sem] theorem gen_at_4 (args : List Value) : gen "floats.lerp" args =
+    StateT.lift ((fun v => (Value.float Zig.FloatFmt.f64 v)) <$> Floats.lerp ((args.getD 0 .void).toFloat Zig.FloatFmt.f64) ((args.getD 1 .void).toFloat Zig.FloatFmt.f64) ((args.getD 2 .void).toFloat Zig.FloatFmt.f64)) :=
+  answer_at gen_names 4 rfl args
 
 set_option maxHeartbeats 400000 in
 /-- `floats.celsius`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -8367,7 +8388,7 @@ theorem celsius_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   refine StateT.ext fun m => ?_
   rw [celsius_step gen (v0.toFloat Zig.FloatFmt.f32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 800000 in
 /-- `floats.clamp`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -8393,7 +8414,7 @@ theorem clamp_fix (args : List Value)
   rw [valOk_float (hf := rfl) h2]
   refine StateT.ext fun m => ?_
   rw [clamp_step gen (v0.toFloat Zig.FloatFmt.f32) (v1.toFloat Zig.FloatFmt.f32) (v2.toFloat Zig.FloatFmt.f32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floats.hypot2`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem hypot2_step (call : Oracle) (p0 : Zig.F64) (p1 : Zig.F64) (m : Zig.Mem) :
@@ -8415,7 +8436,7 @@ theorem hypot2_fix (args : List Value)
   rw [valOk_float (hf := rfl) h1]
   refine StateT.ext fun m => ?_
   rw [hypot2_step gen (v0.toFloat Zig.FloatFmt.f64) (v1.toFloat Zig.FloatFmt.f64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floats.isNan`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem isNan_step (call : Oracle) (p0 : Zig.F64) (m : Zig.Mem) :
@@ -8434,7 +8455,7 @@ theorem isNan_fix (args : List Value)
   rw [valOk_float (hf := rfl) h0]
   refine StateT.ext fun m => ?_
   rw [isNan_step gen (v0.toFloat Zig.FloatFmt.f64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `floats.lerp`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem lerp_step (call : Oracle) (p0 : Zig.F64) (p1 : Zig.F64) (p2 : Zig.F64) (m : Zig.Mem) :
@@ -8459,7 +8480,7 @@ theorem lerp_fix (args : List Value)
   rw [valOk_float (hf := rfl) h2]
   refine StateT.ext fun m => ?_
   rw [lerp_step gen (v0.toFloat Zig.FloatFmt.f64) (v1.toFloat Zig.FloatFmt.f64) (v2.toFloat Zig.FloatFmt.f64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -9238,20 +9259,51 @@ theorem rawPolicies : rawProgram.tickPolicies =
   _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
     (by decide +kernel) (by decide +kernel) rfl policies_table
 
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "floats.celsius" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "floats.celsius" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "floats.clamp" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "floats.clamp" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "floats.dot" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "floats.dot" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "floats.fitness" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "floats.fitness" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+theorem rawLookup_4 : rawProgram.lookup "floats.hypot2" = some raw_4 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 4 rfl rfl
+theorem rawTick_4 : rawProgram.tickPolicy "floats.hypot2" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 4 rfl
+theorem rawLookup_5 : rawProgram.lookup "floats.isNan" = some raw_5 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 5 rfl rfl
+theorem rawTick_5 : rawProgram.tickPolicy "floats.isNan" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 5 rfl
+theorem rawLookup_6 : rawProgram.lookup "floats.lerp" = some raw_6 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 6 rfl rfl
+theorem rawTick_6 : rawProgram.tickPolicy "floats.lerp" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 6 rfl
+
 def rawNames_eq : Table := ["floats.celsius", "floats.clamp", "floats.dot", "floats.fitness", "floats.hypot2", "floats.isNan", "floats.lerp"]
 
 def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_celsius, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_clamp, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_dot, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_fitness, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_hypot2, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_isNan, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_lerp, raw_bound_6.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_celsius.symm, ⟨rawTick_1.trans tick_clamp.symm, ⟨rawTick_2.trans tick_dot.symm, ⟨rawTick_3.trans tick_fitness.symm, ⟨rawTick_4.trans tick_hypot2.symm, ⟨rawTick_5.trans tick_isNan.symm, ⟨rawTick_6.trans tick_lerp.symm, trivial⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_celsius, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_clamp, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_dot, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_fitness, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_hypot2, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_isNan, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_lerp, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_celsius, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_clamp, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_hypot2, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_isNan, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_lerp, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩
 
 /-- `floats.celsius`, as exported. -/
 theorem celsius_raw (p0 : Zig.F32) (m : Zig.Mem) :

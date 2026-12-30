@@ -1,9 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
+import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -4433,13 +4434,24 @@ def table : Table := [
   "errors.digitOrZero",
   "errors.parseDigit"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("errors.digitOrZero", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Errors.digitOrZero ((args.getD 0 .void).toBV 8))),
+  ("errors.parseDigit", fun args =>
+    StateT.lift ((fun v => (Value.ofExcept (fun x => (Value.int false 8 x)) v)) <$> Errors.parseDigit ((args.getD 0 .void).toBV 8)))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["errors.digitOrZero", "errors.parseDigit"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "errors.digitOrZero", args =>
-    StateT.lift ((fun v => (Value.int false 8 v)) <$> Errors.digitOrZero ((args.getD 0 .void).toBV 8))
-  | "errors.parseDigit", args =>
-    StateT.lift ((fun v => (Value.ofExcept (fun x => (Value.int false 8 x)) v)) <$> Errors.parseDigit ((args.getD 0 .void).toBV 8))
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "errors.digitOrZero" args =
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Errors.digitOrZero ((args.getD 0 .void).toBV 8)) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "errors.parseDigit" args =
+    StateT.lift ((fun v => (Value.ofExcept (fun x => (Value.int false 8 x)) v)) <$> Errors.parseDigit ((args.getD 0 .void).toBV 8)) :=
+  answer_at gen_names 1 rfl args
 
 set_option maxHeartbeats 400000 in
 /-- `errors.digitOrZero`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
@@ -4447,7 +4459,7 @@ theorem digitOrZero_step (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program gen air_digitOrZero [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Errors.digitOrZero p0 := by
   conv => rhs; rw [Errors.digitOrZero]
-  simp (maxSteps := 2000000) only [air_digitOrZero, air_sem, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0, gen]
+  simp (maxSteps := 2000000) only [air_digitOrZero, air_sem, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0]
 
 theorem digitOrZero_fix (args : List Value)
     (h : argsOk air_digitOrZero air_digitOrZero.params.toList args = true) :
@@ -4459,7 +4471,7 @@ theorem digitOrZero_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [digitOrZero_step (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 800000 in
 /-- `errors.parseDigit`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -4479,7 +4491,7 @@ theorem parseDigit_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [parseDigit_step gen (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -4509,7 +4521,7 @@ theorem digitOrZero_sound (p0 : BitVec 8) (m : Zig.Mem) :
       ((fun v => ((Value.int false 8 v), m)) <$> Errors.digitOrZero p0) := by
   have h : Lean.Order.PartialOrder.rel ((runOn program table "errors.digitOrZero" [(Value.int false 8 p0)]).run m)
       ((gen "errors.digitOrZero" [(Value.int false 8 p0)]).run m) := run_le_gen "errors.digitOrZero" [(Value.int false 8 p0)] m
-  simp only [gen, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `errors.digitOrZero`: the generated definition terminates only as the AIR does: it is below `run`. -/
@@ -5000,20 +5012,35 @@ theorem rawPolicies : rawProgram.tickPolicies =
   _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
     (by decide +kernel) (by decide +kernel) rfl policies_table
 
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "errors.digitOrZero" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "errors.digitOrZero" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "errors.parseDigit" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "errors.parseDigit" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "errors.sumDigits" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "errors.sumDigits" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+
 def rawNames_eq : Table := ["errors.digitOrZero", "errors.parseDigit", "errors.sumDigits"]
 
 def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_digitOrZero, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_parseDigit, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_sumDigits, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_digitOrZero.symm, ⟨rawTick_1.trans tick_parseDigit.symm, ⟨rawTick_2.trans tick_sumDigits.symm, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_digitOrZero, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_parseDigit, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_sumDigits, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_digitOrZero, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_parseDigit, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩
 
 /-- `errors.digitOrZero`, as exported. -/
 theorem digitOrZero_raw (p0 : BitVec 8) (m : Zig.Mem) :

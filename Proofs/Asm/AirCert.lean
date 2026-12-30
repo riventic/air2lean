@@ -3,6 +3,7 @@ import Air2Lean.Sem
 import Air2Lean.SemLocals
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Proofs.Asm.Gen
 
 set_option linter.unusedSimpArgs false

@@ -1,9 +1,10 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
+import Air2Lean.CertEquations
 import Air2Lean.PolicyTable
 import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemUnion
@@ -18053,29 +18054,64 @@ def table : Table := [
   "variants.radius",
   "variants.severity"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("variants.advance", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.advance (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)) ((args.getD 1 .void).toBV 32))),
+  ("variants.area", fun args =>
+    StateT.lift ((fun v => (Value.int false 64 v)) <$> Variants.area (union_variants'Shape.dec (args.getD 0 .void)))),
+  ("variants.codeOf", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Code.bits v))) <$> Variants.codeOf ((args.getD 0 .void).toBV 8))),
+  ("variants.isRound", fun args =>
+    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isRound (union_variants'Shape.dec (args.getD 0 .void)))),
+  ("variants.isUrgent", fun args =>
+    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isUrgent (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8)))),
+  ("variants.lightOf", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.lightOf ((args.getD 0 .void).toBV 8))),
+  ("variants.next", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.next (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)))),
+  ("variants.prioValue", fun args =>
+    StateT.lift ((fun v => (Value.int true 8 v)) <$> Variants.prioValue (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8)))),
+  ("variants.radius", fun args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Variants.radius (union_variants'Shape.dec (args.getD 0 .void)))),
+  ("variants.severity", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Variants.severity (enum_variants'Code.ofBits ((args.getD 0 .void).toBV 8))))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["variants.advance", "variants.area", "variants.codeOf", "variants.isRound", "variants.isUrgent", "variants.lightOf", "variants.next", "variants.prioValue", "variants.radius", "variants.severity"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "variants.advance", args =>
-    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.advance (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)) ((args.getD 1 .void).toBV 32))
-  | "variants.area", args =>
-    StateT.lift ((fun v => (Value.int false 64 v)) <$> Variants.area (union_variants'Shape.dec (args.getD 0 .void)))
-  | "variants.codeOf", args =>
-    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Code.bits v))) <$> Variants.codeOf ((args.getD 0 .void).toBV 8))
-  | "variants.isRound", args =>
-    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isRound (union_variants'Shape.dec (args.getD 0 .void)))
-  | "variants.isUrgent", args =>
-    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isUrgent (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8)))
-  | "variants.lightOf", args =>
-    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.lightOf ((args.getD 0 .void).toBV 8))
-  | "variants.next", args =>
-    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.next (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)))
-  | "variants.prioValue", args =>
-    StateT.lift ((fun v => (Value.int true 8 v)) <$> Variants.prioValue (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8)))
-  | "variants.radius", args =>
-    StateT.lift ((fun v => (Value.int false 32 v)) <$> Variants.radius (union_variants'Shape.dec (args.getD 0 .void)))
-  | "variants.severity", args =>
-    StateT.lift ((fun v => (Value.int false 8 v)) <$> Variants.severity (enum_variants'Code.ofBits ((args.getD 0 .void).toBV 8)))
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "variants.advance" args =
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.advance (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)) ((args.getD 1 .void).toBV 32)) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "variants.area" args =
+    StateT.lift ((fun v => (Value.int false 64 v)) <$> Variants.area (union_variants'Shape.dec (args.getD 0 .void))) :=
+  answer_at gen_names 1 rfl args
+@[local air_sem] theorem gen_at_2 (args : List Value) : gen "variants.codeOf" args =
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Code.bits v))) <$> Variants.codeOf ((args.getD 0 .void).toBV 8)) :=
+  answer_at gen_names 2 rfl args
+@[local air_sem] theorem gen_at_3 (args : List Value) : gen "variants.isRound" args =
+    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isRound (union_variants'Shape.dec (args.getD 0 .void))) :=
+  answer_at gen_names 3 rfl args
+@[local air_sem] theorem gen_at_4 (args : List Value) : gen "variants.isUrgent" args =
+    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isUrgent (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8))) :=
+  answer_at gen_names 4 rfl args
+@[local air_sem] theorem gen_at_5 (args : List Value) : gen "variants.lightOf" args =
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.lightOf ((args.getD 0 .void).toBV 8)) :=
+  answer_at gen_names 5 rfl args
+@[local air_sem] theorem gen_at_6 (args : List Value) : gen "variants.next" args =
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.next (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8))) :=
+  answer_at gen_names 6 rfl args
+@[local air_sem] theorem gen_at_7 (args : List Value) : gen "variants.prioValue" args =
+    StateT.lift ((fun v => (Value.int true 8 v)) <$> Variants.prioValue (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8))) :=
+  answer_at gen_names 7 rfl args
+@[local air_sem] theorem gen_at_8 (args : List Value) : gen "variants.radius" args =
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Variants.radius (union_variants'Shape.dec (args.getD 0 .void))) :=
+  answer_at gen_names 8 rfl args
+@[local air_sem] theorem gen_at_9 (args : List Value) : gen "variants.severity" args =
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Variants.severity (enum_variants'Code.ofBits ((args.getD 0 .void).toBV 8))) :=
+  answer_at gen_names 9 rfl args
 
 
 /-- The generated exits of `variants.advance` as AIR exits. -/
@@ -18107,7 +18143,7 @@ theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)
     ⟨20, 5, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))).run m =
       (fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Variants.advance.loop7 x1).run s := by
   conv => rhs; rw [Variants.advance.loop7]
-  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, h1, h2, h4, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -18185,12 +18221,12 @@ theorem advance_step (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_advance [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 := by
   conv => rhs; rw [Variants.advance]
-  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, advance_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => advance_loop7_exits _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -18208,7 +18244,7 @@ theorem advance_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [advance_step (enum_variants'Light.ofBits (v0.toBV 8)) (v1.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 800000 in
 /-- `variants.area`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -18237,7 +18273,7 @@ theorem area_fix (args : List Value)
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   refine StateT.ext fun m => ?_
   rw [area_step gen p0 u0]
-  simp only [gen, ↓u0, air_sem]
+  simp only [↓u0, air_sem]
 
 /-- `variants.codeOf`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem codeOf_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
@@ -18256,7 +18292,7 @@ theorem codeOf_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [codeOf_step gen (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `variants.isRound`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem isRound_step (call : Oracle) (p0 : union_variants'Shape) (u0 : (union_variants'Shape.dec (union_variants'Shape.enc p0)) = p0) (m : Zig.Mem) :
@@ -18277,7 +18313,7 @@ theorem isRound_fix (args : List Value)
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   refine StateT.ext fun m => ?_
   rw [isRound_step gen p0 u0]
-  simp only [gen, ↓u0, air_sem]
+  simp only [↓u0, air_sem]
 
 /-- `variants.isUrgent`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem isUrgent_step (call : Oracle) (p0 : enum_variants'Prio) (m : Zig.Mem) :
@@ -18296,7 +18332,7 @@ theorem isUrgent_fix (args : List Value)
   rw [enum_variants'Prio.inv h0]
   refine StateT.ext fun m => ?_
   rw [isUrgent_step gen (enum_variants'Prio.ofBits (v0.toBV 8))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `variants.lightOf`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem lightOf_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
@@ -18315,7 +18351,7 @@ theorem lightOf_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [lightOf_step gen (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `variants.next`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -18342,7 +18378,7 @@ theorem next_fix (args : List Value)
   rw [enum_variants'Light.inv h0]
   refine StateT.ext fun m => ?_
   rw [next_step gen (enum_variants'Light.ofBits (v0.toBV 8))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `variants.prioValue`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem prioValue_step (call : Oracle) (p0 : enum_variants'Prio) (m : Zig.Mem) :
@@ -18361,7 +18397,7 @@ theorem prioValue_fix (args : List Value)
   rw [enum_variants'Prio.inv h0]
   refine StateT.ext fun m => ?_
   rw [prioValue_step gen (enum_variants'Prio.ofBits (v0.toBV 8))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `variants.radius`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -18383,7 +18419,7 @@ theorem radius_fix (args : List Value)
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   refine StateT.ext fun m => ?_
   rw [radius_step gen p0 u0]
-  simp only [gen, ↓u0, air_sem]
+  simp only [↓u0, air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `variants.severity`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -18403,7 +18439,7 @@ theorem severity_fix (args : List Value)
   rw [enum_variants'Code.inv h0]
   refine StateT.ext fun m => ?_
   rw [severity_step gen (enum_variants'Code.ofBits (v0.toBV 8))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -18529,7 +18565,7 @@ theorem advance_sound (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) 
       ((fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1) := by
   have h : Lean.Order.PartialOrder.rel ((runOn program table "variants.advance" [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m)
       ((gen "variants.advance" [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m) := run_le_gen "variants.advance" [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)] m
-  simp only [gen, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- One generated helper iteration is below its canonical AIR iteration. -/
@@ -19117,20 +19153,63 @@ theorem rawPolicies : rawProgram.tickPolicies =
   _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
     (by decide +kernel) (by decide +kernel) rfl policies_table
 
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "variants.advance" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "variants.advance" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "variants.area" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "variants.area" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "variants.codeOf" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "variants.codeOf" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "variants.isRound" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "variants.isRound" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+theorem rawLookup_4 : rawProgram.lookup "variants.isUrgent" = some raw_4 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 4 rfl rfl
+theorem rawTick_4 : rawProgram.tickPolicy "variants.isUrgent" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 4 rfl
+theorem rawLookup_5 : rawProgram.lookup "variants.lightOf" = some raw_5 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 5 rfl rfl
+theorem rawTick_5 : rawProgram.tickPolicy "variants.lightOf" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 5 rfl
+theorem rawLookup_6 : rawProgram.lookup "variants.next" = some raw_6 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 6 rfl rfl
+theorem rawTick_6 : rawProgram.tickPolicy "variants.next" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 6 rfl
+theorem rawLookup_7 : rawProgram.lookup "variants.prioValue" = some raw_7 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 7 rfl rfl
+theorem rawTick_7 : rawProgram.tickPolicy "variants.prioValue" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 7 rfl
+theorem rawLookup_8 : rawProgram.lookup "variants.radius" = some raw_8 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 8 rfl rfl
+theorem rawTick_8 : rawProgram.tickPolicy "variants.radius" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 8 rfl
+theorem rawLookup_10 : rawProgram.lookup "variants.severity" = some raw_10 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 10 rfl rfl
+theorem rawTick_10 : rawProgram.tickPolicy "variants.severity" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 10 rfl
+
 def rawNames_eq : Table := ["variants.advance", "variants.area", "variants.codeOf", "variants.isRound", "variants.isUrgent", "variants.lightOf", "variants.next", "variants.prioValue", "variants.radius", "variants.severity"]
 
 def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_advance, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_area, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_codeOf, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_isRound, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_isUrgent, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_lightOf, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_next, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_prioValue, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_radius, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_severity, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_advance.symm, ⟨rawTick_1.trans tick_area.symm, ⟨rawTick_2.trans tick_codeOf.symm, ⟨rawTick_3.trans tick_isRound.symm, ⟨rawTick_4.trans tick_isUrgent.symm, ⟨rawTick_5.trans tick_lightOf.symm, ⟨rawTick_6.trans tick_next.symm, ⟨rawTick_7.trans tick_prioValue.symm, ⟨rawTick_8.trans tick_radius.symm, ⟨rawTick_10.trans tick_severity.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_advance, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_area, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_codeOf, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_isRound, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_isUrgent, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_lightOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_next, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_prioValue, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_radius, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_severity, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_advance, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_area, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_codeOf, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_isRound, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_isUrgent, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_lightOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_next, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_prioValue, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_radius, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_severity, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 /-- `variants.advance`, as exported. -/
 theorem advance_raw (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
