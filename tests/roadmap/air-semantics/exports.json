@@ -153,6 +153,34 @@
       "filter": "oslibc.",
       "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux-musl", "-mcpu=baseline", "-lc"]
+    },
+    {
+      "out": "fixtures/opencalls/{version}/x86_64-linux",
+      "source": "opencalls/opencalls.zig",
+      "filter": "opencalls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/opencalls/{version}/s390x-linux",
+      "source": "opencalls/opencalls.zig",
+      "filter": "opencalls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"]
+    },
+    {
+      "out": "fixtures/opencalls/{version}/wasm32-freestanding",
+      "source": "opencalls/opencalls.zig",
+      "filter": "opencalls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/opencalls/{version}/mips-linux",
+      "source": "opencalls/opencalls.zig",
+      "filter": "opencalls.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "mips-linux"]
     }
   ]
 }

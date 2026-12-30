@@ -1359,7 +1359,7 @@ DISPATCH_MUTANTS = {
           '  if p.isModel name then ConcM.liftMem (modelCall p name args)\n'),
          ('G name args = ConcM.shared (H name args)', 'G name args = ConcM.liftMem (H name args)'),
          ('  if p.isModel name then ConcM.shared (H name args)', '  if p.isModel name then ConcM.liftMem (H name args)'),
-         ('    ConcM.shared x = others', '    ConcM.liftMem x = others'),
+         ('Answers Tgt p H name args (ConcM.shared x)', 'Answers Tgt p H name args (ConcM.liftMem x)'),
          ('    (if p.isModel name then ConcM.shared (H name args)', '    (if p.isModel name then ConcM.liftMem (H name args)'),
          ('show (if p.isModel name then ConcM.shared (', 'show (if p.isModel name then ConcM.liftMem ('),
          ('exact shared_mono (hH name args)',

@@ -1009,9 +1009,13 @@ certificates like any other:
 * In a program with an open interface the generated concurrent definitions take the environment `[Ext]`. The
   theorems about concurrent functions are for every environment. The certificate defines `Sem.Environment` from
   `Ext` and proves for each open type that a certified function calls the equation `air2lean_open_<i>_call`:
-  `Sem.openCall` of the encoded pointer and arguments is the encoded run of `Ext.call<i>`. It has parameters and a
-  result of the types that a registry model can have, and an optional pointer; a call of another open type is the
-  reason of its callers.
+  `Sem.openCall` of the encoded pointer and arguments is the encoded run of `Ext.call<i>`. Parameters and result
+  have every type that a program function can have in a certificate; a result with a tagged union is still a
+  reason of its callers, as for any call.
+* An environment can return an `Ext` result that no value of the Zig type has: `Zig.ErrName` has every error name, a
+  declared error set does not. `openCall` is stuck there. For such a type (and one whose result reads as a value only
+  under a test) the equation has that test, `valOkIn` of the encoded result, on its right side. The step theorem of
+  a caller needs the inequality only (`air2lean_open_<i>_le`: `openCall ⊑` the generated call).
 
 A certificate uses a model's definition and not its evidence, so it adds no premise: that the bound function
 does what the model says is the registry's claim ([external models](external-models.md)).

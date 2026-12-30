@@ -224,11 +224,11 @@ theorem Lifts.of_answers {conc : List String} {other : Oracle (ConcM Tgt)} {arms
   .of_others hc fun name args hn => answer_of (P := fun name x => name ∉ conc → ∀ args, Answers Tgt p H name args (x args))
     name (fun _ args => .inl (ho name args)) ha hn args
 
-theorem answers_of_lookup {f : Func} (h : p.lookup name = some f) : Answers Tgt p H name args (ConcM.liftMem (H name args)) := by
+theorem others_of_lookup {f : Func} (h : p.lookup name = some f) : Answers Tgt p H name args (ConcM.liftMem (H name args)) := by
   refine .inl ?_
   rw [others, ite_eq_right (Bool.eq_false_iff.mp (isModel_of_lookup h)), ite_eq_right (Bool.eq_false_iff.mp (isOpen_of_lookup h))]
 
-theorem answers_of_isModel {x : MemM Value} (h : p.isModel name = true) (hx : x = H name args) :
+theorem others_of_isModel {x : MemM Value} (h : p.isModel name = true) (hx : x = H name args) :
     Answers Tgt p H name args (ConcM.shared x) := by
   refine .inl ?_
   rw [others, ite_eq_left h, hx]
