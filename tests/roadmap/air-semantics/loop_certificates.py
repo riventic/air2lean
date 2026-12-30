@@ -44,41 +44,47 @@ MUTANTS = {
     # Of nested switches: the selector that an exit to the outer switch, the switch's own dispatch, its entry and the
     # outer switch's round write, and which exits repeat the inner switch.
     'dispatch-outer-other-selector': (
-        'Dispatch', 'count := i74 })\n              pure (.dispatch10 switch_Text.text)',
-        'count := i74 })\n              pure (.dispatch10 switch_Text.«end»)', 'switch_strings_loop39_body'),
+        'Dispatch', 'count := i74 })\n              pure (.dispatch10 Text.text)',
+        'count := i74 })\n              pure (.dispatch10 Text.«end»)', 'strings_loop39_body'),
     'dispatch-own-other-selector': ('Dispatch', 'dispatchValue39 := dispatchValue }',
-                                    'dispatchValue39 := switch_Str.body }', 'switch_strings_loop39_body'),
-    'dispatch-inner-other-entry': ('Dispatch', 'dispatchValue39 := switch_Str.body }',
-                                   'dispatchValue39 := switch_Str.escape }', 'switch_strings_loop10_body'),
+                                    'dispatchValue39 := Str.body }', 'strings_loop39_body'),
+    'dispatch-inner-other-entry': ('Dispatch', 'dispatchValue39 := Str.body }',
+                                   'dispatchValue39 := Str.escape }', 'strings_loop10_body'),
     'dispatch-outer-not-written': ('Dispatch', '{ s with dispatchValue10 := dispatchValue }', 's',
-                                   'switch_strings_loop10_body'),
+                                   'strings_loop10_body'),
     'dispatch-outer-repeats-inner': ('Dispatch', '| .dispatch39 _ => true', '| .dispatch39 _ | .dispatch10 _ => true',
-                                     'switch_strings_loop39_comm'),
+                                     'strings_loop39_comm'),
     'dispatch-other-range': ('Dispatch', 'Zig.le false dispatchValue (2 : BitVec 8)',
-                             'Zig.le false dispatchValue (1 : BitVec 8)', 'switch_accepts_loop7_body'),
+                             'Zig.le false dispatchValue (1 : BitVec 8)', 'accepts_loop7_body'),
     'dispatch-other-start': ('Dispatch', 'dispatchValue7 := (0 : BitVec 8) }', 'dispatchValue7 := (1 : BitVec 8) }',
-                             'switch_accepts_step'),
+                             'accepts_step'),
     'fnptr-no-target-returns': ('NoTarget', '(throw (α := BitVec 8) .illegal)', '(pure (0 : BitVec 8))', 'nest_step'),
 }
 
 test_lean.SELF = 'tests/roadmap/air-semantics/loop_certificates.py'
 
 
-def check_files(binary, tmp):
+def certify_files(binary, tmp):
     air, registry = (FIXTURES / path for path in FILES)
     gen, cert, certified = test_lean.certify(binary, air, tmp, 'Files', 'std_io16.', '--model-registry', str(registry))
     assert {'fs.File.readAll', 'fs.File.writeAll'} <= set(certified), certified
-    test_lean.check_module(gen, cert, tmp)
+    return gen, cert, certified
+
+
+def check_files(gen, cert, certified):
+    test_lean.check_module(gen, cert, gen.parent)
     print(f'{FILES[0]}: {len(certified)} certificates check')
 
 
-def check_part(binary, namespace, tmp):
-    export, prefix, names = PARTS[namespace]
-    gen, cert = test_lean.certify_some(binary, FIXTURES / export, prefix, names, tmp, namespace)
+def check_part(namespace, gen, cert):
+    export, _, names = PARTS[namespace]
+    tmp = gen.parent
     test_lean.check_module(gen, cert, tmp)
     print(f'{export}: the certificates of {", ".join(names)} check')
-    test_lean.together([(test_lean.reject_generated_first, name, gen, cert, *mutation, tmp)
-                        for name, (part, *mutation) in MUTANTS.items() if part == namespace])
+    mutants = [(test_lean.reject_generated_first, name, gen, cert, *mutation, tmp)
+               for name, (part, *mutation) in MUTANTS.items() if part == namespace]
+    if mutants:
+        test_lean.together(mutants)
 
 
 def main():
@@ -88,8 +94,16 @@ def main():
     args = parser.parse_args()
     test_lean.LEAN_SLOTS = threading.Semaphore(args.jobs)
     with tempfile.TemporaryDirectory() as tmp:
-        test_lean.together([(check_part, args.binary, namespace, Path(tempfile.mkdtemp(dir=tmp))) for namespace in PARTS]
-                           + [(check_files, args.binary, Path(tempfile.mkdtemp(dir=tmp)))])
+        def directory():
+            return Path(tempfile.mkdtemp(dir=tmp))
+
+        # Before any check: the generator compiles a recursive module and rejects a library that a build changes meanwhile.
+        parts = []
+        for namespace, (export, prefix, names) in PARTS.items():
+            air = FIXTURES / export
+            parts.append((namespace, *test_lean.certify_some(args.binary, air, prefix, names, directory(), namespace)))
+        files = certify_files(args.binary, directory())
+        test_lean.together([(check_part, *part) for part in parts] + [(check_files, *files)])
     print('certificates of loops: passed')
 
 
