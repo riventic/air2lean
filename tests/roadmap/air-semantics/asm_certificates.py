@@ -28,7 +28,7 @@ PLACED = 'a local that the translator and the semantics place differently'
 # namespace -> (the exports of a fixture, its certified functions, the others with their reason, the translator's flags).
 PARTS = {
     'Pack': ('asm-identity/air/pack/*', ['pack.bgr565', 'pack.rgb565'], {}, []),
-    'Blocks': ('air-semantics/fixtures/blocks/*', ['blocks.divideInto', 'blocks.divideTwice'], {}, []),
+    'Blocks': ('air-semantics/fixtures/blocks/*', ['blocks.copy', 'blocks.divide', 'blocks.divideTwice'], {}, []),
     'Effects': ('asm-effects/air/*', ['asm_effects.barrier', 'asm_effects.incm', 'asm_effects.setm', 'asm_effects.swapm'],
                 {'asm_effects.addr': PLACED, 'asm_effects.incLocal': PLACED}, ['--allow-unqualified-build-mode']),
     'Env': ('asm-effects/air-env/*', ['asm_env.elapsed', 'asm_env.loadm', 'asm_env.random', 'asm_env.ticks'],
@@ -42,7 +42,7 @@ GENERATED = {
     'asm-other-definition': ('Pack', f'pure ({RGB} p0 p1 p2)', f'pure ({BGR} p0 p1 p2)', 'pack_rgb565_step'),
     'asm-arguments-swapped': ('Pack', f'pure ({RGB} p0 p1 p2)', f'pure ({RGB} p2 p1 p0)', 'pack_rgb565_step'),
     'asm-fault-ignored': ('Blocks', re.compile(r'Zig\.Asm\.isaFault \(\w+_fault p0 p1\) \((\w+ p0 p1)\)'), r'pure (\1)',
-                          'blocks_divideInto_step'),
+                          'blocks_divide_step'),
     'asm-guard-dropped': ('Effects', 'let _i2 ← Zig.Asm.guard [(p0, 4), (p1, 4)]\n    ', '', 'asm_effects_swapm_step'),
     'asm-stored-elsewhere': ('Effects', '4 p1 a2.2', '4 p0 a2.2', 'asm_effects_swapm_step'),
     'asm-environment-read-once': ('Env', 'let i1 ← Zig.callM (asm_env_ticks )', 'let i1 ← pure i0', 'asm_env_elapsed_step'),
