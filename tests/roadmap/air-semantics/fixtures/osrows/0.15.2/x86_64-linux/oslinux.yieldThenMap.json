@@ -443,7 +443,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?[*]align(4096) u8, usize, u32, os.linux.MAP__struct_1352, i32, u64) error{AccessDenied,LockedMemoryLimitExceeded,MappingAlreadyExists,MemoryMappingNotSupported,OutOfMemory,PermissionDenied,ProcessFdQuotaExceeded,SystemFdQuotaExceeded,Unexpected}![]align(4096) u8"
+   "name": "fn (?[*]align(4096) u8, usize, u32, os.linux.MAP__struct_1399, i32, u64) error{AccessDenied,LockedMemoryLimitExceeded,MappingAlreadyExists,MemoryMappingNotSupported,OutOfMemory,PermissionDenied,ProcessFdQuotaExceeded,SystemFdQuotaExceeded,Unexpected}![]align(4096) u8"
   },
   {
    "k": "optional",
@@ -460,7 +460,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.MAP__struct_1352",
+   "name": "os.linux.MAP__struct_1399",
    "module": "std",
    "layout": "packed",
    "fields": [

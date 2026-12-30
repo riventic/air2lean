@@ -136,7 +136,7 @@
   },
   {
    "k": "other",
-   "name": "fn (os.linux.clockid_t, *os.linux.timespec__struct_1376) usize"
+   "name": "fn (os.linux.clockid_t, *os.linux.timespec__struct_1423) usize"
   },
   {
    "k": "enum",
@@ -194,7 +194,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_1376",
+   "name": "os.linux.timespec__struct_1423",
    "module": "std",
    "layout": "extern",
    "fields": [

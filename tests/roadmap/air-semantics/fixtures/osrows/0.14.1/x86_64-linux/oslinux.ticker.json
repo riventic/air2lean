@@ -104,7 +104,7 @@
      "ty": 5,
      "callee": {
       "ty": 6,
-      "func": "Thread.spawn__anon_1839",
+      "func": "Thread.spawn__anon_1886",
       "module": "std",
       "noreturn": false,
       "comptime_fn": "oslinux.tick",
@@ -362,7 +362,7 @@
   },
   {
    "k": "other",
-   "name": "fn (Thread.SpawnConfig, struct { *os.linux.timespec__struct_1334 }) error{LockedMemoryLimitExceeded,OutOfMemory,Unexpected,ThreadQuotaExceeded,SystemResources}!Thread"
+   "name": "fn (Thread.SpawnConfig, struct { *os.linux.timespec__struct_1381 }) error{LockedMemoryLimitExceeded,OutOfMemory,Unexpected,ThreadQuotaExceeded,SystemResources}!Thread"
   },
   {
    "k": "struct",
@@ -446,7 +446,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_1334",
+   "name": "os.linux.timespec__struct_1381",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -614,7 +614,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_1794)",
+   "name": "atomic.Value(Thread.Completion__enum_1841)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -717,7 +717,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_1794",
+   "name": "Thread.Completion__enum_1841",
    "module": "std",
    "tag": 34,
    "exhaustive": true,

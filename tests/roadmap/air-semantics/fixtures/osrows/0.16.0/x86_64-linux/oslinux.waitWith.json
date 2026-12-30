@@ -201,7 +201,7 @@
   },
   {
    "k": "other",
-   "name": "fn (*const u32, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_1049) usize"
+   "name": "fn (*const u32, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_1089) usize"
   },
   {
    "k": "noreturn"
@@ -304,7 +304,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_1049",
+   "name": "os.linux.timespec__struct_1089",
    "module": "std",
    "layout": "extern",
    "fields": [

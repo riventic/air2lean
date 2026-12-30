@@ -177,7 +177,7 @@
   },
   {
    "k": "other",
-   "name": "fn (*const u32, u32, u32, ?*const os.linux.timespec__struct_1097) usize"
+   "name": "fn (*const u32, u32, u32, ?*const os.linux.timespec__struct_1183) usize"
   },
   {
    "k": "noreturn"
@@ -198,7 +198,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_1097",
+   "name": "os.linux.timespec__struct_1183",
    "module": "std",
    "layout": "extern",
    "fields": [
