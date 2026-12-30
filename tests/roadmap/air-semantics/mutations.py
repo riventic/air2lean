@@ -688,8 +688,6 @@ SEM = {
     'copy-field-type-any': one('.filter (pointee? f rt == some ·)', '.filter fun _ => true', 'copy.class.field.type'),
     'copy-field-offset-unchecked': one('(fieldPtrOffset? f t idx rt).any (alignedAt f t rt)', '(fieldPtrOffset? f t idx rt).isSome',
                                        'copy.class.field.align.base copy.class.field.align.offset'),
-    'copy-field-plain-big': one('if f.ptrTy rt && !f.dialect.bigEndian && bit % 8 == 0', 'if f.ptrTy rt && bit % 8 == 0',
-                                'copy.class.field.byte.big'),
     'copy-field-bits-little-only': one(
         'if hostOk && off == bit &&', 'if !f.dialect.bigEndian && hostOk && off == bit &&',
         'copy.field.packed.bits.big copy.field.packed.nested.big'),
@@ -1007,7 +1005,8 @@ SEM = {
     'packed-byte-field-offset-zero': one('    then some (bit / 8) else none', '    then some 0 else none',
                                          'packed.byteptr'),
     'packed-byte-field-endian-ignored': one('    if f.ptrTy rt && !f.dialect.bigEndian && bit % 8 == 0 &&',
-                                            '    if f.ptrTy rt && bit % 8 == 0 &&', 'packed.byteptr.bigendian'),
+                                            '    if f.ptrTy rt && bit % 8 == 0 &&',
+                                            'packed.byteptr.bigendian copy.class.field.byte.big'),
     'bitptr-lane-unknown-accepted': one(
         'else l.hostSize != 0 && l.vectorIndexExported\n', 'else l.hostSize != 0\n', 'packed.bitptr.lane.unknown'),
     'bitptr-base-offset-dropped': one('  let bit := (base.map (·.2)).getD 0 + o\n', '  let bit := o\n',
