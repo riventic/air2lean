@@ -78,7 +78,7 @@ def main : IO Unit := do
   let model ← block "extern:ext_visit"
   let sum ← block "callbacks.sumVisit"
   unless decide (view own = view (mem0 .fresh)) do throw (IO.userError "another memory at program start")
-  letI : Sem.Models s.prog := ⟨ext⟩
+  let _ : Sem.Models s.prog := ⟨ext⟩
   let mut bad := 0
   let mut kinds : List String := []
   for (what, f) in [("model", (⟨some model, 0⟩ : Zig.Ptr)), ("sumVisit", ⟨some sum, 0⟩), ("model+1", ⟨some model, 1⟩),
