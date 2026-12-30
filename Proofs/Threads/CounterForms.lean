@@ -1830,4 +1830,198 @@ theorem wp_join {tid : ThreadId} {J : List Nat} {i : Nat} {s : σ} {G : ThreadId
 
 end Steps
 
+/-! ## `main` before its first spawn -/
+
+/-- `main` before its first spawn: one thread, no atomic location yet, and each access happened
+before `main`'s clock. -/
+structure PreA (m : Mem) : Prop where
+  cur : m.current = 0
+  th : m.threads = #[{ spawner := 0, joined := true }]
+  cs : m.clocks.size = 1
+  atm : m.atomics = #[]
+  fp : ∀ e ∈ m.footprint, VClock.le e.clock (m.clocks[0]!) = true
+
+/-- A step tick keeps `PreA`: it reads no step count. -/
+theorem PreA.ticked {m : Mem} (h : PreA m) : PreA { m with ticks := m.ticks + 1 } :=
+  ⟨h.cur, h.th, h.cs, h.atm, h.fp⟩
+
+theorem preA_recordAt {m : Mem} {b o l : Nat} {k : AccessKind} (h : PreA m) :
+    PreA (m.recordAt b o l k) := by
+  obtain ⟨hc, ht, hs, ha, hf⟩ := h
+  have hget : (m.recordAt b o l k).clocks[0]! = VClock.bump (m.clocks[0]!) 0 := by
+    simp only [Mem.recordAt, hc]; rw [getElem!_set! _ _ (by omega), ite_eq_left rfl]
+  refine ⟨hc, ht, by simp [Mem.recordAt, hs], ha, fun e he => ?_⟩
+  rw [hget]
+  simp only [Mem.recordAt, Array.mem_push] at he
+  rcases he with he | rfl
+  · exact VClock.le_trans (hf e he) (VClock.le_bump _ _)
+  · simp only [hc]; exact VClock.le_refl _
+
+theorem preA_write {m : Mem} {b o : Nat} {blk : Block} {bs : Array Byte} (h : PreA m) :
+    PreA (m.write b blk o bs) := ⟨h.cur, h.th, h.cs, h.atm, h.fp⟩
+
+theorem preA_alloc {m m' : Mem} {kind : BlockKind} {size align : Nat} {q : Ptr} (h : PreA m)
+    (ha : ((alloc kind size align).run m).run = some (.ok (q, m'))) : PreA m' := by
+  obtain ⟨-, rfl⟩ := Proto.alloc_ok ha; exact ⟨h.cur, h.th, h.cs, h.atm, h.fp⟩
+
+/-- The counter's bytes do not change by a write to another block, or by `recordAccess`. -/
+theorem curBytes_write {m : Mem} {b o : Nat} {blk : Block} {bs : Array Byte} (hb : b ≠ 0) :
+    Proto.curBytes (m.write b blk o bs) 0 0 4 = Proto.curBytes m 0 0 4 := by
+  simp [Proto.curBytes, Mem.write, Array.set!_eq_setIfInBounds, hb]
+
+theorem curBytes_recordAt {m : Mem} {b o l : Nat} {k : AccessKind} :
+    Proto.curBytes (m.recordAt b o l k) 0 0 4 = Proto.curBytes m 0 0 4 := rfl
+
+/-- The facts of context slot `k`: the counter's address and `n`. -/
+def SlotOk (bs : Array Byte) (k : Nat) : Prop :=
+  (Enc.decode (bs.extract (16 * k) (16 * k + 8)) : Result Ptr).run = some (.ok counterPtr) ∧
+  (Enc.decode (bs.extract (16 * k + 8) (16 * k + 12)) : Result (BitVec 32)).run = some (.ok n)
+
+/-- The two stores of slot `k` keep slots `0 … k - 1` and fill slot `k`. -/
+theorem slots_step {bs : Array Byte} {k : Nat} (hs : ∀ j < k, SlotOk n bs j)
+    (hsz : 16 * k + 12 ≤ bs.size) :
+    ∀ j < k + 1, SlotOk n (writeBytes (writeBytes bs (16 * k) (Enc.encode counterPtr))
+      (16 * k + 8) (Enc.encode n)) j := by
+  have h8 : (Enc.encode counterPtr).size = 8 := LawfulEnc.size_encode _
+  have h4 : (Enc.encode n).size = 4 := LawfulEnc.size_encode _
+  have hsz1 : (writeBytes bs (16 * k) (Enc.encode counterPtr)).size = bs.size :=
+    writeBytes_size _ _ _ (by omega)
+  intro j hj
+  -- A read of `len` bytes at `o` that misses both writes, or hits one of them.
+  have miss : ∀ o len, o + len ≤ 16 * k ∨ 16 * k + 12 ≤ o → o + len ≤ bs.size →
+      (writeBytes (writeBytes bs (16 * k) (Enc.encode counterPtr)) (16 * k + 8)
+        (Enc.encode n)).extract o (o + len) = bs.extract o (o + len) := by
+    intro o len hd hl
+    rw [extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega),
+      extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega)]
+  by_cases hjk : j < k
+  · obtain ⟨hp, hv⟩ := hs j hjk
+    refine ⟨?_, ?_⟩
+    · rw [miss (16 * j) 8 (by omega) (by omega)]; exact hp
+    · have := miss (16 * j + 8) 4 (by omega) (by omega)
+      rw [show 16 * j + 8 + 4 = 16 * j + 12 by omega] at this
+      rw [this]; exact hv
+  · have hj' : j = k := by omega
+    subst hj'
+    refine ⟨?_, ?_⟩
+    · have e1 := extract_writeBytes_disjoint (writeBytes bs (16 * j) (Enc.encode counterPtr))
+        (16 * j + 8) (Enc.encode n) (16 * j) 8 (by omega) (by omega) (by omega)
+      have e2 := extract_writeBytes bs (16 * j) (Enc.encode counterPtr) (by omega)
+      rw [h8] at e2
+      rw [e1, e2]
+      exact congrArg ExceptT.run (LawfulEnc.decode_encode counterPtr)
+    · have e := extract_writeBytes (writeBytes bs (16 * j) (Enc.encode counterPtr)) (16 * j + 8)
+        (Enc.encode n) (by omega)
+      rw [h4, show 16 * j + 8 + 4 = 16 * j + 12 by omega] at e
+      rw [e]
+      exact congrArg ExceptT.run (LawfulEnc.decode_encode n)
+
+/-- `main` before its first spawn, the facts of strict mode: the three blocks, and each access is
+a write to a context or the counter, or an access to the handles. -/
+def PreB (m : Mem) : Prop :=
+  BlkAt m 1 64 8 ∧ BlkAt m 0 4 4 ∧ BlkAt m 2 32 8 ∧
+    ∀ e ∈ m.footprint, ((e.block = 1 ∨ e.block = 0) ∧ e.kind = .write) ∨ e.block = 2
+
+/-- Before the first spawn, no access races: every access happened before. -/
+theorem noRace_pre {m : Mem} {b o l : Nat} {k : AccessKind} (h : PreA m) : NoRace m b o l k :=
+  Proto.noRace_of fun e he _ _ _ => .inl (by rw [h.cur]; exact h.fp e he)
+
+/-- A write before the first spawn, to a block that it fits in, keeps `PreB`. -/
+theorem preB_store {m : Mem} {b o : Nat} {blk : Block} {bs : Array Byte} (h : PreB m)
+    (hb : m.blocks[b]? = some blk) (hfit : o + bs.size ≤ blk.bytes.size)
+    (hk : b = 1 ∨ b = 0 ∨ b = 2) :
+    PreB ((m.recordAt b o bs.size .write).write b blk o bs) := by
+  obtain ⟨h0, h1, h2, hf⟩ := h
+  have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
+  have keep : ∀ b' sz a, BlkAt m b' sz a →
+      BlkAt ((m.recordAt b o bs.size .write).write b blk o bs) b' sz a := by
+    rintro b' sz a ⟨blk', hb', hl, hs, hkd, ha⟩
+    simp only [BlkAt, Mem.write, Mem.recordAt, Array.set!_eq_setIfInBounds]
+    by_cases hbb : b = b'
+    · subst hbb
+      rw [hb] at hb'; cases hb'
+      rw [Array.getElem?_setIfInBounds_self_of_lt hlt]
+      exact ⟨_, rfl, hl, by rw [writeBytes_size _ _ _ hfit]; exact hs, hkd, ha⟩
+    · rw [Array.getElem?_setIfInBounds_ne hbb]
+      exact ⟨blk', hb', hl, hs, hkd, ha⟩
+  refine ⟨keep _ _ _ h0, keep _ _ _ h1, keep _ _ _ h2, fun e he => ?_⟩
+  simp only [Mem.write, Mem.recordAt, Array.mem_push] at he
+  rcases he with he | rfl
+  · exact hf e he
+  · rcases hk with rfl | rfl | rfl
+    · exact .inl ⟨.inl rfl, rfl⟩
+    · exact .inl ⟨.inr rfl, rfl⟩
+    · exact .inr rfl
+
+/-- A store before the first spawn gives no error. -/
+theorem store_noErr_pre {m : Mem} {p : Ptr} {a : Nat} {bs : Array Byte} {b o : Nat} {blk : Block}
+    (hpa : PreA m) (hacc : m.access p bs.size a = pure (b, blk, o))
+    (hk : blk.kind ≠ .constGlobal) (e : Error) :
+    ((storeBytes p a bs).run m).run ≠ some (.error e) :=
+  MemM.noErr_of_run (storeBytes_run hacc hk (noRace_pre hpa)) e
+
+/-- `main` starts the spawns: the invariant holds with no thread spawned. -/
+theorem inv_start {m : Mem} (h : PreA m)
+    (hcnt : (intOfBytes 32 (Proto.curBytes m 0 0 4)).run = some (.ok 0))
+    (hctx : ∀ blk, m.blocks[1]? = some blk → ∀ k < 4, SlotOk n blk.bytes k) :
+    Inv n (fun u => if u = 0 then .main 0 [] 0 else .none) m := by
+  obtain ⟨hc, ht, hs, ha, hf⟩ := h
+  have hts : m.threads.size = 1 := by rw [ht]; rfl
+  refine ⟨0, [], 0, by simp, by omega, hts, hs, fun u h1 h2 => by omega, fun u hu => ?_,
+    List.nodup_nil, by simp, fun u h _ => .inl (by omega), ⟨by omega, ?_⟩, hctx, ?_,
+    fun e he => ⟨0, by omega, hf e he⟩⟩
+  · exact ite_eq_right (Nat.ne_of_gt hu)
+  · simp only [ht]; rfl
+  · refine ⟨by simp [ha], fun _ => ⟨rfl, hcnt, by simp [ha]⟩, fun i hi => ?_,
+      fun e he _ u hu => ?_⟩
+    · simp [ha] at hi
+    · rw [hts] at hu; rw [show u = 0 by omega]; exact hf e he
+
+/-- The ghost values at the start: `main` spawned nothing. -/
+def G0 : ThreadId → Gh := fun u => if u = 0 then .main 0 [] 0 else .none
+
+/-- `main` starts the spawns: `Ex` holds. -/
+theorem ex_start {m : Mem} (hpa : PreA m) (hpb : PreB m) : Ex G0 m := by
+  obtain ⟨hc, ht, hs, ha, hf⟩ := hpa
+  obtain ⟨h0, h1, h2, hk⟩ := hpb
+  have hts : m.threads.size = 1 := by rw [ht]; rfl
+  refine ⟨h0, h1, h2, fun e he => ?_, fun r hr => ?_, 0, [], 0, by simp [G0],
+    fun _ _ k hk => by omega, fun u r hu hr => ?_⟩
+  · rcases hk e he with ⟨hb, hw⟩ | hb
+    · exact .inr (.inr (.inl ⟨hb, hw, fun u hu => by
+        rw [hts] at hu; rw [show u = 0 by omega]; exact hf e he⟩))
+    · exact .inr (.inr (.inr ⟨hb, hf e he⟩))
+  · rw [ht] at hr
+    simp at hr
+    rw [hr]; exact ⟨rfl, rfl, rfl⟩
+  · rw [ht, Array.getElem?_eq_none (show 1 ≤ u from hu)] at hr; cases hr
+
+/-! ## Non-vacuity witnesses -/
+
+/-- The counter's location with its first message, `0`, as `main` leaves it before the
+spawns. -/
+def cntLoc : ALoc :=
+  { block := 0, off := 0, len := 4,
+    msgs := #[{ id := 0, bytes := Enc.encode (0 : BitVec 32), clock := #[], relClock := #[] }] }
+
+/-- A memory whose block 0 is the counter, `0`, with its atomic location. -/
+def cntMem : Mem :=
+  { blocks := #[Witness.blk (Enc.encode (0 : BitVec 32))],
+    atomics := #[cntLoc] }
+
+theorem cntAt_cntMem : CntAt 0 0 cntMem where
+  find := by decide +kernel
+  only := fun l hl _ => by simp [cntMem] at hl; subst hl; exact ⟨rfl, rfl⟩
+  size := rfl
+  chain := fun j h => by simp [cntMem, cntLoc] at h
+  val := fun j h => by
+    simp [cntMem, cntLoc] at h; subst h; with_unfolding_all rfl
+  last := by decide +kernel
+  clk := fun j h => by
+    simp [cntMem, cntLoc] at h; subst h; exact ⟨0, by decide, by with_unfolding_all rfl⟩
+  plain := fun e he => by simp [cntMem] at he
+  pw := fun e he => by simp [cntMem] at he
+
+nonvacuity_witness CntAt.val := ⟨0, 0, cntMem, cntAt_cntMem, 0, by decide +kernel, trivial⟩
+
 end Threads.Counter

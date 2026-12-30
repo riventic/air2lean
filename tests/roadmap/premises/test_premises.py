@@ -2714,7 +2714,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn("ORD-01", self.premises_of("Proofs/Atomics/StackInv.lean", "Atomics.Stack.growsAt_loadM"))
         self.assertIn("SEM-01", self.premises_of("Proofs/Floatconv/Conv.lean", "Zig.Float.toInt_of_isNaN"))
         # The record update does not allocate: no allocation premise.
-        step = self.entries[("Proofs/Threads/CounterCode.lean", "Threads.Counter.PreA.ticked")]
+        step = self.entries[("Proofs/Threads/CounterForms.lean", "Threads.Counter.PreA.ticked")]
         self.assertNotIn("ALC-02", step["premises"])
 
     def test_assurance_fixtures_are_excluded(self):
