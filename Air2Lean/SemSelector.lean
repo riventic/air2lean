@@ -201,7 +201,7 @@ theorem blind_asmStep {f : Func} {env : Env} (hinv : InvEnv f env) {D : InstId â
         cases hc : asmCell? f env o with
         | none => rfl
         | some d => simp only [hide_cell hs (hk hc)]
-      have h := mapM_map_congr id (asmOutput f env s.cells ty) (asmOutput f env s'.cells ty) outs.toList ho
+      have h := mapM_map_congr _root_.id (asmOutput f env s.cells ty) (asmOutput f env s'.cells ty) outs.toList ho
       rw [List.map_id] at h
       simp only [evalAsm, h]
     all_goals rfl
