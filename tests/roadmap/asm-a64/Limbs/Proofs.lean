@@ -34,7 +34,7 @@ attribute [-zig_unfold] Zig.Isa.A64.addWithCarry in
 /-- The block of `add256` is the 256-bit addition. -/
 theorem add256_block (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) :
     let n := value [a0, a1, a2, a3] + value [b0, b1, b2, b3]
-    airIsa_1378607901 a0 a1 a2 a3 b0 b1 b2 b3 =
+    airIsa_998933352 a0 a1 a2 a3 b0 b1 b2 b3 =
       (BitVec.ofNat 64 (n / 2 ^ 256), BitVec.ofNat 64 n, BitVec.ofNat 64 (n / 2 ^ 64),
         BitVec.ofNat 64 (n / 2 ^ 128), BitVec.ofNat 64 (n / 2 ^ 192)) := by
   simp only [value]
@@ -93,7 +93,7 @@ theorem mul128_spec (out : Ptr) (os : List (BitVec 64)) (ho : os.length = 2) (a 
     FTotalTriple (up (arr out os)) (mul128 out a b)
       (fun _ => up (arr out [BitVec.ofNat 64 (a.toNat * b.toNat),
         BitVec.ofNat 64 (a.toNat * b.toNat / 2 ^ 64)])) := by
-  have h : airIsa_3051096560 a b = (BitVec.ofNat 64 (a.toNat * b.toNat),
+  have h : airIsa_1812100988 a b = (BitVec.ofNat 64 (a.toNat * b.toNat),
       BitVec.ofNat 64 (a.toNat * b.toNat / 2 ^ 64)) := by
     have hlt : a.toNat * b.toNat < 2 ^ 64 * 2 ^ 64 := Nat.mul_lt_mul'' a.isLt b.isLt
     simp [zig_unfold]
