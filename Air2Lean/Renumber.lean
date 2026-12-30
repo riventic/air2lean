@@ -616,7 +616,7 @@ theorem readUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
   cases op <;> simp only [renInst, renFlat] at hr ⊢ <;>
     first
       | exact hr
-      | simp only [readUse, clearOf_ren hρ]
+      | (simp only [readUse, clearOf_ren hρ]; done)
       | simp [readUse, clearOf_ren hρ, renAsm, List.all_map, Option.all_map, Function.comp_def]
 
 theorem sliceLenOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
@@ -2242,7 +2242,7 @@ theorem topVals_clear {f : Func} {a : InstId} {i : Inst} (h : InstOk f i) (ha : 
   · exact topVals_regUse hu hl hs hm
   · cases op <;> first
       | exact topVals_regUse (op := _) hu hl hs hm
-      | cases hm
+      | (cases hm; done)
       | (simp only [readUse, List.all_eq_true] at hu; exact hu)
       | simp_all [readUse, topVals]
   · cases op <;> first | exact absurd rfl (hs _ _) | simp [copyStore] at hu
@@ -2492,7 +2492,7 @@ theorem evalMem_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h 
     | true =>
       -- `evalMem` has no assembly block.
       obtain ⟨id, ty, op⟩ := i
-      cases op <;> first | cases hm | exact mok_lift rok_stuck
+      cases op <;> first | (cases hm; done) | exact mok_lift rok_stuck
     | false =>
     have ho := operands_noCell hinv h hl hs hb hf hm
     exact fun m r hr => .inl (evalMem_cf _ _ _ (evalPure_cf _ _ _ ho) (evalLanes_cf _ _ _ ho)
@@ -3612,7 +3612,7 @@ theorem sim_asmStep (hρ : Inj ρ) {run : AsmRun} {f : Func} {env : Env} (hinv :
           fun _ => pure r.1)
       (sim_liftMem_eq (x₁ := evalAsm run f env s.cells ⟨id, ty, .asm source vol clobbers outs ins⟩) rfl)
       (ok_true _) (fun r _ => sim_bind (sim_asmWrites hρ f _ r.2) (ok_true _) fun _ _ => sim_pure (g := _root_.id) rfl) s
-    simpa only [StateT.run_bind] using h
+    simpa only [StateT.run_bind, id_eq] using h
   · exact sim_stuck
 
 /-- Two runs with the same values, none the address of a register local, agree up to renaming. -/
@@ -4072,7 +4072,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     cases hm : asmOp op with
     | true =>
       cases op <;> first
-        | cases hm
+        | (cases hm; done)
         | (simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody]
            exact sim_default hρ (sim_renV (sim_asmStep hρ hinv id ty hi) hid) hok ih')
     | false =>
