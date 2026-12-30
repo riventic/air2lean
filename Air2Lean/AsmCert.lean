@@ -150,7 +150,7 @@ def rowFacts (dialect : Dialect → String) (ns : String) (frag : Array Func) : 
     let here := s!"(AsmRun.table_here asmRow_{k} {list (s!"asmRow_{·}") ((List.range rows.size).drop (k + 1))})"
     let proof := (List.range k).foldl (fun p _ => s!"((AsmRun.table_next (by decide +kernel)).trans {p})") here
     lines := lines ++ one (s!"theorem asm_{k}{binder} :\n    program.asm {site} {regs} [] =\n      {answer ns d} :=\n" ++
-      s!"  congrFun (congrFun (show AsmRun.table asmRows asmRow_{k}.1 = asmRow_{k}.2 from {proof}) {regs}) []")
+      s!"  AsmRun.answer (rows := asmRows) (r := asmRow_{k}) rfl rfl {proof} {regs} []")
   -- Whether an output is read-write, by its constraint.
   let outs := ((frag.flatMap blocks).flatMap (·.outputs)).foldl (init := (#[] : Array (String × Bool)))
     fun seen o => let t := operand (fun _ => "none") o

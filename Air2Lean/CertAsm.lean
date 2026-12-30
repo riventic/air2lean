@@ -59,6 +59,13 @@ theorem AsmRun.table_next {r : AsmRow} {rest : List AsmRow} {s : AsmSite} (h : r
     AsmRun.table (r :: rest) s = AsmRun.table rest s := by
   simp only [AsmRun.table, h, Bool.false_eq_true, ite_false]
 
+/-- What the program answers at the site `s` of the row `r` (`h`: no row before `r` is of its site). Each step is an
+argument: the unifier would unfold the table and compare the sites' strings. -/
+theorem AsmRun.answer {p : Program} {rows : List AsmRow} {r : AsmRow} {s : AsmSite} (hp : p.asm = .table rows)
+    (hs : r.1 = s) (h : AsmRun.table rows r.1 = r.2) (regs : List (BitVec 128)) (bytes : List (Array Zig.Byte)) :
+    p.asm s regs bytes = r.2 regs bytes := by
+  rw [hp, ← hs, h]
+
 namespace Sem
 
 /-! ## The allowlist entry of a block -/
