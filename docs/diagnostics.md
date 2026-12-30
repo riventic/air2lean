@@ -73,7 +73,7 @@ The schema vocabulary is fixed independently of message text:
 
 | Field | Values |
 | --- | --- |
-| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `SEQ_CST_LOWERING`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT`, `NAN_SENTINEL` |
+| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `SEQ_CST_LOWERING`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT`, `NAN_SENTINEL`, `ASM_NAME_COLLISION` |
 | `phase` | `cli`, `input`, `decode`, `canonicalize`, `normalize`, `check`, `program`, `profile` |
 | `category` | `malformed_input`, `unsupported_semantics`, `validation_failure`, `resource_limit`, `io_failure`, `skipped_prerequisite` |
 | `anchor.id_space` | `unavailable`, `exported`, `canonical` |
@@ -158,6 +158,12 @@ so the CLI rejects the program before writing anything, naming every such group,
 mode runs the same gate with the default bounds. The rejection is conservative: the bounds lie
 under the smallest measured failing group. `--split-group-weight` and `--split-group-members`
 raise them for a build that raises `maxHeartbeats`.
+
+`ASM_NAME_COLLISION` (phase `program`, category `validation_failure`) marks a program with two different
+inline-assembly blocks whose generated definitions have the same name, which carries a 32-bit hash of the
+block ([generated-code.md](generated-code.md#inline-asm)). One of them would run as the other, so the CLI
+rejects the program before writing anything, naming both templates, and check-only mode runs the same
+gate. Renaming an operand of one block changes its hash (`tests/roadmap/asm-identity`, `collide.zig`).
 
 `diagnostics_observed` counts attempted diagnostic additions; it is not the total
 number of blockers in the inputs. Dependency reporting stops once truncated.

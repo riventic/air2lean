@@ -4278,10 +4278,10 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 /-- The complete original translation input, before certificate selection. -/
-def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2], (@_root_.List.toArray
+def program : _root_.Air2Lean.Program := { funcs := #[source_0, source_1, source_2], models := (@_root_.List.toArray
 @_root_.Air2Lean.ModelBinding
 (@_root_.List.nil
-@_root_.Air2Lean.ModelBinding))⟩
+@_root_.Air2Lean.ModelBinding)) }
 
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl

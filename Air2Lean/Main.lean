@@ -636,7 +636,7 @@ private def run (args : List String) : IO UInt32 := do
               (fun a b => decide (a.1 < b.1))).map (·.2)
             -- One complete original program supplies emission and exact reference semantics;
             -- helper extraction and certificate fragmentation cannot select another graph.
-            let program : Program := ⟨emissionFuncs, models⟩
+            let program : Program := { funcs := emissionFuncs, models }
             let semantics := a.floatSemantics.name
             -- An admission opt-in is part of the claim scope: the header records it.
             let optIns := (if a.allowUnqualified then ["unqualified-build-mode"] else []) ++
@@ -678,9 +678,9 @@ private def run (args : List String) : IO UInt32 := do
               (header ++ parts.render a.ns, parts)
             let declNames := parts.declNames
             times := { times with emit := emitNs }
-            -- Fail closed: a recursive declaration group above a bound, or an emitter placeholder (MM-6);
-            -- nothing is written.
-            if let Except.error message := parts.checkGroupLimits *> checkPlaceholders src then
+            -- Fail closed: two assembly blocks of one name, a recursive declaration group above a
+            -- bound, or an emitter placeholder (MM-6); nothing is written.
+            if let Except.error message := parts.check *> checkPlaceholders src then
               return ← die message
             -- Fail closed: a 32-bit translation uses only width-parameterized runtime names.
             if profile.pointerBits != 64 then
@@ -774,7 +774,7 @@ private def run (args : List String) : IO UInt32 := do
                 throw (IO.userError s!"writing Canon trace {path}: {e}")
             if let some path := a.semanticsCensusJson then
               let files := funcs.zipWith (fun f path => (f.name, path.fileName.getD "")) jsonPaths
-              let census := Census.report program files a.ns parts canonFired
+              let census := Census.report program device files a.ns parts canonFired
               try IO.FS.writeFile path (census.compress ++ "\n") catch e =>
                 throw (IO.userError s!"writing semantics census {path}: {e}")
             if let some path := a.sourceMapJson then
