@@ -42,7 +42,7 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
   -- The certificate's program has the blocks of the memory at program start.
   -- Its values with undefined parts are carried as bytes (`Certificate.carriedInput`): that pass is trusted, and
   -- leaves a function without such a value as it is.
-  let source ← match Sem.withGlobals ⟨source, program.models⟩ with
+  let source ← match Sem.withGlobals { funcs := source, models := program.models } with
     | .ok s => pure (Certificate.carriedInput s.prog #[]).1.funcs
     | .error e => throw (IO.userError s!"{dir}: {e}")
   for f in program.funcs, g in source do
@@ -65,7 +65,7 @@ def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
   let source ← raw.funcs.mapM fun f => match decoded.find? (·.name == f.name) with
     | some g => pure g
     | none => throw (IO.userError s!"{f.name}: no golden AIR file")
-  let source ← match Sem.withGlobals ⟨source, raw.models⟩ with
+  let source ← match Sem.withGlobals { funcs := source, models := raw.models } with
     | .ok s =>
       let carried := (Certificate.carriedInput s.prog #[]).1.funcs
       pure <| ((s.prog.funcs.zip carried).zip raw.funcs).map fun ((g, c), f) =>
