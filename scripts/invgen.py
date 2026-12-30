@@ -114,7 +114,7 @@ FIRST = [
     ('tests/roadmap/loop-tactics/swap/Swap/Inv.lean', 'tests/roadmap/loop-tactics/swap', 'Swap.Gen', 'Swap'),
     ('tests/roadmap/loop-tactics/protocol/Waits/Inv.lean', 'tests/roadmap/loop-tactics/protocol', 'Waits.Forms',
      'Waits'),
-    ('tests/roadmap/loop-tactics/counted/Counts/Inv.lean', 'tests/roadmap/loop-tactics/counted', 'Counts.Forms',
+    ('tests/roadmap/loop-tactics/places/Counts/Inv.lean', 'tests/roadmap/loop-tactics/places', 'Counts.Forms',
      'Counts'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
@@ -177,7 +177,7 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/protocol/Waits/Inv.lean': (
         'Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait', 'Zig.Handoff.wp_unlockRun',
                                       'Waits.SwapStep']),
-    'tests/roadmap/loop-tactics/counted/Counts/Inv.lean': (
+    'tests/roadmap/loop-tactics/places/Counts/Inv.lean': (
         'Proofs.Shared.MutexCounter.Protocol', [*(f'Zig.MutexCounter.{step}' for step in ('wp_lock', 'wp_incr', 'wp_unlock')),
                                                 'Counts.ResetStep']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
