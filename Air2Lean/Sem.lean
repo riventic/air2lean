@@ -6231,7 +6231,8 @@ theorem boundStdFn?_osFn {name : String} {fn : OsFn} (h : osFn? name = some fn) 
       exact Array.mem_reverse.mp (Array.mem_of_find?_eq_some hm)
     rw [hm] at h'
     have hk : m.kind = .os fn := by
-      cases hk : m.kind <;> simp [Option.filter, StdModel.activeIn, hk] at h' ⊢ <;> exact h'
+      cases hk : m.kind <;>
+        simp [Option.filter, StdModel.activeIn, hk, show (IoModel.std == .std) = true from rfl] at h' ⊢ <;> exact h'
     simp [Option.filter, StdModel.activeIn, hrows m hmem fn hk, hk]
 
 /-- Over memory only a bound concurrent call is stuck, before its operands. -/
