@@ -3811,12 +3811,17 @@ jobs:
       # whole translated blocks, with their designated mutants (docs/research/A02.md).
       - name: aarch64 instruction model native differential (A02)
         if: ${{ !env.AIR2LEAN_REUSED }}
+        env:
+          AIR2LEAN_MUTATION_KILL_LOG: ${{ runner.temp }}/mutation-kills-a64.log
         run: |
           set -euo pipefail
           lake build Air2Lean.AsmBackends
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-crc32/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          # Each mutant was killed by the check that assurance/mutation-kills.json names (Q02).
+          cat "$AIR2LEAN_MUTATION_KILL_LOG"
+          python3 -B scripts/mutation-map.py kills verify --log "$AIR2LEAN_MUTATION_KILL_LOG"
 
       # T04 weak ordering (docs/weak-ordering.md): the litmus tests natively for every version;
       # each observed outcome, and each committed observation, must be an outcome of the model's

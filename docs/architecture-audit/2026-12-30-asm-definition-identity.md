@@ -14,8 +14,8 @@ decoded the first block with a key and dropped every later one with the same key
 
 `tests/roadmap/asm-identity/pack.zig` (aarch64) has two functions with the same template and constraints.
 `rgb565` names its inputs `r`, `g`, `b`; `bgr565` names the same parameters `b`, `g`, `r`. Both generated
-functions called one definition, that of the function translated first (`bgr565`), so the theorem
-`rgb565 255 0 0 = pure 0x1F` was provable. Native code returns `0xF800`.
+functions called one definition, that of the function translated first (`bgr565`). The kernel accepted a
+proof of `rgb565 255 0 0 = pure 0x1F` over that translation. The instructions give `0xF800`.
 
 `divide.zig` is the pair for x86_64: with the names `a` and `b` of `xorl %edx, %edx; divl %[b]` exchanged
 the block divides `a` by itself, and it faults for `a = 0`, not for `b = 0`.
