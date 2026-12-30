@@ -39,8 +39,9 @@ theorem scaled {x : BitVec 64} {n u : Nat} (h : x.toNat * 10 ^ n < 2 ^ 64) (hu :
   | zero => simp
   | succ u ih =>
     have := Nat.mul_le_mul_left x.toNat (Nat.pow_le_pow_right (n := 10) (by decide) hu)
-    rw [BitVec.pow_succ, ← BitVec.mul_assoc, BitVec.toNat_mul, ih (by omega), show (10 : BitVec 64).toNat = 10 from rfl,
-      Nat.mul_assoc, ← Nat.pow_succ, Nat.mod_eq_of_lt (by omega)]
+    have small := Nat.lt_of_le_of_lt this h
+    rw [BitVec.pow_succ, ← BitVec.mul_assoc, BitVec.toNat_mul, ih (Nat.le_of_succ_le hu), show (10 : BitVec 64).toNat = 10 from rfl,
+      Nat.mul_assoc, ← Nat.pow_succ, Nat.mod_eq_of_lt small]
 
 /-- `product` is the product of the items, if none of its prefixes overflows. -/
 theorem product_total (p : Ptr) (n : BitVec 64) (f : Nat → BitVec 32) (hf : FirstItems f bs n.toNat)
@@ -57,7 +58,8 @@ items. -/
 theorem powers_total (a p : Ptr) (n x : BitVec 64) (f : Nat → BitVec 16) (hf : FirstItems f bs n.toNat)
     (hs : 2 * n.toNat ≤ bs.size) (hfit : x.toNat * 10 ^ n.toNat < 2 ^ 64) :
     FTotalTriple (up (pts a 8 x) ⋆ up (regionIn p A S K 2 bs) ⋆ unmetered) (powers a p n)
-      (fun r => ⟪r = hashTo f n.toNat⟫ ⋆ up (pts a 8 (x * 10 ^ n.toNat)) ⋆ up (regionIn p A S K 2 bs) ⋆ unmetered) := by
+      (fun r => FAssn.ex fun y => ⟪r = hashTo f n.toNat ∧ y = x * 10 ^ n.toNat⟫ ⋆ up (pts a 8 y) ⋆
+        up (regionIn p A S K 2 bs) ⋆ unmetered) := by
   have hash {k : Nat} {r : BitVec 32}
       (h : Folded (fun u x => mulWrap (x ^^^ BitVec.ofNat 32 (f u).toNat) 31) 0 7 k r) : r = hashTo f k :=
     h.eq_rec rfl rfl fun _ => rfl
@@ -65,7 +67,8 @@ theorem powers_total (a p : Ptr) (n x : BitVec 64) (f : Nat → BitVec 16) (hf :
     h.eq_rec (F := (x * 10 ^ ·)) rfl (by simp) fun k => by simp [BitVec.pow_succ, BitVec.mul_assoc]
   have room {k : Nat} (h : k < n.toNat) : (x * 10 ^ k).toNat * 10 < 2 ^ 64 := by
     have := Nat.mul_le_mul_left x.toNat (Nat.pow_le_pow_right (n := 10) (by decide) h)
-    rw [scaled hfit (Nat.le_of_lt h)]; omega
+    rw [scaled hfit (Nat.le_of_lt h), Nat.mul_assoc, ← Nat.pow_succ]
+    exact Nat.lt_of_le_of_lt this hfit
   unfold powers
   fsym
   all_goals grind [Zig.lt_unsigned]
