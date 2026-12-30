@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Certificates of functions with inline assembly (`Air2Lean/AsmCert.lean`, `Air2Lean/CertAsm.lean`, V02).
+
+    python3 -B tests/roadmap/air-semantics/asm_certificates.py BINARY [--jobs N]
+
+At every exported Zig version the functions of `PARTS` have a certificate and those of `EXCLUDED` are refused with their
+reason; at the last version the certificates check: a pair of aarch64 blocks that differ in their operands' names only,
+an x86_64 block that can fault (and a caller of it), memory operands with the aliasing guard, and environment reads.
+
+Then the mutants. `GENERATED` changes the generated module: another block's definition, its operands, its fault, a
+store or the guard; the certificate must fail first at the function's step theorem. `TABLE` changes the program's table
+of answers in the certificate (`Program.asm`): without the row of a site, or with another definition in the row and in
+its equation, no certificate checks. The runner is test_lean.py's.
+"""
+import argparse
+from pathlib import Path
+import re
+import sys
+import tempfile
+import threading
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_lean  # noqa: E402
+
+FIXTURES = test_lean.ROOT / 'tests/roadmap'
+PLACED = 'a local that the translator and the semantics place differently'
+# namespace -> (the exports of a fixture, its certified functions, the others with their reason, the translator's flags).
+PARTS = {
+    'Pack': ('asm-identity/air/pack/*', ['pack.bgr565', 'pack.rgb565'], {}, []),
+    'Blocks': ('air-semantics/fixtures/blocks/*', ['blocks.divideInto', 'blocks.divideTwice'], {}, []),
+    'Effects': ('asm-effects/air/*', ['asm_effects.barrier', 'asm_effects.incm', 'asm_effects.setm', 'asm_effects.swapm'],
+                {'asm_effects.addr': PLACED, 'asm_effects.incLocal': PLACED}, ['--allow-unqualified-build-mode']),
+    'Env': ('asm-effects/air-env/*', ['asm_env.elapsed', 'asm_env.loadm', 'asm_env.random', 'asm_env.ticks'],
+            {'asm_env.copy': PLACED, 'asm_env.fill': PLACED, 'asm_env.rand64': PLACED}, []),
+}
+# The definitions that answer the two blocks of `Pack`.
+RGB, BGR = 'airIsa_155194516', 'airIsa_1453363732'
+# name -> (part, text of the generated module, its replacement, the theorem that fails first).
+GENERATED = {
+    # The finding of docs/architecture-audit/2026-12-30-asm-definition-identity.md: the other block's meaning.
+    'asm-other-definition': ('Pack', f'pure ({RGB} p0 p1 p2)', f'pure ({BGR} p0 p1 p2)', 'pack_rgb565_step'),
+    'asm-arguments-swapped': ('Pack', f'pure ({RGB} p0 p1 p2)', f'pure ({RGB} p2 p1 p0)', 'pack_rgb565_step'),
+    'asm-fault-ignored': ('Blocks', re.compile(r'Zig\.Asm\.isaFault \(\w+_fault p0 p1\) \((\w+ p0 p1)\)'), r'pure (\1)',
+                          'blocks_divideInto_step'),
+    'asm-guard-dropped': ('Effects', 'let _i2 ← Zig.Asm.guard [(p0, 4), (p1, 4)]\n    ', '', 'asm_effects_swapm_step'),
+    'asm-stored-elsewhere': ('Effects', '4 p1 a2.2', '4 p0 a2.2', 'asm_effects_swapm_step'),
+    'asm-environment-read-once': ('Env', 'let i1 ← Zig.callM (asm_env_ticks )', 'let i1 ← pure i0', 'asm_env_elapsed_step'),
+}
+# name -> (text of the certificate of `Pack`, its replacement everywhere, the theorem that fails first).
+TABLE = {
+    'asm-row-missing': ('asmRows : List AsmRow := [asmRow_0, asmRow_1]', 'asmRows : List AsmRow := [asmRow_0]', 'asm_1'),
+    'asm-row-other-definition': (f'Pack.{RGB} (i0', f'Pack.{BGR} (i0', 'pack_rgb565_step'),
+}
+
+test_lean.SELF = 'tests/roadmap/air-semantics/asm_certificates.py'
+
+
+def certify_part(binary, namespace, tmp):
+    """The module and the certificate of the part at its last version."""
+    pattern, names, excluded, flags = PARTS[namespace]
+    for air in sorted(FIXTURES.glob(pattern)):
+        here = tmp / f'{namespace}-{air.name}'
+        here.mkdir()
+        gen, cert, certified = test_lean.certify(binary, air, here, namespace, '', *flags)
+        text = cert.read_text()
+        assert certified == names, (air, certified)
+        for name, reason in excluded.items():
+            assert re.search(rf'^\* `{re.escape(name)}`: .*{re.escape(reason)}', text, re.M), (air, name, reason)
+        assert len(names) + len(excluded) == len(list(air.glob('*.json'))), air
+        assert f'{namespace}.AirCert' in text and 'import Air2Lean.CertAsm' in text, air
+        print(f'{air.relative_to(FIXTURES)}: {len(certified)} functions have a certificate')
+    return gen, cert
+
+
+def reject_generated(name, gen, cert, old, new, theorem):
+    """`old`, a text or a pattern, names what `reject_generated_first` replaces."""
+    if isinstance(old, re.Pattern):
+        found = old.search(gen.read_text())
+        assert found, (name, old)
+        old, new = found[0], found.expand(new)
+    test_lean.reject_generated_first(name, gen, cert, old, new, theorem, gen.parent)
+
+
+def reject_table(name, cert, old, new, theorem):
+    text = cert.read_text()
+    assert old in text, (name, old)
+    test_lean.reject_first(name, text.replace(old, new), theorem, cert.parent)
+
+
+def check_part(namespace, gen, cert):
+    test_lean.check_module(gen, cert, gen.parent)
+    print(f'{namespace}: the certificates check')
+    mutants = [(reject_generated, name, gen, cert, *mutation) for name, (part, *mutation) in GENERATED.items()
+               if part == namespace]
+    if namespace == 'Pack':
+        mutants += [(reject_table, name, cert, *mutation) for name, mutation in TABLE.items()]
+    test_lean.together(mutants)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('binary', type=Path)
+    parser.add_argument('--jobs', type=int, default=1, help='Lean processes at once')
+    args = parser.parse_args()
+    test_lean.LEAN_SLOTS = threading.Semaphore(args.jobs)
+    with tempfile.TemporaryDirectory() as tmp:
+        parts = [(namespace, *certify_part(args.binary, namespace, Path(tmp))) for namespace in PARTS]
+        test_lean.together([(check_part, *part) for part in parts])
+    print('certificates of assembly blocks: passed')
+
+
+if __name__ == '__main__':
+    main()
