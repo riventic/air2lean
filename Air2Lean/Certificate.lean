@@ -5803,9 +5803,9 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
     "theorem genC_fixpoint : FixpointC program genC concTable :=",
     s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
-    "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
+    PolicyCert.depth program.funcs.size ++ "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
     "result, panic and stop at a sync op that it has is the generated definition's. -/",
-    s!"{PolicyCert.depth program.funcs.size}theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC :=",
+    s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC :=",
     "  runConc_le_of_table run_le_gen genC_fixpoint (.of_answers (arms := genCArms)",
     s!"    ⟨{", ".intercalate (conc.toList.map (s!"⟨_, lookup_{declOf ·}⟩") ++ ["trivial"])}⟩",
     -- A proof for each item of `genCArms`, in their order.
@@ -6146,10 +6146,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "/-- The generated program satisfies every certified function's AIR equation. -/",
     "theorem gen_fixpoint : Fixpoint program gen table :=",
     s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
-    "/-- The AIR semantics restricted to the certified names, using the complete original",
+    PolicyCert.depth program.funcs.size ++ "/-- The AIR semantics restricted to the certified names, using the complete original",
     "program's lookup and cost policy, is below the",
     "generated program: every terminating AIR behaviour is the generated definition's. -/",
-    s!"{PolicyCert.depth program.funcs.size}theorem run_le_gen : Lean.Order.PartialOrder.rel (runOn program table) gen :=",
+    s!"theorem run_le_gen : Lean.Order.PartialOrder.rel (runOn program table) gen :=",
     "  run_le_of_table gen_fixpoint" ++ if !registry then "" else
       s!" (.of_answers (arms := genArms)\n    ⟨{", ".intercalate (frag.toList.map (s!"not_model lookup_{declOf ·.name}") ++
         called.toList.map (fun _ => "fun _ _ => rfl") ++ ["trivial"])}⟩)", ""]
