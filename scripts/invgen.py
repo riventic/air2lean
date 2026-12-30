@@ -114,6 +114,8 @@ FIRST = [
     ('tests/roadmap/loop-tactics/swap/Swap/Inv.lean', 'tests/roadmap/loop-tactics/swap', 'Swap.Gen', 'Swap'),
     ('tests/roadmap/loop-tactics/protocol/Waits/Inv.lean', 'tests/roadmap/loop-tactics/protocol', 'Waits.Forms',
      'Waits'),
+    ('tests/roadmap/loop-tactics/counted/Counts/Inv.lean', 'tests/roadmap/loop-tactics/counted', 'Counts.Forms',
+     'Counts'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -160,7 +162,7 @@ FIRST = [
 # the generated code of several translations (Air2Lean/InvGenProtocol.lean). No export is behind one, so the
 # generator gets no source map, and the fingerprint of a loop's code is the hash of the module.
 STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms', 'Proofs.Shared.Late.Forms',
-              'Proofs.Sync.Gate.IoForms', 'Waits.Forms'}
+              'Proofs.Sync.Gate.IoForms', 'Waits.Forms', 'Counts.Forms'}
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
 # specification module that states them (of the fixture root, or of the repository's own Lake
@@ -175,6 +177,9 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/protocol/Waits/Inv.lean': (
         'Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait', 'Zig.Handoff.wp_unlockRun',
                                       'Waits.SwapStep']),
+    'tests/roadmap/loop-tactics/counted/Counts/Inv.lean': (
+        'Proofs.Shared.MutexCounter.Protocol', [*(f'Zig.MutexCounter.{step}' for step in ('wp_lock', 'wp_incr', 'wp_unlock')),
+                                                'Counts.ResetStep']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (
