@@ -48,7 +48,7 @@ In the order in which it should be finished.
 | [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | at 8f466e0fbb 43 of 45 parts pass; part 5: #1660; part 11: `claude/v02-carry-total`; then all parts again |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
 | [P09](#p09-generated-invariants) | loop families without a generator (44 loops); join states of the patched arena's `alloc` | next families below |
-| [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | `claude/v01-asm-semantics`, `claude/v01-io-group`; steps 7 to 9 |
+| [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | `claude/v01-asm-semantics`, `claude/v01-futures`; steps 7 to 9 |
 | [V02](#v01-and-v02-certified-translation) | a certificate that Lean accepts for every accepted translation | `claude/v02-certs-accepted`; steps 7, 10 and 12 below |
 
 ### E03: environment operations
@@ -91,12 +91,12 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 21,858 functions of the committed exports that the translator accepts, the semantics covers 21,512
+Of the 21,858 functions of the committed exports that the translator accepts, the semantics covers 21,556
 (2026-12-29), and the generator writes a certificate for 12,538. Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
 at da969df82f, 865 are accepted since #1645; 198 of `interfaces/air` are rejected and not pinned. A complete run is owed
 and follows `claude/v02-certs-accepted`. The largest groups without semantics are inline
-assembly (105), flagged float operations (63) and `std.Io.Group` values and futures (42 each); a function can count in several.
+assembly (105), flagged float operations (63) and futures (42); a function can count in several.
 | Step | What is left | Branch |
 |---|---|---|
 | 1 | Census of what is missing on both sides | done |
