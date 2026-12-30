@@ -10764,119 +10764,119 @@
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "4871c5d2d0956d4ce693ae0ad304db1313ff2e031d1fbbab98eb2061d8d4bb3e"
+      "entry_sha256": "1741db2340334b4d3f544f4ebe4375e06bdb90a7be11c194901bd91ea2772691"
     },
     "tests/roadmap/fast-math/mutations.py#generated-strict-product": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "e75a07c7fd4811e0afacc8a191175cbc82fd235bc80d6457a468be67997cf225"
+      "entry_sha256": "fa71139f39eac0678bece452419179b9dcefb4a62f919497226f826a3d3dbb9a"
     },
     "tests/roadmap/fast-math/mutations.py#model-guard-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "a5bd83eb32b016bcac07c1d4609d3d2c9155830eb52e0e644e974faabc5c66da"
+      "entry_sha256": "fac1e5517ba10b6956e0a98f7eadc92cdb073c432637f0deb4ec3e0b99e2972f"
     },
     "tests/roadmap/fast-math/mutations.py#model-observe-strict": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "4c73e3535a5cae5050baf486c6c7a61c5d542eb9868cfe8cd41f1fa40a263304"
+      "entry_sha256": "acca8f4aa5a984c7150a926e1c32717383bc1d2def8c903453ef89d154922807"
     },
     "tests/roadmap/fast-math/mutations.py#regions-argument-ignored": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "c043bcec6279d996e52b487ca7ef9dd1ca38960479ee1efdea2d84f5aa763e77"
+      "entry_sha256": "6c15be1007040163e5343a99eeda1160317faef29b30b7dc165e7259e3cbfc9f"
     },
     "tests/roadmap/fast-math/mutations.py#regions-block-forgets": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "19238c25e4a2f295cd7ef4c68c98f8d408ac5de602d85a78c6a8adbcb01b6d51"
+      "entry_sha256": "eb1e5c0b7b2103f98dce32929e7450eae7eedc714b1c5086513ba995cc29115a"
     },
     "tests/roadmap/fast-math/mutations.py#regions-changed-value-kept": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "a730e11561680d78c52d383b740c379df5081866d4701e50acf4a5d33cf7b539"
+      "entry_sha256": "9c459aeb2222d90bbdeed04a274cce6571fd596d2b158ea80f88194ad78eae94"
     },
     "tests/roadmap/fast-math/mutations.py#regions-format-uncovered": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "497f6251236580c350ac87e7219a2f3039e2c831a9e2aa8cd0b501e09e7ffbc7"
+      "entry_sha256": "384b34d1da1cbfb66e57d8404e4d3ab77436090af2730ea23a9a35b2ba17f9c2"
     },
     "tests/roadmap/fast-math/mutations.py#regions-local-forgets": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "c3a3385252234b36e4dacd9eacb2e2d74b26c2b37e40eacbf760a2abe22b5142"
+      "entry_sha256": "f4cd5744e70a55fb43cca5bcd112aae97f116c3480ea6f9f20794345d192e271"
     },
     "tests/roadmap/fast-math/mutations.py#regions-loop-is-one-use": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "8e8d8fae6b2543a66030364b983e82f9e748240d0a8cd77204750862a1ff027c"
+      "entry_sha256": "14b042bad7da696529209c94dfae3e6f783747d4daa1f86e0df056163edcaf3d"
     },
     "tests/roadmap/fast-math/mutations.py#regions-result-ignored": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "0e8b5ef591e5fee1094bf0953fffa65bc15059848029ac346517e24a1b3995b2"
+      "entry_sha256": "e7dcf04718b698c2602ee5843e9e349c4e87c04cdaf21614b0f0c894cf953d95"
     },
     "tests/roadmap/fast-math/mutations.py#regions-shared-result-kept": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "eb7c4d94d7de04f94fed27593f4fd74bd4792885aa0a270ede33523fd9f86cce"
+      "entry_sha256": "473a41dcd6364ad9965bf664f91195c452c1e79d244648583d5a6208fffc0c07"
     },
     "tests/roadmap/fast-math/mutations.py#regions-store-ignored": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "12376fde0fbc08fc080b9697399903c5f576bb5f7070326eb05b2eb7b06ddbf0"
+      "entry_sha256": "54b0ce210fda324bf273617a046b1191dd1341448fc78b7b5490114f50dd89b7"
     },
     "tests/roadmap/fast-math/mutations.py#regions-strict-result-is-leaf": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "775d0604162091903371bf9a03f5e29961b27c0ccf383dcc3adc5b006b1d688d"
+      "entry_sha256": "23ffd7e453b005b06998ef1991edf8a416c459418649900652712a6a55365fdb"
     },
     "tests/roadmap/fast-math/mutations.py#regions-unknown-callee-ignored": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "ee4804b3f29cc722ca6a07f48e1c6aa6fbccec6528f6dc7df319fa9cc37a27ce"
+      "entry_sha256": "8aecb19dbabe91b9be3d71796ab6a00e629685f8c0e2ea8926f4ac57e4acc3ab"
     },
     "tests/roadmap/fast-math/mutations.py#rule-lanes-unguarded": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "d18f041295d6f29725597b047164976ec65fba05911c5a62db7a7ec245619f5b"
+      "entry_sha256": "d75f22abdb5786169d3bf180a9a959439e49e6b1b877b86cf51ea0761f60dabd"
     },
     "tests/roadmap/fast-math/mutations.py#rule-observe-strict": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fast-math/check.sh"
       },
-      "entry_sha256": "e06a23ed2356205acb4be2c4d031d5834f4f5121355cf1ac192c6e4cee698655"
+      "entry_sha256": "bf8ce2aa30e58a302e7fe646404f1bcd902178d2c860c5d0e509bd4c5afb8c27"
     },
     "tests/roadmap/float-routes/mutations.py#routes-any-backend": {
       "killed_by": {

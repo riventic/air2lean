@@ -576,4 +576,20 @@ theorem roundRat_ne_zero_spec (fmt : FloatFmt) (neg : Bool) {q : Rat} (hq : q �
   apply roundRat_m0_le hn hd fmt.prec
   omega
 
+/-! ## The error of one rounding (bounds: `Error.lean`) -/
+
+namespace FloatFmt
+
+/-- Unit roundoff `u = 2^-prec`. -/
+def unitRoundoff (fmt : FloatFmt) : Rat := (2 : Rat) ^ (-(fmt.prec : Int))
+
+/-- Absolute underflow error `η = 2^(emin - prec)`: half the subnormal spacing. -/
+def underflowError (fmt : FloatFmt) : Rat := (2 : Rat) ^ (fmt.emin - fmt.prec)
+
+/-- Overflow threshold `2^emax`. Every exact value of smaller magnitude rounds to a finite
+value. It is conservative: magnitudes below `(2 - 2^-prec)·2^emax` also stay finite. -/
+def overflowBound (fmt : FloatFmt) : Rat := (2 : Rat) ^ fmt.emax
+
+end FloatFmt
+
 end Zig
