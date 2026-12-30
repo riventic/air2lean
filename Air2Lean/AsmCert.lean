@@ -85,6 +85,14 @@ def reason (device : Option DeviceContract) (f : Func) : Except String Unit := d
     if i.op matches .asm .. then
       discard <| (block device f i).mapError (s!"inst {i.id}: " ++ ·)
 
+/-- Why `f` has no certificate for its local `a`, which the generated code and the semantics keep in different places. -/
+def placed (f : Func) (a : InstId) : String :=
+  let written := f.allInsts.any fun i => match i.op with
+    | .asm _ _ _ outputs _ => outputs.any fun o => o.ref.any (!Sem.clearOf a ·)
+    | _ => false
+  if written then "a local that an assembly block writes: `Locals` in the generated code, a stack block in the semantics"
+  else "a local that the translator and the semantics place differently"
+
 /-- The blocks of `f`, which has a certificate. -/
 def blocks (f : Func) : Array Block :=
   f.allInsts.filterMap fun i => (block none f i).toOption

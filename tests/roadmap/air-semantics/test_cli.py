@@ -49,6 +49,7 @@ EXCLUDED = {
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
+    'asm': ['asm.bswap32', 'asm.lzcnt64', 'asm.popcnt64'],
     'atomics': ['atomic.Value(u32).init', 'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.mpWriter',
                 'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.sbRelaxed', 'atomics.stackPush',
                 'atomics.twoPlusTwoW', 'atomics.ww'],
@@ -484,7 +485,7 @@ def check_census(binary, work):
 
 def check_no_escape_hatches():
     paths = [*sorted((ROOT / 'Air2Lean').glob('Sem*.lean')), *sorted((ROOT / 'Air2Lean').glob('Canon*.lean')),
-             *sorted((ROOT / 'Air2Lean').glob('Renumber*.lean')), ROOT / 'Air2Lean/Certificate.lean',
+             *sorted((ROOT / 'Air2Lean').glob('Renumber*.lean')), *(ROOT / 'Air2Lean' / name for name in ('AsmCert.lean', 'CertAsm.lean', 'Certificate.lean')),
              *(ROOT / 'Proofs' / ex.capitalize() / 'AirCert.lean' for ex in EXAMPLES)]
     for path in paths:
         code = re.sub(r'/-.*?-/|--[^\n]*', '', path.read_text(), flags=re.S)

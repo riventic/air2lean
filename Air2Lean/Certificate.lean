@@ -2486,7 +2486,7 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     throw s!"inst {i.id}: a read-only copy, a value in the semantics and a local of the translator"
   for a in allocs do
     if regs.contains a == sh.escaping.contains a then
-      throw s!"inst {a}: a local that the translator and the semantics place differently"
+      throw s!"inst {a}: {AsmCert.placed f a}"
   let top := f.body
   unless (Sem.slotsOf f).map (·.1) == sh.escaping.toList do
     throw "escaping locals out of the translator's order"

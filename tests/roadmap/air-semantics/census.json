@@ -83,7 +83,7 @@
   "a load that nothing reads (`Zig.loadDiscardBytes`), whose undefined bytes only the semantics rejects":
    {"alloc-slots": 2, "error-tracing": 20, "runtime-tags": 8, "try-pointers": 140, "undef-values": 2},
   "a local that the translator and the semantics place differently":
-   {"alloc-arena": 40, "alloc-budget": 6, "alloc-fba": 12, "alloc-pools": 4, "alloc-slots": 4, "alloc-translated": 48, "alloc-wrappers": 4, "allocation-policy": 8, "architecture-audit": 2, "big-endian": 28, "build-modes": 2, "byte-sentinel": 4, "cond-broadcast": 2, "cond-cancel": 10, "cond-late": 6, "cond-timeout": 5, "deadline-budget": 2, "emit-large": 9, "enc-exactness": 1, "env-boundaries": 12, "event-reuse": 1, "examples/layout": 10, "examples/lists": 7, "examples/sync": 14, "examples/variants": 5, "interfaces": 224, "io-open": 6, "io-threaded": 16, "lang-long-tail": 19, "loop-tactics": 14, "nan-bits": 2, "noalias": 1, "packed-casts": 17, "perf-budgets": 11, "pointer-atomics": 9, "pointer-bytes": 2, "pointer-width": 2, "union-values": 4},
+   {"alloc-arena": 40, "alloc-budget": 6, "alloc-fba": 12, "alloc-pools": 4, "alloc-slots": 4, "alloc-translated": 48, "alloc-wrappers": 4, "allocation-policy": 8, "architecture-audit": 2, "asm-a64": 12, "asm-effects": 11, "asm-identity": 6, "big-endian": 28, "build-modes": 2, "byte-sentinel": 4, "cond-broadcast": 2, "cond-cancel": 10, "cond-late": 6, "cond-timeout": 5, "deadline-budget": 2, "emit-large": 9, "enc-exactness": 1, "env-boundaries": 12, "event-reuse": 1, "examples/asm": 4, "examples/layout": 10, "examples/lists": 7, "examples/sync": 14, "examples/variants": 5, "interfaces": 224, "io-open": 6, "io-threaded": 16, "lang-long-tail": 19, "loop-tactics": 14, "nan-bits": 2, "noalias": 1, "packed-casts": 17, "perf-budgets": 12, "pointer-atomics": 9, "pointer-bytes": 2, "pointer-width": 2, "union-values": 4},
   "a loop in a function with a parameter of a tagged union":
    {"cond-timeout": 1, "io-threaded": 2},
   "a loop over a tagged union":
@@ -136,6 +136,8 @@
    {"array-values": 4, "illegal-behavior": 3},
   "a slicing whose sentinel the code does not check":
    {"illegal-behavior": 2},
+  "a spin hint: a scheduling point of the thread model (`Zig.spinLoopHintC`, not staged)":
+   {"idle-loops": 1},
   "a splat to a type outside the fragment":
    {"c-libc": 5, "illegal-behavior": 1, "zig017": 1},
   "a split body (`<fn>.part<id>` definitions)":
@@ -186,14 +188,14 @@
    {"packed-casts": 3},
   "an aggregate outside the fragment":
    {"big-endian": 12, "fast-math": 2, "lang-long-tail": 3, "nan-bits": 4, "pointer-width": 3, "vector-layouts": 36},
+  "an assembly block that the device contract declares, whose meaning is its trace":
+   {"volatile-effects": 2},
   "an atomic op on a type outside the fragment: an open enum":
    {"big-endian": 9},
   "an escaping local allocated in or after a loop":
    {"array-values": 2, "cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/threadsync": 5, "extern-abi": 2, "loop-tactics": 2},
   "an indirect call that can reach a function outside the program (a registry model, stage 6)":
    {"address-reuse": 1, "callbacks": 19},
-  "an instruction outside the fragment: `asm`":
-   {"asm-a64": 42, "asm-effects": 24, "asm-identity": 18, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
   "an instruction outside the fragment: `fastUn`":
    {"fast-math": 55},
   "an instruction outside the fragment: `vectorStoreElem`":
@@ -231,7 +233,7 @@
   "calls `…`, an OS primitive without a certificate rule":
    {"address-reuse": 4, "alloc-arena": 10, "alloc-translated": 32, "allocation-policy": 10, "big-endian": 6, "c-libc": 1, "cond-broadcast": 1, "cond-timed": 17, "event-reuse": 6, "event-timed": 13, "examples/threadsync": 20, "global-init": 6, "idle-loops": 1, "io-clock": 8, "io-threaded": 14, "thread-rwlock": 12, "unfair-lock": 38},
   "calls `…`, which is outside the fragment":
-   {"address-reuse": 12, "alloc-arena": 94, "alloc-budget": 26, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 18, "alloc-translated": 168, "alloc-wrappers": 6, "allocation-policy": 62, "asm-a64": 3, "asm-effects": 3, "big-endian": 102, "byte-sentinel": 24, "c-libc": 12, "callbacks": 23, "cond-broadcast": 3, "cond-cancel": 12, "cond-late": 9, "cond-timed": 100, "cond-timeout": 8, "deadline-budget": 2, "detached-threads": 4, "emit-large": 18, "env-boundaries": 16, "event-reuse": 60, "event-timed": 68, "examples/lists": 51, "examples/sync": 26, "examples/threadsync": 148, "extern-abi": 28, "global-init": 54, "interfaces": 528, "io-clock": 54, "io-open": 31, "io-threaded": 98, "lang-long-tail": 96, "loop-tactics": 29, "noalias": 6, "perf-budgets": 19, "pointer-atomics": 27, "pointer-bytes": 4, "pointer-width": 38, "std-sha2": 40, "thread-rwlock": 160, "try-pointers": 15, "tuple-memory": 12, "two-locks": 5, "undef-locals": 2, "undef-operands": 4, "undef-values": 78, "unfair-lock": 12, "union-field-write": 2},
+   {"address-reuse": 12, "alloc-arena": 94, "alloc-budget": 26, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 18, "alloc-translated": 168, "alloc-wrappers": 6, "allocation-policy": 62, "big-endian": 102, "byte-sentinel": 24, "c-libc": 12, "callbacks": 23, "cond-broadcast": 3, "cond-cancel": 12, "cond-late": 9, "cond-timed": 100, "cond-timeout": 8, "deadline-budget": 2, "detached-threads": 4, "emit-large": 18, "env-boundaries": 16, "event-reuse": 60, "event-timed": 68, "examples/lists": 51, "examples/sync": 26, "examples/threadsync": 148, "extern-abi": 28, "global-init": 54, "interfaces": 528, "io-clock": 54, "io-open": 31, "io-threaded": 98, "lang-long-tail": 96, "loop-tactics": 29, "noalias": 6, "perf-budgets": 19, "pointer-atomics": 27, "pointer-bytes": 4, "pointer-width": 38, "std-sha2": 40, "thread-rwlock": 160, "try-pointers": 15, "tuple-memory": 12, "two-locks": 5, "undef-locals": 2, "undef-operands": 4, "undef-values": 78, "unfair-lock": 12, "union-field-write": 2},
   "calls `…`: `Io.async` and `Io.Future` have no certificate rule (V02)":
    {"futures": 26, "opaque-pointers": 16},
   "can call `…` through a pointer, an open function type with a parameter of a tagged union":

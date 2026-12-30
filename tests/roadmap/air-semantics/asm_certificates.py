@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_lean  # noqa: E402
 
 FIXTURES = test_lean.ROOT / 'tests/roadmap'
-PLACED = 'a local that the translator and the semantics place differently'
+PLACED = 'a local that an assembly block writes: `Locals` in the generated code, a stack block in the semantics'
 # namespace -> (the exports of a fixture, its certified functions, the others with their reason, the translator's flags).
 PARTS = {
     'Pack': ('asm-identity/air/pack/*', ['pack.bgr565', 'pack.rgb565'], {}, []),

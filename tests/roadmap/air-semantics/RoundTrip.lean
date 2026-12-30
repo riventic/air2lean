@@ -1,5 +1,6 @@
 import Air2Lean.Main
 import Air2Lean.Certificate
+import Proofs.Asm.AirCert
 import Proofs.Atomics.AirCert
 import Proofs.Basic.AirCert
 import Proofs.Errors.AirCert
@@ -76,6 +77,7 @@ def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
       throw (IO.userError s!"{f.name}: the exported program's AIR is not the golden AIR before the rewrites")
   IO.println s!"{dir}: {raw.funcs.size} exported AIR terms bound"
 
+#eval checkTable "tests/golden/asm/air" Asm.AirCert.table Asm.AirCert.program
 #eval checkTable "tests/golden/atomics/air" Atomics.AirCert.table Atomics.AirCert.program
 #eval checkTable "tests/golden/atomics/air" Atomics.AirCert.concTable Atomics.AirCert.program
 #eval checkTable "tests/golden/basic/air" Basic.AirCert.table Basic.AirCert.program
@@ -97,6 +99,7 @@ def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
 #eval checkTable "tests/golden/variants/air" Variants.AirCert.table Variants.AirCert.program
 #eval checkTable "tests/golden/vectors/air" Vectors.AirCert.table Vectors.AirCert.program
 
+#eval checkRaw "tests/golden/asm/air" Asm.AirCert.rawProgram
 #eval checkRaw "tests/golden/atomics/air" Atomics.AirCert.rawProgram
 #eval checkRaw "tests/golden/basic/air" Basic.AirCert.rawProgram
 #eval checkRaw "tests/golden/errors/air" Errors.AirCert.rawProgram
