@@ -1729,7 +1729,7 @@ theorem wp_spawn {tgt : Tgt} {k : Nat} {s : σ} {G : ThreadId → Gh} {m : Mem} 
         (Thread.fork.run { m₁ with current := 0 }).run = some (.ok (child, m')) ∧
         (proto n bumpOf).inv (Conc.upd G₁ 0 (.main k [] 0)) m₁) G m d :=
   WP.spawnC fun k' hk => ⟨.main k [] 0, hi, fun G₁ m₁ hg₁ hie₁ => ⟨_, ht, fun child m₂ hf =>
-    ⟨child, G₁, m₁, rfl, by omega, rfl, hf, by rw [← hg₁, Conc.upd_same]; exact hie₁⟩⟩⟩
+    ⟨child, G₁, m₁, rfl, by omega, rfl, hf, by rw [← hg₁, upd_same]; exact hie₁⟩⟩⟩
 
 /-- **`main`'s store of the handle** of thread `k + 1`, which it spawned from the memory `m₁`. -/
 theorem wp_handle {k : Nat} {q : Ptr} {child : ThreadId} {s : σ} {G₁ : ThreadId → Gh} {m₁ m : Mem} {d : Nat} (hk : k < 4)
