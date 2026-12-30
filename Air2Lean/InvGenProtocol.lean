@@ -470,7 +470,7 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
     (entries : Array Entry) (rule : Name) (xs : Array Expr) (after : After) : MetaM String := do
   let text := show' ns
   let common := rounds.foldl (init := (rounds[0]?.map (·.counters)).getD #[]) fun cs r =>
-    cs.filter fun c => r.counters.any fun c' => c'.value == c.value && c'.step == c.by
+    cs.filter fun c => r.counters.any fun c' => c'.value == c.value && c'.step == c.step
   let some main := common.find? (·.tested) <|> common[0]?
     | throwError "{moved}, so no place is the same at every iteration, and no local counts the iterations"
   withLocalDeclD `v (mkConst ``Nat) fun v => do
@@ -501,7 +501,7 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
       | throwError "{moved}, and {found.size} variables of the step `{rule}` give the place by the local `{shown}`, \
           to which an iteration adds {main.step}"
     -- the locals at the start
-    let mut same := common.filter fun c => c.value != main.value && c.step == main.by
+    let mut same := common.filter fun c => c.value != main.value && c.step == main.step
     for entry in entries do
       let start (c : Counter) : Option Nat := (entry.starts.find? (·.1 == c.value)).map (·.2)
       let some n := start main

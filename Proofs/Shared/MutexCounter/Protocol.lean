@@ -465,7 +465,7 @@ theorem wp_lock (hn : (proto Lo workOf).cost = none) (hLc : Lo.c = mi.c) {p : Pt
   mi.lock_wp fits hn hp hLc t (gOut ids rp k) rfl trivial trivial hpl io hgv G m d hi
 
 /-- **The holder's store of the counter's next value**: its increment `k + 1`. -/
-theorem wp_incr {p : Ptr} (hp : p = Lo.st.ptr.add (Lo.mo + 4)) {v : BitVec 32} {t : ThreadId} {G : ThreadId → Gh}
+theorem wp_incr (hn : (proto Lo workOf).cost = none) {p : Ptr} (hp : p = Lo.st.ptr.add (Lo.mo + 4)) {v : BitVec 32} {t : ThreadId} {G : ThreadId → Gh}
     {m : Mem} {d : Nat} {rp rL : Res} {k : Nat} (hk : k < 2)
     (hv : v = BitVec.ofNat 32 (sum (upd (fun u => (G u).2) t (.work ids k)) + 1))
     (hi : (proto Lo workOf).inv (upd G t (gHold ids rp k rL)) m) (hc : m.current = t) :
@@ -482,7 +482,7 @@ theorem wp_incr {p : Ptr} (hp : p = Lo.st.ptr.add (Lo.mo + 4)) {v : BitVec 32} {
       (BitVec.ofNat 32 (sum (upd (fun u => (G u).2) t (.work ids k)) + 1))))
     (by fsym) (fun r hr => ?_) (fun _ r hr => ?_) (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩)
     (fun rX m' r _ hu _ hs _ _ => U_hold (shape_next hsh hk) hu hs)
-    (fun _ m' r hc' _ _ hi' => ⟨Nat.le_refl _, hc', r, by rwa [upd_upd] at hi'⟩)
+    (fun _ m' r hc' _ _ hi' => ⟨Nat.le_refl _, hc', r, by rwa [upd_upd] at hi'⟩) (.inr hn)
   · have hr' : R Lo (fun u => (upd G t (gHold ids rp k rL) u).2) r := hr
     rw [hX] at hr'; exact hr'
   · show R Lo (fun u => (upd (upd G t (gHold ids rp k rL)) t (gHold ids rp (k + 1) r) u).2) r
