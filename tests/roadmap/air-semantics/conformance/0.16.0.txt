@@ -45,6 +45,7 @@ iogroup.groupConcurrent
 iogroup.groupCounter
 layout.addrEq
 layout.align4
+layout.applyOp
 layout.asConst
 layout.bitsToFloat
 layout.bumpDigit
