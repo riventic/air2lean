@@ -25,19 +25,19 @@ open Zig Zig.Asm AsmEffects
 /-! ## The blocks, from the instruction model (no hypothesis) -/
 
 /-- `incl %[x]` on a `+m` operand. -/
-theorem incm_block (x : BitVec 32) : airIsaFx_2840265087 x = x + 1 := by simp [zig_unfold]
+theorem incm_block (x : BitVec 32) : airIsaFx_3456402958 x = x + 1 := by simp [zig_unfold]
 
 /-- `incl %[y]` on a `+m` local. -/
-theorem incLocal_block (x : BitVec 32) : airIsaFx_2360474586 x = x + 1 := by simp [zig_unfold]
+theorem incLocal_block (x : BitVec 32) : airIsaFx_2136647798 x = x + 1 := by simp [zig_unfold]
 
 /-- `movq %[v], %[x]` to an `=m` operand. -/
-theorem setm_block (v : BitVec 64) : airIsaFx_2229968081 v = v := by simp [zig_unfold]
+theorem setm_block (v : BitVec 64) : airIsaFx_3092405345 v = v := by simp [zig_unfold]
 
 /-- `movl`/`xchgl`/`movl` through `eax`: the two `+m` operands are swapped. -/
-theorem swapm_block (x y : BitVec 32) : airIsaFx_3102165980 x y = (y, x) := by simp [zig_unfold]
+theorem swapm_block (x y : BitVec 32) : airIsaFx_465322390 x y = (y, x) := by simp [zig_unfold]
 
 /-- `addq %[v], %[x]` on a `+r` operand. -/
-theorem addr_block (v x : BitVec 64) : airIsaFx_2072205809 v x = x + v := by simp [zig_unfold]
+theorem addr_block (v x : BitVec 64) : airIsaFx_3178824796 v x = x + v := by simp [zig_unfold]
 
 theorem incm_eq (p : Ptr) :
     incm p = (load (BitVec 32) 4 p >>= fun x => store 4 p (x + 1)) := by

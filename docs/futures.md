@@ -137,7 +137,9 @@ start the task.
 The AIR of both versions is exported by `scripts/fixture-exports.py` from `exports.json`. The
 retained `Futures/Gen.lean` and `FuturesEnv17/Gen.lean` are the 0.17.1 translations. `check.sh` translates both exports and
 checks `Futures/Proofs.lean`, `Futures/Strict.lean`, `Futures/Runtime.lean` and `FallibleRuntime.lean` over each
-version's translation. The text is the same for both versions.
+version's translation. The text is the same for both versions. `Semantics.lean` runs the exported AIR by the AIR semantics
+(`Air2Lean/Sem.lean`, [air-semantics.md](air-semantics.md#concurrent-functions)), tasks included: at every schedule it has
+the outcome of the generated code and the same number of choices at each stop.
 
 ### An environment operation in a task
 

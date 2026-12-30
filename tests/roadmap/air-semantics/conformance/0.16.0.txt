@@ -1,3 +1,7 @@
+asm.bswap32
+asm.divmod
+asm.lzcnt64
+asm.popcnt64
 atomics.mpRelAcq
 atomics.mpRelaxed
 atomics.sbRelaxed
@@ -37,6 +41,8 @@ floats.fitness
 floats.hypot2
 floats.isNan
 floats.lerp
+iogroup.groupConcurrent
+iogroup.groupCounter
 layout.addrEq
 layout.align4
 layout.asConst
@@ -120,6 +126,13 @@ slices.subZ
 slices.sumMid
 slices.sumZ
 slices.total
+sync.gatePair
+sync.handoff
+sync.handoffAll
+sync.mutexCounter
+sync.rwLockRead
+sync.rwLockSnapshotPair
+sync.semaphoreCounter
 threads.claimOnce
 threads.disjoint
 threads.parallelCounter

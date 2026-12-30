@@ -197,6 +197,29 @@ theorem RowCall.run_eq {σ α : Type} (c : RowCall Tgt α) : (c.run : CM Tgt σ 
   congr 1
   simp only [StateT.run_lift, map_bind, map_pure, bind_pure]
 
+/-- `Future.await` and `Future.cancel` do not depend on the locals either. They are no `RowCall`: they take the
+dictionary of the result. -/
+theorem consumeC_same {α : Type} [Zig.Enc α] (p slot : Zig.Ptr) (tid : Zig.ThreadId) :
+    SameTree (Zig.consumeC p slot tid : CM Tgt σ₁ α) (Zig.consumeC p slot tid : CM Tgt σ₂ α) :=
+  .bind (.lift _) fun _ => .bind (.lift _) fun _ => .bind (.lift _) fun _ => .lift _
+
+theorem awaitC_same {α : Type} [Zig.Enc α] (io : Zig.Io) (p : Zig.Ptr) :
+    SameTree (Zig.awaitC io p : CM Tgt σ₁ α) (Zig.awaitC io p : CM Tgt σ₂ α) := by
+  unfold Zig.awaitC
+  refine .bind (.lift _) fun x => ?_
+  split
+  · exact .lift _
+  · exact .bind (.lift _) fun _ => consumeC_same _ _ _
+
+theorem cancelC_same {α : Type} [Zig.Enc α] (io : Zig.Io) (p : Zig.Ptr) :
+    SameTree (Zig.cancelC io p : CM Tgt σ₁ α) (Zig.cancelC io p : CM Tgt σ₂ α) := by
+  unfold Zig.cancelC
+  refine .bind (.lift _) fun x => ?_
+  split
+  · exact .lift _
+  · exact .bind (.lift _) fun _ => .bind (.lift _) fun _ => .bind (.lift _) fun _ =>
+      .bind (consumeC_same _ _ _) fun _ => .bind (.lift _) fun _ => .pure _
+
 end Rows
 
 /-! ## The law at each operation, as a rewrite

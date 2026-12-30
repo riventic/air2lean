@@ -131,6 +131,13 @@ theorem ioEnc_roundTrips {f : Func} {n : Nat} {t : TyId} {e : Zig.Enc Value} (ht
   split at he <;> cases he
   exact .via rfl (readsBack_of_lawful (inferInstance : Zig.LawfulEnc Zig.Io) ⟨⟩)
 
+/-- An `Io.Group` without tasks. -/
+theorem ioGroupEnc_roundTrips {f : Func} {n : Nat} {t : TyId} {e : Zig.Enc Value} (ht : f.types[t]? = some .ioGroup)
+    (he : encOf f (n + 1) t = some e) : RoundTrips e (.handle .ioGroup) := by
+  simp only [encOf, ht] at he
+  split at he <;> cases he
+  exact .via rfl (readsBack_of_lawful (inferInstance : Zig.LawfulEnc Zig.IoGroup) ⟨⟩)
+
 /-! ## Pointers and slices -/
 
 theorem ptrEnc_lawful (w : PtrWidth) : @Zig.LawfulEnc Zig.Ptr (Zig.ptrEnc w) :=

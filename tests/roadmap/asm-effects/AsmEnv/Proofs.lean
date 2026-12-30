@@ -59,20 +59,20 @@ theorem random_reads {m m' : Mem} {v : BitVec 64} (locs : List Loc)
 
 /-- `movq %[x], %[ret]` from an `m` input is the identity: from the instruction model (the
 block is a defined function, A02), no hypothesis. -/
-theorem loadm_block (x : BitVec 64) : airIsa_1506351414 x = x := by simp [zig_unfold]
+theorem loadm_block (x : BitVec 64) : airIsa_3405114551 x = x := by simp [zig_unfold]
 
 /-- An `m` input is its value: `loadm` is the load. -/
 theorem loadm_eq (p : Ptr) : loadm p = load (BitVec 64) 8 p := by
   simp [loadm, loadm_block, StateT.run'_eq, StateT.run_monadLift]
 
 theorem fill_eq (p : Ptr) (n : BitVec 64) (b : BitVec 8) :
-    fill p n b = writeRegion p n.toNat (airIsaFx_2696465393 b n).2.2 := by
+    fill p n b = writeRegion p n.toNat (airIsaFx_1238397235 b n).2.2 := by
   simp [fill, StateT.run'_eq, StateT.run_bind, callM, StateT.run_lift]
 
 /-- `rep stosb` stores `al` into each of its `rcx` bytes: from the string instruction model
 (`ZigLean/Isa/X86String.lean`, A02 phase 5), no hypothesis. -/
 theorem fill_block (b : BitVec 8) (n : BitVec 64) :
-    (airIsaFx_2696465393 b n).2.2 = (List.replicate n.toNat [Byte.int b]).flatten.toArray := by
+    (airIsaFx_1238397235 b n).2.2 = (List.replicate n.toNat [Byte.int b]).flatten.toArray := by
   have hx : BitVec.extractLsb' 0 8 (b.setWidth 64) = b := by
     apply BitVec.eq_of_toNat_eq
     have := b.isLt
@@ -100,13 +100,13 @@ theorem fill_zero (p : Ptr) (b : BitVec 8) (m : Mem) : (fill p 0 b).run m = pure
 
 theorem copy_eq (d s : Ptr) (n : BitVec 64) :
     copy d s n = (guard [(d, n.toNat), (s, n.toNat)] >>= fun _ => readRegion s n.toNat >>= fun r =>
-      writeRegion d n.toNat (airIsaFx_2096841937 n r).2.2.2) := by
+      writeRegion d n.toNat (airIsaFx_3078613810 n r).2.2.2) := by
   simp [copy, StateT.run'_eq, StateT.run_bind, callM, StateT.run_lift]
 
 /-- `rep movsb` copies the `rcx` bytes it reads, one by one: from the string instruction model,
 no hypothesis. -/
 theorem copy_block (n : BitVec 64) (r : Array Byte) :
-    (airIsaFx_2096841937 n r).2.2.2 = ((List.range n.toNat).map (r.getD · .undef)).toArray := by
+    (airIsaFx_3078613810 n r).2.2.2 = ((List.range n.toNat).map (r.getD · .undef)).toArray := by
   simp [zig_unfold, Isa.X86.StrBlock.written, Isa.X86.StrBlock.count, Isa.X86.StrBlock.arg,
     Isa.X86.StrBlock.run_movs, Isa.Width.bytes, Isa.Width.bits, Isa.X86.StrBlock.rcx]
 
@@ -133,7 +133,7 @@ theorem copy_frame {d s : Ptr} {n : BitVec 64} {m m' : Mem}
       rfl
   subst hm₀
   obtain ⟨r, m₁, hr, hw⟩ := run_bind_ok (x := readRegion s n.toNat)
-    (f := fun r => writeRegion d n.toNat (airIsaFx_2096841937 n r).2.2.2) hrest
+    (f := fun r => writeRegion d n.toNat (airIsaFx_3078613810 n r).2.2.2) hrest
   obtain ⟨blk, -, hb, hf⟩ := Frame.of_writeRegion_run hw
   exact ⟨blk, hb, by simpa using (Frame.of_readRegion_run [] hr).trans hf⟩
 

@@ -609,6 +609,8 @@ theorem encIn_encOf (f : Func) :
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
     · split at he <;> cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
+    · split at he <;> cases he
+      exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_handleBytes _ _)
     · split at he
       · obtain ⟨pw, rfl⟩ := ptrValEnc_some he
         refine encIn_via _ _ _ fun v a hv ha => ?_
@@ -686,6 +688,22 @@ theorem encIn_encOf (f : Func) :
     · next ht =>
       simp only [ht] at hsf
       exact encIn_errUnionEncOf he fun e' he' => ih _ _ he' hsf
+    · next ht =>
+      simp only [ht] at hsf
+      unfold futureEncOf at he
+      split at he
+      · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 (Option.eq_some_of_filter_eq_some he)
+        refine encIn_via _ _ _ fun v a hv ha => ?_
+        have hbase : BytesIn R (Zig.writeBytes (Array.replicate (@Zig.Future.size Value e') .undef) 0
+            (Zig.Future.taskBytes a.task)) :=
+          BytesIn.writeBytes (BytesIn.of_noFrag (noFrag_replicate_undef _))
+            (BytesIn.of_noFrag (noFrag_handleBytes _ _)) _
+        have some {r : Value} (h : (Value.optSome r).PtrsIn R) : r.PtrsIn R := h
+        unfold futureOf? at ha
+        split at ha <;> cases ha
+        · exact hbase
+        · exact BytesIn.writeBytes hbase (ih _ _ he' hsf _ (some hv.2.1)) _
+      · cases he
     · cases he
 
 /-- An error's code in a representation cast holds no pointer. -/
@@ -1781,7 +1799,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   | .alloc => regAlloc f i.id i.ty
   | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
   | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ | .runtimeNavPtr _
-  | .retAddr | .libm .. => false
+  | .retAddr | .libm .. | .asm .. => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
@@ -2848,7 +2866,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     {env : Env} (hg : GlobalsRo m₀ f) (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
       | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ | .retAddr | .libm .. => False
+        | .runtimeNavPtr _ | .retAddr | .libm .. | .asm .. => False
       | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (evalMem f env i) := by
@@ -3105,7 +3123,7 @@ theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : In
     {S : List ViewCall} {i : Inst} (h : roInst f V VT S i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
     | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ | .retAddr | .libm .. => False
+        | .runtimeNavPtr _ | .retAddr | .libm .. | .asm .. => False
     | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
@@ -3652,7 +3670,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       | (exfalso; apply h21; rfl)
       | (exfalso; apply h22; rfl)
       | (exfalso; apply h23; rfl)
-      | (simp only [execInst, evalStep_memM]
+      | (simp only [execInst, evalStep_memM, asmOp, Bool.false_eq_true, ↓reduceIte]
          exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
 
@@ -4355,6 +4373,14 @@ theorem viewAgreeing_inner {p : Prog} [Models p] {ns : List String} {G : Oracle}
   · rename_i h; exact h hn m hm
   · exact .inl ⟨rfl, rfl⟩
 
+theorem viewAgreeing_le {p : Prog} [Models p] {ns : List String} {G : Oracle} {m₀ : Mem} : viewAgreeing p ns G m₀ ⊑ G :=
+  fun n args m => by
+    show viewAgreeing p ns G m₀ n args m ⊑ _
+    unfold viewAgreeing
+    split
+    · exact PartialOrder.rel_refl
+    · exact FlatOrder.rel.bot
+
 /-- **Recursive views, exactly.** The body of a function `f` of `ns`, run with its view, does not leave
 `viewAgreeing` when `G` is the body's value (`hview`, `hG`). The generated definitions are the least
 answers with this property, which a certificate proves by their fixpoint induction for every oracle, so
@@ -4372,12 +4398,7 @@ theorem viewAgreeing_closed {p : Prog} [Models p] {ns : List String} {G : Oracle
       RelLe false (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((run p c.name vs).run m) ((G c.name vs).run m₀)) :
     (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ ⊑ (viewAgreeing p ns G m₀ n args).run m₀ := by
-  have hle : viewAgreeing p ns G m₀ ⊑ G := fun n args m => by
-    show viewAgreeing p ns G m₀ n args m ⊑ _
-    unfold viewAgreeing
-    split
-    · exact PartialOrder.rel_refl
-    · exact FlatOrder.rel.bot
+  have hle : viewAgreeing p ns G m₀ ⊑ G := viewAgreeing_le
   rcases Result.stuck_or_eq (execFuncV_le hle p V f args m₀) with h | h
   · rw [show (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = stuck from h]
     exact FlatOrder.rel.bot

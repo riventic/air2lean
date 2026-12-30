@@ -1,4 +1,5 @@
 import Air2Lean.ModelRegistry
+import Air2Lean.SemAsm
 import Init.Data.Array.Find
 import Init.Data.Array.Lemmas
 
@@ -211,6 +212,8 @@ including functions outside an individual certificate's supported fragment. -/
 structure Program where
   funcs : Array Func
   models : Array ModelBinding := #[]
+  /-- What each assembly block computes (`Air2Lean/SemAsm.lean`); without an answer a block is stuck. -/
+  asm : AsmRun := .none
 
 /-- Lookup never invents a body for an absent source function. -/
 def Program.lookup (p : Program) (name : String) : Option Func :=

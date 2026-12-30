@@ -41,11 +41,26 @@ LEAN_ERROR = re.compile(r"^\S.*:\d+:\d+: error")
 
 
 def fnv1a(text: str) -> int:
-    """`Air2Lean/Emit.lean`'s `asmDefName` hash: FNV-1a over code points, mod 2^32."""
+    """`Air2Lean/AsmIdentity.lean`'s `AsmIdentity.hash`: FNV-1a over code points, mod 2^32."""
     h = 0x811C9DC5
     for c in text:
         h = ((h ^ ord(c)) * 0x01000193) & 0xFFFFFFFF
     return h
+
+
+def identity_key(op: dict) -> str:
+    """`AsmIdentity.key` of an x86_64 `isa` block without memory regions or pointer operands."""
+    def text(s: str) -> str:
+        return f"{len(s)}:{s}"
+
+    def items(xs: list) -> str:
+        return f"{len(xs)}[{''.join(xs)}]"
+
+    def operands(xs: list) -> str:
+        return items([f"{text(name)}{text(constraint)}{bits};0" for constraint, name, bits in xs])
+
+    return (text("x86_64") + text(op["source"]) + operands(op["outputs"]) + operands(op["inputs"])
+            + items([text(c) for c in op["clobbers"]]) + items([]) + "1")
 
 
 def asm_ops(air_dir: Path = AIR) -> dict[str, dict]:
@@ -64,17 +79,11 @@ def asm_ops(air_dir: Path = AIR) -> dict[str, dict]:
             inputs = [bits(insts[o["ref"]["inst"]]["ty"]) for o in inst["inputs"]]
             outputs = [bits(types[insts[o["ref"]["inst"]]["ty"]]["child"]) if "ref" in o else bits(inst["ty"])
                        for o in inst["outputs"]]
-            outs = ("none" if not outputs else f"(some {outputs[0]})" if len(outputs) == 1
-                    else "[" + ", ".join(map(str, outputs)) + "]")
-            constraints = [o["constraint"] for o in inst["outputs"] + inst["inputs"]]
-            # `asmKey`: the constraints are one field (empty when there are none).
-            key = "\x01".join([inst["source"], "\x01".join(constraints),
-                                "[" + ", ".join(map(str, inputs)) + "]", outs])
             op = {"function": func["name"].rsplit(".", 1)[-1], "source": inst["source"],
                   "outputs": [[o["constraint"], o["name"], w] for o, w in zip(inst["outputs"], outputs)],
                   "inputs": [[o["constraint"], o["name"], w] for o, w in zip(inst["inputs"], inputs)],
                   "clobbers": list(inst["clobbers"])}
-            name = ("airIsaFx_" if is_effect(op) else "airIsa_") + str(fnv1a(key))
+            name = ("airIsaFx_" if is_effect(op) else "airIsa_") + str(fnv1a(identity_key(op)))
             if ops.setdefault(name, op) != op:
                 raise ValueError(f"hash collision for {name}")
     return ops

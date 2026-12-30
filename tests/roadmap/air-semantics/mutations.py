@@ -824,8 +824,8 @@ SEM = {
         '  | some (.array len _ sentinel) => some (len + if sentinel then 1 else 0)\n',
         '  | some (.array len _ _) => some len\n', 'agg.const.sentinel'),
     'agg-const-count-unchecked': one(
-        '    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck',
-        '    if (aggCount? f t).isSome then do pure (.ofList (← constAggs f elems)) else stuck',
+        '    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems))\n',
+        '    if (aggCount? f t).isSome then do pure (.ofList (← constAggs f elems))\n',
         'agg.const.count agg.const.sentinel.count'),
     'agg-arg-field-types-unchecked': one(
         '        (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft.2 x\n',
@@ -1482,6 +1482,20 @@ SEM = {
                                   'handle.mem.thread.w32'),
     'handle-mem-io-any-width': one('    | some .io => if f.dialect.ptrBytes == 8 then\n', '    | some .io => if true then\n',
                                    'handle.mem.io.w32'),
+    # `Io.Group.init`: in memory (`encOf`, `encFor`), as a constant (`groupInit`) and its bytes (`constBytes`).
+    'handle-mem-group-none': one('  | some .thread | some .io | some .ioGroup | some (.future _) => true\n',
+                                 '  | some .thread | some .io | some (.future _) => true\n',
+                                 'handle.mem.group bound.group.local bound.group.copy'),
+    'handle-mem-group-as-io': one('(inferInstance : Zig.Enc Zig.IoGroup)', '(inferInstance : Zig.Enc Zig.Io)',
+                                  'bound.group.local bound.group.global'),
+    'handle-mem-group-any-width': one('    | some .ioGroup => if f.dialect.ptrBytes == 8 then\n', '    | some .ioGroup => if true then\n',
+                                      'handle.mem.group.w32'),
+    'const-group-parts-unchecked': one('if f.types[t]? == some .ioGroup && n == 0 then', 'if let _ := n; f.types[t]? == some .ioGroup then',
+                                       'const.group.parts'),
+    'const-group-type-unchecked': one('if f.types[t]? == some .ioGroup && n == 0 then', 'if let _ := (f, t); n == 0 then',
+                                      'const.group.type'),
+    'const-group-bytes-none': one('    | some .ioGroup, e => if elems.length == 0 then', '    | some .ioGroup, e => if false then',
+                                  'bound.group.global const.group.part.undef'),
     'global-unassigned-block-zero': one(
         '  | .ptrConst t g off => match f.ptrTy t || f.placeTy t, (f.globals[g]?).bind Global.block with\n',
         '  | .ptrConst t g off => match f.ptrTy t || f.placeTy t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',
@@ -1609,7 +1623,7 @@ SEM = {
     'bound-group-async-eager-dropped': both([
         ('        let _ ← StateT.lift (c.call name vs)\n        pure .void\n',
          '        let _ := (name, vs)\n        pure .void\n'),
-        ('exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)', 'exact monotone_const _')],
+        ('      · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)', '      · exact monotone_const _')],
         'bound.groupAsync.await bound.groupAsync.eager'),
     'bound-group-async-unregistered': one('      Zig.callMC (Zig.Thread.groupAdd g tid)\n', '      let _ := (g, tid)\n',
                                           'bound.groupAsync.await'),
@@ -1617,6 +1631,8 @@ SEM = {
     'valok-thread-any-handle': one('  | .thread, .handle (.thread _) => true\n', '  | .thread, .handle _ => true\n',
                                    'bound.arg.thread.wrong', proof=['valOk_thread']),
     'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),
+    'valok-group-any-handle': one('  | .ioGroup, .handle .ioGroup => true\n', '  | .ioGroup, .handle _ => true\n',
+                                  'bound.arg.group.wrong'),
     # Registry models: a name that the registry does not have, and a value of another type.
     'model-name-unchecked': one('  if p.isModel name then do modelValue p name (← Models.ext p name args) else StateT.lift stuck\n',
                                 '  do modelValue p name (← Models.ext p name args)\n', '', proof=['modelCall_stuck']),

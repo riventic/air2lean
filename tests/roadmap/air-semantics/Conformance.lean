@@ -3,6 +3,7 @@ import Air2Lean.Air.Effects
 import Air2Lean.Air.Normalize
 import Air2Lean.Census
 import Air2Lean.Check
+import Air2Lean.SemAsmIsa
 import Air2Lean.SemConc
 import Air2Lean.SemUndefPtr
 import Air2Lean.UndefFlow
@@ -38,7 +39,7 @@ its bytes, as `Diff.lean` writes them. A program whose initial memory the interp
 starts empty, and its pointer constants have no value (`Sem.globalReason`).
 
 A concurrent function (`Program.concFuncs`) runs as a whole program under the scheduler, its threads by the
-interpreter too (`Sem.dispatch` over the targets `Target`), at the schedule and in the
+interpreter too (`Sem.dispatch` over the targets `Sem.AnyTask`), at the schedule and in the
 environment of the model's outcome for that input: the choices that `Diff.lean`'s search recorded
 (`search.prefix` of the `.outcomes` line).
 
@@ -88,7 +89,7 @@ def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
     else if unrendered f (f.types.size + 1) f.ret then
       ["result: harness: an array, a tuple or an untagged union has no rendering"]
     else []
-  harness ++ Census.semReasons p f
+  harness ++ Census.semReasons p none f
 
 /-- The functions of `p` that `f` reaches by calls and spawns, `f` first; a call through a pointer
 reaches every function of its type whose address the program has. -/
@@ -229,19 +230,34 @@ structure Input where
   args : Array Json
   showBufs : Bool
 
+/-- Is `t` `std.Io`? A line has no value for such a parameter: the harness gives its own `Io`, and the model has one. -/
+def isIo (f : Func) (t : TyId) : Bool := f.types[t]? matches some .io
+
+/-- The parameters that a line has values for. -/
+def givenParams (f : Func) : Array TyId := f.params.filter (!isIo f ·)
+
+/-- The arguments of the parameters `ts`: the values `vs` of a line, and `std.Io` at its places. -/
+def withIo (f : Func) : List TyId → List Value → List Value
+  | [], vs => vs
+  | t :: ts, vs =>
+    if isIo f t then .handle .io :: withIo f ts vs
+    else match vs with
+      | v :: vs => v :: withIo f ts vs
+      | [] => []
+
 def parseInput (f : Func) (j : Json) : Except String Input := do
   match j with
   | .arr items =>
     -- Arguments by value: a slice is its items, which go to a buffer of their own.
     let mut bufs := #[]
     let mut args := #[]
-    for (t, a) in f.params.zip items do
+    for (t, a) in (givenParams f).zip items do
       match f.plainSlice t, pointee? f t, a with
       | true, some c, .arr xs =>
         args := args.push (Json.mkObj [("buf", bufs.size), ("off", (0 : Nat)), ("len", xs.size)])
         bufs := bufs.push (.inr (c, xs))
       | _, _, a => args := args.push a
-    unless items.size == f.params.size do throw "the argument count is not the parameter count"
+    unless items.size == (givenParams f).size do throw "the argument count is not the parameter count"
     pure ⟨bufs, args, false⟩
   | j =>
     let bufs ← (← (← field j "bufs").getArr?).mapM fun b => do
@@ -250,7 +266,7 @@ def parseInput (f : Func) (j : Json) : Except String Input := do
     let .obj kvs := j | throw "an input that is neither an array nor an object"
     unless kvs.toList.all (fun (k, _) => k == "bufs" || k == "args") do
       throw "an input field other than bufs and args"
-    unless args.size == f.params.size do throw "the argument count is not the parameter count"
+    unless args.size == (givenParams f).size do throw "the argument count is not the parameter count"
     pure ⟨bufs, args, true⟩
 
 /-- Make the input buffers, 16-byte aligned stack blocks after the `g` global blocks, as
@@ -399,36 +415,31 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
     Except String (Input × List Value × Zig.Mem) := do
   let g := start.blocks.size
   let input ← parseInput f (← Json.parse line)
-  let args ← (f.params.zip input.args).toList.mapM fun (t, a) => argOf f g 4 t a
+  let args ← ((givenParams f).zip input.args).toList.mapM fun (t, a) => argOf f g 4 t a
   let setup ← makeBufs f g input.bufs
   let some (.ok ((), m0)) := (setup.run start).run | throw "the input buffers cannot be made"
-  pure (input, args, m0)
-
-/-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
-policy is that of the examples' translation, the OS environment that of `tests/diff/Concurrent.lean`. -/
-abbrev Target := Option Zig.Ptr × String × List Value
-
-instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args => some (none, name, args)) (·.1)
-  (fun g name args => some (g, name, args)) (some Zig.Os.Env.example)
+  pure (input, withIo f f.params.toList args, m0)
 
 /-- The turns of one run, as `Diff.lean`'s `scheduleFuel`. -/
 def scheduleFuel : Nat := 100000
 
 /-- A run of `f`: over memory, or with a `schedule` the whole concurrent program at its choices, in the
-environment of `tests/diff/Concurrent.lean`. A program with a registry model has no oracle here. -/
+environment of `tests/diff/Concurrent.lean` and with the spawn policy of the examples' translation. A program with a
+registry model has no oracle here. -/
 def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : List Value) (m0 : Zig.Mem) :
     Zig.Result (Value × Zig.Mem) :=
   if h : p.models.isEmpty then
   letI : Models p := .empty (Array.isEmpty_iff.1 h)
   -- Nor has an open interface an environment.
-  letI : Environment Target p := ⟨fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)⟩
+  letI : SpawnTargets AnyTask := .any p .available (some Zig.Os.Env.example)
+  letI : Environment AnyTask p := ⟨fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)⟩
   match schedule with
   | none => (run p f.name args).run m0
   | some choices =>
     let names := p.funcs.toList.map (·.name)
     let conc := p.concFuncs.toList
     Zig.Sched.run ⟨.any, .available⟩ (dispatch p names conc) scheduleFuel (choices.getD · 0)
-      (runConc Target p names conc f.name args) m0
+      (runConc AnyTask p names conc f.name args) m0
   else stuck
 
 /-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:
@@ -510,9 +521,10 @@ pointer reads a word (`undefPtrProgram`); a program that the translator rejects 
 are outside the coverage (`undefReason`). -/
 def programStart (funcs : Array Func) : Program × Option Zig.Mem :=
   let funcs := (carryUndefined funcs).toOption.getD funcs
-  match withGlobals ⟨funcs, #[]⟩ with
+  let program : Program := { funcs, asm := .isa }
+  match withGlobals program with
   | .ok s => (carryProgram (undefPtrProgram s.prog), s.mem .fresh)
-  | .error _ => (carryProgram (undefPtrProgram ⟨funcs, #[]⟩), some (Zig.Mem.ofGlobals .fresh []))
+  | .error _ => (carryProgram (undefPtrProgram program), some (Zig.Mem.ofGlobals .fresh []))
 
 def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")
@@ -540,7 +552,8 @@ def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle)
 Runs of a committed AIR export on cases whose native outcome was observed on its target
 (`conformance.py --targets`): a case is a function and its arguments as integers in a row (an array's
 items one by one, a float's bits), and its outcome the result's integers in a row, or `illegal` (which no
-native outcome is: the cases of `extern-abi`, whose outcomes are the generated code's). -/
+native outcome is: the cases of `extern-abi`, whose outcomes are the generated code's). A case of the assembly
+fixtures has a memory (`runMemCase`). -/
 
 def rowArg (f : Func) : Nat → TyId → List Int → Except String (Value × List Int)
   | 0, _, _ => throw "an argument type nested too deep"
@@ -573,15 +586,55 @@ def rowOf : Nat → Value → Except String (List Int)
       let some vs := v.items? | throw "a result that is no row of integers"
       pure (← vs.mapM (rowOf n)).flatten
 
+/-- The memory of a row of `tests/roadmap/asm-semantics/Rows.lean`: `start` with the bytes `mem`
+(hexadecimal) in a block of their own and the environment's answers `words`. -/
+def rowMem (start : Zig.Mem) (mem : String) (words : Array Nat) : Except String Zig.Mem := do
+  let rec bytes : List Char → Option (List (BitVec 8))
+    | [] => some []
+    | a :: b :: rest => do
+      let digit (c : Char) := "0123456789abcdef".toList.idxOf? c
+      return BitVec.ofNat 8 (16 * (← digit a) + (← digit b)) :: (← bytes rest)
+    | _ => none
+  let some bs := bytes mem.toList | throw s!"no hexadecimal bytes: {mem}"
+  let bs := bs.toArray
+  let setup : Zig.MemM Unit := do
+    let p ← Zig.alloc .stack bs.size 8
+    Zig.storeBytes p 1 (bs.map .int)
+  let some (.ok ((), m)) := (setup.run start).run | throw "the memory of the row cannot be made"
+  pure { m with arbitrary := words.map (BitVec.ofNat 64) }
+
+/-- A case with a memory: an argument is an integer or `&k`, a pointer to byte `k`, and the outcome is
+`result | memory after`, or the error's name. -/
+def runMemCase (p : Program) (start : Zig.Mem) (f : Func) (mem : String) (case : Json) : Except String String := do
+  let m0 ← rowMem start mem (← case.getObjValAs? (Array Nat) "words")
+  let args ← (f.params.zip (← case.getObjValAs? (Array String) "args")).toList.mapM fun (t, a) =>
+    match a.toList with
+    | '&' :: off => do
+      let some k := (String.ofList off).toNat? | throw s!"no address: {a}"
+      pure (Value.ptr ⟨some start.blocks.size, k⟩)
+    | _ => do
+      let some x := a.toInt? | throw s!"no integer: {a}"
+      pure (← rowArg f 1 t [x]).1
+  match (execute p f none args m0).run with
+  | none => throw "stuck"
+  | some (.error e) => pure (((reprStr e).splitOn ".").getLast! ++ " | ")
+  | some (.ok (v, m)) =>
+    let result ← match v with
+      | .void => pure "null"
+      | v => do pure (" ".intercalate ((← rowOf 4 v).map toString))
+    let after := ((m.blocks[start.blocks.size]?.map (·.bytes)).getD #[]).toList.map byteStr
+    pure s!"{result} | {String.join after}"
+
 /-- The outcome of `case`. With `words`, the oracle's first ones, it ends with the number of words read. -/
 def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String := do
   let fn ← case.getObjValAs? String "fn"
-  let args ← case.getObjValAs? (Array Int) "args"
   let words ← (case.getObjVal? "words").toOption.mapM fun j => (Lean.fromJson? j : Except String (Array Nat))
   let start := { start with arbitrary := (words.getD #[]).map (BitVec.ofNat 64) }
   let some f := p.lookup fn | throw "no function of the export"
   let rs := reasons p f |>.filter fun (_, r, _) => !r.startsWith "result: harness:"
   unless rs.isEmpty do throw s!"outside the coverage: {"; ".intercalate (rs.map (·.2.1)).toList}"
+  if let .ok mem := case.getObjValAs? String "mem" then return ← runMemCase p start f mem case
+  let args ← case.getObjValAs? (Array Int) "args"
   let mut vs := #[]
   let mut rest := args.toList
   for t in f.params do

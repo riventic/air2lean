@@ -62,7 +62,13 @@ theorem constAgg_clear (a : InstId) (f : Func) :
     simp only [constAgg]
     split
     · exact Renumber.rok_bind fun ws hws => Renumber.rok_pure (constAggs_clear a f elems ws hws)
-    · exact Renumber.rok_stuck
+    · unfold groupInit
+      split
+      · rename_i h
+        cases elems with
+        | nil => exact fun _ _ => rfl
+        | cons => simp at h
+      · exact Renumber.rok_stuck
 termination_by structural v => v
 
 theorem constAggs_clear (a : InstId) (f : Func) :
@@ -319,10 +325,33 @@ theorem evalAtomic_off {Tgt : Type} (i : Inst) (hf : freeOp x i.op = true) :
     simp only [evalAtomic, atomicAt?, ptrOperand, packedOperand, operand_off h f, operandTy_off h, hf]
   all_goals rfl
 
-theorem evalStep_off {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (i : Inst)
-    (hf : freeOp x i.op = true) : (evalStep f env i : StateT Frame M Value) = evalStep f env' i := by
+/-- An assembly block reads the environment only through its operands. -/
+theorem evalAsm_off (run : AsmRun) (i : Inst) (hf : freeOp x i.op = true) :
+    evalAsm run f env i = evalAsm run f env' i := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op
+  case asm source vol clobbers outs ins =>
+    have hr : ∀ o ∈ outs.toList ++ ins.toList, ∀ v, o.ref = some v → freeVal x v = true := fun o ho v hv =>
+      List.all_eq_true.mp hf v (List.mem_filterMap.2 ⟨o, ho, hv⟩)
+    have ho : ∀ o ∈ outs.toList, asmOutput f env ty o = asmOutput f env' ty o := fun o ho => by
+      cases h' : o.ref with
+      | none => simp only [asmOutput, h']
+      | some r =>
+        have hv := hr o (List.mem_append_left _ ho) r h'
+        simp only [asmOutput, h', ptrOperand, operand_off h f hv, operandTy_off h hv]
+    have hi : ∀ o ∈ ins.toList, asmInput f env o = asmInput f env' o := fun o ho => by
+      cases h' : o.ref with
+      | none => simp only [asmInput, h']
+      | some r =>
+        have hv := hr o (List.mem_append_right _ ho) r h'
+        simp only [asmInput, h', operand_off h f hv, operandTy_off h hv]
+    simp only [evalAsm, mapM_agree _ _ _ ho, mapM_agree _ _ _ hi]
+  all_goals rfl
+
+theorem evalStep_off {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (run : AsmRun) (i : Inst)
+    (hf : freeOp x i.op = true) : (evalStep run f env i : StateT Frame M Value) = evalStep run f env' i := by
   unfold evalStep
-  rw [evalAtomic_off h f i hf, evalMem_off h f i hf]
+  rw [evalAtomic_off h f i hf, evalAsm_off h f run i hf, evalMem_off h f i hf]
 
 end Off
 
@@ -619,7 +648,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
     rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
       Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
-      evalStep_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
+      evalStep_off h c.func c.prog.asm ⟨id, ty, op⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
 
 end Body
