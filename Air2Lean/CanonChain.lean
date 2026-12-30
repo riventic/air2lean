@@ -314,29 +314,8 @@ theorem samePolicy_of {p q : Prog} : ∀ {names : List String}, SamePolicies p q
 /-! ### What the whole program contributes
 
 A body enters its program through its step policy, the functions behind its pointers (`Program.fnLookup`), the
-registry's models and the environment. The last three read each function without its body, and the types of its
-calls of models and of open types. -/
-
-/-- `f` without its body: what a rewrite of the body keeps. -/
-def shell (f : Func) : Func := f.withBody #[] {}
-
-/-- The calls in `f` whose callee has a name by `key`, with their types, in the order of the body. -/
-def callTys (key : Func → Val → Option String) (f : Func) : List (String × TyId) :=
-  f.allInsts.toList.filterMap fun i => match i.op with
-    | .call c _ => (key f c).map (·, i.ty)
-    | _ => none
-
-/-- The name of a direct callee that is one of the registry's models `ms`. A rewrite may drop a call of another
-function, of a panic handler with its check. -/
-def modelKey (ms : Array String) (_ : Func) : Val → Option String
-  | .func n .. => if ms.contains n then some n else none
-  | _ => none
-
-/-- The function type of a callee that is one of the open types `ts`. -/
-def openKey (ts : List String) (f : Func) (c : Val) : Option String := (f.calleeValFnTy? c).filter ts.contains
-
-/-- The function types that a registry opens in the program. -/
-def openTys (p : Prog) : List String := p.funcs.toList.flatMap (·.openFnTys.toList)
+registry's models and the environment. The last three read each function without its body (`shell`), and the types of
+its calls of models and of open types (`callTys`; `CanonStep.lean`). -/
 
 /-! A certificate compares the calls of two programs in the kernel: with the functions of `PolicyEval.lean`. -/
 

@@ -11,7 +11,8 @@ import Air2Lean.SemSink
 # Canon's rewrites as data
 
 A `Step` is one rewrite of a function. `CanonCertificate` finds the steps and prints them; `CanonChain.lean` has their
-theorems. Definitions only: the translator reaches this module, not `CanonChain`.
+theorems. `RawCertificate` compares what the functions of two programs keep outside their bodies (`shell`, `callTys`)
+before it writes the theorems about it. Definitions only: the translator reaches this module, not `CanonChain`.
 -/
 
 namespace Air2Lean.Sem
@@ -128,5 +129,28 @@ def chain (r : Rel) : List Step → Func → Option Func
   | s :: rest, f => if s.rel.within r && s.ok f then chain r rest (s.apply f) else none
 
 end Step
+
+/-! ## What a function contributes to its program -/
+
+/-- `f` without its body: what a rewrite of the body keeps. -/
+def shell (f : Func) : Func := f.withBody #[] {}
+
+/-- The calls in `f` whose callee has a name by `key`, with their types, in the order of the body. -/
+def callTys (key : Func → Val → Option String) (f : Func) : List (String × TyId) :=
+  f.allInsts.toList.filterMap fun i => match i.op with
+    | .call c _ => (key f c).map (·, i.ty)
+    | _ => none
+
+/-- The name of a direct callee that is one of the registry's models `ms`. A rewrite may drop a call of another
+function, of a panic handler with its check. -/
+def modelKey (ms : Array String) (_ : Func) : Val → Option String
+  | .func n .. => if ms.contains n then some n else none
+  | _ => none
+
+/-- The function type of a callee that is one of the open types `ts`. -/
+def openKey (ts : List String) (f : Func) (c : Val) : Option String := (f.calleeValFnTy? c).filter ts.contains
+
+/-- The function types that a registry opens in the program. -/
+def openTys (p : Prog) : List String := p.funcs.toList.flatMap (·.openFnTys.toList)
 
 end Air2Lean.Sem
