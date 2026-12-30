@@ -9665,6 +9665,12 @@
     "ZigLean.Float.FastOpsLemmas::Zig.FExpr.pick_zero": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.FastOpsLemmas::Zig.Float.fastFit_of_not_finite": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.FastOpsLemmas::Zig.Float.fastFit_ok": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Inv.FastFold::Zig.Float.fastAdd_ok": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Inv.FastFold::Zig.Float.fastSub_ok": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Inv.FastFold::Zig.Float.fastMul_ok": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Inv.FastFold::Zig.Float.fastNeg_ok": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Inv.FastFold::Zig.Float.fastDiv_ok": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Inv.FastFold::Zig.Folded.dot": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.FastOpsLemmas::Zig.Float.fastObserve_complete": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.FastOpsLemmas::Zig.Float.fastObserve_run": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.FastOpsLemmas::Zig.Float.fastObserve_strict": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
@@ -10009,6 +10015,12 @@
         "compiler-rt@0.14.1,0.15.2",
         "compiler-rt@0.14.1,0.15.2,0.16.0,0.17.1",
         "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/loop-tactics/partial/Proof.lean": {
+      "labels": [
+        "fast-envelope"
       ],
       "correspondence": "model"
     },
