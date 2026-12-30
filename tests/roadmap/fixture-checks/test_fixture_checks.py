@@ -967,6 +967,16 @@ class Workflow(unittest.TestCase):
                     self.assertIn("node", str((step.get("env") or {}).get("AIR2LEAN_TOOLS", "")),
                                   "%s: %s: AIR2LEAN_TOOLS" % (job_id, step.get("name")))
 
+    def test_a_compiler_outside_the_workspace_is_refused(self):
+        """A unit's steps run in a tree of their own: there `$PWD` is not `github.workspace`."""
+        def toolchains(run):
+            return fc.toolchains({"run": run, "env": {}, "zig": "0.17.1"})
+        for prefix in (fc.WS, "$GITHUB_WORKSPACE"):
+            self.assertEqual(toolchains('check "%s/host-zig/zig"' % prefix)["stock"], ["0.17.1"])
+        for run in ('check "$PWD/host-zig/zig"', "check host-zig/zig", 'check "$PWD/zig-air-0.17.1/bin/zig"'):
+            with self.assertRaisesRegex(fc.Unsupported, "not at github.workspace"):
+                toolchains(run)
+
     def test_what_ci_gives_a_step_is_derived_for_the_units(self):
         with mock.patch.object(fc, "HOST", "x86_64-linux"):
             units = fc.discover(fc.Tree())
