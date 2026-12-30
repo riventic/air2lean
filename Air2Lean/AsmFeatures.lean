@@ -181,17 +181,41 @@ def asmFeatureRow? (arch mnemonic : String) : Option (String × AsmFeatureRow) :
       else none
     | [] => none
 
-/-- `s` cut at every character that satisfies `p`; empty pieces are dropped. -/
-private def splitNonEmpty (p : Char → Bool) (s : String) : List String :=
-  let (pieces, last) := s.toList.foldl (init := (([] : List (List Char)), ([] : List Char)))
+/-! ### Text
+
+The scanner and the decoder read a template by recursion on its characters, and by no `String` function with an
+iterator or a well-founded recursion (`splitOn`, `trimAscii`, `contains`, `toNat?`): the kernel evaluates them where a
+certificate states the allowlist entry of a block (`Air2Lean/CertAsm.lean`). -/
+
+/-- The pieces of `cs` between the characters that satisfy `p`; empty pieces are kept. -/
+def asmCut (p : Char → Bool) (cs : List Char) : List (List Char) :=
+  let (pieces, last) := cs.foldl (init := (([] : List (List Char)), ([] : List Char)))
     fun (pieces, piece) c => if p c then (piece :: pieces, []) else (pieces, c :: piece)
-  ((last :: pieces).reverse.filter (!·.isEmpty)).map fun piece => String.ofList piece.reverse
+  (last :: pieces).reverse.map List.reverse
+
+/-- `asmCut` without the empty pieces. -/
+def asmPieces (p : Char → Bool) (cs : List Char) : List (List Char) :=
+  (asmCut p cs).filter (!·.isEmpty)
+
+/-- `cs` without white space at its ends. -/
+def asmTrim (cs : List Char) : List Char :=
+  ((cs.dropWhile Char.isWhitespace).reverse.dropWhile Char.isWhitespace).reverse
+
+/-- Is the character `c` twice in a row in the list? -/
+def asmTwice (c : Char) : List Char → Bool
+  | a :: rest => a == c && rest.head? == some c || asmTwice c rest
+  | [] => false
+
+/-- The number that the decimal digits `cs` write; `none` for another character or none at all. -/
+def asmNat? (cs : List Char) : Option Nat :=
+  if cs.isEmpty || !cs.all Char.isDigit then none
+  else some (cs.foldl (fun n c => n * 10 + (c.toNat - '0'.toNat)) 0)
 
 /-- The words of a template, statement by statement; `none` ends a statement. A statement ends
 at a newline, a carriage return or `;` (LLVM `AsmLexer`, `MCAsmInfo::SeparatorString`). -/
-private def asmWords (template : String) : List (Option String) :=
-  (splitNonEmpty (fun c => c == '\n' || c == '\r' || c == ';') template).flatMap fun statement =>
-    (splitNonEmpty Char.isWhitespace statement).map some ++ [none]
+private def asmWords (template : List Char) : List (Option String) :=
+  (asmPieces (fun c => c == '\n' || c == '\r' || c == ';') template).flatMap fun statement =>
+    (asmPieces Char.isWhitespace statement).map (some ∘ String.ofList) ++ [none]
 
 /-- One instruction (or prefix) of a template, as the statement scanner reads it. -/
 structure AsmStmt where
@@ -233,7 +257,7 @@ private def asmWordInstrs (arch : String) : Option (String × List String) → B
     -- The operands: the other words of the statement, cut at commas.
     let operandText := " ".intercalate ((words.takeWhile (·.isSome)).filterMap id)
     let operands := if isPrefix then [] else
-      (operandText.splitOn ",").map (fun o => o.trimAscii.toString) |>.filter (!·.isEmpty)
+      ((asmCut (· == ',') operandText.toList).map asmTrim |>.filter (!·.isEmpty)).map String.ofList
     if stem == "mrs" && !(operands[1]?.any fun r => asmA64SysRegs.contains r.toLower) then
       throw s!"'{word} {operandText}': the system register is not in the CPU-feature table \
         (Air2Lean/AsmFeatures.lean asmA64SysRegs)"
@@ -245,10 +269,10 @@ instruction of the table, or the construct that hides one (fail closed; see the 
 The one statement scanner: the CPU-feature check and the instruction decoder
 (`Air2Lean/AsmIsa.lean`) both read its result. -/
 def asmTemplateStmts (arch template : String) : Except String (List AsmStmt) := do
-  if asmTargetArch arch == "aarch64" && (template.splitOn "%%").length > 1 then
+  if asmTargetArch arch == "aarch64" && asmTwice '%' template.toList then
     throw "an aarch64 template with '%%': '%%' separates statements on Apple targets (LLVM \
       AArch64MCAsmInfoDarwin), so its instructions are not known"
-  asmWordInstrs arch none true (asmWords template)
+  asmWordInstrs arch none true (asmWords template.toList)
 
 /-- Does the template end with the x86 direction flag set? `std` sets it, `cld` clears it; no
 other instruction of the table writes DF (`popf`, `iret` are not in it, so a template with one is

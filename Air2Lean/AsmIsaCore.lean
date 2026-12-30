@@ -141,7 +141,7 @@ def asmIsaLocsOf {I R : Type} (m : AsmIsaModel I R) (outputs inputs : Array AsmO
     locs := locs.push loc
   for (i, j) in inputs.zipIdx do
     let k := outputs.size + j
-    let loc ← match i.constraint.toNat? with
+    let loc ← match asmNat? i.constraint.toList with
       | some d =>
         match if d < outputs.size then locs[d]? else none with
         | some l => pure l
@@ -183,7 +183,7 @@ def asmIsaInt? (s : String) : Option Int :=
         else if 'a' ≤ c && c ≤ 'f' then some (acc * 16 + (c.toNat - 'a'.toNat + 10))
         else if 'A' ≤ c && c ≤ 'F' then some (acc * 16 + (c.toNat - 'A'.toNat + 10))
         else none
-    | ds => if ds.isEmpty || !ds.all Char.isDigit then none else (String.ofList ds).toNat?
+    | ds => asmNat? ds
   value?.map fun n => if neg then -(n : Int) else n
 
 /-! ## Rendering (the generated `airIsa_<hash>_block`) -/

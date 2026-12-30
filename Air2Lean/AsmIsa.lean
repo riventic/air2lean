@@ -461,7 +461,7 @@ def asmEnvBlock (arch source : String) (outputs inputs : Array AsmOperand) (clob
   unless asmTargetArch arch == "aarch64" do
     throw (.uncovered "an environment read by system register is an aarch64 block")
   let stmts ← (asmTemplateStmts arch source).mapError .uncovered
-  if source.contains ';' then
+  if source.toList.contains ';' then
     throw (.uncovered "a template with ';' (write one instruction per line)")
   let names := (outputs ++ inputs).map (·.name)
   let widths := outputs.map fun _ => Width.w64
