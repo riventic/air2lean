@@ -6090,7 +6090,7 @@
         {"name": "partial-one-item-more", "path": "tests/roadmap/loop-tactics/partial/mutants.json", "category": "other"},
         {"name": "partial-exit-fold-forgotten", "path": "tests/roadmap/loop-tactics/partial/mutants.json", "category": "other"},
         {"name": "partial-items-unknown", "path": "tests/roadmap/loop-tactics/partial/mutants.json", "category": "other"},
-        {"name": "partial-index-past-the-slice", "path": "tests/roadmap/loop-tactics/partial/mutants.json", "category": "other"},
+        {"name": "partial-index-past-the-end", "path": "tests/roadmap/loop-tactics/partial/mutants.json", "category": "other"},
         {"name": "partial-measure-constant", "path": "tests/roadmap/loop-tactics/partial/mutants.json", "category": "other"},
         {"name": "partial-program-other-operation", "path": "tests/roadmap/loop-tactics/partial/mutants.json", "category": "other"},
         {"name": "partial-program-other-factor", "path": "tests/roadmap/loop-tactics/partial/mutants.json", "category": "other"},
