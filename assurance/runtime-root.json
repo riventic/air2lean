@@ -1,12 +1,27 @@
 {
-  "schema_version": 1,
-  "description": "The Lean runtime root: the one module that generated code and executables import (Air2Lean/Emit.lean's `import ZigLean`), and the theory floor that separates runtime from proof-only modules. A module is proof-only when its import closure contains a floor module (the floor modules included). `scripts/lean-deps.py --runtime-root check` (preflight) fails when the root's import closure reaches a proof-only module, so scripts/mutate.sh builds its differential runs from the root as it is, with no import cut out. docs/ci.md#runtime-root.",
-  "root": "ZigLean",
-  "theory_floor": [
-    "ZigLean.Mem.Lemmas",
-    "ZigLean.Conc.Lemmas",
-    "ZigLean.Conc.Fair",
-    "ZigLean.Conc.Total",
-    "ZigLean.Float.Lemmas"
+  "schema_version": 2,
+  "description": "The Lean modules that must build without the proofs about them, each with its theory floor. A module is proof-only for a root when its import closure contains a floor module of that root (the floor modules included). `scripts/lean-deps.py --runtime-root check` (preflight) fails when a root's import closure reaches a proof-only module, so scripts/mutate.sh builds each root as it is and a mutant is killed by its check, not by a proof that the root happens to import. docs/ci.md#runtime-root.",
+  "roots": [
+    {
+      "root": "ZigLean",
+      "about": "The runtime: the one module that generated code and executables import (Air2Lean/Emit.lean's `import ZigLean`).",
+      "theory_floor": [
+        "ZigLean.Mem.Lemmas",
+        "ZigLean.Conc.Lemmas",
+        "ZigLean.Conc.Fair",
+        "ZigLean.Conc.Total",
+        "ZigLean.Float.Lemmas"
+      ]
+    },
+    {
+      "root": "Air2Lean.Main",
+      "about": "The translator. The floor has the proofs that its certificates import and it does not run: about the step policies' analyses (Air2Lean/Memory.lean) and about Canon's rewrites composed.",
+      "theory_floor": [
+        "Air2Lean.PolicyEval",
+        "Air2Lean.PolicyTable",
+        "Air2Lean.RenumberProgram",
+        "Air2Lean.CanonChain"
+      ]
+    }
   ]
 }
