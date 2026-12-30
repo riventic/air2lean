@@ -3766,9 +3766,9 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). Open: a certificate rule (`instReason` refuses a function that calls a row, by name), and `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).
+Progress: PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). PR #1673: one certificate rule for all of these rows (`Cert.osRun_pure`), also in spawned functions that read the OS environment. Open: `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).
 
-Request: A call that `FCtx.osCall` emits is outside `Sem`, so no function over a futex, clock or lock row of the OS has a certificate.
+Request: A call that `FCtx.osCall` emits was outside `Sem`, so no function over a futex, clock or lock row of the OS had a certificate. What is left: `sched_getaffinity`.
 
 Deletion plan: None: nothing works around it.
 

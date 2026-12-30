@@ -226,6 +226,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Byte locals, arrays, unions in memory, enums in memory, threads, external models | — | — | each needs its values in `Sem.Value` first | outside |
 | Inline assembly | a block of the allowlist (row *Inline assembly* above) | `airIsa_<hash>` in the wrapper of `ZigLean/Asm.lean` | the certificate's program must answer its blocks with those definitions | outside |
 | Calls through a pointer | a call of a pointer value: a parameter, a load, a field of a vtable, an optional's payload, a register | the chain of comparisons with the program's function addresses (`FCtx.lowerCall`) | the lookup of the address in the program's table is that chain (`Program.fnAt_rows`, `Air2Lean/SemTargets.lean`, instantiated once per function and called type, `Air2Lean/CertIndirect.lean`); each arm is then a direct call. The calls can run only the functions of `Program.fnTargets` (`fnAt_mem`), which must have certificates too (`Sem.callsIn`) | **done** for every pointer type that the interpreter calls (row *Calls through a pointer* above) |
+| Calls of the OS | a call that a row of the OS model binds: mappings, `sched_yield`, the `errno` cell, clocks, futex, ulock, `os_unfair_lock` | `Zig.Os.<definition>`, lifted by `Zig.callM`, `Zig.callC` or `Zig.callSharedC` | none: both sides call the same definition ([§Concurrent functions](#concurrent-functions), *The rule of the OS rows*) | **done**, but `sched_getaffinity`, which has no arm |
 
 ### Loops
 
@@ -860,8 +861,19 @@ is the scheduler's part, outside the function's meaning.
   meaning over memory; in a concurrent function a mapping stops first (`ConcM.shared`). A row of the scheduler or a
   clock is stuck in a sequential one. The clocks read the environment that the program's run is given
   (`SpawnTargets.osEnv`); without one they are stuck. `mmap`, `munmap` and `mremap` are stuck on a target other than
-  Linux and macOS, and `sched_getaffinity` has no arm. A certificate has no rule for these rows yet: a
-  function that calls one is refused with that reason.
+  Linux and macOS, and `sched_getaffinity` has no arm.
+* **The rule of the OS rows** (`Air2Lean/CertOs.lean`). A certificate has one rule for the whole family,
+  `Cert.osRun_pure`: on operands with the values `x`, the call is the row's definition at `x`, and the result's
+  encoding. The generated code calls the same definition, so the step ends there and nothing of `ZigLean/Os/` is
+  unfolded; a new row needs its arm in `evalOs`, and its flags operands in `Certificate.osFlags`. What the two sides
+  read in different ways are facts of the function (`Certificate.osFacts`): the target's OS, the futex ABI (byte order,
+  error numbers, where the kernel half starts) and the 32 bits of a flags operand, from the law of its type
+  (`Cert.flagBits_via` for a computed one, `Cert.bits32_of` for a constant, over the `PackedVia` of atomic ops and
+  packed structs). In a program with a clock the concurrent section is for every OS environment
+  (`variable [Zig.Os.HasEnv]`): the interpreter's run has the one that the generated definitions take (`os_env`), so a
+  spawned function can read it too. A row asks no call oracle, so the names closed under calls (`callsIn`, `Closed`)
+  need no entry for it. Outside: `sched_getaffinity` (`osReason`), flags of a type without such a law, and constant
+  flags with an undefined part.
 * **The law of the rows** (`Air2Lean/SemSync.lean`). `RowCall` lists the operations of the rows on the values of
   the generated code; `RowCall.run` is the call that the translator emits, in `Zig.CM Tgt σ` with any locals
   `σ`. One theorem, `RowCall.run_eq`, says for every row, argument and `σ` that the call is a lifted tree
@@ -925,8 +937,7 @@ an enum, with and without a cancelation, wakes, tasks of a group (two, one per t
 
 Outside, with the reason in the certificate: `Io.async` and `Io.Future` (the interpreter has them), a futex wait on a word that is no 32-bit
 integer or enum (a packed struct), a spawn in a program with `threadlocal`
-globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
-the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
+globals or open interfaces (its generated dispatcher is no function of the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
 encoding of the struct, over which the equation of its target is).
 
 The certified spawners are `threads.race` and `threads.disjoint`, and those of `tests/roadmap/spawn-arms` (no captured value, several, two workers at
@@ -2076,12 +2087,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-30: 22602 functions in 1507 translations, 716 of them rejected and 21886 accepted. `Sem` covers
-21728 of the accepted ones. The generator writes a certificate for 12628. That is an upper bound, not the number that
+On 2026-12-30: 22840 functions in 1540 translations, 716 of them rejected and 22124 accepted. `Sem` covers
+21982 of the accepted ones. The generator writes a certificate for 13344. That is an upper bound, not the number that
 Lean accepts: 966 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
-with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 557 of the
-12628 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 569 of the
+13344 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22 a reason
@@ -2258,6 +2269,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   bound around a `try` (an item offer, `fs.File.readAll` and `writeAll` of 0.15.2 beside models), of a call
   through a pointer that no function fits, and of labelled switches (`switches/switches.zig`,
   `switches/recursive.zig`, `loop-tactics/switch`); each mutant of a generated module fails its certificate.
+* `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
+  Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
+  its target) fails the step theorem of its function.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
@@ -2315,12 +2329,12 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-30 (a function counts
 under each of its reasons; in parentheses: by this reason only): flagged float operations 63 (47)
-and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
+and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
-Missing certificates, by the first reason of each function: a callee outside the fragment 2650, an operand outside it 1265,
-a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 957, a local that
-the translator and the semantics place differently 573, a store of a type outside it 562.
+Missing certificates, by the first reason of each function: a callee outside the fragment 2449, an operand outside it 1263,
+a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
+the translator and the semantics place differently 613, a store of a type outside it 562.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 

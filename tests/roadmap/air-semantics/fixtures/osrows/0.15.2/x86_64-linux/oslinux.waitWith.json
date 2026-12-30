@@ -1,0 +1,341 @@
+{
+ "schema": 12,
+ "zig_version": "0.15.2",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.16-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "oslinux.waitWith",
+ "module": "root",
+ "src": {
+  "file": "oslinux.zig",
+  "module": "oslinux",
+  "decl_line": 68
+ },
+ "params": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "noalias": [],
+ "ret": 4,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 2,
+   "param": 2
+  },
+  {
+   "id": 3,
+   "tag": "arg",
+   "ty": 3,
+   "param": 3
+  },
+  {
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 5,
+   "line": 2,
+   "column": 18
+  },
+  {
+   "id": 5,
+   "tag": "call",
+   "ty": 4,
+   "callee": {
+    "ty": 6,
+    "func": "oslinux.waitOp",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 0
+    },
+    {
+     "inst": 1
+    },
+    {
+     "inst": 2
+    },
+    {
+     "inst": 3
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 5,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 7,
+   "tag": "ret_safe",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 5
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 2,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "os.linux.FUTEX_OP",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "cmd",
+     "ty": 8
+    },
+    {
+     "name": "private",
+     "ty": 9
+    },
+    {
+     "name": "realtime",
+     "ty": 9
+    },
+    {
+     "name": "_reserved",
+     "ty": 10
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "optional",
+   "child": 11,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (*const u32, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_1423) usize"
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "enum",
+   "name": "os.linux.FUTEX_COMMAND",
+   "module": "std",
+   "tag": 12,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "WAIT",
+     "value": "0"
+    },
+    {
+     "name": "WAKE",
+     "value": "1"
+    },
+    {
+     "name": "FD",
+     "value": "2"
+    },
+    {
+     "name": "REQUEUE",
+     "value": "3"
+    },
+    {
+     "name": "CMP_REQUEUE",
+     "value": "4"
+    },
+    {
+     "name": "WAKE_OP",
+     "value": "5"
+    },
+    {
+     "name": "LOCK_PI",
+     "value": "6"
+    },
+    {
+     "name": "UNLOCK_PI",
+     "value": "7"
+    },
+    {
+     "name": "TRYLOCK_PI",
+     "value": "8"
+    },
+    {
+     "name": "WAIT_BITSET",
+     "value": "9"
+    },
+    {
+     "name": "WAKE_BITSET",
+     "value": "10"
+    },
+    {
+     "name": "WAIT_REQUEUE_PI",
+     "value": "11"
+    },
+    {
+     "name": "CMP_REQUEUE_PI",
+     "value": "12"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 23,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 13,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 7,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "os.linux.timespec__struct_1423",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "sec",
+     "ty": 14,
+     "offset": 0
+    },
+    {
+     "name": "nsec",
+     "ty": 14,
+     "offset": 8
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

@@ -395,7 +395,8 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let T := s!"{ns}.Tgt"
   if conc.any has? then
     let empty := (Sem.openTys program).isEmpty
-    lines := lines ++ (if empty then #[] else #[s!"variable [{ns}.Ext]", ""]) ++ #[
+    lines := lines ++ (if empty then #[] else #[s!"variable [{ns}.Ext]", ""]) ++
+      (if (envFunctions program.funcs).isEmpty then #[] else #["variable [Zig.Os.HasEnv]", ""]) ++ #[
       s!"instance : Environment {T} rawProgram := {if empty then ".empty (by decide +kernel)" else "⟨environment⟩"}", "",
       s!"theorem rawOpen : openCall {T} program = openCall {T} rawProgram :=",
       s!"  openCall_of_shells rawShells rfl {if empty then "(.inl (by decide +kernel))" else "(.inr ⟨by decide +kernel, rfl⟩)"}", ""]

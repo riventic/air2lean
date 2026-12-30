@@ -784,7 +784,7 @@ def Calls (p : Prog) (called : List String) : List String → Prop
   | [] => True
   | n :: t => (∃ f ptrs cs, p.lookup n = some f ∧ Walk.everyBody (callsTo ptrs cs) f.body.toList = true ∧
       (ptrs = false ∨ (p.fnTargets f).all called.contains = true) ∧
-      (cs.all fun c => called.any (Eval.sameName c) || (panicOf? c).isSome) = true) ∧ Calls p called t
+      (cs.all fun c => called.any (Eval.sameName c) || (panicOf? c).isSome || (osFn? c).isSome) = true) ∧ Calls p called t
 
 omit [Models p] in
 theorem closed_of_calls {called : List String} (h : Calls p called names) : Closed p names called = true := by
@@ -805,7 +805,7 @@ theorem closed_of_calls {called : List String} (h : Calls p called names) : Clos
       simp only at heq
       subst heq
       have := List.all_eq_true.mp hc _ (List.contains_iff_mem.mp hi')
-      rwa [← Eval.names_contains, Bool.or_comm] at this
+      rwa [← Eval.names_contains, Bool.or_comm (called.contains _)] at this
     · next hnf heq =>
       simp only at heq
       subst heq

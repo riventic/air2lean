@@ -91,9 +91,9 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 21,972 functions of the committed exports that the translator accepts, the semantics covers 21,834
-(2026-12-30), and the generator writes a certificate for 12,735 (Lean checks 11,200, rejects 966, and 569 need
-compiler metadata that the check lacks). Lean does not accept all of those
+Of the 22,124 functions of the committed exports that the translator accepts, the semantics covers 21,982
+(2026-12-30), and the generator writes a certificate for 13,344 (11,809 not pinned as rejected, 966 pinned, and 569
+need compiler metadata that the check lacks). Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
 at da969df82f, 865 are accepted since #1645; all 473 of `interfaces/air` are accepted since #1677. A complete run is owed. The largest group without semantics is flagged float
 operations (63).
