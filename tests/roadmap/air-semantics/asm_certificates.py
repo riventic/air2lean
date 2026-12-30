@@ -13,6 +13,7 @@ of answers in the certificate (`Program.asm`): without the row of a site, or wit
 its equation, no certificate checks. The runner is test_lean.py's.
 """
 import argparse
+import json
 from pathlib import Path
 import re
 import sys
@@ -24,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_lean  # noqa: E402
 
 FIXTURES = test_lean.ROOT / 'tests/roadmap'
+RUNTIME = json.loads((test_lean.ROOT / 'assurance/premises.json').read_text())['runtime_modules']
 PLACED = 'a local that an assembly block writes: `Locals` in the generated code, a stack block in the semantics'
 # namespace -> (the exports of a fixture, its certified functions, the others with their reason, the translator's flags).
 PARTS = {
@@ -33,6 +35,13 @@ PARTS = {
                 {'asm_effects.addr': PLACED, 'asm_effects.incLocal': PLACED}, ['--allow-unqualified-build-mode']),
     'Env': ('asm-effects/air-env/*', ['asm_env.elapsed', 'asm_env.loadm', 'asm_env.random', 'asm_env.ticks'],
             {'asm_env.copy': PLACED, 'asm_env.fill': PLACED, 'asm_env.rand64': PLACED}, []),
+}
+# The halves of ASM-07 that the certificates rest on. No block of `Env` has an instruction model.
+PREMISES = {
+    'Pack': {'ASM-07', 'ASM-07/aarch64'},
+    'Blocks': {'ASM-07', 'ASM-07/x86_64'},
+    'Effects': {'ASM-07', 'ASM-07/x86_64'},
+    'Env': set(),
 }
 # The definitions that answer the two blocks of `Pack`.
 RGB, BGR = 'airIsa_155194516', 'airIsa_1453363732'
@@ -73,6 +82,40 @@ def certify_part(binary, namespace, tmp):
     return gen, cert
 
 
+# The library modules that a file's constants reach, theorems by their proofs too.
+CLOSURE = '''
+open Lean Elab Command in
+run_cmd do
+  let env ← getEnv
+  let module? (c : Name) := (env.getModuleIdxFor? c).map (env.header.moduleNames[·.toNat]!)
+  let mut todo := env.constants.map₂.toList.map (·.1)
+  let mut seen : NameSet := {}
+  let mut modules : NameSet := {}
+  repeat
+    let c :: rest := todo | break
+    todo := rest
+    if seen.contains c then continue
+    seen := seen.insert c
+    if let some m := module? c then modules := modules.insert m
+    if [`Init, `Lean, `Std].any fun p => (module? c).any p.isPrefixOf then continue
+    let some info := env.find? c | continue
+    todo := info.getUsedConstantsAsSet.toList ++ todo
+  IO.println s!"modules: {modules.toList}"
+'''
+
+
+def check_premises(namespace, cert):
+    """The certificate `cert` rests on the instruction model of the part's architecture and on no other."""
+    probe = cert.with_name(f'{cert.stem}Closure.lean')
+    probe.write_text('import Lean\n' + cert.read_text() + CLOSURE)
+    output = test_lean.check_certificate(probe, cert.parent).stdout
+    modules = re.search(r'modules: \[(.*?)\]', output, re.S)[1].replace('\n', ' ').split(', ')
+    assert 'Air2Lean.Sem' in modules, output
+    premises = {p for m in modules for p in RUNTIME.get(m.strip(), []) if p.startswith('ASM-07')}
+    assert premises == PREMISES[namespace], (namespace, premises)
+    print(f'{namespace}: premises {sorted(premises)}')
+
+
 def reject_generated(name, gen, cert, old, new, theorem):
     """`old`, a text or a pattern, names what `reject_generated_first` replaces."""
     if isinstance(old, re.Pattern):
@@ -91,6 +134,7 @@ def reject_table(name, cert, old, new, theorem):
 def check_part(namespace, gen, cert):
     test_lean.check_module(gen, cert, gen.parent)
     print(f'{namespace}: the certificates check')
+    check_premises(namespace, cert)
     mutants = [(reject_generated, name, gen, cert, *mutation) for name, (part, *mutation) in GENERATED.items()
                if part == namespace]
     if namespace == 'Pack':

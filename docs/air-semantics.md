@@ -1766,9 +1766,9 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `vectors` | lane-wise: `checkedAdd`, `satAdd`, `splatAdd`, `sMod`, `sRem`, `uDotWrap`, `vAbs`, `vBits`, `vLess`, `vMinMax`, `vNarrow`, `vShift`; `@reduce`: `andLanes`, `orLanes`, `xorLanes`, `maxLane`, `minLane`, `uMinLane`; `pick` (`@select`), `reverse`, `interleave` (`@shuffle`); `addTo`, `twiceInMem` (vectors in memory) | `_run` |
 | `iogroup` | `debug.assert`; `Io.Mutex.tryLock`, `lock`, `lockUncancelable`, `unlock` (atomic ops and futex waits on an enum) | `_run` |
 | `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
-| `asm` | — | — |
+| `asm` | `bswap32`, `lzcnt64`, `popcnt64` (an assembly block each) | `_run` |
 
-125 of the 146 functions of these 14 examples certify. Every other function is listed in its
+128 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
