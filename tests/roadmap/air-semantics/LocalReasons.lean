@@ -35,7 +35,7 @@ def reason (pair : Bool) (body : List Inst) : Option String :=
   let locals : List Inst := if pair then [⟨1, 5, .alloc⟩, ⟨2, 1, .fieldPtr (.inst 1) 0⟩, ⟨3, 1, .fieldPtr (.inst 1) 1⟩]
     else [⟨1, 1, .alloc⟩]
   let f : Func := { dialect := .ofVersion .v0_17_1, name := "f", params := #[0], ret := 0, types, layouts, globals := #[],
-                    body := (⟨0, 0, .arg 0⟩ :: locals ++ body ++ [⟨99, 3, .ret (.inst 0)⟩]).toArray }
+                    body := #[⟨0, 0, .arg 0⟩] ++ locals.toArray ++ body.toArray ++ #[⟨99, 3, .ret (.inst 0)⟩] }
   let shape : CertShape := { localsName := "L", exitName := "E", fields := #[], escaping := #[], byteLocals := #[],
                              brT := #[], repT := #[], blockTys := #[], loops := #[], dispatches := #[] }
   match Certificate.localsReason f shape false with
