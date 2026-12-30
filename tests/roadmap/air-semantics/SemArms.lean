@@ -3138,7 +3138,7 @@ def intBitChecks : List Check := [
   -- So it does beside every operation on other values; as an operand it takes only the uses through it.
   ++ (usesOf (.inst 3)).map (fun (n, op) => inRegs s!"by.{n}" (localFn #[⟨4, tU8, op⟩]) true)
   ++ (usesOf (.inst 1)).map fun (n, op) =>
-    inRegs s!"use.{n}" (localFn #[⟨4, tU8, op⟩]) (["store.through", "store.const", "retLoad"].contains n)
+    inRegs s!"use.{n}" (localFn #[⟨4, tU8, op⟩]) (["store.through", "store.const", "retLoad", "asm.out"].contains n)
 
 /-! ## The bits of every packable type
 
