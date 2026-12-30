@@ -1153,7 +1153,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/chain_mutations.py"
       },
-      "entry_sha256": "d97ead2b13efd287ec029c8e72ac9b76177721a41dc6a2b9a1c161261ef76de0"
+      "entry_sha256": "180899dfa5f17bdace3bd218f9a7ba07b1505eb669cf7c00c550da6d90a179aa"
     },
     "tests/roadmap/air-semantics/chain_mutations.py#chain-open-calls-unchecked": {
       "killed_by": {
