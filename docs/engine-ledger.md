@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 378 rows, 97 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 379 rows, 98 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -121,6 +121,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-model-auto-result](#row-sem-model-auto-result) | The interpreter refuses a registry model of a Zig function that is reached through its address alone | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [sem-model-beside-bytes](#row-sem-model-beside-bytes) | The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [sem-translated-model-cut](#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
+| [runtime-root-conc-logic](#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | coordinator, #1675 (2026-12-30) | - | - |
 
 ## Closed rows
 
@@ -4421,3 +4422,12 @@ Progress: Not started.
 Request: `Program.fnRow?` gives `none` (illegal behaviour) for every address-taken function without AIR under the translated io model. `FCtx.lowerCall` throws `.illegal` only for a name outside `funcNames`, which has the registry's models, so there the generated code calls the model while `Sem` says `.illegal`. `Program.fnTypeReason` refuses such a call (`Program.cutsModel`), so no function counts as covered and no certificate is offered. Needed: `none` only for a name that is no model either (`!p.isModel name`). `Program.fnTable_map` then needs `(hmodels : q.models = p.models)`, which its one user `fnLookup_map` has. No committed translation has a registry model's address under that io model. Reproducer: `fn.reason.model.cut` in tests/roadmap/air-semantics/SemArms.lean.
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-runtime-root-conc-logic"></a>
+### #runtime-root-conc-logic The runtime root still reaches the proofs of the schedule logic
+
+Status: **open**. Requester: coordinator, #1675 (2026-12-30).
+
+Progress: Not started. The float proofs, `ZigLean.Conc.Fair` and `ZigLean.Conc.Total` left the root in #1675.
+
+Request: `ZigLean` imports `ZigLean.Conc`, which imports `ZigLean.Conc.Logic` (98 theorems) and `ZigLean.Conc.Progress` (5 theorems, imports `Logic`). A change of the scheduler that breaks one of these proofs stops every differential build, so a mutant of it has a setup error, not a verdict. It is not the split of #1675, because generated code uses the logic: `Tgt.spawnInit` names `Zig.Conc.Proto`, the loop specifications name `Zig.Conc.Proto.WP` and are proved by the theorem `WP.loop`, and `Zig.spinLoopHintC` is defined in `Progress`. 34 tracked files that name the logic reach it only through the root, 29 of them translations. Wanted: a module with `Proto` and the program primitives for the root; the emitter writes `import ZigLean.Conc.Logic` where it writes a loop specification of a concurrent function, and the translations are regenerated; then `ZigLean.Conc.Logic` joins the theory floor (`assurance/runtime-root.json`).
