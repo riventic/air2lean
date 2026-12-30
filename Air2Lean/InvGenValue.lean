@@ -80,7 +80,7 @@ def evaluateGiven (ns : Name) (eqs : Array Name) (r : Run) : MetaM (Run × Array
     if let some rule := rule then unless used.contains rule do used := used.push rule
   return (r, used, premises)
 
-/-- `evaluateGiven` for a family that states no premise: the walk has to prove each one. -/
+/-- `evaluateGiven` without the premises: the family's own check has to prove each one. -/
 def evaluate (ns : Name) (eqs : Array Name) (r : Run) : MetaM (Run × Array Name) := do
   let (r, used, _) ← evaluateGiven ns eqs r
   return (r, used)
