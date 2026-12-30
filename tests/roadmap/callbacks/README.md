@@ -16,7 +16,9 @@ other context, it may throw `.illegal`. The proofs use the weaker callback contr
 `Callbacks/Async.lean`, checks `Callbacks/Proofs.lean` and `Callbacks/AsyncProofs.lean` against
 them, requires the contract evidence to be the only assumption, and runs `test_cli.py`
 (unbound address, template, signature and library mismatches, the footprint requirement in a
-concurrent program). See docs/external-models.md §Binding call sites to contracts.
+concurrent program, a signature whose result differs from the binding). It also runs the AIR
+interpreter beside the generated code on every version (`Interp.lean`), with `VisitModel.visit` as the
+model: a call through the model's address, a function's and four other ones. See docs/external-models.md §Binding call sites to contracts.
 
 Re-export (every version; `verify` compares a fresh export without writing):
 
