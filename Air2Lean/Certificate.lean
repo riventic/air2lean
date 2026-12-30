@@ -5999,8 +5999,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"
   let blocks := frag.filter AsmCert.hasBlocks
   unless blocks.isEmpty do lines := lines ++ AsmCert.table printDialect ns blocks
+  -- `asm` is before `models`, whose term has several lines: a later field must not start left of the first one.
   let asm := if blocks.isEmpty then "" else ", asm := .table asmRows"
-  lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := \{ funcs := {arr id sources}, models := {bindings}{asm} }\n"
+  lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := \{ funcs := {arr id sources}{asm}, models := {bindings} }\n"
   unless blocks.isEmpty do lines := lines ++ AsmCert.rowFacts printDialect ns blocks
   lines := if registry then lines ++ modelsCert models genName airName stem else
     lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\n"

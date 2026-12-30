@@ -146,13 +146,17 @@ theorem asmOps_ofBits (t : TyId) (x : BitVec 128) : (asmOps f).ofBits t x = matc
       · rfl
     | _ => rfl
 
+/-- A block that writes no memory location or one has nothing to compare. -/
+theorem guard_nil : Zig.Asm.guard [] = pure () := rfl
+theorem guard_one (l : Zig.Ptr × Nat) : Zig.Asm.guard [l] = pure () := rfl
+
 /-- A value in a register and back. -/
 theorem setWidth_register {w : Nat} (x : BitVec w) (h : decide (w ≤ 128) = true) : (x.setWidth 128).setWidth w = x := by
   rw [BitVec.setWidth_setWidth_of_le _ (of_decide_eq_true h), BitVec.setWidth_eq]
 
 attribute [air_sem] evalAsmAs asmEntryOf asmOutput asmInput runAsm asmBlock asmFinish asmGuard asmOld asmNew asmStore
   asmRegionAt asmWriteRegions asmEnv asmTyBits asmOps_load asmOps_ptr? asmOps_ofPtr asmOps_void asmOps_nat?_int
-  asmOps_store_int asmOps_store_ptr asmOps_bits_int asmOps_ofBits setWidth_register ptrOf?
+  asmOps_store_int asmOps_store_ptr asmOps_bits_int asmOps_ofBits setWidth_register guard_nil guard_one ptrOf?
   List.filter_cons List.filter_nil List.map_cons List.map_nil List.zip_cons_cons List.zip_nil_right List.zip_nil_left
   List.length_cons List.length_nil List.isEmpty_cons List.isEmpty_nil List.append_nil List.find?_nil Option.elim_some
   Option.elim_none Option.isNone_some Option.join_some Option.join_none Zig.Asm.isaFault_bind Zig.Asm.isaFault_map
