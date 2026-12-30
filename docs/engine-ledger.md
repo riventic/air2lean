@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 375 rows, 96 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 375 rows, 95 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -94,7 +94,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 | [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
 | [timed-wait-deadline-copies](#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | review of PR #1547 (2026-12-26) | `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean`, `tests/roadmap/io-threaded/IoThreaded/CondTimed.lean`, `tests/roadmap/event-reuse/EventReuse/Timed.lean`, `tests/roadmap/cond-timeout/CondTimeout/Spec.lean` | State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements. |
-| [air-certificate-switches](#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [aircert-payload-pointers](#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [aircert-atomic-value-kinds](#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [p09-budget-loops](#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them. |
@@ -393,6 +392,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
 | [sem-constant-parts](#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part |
 | [sem-aggregate-bitcast](#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 |
+| [air-certificate-switches](#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch |
 | [aircert-copy-slice-length](#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice |
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 | [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
@@ -3988,9 +3988,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-air-certificate-switches"></a>
 ### #air-certificate-switches Certificates take only integer selectors and no labeled switch
 
-Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-arms (2026-12-26).
 
-Progress: Not started. Selectors that are enums or a union's tag certify since #1579; labeled switches do not.
+Historical note: Done (#1666): labelled switches certify (Air2Lean/SemDispatch.lean, Air2Lean/SemSelector.lean): every selector that the translator accepts (integer, enum, bool, error, the tag of a union), ranges, else prongs, nested, in and around loops, with memory, views, calls, sync operations and recursion. Still refused, each with its reason in the census: a loop, plain or labelled, over a tagged union (a generated union can have an undefined payload, which is no encoding), and a labelled switch in a function with a call that no function of the program answers.
 
 Request: `Sem` has the arms (#1604); the generator rejects them ("a switch on a non-integer"). Reproducer: Air2Lean/Certificate.lean.
 
