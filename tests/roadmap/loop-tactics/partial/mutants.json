@@ -72,10 +72,10 @@
   ]
  },
  {
-  "name": "partial-region-size-dropped",
+  "name": "partial-index-past-the-slice",
   "def": "horner.loop*.inv",
-  "old": "8 * ",
-  "new": "0 * ",
+  "old": ".len.toNat ∧",
+  "new": ".len.toNat + 1 ∧",
   "in": [
    "horner_total"
   ]
