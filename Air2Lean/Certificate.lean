@@ -3735,10 +3735,8 @@ def packedEqTys (f : Func) : Array TyId :=
     | .cmp _ a _ | .switchBr a .. | .loopSwitchBr a .. => (valTy? tys a).filter (isPackedStruct f)
     | _ => none).toList.eraseDups.toArray
 
-/-- The types of the flags that `f` computes for OS rows. -/
-def osFlagTys (f : Func) : Array TyId :=
-  let tys := instTys f
-  ((osFlagVals f).filterMap fun | .inst k => tys[k]? | _ => none).toList.eraseDups.toArray
+/-- The types of the flags of `f`'s calls of OS rows. -/
+def osFlagTys (f : Func) : Array TyId := ((osFlagVals f).filterMap (valTy? (instTys f))).toList.eraseDups.toArray
 
 /-- The types whose bits `f` reads, writes or casts, and its packed structs (`packedIn`). -/
 def packedTys (f : Func) : Array TyId :=
@@ -3928,7 +3926,7 @@ def bitPlaceFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
   return out ++ #[s!"attribute [local air_sem ↓] {" ".intercalate names}", ""]
 
 /-- What a step of `f` rewrites its calls of OS rows by (`Air2Lean/CertOs.lean`): the target's OS and its futex ABI,
-and the bits of the flags as the generated call has them, per constant and per type of a computed one. -/
+and the bits of the flags as the generated call has them, per constant and per type. -/
 def osFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
   let calls := (osCalls f).map (·.1)
   if calls.isEmpty then return #[]
@@ -3945,9 +3943,12 @@ def osFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run d
     early := early ++ [s!"{air}_linuxAbi"]
     out := out.push s!"theorem {air}_linuxAbi :\n    linuxAbi {air} = \{ order := {order}, errnos := {errnos}, kernelHigh := {bool abi.kernelHigh} } := by decide +kernel"
   for (v, k) in (osFlagConsts f).zipIdx do
-    let some bits := osConstBits c f v | continue
+    let (some t, some bits) := (v.constTy?, osConstBits c f v) | continue
+    let some g := osBitsTerm c f t false "x" | continue
     early := early ++ [s!"{air}_osConst{k}"]
-    out := out.push s!"theorem {air}_osConst{k} (env : Env) : bits32 {air} env {printVal v} = pure {bits} := rfl"
+    -- A backing integer has its value by the law of its type, as in `packedFacts`.
+    let value := if v matches .int .. && isPackedStruct f t then s!"({air}_packed{t}.const rfl rfl)" else "rfl"
+    out := out.push s!"theorem {air}_osConst{k} (env : Env) : bits32 {air} env {printVal v} = pure {bits} :=\n  Cert.bits32_of {air}_packed{t}.via rfl (fun x => {g}) (fun _ => rfl) rfl {value}"
   for t in osFlagTys f do
     let (some D, some sc, some bits) := (packedDict? f t, scalar? f t, osBitsTerm c f t true "x") | continue
     -- `packedFacts` states the dictionary of a packed struct.
@@ -6365,7 +6366,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         | some (.thread fn) => s!"some (.thread .{((repr fn).pretty.splitOn ".").getLastD ""})"
         | some (.os fn) => s!"some (.os .{((repr fn).pretty.splitOn ".").getLastD ""})"
         | none => "none"
-      lines := lines.push s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = {row} := (rfl)"
+      -- Is the row active under `--io-model translated`? `rfl` does not evaluate the test on its name.
+      let proof := if f.ioModel == .translated && row != "none" then "boundStdFn?_translated rfl (by decide +kernel)" else "(rfl)"
+      lines := lines.push s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = {row} := {proof}"
       panicLemmas := panicLemmas.push (n, s!"bound_{k}")
   lines := lines.push ""
   let reductionLemmasOf (f : Func) :=

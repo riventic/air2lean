@@ -312,6 +312,10 @@ theorem cmpxchgBits_bool (weak : Bool) :
 
 end BoolAtomic
 
+/-- As `map_throw`: the chain of an indirect call ends in illegal behaviour (`Program.fnAt_rows`). -/
+theorem map_throwC {Tgt α β : Type} (e : Zig.Error) (f : α → β) :
+    f <$> (throw e : Zig.ConcM Tgt α) = throw e := rfl
+
 attribute [air_sem] boolPacked_ok atomicLoadBits_bool atomicLoadBits_bool_unordered atomicStoreBits_bool
   atomicStoreBits_bool_unordered atomicRmwBits_bool cmpxchgBits_bool
 
@@ -321,7 +325,7 @@ attribute [air_sem] callValue_groupAsync discard_map futexWait_int intPacked_bit
 attribute [air_sem] liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
   Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure
   Zig.CNorm.liftMem_lift_throw Zig.CNorm.run_callC Zig.CNorm.run_callMC Zig.CNorm.run_callRC
-  Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc
+  Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc map_throwC
   -- The atomic arms, down to the picks and memory steps that the generated ops unfold to too.
   evalAtomic orderOf? writeOrder readOrder rmwOf atomicAt? Value.asPtr packedOperand Zig.trunc atomicLoadInt atomicStoreInt
   cmpxchgInt atomicLoadPtr atomicStorePtr cmpxchgPtr BitVec.setWidth_eq BitVec.signExtend_eq

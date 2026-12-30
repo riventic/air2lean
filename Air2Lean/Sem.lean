@@ -6191,6 +6191,23 @@ theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} 
     | os _ => cases h; cases hf
     | thread fn' => cases h; cases fn' <;> first | rfl | cases hf
 
+/-- A row that is no `Io.` row (`StdModel.ioRow`) binds the same operation under `--io-model translated`. -/
+theorem boundStdFn?_translated {name : String} {r : Option BoundFn} (h : boundStdFn? name = r)
+    (hio : (anyStdModel? name).any (·.ioRow) = false) : boundStdFn? name .translated = r := by
+  have e : stdModel? name .translated = stdModel? name := by
+    unfold stdModel?
+    cases hm : anyStdModel? name with
+    | none => rfl
+    | some m =>
+      rw [hm] at hio
+      have hr : m.ioRow = false := hio
+      simp [Option.filter, StdModel.activeIn, hr]
+  rw [← h]
+  exact congrArg (fun m : Option StdModel => match m.map (·.kind) with
+    | some (.thread fn) => some (BoundFn.thread fn)
+    | some (.os fn) => some (.os fn)
+    | _ => none) e
+
 /-- Over memory only a bound concurrent call is stuck, before its operands. -/
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : SM Value) =

@@ -103,6 +103,14 @@ theorem flagBits_via {E : Type} {d : PackedDict} {i : Zig.Packed E d.bits} {enc 
   rw [← hg]
   simp only [flagBits, h32, ↓reduceDIte, pure_bind, h.ok, ↓reduceIte, h.toBits]
 
+/-- The bits of an operand with the known value `a`: of a constant. -/
+theorem bits32_of {E : Type} {d : PackedDict} {i : Zig.Packed E d.bits} {enc : E → Value} {f : Func} {env : Env}
+    {v : Val} {a : E} (h : PackedVia d i enc) (h32 : d.bits = 32) (g : E → BitVec 32)
+    (hg : ∀ a, (i.toBits a).cast h32 = g a) (ht : (operandTy env v).bind (packable? f) = some d)
+    (ho : operand f env v = pure (enc a)) : bits32 f env v = pure (g a) := by
+  rw [bits32_eq, ho, ht, ← hg]
+  simp only [flagBits, h32, ↓reduceDIte, pure_bind, h.ok, ↓reduceIte, h.toBits]
+
 end Cert
 
 attribute [air_sem] callValue_os osRow osMeaning evalOs shared_memM shared_concM Cert.osRun_pure Cert.bits32_eq
