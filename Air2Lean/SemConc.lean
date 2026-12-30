@@ -153,6 +153,8 @@ theorem liftMem_lift_ite {c : Prop} [Decidable c] (x y : Result α) :
       if c then ConcM.liftMem (StateT.lift x) else ConcM.liftMem (StateT.lift y) := by
   split <;> rfl
 
+theorem map_throwC (f : α → β) (e : Zig.Error) : (f <$> throw e : ConcM Tgt β) = throw e := rfl
+
 theorem map_callMC (f : α → β) (x : MemM α) :
     (f <$> Zig.callMC x : Zig.CM Tgt σ β) = Zig.callMC (f <$> x) := by
   apply StateT.ext; intro st
@@ -311,10 +313,6 @@ theorem cmpxchgBits_bool (weak : Bool) :
     exact bind_congr fun b => by cases b <;> rfl
 
 end BoolAtomic
-
-/-- As `map_throw`: the chain of an indirect call ends in illegal behaviour (`Program.fnAt_rows`). -/
-theorem map_throwC {Tgt α β : Type} (e : Zig.Error) (f : α → β) :
-    f <$> (throw e : Zig.ConcM Tgt α) = throw e := rfl
 
 attribute [air_sem] boolPacked_ok atomicLoadBits_bool atomicLoadBits_bool_unordered atomicStoreBits_bool
   atomicStoreBits_bool_unordered atomicRmwBits_bool cmpxchgBits_bool

@@ -158,7 +158,7 @@
 # (ap) forwarding, options: `wrap_optional` forwards no payload (`none`): `findOr`-style results
 #     are null where Zig has a value.
 # The profile mutations select another version's facts for the Zig version this script runs
-# (CI: 0.16.0, whose translations the committed Proofs/<Ex>/Gen.lean are).
+# (CI: 0.16.0).
 # (aq) profile selection: a pre-0.17 program's `@bitCast` follows 0.17.0's logical bit order
 #     (Air/Dialect.lean's `bitCast`). No example has such a cast, so the check is
 #     tests/roadmap/packed-casts/check.sh: its fresh translation of the retained pre-0.17 exports
@@ -345,20 +345,32 @@ translator_baseline_for slices ak al
 translator_baseline_for pointers am
 translator_baseline_for layout an ao au av aw
 translator_baseline_for options ap
-# A focused translator run on a different Zig version must use that host's
-# committed models on both sides. Never overwrite the checkout's default Gen.lean.
-baseline_root=$repo_root
-goldens=()
-if [ "${1:-}" = --only ] && [ -n "$translator_baselines" ] &&
-    [ "$zig_version" != "$(air2lean_default_zig_version "$repo_root")" ]; then
-  baseline_root="$repo_root/.lake/check-tree/baseline-$zig_version"
-  goldens=(--host-goldens "$zig_version")
-  python3 scripts/check-tree.py create "$baseline_root" "${goldens[@]}"
-fi
+# Every run, mutated or not, is on this host's translations for this Zig version. One that is
+# another file than the public Proofs/<Ex>/Gen.lean (scripts/check-tree.py host-goldens) takes that
+# module's place until the script ends, as a mutated source does. The mutation trees copy it, except
+# for a fixture check (tree_mutation).
+models_backup=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-models.XXXXXX")
+restore_models() {
+  cp -R "$models_backup/." "$repo_root/"
+  rm -rf "$models_backup"
+}
+trap restore_models EXIT
+# Default signal termination does not run the EXIT trap. Exit explicitly so an
+# interrupted mutation restores sources just like a failed build does.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'echo "error: mutation interrupted by TERM" >&2; exit 143' TERM
+host_goldens=$(python3 scripts/check-tree.py host-goldens "$zig_version")
+while IFS='=' read -r module golden; do
+  [ -n "$module" ] || continue
+  mkdir -p "$models_backup/$(dirname -- "$module")"
+  cp "$module" "$models_backup/$module"
+  cp "$golden" "$module"
+done <<<"$host_goldens"
 if [ -n "$diff_baselines" ]; then
   # Batch the examples so their shared libm archive and Lean executable build once.
   echo "== unmutated differential baseline:$diff_baselines ==" >&2
-  (cd "$baseline_root" && AIR2LEAN_EXAMPLES="$diff_baselines" bash scripts/diff.sh) || {
+  AIR2LEAN_EXAMPLES="$diff_baselines" bash scripts/diff.sh || {
     echo "error: unmutated differential baseline failed:$diff_baselines" >&2
     exit 1
   }
@@ -373,7 +385,7 @@ check_example() {
 for ex in $translator_baselines; do
   echo "== unmutated translation baseline: $ex ==" >&2
   baseline_reports=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-reports.XXXXXX")
-  check_example "$baseline_root" "$ex" "$baseline_reports" "$baseline_reports/result" || {
+  check_example "$repo_root" "$ex" "$baseline_reports" "$baseline_reports/result" || {
     echo "error: unmutated translation of $ex failed" >&2
     rm -rf "$baseline_reports"
     exit 1
@@ -502,14 +514,10 @@ cleanup() {
   [ -n "$air_dir" ] && rm -rf "$air_dir"
   [ -n "$mutation_outcome_tmp" ] && rm -rf "$mutation_outcome_tmp"
   [ -n "$mutation_reports" ] && rm -rf "$mutation_reports"
+  restore_models  # Last: the backups above were taken with this version's models in place.
   exit "$ec"
 }
 trap cleanup EXIT
-# Default signal termination does not run the EXIT trap. Exit explicitly so an
-# interrupted mutation restores sources just like a failed build does.
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'echo "error: mutation interrupted by TERM" >&2; exit 143' TERM
 
 # translate_mutated <ex> <sed-expr> <grep-pattern>: apply <sed-expr> to a temp copy of
 # examples/<ex>/<ex>.zig, check with <grep-pattern> that it changed, and translate the copy to
@@ -556,7 +564,7 @@ tree_mutated() {
   mutate_tmp=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-src.XXXXXX")
   copy="$mutate_tmp/$(basename -- "$file")"
   mutated_copy "$label" "$file" "$3" "$4" "$copy"
-  python3 scripts/check-tree.py create "$mutation_tree" --replace "$file=$copy" ${goldens[@]+"${goldens[@]}"} >&2
+  python3 scripts/check-tree.py create "$mutation_tree" --replace "$file=$copy" >&2
   rm -rf "$mutate_tmp"
   mutate_tmp=""
 }
@@ -748,7 +756,9 @@ tree_mutation() {
     echo "$label: skipped (AIR2LEAN_EXAMPLES excludes $ex)"
   else
     case "${6:-}" in
-      check) tree_mutated "$label" "$3" "$4" "$5"; check_report "$label" "$7" "$8" ;;
+      # A fixture check is a CI step on the checkout, so it sees the public modules.
+      check) tree_mutated "$label" "$3" "$4" "$5"; cp -R "$models_backup/." "$mutation_tree/"
+        check_report "$label" "$7" "$8" ;;
       *) tree_mutated "$label" "$3" "$4" "$5"; translator_report "$label" "$ex" ;;
     esac
     [ "$detected" -eq 1 ] || all_detected=0

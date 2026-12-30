@@ -3105,6 +3105,8 @@ jobs:
       # T06: the same differential examples in another optimize mode on LLVM (one row per mode),
       # checked against the committed x86_64-linux run records (docs/build-modes.md). ReleaseFast
       # and ReleaseSmall exclude the inputs on which the model throws (illegal behaviour there).
+      # The models are this version's translations (scripts/check-tree.py --host-goldens): a
+      # `tests/golden/<version>/<ex>/Gen.lean` differs from the public Proofs/<Ex>/Gen.lean.
       - name: Native build-mode differential run (Debug, ReleaseFast or ReleaseSmall on LLVM)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'Debug' || !env.AIR2LEAN_REUSED && matrix.part == 'ReleaseFast' || !env.AIR2LEAN_REUSED && matrix.part == 'ReleaseSmall' }}
         env:
@@ -3115,6 +3117,9 @@ jobs:
           mode='${{ matrix.part }}'
           mkdir -p "$RUNNER_TEMP/build-modes"
           summary="$RUNNER_TEMP/build-modes/$mode.json"
+          tree="$RUNNER_TEMP/check-tree"
+          python3 scripts/check-tree.py create "$tree" --host-goldens '${{ matrix.zig }}'
+          cd "$tree"
           # ReleaseFast and ReleaseSmall mismatch on the inputs of the open layout finding BM-1.
           # `record --verify` decides: it requires exactly the committed record's cases and
           # mismatching inputs, and accepts a failed diff.sh only when those triaged mismatches

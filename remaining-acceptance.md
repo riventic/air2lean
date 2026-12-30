@@ -1123,8 +1123,10 @@ functions with a block are covered, a spin hint and two device blocks stay outsi
 over assembly are open (V02).
 `std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureAsync`),
 and the dispatcher writes the task's result into its record; no certificate rule yet (V02).
-Open by function count: flagged float operations and a registry model behind a pointer
-(ledger `sem-model-behind-pointer`).
+A call through a pointer runs a registry model at its address, with the result type of a direct call or of the exported
+signature ([PR1676](https://github.com/riventic/air2lean/pull/1676)); refused with a reason: ledger
+`sem-model-auto-result`, `sem-model-beside-bytes`, `sem-translated-model-cut`.
+Open by function count: flagged float operations.
 
 ## V02 — Normalization and emission preservation
 
