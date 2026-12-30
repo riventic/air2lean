@@ -207,10 +207,10 @@ def sourceText (text : Expr → MetaM String) (sources : Array Source) (r : Run)
       let more := if n ≤ c then "" else s!" + {n - c}"
       if s.region then
         -- (the alignment that the load needs, as for a region that the loop writes)
-        let n := paren s!"{k}{len}"
+        let count := paren s!"{k}{len}"
         o := { binders := s!"{o.binders}(B{j} Z{j} : Nat) (L{j} : BlockKind) (c{j} : Array Byte) (v{j} : {ty}) ",
                args := s!"{o.args}B{j} Z{j} L{j} c{j} v{j} ",
-               facts := o.facts ++ #[s!"FirstItems v{j} c{j} {n}", s!"{s.size} * {n} ≤ c{j}.size"],
+               facts := o.facts ++ #[s!"FirstItems v{j} c{j} {count}", s!"{s.size} * {count} ≤ c{j}.size"],
                atoms := o.atoms.push s!"up (regionIn {paren base} B{j} Z{j} L{j} {← text s.al} c{j})" }
         continue
       o := { binders := s!"{o.binders}(v{j} : {ty}) ", args := s!"{o.args}v{j} ",

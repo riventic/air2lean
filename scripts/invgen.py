@@ -107,6 +107,8 @@ FIRST = [
      'Digest.Gen', 'Digest'),
     ('tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean', 'tests/roadmap/loop-tactics/blocks',
      'Blocks.Gen', 'Blocks'),
+    ('tests/roadmap/loop-tactics/partial/Partial/Inv.lean', 'tests/roadmap/loop-tactics/partial',
+     'Partial.Gen', 'Partial'),
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
@@ -211,6 +213,8 @@ FIRST_CONTRACTS = {
         'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
     'tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean': (
         'BlocksSpec', ['Blocks.absorb_spec', 'Blocks.mix_spec']),
+    'tests/roadmap/loop-tactics/partial/Partial/Inv.lean': (
+        'ZigLean.Sep.Inv.FastFold', ['Zig.mul_unsigned_of_lt', *FAST_STEPS, REGION_ITEMS]),
     'tests/roadmap/loop-tactics/items/Items/Inv.lean': (
         'ItemsSpec', [f'Items.{f}_spec' for f in ('add', 'halve', 'put', 'need', 'within', 'clear')]),
     'tests/roadmap/loop-tactics/switch/Switch/Inv.lean': (
@@ -286,6 +290,8 @@ VARIANTS = {
                                           ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/blocks': ('tests/roadmap/loop-tactics/blocks/variants',
                                           ['0.16.0', '0.15.2', '0.14.1']),
+    'tests/roadmap/loop-tactics/partial': ('tests/roadmap/loop-tactics/partial/variants',
+                                           ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',
