@@ -2571,7 +2571,7 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
     | .join | .detach | .futexWake | .groupAwait | .groupCancel | .checkCancel =>
       pure ()
     | .futureAsync | .futureAwait | .futureCancel =>
-      throw s!"calls `{n}`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)"
+      throw s!"calls `{n}`: `Io.async` and `Io.Future` have no certificate rule (V02)"
 
 /-- The certificate's program: with the blocks of the memory at program start (`Sem.withGlobals`), where
 the emitter's table (`ids`) gives every global of a pointer constant the same one. Else without blocks:
@@ -5992,7 +5992,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines.push s!"{deep}def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
   let bindings ← Reify.models program.models
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"
-  lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := ⟨{arr id sources}, {bindings}⟩\n"
+  lines := lines.push s!"/-- The complete original translation input, before certificate selection. -/\ndef program : _root_.Air2Lean.Program := \{ funcs := {arr id sources}, models := {bindings} }\n"
   lines := if registry then lines ++ modelsCert models genName airName stem else
     lines.push "/-- The program has no registry model (`Sem.Models`). -/\ninstance : Models program := .empty rfl\n"
   -- The congruence of the program (`Air2Lean/SemCallers.lean`) is for the callers of `callersCert` alone. In a program

@@ -1,18 +1,16 @@
 {"schema": "air2lean-semantics-census/1",
  "note": "Upper bounds, a reviewed expectation: functions by reason and export group. census.py update writes it (docs/air-semantics.md, Census).",
  "semantics": {
-  "`Io.async` and `Io.Future`: a future's task writes a result record (stage 6)":
-   {"futures": 26, "opaque-pointers": 16},
   "`set_union_tag` of a tagged union whose layout is not the compiler's rule (stage 4)":
    {"noreturn-variants": 1},
-  "`std.Io.Future` values (stage 6)":
-   {"futures": 26, "opaque-pointers": 16},
   "`volatile` pointers: an access is a device's (`Zig.vload`, `Zig.vstore`; not staged)":
    {"examples/layout": 4, "perf-budgets": 1, "volatile-effects": 5},
   "a float in memory under an alignment cap or at a target without its encoding (not staged)":
    {"pointer-width": 4},
   "a pointer cast to a type without an alignment in the export (not staged)":
    {"extern-abi": 2},
+  "a spin hint: a scheduling point of the thread model (`Zig.spinLoopHintC`, not staged)":
+   {"idle-loops": 1},
   "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)":
    {"examples/variants": 6, "noreturn-variants": 1},
   "aggregates in memory with a part that has no memory encoding (stage 4)":
@@ -23,6 +21,8 @@
    {"examples/layout": 4, "noreturn-memory": 3, "perf-budgets": 1},
   "an indirect call that can reach a function outside the program (a registry model, stage 6)":
    {"address-reuse": 1, "callbacks": 19},
+  "assembly outside the allowlist: a device event of a device contract, whose meaning is its trace (not staged)":
+   {"volatile-effects": 2},
   "casts other than integer to integer, between an integer and a float, between pointers, between a pointer and its address, between slices, between error sets, in memory (`coerces`) and between the bytes of values (`reprCast`) (stage 4)":
    {"lang-long-tail": 3, "vector-layouts": 4},
   "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)":
@@ -33,8 +33,6 @@
    {"fast-math": 63},
   "float `@divExact` with safety: the generated code makes an inexact quotient illegal behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)":
    {"examples/floatops": 16, "illegal-behavior": 1, "perf-budgets": 1},
-  "inline assembly: its meaning is the A01 effect contract (not staged)":
-   {"asm-a64": 42, "asm-crc32": 12, "asm-effects": 24, "asm-identity": 18, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
   "optionals in memory (stage 4)":
    {"examples/layout": 4, "perf-budgets": 1},
   "the address of a pointer to a function, whose type has no alignment in the export (not staged)":
@@ -234,7 +232,7 @@
    {"address-reuse": 4, "alloc-arena": 10, "alloc-translated": 32, "allocation-policy": 10, "big-endian": 6, "c-libc": 1, "cond-broadcast": 1, "cond-timed": 17, "event-reuse": 6, "event-timed": 13, "examples/threadsync": 20, "global-init": 6, "idle-loops": 1, "io-clock": 8, "io-threaded": 14, "thread-rwlock": 12, "unfair-lock": 38},
   "calls `…`, which is outside the fragment":
    {"address-reuse": 12, "alloc-arena": 94, "alloc-budget": 26, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 18, "alloc-translated": 168, "alloc-wrappers": 6, "allocation-policy": 62, "asm-a64": 3, "asm-effects": 3, "big-endian": 96, "byte-sentinel": 24, "c-libc": 12, "callbacks": 23, "cond-broadcast": 3, "cond-cancel": 10, "cond-late": 8, "cond-timed": 88, "cond-timeout": 8, "deadline-budget": 2, "detached-threads": 4, "dispatch-templates": 8, "emit-large": 18, "env-boundaries": 16, "event-reuse": 58, "event-timed": 60, "examples/lists": 51, "examples/sync": 23, "examples/threadsync": 138, "extern-abi": 28, "global-init": 54, "interfaces": 528, "io-clock": 54, "io-open": 30, "io-threaded": 94, "lang-long-tail": 96, "loop-tactics": 29, "noalias": 6, "perf-budgets": 19, "pointer-atomics": 27, "pointer-bytes": 4, "pointer-width": 38, "std-sha2": 40, "thread-rwlock": 152, "try-pointers": 15, "tuple-memory": 8, "two-locks": 5, "undef-locals": 2, "undef-operands": 4, "undef-values": 70, "unfair-lock": 12, "union-field-write": 2},
-  "calls `…`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)":
+  "calls `…`: `Io.async` and `Io.Future` have no certificate rule (V02)":
    {"futures": 26, "opaque-pointers": 16},
   "can call `…` through a pointer, an open function type with a parameter of a tagged union":
    {"cond-cancel": 7, "cond-late": 7, "cond-timeout": 7, "event-reuse": 10, "io-open": 9},

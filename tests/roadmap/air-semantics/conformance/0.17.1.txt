@@ -1,3 +1,7 @@
+asm.bswap32
+asm.divmod
+asm.lzcnt64
+asm.popcnt64
 atomics.mpRelAcq
 atomics.mpRelaxed
 atomics.sbRelaxed
