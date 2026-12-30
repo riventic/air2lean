@@ -86,7 +86,7 @@ def main : IO Unit := do
     let some (.ok ((c, a, t), m)) := ((start f).run (mem0 .fresh)).run | throw (IO.userError "no start memory")
     for r in rows c a t f what do
       let got := ((Sem.run s.prog r.fn r.args).run m).run
-      let ok := match got, (r.gen.run m).run with
+      let ok : Bool := match got, (r.gen.run m).run with
         | some (.ok (v, m₁)), some (.ok (w, m₂)) => v == .bool w && decide (view m₁ = view m₂)
         | some (.error e), some (.error e') => reprStr e == reprStr e'
         | _, _ => false
