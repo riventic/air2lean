@@ -38,7 +38,7 @@ theorem run_wp {rp : Res} (hp : rp.Plain) {t : ThreadId} {G : ThreadId → Gh} {
     wp_unlock (Lo := lo K b) (workOf := workOf) K.M rfl rfl rfl ⟨⟩ gives hp,
     WP.loop_count (g := gOut #[] rp) 2 _ _ (Counts.count.inv K (lo K b) workOf #[] t rp),
     (fits (Lo := lo K b) (workOf := workOf)).wp_hold (g' := gHold #[] rp (K.i _).toNat),
-    (fits (Lo := lo K b) (workOf := workOf)).wp_hold (g' := gHold #[] rp ((K.i _).toNat + 1)),
+    wp_incr (Lo := lo K b) (workOf := workOf) rfl rfl,
     U_hold (Lo := lo K b), shape_next, sum_le4, sum_next, set_out, set_hold, ph_out, ph_hold,
     K.count_eq, countOf, addOf, K.i_setI, K.again_rep, K.again_stop, Counts.count.inv]
 
@@ -54,7 +54,7 @@ theorem runPair_wp {rp : Res} (hp : rp.Plain) {t : ThreadId} {G : ThreadId → G
     wp_unlock (Lo := lo K b) (workOf := workOf) K.M rfl rfl rfl ⟨⟩ gives hp,
     WP.loop_count (g := gOut #[] rp) 2 _ _ (Counts.pair.inv K (lo K b) workOf #[] t rp),
     (fits (Lo := lo K b) (workOf := workOf)).wp_hold (g' := gHold #[] rp (K.i _).toNat),
-    (fits (Lo := lo K b) (workOf := workOf)).wp_hold (g' := gHold #[] rp ((K.i _).toNat + 1)),
+    wp_incr (Lo := lo K b) (workOf := workOf) rfl rfl,
     U_hold (Lo := lo K b), shape_next, sum_le4, sum_next, set_out, set_hold, ph_out, ph_hold,
     K.pair_eq, pairOf, addOf, K.i_setI, K.i_setJ, K.j_setI, K.j_setJ, K.again_rep, K.again_stop, Counts.pair.inv]
 
