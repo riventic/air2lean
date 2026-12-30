@@ -1,3 +1,4 @@
+import Air2Lean.SemAsmIsa
 import Air2Lean.SemTree
 import Air2Lean.SemUndefPtr
 import ZigLean.Conc.Sched
@@ -17,7 +18,8 @@ and calls (the oracle, the panic handlers, the argument check, the frame's end),
 memory at program start of a one-function program, `withGlobals`), and names, slices with a sentinel
 and casts of errors, atomic operations (`atomicChecks`: a run of a concurrent body
 with a fixed answer at each choice, on one and on two threads), and the calls bound to the thread model
-(`boundChecks`: whole programs under the scheduler, over every schedule).
+(`boundChecks`: whole programs under the scheduler, over every schedule), and inline assembly (`asmChecks`: blocks
+of both architectures under the functions of the instruction model).
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
@@ -6055,12 +6057,187 @@ def abiChecks : List Check :=
   [("0.14.1", llvm .v0_14_1), ("0.15.2", llvm .v0_15_2), ("0.16.0", llvm .v0_16_0), ("be", be64), ("32", le32)].map
     fun (n, d) => ptr s!"ab.via.{n}" all 0 (byte 1) (.val (u8 42)) d
 
+/-! ## Inline assembly (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`)
+
+The blocks are those of the translator's fixtures (`examples/asm`, `asm-effects`, `asm-a64`), and small ones
+whose operands do not commute. -/
+
+/-- An operand: its constraint, its name and what it refers to (none: the block's result). -/
+def opd (constraint name : String) (ref : Option Val := none) : AsmOperand := ⟨constraint, name, ref⟩
+
+def asmI (id : InstId) (t : TyId) (source : String) (clobbers : Array String) (outs ins : Array AsmOperand) : Inst :=
+  ⟨id, t, .asm source true clobbers outs ins⟩
+
+/-- The program whose blocks are the instruction model's. -/
+def isaProg : Prog := { funcs := #[], asm := .isa }
+
+def runs (f : Func) (args : List Value) : Zig.MemM Value := exec f args isaProg
+
+def x86 : Dialect := x86At .v0_17_1
+/-- The self-hosted backend, which has the read-write memory operands. -/
+def x86Self : Dialect := x86At .v0_17_1 "stage2_x86_64"
+def a64 : Dialect := aarch64Debug
+
+/-- `f(args)` on the target `d`. -/
+def asmCheck (name : String) (d : Dialect) (params : Array TyId) (body : Array Inst) (args : List Value)
+    (want : Outcome) : Check :=
+  ⟨name, runs (withDialect d (fn params body)) args, want⟩
+
+/-- `f(p, args)` on the x86_64 target `d`, where `p` points to the bytes `bytes`, 8-byte aligned; `ptrs` makes the pointer
+parameters from it. -/
+def asmMem (name : String) (bytes : List Nat) (params : Array TyId) (ptrs : Zig.Ptr → List Value) (body : Array Inst)
+    (want : Outcome) (d : Dialect := x86) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack bytes.length 8
+    for (b, i) in bytes.zipIdx do Zig.store 1 (p.elem 1 (BitVec.ofNat 64 i)) (BitVec.ofNat 8 b)
+    runs (withDialect d (fn params body)) (ptrs p), want⟩
+
+def bswap (id : InstId) (x : Val) : Inst := asmI id tU32 "bswap %[ret]" #[] #[opd "=r" "ret"] #[opd "0" "x" x]
+
+/-- Quotient (the result, instruction 3) and remainder (through the local 2) of `%0 / %1`. -/
+def divmod : Array Inst := #[⟨2, tPU32, .alloc⟩,
+  asmI 3 tU32 "xorl %%edx, %%edx\n\tdivl %[b]" #[] #[opd "={eax}" "q", opd "=&{edx}" "r" (Val.inst 2)]
+    #[opd "{eax}" "a" (Val.inst 0), opd "r" "b" (Val.inst 1)]]
+
+def rdtsc (id : InstId) : Inst :=
+  asmI id tU64 "rdtsc\n\tshlq $32, %%rdx\n\torq %%rdx, %%rax" #["cc", "rdx"] #[opd "={rax}" "ret"] #[]
+
+def mrs (reg : String) : Array Inst := #[asmI 0 tU64 s!"mrs %[ret], {reg}" #[] #[opd "=r" "ret"] #[], ret 1 (.inst 0)]
+
+/-- A random word (the local 0) and its success flag (the local 1). -/
+def rdrand : Array Inst := #[⟨0, tPU64, .alloc⟩, ⟨1, tPU8, .alloc⟩,
+  asmI 2 tVoid "rdrand %[v]\n\tsetc %[ok]" #["cc"] #[opd "=r" "v" (Val.inst 0), opd "=r" "ok" (Val.inst 1)] #[]]
+
+/-- The remainder of `%0 / %1`, with `x17` as the scratch register. -/
+def rem32 (clobbers : Array String) : Array Inst := #[
+  asmI 2 tU32 "udiv w17, %[n:w], w9\nmsub %[r:w], w17, w9, %[n:w]" clobbers #[opd "=r" "r"]
+    #[opd "r" "n" (Val.inst 0), opd "{w9}" "d" (Val.inst 1)], ret 3 (.inst 2)]
+
+/-- The 128-bit product of `%0` and `%1`: the low word through the local 2, the high one through 3. -/
+def mul128 : Array Inst := #[⟨2, tPU64, .alloc⟩, ⟨3, tPU64, .alloc⟩,
+  asmI 4 tVoid "mul %[lo], %[a], %[b]\numulh %[hi], %[a], %[b]" #[]
+    #[opd "=&r" "lo" (Val.inst 2), opd "=r" "hi" (Val.inst 3)] #[opd "r" "a" (Val.inst 0), opd "r" "b" (Val.inst 1)]]
+
+/-- The word behind `%0` plus one. -/
+def incl : Inst := asmI 1 tVoid "incl %[x]" #["cc"] #[opd "+m" "x" (Val.inst 0)] #[]
+
+/-- The swap of the words behind `%0` and `%1`. -/
+def swapm : Inst := asmI 2 tVoid "movl %[a], %%eax\n\txchgl %%eax, %[b]\n\tmovl %%eax, %[a]" #["rax"]
+  #[opd "+m" "a" (Val.inst 0), opd "+m" "b" (Val.inst 1)] #[]
+
+/-- `rep stosb` of `n` bytes 7 at `%0`: the pointer in the local 1, the count in the local 2. -/
+def fill (n : Int) : Array Inst := #[⟨1, tPMany, .alloc⟩, ⟨2, tPU64, .alloc⟩, store 3 1 (.inst 0), store 4 2 (cIdx n),
+  asmI 5 tVoid "rep stosb" #["memory"] #[opd "+{rdi}" "d" (Val.inst 1), opd "+{rcx}" "c" (Val.inst 2)]
+    #[opd "{al}" "b" (cU8 7)]]
+
+/-- `rep movsb` of `n` bytes from `%1` to `%0`. -/
+def copyB (n : Int) : Array Inst := #[⟨2, tPMany, .alloc⟩, ⟨3, tPMany, .alloc⟩, ⟨4, tPU64, .alloc⟩,
+  store 5 2 (.inst 0), store 6 3 (.inst 1), store 7 4 (cIdx n),
+  asmI 8 tVoid "rep movsb" #["memory"]
+    #[opd "+{rdi}" "d" (Val.inst 2), opd "+{rsi}" "s" (Val.inst 3), opd "+{rcx}" "c" (Val.inst 4)] #[]]
+
+/-- Item `k` of the many-pointer `%p`, as the function's value. -/
+def itemAt (id p : InstId) (k : Nat) : Array Inst := #[⟨id, tU8, .ptrElemVal (.inst p) (cIdx k)⟩, ret (id + 1) (.inst id)]
+
+def fillMem (name : String) (n : Int) (rest : Array Inst) (want : Outcome) : Check :=
+  asmMem name [10, 20, 30, 40] #[tMany] (fun p => [.ptr p]) (fill n ++ rest) want
+
+/-- `copyB` to the first of the four bytes from item `s`, then item `k`. -/
+def copyMem (name : String) (n : Int) (s k : Nat) (want : Outcome) : Check :=
+  asmMem name [10, 20, 30, 40] #[tMany, tMany] (fun p => [.ptr p, .ptr (p.elem 1 (BitVec.ofNat 64 s))])
+    (copyB n ++ itemAt 9 0 k) want
+
+def asmChecks : List Check := [
+  asmCheck "asm.reg" x86 #[tU32] #[bswap 1 (.inst 0), ret 2 (.inst 1)] [u32 0x12345678] (.val (u32 0x78563412)),
+  -- The result and an output behind a pointer; the divisor zero faults.
+  asmCheck "asm.outputs.result" x86 #[tU32, tU32] (divmod ++ #[ret 4 (.inst 3)]) [u32 17, u32 5] (.val (u32 3)),
+  asmCheck "asm.outputs.stored" x86 #[tU32, tU32] (divmod ++ #[load 4 tU32 2, ret 5 (.inst 4)]) [u32 17, u32 5]
+    (.val (u32 2)),
+  asmCheck "asm.fault" x86 #[tU32, tU32] (divmod ++ #[ret 4 (.inst 3)]) [u32 17, u32 0] (.err .trap),
+  -- Operands that do not commute, and a read-write one after the input in the block's parameters.
+  asmCheck "asm.a64.order" a64 #[tU64, tU64] #[asmI 2 tU64 "sub %[r], %[a], %[b]" #[] #[opd "=r" "r"]
+    #[opd "r" "a" (Val.inst 0), opd "r" "b" (Val.inst 1)], ret 3 (.inst 2)] [u64 9, u64 4] (.val (u64 5)),
+  asmCheck "asm.a64.readwrite" a64 #[tU64, tU64] #[⟨2, tPU64, .alloc⟩, store 3 2 (.inst 0),
+    asmI 4 tVoid "sub %[x], %[x], %[v]" #[] #[opd "+r" "x" (Val.inst 2)] #[opd "r" "v" (Val.inst 1)],
+    load 5 tU64 2, ret 6 (.inst 5)] [u64 10, u64 4] (.val (u64 6)),
+  asmCheck "asm.readwrite" x86 #[tU64, tU64] #[⟨2, tPU64, .alloc⟩, store 3 2 (.inst 0),
+    asmI 4 tVoid "addq %[v], %[x]" #["cc"] #[opd "+r" "x" (Val.inst 2)] #[opd "r" "v" (Val.inst 1)],
+    load 5 tU64 2, ret 6 (.inst 5)] [u64 10, u64 5] (.val (u64 15)),
+  -- A read-write output that has no value yet.
+  asmCheck "asm.readwrite.undefined" x86 #[tU64] #[⟨2, tPU64, .alloc⟩,
+    asmI 4 tVoid "addq %[v], %[x]" #["cc"] #[opd "+r" "x" (Val.inst 2)] #[opd "r" "v" (Val.inst 0)],
+    ret 6 (cU8 0)] [u64 5] (.err .unspecified),
+  -- `2^63 * 6 = 3 * 2^64`: two outputs in their order.
+  asmCheck "asm.a64.outputs.low" a64 #[tU64, tU64] (mul128 ++ #[load 5 tU64 2, ret 6 (.inst 5)]) [u64 (2 ^ 63), u64 6]
+    (.val (u64 0)),
+  asmCheck "asm.a64.outputs.high" a64 #[tU64, tU64] (mul128 ++ #[load 5 tU64 3, ret 6 (.inst 5)]) [u64 (2 ^ 63), u64 6]
+    (.val (u64 3)),
+  -- A written register that is no clobber: the translator refuses the block, and it is stuck.
+  asmCheck "asm.a64.clobber" a64 #[tU32, tU32] (rem32 #["x17"]) [u32 17, u32 5] (.val (u32 2)),
+  asmCheck "asm.a64.clobber.missing" a64 #[tU32, tU32] (rem32 #[]) [u32 17, u32 5] .stuck,
+  -- Memory operands: read and written, written, read, and two at once.
+  asmMem "asm.mem.readwrite" [255, 1, 0, 0] #[tPU32] (fun p => [.ptr p]) #[
+    incl, load 2 tU32 0, ret 3 (.inst 2)] (.val (u32 512)) x86Self,
+  -- No probe shows that the LLVM backend assembles it as the model's instruction.
+  asmMem "asm.backend" [255, 1, 0, 0] #[tPU32] (fun p => [.ptr p]) #[incl, ret 2 (cU8 0)] .stuck,
+  asmMem "asm.mem.output" [0, 0, 0, 0, 0, 0, 0, 0] #[tPU64] (fun p => [.ptr p]) #[
+    asmI 1 tVoid "movq %[v], %[x]" #[] #[opd "=m" "x" (Val.inst 0)] #[opd "r" "v" (cIdx 77)], load 2 tU64 0,
+    ret 3 (.inst 2)] (.val (u64 77)),
+  asmCheck "asm.mem.input" x86 #[tU64] #[asmI 1 tU64 "movq %[x], %[ret]" #[] #[opd "=r" "ret"]
+    #[opd "m" "x" (Val.inst 0)], ret 2 (.inst 1)] [u64 88] (.val (u64 88)),
+  asmMem "asm.mem.swap.first" [1, 0, 0, 0, 2, 0, 0, 0] #[tPU32, tPU32] (fun p => [.ptr p, .ptr (p.elem 4 1)])
+    #[swapm, load 3 tU32 0, ret 4 (.inst 3)] (.val (u32 2)) x86Self,
+  asmMem "asm.mem.swap.second" [1, 0, 0, 0, 2, 0, 0, 0] #[tPU32, tPU32] (fun p => [.ptr p, .ptr (p.elem 4 1)])
+    #[swapm, load 3 tU32 1, ret 4 (.inst 3)] (.val (u32 1)) x86Self,
+  -- Two outputs at one place: the order of the two stores is not the block's contract.
+  asmMem "asm.mem.alias" [1, 0, 0, 0, 2, 0, 0, 0] #[tPU32, tPU32] (fun p => [.ptr p, .ptr p])
+    #[swapm, ret 4 (cU8 0)] (.err .unspecified) x86Self,
+  -- Regions: the bytes written and not written, the pointer moved, the count.
+  fillMem "asm.region.write" 3 (itemAt 6 0 2) (.val (u8 7)),
+  fillMem "asm.region.write.end" 3 (itemAt 6 0 3) (.val (u8 40)),
+  fillMem "asm.region.pointer" 3 (#[load 6 tMany 1] ++ itemAt 7 6 0) (.val (u8 40)),
+  fillMem "asm.region.count" 3 #[load 6 tU64 2, ret 7 (.inst 6)] (.val (u64 0)),
+  fillMem "asm.region.empty" 0 (itemAt 6 0 0) (.val (u8 10)),
+  fillMem "asm.region.outside" 5 #[ret 6 (cU8 0)] (.err .illegal),
+  copyMem "asm.region.read" 2 2 1 (.val (u8 40)),
+  copyMem "asm.region.overlap" 2 1 0 (.err .unspecified),
+  -- Environment reads: a word per output, in output order, cut to the output's width.
+  ⟨"asm.env", withWords #[9, 4] (runs (withDialect x86 (fn #[] #[rdtsc 0, rdtsc 1,
+    ⟨2, tU64, .arith .sub .wrap (.inst 0) (.inst 1)⟩, ret 3 (.inst 2)])) []), .val (u64 5)⟩,
+  ⟨"asm.env.first", withWords #[0x109, 0x204] (runs (withDialect x86 (fn #[]
+    (rdrand ++ #[load 3 tU64 0, ret 4 (.inst 3)]))) []), .val (u64 0x109)⟩,
+  ⟨"asm.env.second", withWords #[0x109, 0x204] (runs (withDialect x86 (fn #[]
+    (rdrand ++ #[load 3 tU8 1, ret 4 (.inst 3)]))) []), .val (u8 4)⟩,
+  ⟨"asm.env.a64", withWords #[6] (runs (withDialect a64 (fn #[] (mrs "ctr_el0"))) []), .val (u64 6)⟩,
+  -- macOS stops a program that reads this register.
+  ⟨"asm.env.a64.os", withWords #[6] (runs (withDialect aarch64 (fn #[] (mrs "ctr_el0"))) []), .stuck⟩,
+  -- No meaning: a spin hint, a block outside the allowlist, an operand that is no integer, a program
+  -- without functions of its blocks.
+  asmCheck "asm.spin" x86 #[] #[asmI 0 tVoid "pause" #[] #[] #[], ret 1 (cU8 0)] [] .stuck,
+  asmCheck "asm.unlisted" x86 #[] #[asmI 0 tVoid "hlt" #[] #[] #[], ret 1 (cU8 0)] [] .stuck,
+  asmCheck "asm.operand" x86 #[tBool] #[bswap 1 (.inst 0), ret 2 (.inst 1)] [.bool true] .stuck,
+  ⟨"asm.program", exec (withDialect x86 (fn #[tU32] #[bswap 1 (.inst 0), ret 2 (.inst 1)])) [u32 1], .stuck⟩,
+  -- Lane 0 of a vector is the lowest part of its register.
+  ⟨"asm.vector.bits", StateT.lift (do
+    pure (.int false 128 (← (asmOps (fn #[] #[])).bits tV4U32 (.ofList [u32 1, u32 2, u32 3, u32 4])))),
+    .val (.int false 128 0x00000004000000030000000200000001)⟩,
+  -- An integer of 128 bits is no value of one register.
+  ⟨"asm.wide", StateT.lift (do
+    pure (.int false 128 (← (asmOps (rcun rcU128 tArrP)).bits rcU128 (.int false 128 1)))), .stuck⟩,
+  ⟨"asm.vector.value", StateT.lift ((asmOps (fn #[] #[])).ofBits tV4U32 0x00000004000000030000000200000001),
+    .val (.ofList [u32 1, u32 2, u32 3, u32 4])⟩] ++
+  [(ZigVersion.v0_14_1, "0.14.1"), (.v0_15_2, "0.15.2"), (.v0_16_0, "0.16.0")].flatMap fun (v, n) => [
+    asmCheck s!"asm.reg.{n}" (x86At v) #[tU32] #[bswap 1 (.inst 0), ret 2 (.inst 1)] [u32 0x12345678]
+      (.val (u32 0x78563412)),
+    asmCheck s!"asm.a64.outputs.high.{n}" { a64 with version := v } #[tU64, tU64]
+      (mul128 ++ #[load 5 tU64 3, ret 6 (.inst 5)]) [u64 (2 ^ 63), u64 6] (.val (u64 3))]
+
 def checks : List Check :=
   modelChecks ++ oracleChecks ++ osChecks ++ fnChecks ++ abiArmChecks ++ abiChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
-  carriedChecks ++ passChecks ++ undefPtrChecks ++ reprChecks ++ fieldChecks
+  carriedChecks ++ passChecks ++ undefPtrChecks ++ reprChecks ++ fieldChecks ++ asmChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

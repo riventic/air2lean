@@ -1429,7 +1429,8 @@ def check_registry(binary, tmp):
     print(f'model registries: {len(expected)} certified functions beside models and {len(certified)} '
           'beside an open interface check')
     # The program of the certificate without its models: a call of one is no step on memory any more.
-    dropped, count = re.subn(r'(?s)(\ndef program : _root_\.Air2Lean\.Program := ⟨#\[[^\]]*\], ).*?⟩\n\n', r'\1#[]⟩\n\n', source)
+    dropped, count = re.subn(r'(?s)(\ndef program : _root_\.Air2Lean\.Program := \{ funcs := #\[[^\]]*\], models := ).*? \}\n\n',
+                             r'\1#[] }\n\n', source)
     assert count == 1, source[:2000]
     target, count = re.subn(r'(\ntheorem policies_targets_0 :\n.*\n      \[)(\] :=\n)', r'\1"pair.swap"\2', open_cert.read_text())
     assert count == 1, open_cert

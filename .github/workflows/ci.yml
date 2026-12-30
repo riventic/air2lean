@@ -1193,7 +1193,8 @@ jobs:
 
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
-      # by SemArms.lean (the memory at program start too: start_mutations.py) or CanonRewrites.lean
+      # by SemArms.lean (the memory at program start too: start_mutations.py;
+      # assembly blocks: asm_mutations.py) or CanonRewrites.lean
       # and, for an arm a committed certificate exercises, by that certificate's theorems; a weakened
       # hypothesis of the view theorem (Air2Lean/SemView.lean) is killed by SemView.lean's own proof,
       # ViewGlobals.lean its counterexample, and one of the congruence of a run (Air2Lean/SemReads.lean)
@@ -1210,6 +1211,7 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/carry_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/indirect_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/chain_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/asm_mutations.py --jobs 2
 
       - name: Stable scalar proof API regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.15.2' || !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}

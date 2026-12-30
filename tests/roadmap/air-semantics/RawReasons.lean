@@ -34,7 +34,7 @@ def main : IO UInt32 := do
   let files := (← golden.readDir).filter (·.fileName.endsWith ".json")
   let (_, texts) := Anon.renumberAllWithNames (← files.mapM (IO.FS.readFile ·.path))
   let funcs ← texts.mapM fun t => IO.ofExcept (Raw.parseFile t >>= normalize)
-  let program : Program := ⟨funcs, #[]⟩
+  let program : Program := { funcs }
   let run (text : String) (exported : Except String (Array Exported)) : String :=
     extend text program exported "basic" (emitParts funcs "basic.") (funcs.map fun f => (f.name, #[], #[]))
   let same : Array Exported := funcs.map fun func => { func, steps := .ok ([], []) }

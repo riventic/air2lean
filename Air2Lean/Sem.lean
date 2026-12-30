@@ -5746,14 +5746,82 @@ def atomicOp : Op → Bool
   | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => true
   | _ => false
 
-/-- The value of an instruction without control flow or a call, in a body: an atomic op
-(`evalAtomic`), or `evalMem`'s. -/
-def evalStep [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (i : Inst) : StateT Frame M Value :=
-  if atomicOp i.op then liftC (evalAtomic f env i) else liftMem (evalMem f env i)
+/-! ## Inline assembly (`Air2Lean/SemAsm.lean`) -/
 
-/-- Over memory only there is no atomic op: `evalStep` is `evalMem`. -/
-theorem evalStep_memM (f : Func) (env : Env) (i : Inst) :
-    (evalStep f env i : SM Value) = liftMem (evalMem f env i) := by
+/-- The bits of a type that a register holds: an integer of at most 64 bits, or a vector of integers of 128 bits
+(the operands that `Check.lean` admits). -/
+def asmDict? (f : Func) (t : TyId) : Option PackedDict :=
+  if asmTyBits f.types t == 0 || asmTyBits f.types t > 64 && (asmVecLanes? f.types t).isNone then none
+  else packable? f t
+
+/-- The interpreter's values in the wrapper of an assembly block. -/
+def asmOps (f : Func) : AsmOps Value where
+  load := loadAs f
+  store t p a v := match v with
+    | .int s _ x => storeInt f s x p a
+    | .ptr q => withPtrEnc f (StateT.lift stuck) fun e => @Zig.store Zig.Ptr e a p q
+    | w => storeEnc f (some t) p a w
+  bits t v := match asmDict? f t with
+    | some d => if d.ok v then pure ((@Zig.Packed.toBits Value d.bits d.inst v).setWidth 128) else stuck
+    | none => stuck
+  ofBits t x := match asmDict? f t with
+    | some d => pure (@Zig.Packed.ofBits Value d.bits d.inst (x.setWidth d.bits))
+    | none => stuck
+  ptr? := ptrOf?
+  nat? | .int _ _ x => some x.toNat
+       | _ => none
+  ofPtr := .ptr
+  void := .void
+
+/-- An output of a block with the result type `rt`: its pointer, or none for the result. -/
+def asmOutput (f : Func) (env : Env) (rt : TyId) (o : AsmOperand) : Result (AsmSlot Value) :=
+  match o.ref with
+  | none => pure { op := { o with ref := none }, ty := rt }
+  | some r => match (operandTy env r).bind (pointee? f) with
+    | some t => do
+      let (p, a) ← ptrOperand f env r
+      match layoutOf f t with
+      | some (size, _) => pure { op := { o with ref := none }, ty := t, place := some (p, a, size) }
+      | none => stuck
+    | none => stuck
+
+def asmInput (f : Func) (env : Env) (o : AsmOperand) : Result (AsmSlot Value) :=
+  match o.ref with
+  | some r => match operandTy env r with
+    | some t => do pure { op := { o with ref := none }, ty := t, value := some (← operand f env r) }
+    | none => stuck
+  | none => stuck
+
+/-- An assembly block of the allowlist (`runAsm`), with the function that `run` gives it. A block without an
+entry is a device event of a device contract, whose meaning is its trace (stuck). -/
+def evalAsm (run : AsmRun) (f : Func) (env : Env) (i : Inst) : MemM Value :=
+  match i.op with
+  | .asm source _ clobbers outputs inputs => do
+    let outs ← StateT.lift (outputs.toList.mapM (asmOutput f env i.ty))
+    let ins ← StateT.lift (inputs.toList.mapM (asmInput f env))
+    match i.op.asmAllowEntry? f.dialect.arch with
+    | some entry => runAsm (asmOps f) run f.types f.dialect entry source clobbers outs ins
+    | none => StateT.lift stuck
+  | _ => StateT.lift stuck
+
+/-- Why a block that a device contract declares has no meaning here. -/
+def deviceAsmReason : String :=
+  "assembly outside the allowlist: a device event of a device contract, whose meaning is its trace (not staged)"
+
+def asmOp : Op → Bool
+  | .asm .. => true
+  | _ => false
+
+/-- The value of an instruction without control flow or a call, in a body: an atomic op
+(`evalAtomic`), an assembly block (`evalAsm`), or `evalMem`'s. -/
+def evalStep [Monad M] [BodyMonad M Tgt] (run : AsmRun) (f : Func) (env : Env) (i : Inst) : StateT Frame M Value :=
+  if atomicOp i.op then liftC (evalAtomic f env i)
+  else if asmOp i.op then liftMem (evalAsm run f env i) else liftMem (evalMem f env i)
+
+/-- Over memory only there is no atomic op. -/
+theorem evalStep_memM (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
+    (evalStep run f env i : SM Value) =
+      liftMem (if asmOp i.op then evalAsm run f env i else evalMem f env i) := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> first | rfl | (funext fr m; rfl)
 
@@ -6258,7 +6326,7 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
     let v ← callPtr c env callee args
     execBody c rest (env.set i.id i.ty v)
   | _ => do
-    let v ← evalStep c.func env i
+    let v ← evalStep c.prog.asm c.func env i
     execBody c rest (env.set i.id i.ty v)
 termination_by (sizeOf i + sizeOf rest, 1)
 decreasing_by
@@ -6347,9 +6415,8 @@ def outside? : Op → Option String
   -- Atomic ops (stage 6, `evalAtomic`), in a concurrent body (`Zig.ConcM`).
   | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => none
   | .runtimeNavPtr .. => none
-  -- Assembly, and `@returnAddress`: a word of the oracle `Zig.returnAddress`.
-  | .asm .. => some "inline assembly: its meaning is the A01 effect contract (not staged)"
-  | .retAddr => none
+  -- Assembly (`evalAsm`), and `@returnAddress`: a word of the oracle `Zig.returnAddress`.
+  | .asm .. | .retAddr => none
 
 /-! ## Coverage: why an instruction is outside the fragment
 
@@ -6534,6 +6601,7 @@ def opVals : Op → List Val
   | .atomicLoad p _ => [p]
   | .atomicStore p v _ | .atomicRmw _ _ p v => [p, v]
   | .cmpxchg _ p x y _ _ | .vectorStoreElem p x y => [p, x, y]
+  | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).filterMap (·.ref)
   | _ => []
 
 /-- An operand's AIR type by the type of each instruction (`operandTy` without an environment). -/
@@ -6809,6 +6877,21 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       "the pointer of a nullable slice as a nonnullable one (no meaning)"
   | .arrayToSlice p => operand p (fun t => (countOf? f t).isSome)
       "`array_to_slice` of a pointer that is no array pointer (not staged)"
+  | .asm _ _ _ outs ins => match i.op.asmAllowEntry? f.dialect.arch with
+    | none => [deviceAsmReason]
+    | some entry => match entry.semantics with
+      | .spinHint => ["a spin hint: a scheduling point of the thread model (`Zig.spinLoopHintC`, not staged)"]
+      | .opaque => ["an assembly block that the instruction model does not cover (premise ASM-01: any function)"]
+      | .isa | .envRead =>
+        -- A region's base is a plain pointer.
+        let ok (t : TyId) : Bool := (asmDict? f t).isSome || (f.plainPtr t && !entry.regions.isEmpty)
+        let reason := "an operand of an assembly block that is no integer or integer vector of a register's size, or " ++
+          "an output without a layout (no such translation)"
+        (outs.toList.flatMap fun o => match o.ref with
+          | none => if ok i.ty then [] else [reason]
+          | some r => operand r (fun t => f.ptrTy t && (pointee? f t).any fun t => ok t && (layoutOf f t).isSome) reason ++
+              mem ((valTy tyOf r).bind (pointee? f))) ++
+          ins.toList.flatMap fun o => (o.ref.toList).flatMap fun r => operand r ok reason
   | _ => []
 
 /-- `shapeReasons` of an instruction that reads or makes a value carried as bytes (`carriedPart`, `carriedMade`,
@@ -8411,7 +8494,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Frame.setCell_setCell Frame.setCell_comm id_eq Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
-  mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
+  mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp asmOp
   callValue_call callFn_plain abiCall_empty callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
   place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
