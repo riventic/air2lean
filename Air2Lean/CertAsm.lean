@@ -1,4 +1,5 @@
 import Air2Lean.Sem
+import ZigLean.Isa.Core
 
 /-!
 # Certificates of functions with inline assembly
@@ -14,7 +15,8 @@ The step of a block is the wrapper of `Air2Lean/SemAsm.lean`, which `simp` unfol
 kernel evaluates once per block.
 
 This module names no instruction model: a certificate rests on the premise ASM-07 of an architecture through
-the definitions of its own rows only.
+the definitions of its own rows only. The rules of a block's fault (`Zig.Asm.isaFault_bind`) are simp rules only where this
+module is imported, that is in certificates with a block.
 -/
 
 open Zig
@@ -153,7 +155,7 @@ attribute [air_sem] evalAsmAs asmEntryOf asmOutput asmInput runAsm asmBlock asmF
   asmOps_store_int asmOps_store_ptr asmOps_bits_int asmOps_ofBits setWidth_register ptrOf?
   List.filter_cons List.filter_nil List.map_cons List.map_nil List.zip_cons_cons List.zip_nil_right List.zip_nil_left
   List.length_cons List.length_nil List.isEmpty_cons List.isEmpty_nil List.append_nil List.find?_nil Option.elim_some
-  Option.elim_none Option.isNone_some Option.join_some Option.join_none
+  Option.elim_none Option.isNone_some Option.join_some Option.join_none Zig.Asm.isaFault_bind Zig.Asm.isaFault_map
 
 end Sem
 
