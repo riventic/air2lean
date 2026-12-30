@@ -45,6 +45,7 @@ for flag, spec in zip(sys.argv[3::2], sys.argv[4::2]):
     shutil.copy2(source, dest / path)
 '''
 MOCK_FIXTURE_CHECK = '''#!/usr/bin/env bash
+cmp "$MOCK_BASELINE/Proofs/Layout/Gen.lean" Proofs/Layout/Gen.lean || exit 1  # the public module
 for root in Air2Lean ZigLean; do
   diff -qr "$MOCK_BASELINE/$root" "$root" >/dev/null || { echo %s; exit 1; }
 done
@@ -182,6 +183,10 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertLessEqual({"m", "n", "o"},
                              set(re.findall(r"^mutation \(([a-z]+)\): detected", result.stdout, re.M)))
+        # Its fixture checks see the public modules, as the CI steps do (bc: a check on layout).
+        result, _ = self.run_fixture(None, "host", ("--only", "bc"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("mutation (bc): detected", result.stdout)
 
     def test_all_five_shards_keep_baselines_and_proof_builds_full(self):
         for shard in range(1, 6):

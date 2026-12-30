@@ -347,7 +347,8 @@ translator_baseline_for layout an ao au av aw
 translator_baseline_for options ap
 # Every run, mutated or not, is on this host's translations for this Zig version. One that is
 # another file than the public Proofs/<Ex>/Gen.lean (scripts/check-tree.py host-goldens) takes that
-# module's place until the script ends, as a mutated source does; the mutation trees copy it.
+# module's place until the script ends, as a mutated source does. The mutation trees copy it, except
+# for a fixture check (tree_mutation).
 models_backup=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-models.XXXXXX")
 restore_models() {
   cp -R "$models_backup/." "$repo_root/"
@@ -755,7 +756,9 @@ tree_mutation() {
     echo "$label: skipped (AIR2LEAN_EXAMPLES excludes $ex)"
   else
     case "${6:-}" in
-      check) tree_mutated "$label" "$3" "$4" "$5"; check_report "$label" "$7" "$8" ;;
+      # A fixture check is a CI step on the checkout, so it sees the public modules.
+      check) tree_mutated "$label" "$3" "$4" "$5"; cp -R "$models_backup/." "$mutation_tree/"
+        check_report "$label" "$7" "$8" ;;
       *) tree_mutated "$label" "$3" "$4" "$5"; translator_report "$label" "$ex" ;;
     esac
     [ "$detected" -eq 1 ] || all_detected=0
