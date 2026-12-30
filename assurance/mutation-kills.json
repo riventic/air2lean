@@ -677,7 +677,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/carry_mutations.py"
       },
-      "entry_sha256": "75f11f985776935caf58385483418d2dcd10d484405e851d8a35020acc11f2ff"
+      "entry_sha256": "87ece44079d691bfdff1cd2cc86c8c3454152143e783dfa0c06fbc4ee3b11930"
     },
     "tests/roadmap/air-semantics/carry_mutations.py#carry-mixed-callees": {
       "killed_by": {
@@ -755,6 +755,13 @@
         "target": "tests/roadmap/air-semantics/carry_mutations.py"
       },
       "entry_sha256": "ba87c0fcbb1e4d4d323b1bc2afcd2195e90399bf62d436eb89557935d873c88f"
+    },
+    "tests/roadmap/air-semantics/carry_mutations.py#carry-types-not-extended": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/carry_mutations.py"
+      },
+      "entry_sha256": "9b1ff507dbb31ab898611e5b057d34b03011928684bfc0f1df5952ee1de65918"
     },
     "tests/roadmap/air-semantics/carry_mutations.py#carry-unread-parameter-plain": {
       "killed_by": {
