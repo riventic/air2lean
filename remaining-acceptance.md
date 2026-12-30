@@ -1000,8 +1000,9 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   `des_queue_drain` in 8 translations.
 - **Loops over a protocol's shared state** (2026-12-29). Generated from the protocol's steps where each iteration ends at the
   place at which it started (`Air2Lean/InvGenProtocol.lean`): the waits of the hand-off (`std.Thread` and `Io`), of `late` and of
-  the gate. Since 2026-12-30 also where a local counts the iterations (fixture loop-tactics/places). 24 hand-written loop
-  invariants remain, 14 of them over a protocol; 5 of the 14 are in this family's reach and not converted yet.
+  the gate. Since 2026-12-30 also where a local counts the iterations (fixture loop-tactics/places): the rounds of
+  `mutexCounter`, the spawns of `groupCounter`, and the increments, spawns and joins of `parallelCounter`. 19 hand-written
+  loop invariants remain, 9 of them over a protocol.
 
 ## I01 — Zig build integration and root selection
 

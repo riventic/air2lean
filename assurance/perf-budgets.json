@@ -849,6 +849,8 @@
         "Proofs.Shared.Handoff.ThreadInv",
         "Proofs.Shared.MutexCounter.Protocol",
         "Proofs.Shared.MutexCounter.ThreadCode",
+        "Proofs.Shared.MutexCounter.ThreadForms",
+        "Proofs.Shared.MutexCounter.ThreadInv",
         "Proofs.Threadsync.Cond",
         "Proofs.Threadsync.CondCode",
         "Proofs.Threadsync.Deadline",
@@ -1620,6 +1622,8 @@
       "reference_gen": "Proofs/Iogroup/Gen.lean",
       "proof_modules": [
         "Proofs.Iogroup.Counter",
+        "Proofs.Iogroup.CounterInv",
+        "Proofs.Iogroup.CounterSteps",
         "Proofs.Iogroup.Gen",
         "Proofs.Iogroup.Lock"
       ],
@@ -2251,6 +2255,8 @@
       "proof_modules": [
         "Proofs.Threads.Counter",
         "Proofs.Threads.CounterCode",
+        "Proofs.Threads.CounterForms",
+        "Proofs.Threads.CounterInv",
         "Proofs.Threads.Disjoint",
         "Proofs.Threads.DisjointCode",
         "Proofs.Threads.Gen",

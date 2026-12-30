@@ -2709,7 +2709,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"PRF-02", "SEM-03", "ORD-01", "TRU-02"},
                              set(self.premises_of("Proofs/Sync/Handoff.lean", "Sync.Handoff.handoff_spec")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
-        self.assertIn("ORD-01", self.premises_of("Proofs/Threads/CounterCode.lean", "Threads.Counter.decode_tid"))
+        self.assertIn("ORD-01", self.premises_of("Proofs/Threads/CounterForms.lean", "Threads.Counter.decode_tid"))
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.
         self.assertIn("ORD-01", self.premises_of("Proofs/Atomics/StackInv.lean", "Atomics.Stack.growsAt_loadM"))
         self.assertIn("SEM-01", self.premises_of("Proofs/Floatconv/Conv.lean", "Zig.Float.toInt_of_isNaN"))
