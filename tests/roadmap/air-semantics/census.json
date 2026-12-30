@@ -86,6 +86,10 @@
    {"alloc-arena": 40, "alloc-budget": 6, "alloc-fba": 12, "alloc-pools": 4, "alloc-slots": 4, "alloc-translated": 48, "alloc-wrappers": 4, "allocation-policy": 8, "architecture-audit": 2, "big-endian": 28, "build-modes": 2, "byte-sentinel": 4, "cond-broadcast": 2, "cond-cancel": 10, "cond-late": 6, "cond-timeout": 5, "deadline-budget": 2, "emit-large": 9, "enc-exactness": 1, "env-boundaries": 12, "event-reuse": 1, "examples/layout": 10, "examples/lists": 7, "examples/sync": 14, "examples/variants": 5, "interfaces": 224, "io-open": 6, "io-threaded": 16, "lang-long-tail": 19, "loop-tactics": 14, "nan-bits": 2, "noalias": 1, "packed-casts": 17, "perf-budgets": 11, "pointer-atomics": 9, "pointer-bytes": 2, "pointer-width": 2, "union-values": 4},
   "a loop in a function with a parameter of a tagged union":
    {"cond-timeout": 1, "io-threaded": 2},
+  "a loop over a tagged union":
+   {"air-semantics": 4, "event-reuse": 2},
+  "a nested loop in a function with escaping locals":
+   {"cond-timed": 4, "examples/threadsync": 5, "thread-rwlock": 4},
   "a parameter of a tagged union in an optional or error union":
    {"union-values": 4},
   "a parameter of an array of tagged unions":
@@ -152,8 +156,6 @@
    {"alloc-arena": 4, "alloc-budget": 2, "alloc-fba": 9, "alloc-pools": 1, "alloc-slots": 2, "alloc-translated": 16, "alloc-wrappers": 2, "allocation-policy": 4, "big-endian": 22, "byte-sentinel": 2, "emit-large": 6, "enc-exactness": 13, "error-width": 52, "examples/layout": 4, "examples/lists": 3, "global-init": 7, "interfaces": 48, "loop-tactics": 3, "null-pointers": 4, "opaque-pointers": 16, "perf-budgets": 4, "pointer-atomics": 6, "pointer-width": 1, "try-pointers": 49, "tuple-memory": 9},
   "a store of a type outside the fragment: another type":
    {"cond-cancel": 2, "detached-threads": 4, "examples/iogroup": 6, "examples/layout": 4, "examples/sync": 32, "examples/threads": 6, "noreturn-memory": 3, "perf-budgets": 11, "pointer-width": 8, "two-locks": 5},
-  "a switch on a value that is no integer, enum or packed struct of the fragment":
-   {"big-endian": 6, "cond-cancel": 2, "cond-late": 1, "cond-timed": 16, "event-reuse": 6, "event-timed": 8, "examples/sync": 3, "examples/threadsync": 20, "io-open": 1, "io-threaded": 4, "lang-long-tail": 4, "opaque-pointers": 4, "runtime-tags": 4, "thread-rwlock": 12, "tuple-memory": 4, "undef-values": 8},
   "a tag of a union outside the fragment: a tagged union of another layout":
    {"noreturn-variants": 1},
   "a tag of a union outside the fragment: an integer whose padding has no rule":
@@ -191,11 +193,9 @@
   "an indirect call that can reach a function outside the program (a registry model, stage 6)":
    {"address-reuse": 1, "callbacks": 19},
   "an instruction outside the fragment: `asm`":
-   {"asm-a64": 42, "asm-effects": 24, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
+   {"asm-a64": 42, "asm-effects": 24, "asm-identity": 18, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
   "an instruction outside the fragment: `fastUn`":
    {"fast-math": 55},
-  "an instruction outside the fragment: `loopSwitchBr`":
-   {"dispatch-templates": 2, "loop-tactics": 14, "runtime-tags": 4},
   "an instruction outside the fragment: `vectorStoreElem`":
    {"lang-long-tail": 8, "pointer-width": 2, "vector-layouts": 3},
   "an item load outside the fragment":
@@ -231,7 +231,7 @@
   "calls `…`, an OS primitive without a certificate rule":
    {"address-reuse": 4, "alloc-arena": 10, "alloc-translated": 32, "allocation-policy": 10, "big-endian": 6, "c-libc": 1, "cond-broadcast": 1, "cond-timed": 17, "event-reuse": 6, "event-timed": 13, "examples/threadsync": 20, "global-init": 6, "idle-loops": 1, "io-clock": 8, "io-threaded": 14, "thread-rwlock": 12, "unfair-lock": 38},
   "calls `…`, which is outside the fragment":
-   {"address-reuse": 12, "alloc-arena": 94, "alloc-budget": 26, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 18, "alloc-translated": 168, "alloc-wrappers": 6, "allocation-policy": 62, "asm-a64": 3, "asm-effects": 3, "big-endian": 96, "byte-sentinel": 24, "c-libc": 12, "callbacks": 23, "cond-broadcast": 3, "cond-cancel": 10, "cond-late": 8, "cond-timed": 88, "cond-timeout": 8, "deadline-budget": 2, "detached-threads": 4, "dispatch-templates": 8, "emit-large": 18, "env-boundaries": 16, "event-reuse": 58, "event-timed": 60, "examples/lists": 51, "examples/sync": 23, "examples/threadsync": 138, "extern-abi": 28, "global-init": 54, "interfaces": 528, "io-clock": 54, "io-open": 30, "io-threaded": 94, "lang-long-tail": 96, "loop-tactics": 29, "noalias": 6, "perf-budgets": 19, "pointer-atomics": 27, "pointer-bytes": 4, "pointer-width": 38, "std-sha2": 40, "thread-rwlock": 152, "try-pointers": 15, "tuple-memory": 8, "two-locks": 5, "undef-locals": 2, "undef-operands": 4, "undef-values": 70, "unfair-lock": 12, "union-field-write": 2},
+   {"address-reuse": 12, "alloc-arena": 94, "alloc-budget": 26, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 18, "alloc-translated": 168, "alloc-wrappers": 6, "allocation-policy": 62, "asm-a64": 3, "asm-effects": 3, "big-endian": 102, "byte-sentinel": 24, "c-libc": 12, "callbacks": 23, "cond-broadcast": 3, "cond-cancel": 12, "cond-late": 9, "cond-timed": 100, "cond-timeout": 8, "deadline-budget": 2, "detached-threads": 4, "emit-large": 18, "env-boundaries": 16, "event-reuse": 60, "event-timed": 68, "examples/lists": 51, "examples/sync": 26, "examples/threadsync": 148, "extern-abi": 28, "global-init": 54, "interfaces": 528, "io-clock": 54, "io-open": 31, "io-threaded": 98, "lang-long-tail": 96, "loop-tactics": 29, "noalias": 6, "perf-budgets": 19, "pointer-atomics": 27, "pointer-bytes": 4, "pointer-width": 38, "std-sha2": 40, "thread-rwlock": 160, "try-pointers": 15, "tuple-memory": 12, "two-locks": 5, "undef-locals": 2, "undef-operands": 4, "undef-values": 78, "unfair-lock": 12, "union-field-write": 2},
   "calls `…`: `Io.async` and `Io.Future` have no certificate rule (V02)":
    {"futures": 26, "opaque-pointers": 16},
   "can call `…` through a pointer, an open function type with a parameter of a tagged union":
@@ -249,7 +249,7 @@
   "spawns `…` with a captured struct, union, optional or error union, which has no certificate rule":
    {"pointer-atomics": 3, "spawn-arms": 4, "sync-arms": 2},
   "spawns `…`, which is outside the fragment":
-   {"address-reuse": 1},
+   {"address-reuse": 1, "event-reuse": 2, "examples/threadsync": 5},
   "spawns a thread, and a spawned function reads the OS environment":
    {"thread-rwlock": 32},
   "spawns a thread, and a thread makes its own `threadlocal` globals":
