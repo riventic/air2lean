@@ -1,5 +1,5 @@
 import Air2Lean.AsmIsaBlock
-import Air2Lean.Memory
+import Air2Lean.Check
 
 /-!
 # The identity of an assembly definition
