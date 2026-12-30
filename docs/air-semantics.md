@@ -209,6 +209,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Byte locals, arrays, unions in memory, enums in memory, threads, external models | — | — | each needs its values in `Sem.Value` first | outside |
 | Inline assembly | a block of the allowlist (row *Inline assembly* above) | `airIsa_<hash>` in the wrapper of `ZigLean/Asm.lean` | the certificate's program must answer its blocks with those definitions | outside |
 | Calls through a pointer | a call of a pointer value: a parameter, a load, a field of a vtable, an optional's payload, a register | the chain of comparisons with the program's function addresses (`FCtx.lowerCall`) | the lookup of the address in the program's table is that chain (`Program.fnAt_rows`, `Air2Lean/SemTargets.lean`, instantiated once per function and called type, `Air2Lean/CertIndirect.lean`); each arm is then a direct call. The calls can run only the functions of `Program.fnTargets` (`fnAt_mem`), which must have certificates too (`Sem.callsIn`) | **done** for every pointer type that the interpreter calls (row *Calls through a pointer* above) |
+| Calls of the OS | a call that a row of the OS model binds: mappings, `sched_yield`, the `errno` cell, clocks, futex, ulock, `os_unfair_lock` | `Zig.Os.<definition>`, lifted by `Zig.callM`, `Zig.callC` or `Zig.callSharedC` | none: both sides call the same definition ([§Concurrent functions](#concurrent-functions), *The rule of the OS rows*) | **done**, but `sched_getaffinity`, which has no arm |
 
 ### Loops
 
@@ -847,7 +848,7 @@ is the scheduler's part, outside the function's meaning.
 * **The rule of the OS rows** (`Air2Lean/CertOs.lean`). A certificate has one rule for the whole family,
   `Cert.osRun_pure`: on operands with the values `x`, the call is the row's definition at `x`, and the result's
   encoding. The generated code calls the same definition, so the step ends there and nothing of `ZigLean/Os/` is
-  unfolded; a new row needs its arm in `evalOs` only. What the two sides read in different ways are facts of the function
+  unfolded; a new row needs its arm in `evalOs`, and its flags operands in `Certificate.osFlags`. What the two sides read in different ways are facts of the function
   (`Certificate.osFacts`): the target's OS, the futex ABI (byte order, error numbers, where the kernel half starts) and
   the 32 bits of a flags operand, of a constant by `rfl` and of a computed one from the law of its type
   (`Cert.flagBits_via`, over the `PackedVia` of atomic ops and packed structs). In a program with a clock the concurrent
@@ -917,8 +918,7 @@ an enum, with and without a cancelation, wakes, tasks of a group (two, one per t
 
 Outside, with the reason in the certificate: `Io.async` and `Io.Future` (the interpreter has them), a futex wait on a word that is no 32-bit
 integer or enum (a packed struct), a spawn in a program with `threadlocal`
-globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
-the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
+globals or open interfaces (its generated dispatcher is no function of the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
 encoding of the struct, over which the equation of its target is).
 
 The certified spawners are `threads.race` and `threads.disjoint`, and those of `tests/roadmap/spawn-arms` (no captured value, several, two workers at
