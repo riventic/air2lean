@@ -15,7 +15,7 @@ inductive Code where
   | prerequisiteSkipped
   | volatileAccess | packedLayout | paddedAtomic | outlineAtomic | seqCstLowering
   | asmVolatileEffect
-  | emitterPlaceholder | recursiveGroupLimit | nanSentinel
+  | emitterPlaceholder | recursiveGroupLimit | nanSentinel | asmNameCollision
   deriving BEq, Repr
 
 def Code.text : Code → String
@@ -53,6 +53,7 @@ def Code.text : Code → String
   | .emitterPlaceholder => "EMITTER_PLACEHOLDER"
   | .recursiveGroupLimit => "RECURSIVE_GROUP_LIMIT"
   | .nanSentinel => "NAN_SENTINEL"
+  | .asmNameCollision => "ASM_NAME_COLLISION"
 
 inductive Phase where
   | cli | input | decode | canonicalize | normalize | check | program | profile

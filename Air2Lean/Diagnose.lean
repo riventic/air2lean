@@ -543,7 +543,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
           message := ""
           prerequisites := #["validated_selected_program"] }
           (checkAsmCpuFeatures funcs profile asmCpuFeatures)
-    -- The CLI's emission gates (`EmitParts.checkGroupLimits`, `checkPlaceholders`), so that
+    -- The CLI's emission gates (`EmitParts.check`, `checkPlaceholders`), so that
     -- both modes agree. Like the CLI, it runs only once every check has passed. Diagnostics
     -- mode takes no emission flags, so this is the default emission (IEEE floats, no std
     -- models, no proof API, the default `SplitBound`) of the program with its carried values
@@ -551,6 +551,12 @@ def collectProgram (units : Array FileResult) (initial : Log)
     -- prefix only name declarations.
     if !log.failed && units.all (·.localPassed) then
       let parts := emitParts carried "" #[] spawnPolicy (device := device)
+      log := log.record {
+        code := .asmNameCollision
+        phase := .program
+        category := .validationFailure
+        message := ""
+        prerequisites := #["validated_selected_program"] } (checkAsmNames parts.asmDefs)
       log := log.record {
         code := .recursiveGroupLimit
         phase := .program
