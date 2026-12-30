@@ -4630,6 +4630,18 @@
         "threads",
         "threads-0.17.1"
       ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "ef7f91ffda",
+      "effect": "the numbers in the names of the assembly definitions (`airIsa_<n>`) are hashes of the whole identity of the block, which has the operand names and the clobbers; nothing else differs",
+      "commits": [
+        "ef7f91ffda9ed554fbd96a67651abdc1d0e96651"
+      ],
+      "workloads": [
+        "asm",
+        "asm-0.17.1"
+      ]
     }
   ]
 }
