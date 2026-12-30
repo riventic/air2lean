@@ -30,14 +30,16 @@ fi
 '''
 MOCK_CHECK_TREE = '''import shutil, sys
 from pathlib import Path
+if sys.argv[1] == "host-goldens":
+    golden = Path("tests/golden", sys.argv[2], "layout/Gen.lean")
+    if golden.is_file():
+        print("Proofs/Layout/Gen.lean=%s" % golden)
+    sys.exit()
 assert sys.argv[1] == "create"
 dest = Path(sys.argv[2])
 shutil.rmtree(dest, ignore_errors=True)
 shutil.copytree(".", dest, ignore=shutil.ignore_patterns(".lake"))
 for flag, spec in zip(sys.argv[3::2], sys.argv[4::2]):
-    if flag == "--host-goldens":
-        (dest / "selected-host").write_text(spec)
-        continue
     assert flag == "--replace"
     path, source = spec.split("=", 1)
     shutil.copy2(source, dest / path)
@@ -122,7 +124,7 @@ exit 0
             (work / "scripts/diff.sh").write_text('''#!/usr/bin/env bash
 set -euo pipefail
 if [ "$MOCK_MODE" = host ]; then
-  [ "$(cat selected-host)" = "$AIR2LEAN_ZIG_VERSION" ] || exit 2
+  grep -qE 'golden of 0\\.15\\.2|mutated translator' Proofs/Layout/Gen.lean || exit 2
 fi
 if ! grep -qx baseline "$MOCK_EVENTS" 2>/dev/null; then  # the first run is the unmutated baseline
   echo baseline >> "$MOCK_EVENTS"
@@ -148,6 +150,9 @@ esac
             if mode == "host":
                 env["AIR2LEAN_ZIG_VERSION"] = "0.15.2"
                 env["AIR2LEAN_EXAMPLES"] = "layout"
+                golden = work / "tests/golden/0.15.2/layout/Gen.lean"
+                golden.parent.mkdir(parents=True)
+                golden.write_bytes(originals["Proofs/Layout/Gen.lean"] + b"-- golden of 0.15.2\n")
             if shard is None:
                 del env["AIR2LEAN_MUTATION_SHARD"], env["AIR2LEAN_MUTATION_SHARDS"]
             result = subprocess.run(["bash", "scripts/mutate.sh", *args], cwd=work, env=env,
@@ -171,6 +176,12 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([e for e in events if not e.startswith("full-import:")], ["baseline", "differential"])
         self.assertIn("mutation (aw): detected", result.stdout)
+        # A whole shard too: its in-place mutations run on the same models (run_fixture checks
+        # that the committed ones are back at the end).
+        result, _ = self.run_fixture(2, "host")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertLessEqual({"m", "n", "o"},
+                             set(re.findall(r"^mutation \(([a-z]+)\): detected", result.stdout, re.M)))
 
     def test_all_five_shards_keep_baselines_and_proof_builds_full(self):
         for shard in range(1, 6):
