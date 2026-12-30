@@ -95,6 +95,7 @@ class MutationHarnessTests(unittest.TestCase):
             baseline = Path(temporary) / "baseline"
             shutil.copytree(work / "ZigLean", baseline / "ZigLean")
             shutil.copytree(work / "Air2Lean", baseline / "Air2Lean")
+            shutil.copytree(work / "Proofs", baseline / "Proofs")
             tools = Path(temporary) / "mock-tools"
             tools.mkdir()
             # The mock translation is a pure function of the Zig source (mutate.sh aborts when a
