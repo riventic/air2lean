@@ -578,7 +578,7 @@ def elaborate (ns : Name) (text : String) : MetaM Unit := do
   let (_, msgs) ← Lean.Elab.process s!"namespace {ns}\n{opens}\n\n{text}\nend {ns}\n" (← getEnv) {}
     (some "<air2lean-invgen check>")
   for m in msgs.toList do
-    if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString}"
+    if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString} DBG {text}"
 
 /-- The loop with the body `body` and the exit test `again`, which the program `runner` reaches. -/
 def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (rules : Array Name) :

@@ -115,20 +115,19 @@ structure Counts (Tgt : Type) where
   runSinceArg : BitVec 64 → Ptr → ConcM Tgt Unit
   runSinceArg_eq : ∀ n p, runSinceArg n p = runOf (modify (setI · n)) sinceArg again p
   -- the local does not start at the thread's place
-  reset : Ptr → ConcM Tgt Unit
   ahead : Ptr → CM Tgt σ E
   ahead_eq : ∀ p, ahead p = countOf M.lock M.unlock i setI 1 rep stop p
   runAhead : Ptr → ConcM Tgt Unit
-  runAhead_eq : ∀ p, runAhead p = runOf (do callC (reset p); modify (setI · 1)) ahead again p
+  runAhead_eq : ∀ p, runAhead p = runOf (do Zig.store (α := BitVec 64) 8 p 0; modify (setI · 1)) ahead again p
 
 attribute [instance] Counts.inh
 
-/-- A statement for the refusal of `Counts.ahead` alone, which nothing proves: a step that leaves the thread at the place of
-no increment. -/
-def ResetStep (Lo : Layout) {Tgt : Type} (workOf : Tgt → Option Ptr) (reset : Ptr → ConcM Tgt Unit) : Prop :=
-  ∀ {p : Ptr} {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {ids : Array (BlockId × BlockId)} {rp : Res} {k : Nat},
-    (proto Lo workOf).inv (upd G t (gOut ids rp k)) m →
-    (proto Lo workOf).WP t (reset p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+/-- A statement for the refusal of `Counts.ahead` alone, which nothing proves: a store over the mutex and the counter that
+leaves the thread at the place of no increment. -/
+def ResetStep (Lo : Layout) {Tgt : Type} (workOf : Tgt → Option Ptr) : Prop :=
+  ∀ {p : Ptr} {v : BitVec 64} {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {ids : Array (BlockId × BlockId)}
+    {rp : Res} {k : Nat}, (proto Lo workOf).inv (upd G t (gOut ids rp k)) m →
+    (proto Lo workOf).WP t (ConcM.liftMem (store 8 p v)) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       (proto Lo workOf).inv (upd G' t (gOut ids rp 0)) m') G m d
 
 end Counts
