@@ -3944,10 +3944,13 @@ def osFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run d
     out := out.push s!"theorem {air}_linuxAbi :\n    linuxAbi {air} = \{ order := {order}, errnos := {errnos}, kernelHigh := {bool abi.kernelHigh} } := by decide +kernel"
   for (v, k) in (osFlagConsts f).zipIdx do
     let (some t, some bits) := (v.constTy?, osConstBits c f v) | continue
-    let some g := osBitsTerm c f t false "x" | continue
+    let (some g, some sc, some term) := (osBitsTerm c f t false "x", scalar? f t, constTerm c f v) | continue
     early := early ++ [s!"{air}_osConst{k}"]
     -- A backing integer has its value by the law of its type, as in `packedFacts`.
-    let value := if v matches .int .. && isPackedStruct f t then s!"({air}_packed{t}.const rfl rfl)" else "rfl"
+    let value := match v with
+      | .int _ n => if isPackedStruct f t then
+          s!"\n    (show packedConst {air} {t} {int n} = pure ({sc.encF} {term}) from {air}_packed{t}.const rfl rfl)" else "rfl"
+      | _ => "rfl"
     out := out.push s!"theorem {air}_osConst{k} (env : Env) : bits32 {air} env {printVal v} = pure {bits} :=\n  Cert.bits32_of {air}_packed{t}.via rfl (fun x => {g}) (fun _ => rfl) rfl {value}"
   for t in osFlagTys f do
     let (some D, some sc, some bits) := (packedDict? f t, scalar? f t, osBitsTerm c f t true "x") | continue
