@@ -5721,12 +5721,12 @@ def goneModel : Oracle
 /-- `fnParam` in a program whose registry has a model `ext` of `fp.gone`, whose function type has the exported
 result type `result`. -/
 def fnModel (name : String) (q : Zig.Ptr) (want : Outcome) (c : FnProg := {}) (ext : Oracle := goneModel)
-    (result : Option TyId := some tU8) (part : Bool := false)
+    (result : Option TyId := some tU8) (part : Option TyId := none)
     (body : Array Inst := #[⟨2, tU8, .call (.inst 0) #[.inst 1]⟩, ret 3 (.inst 2)]) : Check :=
   let p := fnProg { c with params := #[tPF1, tU8], model := true, result } body
-  -- The type table of `fp.main` has the result type by its name only.
-  let p := if part then { p with funcs := p.funcs.map fun f => if f.name == "fp.main" then
-    { f with fnTypes := f.fnTypes.map ({ · with ret := some tF1 }) } else f } else p
+  -- In `fp.main` the result type is `part`, without a layout.
+  let p := part.elim p fun t => { p with funcs := p.funcs.map fun f => if f.name == "fp.main" then
+    { f with fnTypes := f.fnTypes.map ({ · with ret := some t }), layouts := f.layouts.set! t {} } else f }
   ⟨name, match withGlobals p with
     | .ok s => match s.mem .fresh with
       | some m => do set m; letI : Models s.prog := ⟨ext⟩; run s.prog "fp.main" [.ptr q, u8 5]
@@ -5878,7 +5878,8 @@ def fnChecks : List Check :=
   fnModel "fn.model.open" ⟨some 5, 0⟩ (.val (u8 105)) { opens := #["fn (u8) u8"] },
   -- The answer has the type of the signature.
   fnModel "fn.model.type" ⟨some 5, 0⟩ .stuck (ext := fun _ _ => pure (.bool true)),
-  fnModel "fn.model.whole" ⟨some 5, 0⟩ (.val (u8 105)) (part := true),
+  fnModel "fn.model.whole" ⟨some 5, 0⟩ (.val (u8 105)) (part := some tF1),
+  fnModel "fn.model.pointer" ⟨some 5, 0⟩ (.val (u8 105)) (part := some (at' 5)),
   -- Without a result type in the export the type is that of a direct call, if there is one.
   fnModel "fn.model.auto" ⟨some 5, 0⟩ .stuck (result := none),
   fnModel "fn.model.auto.direct" ⟨some 5, 0⟩ (.val (u8 205)) (result := none)

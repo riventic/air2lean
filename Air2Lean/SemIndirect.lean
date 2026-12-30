@@ -115,7 +115,7 @@ def Program.targetsReason (p : Program) (names : List String) : Option String :=
   if names.any fun n => (p.lookup n).isNone && !p.isModel n then
     some "an indirect call that can reach a function outside the program"
   else if models.any fun n => (p.callRet? n).isNone then
-    some "an indirect call that can reach a registry model without a direct call and without a result type in the export (`fn_types` has none for the calling convention `auto`, or a type table lacks the type's fields)"
+    some "an indirect call that can reach a registry model without a direct call and without a result type in the export (`fn_types` has none for the calling convention `auto`, or no type table has the type whole)"
   else if !models.isEmpty && names.any fun n => (p.lookup n).any (·.carries) then
     some "an indirect call that can reach a registry model and a function that carries a value as bytes"
   else none

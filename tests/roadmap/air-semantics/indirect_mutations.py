@@ -61,6 +61,7 @@ SIGNATURES = {
                                       'fn.model fn.model.open'),
     'model-signature-part-type': one('    | some (.other _) | none => false', '    | some (.other _) => true\n    | none => false',
                                      'fn.model.whole'),
+    'model-signature-part-pointer': one('(layouts[t]?.bind (·.ptrAlign)).isSome', 'true', 'fn.model.pointer'),
 }
 # name -> the edit of Air2Lean/Sem.lean, and the checks.
 CONVERSIONS = {

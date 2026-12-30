@@ -7765,6 +7765,7 @@
         {"name": "model-signature-dropped", "path": "tests/roadmap/air-semantics/indirect_mutations.py", "category": "other"},
         {"name": "model-signature-other-type", "path": "tests/roadmap/air-semantics/indirect_mutations.py", "category": "other"},
         {"name": "model-signature-part-type", "path": "tests/roadmap/air-semantics/indirect_mutations.py", "category": "other"},
+        {"name": "model-signature-part-pointer", "path": "tests/roadmap/air-semantics/indirect_mutations.py", "category": "other"},
         {"name": "fn-converted-dropped", "path": "tests/roadmap/air-semantics/indirect_mutations.py", "category": "other"},
         {"name": "fn-converted-untaken-illegal", "path": "tests/roadmap/air-semantics/indirect_mutations.py", "category": "other"},
         {"name": "abi-null-admitted", "path": "tests/roadmap/air-semantics/indirect_mutations.py", "category": "other"},
