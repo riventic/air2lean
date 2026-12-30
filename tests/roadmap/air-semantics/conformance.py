@@ -324,9 +324,14 @@ def target_programs():
 
 
 # The fixtures of values with undefined parts: (AIR directory, expected rows, module prefix). Their check.sh gives
-# the same rows for the generated code, at every Zig version; a row `unspecified` reads an undefined part.
+# the same rows for the generated code, at every Zig version; a row `unspecified` reads an undefined part. A row of
+# words.zig (` -> `) runs over the oracle words `WORDS` and ends with the number of words read.
+WORDS = [10, 20, 30, 40, 50, 60]
 UNDEFINED = [('undef-operands', 'air-args', 'expected-args.txt', 'args'),
              ('undef-operands', 'air-args', 'expected-reads.txt', 'args'),
+             ('undef-operands', 'air-observe', 'expected-observe.txt', 'observe'),
+             ('undef-operands', 'air-words', 'expected-words.txt', 'words'),
+             ('undef-operands', 'air-words-wasm32', 'expected-words.txt', 'words'),
              ('undef-values', 'air', 'expected.txt', 'values')]
 
 
@@ -379,17 +384,26 @@ def asm_programs():
     return programs
 
 
+def undefined_case(module, line):
+    """The case of a line `function arguments result`, or `function arguments -> results`, and its row."""
+    names = {'true': '1', 'false': '0'}
+    call, words, row = line.replace('error Zig.Error.', '').partition(' -> ')
+    if not words:
+        call, _, row = call.rpartition(' ')
+    fn, *args = call.split()
+    case = {'fn': f'{module}.{fn}', 'args': [int(names.get(a, a)) for a in args]}
+    return case | ({'words': WORDS} if words else {}), names.get(row, row)
+
+
 def undefined_programs():
     programs = []
     for fixture, air, expected, module in UNDEFINED:
         here = ROOT / 'tests/roadmap' / fixture
-        rows = [line.split() for line in (here / expected).read_text().splitlines()]
+        rows = [undefined_case(module, line) for line in (here / expected).read_text().splitlines()]
         for version in sorted(p.name for p in (here / air).iterdir()):
             programs.append({
                 'name': f'{fixture}/{air}/{version}', 'air': [str(p) for p in sorted((here / air / version).glob('*.json'))],
-                'cases': [{'fn': f'{module}.{fn}', 'args': [{'true': 1, 'false': 0}.get(a) if a.isalpha() else int(a)
-                                                            for a in args]} for fn, *args, _ in rows],
-                'native': [row[-1] for row in rows]})
+                'cases': [case for case, _ in rows], 'native': [row for _, row in rows]})
     return programs
 
 

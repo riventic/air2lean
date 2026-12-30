@@ -1,6 +1,6 @@
 import Air2Lean.SemAsmIsa
-import Air2Lean.SemCarry
 import Air2Lean.SemTree
+import Air2Lean.SemUndefPtr
 import ZigLean.Conc.Sched
 
 /-!
@@ -4312,20 +4312,24 @@ def tGroup : TyId := at' 14
 def tPGroup : TyId := at' 15
 def tEUTh : TyId := at' 16
 def tCap : TyId := at' 17
+def tHold : TyId := at' 25
+def tPHold : TyId := at' 26
 
 /-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`,
-a pointer to the tuple, a packed struct of 32 bits (the flags of an OS row), `i32`, and an enum of 32 bits with a
-`_` and one without. -/
+a pointer to the tuple, a packed struct of 32 bits (the flags of an OS row), `i32`, an enum of 32 bits with a
+`_` and one without, and `struct { g: Io.Group, x: u32 }` and a pointer to it. -/
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
   .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap,
   .struct "Bits" "packed" #[("bits", tU32)], .int true 32,
   .enum "clockid_t" tU32 false #[("REALTIME", 0), ("MONOTONIC", 1)],
-  .enum "Clock" tU32 true #[("REALTIME", 0), ("MONOTONIC", 1)]]
+  .enum "Clock" tU32 true #[("REALTIME", 0), ("MONOTONIC", 1)],
+  .struct "Hold" "auto" #[("g", tGroup), ("x", tU32)], .ptr "one" false tHold]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
   { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8,
   { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
-  { size := some 4, align := some 4 }, { size := some 4, align := some 4 }]
+  { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
+  { size := some 24, align := some 8, offsets := #[0, 16] }, ptrLayout 8]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
     (io : IoModel := .std) : Func :=
@@ -4419,6 +4423,14 @@ def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array 
 def copyToken : Array Inst := #[⟨20, tPU64, .alloc⟩, ⟨21, tMany, .bitcast false (.inst 20)⟩,
   ⟨22, tSlice, .slice (.inst 21) (cIdx 8)⟩, ⟨23, tMany, .bitcast false (.inst 1)⟩,
   ⟨24, tSlice, .slice (.inst 23) (cIdx 8)⟩, ⟨25, tVoid, .memcpy false (.inst 22) (.inst 24)⟩]
+/-- `Io.Group.init`. -/
+def groupInitV : Val := .agg tGroup #[]
+/-- A task of the group at `g`, then the await. -/
+def groupAt (g : Val) : Array Inst := #[capture,
+  bcall 10 tVoid "Io.Group.async__anon_5" #[g, .inst 2, .inst 9] (some "c.child"),
+  bcall 11 tEUV "Io.Group.await" #[g, .inst 2]]
+/-- `%20`: a local `Io.Group` in a block. -/
+def groupLocal : Inst := ⟨20, tPGroup, .alloc⟩
 def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
 def ok3 : Array Inst := #[ret 91 (cU8 3)]
@@ -4516,6 +4528,19 @@ def boundChecks : List Whole := [
     main := groupTask tVoid "Io.Group.async__anon_5" ++ copyToken ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
   { name := "bound.groupConcurrent.copy", child := childRet, want := [.val (u32 0)],
     main := copyToken ++ groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  -- An `Io.Group` of the function itself: `Io.Group.init` in a local, in a global, and as a value.
+  { name := "bound.group.local", child := childStore ++ childRet, want := [.val (u32 7)],
+    main := #[groupLocal, store 21 20 groupInitV] ++ groupAt (.inst 20) ++ retCell },
+  { name := "bound.group.undefined", child := childStore ++ childRet, want := [.err .unspecified],
+    main := #[groupLocal] ++ groupAt (.inst 20) ++ retCell },
+  { name := "bound.group.global", child := childStore ++ childRet, want := [.val (u32 7)],
+    globals := #[gNamed "g" false tGroup (some groupInitV)], main := groupAt (gptr tPGroup 0) ++ retCell },
+  { name := "bound.group.copy", child := childStore ++ childRet, want := [.val (u32 7)],
+    main := #[load 20 tGroup 1, store 21 1 (.inst 20)] ++ groupAt (.inst 1) ++ retCell },
+  -- A group with a task is no value. No sync op is before the load, so the task has not left yet.
+  { name := "bound.group.busy", child := childRet, want := [.err .unspecified],
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[load 20 tGroup 1, groupCall 11 tEUV "Io.Group.await"] ++
+      retCell },
   { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
     want := [.val (.bool false)] },
   -- `cancel` requests and then joins: the child sees the request at `checkCancel` (7), or has ended
@@ -4545,6 +4570,9 @@ def handleChecks : List Check :=
   let narrow (f : Func) := { f with
     dialect := { f.dialect with ptrBytes := 4 }, layouts := f.layouts.set! tTh { size := some 4, align := some 4 } }
   let captured : Value := .ofList [.ptr ⟨none, 8⟩, u32 7, .handle .io]
+  -- `Hold{ .g = .init, .x = x }` stored in a block, then `rest`.
+  let hold (x : Val) (rest : Array Inst) := bfn "arms.f" #[]
+    (#[⟨1, tPHold, .alloc⟩, ⟨2, tPHold, .bitcast false (.inst 1)⟩, store 3 2 (.agg tHold #[groupInitV, x])] ++ rest)
   [
   ⟨"bound.arg.io", exec (bfn "arms.f" #[tIo] ok3) [.handle .io], .val (u8 3)⟩,
   ⟨"bound.arg.io.wrong", exec (bfn "arms.f" #[tIo] ok3) [.handle (.thread 0)], .stuck⟩,
@@ -4559,6 +4587,22 @@ def handleChecks : List Check :=
     [.handle (.thread 3)], .err .unspecified⟩,
   ⟨"handle.mem.undefined", exec (handleMem tIo 19 #[store 4 2 (.undef tIo), load 5 tIo 2, ret 6 (.inst 5)])
     [.handle .io], .err .unspecified⟩,
+  -- `Io.Group.init`: an argument, in memory, and as a constant, whose type and number of parts count.
+  ⟨"bound.arg.group", exec (bfn "arms.f" #[tGroup] ok3) [.handle .ioGroup], .val (u8 3)⟩,
+  ⟨"bound.arg.group.wrong", exec (bfn "arms.f" #[tGroup] ok3) [.handle .io], .stuck⟩,
+  ⟨"handle.mem.group", exec (handleMem tGroup 15 #[load 4 tGroup 2, ret 5 (.inst 4)]) [.handle .ioGroup],
+    .val (.handle .ioGroup)⟩,
+  ⟨"handle.mem.group.byte", exec (handleMem tGroup 15 #[⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4,
+    ret 6 (.inst 5)]) [.handle .ioGroup], .err .unspecified⟩,
+  ⟨"handle.mem.group.w32", exec (narrow (handleMem tGroup 15 #[load 4 tGroup 2, ret 5 (.inst 4)])) [.handle .ioGroup],
+    .stuck⟩,
+  ⟨"const.group", exec (bfn "arms.f" #[] #[ret 1 groupInitV]) [], .val (.handle .ioGroup)⟩,
+  ⟨"const.group.parts", exec (bfn "arms.f" #[] #[ret 1 (.agg tGroup #[cU8 1])]) [], .stuck⟩,
+  ⟨"const.group.type", exec (bfn "arms.f" #[] #[ret 1 (.agg tU8 #[])]) [], .stuck⟩,
+  ⟨"const.group.part", exec (hold (cU32 7) #[load 4 tHold 2, ret 5 (.inst 4)]) [],
+    .val (.ofList [.handle .ioGroup, u32 7])⟩,
+  ⟨"const.group.part.undef", exec (hold (.undef tU32) #[⟨4, tPGroup, .fieldPtr (.inst 2) 0⟩, load 5 tGroup 4,
+    ret 6 (.inst 5)]) [], .val (.handle .ioGroup)⟩,
   -- At 32-bit pointers a thread's handle has 4 bytes, and `std.Io` no encoding.
   ⟨"handle.mem.thread.w32", exec (narrow (handleMem tTh 18 #[load 4 tTh 2, ret 5 (.inst 4)])) [.handle (.thread 3)],
     .val (.handle (.thread 3))⟩,
@@ -5300,6 +5344,83 @@ def passChecks : List Check :=
   passed "carry.retload" (taker true 0 tU8) { crFn #[] #[⟨0, tPP, .alloc⟩, store 1 0 part, ⟨2, tNoret, .retLoad (.inst 0)⟩]
       with ret := tP, raw := { insts := #[2], locals := #[0], ret := true, callees := #["c.f"] } } (.val (u8 3))]
 
+/-! ## The pass that reads a word for each `undefined` pointer (`Sem.undefPtrProgram`)
+
+The oracle's words are 10, 20, 30 and 40. The outcome is the result and the number of words read. -/
+
+def wpW : TyId := (crFn #[] #[]).types.size
+def wpPW : TyId := wpW + 1
+def wpEU : TyId := wpW + 2
+def wpArr : TyId := wpW + 3
+def wpOpt : TyId := wpW + 4
+def wpTup : TyId := wpW + 5
+
+/-- A function in the table of `crFn` with `W { a: *u32, b: *u32, n: u8 }`, `*W`, `E!*u32`, `[2]*u32`, `?W` and
+the tuple `{ W, u8 }`. -/
+def wpFn (params : Array TyId) (rt : TyId) (body : Array Inst) (raw : RawValues := {}) : Func :=
+  let f := crFn params body
+  { f with
+    ret := rt, raw
+    types := f.types ++ #[.struct "W" "auto" #[("a", tPU32), ("b", tPU32), ("n", tU8)], .ptr "one" false wpW,
+      .errorUnion tSet tPU32, .array 2 tPU32 false, .optional wpW, .tuple #[wpW, tU8]]
+    layouts := f.layouts ++ #[{ size := some 24, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8,
+      { size := some 16, align := some 8 }, { size := some 16, align := some 8 },
+      { size := some 32, align := some 8 }, { size := some 32, align := some 8, offsets := #[0, 24] }] }
+
+def runWords (funcs : Array Func) : Zig.MemM Value :=
+  letI : Models (carryProgram (undefPtrProgram { funcs })) := .empty rfl
+  do
+    modify ({ · with arbitrary := #[10, 20, 30, 40] })
+    let v ← run (carryProgram (undefPtrProgram { funcs })) "c.main" []
+    pure (.ofList [v, u8 (← get).arbitraryNext])
+
+def undefPtrChecks : List Check :=
+  let u : Val := .undef tPU32
+  let w : Val := .agg wpW #[u, u, cU8 3]
+  -- The pointer that the word `k` gives.
+  let p (k : Nat) : Value := .ptr ⟨none, -1 - k⟩
+  let words (name : String) (main callee : Func) (v : Value) (n : Nat) : Check :=
+    ⟨"words." ++ name, runWords #[{ main with name := "c.main" }, { callee with name := "c.f" }], .val (.ofList [v, u8 n])⟩
+  let none' := wpFn #[] tU8 #[ret 0 (cU8 0)]
+  let call (t : TyId) (args : Array Val) : Func :=
+    wpFn #[] t #[⟨0, t, .call (.func "c.f" false none) args⟩, ret 1 (.inst 0)]
+  let const (t : TyId) (v : Val) (raw : RawValues := {}) : Func := wpFn #[] t #[ret 0 v] raw
+  let second := wpFn #[tPU32, tPU32] tPU32 #[ret 2 (.inst 1)]
+  let bytes := List.replicate 16 none ++ [some 3] ++ List.replicate 7 none
+  [
+  -- A word per pointer, in operand order: the arguments, and the parts of a constant.
+  words "arg" (call tPU32 #[u, u]) second (p 20) 2,
+  words "arg.part" (call wpW #[w, u])
+    (wpFn #[wpW, tPU32] wpW #[⟨2, tPU32, .structFieldVal (.inst 0) 1⟩, ⟨3, wpW, .aggregateInit #[.inst 1, .inst 2, cU8 4]⟩,
+      ret 4 (.inst 3)]) (.ofList [p 30, p 20, u8 4]) 3,
+  words "result" (const wpW w) none' (.ofList [p 10, p 20, u8 3]) 2,
+  words "result.opt" (const tOptP32 (.optSome tOptP32 u)) none' (.optSome (p 10)) 1,
+  words "result.errunion" (const wpEU (.errUnionOk wpEU u)) none' (.errOk (p 10)) 1,
+  words "result.slice" (const tSlice (.sliceConst tSlice (.undef tMany) (cIdx 2))) none' (.slice ⟨⟨none, -11⟩, 2⟩) 1,
+  words "block" (wpFn #[] tPU32 #[⟨0, tPU32, .block #[⟨1, tNoret, .br 0 u⟩]⟩, ret 2 (.inst 0)]) none' (p 10) 1,
+  words "branch" (wpFn #[] tPU32 #[⟨0, tVoid, .condBr (.bool false) #[ret 1 u] #[⟨2, tU64, .retAddr⟩, ret 3 u]⟩]) none' (p 20) 2,
+  words "make" (wpFn #[] wpW #[⟨0, wpW, .aggregateInit #[u, u, cU8 5]⟩, ret 1 (.inst 0)]) none' (.ofList [p 10, p 20, u8 5]) 2,
+  words "make.opt" (wpFn #[] tOptP32 #[⟨0, tOptP32, .wrapOptional u⟩, ret 1 (.inst 0)]) none' (.optSome (p 10)) 1,
+  words "item" (wpFn #[] tPU32 #[⟨0, tPU32, .arrayElemVal (.agg wpArr #[u, u]) (cIdx 1)⟩, ret 1 (.inst 0)]) none' (p 20) 2,
+  -- The bytes that a store writes are undefined: no word.
+  words "store" (wpFn #[] tPU32 #[⟨0, wpPW, .alloc⟩, ⟨1, wpPW, .bitcast false (.inst 0)⟩, store 2 1 w, ret 3 u]) none' (p 10) 1,
+  -- An argument with another undefined part, which no function reads (`Zig.undefArg`), reads none.
+  words "arg.unread" (call tPU32 #[.agg wpW #[u, u, .undef tU8], u]) (wpFn #[wpW, tPU32] tPU32 #[ret 2 (.inst 1)]) (p 10) 1,
+  -- Nor does a value that is carried as bytes: its pointers are undefined bytes.
+  words "carried.arg" { call tU8 #[w] with raw := { args := #[("c.f", 0)] } }
+    (wpFn #[wpW] tU8 #[⟨1, tU8, .structFieldVal (.inst 0) 2⟩, ret 2 (.inst 1)]
+      { insts := #[0], params := #[0], args := #[("c.f", 0)] }) (u8 3) 0,
+  words "carried.result" (const wpW w { ret := true }) none' (mix bytes) 0,
+  words "carried.result.nested" (const wpTup (.agg wpTup #[w, cU8 4]) { ret := true }) none'
+    (mix (bytes ++ [some 4] ++ List.replicate 7 none)) 0,
+  words "carried.make" (wpFn #[] wpOpt #[⟨0, wpOpt, .wrapOptional w⟩, ret 1 (.inst 0)] { insts := #[0], ret := true }) none'
+    (mix (bytes ++ [some 1] ++ List.replicate 7 none)) 0,
+  -- The cast that reads the word: of an alignment that is no stricter, as the generated code reads two then.
+  good "undef.cast" (wpFn #[] tPU8 #[⟨0, tPU8, .bitcast false u⟩, ret 1 (.inst 0)]) [] (.ptr ⟨none, -1⟩),
+  stuckOn "undef.cast.stricter" (wpFn #[] tPU32 #[⟨0, tPU32, .bitcast false (.undef tPU8)⟩, ret 1 (.inst 0)]) [],
+  coverage "undef.cast.inside" (wpFn #[] tPU8 #[⟨0, tPU8, .bitcast false u⟩]) 0 false tPU32,
+  coverage "undef.cast.stricter.outside" (wpFn #[] tPU32 #[⟨0, tPU32, .bitcast false (.undef tPU8)⟩]) 0 true tPU8]
+
 /-! ## Registry models
 
 `arms.caller(x: u8) u8` calls one function by name. The registry names the functions `m.*` below but
@@ -5645,6 +5766,18 @@ def fnCarried (name : String) (q : Zig.Ptr) (want : Outcome) : Check :=
       | none => StateT.lift Sem.stuck
     | .error _ => StateT.lift Sem.stuck, want⟩
 
+/-- Is an `undefined` pointer still an argument of the call of `fp.add3` or `fp.dbl` after the passes, where
+`fp.add3`, and `fp.dbl` if `both`, takes bytes? The callee that takes none would read a word. -/
+def fnUndefArg (name : String) (both : Bool) (want : Bool) : Check :=
+  let raws := if both then #["fp.add3", "fp.dbl"] else #["fp.add3"]
+  let p := fnProg { params := #[tPF1] } #[⟨1, tU8, .call (.inst 0) #[.undef tPU32]⟩, ret 2 (.inst 1)]
+  let p := { p with funcs := p.funcs.map fun f => { f with
+    globals := f.globals.pop
+    raw := { args := raws.map (·, 0), params := if raws.contains f.name then #[0] else #[] } } }
+  ⟨name, pure (.bool ((carryProgram (undefPtrProgram p)).funcs.any fun f => f.allInsts.any fun i => match i.op with
+    | .call _ args => args.any (·.isUndef)
+    | _ => false)), .val (.bool want)⟩
+
 /-- `vt.b(5)`: the pointer is loaded from a field of a constant table. -/
 def fnField (name : String) (d : Dialect) : Check :=
   ⟨name, fnRun { d } #[⟨1, tPPF1, .fieldPtr (gptr tPV 4) 1⟩, load 2 tPF1 1, ⟨3, tU8, .call (.inst 2) #[.inst 0]⟩,
@@ -5669,6 +5802,7 @@ def fnChecks : List Check :=
   -- One of the two functions returns bytes, so the call gives the bytes of the other one's value too.
   fnCarried "fn.carried.bytes" ⟨some 0, 0⟩ (.val (mix [some 8])),
   fnCarried "fn.carried.value" ⟨some 1, 0⟩ (.val (mix [some 10])),
+  fnUndefArg "fn.undef.mixed" false true, fnUndefArg "fn.undef.carried" true false,
   -- No function of the type: another signature, another offset, data, no block.
   fnParam "fn.signature" ⟨some 2, 0⟩ (.err .illegal), fnParam "fn.offset" ⟨some 0, 1⟩ (.err .illegal),
   fnParam "fn.data" ⟨some 3, 0⟩ (.err .illegal), fnParam "fn.null" Zig.Ptr.null (.err .illegal),
@@ -5992,7 +6126,7 @@ def checks : List Check :=
   memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
-  carriedChecks ++ passChecks ++ reprChecks ++ fieldChecks ++ asmChecks
+  carriedChecks ++ passChecks ++ undefPtrChecks ++ reprChecks ++ fieldChecks ++ asmChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

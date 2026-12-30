@@ -62,7 +62,13 @@ theorem constAgg_clear (a : InstId) (f : Func) :
     simp only [constAgg]
     split
     · exact Renumber.rok_bind fun ws hws => Renumber.rok_pure (constAggs_clear a f elems ws hws)
-    · exact Renumber.rok_stuck
+    · unfold groupInit
+      split
+      · rename_i h
+        cases elems with
+        | nil => exact fun _ _ => rfl
+        | cons => simp at h
+      · exact Renumber.rok_stuck
 termination_by structural v => v
 
 theorem constAggs_clear (a : InstId) (f : Func) :

@@ -1,0 +1,176 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-freestanding-none",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "bulk_memory",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "words.argUnread",
+ "module": "root",
+ "src": {
+  "file": "words.zig",
+  "module": "words",
+  "decl_line": 68
+ },
+ "params": [],
+ "noalias": [],
+ "ret": 0,
+ "body": [
+  {
+   "id": 0,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 18
+  },
+  {
+   "id": 1,
+   "tag": "call",
+   "ty": 0,
+   "callee": {
+    "ty": 2,
+    "func": "words.unread",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "ty": 3,
+     "elems": [
+      {
+       "ty": 0,
+       "undef": true
+      },
+      {
+       "ty": 4,
+       "undef": true
+      },
+      {
+       "ty": 4,
+       "val": "1"
+      }
+     ]
+    },
+    {
+     "ty": 0,
+     "undef": true
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 3,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 4,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (words.Part, *u32) *u32"
+  },
+  {
+   "k": "struct",
+   "name": "words.Part",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "p",
+     "ty": 0,
+     "offset": 0
+    },
+    {
+     "name": "n",
+     "ty": 4,
+     "offset": 4
+    },
+    {
+     "name": "k",
+     "ty": 4,
+     "offset": 8
+    }
+   ],
+   "abi_size": 12,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "noreturn"
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 2,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

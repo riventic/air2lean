@@ -4,8 +4,8 @@ import Air2Lean.Air.Normalize
 import Air2Lean.Census
 import Air2Lean.Check
 import Air2Lean.SemAsmIsa
-import Air2Lean.SemCarry
 import Air2Lean.SemConc
+import Air2Lean.SemUndefPtr
 import Air2Lean.UndefFlow
 import Lean.Data.Json
 
@@ -230,19 +230,34 @@ structure Input where
   args : Array Json
   showBufs : Bool
 
+/-- Is `t` `std.Io`? A line has no value for such a parameter: the harness gives its own `Io`, and the model has one. -/
+def isIo (f : Func) (t : TyId) : Bool := f.types[t]? matches some .io
+
+/-- The parameters that a line has values for. -/
+def givenParams (f : Func) : Array TyId := f.params.filter (!isIo f ·)
+
+/-- The arguments of the parameters `ts`: the values `vs` of a line, and `std.Io` at its places. -/
+def withIo (f : Func) : List TyId → List Value → List Value
+  | [], vs => vs
+  | t :: ts, vs =>
+    if isIo f t then .handle .io :: withIo f ts vs
+    else match vs with
+      | v :: vs => v :: withIo f ts vs
+      | [] => []
+
 def parseInput (f : Func) (j : Json) : Except String Input := do
   match j with
   | .arr items =>
     -- Arguments by value: a slice is its items, which go to a buffer of their own.
     let mut bufs := #[]
     let mut args := #[]
-    for (t, a) in f.params.zip items do
+    for (t, a) in (givenParams f).zip items do
       match f.plainSlice t, pointee? f t, a with
       | true, some c, .arr xs =>
         args := args.push (Json.mkObj [("buf", bufs.size), ("off", (0 : Nat)), ("len", xs.size)])
         bufs := bufs.push (.inr (c, xs))
       | _, _, a => args := args.push a
-    unless items.size == f.params.size do throw "the argument count is not the parameter count"
+    unless items.size == (givenParams f).size do throw "the argument count is not the parameter count"
     pure ⟨bufs, args, false⟩
   | j =>
     let bufs ← (← (← field j "bufs").getArr?).mapM fun b => do
@@ -251,7 +266,7 @@ def parseInput (f : Func) (j : Json) : Except String Input := do
     let .obj kvs := j | throw "an input that is neither an array nor an object"
     unless kvs.toList.all (fun (k, _) => k == "bufs" || k == "args") do
       throw "an input field other than bufs and args"
-    unless args.size == f.params.size do throw "the argument count is not the parameter count"
+    unless args.size == (givenParams f).size do throw "the argument count is not the parameter count"
     pure ⟨bufs, args, true⟩
 
 /-- Make the input buffers, 16-byte aligned stack blocks after the `g` global blocks, as
@@ -400,10 +415,10 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
     Except String (Input × List Value × Zig.Mem) := do
   let g := start.blocks.size
   let input ← parseInput f (← Json.parse line)
-  let args ← (f.params.zip input.args).toList.mapM fun (t, a) => argOf f g 4 t a
+  let args ← ((givenParams f).zip input.args).toList.mapM fun (t, a) => argOf f g 4 t a
   let setup ← makeBufs f g input.bufs
   let some (.ok ((), m0)) := (setup.run start).run | throw "the input buffers cannot be made"
-  pure (input, args, m0)
+  pure (input, withIo f f.params.toList args, m0)
 
 /-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
 policy is that of the examples' translation, the OS environment that of `tests/diff/Concurrent.lean`. -/
@@ -506,14 +521,15 @@ def runFunction (p : Program) (start : Option Zig.Mem) (ex fn : String) (inputs 
 
 /-- The program with its globals' blocks and its memory at program start. Without them (`withGlobals` fails)
 the memory starts empty and every pointer constant is outside the coverage (`globalReason`). The values with
-undefined parts are carried as the translator carries them (`carryUndefined`, `carryProgram`); a program that it
-rejects keeps its `undefined` operands, which are outside the coverage (`undefReason`). -/
+undefined parts are carried as the translator carries them (`carryUndefined`, `carryProgram`), and an `undefined`
+pointer reads a word (`undefPtrProgram`); a program that the translator rejects keeps its `undefined` operands, which
+are outside the coverage (`undefReason`). -/
 def programStart (funcs : Array Func) : Program × Option Zig.Mem :=
   let funcs := (carryUndefined funcs).toOption.getD funcs
   let program : Program := { funcs, asm := .isa }
   match withGlobals program with
-  | .ok s => (carryProgram s.prog, s.mem .fresh)
-  | .error _ => (carryProgram program, some (Zig.Mem.ofGlobals .fresh []))
+  | .ok s => (carryProgram (undefPtrProgram s.prog), s.mem .fresh)
+  | .error _ => (carryProgram (undefPtrProgram program), some (Zig.Mem.ofGlobals .fresh []))
 
 def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")
@@ -569,6 +585,8 @@ def rowOf : Nat → Value → Except String (List Int)
     | .int s _ x => pure [Zig.val s x]
     | .bool b => pure [if b then 1 else 0]
     | .float _ x => pure [x.bits.toNat]
+    -- A pointer without a block: its address, or the negative offset of an `undefined` one.
+    | .ptr ⟨none, off⟩ => pure [off]
     | v => do
       let some vs := v.items? | throw "a result that is no row of integers"
       pure (← vs.mapM (rowOf n)).flatten
@@ -612,8 +630,11 @@ def runMemCase (p : Program) (start : Zig.Mem) (f : Func) (mem : String) (case :
     let after := ((m.blocks[start.blocks.size]?.map (·.bytes)).getD #[]).toList.map byteStr
     pure s!"{result} | {String.join after}"
 
+/-- The outcome of `case`. With `words`, the oracle's first ones, it ends with the number of words read. -/
 def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String := do
   let fn ← case.getObjValAs? String "fn"
+  let words ← (case.getObjVal? "words").toOption.mapM fun j => (Lean.fromJson? j : Except String (Array Nat))
+  let start := { start with arbitrary := (words.getD #[]).map (BitVec.ofNat 64) }
   let some f := p.lookup fn | throw "no function of the export"
   let rs := reasons p f |>.filter fun (_, r, _) => !r.startsWith "result: harness:"
   unless rs.isEmpty do throw s!"outside the coverage: {"; ".intercalate (rs.map (·.2.1)).toList}"
@@ -627,7 +648,8 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
     rest := xs
   unless rest.isEmpty do throw "more arguments than parameters"
   let result := do
-    let (v, m) ← execute p f none vs.toList start
+    -- A function with an atomic operation runs in one thread, by the first choice of each step.
+    let (v, m) ← execute p f (if p.concFuncs.contains f.name then some #[] else none) vs.toList start
     -- A result that is carried as bytes is read here, as a caller reads it.
     match carriedTy? f f.ret with
     | some t => pure (← settled f t v, m)
@@ -637,7 +659,8 @@ def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String
   | some (.error .illegal) => pure "illegal"
   | some (.error e) => throw (reprStr e)
   | some (.ok (.void, _)) => pure "null"
-  | some (.ok (v, _)) => pure (" ".intercalate ((← rowOf 4 v).map toString))
+  | some (.ok (v, m)) =>
+    pure (" ".intercalate (((← rowOf 4 v) ++ (if words.isSome then [(m.arbitraryNext : Int)] else [])).map toString))
 
 def targetExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")

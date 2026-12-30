@@ -206,7 +206,8 @@ theorem alignTo (a b : Nat) (q : Ptr) : ReadCongr (Sem.alignTo a b q) :=
 
 theorem castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : ReadCongr (Sem.castPtr f env a b) := by
   unfold Sem.castPtr
-  refine (lift _).bind fun _ => ?_
+  refine .ite ((arbitraryWord.bind fun _ => .pure _ : ReadCongr Zig.undefPtr).bind fun _ => .pure _)
+    ((lift _).bind fun _ => ?_)
   split
   · exact .pure _
   · exact (lift _).bind fun _ => alignTo ..

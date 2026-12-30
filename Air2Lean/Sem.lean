@@ -142,8 +142,9 @@ inductive Value where
   it (`Zig.Byte`: undefined, a pointer's byte, …), as the generated `structure U where bytes :
   Vector Zig.Byte n` is (§Extern and packed unions). Its AIR type (`Env`) tells which union. -/
   | bytes (bs : Array Zig.Byte)
-  /-- A std object that the model owns (`Zig.ModelHandle`): a `std.Thread` by its thread id, `std.Io`.
-  Only the bound concurrent calls take and make one (`evalBound`). -/
+  /-- A std object that the model owns (`Zig.ModelHandle`): a `std.Thread` by its thread id, `std.Io`, and an
+  `Io.Group` without tasks (`Io.Group.init`; one with tasks is no value, as in ZigLean).
+  Only the bound concurrent calls take a thread or an `Io` and make a thread (`evalBound`). -/
   | handle (h : Zig.ModelHandle)
   deriving DecidableEq, Inhabited
 
@@ -923,6 +924,7 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .enum _ _ exhaustive fields, w@(.int ..) => !exhaustive || w.named fields
   | .thread, .handle (.thread _) => true
   | .io, .handle .io => true
+  | .ioGroup, .handle .ioGroup => true
   | _, _ => false
 
 /-- The length of a slice is a `usize` of the target (`Value.slice` keeps it as a `u64`). -/
@@ -1591,6 +1593,13 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
           | .handle .io => some ⟨⟩
           | _ => none)
       else none
+    -- `Io.Group`: 16 bytes, at 64-bit pointers only (`Check.lean`'s `modelLayout`). A group with tasks has other
+    -- bytes, whose load is `.unspecified` (`Zig.IoGroup`'s dictionary).
+    | some .ioGroup => if f.dialect.ptrBytes == 8 then
+        some (encVia (inferInstance : Zig.Enc Zig.IoGroup) (fun _ => .handle .ioGroup) fun
+          | .handle .ioGroup => some ⟨⟩
+          | _ => none)
+      else none
     | some (.ptr ..) =>
       if f.plainPtr t then ptrValEnc f
       else if f.plainSlice t then sliceValEnc f
@@ -1639,10 +1648,10 @@ def errTy (f : Func) (t : TyId) : Bool :=
   | some (.errorSet _) | some (.errorUnion ..) => true
   | _ => false
 
-/-- `std.Thread` or `std.Io`, whose value is a model handle (`Value.handle`). -/
+/-- `std.Thread`, `std.Io` or `Io.Group`, whose value is a model handle (`Value.handle`). -/
 def handleTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with
-  | some .thread | some .io => true
+  | some .thread | some .io | some .ioGroup => true
   | _ => false
 
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, a nullable
@@ -1893,12 +1902,17 @@ def constOf (v : Option Value) : Result Value :=
   | some v => pure v
   | none => stuck
 
+/-- The constant with `n` parts of a type `t` without fields or items: `Io.Group.init`, the one constant of
+`Io.Group`, which has no parts in the decoded AIR (`Air/Json.lean`'s `ioGroupInit`). -/
+def groupInit (f : Func) (t : TyId) (n : Nat) : Result Value :=
+  if f.types[t]? == some .ioGroup && n == 0 then pure (.handle .ioGroup) else stuck
+
 mutual
 
 /-- A constant without an instruction reference: an integer, `bool`, `void`, a pointer or a slice, an
 optional (`null` or a payload), an error, an error union (an error or a payload) and an array, struct or
-tuple of these (`Val.agg`, the items of an array with a sentinel include the sentinel). The type of
-each part is the constant's own. -/
+tuple of these (`Val.agg`, the items of an array with a sentinel include the sentinel), or `Io.Group.init`
+(`groupInit`). The type of each part is the constant's own. -/
 def constAgg (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
@@ -1913,7 +1927,8 @@ def constAgg (f : Func) : Val → Result Value
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
   | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constAgg f v)) else stuck
   | .agg t ⟨elems⟩ =>
-    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck
+    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems))
+    else groupInit f t elems.length
   -- A tagged union: its tag and its payload (`unionTy`).
   | .unionVal t idx v => match unionTagVal? f t idx with
     | some tag => if unionTy f t then do pure (.ofList [tag, ← constAgg f v]) else stuck
@@ -3990,6 +4005,8 @@ def constBytes (f : Func) (blockOf : Nat → Option Nat) (exact : Bool) (t : TyI
         undefLanes f t c e.size (constParts f blockOf false (List.replicate n c) elems)
           (packedInits f true (List.replicate n c) elems)
       else joined (some e) ((elems.mapM fun v => (scalarInit f blockOf v).bind (ofTy f c)).map .ofList)
+    -- `Io.Group.init` (`groupInit`).
+    | some .ioGroup, e => if elems.length == 0 then joined e (some (.handle .ioGroup)) else none
     | _, _ => none
   | .optSome t' v =>
     if !sameTy f t' t then none else
@@ -4593,14 +4610,25 @@ def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
   | some (some (size, align)) => Zig.checkParent size align r
   | none => StateT.lift stuck
 
+/-- Is the operand `a` of a cast to a pointer of the alignment `b` an `undefined` pointer
+(`Func.admitsUndefPtr`) of an alignment that is no weaker? To a stricter alignment the generated code writes
+the operand twice (`Zig.checkAlign`), so it reads two words: outside. -/
+def undefCast (f : Func) (a : Val) (b : Nat) : Bool :=
+  match a with
+  | .undef t => f.admitsUndefPtr t && (ptrAlignOf f t).any (b ≤ ·)
+  | _ => false
+
 /-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
-stays the address of that copy. -/
-def castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : MemM Value := do
-  match ← StateT.lift (operand f env a) with
-  | .ref t v => pure (.ref t v)
-  | _ => do
-    let (q, al) ← StateT.lift (ptrOperand f env a)
-    alignTo al b q
+stays the address of that copy. An `undefined` pointer is the next word of the oracle (`Zig.undefPtr`): the one
+operand that an instruction reads it for, as `undefPtrProgram` gives every other one this cast. -/
+def castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : MemM Value :=
+  if undefCast f a b then do pure (.ptr (← Zig.undefPtr))
+  else do
+    match ← StateT.lift (operand f env a) with
+    | .ref t v => pure (.ref t v)
+    | _ => do
+      let (q, al) ← StateT.lift (ptrOperand f env a)
+      alignTo al b q
 
 /-- The key of the `threadlocal` global `g` (`Global.tlsKey`), for a `runtime_nav_ptr` of the type `rt`, a
 plain pointer to the global's type; `none` for every other type and global. -/
@@ -6326,9 +6354,9 @@ def kindReason (f : Func) : Nat → TyId → Option String
         else if layout == "packed" && (packedUnion? f t).isNone then
           some "packed union values with a field that is not packable here: a pointer, or a packed union without a dictionary (stage 4)"
         else none
-    -- A thread's handle and `std.Io` (`Value.handle`): results and arguments of the bound calls.
-    | some .thread | some .io => none
-    | some .ioGroup => some "`std.Io.Group` values (stage 6)"
+    -- A thread's handle, `std.Io` and `Io.Group` (`Value.handle`): the bound calls take and make the first two and
+    -- take a pointer to the last.
+    | some .thread | some .io | some .ioGroup => none
     | some (.future _) => some "`std.Io.Future` values (stage 6)"
     | some (.floatExpr _) => some "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
@@ -6360,6 +6388,20 @@ def undefReason : String :=
   "operands with an `undefined` part that no instruction carries as bytes: a constant of a `packed` struct, " ++
     "a vector or a slice with one, or a place that takes no bytes (not staged)"
 
+/-- Why a constant with an `undefined` pointer is no operand. `undefPtrProgram` gives the pointer an instruction
+(`undefCast`) where the generated code writes the operand once. -/
+def undefPtrReason : String :=
+  "`undefined` pointers in an operand that no instruction reads a word for: a callee, an argument of a thread or OS " ++
+    "call, a vector, a pointer without an alignment in the export or one that can be null, or an operation other " ++
+    "than a result, a call, an aggregate or an item of one (not staged)"
+
+/-- Does the instruction `i` read a word for its operand, an `undefined` pointer (`castPtr`)? -/
+def readsUndefPtr (f : Func) (i : Inst) : Bool :=
+  match i.op with
+  | .bitcast _ a@(.undef t) =>
+    f.ptrTy i.ty && (nullCast? f t i.ty).isNone && (ptrAlignOf f i.ty).any (undefCast f a)
+  | _ => false
+
 mutual
 
 /-- Why `operand` has no value for the constant `v`, or `none`. `storeOk`: `v` is the value of a `store`, which
@@ -6371,7 +6413,7 @@ def constReason (f : Func) (storeOk inAgg : Bool) : Val → Option String
   | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constReason f storeOk true v
   | .undef t =>
     if storeOk then none
-    else if f.admitsUndefPtr t then some "`undefined` pointers in an operand: an arbitrary address, `Zig.undefPtr` (not staged)"
+    else if f.admitsUndefPtr t then some undefPtrReason
     else some undefReason
   -- A callee is no operand (`shapeReasons`); the address of a function is a pointer constant.
   | .func .. => some "a function itself as an operand (not staged)"
@@ -6464,8 +6506,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | some (.vector ..) => if (encFor f t).isSome then none
     else some "a vector in memory whose lanes or layout have no memory encoding here (stage 5)"
-  | some .thread | some .io => if (encFor f t).isSome then none
-    else some "a thread's handle or `std.Io` in memory at a target without its encoding (not staged)"
+  | some .thread | some .io | some .ioGroup => if (encFor f t).isSome then none
+    else some "a thread's handle, `std.Io` or `Io.Group` in memory at a target without its encoding (not staged)"
   | _ => some "`void` in memory (not staged)"
 
 /-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
@@ -6821,7 +6863,7 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
       if made && v.isUndef then [] else
       match (match stored with
         | some (memset, w) => if w == v then storedReason f memset v else constReason f false false v
-        | none => constReason f false false v) with
+        | none => if readsUndefPtr f i then none else constReason f false false v) with
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal
@@ -8306,7 +8348,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
+  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr undefCast Env.hold_none
   onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? bitFieldOffset? fieldVal copyPart lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?

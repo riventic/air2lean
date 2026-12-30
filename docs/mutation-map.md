@@ -127,8 +127,9 @@ Four more runners report kills of mutants that are not edits of a retained trans
   (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`). Each must fail the `asm.*` checks of `SemArms.lean` that it
   names.
 - `tests/roadmap/air-semantics/carry_mutations.py` (V01): mutants of the values carried as bytes, in the
-  interpreter's arms and in the pass that writes the translator's decision out (`Air2Lean/SemCarry.lean`). Each
-  must fail the `carried.*` or `carry.*` checks of `SemArms.lean` that it names.
+  interpreter's arms and in the pass that writes the translator's decision out (`Air2Lean/SemCarry.lean`), and of the
+  words that `undefined` pointers read (`Air2Lean/SemUndefPtr.lean`). Each must fail the `carried.*`, `carry.*`,
+  `words.*`, `undef.*` or `fn.undef.*` checks of `SemArms.lean` that it names.
 - `tests/roadmap/air-semantics/indirect_mutations.py` (V01, V02): mutants of the function that a
   call through a pointer runs, and of the calls that are outside (`Air2Lean/SemIndirect.lean`), and of the
   C-ABI conversions of a call (`Sem.abiConv`, `Sem.callFn`), and of the calls of the environment's functions

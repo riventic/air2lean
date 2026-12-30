@@ -466,8 +466,10 @@ theorem alignTo_silent (a b : Nat) (q : Zig.Ptr) : Silent (alignTo a b q) := by
   · exact Silent.bind (checkAlign_silent b q) fun _ => Silent.pure _
   · exact Silent.pure _
 
-theorem castPtr_silent (f : Func) (env : Env) (a : Val) (b : Nat) : Silent (castPtr f env a b) := by
-  unfold castPtr
+theorem castPtr_silent (f : Func) (env : Env) {a : Val} (h : a.isUndef = false) (b : Nat) :
+    Silent (castPtr f env a b) := by
+  have hu : undefCast f a b = false := by cases a <;> first | rfl | cases h
+  simp only [castPtr, hu, Bool.false_eq_true, ↓reduceIte]
   refine Silent.bind (Silent.lift (operand_run f env a)) fun w => ?_
   split
   · exact Silent.pure _
@@ -564,9 +566,10 @@ theorem asInt_run (w : Nat) (v : Value) :
 
 /-- A pointer cast: a `bitcast` to the pointer type `ty` of `f` (`@ptrCast`, `@alignCast`,
 `@ptrFromInt`, a nullable pointer to a plain one). Unlike a `formation` it depends on the type: a
-`bitcast` to any other type may panic. -/
+`bitcast` to any other type may panic. A cast of an `undefined` pointer is none: it reads a word of the oracle
+(`undefCast`). -/
 def ptrCast (f : Func) (ty : TyId) : Op → Bool
-  | .bitcast .. => f.ptrTy ty
+  | .bitcast _ a => !a.isUndef && f.ptrTy ty
   | _ => false
 
 /-- **A pointer cast is silent**: it checks the address (null, alignment) and reads the blocks, so
@@ -575,7 +578,8 @@ theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) 
     (h : ptrCast f ty op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
   cases op <;> try (simp [ptrCast] at h; done)
   case bitcast safe a =>
-    simp only [ptrCast] at h
+    simp only [ptrCast, Bool.and_eq_true, Bool.not_eq_true'] at h
+    obtain ⟨hu, h⟩ := h
     simp only [evalMem, laneTy_of_ptrTy h, h, Bool.false_eq_true, ↓reduceIte]
     split
     · rename_i hc
@@ -597,7 +601,7 @@ theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) 
               Silent.bind (ptrFromAddr_silent _) fun _ => Silent.pure _
         · split
           · exact Silent.pure _
-          · exact castPtr_silent _ _ _ _
+          · exact castPtr_silent _ _ hu _
 
 /-- An instruction of type `ty` in `f` that makes a pointer, which a rewrite may move, or drop where
 nothing reads it: a pointer formation or a pointer cast. -/
