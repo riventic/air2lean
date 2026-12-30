@@ -1518,8 +1518,13 @@ os._exit(0)
         self.assertEqual(guard.leaf_roots(directory), {os.getpid()})
         self.assertIsNone(json.loads(path.read_text())["ended"])  # held: never stamped
         guard.close_cover(cover)
-        self.assertEqual(guard.leaf_roots(directory), {os.getpid()})  # the first read that finds it free stamps it
-        ended = json.loads(path.read_text())["ended"]
+        # The clock reads a whole number of seconds, so the ages below are exact. At the host's own
+        # reading `(ended + LEAF_GRACE) - ended` can round to just above LEAF_GRACE (about 2.5 % of the
+        # readings at 5 to 10 minutes of uptime, a fresh CI runner's), and the cover is gone.
+        ended = 1000.0
+        with mock.patch.object(guard.time, "monotonic", return_value=ended):
+            self.assertEqual(guard.leaf_roots(directory), {os.getpid()})  # the first read that finds it free stamps it
+        self.assertEqual(json.loads(path.read_text())["ended"], ended)
         with mock.patch.object(guard.time, "monotonic", return_value=ended + guard.LEAF_GRACE):
             self.assertEqual(guard.leaf_roots(directory), {os.getpid()})
         self.assertEqual(json.loads(path.read_text())["ended"], ended)  # stamped once
@@ -1531,7 +1536,8 @@ os._exit(0)
         (directory / "leaf-covers" / "old").write_text(json.dumps({"pid": 1, "ended": ended + 2 * guard.LEAF_GRACE}))
         (directory / "leaf-covers" / "bad").write_text("[]")
         (directory / "leaf-covers" / "bad-end").write_text(json.dumps({"pid": 1, "ended": "never"}))
-        self.assertEqual(guard.leaf_roots(directory), set())
+        with mock.patch.object(guard.time, "monotonic", return_value=ended):
+            self.assertEqual(guard.leaf_roots(directory), set())
         self.assertEqual(self.covers(directory), [])
 
     def test_an_enclosing_guard_decides_on_no_table_whose_sample_outlasted_the_grace(self):

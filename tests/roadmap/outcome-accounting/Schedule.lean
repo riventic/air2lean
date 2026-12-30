@@ -100,7 +100,7 @@ def checkScheduleProtocol : IO Unit := do
     ("expected", Lean.Json.mkObj [("options", Lean.toJson (#[1] : Array Nat))])])) )
     "incorrect expected replay options accepted"
   -- Fuel zero flows through the real generated program/dispatch registry as bounded no-result.
-  let run ← DiffConcurrent.runner "threads" "claimOnce" (.arr #[]) 0
+  let run ← DiffConcurrent.runner "threads" "claimOnce" (.arr #[]) 0 DiffConcurrent.diffEnv
   require ((run (fun _ => 0)).1.kind == .boundedNoResult) "request fuel did not reach generated scheduler"
 
 #eval checkScheduleProtocol
