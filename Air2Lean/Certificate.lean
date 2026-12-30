@@ -5577,6 +5577,11 @@ def CertModel.openWrap (o : CertModel) (run : String) : String :=
 def CertModel.openAnswer (o : CertModel) (ns args : String) : String :=
   o.openWrap s!"{ns}.Ext.call{o.index} {args}"
 
+/-- The proof that the variable `x`, a value of the type `t` of `f` without a tagged union, is the decoding `sc` of its
+encoding. With its statement, as the encoding of a `void` does not name the value. -/
+def inverseOf (c : StructCtx) (f : Func) (t : TyId) (sc : Scalar) (x : String) : String :=
+  s!"(show {sc.decT (sc.enc x)} = {x} from {(leftInverse? c f t).getD "(fun _ => rfl)"} {x})"
+
 /-- The proof that the encoding of a value of the type `t` of `f` is a value of it, by the law of the type: `inv`
 proves that the value is the decoding of its encoding. `none`: a type without a law. -/
 def encodedOk? (c : StructCtx) (f : Func) (air : String) (t : TyId) (inv : String) : Option String :=
@@ -5589,7 +5594,7 @@ the types of the function `source`. -/
 def openResult? (c : StructCtx) (func : Func) (air source : String) : Option String :=
   let t := func.ret
   if hasDeclaredErr func t || hasUnion func t then none
-  else (encodedOk? c func air t s!"({(leftInverse? c func t).getD "(fun _ => rfl)"} v)").map fun ok =>
+  else (fieldScalar? func t).bind fun sc => (encodedOk? c func air t (inverseOf c func t sc "v")).map fun ok =>
     s!"fun v => (valOkIn_sig {source} _ _ _ _ _ _).symm.trans ({ok})"
 
 /-- `typed_<d>_ok`: the encoded arguments of the open type `func` match its parameters. And the equation
@@ -5599,7 +5604,7 @@ def openArgs (c : StructCtx) (func : Func) (air d call : String) (wrap : String 
   let s := sig func
   let inverse (i : Nat) (sc : Scalar) : String :=
     if s.unionNames.contains s!"u{i}" then s!"u{i}"
-    else s!"(show {sc.decT (sc.enc s!"p{i}")} = p{i} from {((func.params[i]?).bind (leftInverse? c func)).getD "(fun _ => rfl)"} p{i})"
+    else inverseOf c func (func.params.getD i 0) sc s!"p{i}"
   let ok (i : Nat) (sc : Scalar) : String :=
     if s.errNames.contains s!"e{i}" then s!"e{i}"
     else ((func.params[i]?).bind (encodedOk? c func air · (inverse i sc))).getD "?"
