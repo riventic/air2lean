@@ -51,11 +51,11 @@ MUTANTS = {
         # A02 phase 5: the string block's operand size changed (`rep stosw` for `rep stosb`): the
         # footprint check still holds, the stored bytes do not.
         "stos_width_changed": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
-            [("def airIsaFx_2696465393_block ", "  w := .w8\n", "  w := .w16\n")],
+            [("def airIsaFx_1238397235_block ", "  w := .w8\n", "  w := .w16\n")],
             {"fill_block"}, set()),
         # `rep movsq` for `rep movsb`: eight bytes per element, so not the bytes read.
         "movs_width_changed": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
-            [("def airIsaFx_2096841937_block ", "  w := .w8\n", "  w := .w64\n")],
+            [("def airIsaFx_3078613810_block ", "  w := .w8\n", "  w := .w64\n")],
             {"copy_block"}, set()),
     },
     # M04: the translated `std.mem.Allocator.allocSentinel` path (real std code, 0.17.1) under

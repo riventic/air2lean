@@ -1,0 +1,58 @@
+{
+  "exports": [
+    {
+      "out": "air/pack/{version}",
+      "source": "pack.zig",
+      "filter": "pack.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "aarch64-linux-gnu",
+        "-mcpu=generic"
+      ],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/divide/{version}",
+      "source": "divide.zig",
+      "filter": "divide.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux-gnu",
+        "-mcpu=x86_64"
+      ],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/collide/{version}",
+      "source": "collide.zig",
+      "filter": "collide.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "aarch64-linux-gnu",
+        "-mcpu=generic"
+      ],
+      "cwd": "repo"
+    }
+  ]
+}

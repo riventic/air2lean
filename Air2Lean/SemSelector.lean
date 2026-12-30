@@ -393,7 +393,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       (fun n e => h15 n e) (fun n v e => h16 n v e) (fun v b e => h17 v b e)
       (fun k idx e => h18 k idx e) (fun p e => h19 p e) (fun p b e => h20 p b e)
       (fun v cs el e => h21 v cs el e) (fun t v e => h22 t v e)]
-    exact blind_bind' (blind_offFrame (offFrame_evalStep c.func env _))
+    exact blind_bind' (blind_offFrame (offFrame_evalStep c.prog.asm c.func env _))
       (evalStep_slotOk hinv (BodyOk.cons hreg).1 (fun p e => h12 p e) fun p v e => h13 p v e) fun v hv =>
       ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2 D hD
 

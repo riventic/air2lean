@@ -8,9 +8,9 @@ wrappers against the Zig source semantics and the model against a second, indepe
 interpretation of each template.
 
 `harness.py` reads `Proofs/Asm/Gen.lean`, the translator's checked output for
-`examples/asm/asm.zig`. It recomputes the translator's `asmDefName` hash from each AIR
+`examples/asm/asm.zig`. It recomputes the translator's name (`Air2Lean/AsmIdentity.lean`) from each AIR
 `assembly` instruction in `tests/golden/asm/air/`, so every `airIsa_<hash>` is bound to its exact
-source template, constraints and operand widths. It changes only the namespace lines (`Asm`
+source template, operands (names, constraints, widths) and clobbers. It changes only the namespace lines (`Asm`
 becomes `AsmHarness.Wrappers`) and the `import`. It fails if an uninterpreted declaration, an
 unbound definition or a width or type mismatch appears. Every generated line is kept verbatim.
 

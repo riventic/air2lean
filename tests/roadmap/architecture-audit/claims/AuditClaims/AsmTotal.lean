@@ -24,9 +24,9 @@ theorem asm_divmod_total (a : BitVec 32) : Asm.divmod a 0 = throw Zig.Error.trap
 theorem asm_divmod_nonzero (a b : BitVec 32) (hb : b ≠ 0) :
     Asm.divmod a b = pure (((a % b).setWidth 64 <<< 32) ||| (a / b).setWidth 64) := by
   unfold Asm.divmod
-  have hf : Asm.airIsa_3653072158_fault a b = if b = 0 then some .trap else none := by
+  have hf : Asm.airIsa_1427710073_fault a b = if b = 0 then some .trap else none := by
     simp [zig_unfold]
-  have hv : Asm.airIsa_3653072158 a b = (a / b, a % b) := by simp [zig_unfold]
+  have hv : Asm.airIsa_1427710073 a b = (a / b, a % b) := by simp [zig_unfold]
   rw [hf, hv]
   simp only [hb, ↓reduceIte]
   simp [zig_unfold, Zig.shl]

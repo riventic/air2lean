@@ -1,0 +1,34 @@
+{
+  "air_sha256": {
+    "air/collide/0.15.2/collide.add161.json": "4462679bcc736a54e065731c5e510eb519fbda72925755b4278b4f9441817b91",
+    "air/collide/0.15.2/collide.add1783.json": "56816cd0cd94c1e2b0e0f9b9573fecf2e893957f42698b5a59d87ed71b755a2b",
+    "air/collide/0.16.0/collide.add161.json": "67a61d279cc87a9900b7eba816eafd9794a73aeafe9803bc0fb9ce9331830be9",
+    "air/collide/0.16.0/collide.add1783.json": "ca5069b3fc69989056a2854823484ec5dd7258233a32d72ee2b383560d9e872c",
+    "air/collide/0.17.1/collide.add161.json": "2c6a36d771d357456f28077ae9bffd9efb7c7ca854eddf7eee399beb3305bf45",
+    "air/collide/0.17.1/collide.add1783.json": "5045b0a98470b3fbf7cca0d38e97fd63529f06bd2caad87b1963b39a09b2e658",
+    "air/divide/0.15.2/divide.quotient.json": "e02df6a2733e22da330088640a084159c9f8aef4214e4fe8667e1813c6359046",
+    "air/divide/0.15.2/divide.quotientSelf.json": "fc0da1f4be47ce40f660d27d975ce22a6e0e2f741987a318140511d9b7b9b353",
+    "air/divide/0.16.0/divide.quotient.json": "29c9226e5ad19a5b89ccb86f67143665bfb872718fb1efda587dc0366f897805",
+    "air/divide/0.16.0/divide.quotientSelf.json": "a12f153bf2d71e31204349393a33e245fd35a29578a626d3b9a76f3dd0fb9458",
+    "air/divide/0.17.1/divide.quotient.json": "baf1ca9149d4d6b82d0130762b39a9f8b68b1f2ed17b9bffe94a2ee51f7f3d29",
+    "air/divide/0.17.1/divide.quotientSelf.json": "189d677c42bab69ab4d91c68214f77f4ba9d66f5b314ec94c2227653fdfb6edb",
+    "air/pack/0.15.2/pack.bgr565.json": "0a7a3388486653fc6be2ede5c610b61edb9965a516c733ab0d16ee1d91aba80e",
+    "air/pack/0.15.2/pack.rgb565.json": "76e2882e4a79f68bf03c5957a2d3baa8d038afe55f7817cb2ae02216a6041cfe",
+    "air/pack/0.16.0/pack.bgr565.json": "64d172a0099524af84cd168fd224aaf078dc21b40ac32fdc5a4f879769535330",
+    "air/pack/0.16.0/pack.rgb565.json": "234e1330fb6ac246595b9883d77ac508a59ae01b331d6f93a94e2c98add80ed3",
+    "air/pack/0.17.1/pack.bgr565.json": "3a0def7a0fe1b1e664727bb23d5850dc3c792306fc9981ef134fe26e58624709",
+    "air/pack/0.17.1/pack.rgb565.json": "3f068fd1562710f5ffb4759582d643c30b1f5437e94fe04ab13fb604398632d9"
+  },
+  "compilers": {
+    "0.15.2": "cace2d432f7f237c6f2658c370fe188dd77c94d1f8f20980f523323d7229a21b",
+    "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
+    "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
+  },
+  "manifest_sha256": "b542a572aba1aed2eec6825efb56212564edb8a72e34445de04ff148d7cc880f",
+  "schema": 1,
+  "sources_sha256": {
+    "collide.zig": "b726dacff186eb607e33f65c2a60321f19aa334893be49f75e7b3f9c7ecf89a0",
+    "divide.zig": "58b203f01d034f55d0aa294b5a2488cb5e20f2209c8efc725210643b8c3223b5",
+    "pack.zig": "f9afb94ed2bc429a8b5b9c5c31c3b7c8196b9d1ca160c48f127af18877091512"
+  }
+}

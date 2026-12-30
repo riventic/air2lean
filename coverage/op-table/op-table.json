@@ -1213,8 +1213,7 @@
    "effect": "debug",
    "constructor": "dbg"},
   {"tag": "assembly",
-   "sem_outside_reason":
-   "inline assembly: its meaning is the A01 effect contract (not staged)",
+   "sem_outside_reason": null,
    "runtime_reason": null,
    "exporter_reason":
    "0.14.1 inline-assembly AIR uses a layout the exporter does not decode; translate assembly wrappers with Zig 0.15.2 or 0.16.0 (docs/generated-code.md, Inline asm)",
