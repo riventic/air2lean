@@ -6204,7 +6204,7 @@ def asmLocalChecks : List Check := [
   inRegs "asm.out.field" (pathFn #[asmI 8 tVoid "" #[] #[opd "=r" "x" (Val.inst 5)] #[]]) true,
   inRegs "asm.in" (localFn #[asmI 4 tU64 "" #[] #[opd "=r" "x"] #[opd "r" "p" (Val.inst 1)]]) false,
   inRegs "asm.out.in" (localFn #[asmI 4 tVoid "" #[] #[opd "=r" "x" (Val.inst 1)] #[opd "r" "p" (Val.inst 1)]]) false,
-  inRegs "asm.out.inside" (localFn #[asmI 4 tVoid "" #[] #[opd "=r" "x" (.optSome tOpt (.inst 1))] #[]]) false,
+  inRegs "asm.out.inside" (localFn #[asmI 4 tVoid "" #[] #[opd "=r" "x" (Val.optSome tOpt (.inst 1))] #[]]) false,
   -- No block for it, and one for a local whose address is used elsewhere: the same value.
   asmBlocks "asm.local" (withDialect x86 (fn #[tU32, tU32] (divmod ++ #[load 4 tU32 2, ret 5 (.inst 4)])))
     [u32 17, u32 5] (u32 2) 0,

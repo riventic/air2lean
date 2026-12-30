@@ -1189,8 +1189,8 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     let _ ← ptrVal p
     let outside (t : TyId) := s!"inst {i.id}: a store of a type outside the fragment{storeNote f t}"
     match v with
-    -- `undefined`: a register's cell, and what a loop reads of one, has a value (`localsReason`).
-    | .undef t => unless memTy f t && !isReg p && !hasDeclaredErr f t do throw (outside t)
+    -- `undefined`: a register's cell then has no value (`localsReason` asks for one before any read).
+    | .undef t => unless cellTy p t && (isReg p || !hasDeclaredErr f t) do throw (outside t)
     | v => do
       vals [v]
       unless typed (fun t => cellTy p t && (isReg p || !hasDeclaredErr f t)) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
@@ -2543,6 +2543,14 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     let some t := (tys[a]?).bind (Sem.pointee? f) | throw s!"inst {a}: a register local of no pointer type"
     unless (scalar? f t).isSome do throw s!"inst {a}: a register local of a type outside the fragment"
     let some k ← setBy f top a j t | throw s!"inst {a}: a register local that nothing sets"
+    -- The generated field keeps a value where the cell has none: `undefined` only before the register is set.
+    let parts := insts.foldl (init := #[a]) fun ps i => match i.op with
+      | .fieldPtr (.inst b) _ => if ps.contains b then ps.push i.id else ps
+      | _ => ps
+    if let some i := (allInsts (top.extract k top.size)).find? fun i => match i.op with
+        | .store (.inst p) (.undef _) => parts.contains p
+        | _ => false then
+      throw s!"inst {i.id}: `undefined` stored to a register local that is set"
     -- The step of such a loop (two items swapped, `slices.reverse`) takes `simp` time exponential in the number
     -- of the steps after its first store through a pointer (ledger `cert-late-register`).
     let whole := match (top[k]?.map (·.op) : Option Op) with | some (.store (.inst b) _) => b == a | _ => false
