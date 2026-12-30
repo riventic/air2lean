@@ -3919,9 +3919,9 @@
   {
    "id": "sem-model-behind-pointer",
    "title": "The interpreter refuses a call through a pointer that can reach a registry model",
-   "status": "open",
+   "status": "closed",
    "requester": "V01/V02, claude/v01-open-calls (2026-12-28)",
-   "progress": "Not started.",
+   "progress": "DONE (claude/v01-model-pointer): `Program.callRet?` gives a model that is called through its address alone the result type of the exported signature of its function type, `ModelRegistry.check` holds that signature against the binding, and `Program.fnTypeReason` lets the call run `Sem.modelCall`. What stays refused has its own rows: sem-model-auto-result, sem-model-beside-bytes, sem-translated-model-cut.",
    "request": "A function pointer whose type a registry model has can hold the model's address, and `Program.fnTypeReason` refuses the call (20 functions). Needed: `Program.fnAt` gives the model, and the call runs `Sem.modelCall`. Reproducer: tests/roadmap/callbacks.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3975,6 +3975,36 @@
    "request": "`numberFrom .start (addWrap (mulWrap v 10) i45) cs = numberFrom .start (v * 10#32 + BitVec.ofNat 32 (c.toNat - 48)) cs`, with `i45.toNat + 48 = c.toNat` known, is not proved: `arithCore` normalizes both sides and then compares the calls as atoms, and `congrApp` sees the sides before the normalization. So a loop that parses digits through casts gets no generated invariant. Wanted: `congrApp` on the normalized sides.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "sem-model-auto-result",
+   "title": "The interpreter refuses a registry model of a Zig function that is reached through its address alone",
+   "status": "open",
+   "requester": "V01, claude/v01-model-pointer (2026-12-30)",
+   "progress": "Not started.",
+   "request": "The export writes no result type for a function type of the calling convention `auto` (`fn_types`, docs/air-json.md), so `Program.callRet?` has none for a model without a direct call, and `Program.fnTypeReason` refuses the call. No census function has it. Two ways out. (A) Take the type from the calls through a pointer of the type: `Alike.of_shells` then needs the same pointer calls in both programs (`sameCalls (openKeyK ..)`), and `callRet?_renumber` and `sameModels_renumber` need `Inj (σ f)`; these narrow existing lemmas, so it is the maintainer's decision. (B) The exporter writes `ret` for `auto` too (`writeFnType` and the signature walk in zig-patch/air-json/json.zig, one source for all versions), and `Schema.fnTypeKeys` and `Json.parseFnTypes` read it; no lemma changes. Its cost: new patched compilers for the four versions, and new exports: 10132 of the 10656 committed exports with the table have an `auto` entry, though only those that need the type must change while the field is optional. The AIR golden comparison ignores `fn_types`, but the result types that only a signature names are appended to `types`; an `std.Io` user would list those of about a hundred `Io.VTable` slots. Reproducer: `fn.model.auto` and `fn.reason.model.auto` in tests/roadmap/air-semantics/SemArms.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-model-beside-bytes",
+   "title": "The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes",
+   "status": "open",
+   "requester": "V01, claude/v01-model-pointer (2026-12-30)",
+   "progress": "Not started.",
+   "request": "`Sem.carryProgram` converts the arguments and the result of a pointer call once for all its targets, and a registry model takes and gives values, so `Program.targetsReason` refuses the mix. The generated call converts per arm (`FCtx.callResult`). Needed: a conversion per target at the call. No census function has it. Reproducer: `fn.reason.model.bytes` in tests/roadmap/air-semantics/SemArms.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-translated-model-cut",
+   "title": "Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function",
+   "status": "open",
+   "requester": "V01, claude/v01-model-pointer (2026-12-30)",
+   "progress": "Not started.",
+   "request": "`Program.fnRow?` gives `none` (illegal behaviour) for every address-taken function without AIR under the translated io model. `FCtx.lowerCall` throws `.illegal` only for a name outside `funcNames`, which has the registry's models, so there the generated code calls the model while `Sem` says `.illegal`. `Program.fnTypeReason` refuses such a call (`Program.cutsModel`), so no function counts as covered and no certificate is offered. Needed: `none` only for a name that is no model either (`!p.isModel name`). `Program.fnTable_map` then needs `(hmodels : q.models = p.models)`, which its one user `fnLookup_map` has. No committed translation has a registry model's address under that io model. Reproducer: `fn.reason.model.cut` in tests/roadmap/air-semantics/SemArms.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
   },
   {
    "id": "sift-down-list-cost",

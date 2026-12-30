@@ -6,6 +6,7 @@
 """
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -67,13 +68,27 @@ def main(exe):
             bad["models"][0]["signature"]["params"] = bad["models"][0]["signature"]["params"][:1]
             result = run(exe, air, out, "--model-registry", registry_file(tmp, bad))
             assert result.returncode == 1 and "incompatible signature" in result.stderr, result.stderr
+            # So is an address whose exported signature has another result than the binding.
+            sigs = 0
+            changed = Path(tmp) / f"air-{version}"
+            shutil.copytree(air, changed)
+            for path in changed.glob("*.json"):
+                export = json.loads(path.read_text())
+                for sig in export.get("fn_types", []) if isinstance(export, dict) else []:
+                    if sig["cc"] != "auto":
+                        sig["ret"] = sig["params"][1]["ty"]
+                        sigs += 1
+                path.write_text(json.dumps(export))
+            result = run(exe, changed, out, "--model-registry", registry_file(tmp, registry))
+            assert sigs and result.returncode == 1 and \
+                "the function type of its address has another result than the binding" in result.stderr, result.stderr
             # The AIR global records no library and no direct call declares one, so the
             # binding's library is not checked (docs/air-json.md §Extern calls).
             other = json.loads(json.dumps(registry))
             other["models"][0]["extern"]["library"] = "c"
             result = run(exe, air, out, "--model-registry", registry_file(tmp, other))
             assert result.returncode == 0, result.stderr
-            checks += 5
+            checks += 6
             # Asynchronous callbacks: a concurrent program needs the footprint (EXT-04).
             air = HERE / "air-async" / version
             registry = json.loads((HERE / f"registry-async-{version}.json").read_text())

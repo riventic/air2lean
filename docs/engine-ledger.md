@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 376 rows, 95 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 379 rows, 97 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -112,12 +112,14 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [raw-theorem-gaps](#row-raw-theorem-gaps) | Certified functions without a theorem about their exported form | V02, claude/v02-raw-theorem (2026-12-29) | - | None: nothing works around it. Such a function keeps its certificate about the canonical form, and the certificate gives the reason. |
 | [certificates-not-elaborated](#row-certificates-not-elaborated) | The census counts certificates that Lean does not check | V02, coordinator (2026-12-27) | - | None: nothing works around it. |
 | [kernel-long-type-names](#row-kernel-long-type-names) | The kernel's comparison of long type names costs the square of their length | V02, claude/v02-cheap-certs (2026-12-27) | - | With an index the theorems `policies_targets_i` go, and `Eval.tickPolicies_of` evaluates the targets itself. |
-| [sem-model-behind-pointer](#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
 | [cert-open-aggregate](#row-cert-open-aggregate) | No certificate for a call of an open function type with an aggregate, optional or error union | V01/V02, claude/v01-open-calls (2026-12-28) | - | None: nothing works around it. |
 | [cert-fnptr-array-constant](#row-cert-fnptr-array-constant) | No certificate for a constant array with pointers in it | V01/V02, claude/v01-indirect-calls (2026-12-27) | - | None: nothing works around it. |
 | [joined-fact-once](#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | review of #1636 (2026-12-28) | - | - |
 | [local-array-literal-store](#row-local-array-literal-store) | A store at a literal index of a local array finds no rule | #1636 (2026-12-29) | - | - |
 | [arith-word-argument](#row-arith-word-argument) | A word argument of a specification function is compared only as it is written | P09, #1662 (2026-12-29) | - | - |
+| [sem-model-auto-result](#row-sem-model-auto-result) | The interpreter refuses a registry model of a Zig function that is reached through its address alone | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
+| [sem-model-beside-bytes](#row-sem-model-beside-bytes) | The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
+| [sem-translated-model-cut](#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [sift-down-list-cost](#row-sift-down-list-cost) | The walk of a sift down over a list takes minutes | P09, #1668 (2026-12-30) | - | - |
 
 ## Closed rows
@@ -405,6 +407,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [emit-f80-nan-constant-words](#row-emit-f80-nan-constant-words) | A NaN constant of an `f80` had the wrong bytes at big-endian targets from Zig 0.17 |
 | [sem-open-interface-call](#row-sem-open-interface-call) | The interpreter has no meaning for a call through a pointer of an open interface |
 | [sem-converted-indirect-call](#row-sem-converted-indirect-call) | The interpreter refuses a call through a pointer whose type an extern call converts |
+| [sem-model-behind-pointer](#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model |
 
 ## Shared mechanisms
 
@@ -4328,9 +4331,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-sem-model-behind-pointer"></a>
 ### #sem-model-behind-pointer The interpreter refuses a call through a pointer that can reach a registry model
 
-Status: **open**. Requester: V01/V02, claude/v01-open-calls (2026-12-28).
+Status: **closed**. Requester: V01/V02, claude/v01-open-calls (2026-12-28).
 
-Progress: Not started.
+Historical note: DONE (claude/v01-model-pointer): `Program.callRet?` gives a model that is called through its address alone the result type of the exported signature of its function type, `ModelRegistry.check` holds that signature against the binding, and `Program.fnTypeReason` lets the call run `Sem.modelCall`. What stays refused has its own rows: sem-model-auto-result, sem-model-beside-bytes, sem-translated-model-cut.
 
 Request: A function pointer whose type a registry model has can hold the model's address, and `Program.fnTypeReason` refuses the call (20 functions). Needed: `Program.fnAt` gives the model, and the call runs `Sem.modelCall`. Reproducer: tests/roadmap/callbacks.
 
@@ -4384,6 +4387,39 @@ Status: **open**. Requester: P09, #1662 (2026-12-29).
 Progress: Not started. #1668 needs it too: the clients of its family write a word that comes from checked arithmetic or a cast by its value (`BitVec.ofNat w …`).
 
 Request: `numberFrom .start (addWrap (mulWrap v 10) i45) cs = numberFrom .start (v * 10#32 + BitVec.ofNat 32 (c.toNat - 48)) cs`, with `i45.toNat + 48 = c.toNat` known, is not proved: `arithCore` normalizes both sides and then compares the calls as atoms, and `congrApp` sees the sides before the normalization. So a loop that parses digits through casts gets no generated invariant. Wanted: `congrApp` on the normalized sides.
+
+<a id="row-sem-model-auto-result"></a>
+### #sem-model-auto-result The interpreter refuses a registry model of a Zig function that is reached through its address alone
+
+Status: **open**. Requester: V01, claude/v01-model-pointer (2026-12-30).
+
+Progress: Not started.
+
+Request: The export writes no result type for a function type of the calling convention `auto` (`fn_types`, docs/air-json.md), so `Program.callRet?` has none for a model without a direct call, and `Program.fnTypeReason` refuses the call. No census function has it. Two ways out. (A) Take the type from the calls through a pointer of the type: `Alike.of_shells` then needs the same pointer calls in both programs (`sameCalls (openKeyK ..)`), and `callRet?_renumber` and `sameModels_renumber` need `Inj (σ f)`; these narrow existing lemmas, so it is the maintainer's decision. (B) The exporter writes `ret` for `auto` too (`writeFnType` and the signature walk in zig-patch/air-json/json.zig, one source for all versions), and `Schema.fnTypeKeys` and `Json.parseFnTypes` read it; no lemma changes. Its cost: new patched compilers for the four versions, and new exports: 10132 of the 10656 committed exports with the table have an `auto` entry, though only those that need the type must change while the field is optional. The AIR golden comparison ignores `fn_types`, but the result types that only a signature names are appended to `types`; an `std.Io` user would list those of about a hundred `Io.VTable` slots. Reproducer: `fn.model.auto` and `fn.reason.model.auto` in tests/roadmap/air-semantics/SemArms.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-model-beside-bytes"></a>
+### #sem-model-beside-bytes The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes
+
+Status: **open**. Requester: V01, claude/v01-model-pointer (2026-12-30).
+
+Progress: Not started.
+
+Request: `Sem.carryProgram` converts the arguments and the result of a pointer call once for all its targets, and a registry model takes and gives values, so `Program.targetsReason` refuses the mix. The generated call converts per arm (`FCtx.callResult`). Needed: a conversion per target at the call. No census function has it. Reproducer: `fn.reason.model.bytes` in tests/roadmap/air-semantics/SemArms.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-translated-model-cut"></a>
+### #sem-translated-model-cut Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function
+
+Status: **open**. Requester: V01, claude/v01-model-pointer (2026-12-30).
+
+Progress: Not started.
+
+Request: `Program.fnRow?` gives `none` (illegal behaviour) for every address-taken function without AIR under the translated io model. `FCtx.lowerCall` throws `.illegal` only for a name outside `funcNames`, which has the registry's models, so there the generated code calls the model while `Sem` says `.illegal`. `Program.fnTypeReason` refuses such a call (`Program.cutsModel`), so no function counts as covered and no certificate is offered. Needed: `none` only for a name that is no model either (`!p.isModel name`). `Program.fnTable_map` then needs `(hmodels : q.models = p.models)`, which its one user `fnLookup_map` has. No committed translation has a registry model's address under that io model. Reproducer: `fn.reason.model.cut` in tests/roadmap/air-semantics/SemArms.lean.
+
+Deletion plan: None: nothing works around it.
 
 <a id="row-sift-down-list-cost"></a>
 ### #sift-down-list-cost The walk of a sift down over a list takes minutes

@@ -202,6 +202,15 @@ private def typeShapesWith (types : Array Ty) (layouts : Array Layout) (roots : 
     return shapes
   action.run state
 
+/-- What a value of the shape's type is: the types down to the pointers. A type that a signature names can lack its
+layout and what it points to (docs/air-json.md §Function types). -/
+private partial def valueShape (shape : Json) : Json :=
+  let ptrHead := ((reprStr (Ty.ptr "" false 0)).splitOn " ").head!
+  let head := shape.getObjValD "type"
+  let ptr := match head with | .str s => s.startsWith ptrHead | _ => false
+  let children := match shape.getObjValD "children" with | .arr cs => if ptr then #[] else cs | _ => #[]
+  .arr #[head, .arr (children.map valueShape)]
+
 def typeShapes (types : Array Ty) (layouts : Array Layout) (roots : Array TyId) : Except String (Array Json) := do
   pure (← typeShapesWith types layouts roots).1
 
@@ -544,6 +553,7 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
     throw "model registry: function Zig version differs from checked profile"
   let mut shapes : Std.HashMap Nat ShapeState := {}
   let calls := modelCallIndex funcs
+  let refs := fnRefs funcs
   let functionNames := funcs.foldl (fun names f => names.insert f.name) ({} : Std.HashSet String)
   let mut seen : Std.HashSet String := {}
   for m in models do
@@ -596,6 +606,17 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
         if volatilePtrTy types layouts id &&
             !((m.footprint.map (·.writes.contains index)).getD false) then
           throw s!"model '{m.symbol}': volatile pointer parameter {index} must be listed in footprint.writes (VOLATILE_ACCESS: a device access is an observable effect, not a pure repeatable read)"
+    -- The exported signature of the symbol's address gives the interpreter the type of its calls
+    -- (`Program.takenRet?`), so its values have to be the binding's too.
+    let taken := (refs.filter (·.2 == m.symbol)).map (·.1)
+    for (f, index) in if taken.isEmpty then #[] else funcs.zipIdx do
+      for tn in taken do
+        let some ret := f.sigRet? tn | continue
+        let (shape, state) ← (typeShapesWith f.types f.layouts #[ret] (shapes.getD index {})).mapError
+          fun error => s!"{f.name}: model '{m.symbol}': {error}"
+        shapes := shapes.insert index state
+        unless shape.map valueShape == #[valueShape m.ret] do
+          throw s!"{f.name}: model '{m.symbol}': the function type of its address has another result than the binding"
   checkDependencies models
   -- E02 (premise EXT-04): in a concurrent program a model call is one scheduler step, and the
   -- emitted call claims each declared footprint block first, so a conflicting access of another

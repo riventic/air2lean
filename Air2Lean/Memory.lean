@@ -851,6 +851,22 @@ def fnPtrTyName? (types : Array Ty) (ty : TyId) : Option String := do
   let .other tn := child | none
   pure tn
 
+/-- Does a type table have the type `t` whole? If only a signature names it, a container is an entry without its
+fields and a pointer can lack its alignment (docs/air-json.md §Function types). The fuel is the nesting; a pointer
+ends it. -/
+def wholeTy (types : Array Ty) (layouts : Array Layout) : Nat → TyId → Bool
+  | 0, _ => false
+  | n + 1, t => match types[t]? with
+    | some (.ptr ..) => (layouts[t]?.bind (·.ptrAlign)).isSome
+    | some (.other _) | none => false
+    | some ty => (childTys ty).all (wholeTy types layouts n)
+
+/-- The result type of the function type `tn` in the type table of `f`, from its exported signature (`Func.fnTypes`).
+There is none for the calling convention `auto`, or if the table does not have the type whole. -/
+def Func.sigRet? (f : Func) (tn : String) : Option TyId :=
+  ((f.fnTypes.find? fun (s : FnSig) => match f.types[s.ty]? with | some (.other n) => n == tn | _ => false).bind (·.ret)).filter
+    (wholeTy f.types f.layouts (f.types.size + 1))
+
 /-- `--io-model translated`: the slots of `Io.VTable` without a contract (`ioSlotContracts`),
 each with its function type, as any translated function of the program declares the struct. An
 indirect call of such a type whose callee is not read from a slot of `Io.VTable` (a slot's
