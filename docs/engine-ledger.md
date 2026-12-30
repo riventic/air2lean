@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 375 rows, 97 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 376 rows, 97 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -71,7 +71,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 | [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
 | [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/dispatch/CountdownProof.lean` | Delete the hand-written `inv` of the file once the family generates it. |
-| [invgen-heap-order](#row-invgen-heap-order) | No generator family states the order of a binary heap | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/wasm-correspondence/WasmCorrespondence/Queue.lean` | Delete the hand-written invariants of the four loops once the family generates them. |
 | [invgen-protocol-loop](#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | P09, claude/p09-switch-loops (2026-12-26) | `Proofs/Atomics/StackCode.lean`, `Proofs/Iogroup/Counter.lean`, `Proofs/Shared/Counted/Loop.lean`, `Proofs/Shared/Handoff/CancelCode.lean`, `Proofs/Shared/MutexCounter/ThreadCode.lean`, `Proofs/Threads/CounterCode.lean`, `Proofs/Threadsync/CondCode.lean`, `Proofs/Threadsync/EventCode.lean`, `tests/roadmap/cond-timed/CondTimed/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete the hand-written invariants once the family generates them. |
 | [invgen-credit-call-loop](#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/queue-adt/QueueAdt/Bounds.lean` | Delete `allInv` once the family generates it. |
 | [invgen-device-trace](#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/volatile-effects/DeviceEffects/Proofs.lean` | Delete the hand-written invariant once the family generates it. |
@@ -121,6 +120,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [joined-fact-once](#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | review of #1636 (2026-12-28) | - | - |
 | [local-array-literal-store](#row-local-array-literal-store) | A store at a literal index of a local array finds no rule | #1636 (2026-12-29) | - | - |
 | [arith-word-argument](#row-arith-word-argument) | A word argument of a specification function is compared only as it is written | P09, #1662 (2026-12-29) | - | - |
+| [sift-down-list-cost](#row-sift-down-list-cost) | The walk of a sift down over a list takes minutes | P09, #1668 (2026-12-30) | - | - |
 
 ## Closed rows
 
@@ -385,6 +385,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-fold-by-crc](#row-invgen-fold-by-crc) | No generator family has the value of a fold by a specification function over the bytes passed |
 | [invgen-fold-by-call](#row-invgen-fold-by-call) | No generator family has a value that a call folds block by block |
 | [invgen-store-from-end](#row-invgen-store-from-end) | No generator family has an array written from its end, nor a stored value in a local that the loop changes |
+| [invgen-heap-order](#row-invgen-heap-order) | No generator family states the order of a binary heap |
 | [v01-memory-dictionaries](#row-v01-memory-dictionaries) | The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only |
 | [zl-lane-store-nan](#row-zl-lane-store-nan) | A lane store wrote a NaN's payload as defined bytes |
 | [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets |
@@ -3620,15 +3621,13 @@ Deletion plan: Done: `loop72.inv` and `loop75.inv` are deleted.
 <a id="row-invgen-heap-order"></a>
 ### #invgen-heap-order No generator family states the order of a binary heap
 
-Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+Status: **closed**. Requester: P09, claude/p09-switch-loops (2026-12-26).
 
-Progress: #1636: sift up and sift down are generated for any comparison function (`ZigLean/Sep/Inv/Sift.lean`, `Air2Lean/InvGenHeap.lean`), 16 hand-written invariants of `des_queue_drain` are gone. Open: its two outer loops (push and pop, 16 invariants in 8 translations); their invariants say which events the heap holds, which is the function's specification, so a family needs the contract as input.
+Historical note: #1636: sift up and sift down are generated for any comparison function (`ZigLean/Sep/Inv/Sift.lean`, `Air2Lean/InvGenHeap.lean`), 16 hand-written invariants of `des_queue_drain` are gone. #1668: the two outer loops too (16 invariants). The family (`ZigLean/Sep/Inv/Contents.lean`, `Air2Lean/InvGenContents.lean`) takes the contract as input: a function of the specification, given by `--contract`, says what is still computed from the contents, and the invariant is that its value stays. It covers a stack or a heap, in a region or a list, for any item type and comparison (fixture loop-tactics/moves).
 
 Request: The four loops of `des_queue_drain`, in 8 translations (32 of the hand-written loops), carry `Rising`, `Sinking`, `Filled` and `Draining`, which no numeric fact gives. They also use `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, and a struct cell.
 
-Workaround sites: `tests/roadmap/wasm-correspondence/WasmCorrespondence/Queue.lean`
-
-Deletion plan: Delete the hand-written invariants of the four loops once the family generates them.
+Deletion plan: Done: the hand-written invariants of all four loops are deleted (#1636, #1668).
 
 <a id="row-invgen-protocol-loop"></a>
 ### #invgen-protocol-loop No generator family covers a loop over the shared state of a protocol
@@ -4382,6 +4381,15 @@ Request: A store at item index 1 of a LOCAL array (block atoms `bauth` and `byte
 
 Status: **open**. Requester: P09, #1662 (2026-12-29).
 
-Progress: Not started.
+Progress: Not started. #1668 needs it too: the clients of its family write a word that comes from checked arithmetic or a cast by its value (`BitVec.ofNat w …`).
 
 Request: `numberFrom .start (addWrap (mulWrap v 10) i45) cs = numberFrom .start (v * 10#32 + BitVec.ofNat 32 (c.toNat - 48)) cs`, with `i45.toNat + 48 = c.toNat` known, is not proved: `arithCore` normalizes both sides and then compares the calls as atoms, and `congrApp` sees the sides before the normalization. So a loop that parses digits through casts gets no generated invariant. Wanted: `congrApp` on the normalized sides.
+
+<a id="row-sift-down-list-cost"></a>
+### #sift-down-list-cost The walk of a sift down over a list takes minutes
+
+Status: **open**. Requester: P09, #1668 (2026-12-30).
+
+Progress: Not started.
+
+Request: In a function that pops a heap in a slice, the goals `SiftDown …` and `SiftedDown …` of the inner loop (`list_*` in `ZigLean/Sep/Inv/Sift.lean`) take 2.5 of the 2.6 million heartbeats that the walk spends in arithmetic (about 7 minutes on neo, under load), one goal up to 510,000 (`trace.fsym.prof`); `omega` has less than 2% of it. With the same loop over a region, all proofs of the fixture take 85 seconds together. The likely cause: the list rules write a child's place as `2 * i + 1` in their premises, so each rule that fails normalizes them against all facts, while the region rules take the place from a `HasItem` hypothesis. Wanted: list rules whose premises fix the places the same way.
