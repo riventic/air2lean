@@ -84,15 +84,18 @@ pub fn wake(p: *const u32) usize {
 }
 
 comptime {
-    _ = &map;
-    _ = &mapWith;
-    _ = &unmap;
-    _ = &remap;
-    _ = &remapWith;
-    _ = &yieldThenMap;
-    _ = &clock;
-    _ = &clockWith;
-    _ = &ticker;
+    // A big-endian target has an OS model for the futex calls only.
+    if (@import("builtin").cpu.arch.endian() == .little) {
+        _ = &map;
+        _ = &mapWith;
+        _ = &unmap;
+        _ = &remap;
+        _ = &remapWith;
+        _ = &yieldThenMap;
+        _ = &clock;
+        _ = &clockWith;
+        _ = &ticker;
+    }
     _ = &waitWith;
     _ = &wakeWith;
     _ = &wait;
