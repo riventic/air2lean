@@ -415,7 +415,7 @@ def reject_first(name, mutated, theorem, tmp):
     output = result.stdout + result.stderr
     assert result.returncode != 0, f'mutant {name} ({theorem}) still checks'
     lines = mutated.splitlines()
-    start = next(i for i, l in enumerate(lines) if l.startswith(f'theorem {theorem} '))
+    start = next(i for i, l in enumerate(lines) if l.removeprefix('@[local air_sem] ').startswith(f'theorem {theorem} '))
     end = next(i for i in range(start + 1, len(lines)) if lines[i] == '')
     errors = [int(l.split(':')[1]) for l in output.splitlines()
               if l.startswith(str(mutant)) and ': error' in l]
@@ -1355,6 +1355,9 @@ DISPATCH_MUTANTS = {
         [('  if p.isModel name then ConcM.shared (modelCall p name args)\n',
           '  if p.isModel name then ConcM.liftMem (modelCall p name args)\n'),
          ('G name args = ConcM.shared (H name args)', 'G name args = ConcM.liftMem (H name args)'),
+         ('  if p.isModel name then ConcM.shared (H name args)', '  if p.isModel name then ConcM.liftMem (H name args)'),
+         ('    ConcM.shared x = others', '    ConcM.liftMem x = others'),
+         ('    (if p.isModel name then ConcM.shared (H name args)', '    (if p.isModel name then ConcM.liftMem (H name args)'),
          ('show (if p.isModel name then ConcM.shared (', 'show (if p.isModel name then ConcM.liftMem ('),
          ('exact shared_mono (hH name args)',
           'exact ConcM.monotone_liftMem (fun x : MemM Value => x) monotone_id _ _ (hH name args)'),
