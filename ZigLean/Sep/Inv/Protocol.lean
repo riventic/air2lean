@@ -30,4 +30,9 @@ theorem WP.loop_on (body : CM Tgt σ ε) (again : ε → Bool)
       · simp only [ha, ↓reduceIte] at hq ⊢
         exact ⟨hq.1, .inl hq.2⟩) (step s G m n hi)) s G m n h
 
+/-- **The place at a number**: a loop that a local counts ends at the place `g i`, and its end says that `i` is the number `k`
+of the post. (`g` is the rule's argument.) -/
+theorem inv_count {g : Nat → γ} {i k : Nat} {G : ThreadId → γ} {m : Mem} (h : P.inv (upd G t (g i)) m) (hk : i = k) :
+    P.inv (upd G t (g k)) m := hk ▸ h
+
 end Zig.Conc.Proto
