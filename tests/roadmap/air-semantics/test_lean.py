@@ -93,6 +93,7 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 # This file and the fixture of the rejected bindings, as the kill ledger names them (Q02).
 SELF = 'tests/roadmap/air-semantics/test_lean.py'
 DEPS = certificate_check.census.load('lean-deps')
+QUERY = certificate_check.census.load('certificate-query')
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
@@ -308,10 +309,12 @@ BUILT, BUILD_LOCK = set(), threading.Lock()
 
 def build_imports(path):
     """Lake builds the library modules that `path` imports: a generated module or certificate imports some that
-    nothing else of a checkout has built (the OS rows, the rules of one kind of value)."""
+    nothing else of a checkout has built (the OS rows, the rules of one kind of value). Not while a translation beside it
+    queries the compiler over the same library (scripts/certificate-query.py)."""
     with BUILD_LOCK:  # Lake has no lock of its own
         if missing := sorted(m for m in DEPS.imports(path) - BUILT if m.split('.')[0] in DEPS.lib_roots()):
-            subprocess.run(['lake', 'build', *missing], cwd=ROOT, check=True)
+            with QUERY.library_lock(ROOT, exclusive=True):
+                subprocess.run(['lake', 'build', *missing], cwd=ROOT, check=True)
             BUILT.update(missing)
 
 
