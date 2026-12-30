@@ -21,8 +21,6 @@
    {"examples/variants": 3},
   "an error union in memory whose payload has no memory encoding, or whose layout is not the error integer's rule (stage 4)":
    {"examples/layout": 4, "noreturn-memory": 3, "perf-budgets": 1},
-  "an indirect call that can reach a function outside the program (a registry model, stage 6)":
-   {"address-reuse": 1, "callbacks": 19},
   "casts other than integer to integer, between an integer and a float, between pointers, between a pointer and its address, between slices, between error sets, in memory (`coerces`) and between the bytes of values (`reprCast`) (stage 4)":
    {"lang-long-tail": 3, "vector-layouts": 4},
   "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)":
@@ -190,8 +188,6 @@
    {"big-endian": 9},
   "an escaping local allocated in or after a loop":
    {"array-values": 2, "cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/threadsync": 5, "extern-abi": 2, "loop-tactics": 2},
-  "an indirect call that can reach a function outside the program (a registry model, stage 6)":
-   {"address-reuse": 1, "callbacks": 19},
   "an instruction outside the fragment: `asm`":
    {"asm-a64": 42, "asm-effects": 24, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
   "an instruction outside the fragment: `fastUn`":
@@ -233,9 +229,11 @@
   "calls `…`, an OS primitive without a certificate rule":
    {"address-reuse": 4, "alloc-arena": 10, "alloc-translated": 32, "allocation-policy": 10, "big-endian": 6, "c-libc": 1, "cond-broadcast": 1, "cond-timed": 17, "event-reuse": 6, "event-timed": 13, "examples/threadsync": 20, "global-init": 6, "idle-loops": 1, "io-clock": 8, "io-threaded": 14, "thread-rwlock": 12, "unfair-lock": 38},
   "calls `…`, which is outside the fragment":
-   {"address-reuse": 12, "alloc-arena": 94, "alloc-budget": 26, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 18, "alloc-translated": 168, "alloc-wrappers": 6, "allocation-policy": 62, "asm-a64": 3, "asm-effects": 3, "big-endian": 96, "byte-sentinel": 24, "c-libc": 12, "callbacks": 23, "cond-broadcast": 3, "cond-cancel": 10, "cond-late": 8, "cond-timed": 88, "cond-timeout": 8, "deadline-budget": 2, "detached-threads": 4, "dispatch-templates": 8, "emit-large": 18, "env-boundaries": 16, "event-reuse": 58, "event-timed": 60, "examples/lists": 51, "examples/sync": 23, "examples/threadsync": 138, "extern-abi": 28, "global-init": 54, "interfaces": 528, "io-clock": 54, "io-open": 30, "io-threaded": 94, "lang-long-tail": 96, "loop-tactics": 29, "noalias": 6, "perf-budgets": 19, "pointer-atomics": 27, "pointer-bytes": 4, "pointer-width": 38, "std-sha2": 40, "thread-rwlock": 152, "try-pointers": 15, "tuple-memory": 8, "two-locks": 5, "undef-locals": 2, "undef-operands": 4, "undef-values": 70, "unfair-lock": 12, "union-field-write": 2},
+   {"address-reuse": 11, "alloc-arena": 94, "alloc-budget": 26, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 18, "alloc-translated": 168, "alloc-wrappers": 6, "allocation-policy": 62, "asm-a64": 3, "asm-effects": 3, "big-endian": 96, "byte-sentinel": 24, "c-libc": 12, "callbacks": 23, "cond-broadcast": 3, "cond-cancel": 10, "cond-late": 8, "cond-timed": 88, "cond-timeout": 8, "deadline-budget": 2, "detached-threads": 4, "dispatch-templates": 8, "emit-large": 18, "env-boundaries": 16, "event-reuse": 58, "event-timed": 60, "examples/lists": 51, "examples/sync": 23, "examples/threadsync": 138, "extern-abi": 28, "global-init": 54, "interfaces": 528, "io-clock": 54, "io-open": 30, "io-threaded": 94, "lang-long-tail": 96, "loop-tactics": 29, "noalias": 6, "perf-budgets": 19, "pointer-atomics": 27, "pointer-bytes": 4, "pointer-width": 38, "std-sha2": 40, "thread-rwlock": 152, "try-pointers": 15, "tuple-memory": 8, "two-locks": 5, "undef-locals": 2, "undef-operands": 4, "undef-values": 70, "unfair-lock": 12, "union-field-write": 2},
   "calls `…`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)":
    {"futures": 26, "opaque-pointers": 16},
+  "can call `…` through a pointer, a registry model without a direct call":
+   {"callbacks": 19},
   "can call `…` through a pointer, an open function type with a parameter of a tagged union":
    {"cond-cancel": 7, "cond-late": 7, "cond-timeout": 7, "event-reuse": 10, "io-open": 9},
   "can call `…` through a pointer, an open function type with an aggregate, optional or error union":
@@ -250,8 +248,6 @@
    {"air-semantics": 3, "alloc-fba": 2, "c-ptr-arith": 85, "extern-abi": 12, "host-imports": 4, "pointer-bytes": 4, "pointer-width": 122, "registry-width": 8, "undef-operands": 2, "wasm-correspondence": 4},
   "spawns `…` with a captured struct, union, optional or error union, which has no certificate rule":
    {"pointer-atomics": 3, "spawn-arms": 4, "sync-arms": 2},
-  "spawns `…`, which is outside the fragment":
-   {"address-reuse": 1},
   "spawns a thread, and a spawned function reads the OS environment":
    {"thread-rwlock": 32},
   "spawns a thread, and a thread makes its own `threadlocal` globals":
