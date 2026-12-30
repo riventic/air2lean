@@ -76,6 +76,9 @@ WASM = 'tests/roadmap/wasm-correspondence'
 WASM_QUEUES = tuple(f'WasmCorrespondence.{version}.{target}' for version in ('V0_17_1', 'V0_16_0')
                     for target in ('X64', 'A64', 'Wasm32', 'Wasi'))
 
+# The flagged dot product of tests/roadmap/fast-math, at every Zig version.
+FAST_DOT = ('V0_17_1', 'V0_16_0', 'V0_15_2', 'V0_14_1')
+
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
     ('tests/roadmap/loop-tactics/nested/Nested/Inv.lean', 'tests/roadmap/loop-tactics/nested',
@@ -142,6 +145,8 @@ FIRST = [
       for part in ['WalkInv', 'HeadsInv', 'RetainInv']),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
+    *((f'tests/roadmap/fast-math/FastMath/{v}/Inv.lean', 'tests/roadmap/fast-math', f'FastMath.{v}.Gen', f'FastMath.{v}')
+      for v in FAST_DOT),
     ('tests/roadmap/asm-crc32/Crc32/Inv.lean', 'tests/roadmap/asm-crc32', 'Crc32.Gen', 'Crc32'),
     *((f'tests/roadmap/std-sha2/StdSha2/{inv}.lean', 'tests/roadmap/std-sha2', 'StdSha2.Gen', 'StdSha2')
       for inv in ('Inv', 'CallsInv', 'BlocksInv')),
@@ -170,6 +175,11 @@ STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForm
 # The steps of `work` in the protocol of `mutexCounter`.
 COUNTER_STEPS = [f'Zig.MutexCounter.{step}' for step in ('wp_lock', 'wp_incr', 'wp_unlock')]
 
+# The value of each flagged float operation that a loop may fold with, and the load of an item of a region of bytes:
+# with it the arrays that a loop only reads are owned as such regions (Air2Lean/InvGenDigest.lean).
+FAST_STEPS = [f'Zig.Float.fast{op}_ok' for op in ('Add', 'Sub', 'Mul', 'Neg', 'Div')]
+REGION_ITEMS = 'Zig.FTotalTriple.regionLoadFirst'
+
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
 # specification module that states them (of the fixture root, or of the repository's own Lake
 # package: `spec_root`) and the rules. The file then holds the loops that call by one of them; the
@@ -189,6 +199,8 @@ FIRST_CONTRACTS = {
                                       'Waits.SwapStep']),
     'tests/roadmap/loop-tactics/places/Counts/Inv.lean': (
         'Proofs.Shared.MutexCounter.Protocol', [*COUNTER_STEPS, 'Counts.ResetStep']),
+    **{f'tests/roadmap/fast-math/FastMath/{v}/Inv.lean': ('ZigLean.Sep.Inv.FastFold', [*FAST_STEPS, REGION_ITEMS])
+       for v in FAST_DOT},
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (

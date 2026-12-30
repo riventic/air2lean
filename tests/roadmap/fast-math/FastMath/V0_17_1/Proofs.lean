@@ -1,11 +1,11 @@
-import FastMath.V0_17_1.Gen
-import ZigLean.Float.FastDot
+import FastMath.V0_17_1.Inv
 import ZigLean.Sep.Fsym.AutoAll
 import ZigLean.Sep.Mem.Items
 
 /-!
 The generated `dot` of `regions.zig` (F03): two slices of `f64` whose items are `f` and `g`. What the
-proof supplies is the loop's invariant; `fsym` walks the translation.
+loop does is generated (`Inv.lean`, docs/invariant-synthesis.md); `fsym` walks the translation, and `Folded.dot` says
+that the fold of the loop's step is the dot product's expression.
 
 * `dot_total`: the result is a permitted result of `Σ f i * g i` in program order, so the statement
   holds for every association, commutation and contraction that `@setFloatMode(.optimized)` allows
@@ -23,17 +23,6 @@ abbrev items (x y : Ptr) (f g : Nat → F64) (n A S B T : Nat) (K L : BlockKind)
   ⟪FirstItems f bs n ∧ FirstItems g cs n ∧ 8 * n ≤ bs.size ∧ 8 * n ≤ cs.size⟫ ⋆
     (up (regionIn x A S K 8 bs) ⋆ (up (regionIn y B T L 8 cs) ⋆ unmetered))
 
-@[fsym_inv] def run.loop22.inv (i9 i12 : Slice) (i13 : BitVec 64) (f g : Nat → F64) (A S B T : Nat)
-    (K L : BlockKind) (bs cs : Array Byte) (s : runLocals) : FAssn :=
-  ⟪i9.len = i13 ∧ i12.len = i13 ∧ s.local5.toNat ≤ i13.toNat ∧ s.s = .dot f g s.local5.toNat⟫ ⋆
-    items i9.ptr i12.ptr f g i13.toNat A S B T K L bs cs
-
-@[fsym_inv] def run.loop22.meas (i13 : BitVec 64) (s : runLocals) : Nat := i13.toNat - s.local5.toNat
-
-@[fsym_inv] def run.loop22.post (i9 i12 : Slice) (i13 : BitVec 64) (f g : Nat → F64) (A S B T : Nat)
-    (K L : BlockKind) (bs cs : Array Byte) (r : runExit × runLocals) : FAssn :=
-  ⟪r.1 = .br21 ∧ r.2.s = .dot f g i13.toNat⟫ ⋆ items i9.ptr i12.ptr f g i13.toNat A S B T K L bs cs
-
 variable {x y : Ptr} {f g : Nat → F64} {n : BitVec 64} {A S B T : Nat} {K L : BlockKind} {bs cs : Array Byte}
 
 /-- **The generated dot product under every permitted transformation.** -/
@@ -43,7 +32,7 @@ theorem dot_total (hfit : (FExpr.dot f g n.toNat).Fits) :
   obtain ⟨hadd, hmul⟩ := FExpr.dot_step hfit
   have h0 : (Zig.Float.ofBits 0#64 : F64) = Float.zero false := by decide +kernel
   fsym
-  all_goals grind [FExpr.dot, Zig.lt_unsigned]
+  all_goals grind [Folded.dot]
 
 /-- **In numbers**, for items of magnitude at most `W`: the distance to the exact sum. -/
 theorem dot_error {a b : Nat → Rat} {W : Rat} (hW : 1 ≤ W)
@@ -71,7 +60,7 @@ theorem strict_unprovable : True := by
       obtain ⟨hadd, hmul⟩ := FExpr.dot_step hfit
       have h0 : (Zig.Float.ofBits 0#64 : F64) = Float.zero false := by decide +kernel
       fsym
-      all_goals grind [FExpr.dot, Zig.lt_unsigned]
+      all_goals grind [Folded.dot]
   trivial
 
 /-- Without the premise that the sum fits, a flagged operation may be poison. -/
@@ -83,7 +72,7 @@ theorem unfit_unprovable : True := by
           (fun _ => items x y f g n.toNat A S B T K L bs cs) := by
       have h0 : (Zig.Float.ofBits 0#64 : F64) = Float.zero false := by decide +kernel
       fsym
-      all_goals grind [FExpr.dot, Zig.lt_unsigned]
+      all_goals grind [Folded.dot]
   trivial
 
 end FastMath.V0_17_1

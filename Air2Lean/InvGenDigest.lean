@@ -125,8 +125,9 @@ def tableLength (e : Expr) : Nat :=
   ((e.find? (·.isAppOfArity ``List.cons 3)).map (items · 0)).getD 0
 
 /-- The definitions of the loop `body` (its parameters `xs`, its code `code`) with the exit test `again`, checked;
-`none` if it folds no value over the items that it passes. `eqs`: the given equations. -/
-def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array Name) (given : Bool) :
+`none` if it folds no value over the items that it passes. `eqs`: the given equations. `regions`: a rule of a load from a
+region of bytes is given (`Value.isRegionLoad`). -/
+def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array Name) (given regions : Bool) :
     MetaM (Option LoopOut) := do
   let ty ← inferType code
   let (σ, ε, conc) ←
@@ -144,8 +145,9 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let index? ← Swept.indexOf? structName s r
   let front? ← if index?.isSome then pure none else front? structName s r
   let some position := index?.map (·.1) <|> front?.map (·.field) | return none
-  let (r, used) ← evaluate ns eqs r
-  if given && used.isEmpty then return none
+  let (r, used, premises) ← evaluateGiven ns eqs r
+  let regions := regions && (loadsOf r).any fun (_, _, _, _, q) => (access? q).isSome
+  if given && used.isEmpty && !regions then return none
   let fixed (e : Expr) : Bool := !e.hasExprMVar && !e.containsFVar s.fvarId!
   let fields := getStructureFields (← getEnv) structName
   let field (e : Expr) (f : Name) : MetaM Expr := norm (mkApp (.const (structName ++ f) []) e)
@@ -212,13 +214,16 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     unless c.isAppOfArity `Zig.load 4 do return true
     return (cell? (c.getArg! 3)).isNone && (← passed? (c.getArg! 3)).isNone
   let r' := { r with cmds := others }
-  let sources ← sourcesOf text r' fixed written (arrayTypeOf r)
+  if regions && front?.isSome then throwError "the items of a slice that gets shorter, owned as a region of bytes"
+  let sources ← sourcesOf text r' fixed written (arrayTypeOf r) regions
   if front?.isSome then
     if let some q := sources.find? (!·.cell) then
       throwError "an item of `{← text q.base}`, which is not the slice that gets shorter"
   -- the names
   let ghosts := (List.range folds.size).toArray.flatMap (fun j => #[s!"A{j}", s!"S{j}", s!"K{j}", s!"h{j}", s!"w{j}"]) ++
-    (List.range (sources.size + 1)).toArray.flatMap (fun j => #[s!"b{j}", s!"v{j}"])
+    (List.range (sources.size + 1)).toArray.flatMap (fun j => #[s!"b{j}", s!"v{j}"]) ++
+    (if regions then (List.range sources.size).toArray.flatMap (fun j => #[s!"B{j}", s!"Z{j}", s!"L{j}", s!"c{j}"]) else #[]) ++
+    (if premises.isEmpty then #[] else (List.range folds.size).toArray.map (s!"x{·}"))
   for x in xs do
     let n := (← x.fvarId!.getDecl).userName
     if n.hasMacroScopes || reserved n || n == `x || ghosts.contains n.toString then throwError "a parameter named {n}"
@@ -285,6 +290,13 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let typedText (e : Expr) : MetaM String :=
     withOptions (fun o => pp.maxSteps.set (pp.deepTerms.set (pp.numericTypes.set o true) true) 1000000) (text e)
   let stepTexts ← steps.mapM fun st => typedText st.get!
+  -- the premises of the equations, at every iteration (a closed one is the walk's)
+  let premises ← (premises.filter fun φ => φ.hasExprMVar || φ.hasFVar).mapM fun φ => do
+    Core.transform (← valueAt rd 64 φ) (post := fun e => do
+      -- (the number of the iteration, as a word: it is below the bound, a word)
+      if e.isAppOfArity ``BitVec.toNat 2 && e.appArg!.isAppOfArity ``BitVec.ofNat 2 && e.appArg!.appArg! == u then
+        return .done u
+      return .continue)
   -- the text of the definitions
   let mut binders := ""
   let mut args := ""
@@ -380,6 +392,20 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
       | .loc f => (s!"s0.{f}", s!"{l}.{f}")
       | _ => (s!"h{j}", s!"w{j}")
     s!"Folded ({stepTexts[j]!}) {loT} {old} {n} {new}"
+  -- (each folded value that a premise names is the fold up to there)
+  let rounds := match front? with
+    | some w => if w.items == 1 then len else s!"{len} / {w.items}"
+    | none => len
+  let needs ← withLocalDeclsD (named "x" (folds.map (·.ty))) fun olds => premises.mapM fun φ => do
+    let mut (vars, before) := ("", "")
+    for (f, j) in folds.zipIdx do
+      unless mentions news[j]! φ do continue
+      let start := match f.place with | .loc f => s!"s0.{f}" | _ => s!"h{j}"
+      vars := s!"{vars} (x{j} : {← text f.ty})"
+      before := s!"{before}Folded ({stepTexts[j]!}) {loT} {start} u x{j} → "
+    let says ← typedText (φ.replaceFVars news olds)
+    if vars.isEmpty && !mentions u φ then return paren says
+    return s!"(∀ (u : Nat){vars}, {loT} ≤ u → u < {rounds} → {before}{says})"
   let exitPlace := match front? with
     | some w => #[s!"r.2.{position}.len.toNat < {w.least}"] ++ place "r.2"
     | none => #[s!"r.2.{position}.toNat = {len}"]
@@ -389,7 +415,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     exitPlace, meas := if front?.isSome then s!"s.{position}.len.toNat" else s!"{len} - s.{position}.toNat",
     said := folds.filterMap (·.place.loc?), first,
     binders, tbinders := binders, args, items := "", family := "digest", mode := "unmetered",
-    says := s!"a loop that folds {says} over the items that `{position}` passes", hidden, given := facts,
+    says := s!"a loop that folds {says} over the items that `{position}` passes", hidden, given := facts ++ needs,
     place := place "s" ++ state "s" (count "s"), sweep := atoms,
     left := hidden, kept := facts ++ state "r.2" (if index?.isSome then paren len else count "r.2"), swept := atoms,
     exitSays := "the items passed are folded", frameText := #[], hyps := "",
@@ -402,6 +428,7 @@ end Digest
 def digestFamily : Family := fun ns body again contracts => do
   let some (.defnInfo d) := (← getEnv).find? body | return none
   lambdaTelescope (nameInsts 0 d.value) fun xs code => do
-    Digest.define ns body again xs code (← Value.equations contracts) (!contracts.isEmpty)
+    let regions ← contracts.anyM fun (f, rule) => if f == rule then Value.isRegionLoad rule else return false
+    Digest.define ns body again xs code (← Value.equations contracts) (!contracts.isEmpty) regions
 
 end Air2Lean.InvGen

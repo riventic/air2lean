@@ -41,38 +41,48 @@ def sizeOf (T d : Expr) : MetaM Nat := do
 
 /-- The command `c` with its value where it is a pure one: a call that an equation of `eqs` says the value of, or one
 that unfolds to `pure v`. The equation's name is returned with it. A ≤0.16 cast between an integer and its lanes has the
-value that the walks give it (`fsym_norm`, `ZigLean/VecCast.lean`). -/
-def valueOf? (ns : Name) (eqs : Array Name) (c : Expr) : MetaM (Option (Expr × Option Name)) := do
+value that the walks give it (`fsym_norm`, `ZigLean/VecCast.lean`). The premises of the equation come last. -/
+def valueOf? (ns : Name) (eqs : Array Name) (c : Expr) : MetaM (Option (Expr × Option Name × Array Expr)) := do
   let some f := c.getAppFn.constName? | return none
-  if let some (v, _) ← Zig.reprCastLanes? c then return some (← norm v.appArg!, none)
+  if let some (v, _) ← Zig.reprCastLanes? c then return some (← norm v.appArg!, none, #[])
   for rule in eqs do
     let (ms, _, concl) ← forallMetaTelescope (← getConstInfo rule).type
     let some (_, lhs, rhs) := concl.eq? | continue
     if (unlift lhs).getAppFn.constName? != some f then continue
     unless ← withReducibleAndInstances (isDefEq (unlift lhs) c) do continue
-    -- (a premise of the equation is the walk's; it may give no value)
+    -- (a premise of the equation gives no value)
+    let mut premises := #[]
     for m in ms do
-      unless (← m.mvarId!.isAssigned) || (← isProp (← inferType m)) do
-        throwError "the equation `{rule}` names a value that the call does not give"
+      if ← m.mvarId!.isAssigned then continue
+      let ty ← inferType m
+      unless ← isProp ty do throwError "the equation `{rule}` names a value that the call does not give"
+      premises := premises.push (← norm ty)
     let rhs ← norm rhs
     unless rhs.isAppOfArity ``Pure.pure 4 do throwError "the equation `{rule}` does not say `pure` of a value"
-    return some (rhs.appArg!, some rule)
+    return some (rhs.appArg!, some rule, premises)
   unless ns.isPrefixOf f do return none
   let ty ← inferType c
   let v ← mkFreshExprMVar ty.appArg!
   let some p ← observing? (mkAppOptM ``Pure.pure #[ty.appFn!, none, none, some v]) | return none
-  if ← isDefEq c p then return some (← norm v, none) else return none
+  if ← isDefEq c p then return some (← norm v, none, #[]) else return none
 
-/-- The run `r` with the values of its pure commands (`valueOf?`), and the given equations used. -/
-def evaluate (ns : Name) (eqs : Array Name) (r : Run) : MetaM (Run × Array Name) := do
+/-- The run `r` with the values of its pure commands (`valueOf?`), the given equations used, and their premises. -/
+def evaluateGiven (ns : Name) (eqs : Array Name) (r : Run) : MetaM (Run × Array Name × Array Expr) := do
   let mut r := r
   let mut used := #[]
+  let mut premises := #[]
   for i in [0:r.cmds.size] do
     let (x, c) := r.cmds[i]!
     unless x.isMVar do continue
-    let some (v, rule) ← valueOf? ns eqs c | continue
+    let some (v, rule, given) ← valueOf? ns eqs c | continue
     r := r.subst x v
+    for φ in given do unless premises.contains φ do premises := premises.push φ
     if let some rule := rule then unless used.contains rule do used := used.push rule
+  return (r, used, premises)
+
+/-- `evaluateGiven` for a family that states no premise: the walk has to prove each one. -/
+def evaluate (ns : Name) (eqs : Array Name) (r : Run) : MetaM (Run × Array Name) := do
+  let (r, used, _) ← evaluateGiven ns eqs r
   return (r, used)
 
 /-- The loads of the iteration: the result, its type and encoding, its alignment and its pointer. -/
@@ -108,6 +118,9 @@ structure Source where
   al : Expr
   /-- Whether it is a cell. -/
   cell : Bool := false
+  /-- Whether it is owned as a region of bytes with known first items (`Zig.FirstItems`), its value the function of an
+  item's index, and not as an array. -/
+  region : Bool := false
   deriving Inhabited
 
 /-- What a load of the type `T` at item `k` by strides of `stride` bytes reads of the array `s`, whose value is `v`. -/
@@ -115,7 +128,15 @@ def Source.read (s : Source) (text : Expr → MetaM String) (v : Expr) (stride :
   let k ← if stride == s.size then pure k else mkAppM ``HMul.hMul #[mkNatLit (stride / s.size), k]
   match (← itemOf T).2 with
   | some n => mkAppM `Zig.vectorFrom #[v, k, n]
-  | none => total text v k T
+  | none => if s.region then return .app v k else total text v k T
+
+/-- `rule` says a load of an item of a region of bytes with known first items (`Zig.FTotalTriple.regionLoadFirst`): given
+as a contract, it says that the arrays which a loop only reads are owned as such regions. -/
+def isRegionLoad (rule : Name) : MetaM Bool := do
+  forallTelescope (← getConstInfo rule).type fun xs concl => do
+    let some (pre, cmd, _) := tripleParts? concl | return false
+    unless (unlift cmd).isAppOf `Zig.load && (pre.find? (·.isAppOf `Zig.regionIn)).isSome do return false
+    xs.anyM fun x => return (← inferType x).isAppOf `Zig.FirstItems
 
 /-- The type of the value of the array whose item, of the type `T`, `r` reads at the index `k`: a pointer's array has as
 many items as its index is checked against, if that is a literal, and any other one is a list. -/
@@ -131,9 +152,10 @@ def equations (contracts : Array (Name × Name)) : MetaM (Array Name) :=
     forallTelescope (← getConstInfo rule).type fun _ ty => return if ty.isAppOf ``Eq then some rule else none
 
 /-- What the iteration `r` only reads, through pointers that are `fixed`: arrays at an index, and cells. `written`: the
-arrays and cells that it writes. `arrayTy`: the type of an array's value, given an item's and the index of the access. -/
+arrays and cells that it writes. `arrayTy`: the type of an array's value, given an item's and the index of the access.
+`regions`: an array of any length is owned as a region of bytes. -/
 def sourcesOf (text : Expr → MetaM String) (r : Run) (fixed written : Expr → Bool)
-    (arrayTy : Expr → Expr → MetaM Expr) : MetaM (Array Source) := do
+    (arrayTy : Expr → Expr → MetaM Expr) (regions := false) : MetaM (Array Source) := do
   let mut sources : Array Source := #[]
   for (_, T, d, al, q) in loadsOf r do
     let some a := access? q
@@ -148,11 +170,14 @@ def sourcesOf (text : Expr → MetaM String) (r : Run) (fixed written : Expr →
     -- (`n` items at once are `n` single items)
     let (item, several) ← itemOf T
     let ty ← if several.isSome then mkAppM ``List #[item] else arrayTy T a.k
+    let region := regions && ty.isAppOfArity ``List 1
+    if region && several.isSome then throwError "several items of `{← text a.base}` loaded at once from a region of bytes"
+    let ty ← if region then mkArrow (.const ``Nat []) item else pure ty
     let size ← sizeOf item (← synthInstance (← mkAppM `Zig.Enc #[item]))
     unless size != 0 && a.stride % size == 0 do throwError "an item of `{← text a.base}` at a part of its size"
     match sources.find? (·.base == a.base) with
     | some s => unless s.ty == ty && s.al == al do throwError "`{← text a.base}` is read at two types"
-    | none => sources := sources.push { base := a.base, ty, item, size, al }
+    | none => sources := sources.push { base := a.base, ty, item, size, al, region }
   return sources
 
 /-- What a part of an invariant names: its binders with the arguments, its facts and its atoms. -/
@@ -170,7 +195,7 @@ def sourceText (text : Expr → MetaM String) (sources : Array Source) (r : Run)
   for (s, j) in sources.zipIdx do
     let ty ← text s.ty
     let base ← text s.base
-    if !s.cell && s.ty.isAppOfArity ``List 1 then
+    if s.region || (!s.cell && s.ty.isAppOfArity ``List 1) then
       -- (`c` items an iteration, and a load of `n` of them at once)
       let mut (c, n) := (1, 1)
       for (_, T, _, _, q) in loadsOf r do
@@ -180,6 +205,14 @@ def sourceText (text : Expr → MetaM String) (sources : Array Source) (r : Run)
         if let some m := (← itemOf T).2 then n := max n ((natLit? m).getD 1)
       let k := if c == 1 then "" else s!"{c} * "
       let more := if n ≤ c then "" else s!" + {n - c}"
+      if s.region then
+        -- (the alignment that the load needs, as for a region that the loop writes)
+        let n := paren s!"{k}{len}"
+        o := { binders := s!"{o.binders}(B{j} Z{j} : Nat) (L{j} : BlockKind) (c{j} : Array Byte) (v{j} : {ty}) ",
+               args := s!"{o.args}B{j} Z{j} L{j} c{j} v{j} ",
+               facts := o.facts ++ #[s!"FirstItems v{j} c{j} {n}", s!"{s.size} * {n} ≤ c{j}.size"],
+               atoms := o.atoms.push s!"up (regionIn {paren base} B{j} Z{j} L{j} {← text s.al} c{j})" }
+        continue
       o := { binders := s!"{o.binders}(v{j} : {ty}) ", args := s!"{o.args}v{j} ",
              facts := o.facts.push s!"{k}{len}{more} ≤ v{j}.length",
              atoms := o.atoms.push s!"up (arr {paren base} v{j})" }
