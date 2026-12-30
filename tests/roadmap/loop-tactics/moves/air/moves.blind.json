@@ -48,7 +48,7 @@
  "src": {
   "file": "moves.zig",
   "module": "moves",
-  "decl_line": 127
+  "decl_line": 128
  },
  "params": [
   0,

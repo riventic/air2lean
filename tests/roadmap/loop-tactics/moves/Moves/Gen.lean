@@ -275,7 +275,7 @@ structure heapedLocals where
   deriving Inhabited
 
 inductive heapedExit where
-  | ret
+  | ret (v : BitVec 64)
   | br26
   | br35
   | br63
@@ -453,7 +453,7 @@ def heaped.loop14 (i5 : Zig.Slice) (i8 : Zig.Slice) : Zig.MM heapedLocals heaped
     pure .rep14)
   | e => pure e
 
-def heaped (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : Zig.Ptr) : Zig.MemM (Unit) := do
+def heaped (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i3 ← pure p0
     let i4 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
@@ -466,10 +466,11 @@ def heaped (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : Zig.Ptr) : Zig.MemM (Unit) := d
     match ← ((do
       Zig.loop (heaped.loop14 i5 i8) heaped.again14) : Zig.MM heapedLocals heapedExit) with
     | .br13 => (do
-      pure .ret)
+      let i130 ← pure ((← get).n)
+      pure (.ret i130))
     | e => pure e) : Zig.MM heapedLocals heapedExit).run' (default : heapedLocals)
   match e with
-  | .ret => pure ()
+  | .ret v => pure v
   | _ => throw .panic
 
 attribute [zig_run] heaped.loop49 heaped.loop14 heaped

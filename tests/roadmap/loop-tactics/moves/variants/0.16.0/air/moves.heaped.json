@@ -56,7 +56,7 @@
   2
  ],
  "noalias": [],
- "ret": 3,
+ "ret": 1,
  "export": {
   "name": "heaped",
   "cc": "x86_64_sysv"
@@ -83,12 +83,12 @@
   {
    "id": 3,
    "tag": "alloc",
-   "ty": 4
+   "ty": 3
   },
   {
    "id": 4,
    "tag": "store_safe",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 3
@@ -116,7 +116,7 @@
   {
    "id": 7,
    "tag": "store_safe",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 6
@@ -139,7 +139,7 @@
   {
    "id": 9,
    "tag": "dbg_stmt",
-   "ty": 3,
+   "ty": 4,
    "line": 2,
    "column": 21
   },
@@ -202,7 +202,7 @@
   {
    "id": 15,
    "tag": "store_safe",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 14
@@ -225,7 +225,7 @@
   {
    "id": 17,
    "tag": "dbg_var_val",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 13
@@ -236,7 +236,7 @@
   {
    "id": 18,
    "tag": "dbg_stmt",
-   "ty": 3,
+   "ty": 4,
    "line": 3,
    "column": 21
   },
@@ -299,7 +299,7 @@
   {
    "id": 24,
    "tag": "store_safe",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 23
@@ -322,7 +322,7 @@
   {
    "id": 26,
    "tag": "dbg_var_val",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 22
@@ -333,7 +333,7 @@
   {
    "id": 27,
    "tag": "dbg_stmt",
-   "ty": 3,
+   "ty": 4,
    "line": 4,
    "column": 5
   },
@@ -345,7 +345,7 @@
   {
    "id": 29,
    "tag": "store_safe",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 28
@@ -359,7 +359,7 @@
   {
    "id": 30,
    "tag": "dbg_var_ptr",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 28
@@ -370,7 +370,7 @@
   {
    "id": 31,
    "tag": "dbg_stmt",
-   "ty": 3,
+   "ty": 4,
    "line": 5,
    "column": 5
   },
@@ -382,7 +382,7 @@
   {
    "id": 33,
    "tag": "store_safe",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 32
@@ -396,7 +396,7 @@
   {
    "id": 34,
    "tag": "dbg_var_ptr",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
      "inst": 32
@@ -407,7 +407,7 @@
   {
    "id": 35,
    "tag": "block",
-   "ty": 3,
+   "ty": 4,
    "body": [
     {
      "id": 36,
@@ -417,12 +417,12 @@
       {
        "id": 37,
        "tag": "block",
-       "ty": 3,
+       "ty": 4,
        "body": [
         {
          "id": 38,
          "tag": "dbg_stmt",
-         "ty": 3,
+         "ty": 4,
          "line": 6,
          "column": 12
         },
@@ -439,7 +439,7 @@
         {
          "id": 40,
          "tag": "dbg_stmt",
-         "ty": 3,
+         "ty": 4,
          "line": 6,
          "column": 21
         },
@@ -509,12 +509,12 @@
           {
            "id": 46,
            "tag": "block",
-           "ty": 3,
+           "ty": 4,
            "body": [
             {
              "id": 47,
              "tag": "dbg_stmt",
-             "ty": 3,
+             "ty": 4,
              "line": 7,
              "column": 9
             },
@@ -531,7 +531,7 @@
             {
              "id": 49,
              "tag": "dbg_stmt",
-             "ty": 3,
+             "ty": 4,
              "line": 7,
              "column": 13
             },
@@ -571,7 +571,7 @@
             {
              "id": 55,
              "tag": "block",
-             "ty": 3,
+             "ty": 4,
              "body": [
               {
                "id": 56,
@@ -590,7 +590,7 @@
                  "target": 55,
                  "args": [
                   {
-                   "ty": 3,
+                   "ty": 4,
                    "val": "{}"
                   }
                  ]
@@ -651,7 +651,7 @@
             {
              "id": 60,
              "tag": "dbg_stmt",
-             "ty": 3,
+             "ty": 4,
              "line": 7,
              "column": 24
             },
@@ -691,7 +691,7 @@
             {
              "id": 66,
              "tag": "block",
-             "ty": 3,
+             "ty": 4,
              "body": [
               {
                "id": 67,
@@ -710,7 +710,7 @@
                  "target": 66,
                  "args": [
                   {
-                   "ty": 3,
+                   "ty": 4,
                    "val": "{}"
                   }
                  ]
@@ -771,7 +771,7 @@
             {
              "id": 71,
              "tag": "store_safe",
-             "ty": 3,
+             "ty": 4,
              "args": [
               {
                "inst": 58
@@ -784,7 +784,7 @@
             {
              "id": 72,
              "tag": "dbg_stmt",
-             "ty": 3,
+             "ty": 4,
              "line": 8,
              "column": 9
             },
@@ -806,7 +806,7 @@
             {
              "id": 75,
              "tag": "store",
-             "ty": 3,
+             "ty": 4,
              "args": [
               {
                "inst": 73
@@ -819,7 +819,7 @@
             {
              "id": 77,
              "tag": "dbg_var_ptr",
-             "ty": 3,
+             "ty": 4,
              "args": [
               {
                "inst": 73
@@ -830,7 +830,7 @@
             {
              "id": 78,
              "tag": "dbg_stmt",
-             "ty": 3,
+             "ty": 4,
              "line": 9,
              "column": 9
             },
@@ -847,7 +847,7 @@
             {
              "id": 80,
              "tag": "dbg_stmt",
-             "ty": 3,
+             "ty": 4,
              "line": 9,
              "column": 11
             },
@@ -868,7 +868,7 @@
             {
              "id": 82,
              "tag": "store_safe",
-             "ty": 3,
+             "ty": 4,
              "args": [
               {
                "inst": 28
@@ -881,7 +881,7 @@
             {
              "id": 83,
              "tag": "block",
-             "ty": 3,
+             "ty": 4,
              "body": [
               {
                "id": 84,
@@ -891,12 +891,12 @@
                 {
                  "id": 85,
                  "tag": "block",
-                 "ty": 3,
+                 "ty": 4,
                  "body": [
                   {
                    "id": 86,
                    "tag": "dbg_stmt",
-                   "ty": 3,
+                   "ty": 4,
                    "line": 10,
                    "column": 16
                   },
@@ -947,12 +947,12 @@
                     {
                      "id": 90,
                      "tag": "block",
-                     "ty": 3,
+                     "ty": 4,
                      "body": [
                       {
                        "id": 91,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 11,
                        "column": 13
                       },
@@ -969,7 +969,7 @@
                       {
                        "id": 93,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 11,
                        "column": 31
                       },
@@ -990,7 +990,7 @@
                       {
                        "id": 95,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 11,
                        "column": 36
                       },
@@ -1011,7 +1011,7 @@
                       {
                        "id": 97,
                        "tag": "dbg_var_val",
-                       "ty": 3,
+                       "ty": 4,
                        "args": [
                         {
                          "inst": 96
@@ -1022,14 +1022,14 @@
                       {
                        "id": 98,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 12,
                        "column": 17
                       },
                       {
                        "id": 99,
                        "tag": "block",
-                       "ty": 3,
+                       "ty": 4,
                        "body": [
                         {
                          "id": 100,
@@ -1044,7 +1044,7 @@
                         {
                          "id": 101,
                          "tag": "dbg_stmt",
-                         "ty": 3,
+                         "ty": 4,
                          "line": 12,
                          "column": 23
                         },
@@ -1084,7 +1084,7 @@
                         {
                          "id": 107,
                          "tag": "block",
-                         "ty": 3,
+                         "ty": 4,
                          "body": [
                           {
                            "id": 108,
@@ -1103,7 +1103,7 @@
                              "target": 107,
                              "args": [
                               {
-                               "ty": 3,
+                               "ty": 4,
                                "val": "{}"
                               }
                              ]
@@ -1164,7 +1164,7 @@
                         {
                          "id": 112,
                          "tag": "dbg_stmt",
-                         "ty": 3,
+                         "ty": 4,
                          "line": 12,
                          "column": 33
                         },
@@ -1204,7 +1204,7 @@
                         {
                          "id": 118,
                          "tag": "block",
-                         "ty": 3,
+                         "ty": 4,
                          "body": [
                           {
                            "id": 119,
@@ -1223,7 +1223,7 @@
                              "target": 118,
                              "args": [
                               {
-                               "ty": 3,
+                               "ty": 4,
                                "val": "{}"
                               }
                              ]
@@ -1321,7 +1321,7 @@
                            "target": 83,
                            "args": [
                             {
-                             "ty": 3,
+                             "ty": 4,
                              "val": "{}"
                             }
                            ]
@@ -1335,7 +1335,7 @@
                            "target": 99,
                            "args": [
                             {
-                             "ty": 3,
+                             "ty": 4,
                              "val": "{}"
                             }
                            ]
@@ -1347,7 +1347,7 @@
                       {
                        "id": 128,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 13,
                        "column": 13
                       },
@@ -1364,7 +1364,7 @@
                       {
                        "id": 130,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 13,
                        "column": 27
                       },
@@ -1404,7 +1404,7 @@
                       {
                        "id": 136,
                        "tag": "block",
-                       "ty": 3,
+                       "ty": 4,
                        "body": [
                         {
                          "id": 137,
@@ -1423,7 +1423,7 @@
                            "target": 136,
                            "args": [
                             {
-                             "ty": 3,
+                             "ty": 4,
                              "val": "{}"
                             }
                            ]
@@ -1484,7 +1484,7 @@
                       {
                        "id": 141,
                        "tag": "dbg_var_val",
-                       "ty": 3,
+                       "ty": 4,
                        "args": [
                         {
                          "inst": 140
@@ -1495,7 +1495,7 @@
                       {
                        "id": 142,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 14,
                        "column": 13
                       },
@@ -1512,7 +1512,7 @@
                       {
                        "id": 144,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 14,
                        "column": 17
                       },
@@ -1552,7 +1552,7 @@
                       {
                        "id": 150,
                        "tag": "block",
-                       "ty": 3,
+                       "ty": 4,
                        "body": [
                         {
                          "id": 151,
@@ -1571,7 +1571,7 @@
                            "target": 150,
                            "args": [
                             {
-                             "ty": 3,
+                             "ty": 4,
                              "val": "{}"
                             }
                            ]
@@ -1622,7 +1622,7 @@
                       {
                        "id": 154,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 14,
                        "column": 27
                       },
@@ -1662,7 +1662,7 @@
                       {
                        "id": 160,
                        "tag": "block",
-                       "ty": 3,
+                       "ty": 4,
                        "body": [
                         {
                          "id": 161,
@@ -1681,7 +1681,7 @@
                            "target": 160,
                            "args": [
                             {
-                             "ty": 3,
+                             "ty": 4,
                              "val": "{}"
                             }
                            ]
@@ -1742,7 +1742,7 @@
                       {
                        "id": 165,
                        "tag": "store_safe",
-                       "ty": 3,
+                       "ty": 4,
                        "args": [
                         {
                          "inst": 153
@@ -1755,7 +1755,7 @@
                       {
                        "id": 166,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 15,
                        "column": 17
                       },
@@ -1795,7 +1795,7 @@
                       {
                        "id": 172,
                        "tag": "block",
-                       "ty": 3,
+                       "ty": 4,
                        "body": [
                         {
                          "id": 173,
@@ -1814,7 +1814,7 @@
                            "target": 172,
                            "args": [
                             {
-                             "ty": 3,
+                             "ty": 4,
                              "val": "{}"
                             }
                            ]
@@ -1865,7 +1865,7 @@
                       {
                        "id": 176,
                        "tag": "store_safe",
-                       "ty": 3,
+                       "ty": 4,
                        "args": [
                         {
                          "inst": 175
@@ -1878,14 +1878,14 @@
                       {
                        "id": 177,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 16,
                        "column": 13
                       },
                       {
                        "id": 178,
                        "tag": "store_safe",
-                       "ty": 3,
+                       "ty": 4,
                        "args": [
                         {
                          "inst": 73
@@ -1898,14 +1898,14 @@
                       {
                        "id": 179,
                        "tag": "dbg_stmt",
-                       "ty": 3,
+                       "ty": 4,
                        "line": 17,
                        "column": 9
                       },
                       {
                        "id": 180,
                        "tag": "dbg_empty_stmt",
-                       "ty": 3
+                       "ty": 4
                       },
                       {
                        "id": 181,
@@ -1914,7 +1914,7 @@
                        "target": 90,
                        "args": [
                         {
-                         "ty": 3,
+                         "ty": 4,
                          "val": "{}"
                         }
                        ]
@@ -1928,7 +1928,7 @@
                      "target": 85,
                      "args": [
                       {
-                       "ty": 3,
+                       "ty": 4,
                        "val": "{}"
                       }
                      ]
@@ -1942,7 +1942,7 @@
                      "target": 83,
                      "args": [
                       {
-                       "ty": 3,
+                       "ty": 4,
                        "val": "{}"
                       }
                      ]
@@ -1964,14 +1964,14 @@
             {
              "id": 186,
              "tag": "dbg_stmt",
-             "ty": 3,
+             "ty": 4,
              "line": 18,
              "column": 5
             },
             {
              "id": 187,
              "tag": "dbg_empty_stmt",
-             "ty": 3
+             "ty": 4
             },
             {
              "id": 188,
@@ -1980,7 +1980,7 @@
              "target": 46,
              "args": [
               {
-               "ty": 3,
+               "ty": 4,
                "val": "{}"
               }
              ]
@@ -1990,7 +1990,7 @@
           {
            "id": 189,
            "tag": "dbg_stmt",
-           "ty": 3,
+           "ty": 4,
            "line": 6,
            "column": 30
           },
@@ -2007,7 +2007,7 @@
           {
            "id": 191,
            "tag": "dbg_stmt",
-           "ty": 3,
+           "ty": 4,
            "line": 6,
            "column": 32
           },
@@ -2028,7 +2028,7 @@
           {
            "id": 193,
            "tag": "store_safe",
-           "ty": 3,
+           "ty": 4,
            "args": [
             {
              "inst": 32
@@ -2045,7 +2045,7 @@
            "target": 37,
            "args": [
             {
-             "ty": 3,
+             "ty": 4,
              "val": "{}"
             }
            ]
@@ -2059,7 +2059,7 @@
            "target": 35,
            "args": [
             {
-             "ty": 3,
+             "ty": 4,
              "val": "{}"
             }
            ]
@@ -2080,12 +2080,35 @@
   },
   {
    "id": 198,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 19,
+   "column": 5
+  },
+  {
+   "id": 199,
+   "tag": "load",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 28
+    }
+   ]
+  },
+  {
+   "id": 200,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 19,
+   "column": 5
+  },
+  {
+   "id": 201,
    "tag": "ret_safe",
    "ty": 15,
    "args": [
     {
-     "ty": 3,
-     "val": "{}"
+     "inst": 199
     }
    ]
   }
@@ -2127,11 +2150,6 @@
    "abi_align": 8
   },
   {
-   "k": "void",
-   "abi_size": 0,
-   "abi_align": 1
-  },
-  {
    "k": "ptr",
    "size": "one",
    "const": false,
@@ -2144,6 +2162,11 @@
    "host_size": 0,
    "abi_size": 8,
    "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
   },
   {
    "k": "ptr",
