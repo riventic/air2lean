@@ -1,5 +1,5 @@
 import Air2Lean.Emit
-import Air2Lean.SemAsm
+import Air2Lean.Sem
 
 /-!
 # The assembly blocks of a certificate (`--air-certificate`)

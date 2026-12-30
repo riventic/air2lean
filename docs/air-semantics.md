@@ -1768,14 +1768,13 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
 | `asm` | `bswap32`, `lzcnt64`, `popcnt64` (an assembly block each) | `_run` |
 
-128 of the 146 functions of these 14 examples certify. Every other function is listed in its
+130 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
-| an instruction outside the fragment | 7 |
 | a store of a type outside the fragment (`std.Io.Group`); a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`) | 1 each |
+| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`); a local that the translator and the semantics place differently; a local that an assembly block writes (`asm.divmod`: the block runs in memory, and the generated code keeps the local in `Locals`) | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but
@@ -2143,8 +2142,7 @@ for one). Lean's compiler reaches its recursion depth on the definition of a lon
 `source_8` of `std-sha2`, `source_9`, `source_7` and `source_12` of `emit-large/air/fuzz_e108`, `fuzz_e127` and
 `fuzz_e140`. `program` depends on it, and every theorem on `program`.
 
-Samples of other fixtures found 8 more that Lean rejects: 6 of `asm-crc32`'s `Crc(...).final` and 2 of
-`kernels.int_mix` (ledger `cert-late-register`).
+Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
 
 The functions of a module with a recursive declaration group (`metadata`) are neither checked nor named.
 
