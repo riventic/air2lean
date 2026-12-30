@@ -2207,6 +2207,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `tests/roadmap/air-semantics/CanonCopyCast.lean` (`lake env lean --run`): a copy read through a
   cast to a stricter alignment is not its value (`cast_not_refined`), and `forwardReadOnlyCopies`
   leaves it alone ([audit](architecture-audit/2026-12-24-canon-copy-cast.md)).
+* `tests/roadmap/air-semantics/LocalReasons.lean` (`lake env lean --run`): which instructions set a register local
+  for a certificate (`Certificate.setBy`): a store, an output of an assembly block, `undefined` before but not after them.
 * `tests/roadmap/air-semantics/CanonItemReads.lean` (`lake env lean --run`): a whole-array load races
   with a write of another item and the read of one item does not (`whole_race`), and `itemReads`
   leaves such a load alone, also of a local, where a fold would hide an undefined item
