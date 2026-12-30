@@ -108,7 +108,8 @@ theorem byKey_eq {key : T → Nat} {a b : T} : byKey key a b = decide (key a < k
 
 instance {key : T → Nat} : WeakOrder (byKey key) := .of_key key fun _ _ => byKey_eq
 
-/-- The hash `h` with the keys that are popped, as `hashKeys`, or `none` at one that is before the last one, `last`. -/
+/-- The hash `h` with the keys that are popped, as `hashKeys`; all ones where a key is before the last one, `last` (the
+program's own check of the order). -/
 def popKeys : Nat → BitVec 64 → List Nat → BitVec 64
   | _, h, [] => h
   | last, h, k :: ks =>
