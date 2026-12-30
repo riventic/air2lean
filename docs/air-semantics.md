@@ -1041,11 +1041,44 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
 
 A function has no `_raw` theorem, and the section says why, where a rewrite of it or of a callee has no
 binding (its `trusted-Canon` line), or where the rewrites changed a step policy. Neither has one whose values with
-undefined parts are carried as bytes: `Sem.carryProgram` has no theorem, so `rawProgram` holds that function after the
-pass. Nor has a function outside `Zig.ConcM` that can call the environment through a pointer. A program where
-`rawAlike` does not hold has that reason for each function. The section never costs a certificate its other theorems
+undefined parts are carried as bytes: `Sem.carryProgram` is in no relation that `_raw` could state
+([below](#the-theorem-about-values-carried-as-bytes)), so `rawProgram` holds that function after the pass. Nor
+has a function outside `Zig.ConcM` that can call the environment through a pointer. A program where `rawAlike` does
+not hold has that reason for each function. The section never costs a certificate its other theorems
 (`tests/roadmap/air-semantics/RawReasons.lean`, `lake env lean --run`). The theorems over all schedules
 (`whole_sound`) are about the canonical program.
+
+#### The theorem about values carried as bytes
+
+`Sem.carryProgram` gives an instruction the bytes of a value in place of the value ([§Values with undefined
+parts](#values-with-undefined-parts)). The run before the pass is in none of the relations `=`, `⊑` and `≼` to the run
+after it: a load of a struct with an undefined field is `.unspecified` before, and a value after.
+
+`Sem.Retype.run_carried` (`Air2Lean/CarryTheorem.lean`) states what does hold, in a relation of its own, `x ≾[R] y`
+(`Sem.DefM`, `Air2Lean/CarryRel.lean`), for every two programs whose functions are related by `Retype.step`: only the
+types of instructions, of parameters and of the result change.
+
+* Where the run before the pass is a value, or an error other than `.illegal` and `.unspecified` (so a panic or a stack
+  overflow), the run after it ends with the same error, or with the same memory and the same value or its bytes.
+* Where the run before is stuck, does not terminate, is `.illegal` or `.unspecified`, the theorem says nothing. That
+  includes every run in which a loaded value has an undefined part. **It is no theorem about undefined values.**
+
+`Retype.step` evaluates to `none`, and `Retype.reason` names the cause, for
+
+* bytes of a type without a `Sem.shape?`: only integers, `bool`, enums, and structs, tuples and arrays of these have
+  one. Optionals, error unions, tagged unions and pointers have none yet. For a float the relation is false: a load of
+  a struct gives a value of a NaN, and its bytes have undefined bits;
+* a register local or a read-only copy of bytes: the pass makes it a stack block, so the run after it has one more
+  block, and a stack overflow where the budget has no room for that block;
+* instructions that the pass adds, or that make bytes of a constant with an undefined part, at which the run before
+  the pass is stuck;
+* a call through a pointer.
+
+The two false cases and the undefined field are kernel-checked on small functions, and so is a function on which the
+theorem gives a value (`tests/roadmap/air-semantics/CanonCarry.lean`). **No certificate uses the theorem**, and the pass
+stays trusted for the functions that the report lists. It would reach 22 functions of the census, and none of these has
+a conformance case whose exported run is defined
+([ledger](engine-ledger.md#row-raw-theorem-gaps)).
 
 #### Live-ID and memory boundaries
 
@@ -2124,6 +2157,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   (`local_undef`); an item pointer that is more aligned than the item read checks more
   (`aligned_item`), and `itemReads` leaves it alone
   ([audit](architecture-audit/2026-12-24-narrowed-reads.md)).
+* `tests/roadmap/air-semantics/CanonCarry.lean` (`lake env lean --run`): the boundaries of the theorem about values
+  carried as bytes (an undefined field, a NaN, a register local), a function on which it gives a value, and the binding
+  of `Sem.carryProgram`'s output to its step.
 * `tests/roadmap/air-semantics/CanonCheck.lean` (`lake env lean --run`): the three boundaries of
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
   call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of

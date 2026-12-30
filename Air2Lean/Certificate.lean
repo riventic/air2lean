@@ -5953,7 +5953,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"Spawn policy: `{spawnPolicyT parts.spawn}` (`--spawn-policy`). The certificates of the concurrent",
       "functions are over it, as the generated spawns are."]
   -- `Sem.carryProgram` leaves every other function as it is.
-  let carried := frag.filter fun f => (canonical.funcs.find? (·.name == f.name)).any (·.types.size != f.types.size)
+  -- In a function that it changes an instruction, a parameter or the result has the type of the bytes, or it added one.
+  let carried := frag.filter fun f => hasCarried f ||
+    (canonical.funcs.find? (·.name == f.name)).any fun g => (allInsts g.body).size != (allInsts f.body).size
   unless carried.isEmpty do
     lines := lines ++ #["", "Values with undefined parts, carried as bytes: the certificates of these functions are over the",
       "AIR that `Sem.carryProgram` writes for them, so this pass is trusted (docs/air-semantics.md",

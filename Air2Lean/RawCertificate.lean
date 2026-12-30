@@ -184,7 +184,9 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let some body := text.dropSuffix? tail | throw "the certificate has another end"
   let body := body.toString
   -- `Sem.carryProgram` leaves every other function as it is, and so does this section its exported form.
-  let carried (i : Nat) : Bool := (canonical.funcs[i]?.map (·.types.size)) != (program.funcs[i]?.map (·.types.size))
+  let carried (i : Nat) : Bool := match canonical.funcs[i]?, program.funcs[i]? with
+    | some f, some g => !CanonCertificate.sameFunction f g
+    | _, _ => true
   let raw := Certificate.withBlocks { program with funcs := exported.map (·.func) } parts.globalIds
   let bytes := (Certificate.carriedInput raw #[]).1
   let raw := { raw with funcs := raw.funcs.mapIdx fun i f => if carried i then bytes.funcs[i]?.getD f else f }

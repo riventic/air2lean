@@ -647,12 +647,12 @@ def packedOf (f : Func) : Nat → TyId → Option PackedDict
       else none
     | _ => none
 
-/-- `f` without its body and the values that this carries as bytes (`Func.raw`): its dialect,
-signature, type and layout tables. A definition by recursion on a constant or a type (`constAgg`,
+/-- `f` without its signature, its body and the values that this carries as bytes (`Func.raw`): its dialect,
+type and layout tables. A definition by recursion on a constant or a type (`constAgg`,
 `encOf`) is applied to this, never to `f`: a recursive definition does not unfold on a variable, so
 only then are its values at two functions that differ in their bodies (a rewritten function,
-`Air2Lean/SemRewrite.lean`) equal by `rfl`. -/
-def _root_.Air2Lean.Func.noBody (f : Func) : Func := { f with body := #[], raw := {} }
+`Air2Lean/SemRewrite.lean`) or their signatures (`Air2Lean/CarryTheorem.lean`) equal by `rfl`. -/
+def _root_.Air2Lean.Func.noBody (f : Func) : Func := { f with params := #[], ret := 0, body := #[], raw := {} }
 
 /-- The dictionary of a packable type `t` (`packedOf`), at `f` without its body (`Func.noBody`):
 two functions that differ in their bodies only have equal dictionaries by `rfl`. -/
