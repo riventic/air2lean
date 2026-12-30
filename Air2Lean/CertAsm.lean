@@ -17,6 +17,8 @@ This module names no instruction model: a certificate rests on the premise ASM-0
 the definitions of its own rows only.
 -/
 
+open Zig
+
 namespace Air2Lean
 
 deriving instance ReflBEq, LawfulBEq for AsmSemantics
@@ -121,7 +123,8 @@ theorem asmOps_bits_int {f : Func} {t : TyId} {s : Bool} {w : Nat} (x : BitVec w
     (asmOps f).bits t (.int s w x) = pure (x.setWidth 128) := by
   show (match asmDict? f t with | some d => _ | none => _) = _
   rw [asmDict?_int ht h]
-  simp [intPacked, Zig.Packed.toBits]
+  show (if _ then pure ((if h : w = w then x.cast h else 0).setWidth 128) else _) = _
+  simp [intPacked]
 
 /-- The integer in the register of an output. -/
 theorem asmOps_ofBits (t : TyId) (x : BitVec 128) : (asmOps f).ofBits t x = match f.types[t]? with
@@ -145,29 +148,9 @@ theorem asmOps_ofBits (t : TyId) (x : BitVec 128) : (asmOps f).ofBits t x = matc
 theorem setWidth_register {w : Nat} (x : BitVec w) (h : decide (w ≤ 128) = true) : (x.setWidth 128).setWidth w = x := by
   rw [BitVec.setWidth_setWidth_of_le _ (of_decide_eq_true h), BitVec.setWidth_eq]
 
-/-! ## The block's fault -/
-
-/-- The rest of a run after a block that can fault: both sides of a step reach it with a result of their own. -/
-theorem isaFault_bind {α β : Type} (c : Option Zig.Isa.Fault) (x : α) (k : α → Result β) :
-    Zig.Asm.isaFault c x >>= k = match c with
-      | none => k x
-      | some .trap => throw .trap
-      | some .unspecified => throw .unspecified := by
-  match c with
-  | none => rfl
-  | some .trap => rfl
-  | some .unspecified => rfl
-
-theorem isaFault_map {α β : Type} (c : Option Zig.Isa.Fault) (x : α) (g : α → β) :
-    g <$> Zig.Asm.isaFault c x = Zig.Asm.isaFault c (g x) := by
-  match c with
-  | none => rfl
-  | some .trap => rfl
-  | some .unspecified => rfl
-
 attribute [air_sem] evalAsmAs asmEntryOf asmOutput asmInput runAsm asmBlock asmFinish asmGuard asmOld asmNew asmStore
   asmRegionAt asmWriteRegions asmEnv asmTyBits asmOps_load asmOps_ptr? asmOps_ofPtr asmOps_void asmOps_nat?_int
-  asmOps_store_int asmOps_store_ptr asmOps_bits_int asmOps_ofBits setWidth_register isaFault_bind isaFault_map ptrOf?
+  asmOps_store_int asmOps_store_ptr asmOps_bits_int asmOps_ofBits setWidth_register ptrOf?
   List.filter_cons List.filter_nil List.map_cons List.map_nil List.zip_cons_cons List.zip_nil_right List.zip_nil_left
   List.length_cons List.length_nil List.isEmpty_cons List.isEmpty_nil List.append_nil List.find?_nil Option.elim_some
   Option.elim_none Option.isNone_some Option.join_some Option.join_none
