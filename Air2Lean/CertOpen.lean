@@ -61,6 +61,15 @@ theorem openCall_typed {f : Func} {t : TyId} {α : Type} {enc : α → Value} {x
 (`air_air2lean_open_<i>`). The certificate proves by its laws (`Typed`) that the encoded arguments and results are
 values of their types. -/
 
+theorem packedOf_sig (f : Func) (name : String) (params : Array TyId) (ret : TyId) :
+    ∀ k t, packedOf { f with name, params, ret } k t = packedOf f k t
+  | 0, _ => rfl
+  | k + 1, t => by
+    have ih : packedOf { f with name, params, ret } k = packedOf f k := funext (packedOf_sig f name params ret k)
+    unfold packedOf
+    rw [ih]
+    rfl
+
 /-- The signature of a function has no part in its values' types. -/
 theorem valOkIn_sig (f : Func) (name : String) (params : Array TyId) (ret : TyId) :
     ∀ n t v, valOkIn { f with name, params, ret } n t v = valOkIn f n t v
@@ -68,8 +77,12 @@ theorem valOkIn_sig (f : Func) (name : String) (params : Array TyId) (ret : TyId
   | n + 1, t, v => by
     have ih : valOkIn { f with name, params, ret } n = valOkIn f n :=
       funext fun t => funext fun v => valOkIn_sig f name params ret n t v
+    have hp : packedStruct? { f with name, params, ret } = packedStruct? f := funext fun t => by
+      unfold packedStruct? packable?
+      rw [show packedOf (Func.noBody { f with name, params, ret }) (f.types.size + 1) t = packedOf f.noBody (f.types.size + 1) t
+        from packedOf_sig f.noBody name params ret _ t]
     unfold valOkIn
-    rw [ih]
+    rw [ih, hp]
     rfl
 
 theorem argsOk_cons_of {f : Func} {t : TyId} {ts : List TyId} {v : Value} {vs : List Value}
