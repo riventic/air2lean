@@ -498,22 +498,6 @@ def valueOf (v : Value) : Option (Func × TyId) → MemM Value
   | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
   | none => StateT.lift stuck
 
-/-- The value of a call reads the functions without their bodies. -/
-theorem valueOf_shell (key : Func → Val → Option String) (fs : List Func) (name : String) (v : Value) :
-    valueOf v (firstCall (fs.map fun f => (f, callTys key f)) name) =
-      valueOf v (firstCall (fs.map fun f => (shell f, callTys key f)) name) := by
-  simp only [firstCall]
-  induction fs with
-  | nil => rfl
-  | cons f l ih =>
-    simp only [List.map_cons, List.findSome?_cons]
-    cases (callTys key f).find? (·.1 == name) with
-    | none => exact ih
-    | some c =>
-      simp only [Option.map_some, valueOf]
-      rw [show shell f = f.withBody #[] {} from rfl, valOkIn_withBody]
-      rfl
-
 /-- The first call over the functions without their bodies: the same type. -/
 theorem firstCall_shell (key : Func → Val → Option String) (fs : List Func) (name : String) :
     firstCall (fs.map fun f => (shell f, callTys key f)) name =
@@ -531,6 +515,12 @@ theorem valueOf_map_shell (v : Value) (r : Option (Func × TyId)) :
   · simp only [Option.map_some, valueOf]
     rw [show shell f = f.withBody #[] {} from rfl, valOkIn_withBody]
     rfl
+
+/-- The value of a call reads the functions without their bodies. -/
+theorem valueOf_shell (key : Func → Val → Option String) (fs : List Func) (name : String) (v : Value) :
+    valueOf v (firstCall (fs.map fun f => (f, callTys key f)) name) =
+      valueOf v (firstCall (fs.map fun f => (shell f, callTys key f)) name) := by
+  rw [firstCall_shell, valueOf_map_shell]
 
 /-- The value of a model's call by the functions without their bodies: of the type of its first direct call, or of
 its signature. -/
