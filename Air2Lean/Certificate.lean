@@ -2120,8 +2120,18 @@ def enumSwitch (f : Func) : Bool :=
     | .switchBr (.inst x) .. => (insts.find? (·.id == x)).any (exhaustive ·.ty)
     | _ => false
 
-/-- The rule of an `enumSwitch`: a constructor's tag against the items' tags. -/
-def switchRules (f : Func) : List String := if enumSwitch f then ["BitVec.reduceBEq"] else []
+/-- Is there a `switch` of `f` on a `bool` or an error? Such a case has items and no ranges (`Sem.caseHit`). -/
+def itemSwitch (f : Func) : Bool :=
+  let tys := instTys f
+  (allInsts f.body).any fun i => match i.op with
+    | .switchBr v .. | .loopSwitchBr v .. =>
+      (valTy? tys v).any fun t => f.types[t]? matches some .bool | some (.errorSet _)
+    | _ => false
+
+/-- The rules of the comparisons in a `switch`: of an `enumSwitch`, a constructor's tag against the items' tags; of an
+`itemSwitch`, the interpreter's of an item. -/
+def switchRules (f : Func) : List String :=
+  (if enumSwitch f then ["BitVec.reduceBEq"] else []) ++ if itemSwitch f then ["itemEq", "List.isEmpty_nil"] else []
 
 /-- How a `simp` call opens the AIR `air` of `f`: by its definition, or by the facts of a function that
 stays `folded`, in the simp set (`openFacts`). -/
