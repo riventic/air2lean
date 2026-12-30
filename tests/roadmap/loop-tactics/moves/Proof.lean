@@ -20,6 +20,7 @@ theorem unwind_total (p q : Ptr) (len : BitVec 64) (xs ys : List (BitVec 32)) (h
       (fun r => ⟪r = pushSum xs []⟫ ⋆ up (arr p xs) ⋆ (FAssn.ex fun zs : List (BitVec 32) => up (arr q zs)) ⋆ plain) := by
   fsym [unwind]
 
+set_option maxHeartbeats 1000000 in
 /-- `balanced` decides whether the brackets of a text of at most 32 characters are balanced. -/
 theorem balanced_total (κ : StackPos) [κ.Budgeted] (p : Ptr) (len : BitVec 64) (xs : List (BitVec 8))
     (h : len.toNat = xs.length) :
@@ -27,6 +28,7 @@ theorem balanced_total (κ : StackPos) [κ.Budgeted] (p : Ptr) (len : BitVec 64)
       (fun r => ⟪r = if xs.length ≤ 32 then closes xs [] else false⟫ ⋆ room κ (stackCharge 32 1) ⋆ up (arr p xs) ⋆ unmetered) := by
   fsym [balanced]
 
+set_option maxHeartbeats 1000000 in
 /-- `heaped` makes the items a heap of the returned length. Its contents are said by what popping them all computes. -/
 theorem heaped_total (p q : Ptr) (len : BitVec 64) (xs ys : List (BitVec 32)) (h : len.toNat = xs.length)
     (hy : len.toNat = ys.length) :
