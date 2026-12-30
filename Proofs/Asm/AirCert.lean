@@ -16,7 +16,7 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `asm.divmod`: inst 2: a local that the translator and the semantics place differently
+* `asm.divmod`: inst 2: a local that an assembly block writes: `Locals` in the generated code, a stack block in the semantics
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization), but not
