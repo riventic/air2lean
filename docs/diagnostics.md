@@ -159,6 +159,12 @@ mode runs the same gate with the default bounds. The rejection is conservative: 
 under the smallest measured failing group. `--split-group-weight` and `--split-group-members`
 raise them for a build that raises `maxHeartbeats`.
 
+`ASM_NAME_COLLISION` (phase `program`, category `validation_failure`) marks a program with two different
+inline-assembly blocks whose generated definitions have the same name, which carries a 32-bit hash of the
+block ([generated-code.md](generated-code.md#inline-asm)). One of them would run as the other, so the CLI
+rejects the program before writing anything, naming both templates, and check-only mode runs the same
+gate. Renaming an operand of one block changes its hash (`tests/roadmap/asm-identity`, `collide.zig`).
+
 `diagnostics_observed` counts attempted diagnostic additions; it is not the total
 number of blockers in the inputs. Dependency reporting stops once truncated.
 Diagnostics follow sorted file inspection and local traversal order, then duplicate

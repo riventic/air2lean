@@ -686,7 +686,7 @@ A generic member (`inactiveUnionField`, `sentinelMismatch`) is an instance named
 
 ## Inline asm
 
-M21 (register operands, x86_64): one pure function per distinct (source template, ordered constraint list, operand widths) tuple. Two occurrences with the same source, constraints and widths share one function; its name carries a hash of that tuple (`Air2Lean/Emit.lean`'s `asmDefName` — not Lean's own `hash`, just stable within one generation run). Every operand is a register or a declared memory location, so the function is `BitVec` in, `BitVec` out (`Unit` for no output). An input may also carry a matching constraint (`0`) tying it to the sole output register — the standard idiom for a register-modify-in-place instruction (`bswap32`'s `bswap`).
+M21 (register operands, x86_64): one pure function per distinct *identity* (`Air2Lean/AsmIdentity.lean`): the architecture, the source template, each operand in order with its name, constraint, width and whether it is a region's pointer, the clobbers, the memory regions, and whether the instruction model defines the block. The names count: they decide which register each `%[name]` of the template is, so two blocks that differ only there compute different results. Two occurrences with equal identities share one function. Its name carries a 32-bit hash of the identity (not Lean's own `hash`); two identities with one hash stop the translation (`ASM_NAME_COLLISION`, [diagnostics.md](diagnostics.md)). Every operand is a register or a declared memory location, so the function is `BitVec` in, `BitVec` out (`Unit` for no output). An input may also carry a matching constraint (`0`) tying it to the sole output register — the standard idiom for a register-modify-in-place instruction (`bswap32`'s `bswap`).
 
 **Defined blocks (A02, premise [ASM-07](premises.md#asm-07)).** When the template's statements are all instructions of the target's instruction model (`ZigLean/Isa/X86.lean`, `ZigLean/Isa/A64.lean`; `air2lean --print-asm-isa-table`) and, on x86_64, the reviewed allowlist entry is `semantics := .isa`, the translator decodes the template at this op's operand widths (`Air2Lean/AsmIsa.lean`, `Air2Lean/AsmIsaA64.lean`, `Air2Lean/AsmIsaBlock.lean`) into a `Zig.Isa.X86.Block` (`Zig.Isa.A64.Block`) with its declared inputs, outputs, early-clobber outputs and clobbers, and emits:
 
@@ -743,7 +743,7 @@ def bswap32 (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
 
 ### Effect contract: read-write and memory operands, aliases, clobbers (A01)
 
-A01 extends the accepted constraints only where the effect is explicit (`Air2Lean/AsmContract.lean`, `ZigLean/Asm.lean`, premise [ASM-03](premises.md#asm-03)). Register-only ops keep their translation and name. An op with a read-write output, a memory output or a registry-approved `"memory"` clobber is named `airIsaFx_<hash>` when the instruction model covers it (`airAsmFx_<hash>` as an opaque otherwise; same hash):
+A01 extends the accepted constraints only where the effect is explicit (`Air2Lean/AsmContract.lean`, `ZigLean/Asm.lean`, premise [ASM-03](premises.md#asm-03)). Register-only ops keep their translation and name. An op with a read-write output, a memory output or a registry-approved `"memory"` clobber is named `airIsaFx_<hash>` when the instruction model covers it (`airAsmFx_<hash>` as an opaque otherwise):
 
 | Constraint | Operand | Translation |
 |---|---|---|

@@ -8,7 +8,8 @@ import Air2Lean.FastMath
 /-! Check-only diagnostic collection. No compiler or proof checker runs here. The emitter runs
 only on a fully accepted program, so that an arm the checker failed to exclude is rejected here
 as in the CLI (`EMITTER_PLACEHOLDER`), and so is a recursive group that no split fits
-(`RECURSIVE_GROUP_LIMIT`); its output is discarded. -/
+(`RECURSIVE_GROUP_LIMIT`), or two assembly blocks of one generated name (`ASM_NAME_COLLISION`); its
+output is discarded. -/
 namespace Air2Lean.Diagnostics
 open Lean
 
