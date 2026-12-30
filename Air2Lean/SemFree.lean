@@ -328,7 +328,7 @@ theorem evalAtomic_off {Tgt : Type} (i : Inst) (hf : freeOp x i.op = true) :
 theorem asmCell?_off {o : AsmOperand} (ho : ∀ v, o.ref = some v → freeVal x v = true) :
     asmCell? f env o = asmCell? f env' o := by
   cases h' : o.ref with
-  | none => simp only [asmCell?, h']
+  | none => simp only [asmCell?, h', Option.bind_none]
   | some r => simp only [asmCell?, h', Option.bind_some, operand_off h f (ho r h')]
 
 theorem asmCells_off (op : Op) (hf : freeOp x op = true) : asmCells f env op = asmCells f env' op := by
