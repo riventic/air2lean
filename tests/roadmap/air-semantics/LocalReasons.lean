@@ -78,6 +78,7 @@ def main : IO UInt32 := do
       failed := failed + 1
       IO.println s!"check FAILED {name}"
       IO.println s!"  {got}"
+  IO.println s!"checks: {checks.length}, failed: {failed}"
   return if failed == 0 then 0 else 1
 
 end LocalReasons
