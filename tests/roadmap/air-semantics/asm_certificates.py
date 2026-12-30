@@ -36,12 +36,13 @@ PARTS = {
     'Env': ('asm-effects/air-env/*', ['asm_env.elapsed', 'asm_env.loadm', 'asm_env.random', 'asm_env.ticks'],
             {'asm_env.copy': PLACED, 'asm_env.fill': PLACED, 'asm_env.rand64': PLACED}, []),
 }
-# The halves of ASM-07 that the certificates rest on. No block of `Env` has an instruction model.
+# The halves of ASM-07 that the certificates rest on. `Clock` has the functions of `Env` that only read the environment.
 PREMISES = {
     'Pack': {'ASM-07', 'ASM-07/aarch64'},
     'Blocks': {'ASM-07', 'ASM-07/x86_64'},
     'Effects': {'ASM-07', 'ASM-07/x86_64'},
-    'Env': set(),
+    'Env': {'ASM-07', 'ASM-07/x86_64'},
+    'Clock': set(),
 }
 # The definitions that answer the two blocks of `Pack`.
 RGB, BGR = 'airIsa_155194516', 'airIsa_1453363732'
@@ -150,6 +151,10 @@ def main():
     test_lean.LEAN_SLOTS = threading.Semaphore(args.jobs)
     with tempfile.TemporaryDirectory() as tmp:
         parts = [(namespace, *certify_part(args.binary, namespace, Path(tmp))) for namespace in PARTS]
+        clock = Path(tmp) / 'Clock'
+        clock.mkdir()
+        parts.append(('Clock', *test_lean.certify_some(args.binary, FIXTURES / 'asm-effects/air-env/0.17.1', 'asm_env.',
+                                                       ['elapsed', 'random', 'ticks'], clock, 'Clock')))
         test_lean.together([(check_part, *part) for part in parts])
     print('certificates of assembly blocks: passed')
 

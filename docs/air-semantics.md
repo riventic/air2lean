@@ -2052,12 +2052,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-30: 22602 functions in 1507 translations, 716 of them rejected and 21886 accepted. `Sem` covers
-21728 of the accepted ones. The generator writes a certificate for 12628. That is an upper bound, not the number that
-Lean accepts: 966 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
+On 2026-12-30: 22697 functions in 1527 translations, 716 of them rejected and 21981 accepted. `Sem` covers
+21823 of the accepted ones. The generator writes a certificate for 12821. That is an upper bound, not the number that
+Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
-with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 557 of the
-12628 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 569 of the
+12821 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22 a reason
@@ -2107,12 +2107,12 @@ repeats only the certificates that it changes, one of `Sem.lean` repeats all.
 On 2026-12-27 (macOS and Linux hosts together): 1273 different certificates for 6714 functions; 5744 functions
 check and 970 are named. That took 11.1 hours of Lean, at most 450 s for one certificate; one process may take
 12000 MiB. So the full run is one of main health or a nightly job, not of a pull request, and no job runs it yet.
-Four of the 970 check since then (`opaque_ptrs.optErase` at each version) and are no longer named.
+Twenty of the 970 check since then (`opaque_ptrs.optErase` at each version, and 16 functions of `asm-crc32`
+with a long name) and are no longer named.
 
 | Cause in `certificate-failures.json` | Functions | Translations |
 |---|---|---|
 | elaboration above 12000 MiB (the kernel evaluation `policies`, or the proofs of loops and concurrent functions) | 934 | 67 |
-| recursion depth in the lookup of a long function name | 16 | 6 |
 | recursion depth of a quoted function | 12 | 4 |
 | the big-endian encoding of an integer with excess alignment stays an unreduced `if` | 2 | 1 |
 | step of a loop body: heartbeat timeout | 2 | 1 |
@@ -2321,7 +2321,7 @@ and calls through a pointer that can reach a registry model 20 (20). A `volatile
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2644, an operand outside it 1265,
-a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 957, a local that
+a certificate that Lean rejects 950 (`certificate-failures.json`), an access through a pointer outside it 957, a local that
 the translator and the semantics place differently 573, a store of a type outside it 562. A block of inline assembly
 keeps 37 outside: 34 by an output into a local that the generated code has in `Locals`, 2 by a device contract and 1 by a spin hint.
 
