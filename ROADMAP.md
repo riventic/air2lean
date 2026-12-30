@@ -48,7 +48,7 @@ In the order in which it should be finished.
 | [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | at 8f466e0fbb 43 of 45 parts pass; part 5: #1660; part 11: `claude/v02-carry-total`; then all parts again |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
 | [P09](#p09-generated-invariants) | loop families without a generator (44 loops); join states of the patched arena's `alloc` | next families below |
-| [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | `claude/v01-asm-semantics`, `claude/v01-futures`; steps 7 to 9 |
+| [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | all but 138 functions of the census; steps 8 and 9 |
 | [V02](#v01-and-v02-certified-translation) | a certificate that Lean accepts for every accepted translation | `claude/v02-certs-accepted`; steps 7, 10 and 12 below |
 
 ### E03: environment operations
@@ -91,8 +91,8 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 21,972 functions of the committed exports that the translator accepts, the semantics covers 21,814
-(2026-12-30), and the generator writes a certificate for 12,732 (Lean checks 11,197, rejects 966, and 569 need
+Of the 21,972 functions of the committed exports that the translator accepts, the semantics covers 21,834
+(2026-12-30), and the generator writes a certificate for 12,735 (Lean checks 11,200, rejects 966, and 569 need
 compiler metadata that the check lacks). Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
 at da969df82f, 865 are accepted since #1645; 198 of `interfaces/air` are rejected and not pinned. A complete run is owed
@@ -106,7 +106,7 @@ operations (63).
 | 4 | No canonicalizer step is trusted (#1622) | done |
 | 5 | A certificate states its theorem about the raw function, checked in the kernel (#1631) | done, but for the functions of [raw-theorem-gaps](docs/engine-ledger.md#row-raw-theorem-gaps) and the theorems over all schedules |
 | 6 | Globals, function addresses, `threadlocal`, `extern` (#1591) | done, but for certificates of a spawn in a program with `threadlocal` globals |
-| 7 | Calls: registry models, libm, `@returnAddress` (#1624, #1632) and calls through a pointer (#1634, #1644): done. Open interfaces and converted arguments: done (#1649). Inline assembly (#1667) and futures (#1671): semantics done, certificates open. Open: a registry model behind a pointer ([sem-model-behind-pointer](docs/engine-ledger.md#row-sem-model-behind-pointer)); the rows of the OS model run (#1637) and have no certificate rule yet ([sem-os-rows](docs/engine-ledger.md#row-sem-os-rows)) | - |
+| 7 | Calls: registry models, libm, `@returnAddress` (#1624, #1632) and calls through a pointer (#1634, #1644): done. Open interfaces and converted arguments: done (#1649). Inline assembly (#1667) and futures (#1671): semantics done, certificates open. A registry model behind a pointer: done (#1676). Open: the rows of the OS model run (#1637) and have no certificate rule yet ([sem-os-rows](docs/engine-ledger.md#row-sem-os-rows)) | - |
 | 8 | Values in memory at every pointer width and byte order (#1593), pointers to vector lanes, big-endian bit-pointers and runtime lane stores (#1627). Open: `volatile` pointers (10 functions, [v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | done, but for the 10 functions |
 | 9 | Remaining instruction arms: flagged floats and float `@divExact` with safety. Casts, comparisons, packed and union fields: #1621; operands with undefined parts: #1640; NaN constants: #1641 | - |
 | 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), `std.Io` in memory (e). Done: every type with a dictionary in memory (#1639), bit-pointers and lane pointers (#1642), packed structs as values, in memory, in atomic ops and compared (d, #1647, #1650, #1658), labelled switches (#1666) | `claude/v02-memory-rules` for c; handoff `claude/v02-arrays` for b |
