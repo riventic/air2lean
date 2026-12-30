@@ -114,9 +114,11 @@ def write (name prog source : String) (program : Program) (base : Option Base :=
   -- The evaluation over the rows.
   let owner := ((base.filter (·.written.rows == rows)).map (·.written.name)).getD name
   let numbers (xs : Array String) := list (toString <| place ·) xs.toList
+  -- As the theorem has them: a function whose address is taken twice is there twice (`Eval.refs`).
+  let taken := (Eval.refs program.funcs).toArray.map (·.2)
   if owner == name then
     lines := lines ++ #[s!"/-- The rows of the functions of `{prog}`. -/\ndef {name}_rows : List {eval}Fn :=\n  [{",\n    ".intercalate rows.toList}]\n",
-      s!"{heartbeats (table.size / 16)}theorem {name}_table : {eval}policies {codes}.length {name}_rows {numbers program.modelNames} {numbers (refs.map (·.2))} =\n" ++
+      s!"{heartbeats (table.size / 16)}theorem {name}_table : {eval}policies {codes}.length {name}_rows {numbers program.modelNames} {numbers taken} =\n" ++
       s!"    [{",\n      ".intercalate (table.toList.map (printPolicy ·.2))}] :=\n  {eval}policies_of (by decide +kernel)\n"]
   let entry (p : String × TickPolicy) : String :=
     s!"({p.1.quote}, \{ loop := {bool p.2.loop}, entry := {bool p.2.entry}, frame := {bool p.2.frame} })"

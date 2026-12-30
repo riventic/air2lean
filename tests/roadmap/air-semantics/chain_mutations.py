@@ -30,8 +30,8 @@ CHAIN = {
     'chain-skips-obligation': one('if s.rel.within r && s.ok f then chain', 'if s.rel.within r then chain',
                                   '', proof=['chain_bound']),
     # A name that a body calls, neither a panic handler nor closed over.
-    'chain-names-open': one('(cs.all fun c => (panicOf? c).isSome || called.contains c) = true', 'cs.all (fun _ => true) = true',
-                            '', proof=['closed_of_calls']),
+    'chain-names-open': one('(cs.all fun c => called.any (Eval.sameName c) || (panicOf? c).isSome) = true',
+                            'cs.all (fun _ => true) = true', '', proof=['closed_of_calls']),
     # A call through a pointer that can reach a function outside the names.
     'chain-pointers-open': one('(ptrs = false ∨ (p.fnTargets f).all called.contains = true)', '(ptrs = false ∨ ptrs = true)',
                                '', proof=['closed_of_calls']),
