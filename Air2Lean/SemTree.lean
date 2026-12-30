@@ -202,17 +202,18 @@ def Answers (Tgt : Type) (p : Prog) [Environment Tgt p] (H : Oracle) (name : Str
 theorem Lifts.of_others {conc : List String} {G : Oracle (ConcM Tgt)} (hc : Found p conc)
     (hm : ∀ name args, name ∉ conc → Answers Tgt p H name args (G name args)) : Lifts p conc G H := fun name args => by
   refine ⟨fun h => ?_, fun h => ?_, fun h ho hn => ?_⟩
-  · rcases hm name args fun hn => ?_ with he | ⟨ho, _⟩
+  · have hn : name ∉ conc := fun hn =>
+      have ⟨_, hl⟩ := hc.lookup name hn
+      Bool.false_ne_true ((isModel_of_lookup hl).symm.trans h)
+    rcases hm name args hn with he | ⟨ho, _⟩
     · rw [he, others, ite_eq_left h]
     · exact (Bool.false_ne_true ((isModel_of_isOpen ho).symm.trans h)).elim
-    · have ⟨_, hl⟩ := hc.lookup name hn
-      exact Bool.false_ne_true ((isModel_of_lookup hl).symm.trans h)
-  · rcases hm name args fun hn => ?_ with he | ⟨_, hx⟩
+  · have hn : name ∉ conc := fun hn =>
+      have ⟨_, hl⟩ := hc.lookup name hn
+      Bool.false_ne_true ((isOpen_of_lookup hl).symm.trans h)
+    rcases hm name args hn with he | ⟨_, hx⟩
     · rw [he, others, ite_eq_right (Bool.eq_false_iff.mp (isModel_of_isOpen h)), ite_eq_left h]
-      exact PartialOrder.rel_refl
     · exact hx
-    · have ⟨_, hl⟩ := hc.lookup name hn
-      exact Bool.false_ne_true ((isOpen_of_lookup hl).symm.trans h)
   · rcases hm name args hn with he | ⟨h', _⟩
     · rw [he, others, ite_eq_right (Bool.eq_false_iff.mp h), ite_eq_right (Bool.eq_false_iff.mp ho)]
     · exact (Bool.false_ne_true (ho.symm.trans h')).elim
@@ -312,7 +313,7 @@ theorem runConc_of_not_mem {p : Prog} [Models p] [Environment Tgt p] {names conc
 /-- The semantics answers the names outside `conc` with `runOn`'s. -/
 theorem runConc_lifts (p : Prog) [Models p] [Environment Tgt p] (names conc : List String) :
     Lifts p conc (runConc Tgt p names conc) (runOn p names) := fun _ args =>
-  ⟨fun h => by rw [runConc_of_model h, runOn_of_model h], fun h => by rw [runConc_of_open h]; exact PartialOrder.rel_refl,
+  ⟨fun h => by rw [runConc_of_model h, runOn_of_model h], fun h => by rw [runConc_of_open h],
     fun hx ho hn => runConc_of_not_mem hx ho hn args⟩
 
 /-- Every selected concurrent function satisfies its equation under `G` on well-typed arguments. -/
