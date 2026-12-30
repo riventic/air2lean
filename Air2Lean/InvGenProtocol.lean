@@ -512,13 +512,14 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
       same := same.filter fun c => start c == some n
       -- (without a step before the loop the proof's premise says where the thread is: a start or another loop's end)
       let some step := entry.step? | continue
+      let first' := place.replaceFVar v (mkNatLit n)
+      let given ← text first'
       forallTelescope (← statementOf step) fun ys concl => do
         let some (_, Q) := stepOf? concl | throwError "not a step `{step}`"
         readPost step Q fun first => do
-          let first' := place.replaceFVar v (mkNatLit n)
           unless ← hasInstance first' after.vars first.place (ys ++ first.vars) do
             throwError "the loop is entered at the place `{← text first.place}` (the step `{step}`), and the local \
-              `{shown}`, which is {n} there, gives `{← text first'}`"
+              `{shown}`, which is {n} there, gives `{given}`"
     let count (c : Counter) := mkAppM ``BitVec.toNat #[c.value]
     let value ← count main
     let own := (← bounds.mapM fun b => mkAppM ``LE.le #[value, b]) ++ (← same.mapM fun c => do
@@ -531,12 +532,15 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
     let hidden := if target.isFVar && xs.contains target then #[target] else #[]
     let doc := s!"The invariant of `{name}`, a loop whose iterations move the thread: the place, which the step \
       `{relName ns rule}` gives,\nis the one at the local `{shown}`."
+    -- (the hidden variable gives its name to the program's)
+    let lctx := hidden.foldl (fun l x => l.setUserName x.fvarId! `_) (← getLCtx)
     let write (K? : Option Expr) : MetaM String := do
       let parts ← match K? with
         | some K => (getStructureFields (← getEnv) code.struct).mapM (mkProjection K)
         | none => pure #[]
       render ns name doc rule xs after code (some (s, own)) hidden fun e =>
         (e.replaceFVars hidden (hidden.map fun _ => Tgt)).replaceFVars code.fields parts
+    withLCtx lctx (← getLocalInstances) do
     if code.struct.isAnonymous then write none
     else withLocalDeclD `K (mkAppN (← mkConstWithLevelParams code.struct) code.params) fun K => write (some K)
 
@@ -581,7 +585,7 @@ def elaborate (ns : Name) (text : String) : MetaM Unit := do
   let (_, msgs) ← Lean.Elab.process s!"namespace {ns}\n{opens}\n\n{text}\nend {ns}\n" (← getEnv) {}
     (some "<air2lean-invgen check>")
   for m in msgs.toList do
-    if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString} DBG {text}"
+    if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString}"
 
 /-- The loop with the body `body` and the exit test `again`, which the program `runner` reaches. -/
 def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (rules : Array Name) :
