@@ -506,9 +506,9 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     hth₆ hat₆ hq₆ hgr₆
   -- the asyncs
   simp only [StateT.run_modify, pure_bind]
-  refine WP.bind (WP.mono ?_ (WP.loop _ _ (spawnInv rM) (fun _ => 0) (spawnPost rM)
+  refine WP.bind (WP.mono ?_ (WP.loop _ _ (groupCounter.loop13.inv rM) (fun _ => 0) (spawnPost rM)
     (loop13_body rM hpM io) { c := cPtr, g := gPtr, local10 := 0 } G0 m₆ d
-    ⟨hc₆, by decide, 0, Nat.le_refl _, by simpa using hi₀⟩))
+    ⟨hc₆, 0, 0, rfl, by decide, Nat.le_refl _, by simpa using hi₀⟩))
   rintro ⟨e, s'⟩ G₁ m₇ d₁ ⟨rfl, hc₇, k, hk3, hi₇⟩
   -- `Group.await`: a stop, the take of the tasks, then the joins
   simp only [StateT.run_bind]
