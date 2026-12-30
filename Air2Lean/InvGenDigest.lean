@@ -16,6 +16,11 @@ steps `lo ≤ u < n`. A step that reads another changed value has that one's fol
 is, a client says of the function: `foldUp_items`, `foldUp_vectorFrom`. The generator knows no specification function,
 and `fsym` checks the step.
 
+The value of an operation that may fail (a checked product, a flagged float operation) comes from a given equation, whose
+premises the generator cannot show: its check of the step assumes them at the locals of the iteration, the invariant's doc
+comment lists them, and the walk of a client has to show them. With the rule of a load from a region of bytes given
+(`Value.isRegionLoad`), the arrays that the loop only reads are owned as regions with known first items.
+
 The family is asked after the counted loops (`Air2Lean/InvGen.lean`), whose invariants are sums.
 -/
 
