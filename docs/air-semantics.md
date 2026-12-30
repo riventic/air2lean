@@ -2127,7 +2127,7 @@ On 2026-12-28, with the rules of batches 40 and 41 and `PolicyEval`, these fixtu
 | `emit-large` | 45 | 0 | 45 |
 
 On 2026-12-28 Lean rejected 198 of the 473 (ledger `certificates-not-elaborated`). All 166 functions of `kinds` needed
-more than 12000 MiB for one certificate; now the largest takes 8867 MiB and 1068 s, since facts about the whole program
+more than 12000 MiB for one certificate; now the largest takes 8862 MiB and 969 s, since facts about the whole program
 are stated once and read by place. For 32 functions of `lists`, `pair`, `scalars` and `wide`, the theorem
 `runConc_le_gen` compared names by evaluating the definitions; now it has a proof for each name (`Sem.Arms`).
 
