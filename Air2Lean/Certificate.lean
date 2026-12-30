@@ -4207,14 +4207,14 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       else s!"(r : {E} × {L})\n    (hr : ((Zig.loop ({app xs}) {again}).run s).run = some (.ok r))"
     let rr := if rm.mem then "r.1.1" else "r.1"
     let on (e : String) := s!"Exit.again {n} {e} = false ∧ exitOk {info.blocks} {info.parents} {e} = true"
-    let empty := stateMap "({} : Frame)"
+    let empty := s!"fun s : {L} => {F "({} : Frame)" "s"}"
     if rm.conc.isSome then
       out := out ++ #[
         s!"theorem {d}_loop{n}_exits {vb}{xBinders} (s : {L}) :",
         s!"    Returns (fun r => {on s!"({enc} r.1)"}) ((Zig.loop ({app xs}) {again}).run s) := by",
         s!"  let env : Env := {envTerm}"] ++
         (if (info.pend? d).isSome then #[
-          s!"  refine returns_of_map (P := fun r => {on "r.1"}) (f := {info.resMap d enc empty}) ?_",
+          s!"  refine returns_of_map (P := fun r => {on "r.1"}) (f := {info.resMap d enc s!"({empty})"}) ?_",
           s!"  rw [← {d}_loop{n}_comm {commArgs}]",
           s!"  exact {info.exitsOk} _", ""]
         else #[
@@ -4662,7 +4662,8 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
     s!"        Exit.again {n} ({enc} {result}) = false ∧ exitOk {bs} {ls} ({enc} {result}) = true := by",
     s!"      let env : Env := {envTerm}",
     s!"      exact {if mem then "ok_transfer_le" else "ok_transfer_pure_le"}{if (info.pend? d).isSome then "_exit" else ""} (F := fun s : {L} => {frame "({} : Frame)" "s"})",
-    s!"        {if (info.pend? d).isSome then s!"{info.exitsOk} {canonComm}" else s!"{canonComm} {info.exitsOk}"} r hr"]
+    if (info.pend? d).isSome then s!"        {info.exitsOk} {canonComm} r hr"
+      else s!"        {canonComm}\n        {info.exitsOk} r hr"]
   -- A captured slice is `p<k>` with its items, any other value is read from the environment.
   let decode (i : Nat) (id : InstId) : String :=
     if (decl.viewAt i).isSome then s!"a{i}" else (scalar id).decT s!"(env.val {id})"
