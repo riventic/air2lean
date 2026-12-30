@@ -115,6 +115,8 @@ MUTATIONS = {
                                'policies_table', 'once'),
     'policy-lookup-place': ('Errors', 'lookup_of_place policies_names 0 rfl rfl', 'lookup_of_place policies_names 1 rfl rfl',
                             'lookup_digitOrZero', 'once'),
+    # The equation of a call's answer (`Sem.answer_at`) at another name's place.
+    'gen-equation-place': ('Errors', 'answer_at gen_names 0 rfl args', 'answer_at gen_names 1 rfl args', 'gen_at_0', 'once'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
     'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
     'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),

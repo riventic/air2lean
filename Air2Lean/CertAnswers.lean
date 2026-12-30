@@ -39,8 +39,8 @@ theorem names_of_acc : ∀ {ss : List String} {acc : List Nat}, distinctNames ac
     · exact fun hx => hs t ht (List.mem_cons_of_mem _ hx)
 
 /-- The names of the list are different, from one evaluation in the kernel. -/
-theorem names_of {arms : List (String × (List Value → β))} (h : distinctNames [] (arms.map (·.1)) = true) :
-    (arms.map (·.1)).Nodup := (names_of_acc h).1
+theorem names_of {arms : List (String × (List Value → β))} {names : List String} (hn : arms.map (·.1) = names)
+    (h : distinctNames [] names = true) : (arms.map (·.1)).Nodup := hn ▸ (names_of_acc h).1
 
 /-- The answer for the name at place `i`: no comparison of names. -/
 theorem answer_at {other : String → List Value → β} {arms : List (String × (List Value → β))} (h : (arms.map (·.1)).Nodup)

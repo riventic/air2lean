@@ -132,6 +132,15 @@ the length, arrays are lists to it, and it keeps what it has computed until the 
 `Air2Lean.PolicyCert.write` writes these theorems for any quoted program. The exported program (`rawPolicies`) takes
 the rows of the functions that no rewrite changed from `policies`, and the table too if all rows are equal.
 
+Other facts about the whole program are stated once and read by place, not found by name again:
+
+* A function's lookup and step policy are its place in the program (`Eval.lookup_of_place`, `Program.tickPolicy_of_tickPolicies`).
+* The oracles `gen` and `genC` are lists of the generated definitions (`Sem.answer`, `Air2Lean/CertAnswers.lean`). The
+  equation `gen_at_i` of a name is its place in the list, and `simp` has these equations in the set `air_gen`.
+* `plain_i` states for 32 callees at once that they are no panic handler and have no thread or OS model
+  (`Air2Lean/CertCallees.lean`). The symbols of these models are numbers that the library computes (`Eval.modelCodes`).
+* `fnTable_i` is the table of a function type, for all calls through a pointer (`Air2Lean/CertIndirect.lean`).
+
 A requested certificate that cannot be built at all (the compiler metadata of a recursive
 group, an inconsistent proof clique) fails the
 whole translation closed with one `--air-certificate: cannot build the AIR certificate, nothing

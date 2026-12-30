@@ -349,9 +349,9 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       "  refs_of_shells rawShells", "", "-- The exported program's step policy."] ++
     (PolicyCert.write "rawPolicies" "rawProgram" "raw" raw (some {
       written := (PolicyCert.write "policies" "program" "source" program).2, same, refs := "rawRefs" })).1
-  lines := lines ++ #["theorem rawPolicies_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names", ""] ++
+  lines := lines ++ #["theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names", ""] ++
     (frag.filter has?).map (fun f =>
-      s!"theorem rawLookup_{index f.name} : rawProgram.lookup {str f.name} = some raw_{index f.name} :=\n  _root_.Air2Lean.Eval.lookup_of_place rawPolicies_names {index f.name} rfl rfl\n" ++
+      s!"theorem rawLookup_{index f.name} : rawProgram.lookup {str f.name} = some raw_{index f.name} :=\n  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names {index f.name} rfl rfl\n" ++
       s!"theorem rawTick_{index f.name} : rawProgram.tickPolicy {str f.name} = {Certificate.tickValue rawPolicies[index f.name]!.2} :=\n  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies {index f.name} rfl") ++ #[""]
   let run := "run rawProgram"
   for r in [Rel.eq, .le, .ub] do

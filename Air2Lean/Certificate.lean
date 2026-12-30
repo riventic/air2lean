@@ -5699,7 +5699,7 @@ private def answersCert (name oracle monad doc other : String) (arms : Array (St
   let deep := PolicyCert.depth arms.size
   let arm (a : String × String) := s!"  ({str a.1}, fun {if (a.2.splitOn "args").length > 1 then "args" else "_"} =>\n    {a.2})"
   #[s!"{deep}def {name}Arms : List (String × (List Value → {monad} Value)) := [\n{",\n".intercalate (arms.map arm).toList}]\n",
-    s!"{deep}theorem {name}_names : ({name}Arms.map (·.1)).Nodup := names_of (by decide +kernel)\n",
+    s!"{deep}theorem {name}_names : ({name}Arms.map (·.1)).Nodup :=\n  names_of (names := {list (str ·.1) arms}) rfl (by decide +kernel)\n",
     s!"/-- {doc} -/\ndef {name} : {oracle} := answer ({other}) {name}Arms\n"] ++
   (arms.zipIdx.map fun (a, i) =>
     s!"{deep}@[local air_gen] theorem {name}_at_{i} (args : List Value) : {name} {str a.1} args =\n    {a.2} :=\n  answer_at {name}_names {i} rfl args") ++ #[""]

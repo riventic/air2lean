@@ -161,7 +161,7 @@ def indirectFacts (program : Program) (funcs : Array Func) (f : Func) (air : Str
         | some tn => s!"pure (_root_.Air2Lean.Callee.env {tn.quote})" | none => "throw .illegal"}) :=",
       s!"  _root_.Air2Lean.Program.fnAt_rows (rows := {printRows rows}) (last := {match last with
         | some tn => s!"some {tn.quote}" | none => "none"})",
-      s!"    (_root_.Air2Lean.Program.fnRowsAt_of rfl fnTable_{k} {if last.isSome
+      s!"    (_root_.Air2Lean.Program.fnRowsAt_of (by decide +kernel) fnTable_{k} {if last.isSome
         then s!"(_root_.Air2Lean.Program.fnLast_open (by decide +kernel) fnOpen_{k})"
         else "(_root_.Air2Lean.Program.fnLast_closed (by decide +kernel))"}) q"]
   let targets := (program.fnTargets f).map String.quote
