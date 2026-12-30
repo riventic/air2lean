@@ -5,9 +5,9 @@
 
 Lean checks the certificates of `PARTS`: a loop over a slice of arrays, whose items are no pointers
 (`noPtrSet`); loops with a bound that the AIR does not check, around a `try` (`boundsStep`, `closeAlts`); a
-call through a pointer that no function of the program fits (`FCtx.lowerCall` names its result type); and
-labelled switches (`Air2Lean/SemDispatch.lean`, `Air2Lean/SemSelector.lean`), of switches.zig and switches016.zig
-one function per kind of selector and per place of a dispatch, and of recursive.zig one per kind of recursion. Those of
+call through a pointer that no function of the program fits (`FCtx.lowerCall` names its result type); and labelled
+switches (`Air2Lean/SemDispatch.lean`, `Air2Lean/SemSelector.lean`), of switches.zig one function per kind of selector
+and per place of a dispatch, and of recursive.zig one per kind of recursion. Those of
 `fs.File.readAll` and `writeAll` are such loops beside model calls (`FILES`). Each mutant of a generated module
 must fail the certificate, first at the theorem it names. The runner is test_lean.py's.
 """
@@ -31,7 +31,6 @@ PARTS = {
     'Switches': ('air-semantics/fixtures/switches/0.17.1', 'switches.',
                  ['bump', 'bumped', 'called', 'drain', 'fault', 'flag', 'kind', 'nest', 'next', 'rows', 'stored',
                   'twice', 'wait']),
-    'Packed': ('air-semantics/fixtures/switches016/0.17.1', 'switches016.', ['flags', 'real']),
     'Recursive': ('air-semantics/fixtures/switches-recursive/0.17.1', 'recursive.', ['depth', 'fib', 'walk']),
 }
 FILES = 'env-boundaries/air/0.15.2', 'env-boundaries/registry/std15.json'

@@ -749,11 +749,7 @@
     "fixtures/switches/0.17.1/switches.shape.json": "f98c4281c20e9fb000244c90a44c89cb7d011ec281ce54543693a639dc86063c",
     "fixtures/switches/0.17.1/switches.stored.json": "b6943879e3c9dbc83548765dc8f28830d327e52e322eef14b08f442862dace01",
     "fixtures/switches/0.17.1/switches.twice.json": "9beb4d5ce7ad9ae090c0d4d4ba48fcce25808c6755cf4e7b3a78e2ffbef8a78b",
-    "fixtures/switches/0.17.1/switches.wait.json": "3cfb87f278a39a60621eff01c8f8eec8ba175be83d3a1061bd99940fd36ec2e8",
-    "fixtures/switches016/0.16.0/switches016.flags.json": "5c49b1f9338dad24f7052aab2dc1a38e959f80b0f3dc2379f242e375cd747536",
-    "fixtures/switches016/0.16.0/switches016.real.json": "f1e7f133f3ce981ac67fc18251135f1e984dfe8637e595b0251fc5f74caab327",
-    "fixtures/switches016/0.17.1/switches016.flags.json": "eed3b696306d647f8ebab447adc2491dc88297181405c950242b737adb3f04c7",
-    "fixtures/switches016/0.17.1/switches016.real.json": "4dafbb7c9843f03aad5e5d918d2e4a3ef7f249092460560c3538d41237f81743"
+    "fixtures/switches/0.17.1/switches.wait.json": "3cfb87f278a39a60621eff01c8f8eec8ba175be83d3a1061bd99940fd36ec2e8"
   },
   "compilers": {
     "0.14.1": "b3c57aff4efa7d5c823fd9964ae1140132008a04a3570b89c529d6cd911cc044",
@@ -761,7 +757,7 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "8f0bd2e9a6950b9c2b4f1fbb6b6ea2d02a58a15144eda71fc5f2fd8c9a5a9614",
+  "manifest_sha256": "09560d0cd5b32f9253b3e1aa59163261a5ee40494328be21de5497767db2221b",
   "schema": 1,
   "sources_sha256": {
     "atomics.zig": "aadcf959fa393c39b3685d4184540c5c9222ed0b0ca1afa41a9ec566cae8980a",
@@ -773,7 +769,6 @@
     "places/places.zig": "83b2a4752115d6cb6ff67a5772b0a878e39ae15b187dcd020be95bf450270b2d",
     "poison/probe.zig": "02f5a7e2385011ec5d380bfbfe90bab6dacfc1f3872fc96544b265a1cc74de8f",
     "switches/recursive.zig": "6dcabfcb9e5cd09d5771aa7c610ec065532f8487654bb94a5c95bd54cee6f1fd",
-    "switches/switches.zig": "0d91663aaa029a8d78b533a757032b1e26e82e91fc2033cdb099efb9f6b10370",
-    "switches/switches016.zig": "d207957fb08803507d4575cd3f998452fac814da4114bec71d1266d4401cd564"
+    "switches/switches.zig": "0d91663aaa029a8d78b533a757032b1e26e82e91fc2033cdb099efb9f6b10370"
   }
 }

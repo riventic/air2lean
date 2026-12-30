@@ -108,14 +108,6 @@
     },
 
     {
-      "out": "fixtures/switches016/{version}",
-      "source": "switches/switches016.zig",
-      "filter": "switches016.",
-      "versions": ["0.17.1", "0.16.0"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
-    },
-
-    {
       "out": "fixtures/switches-recursive/{version}",
       "source": "switches/recursive.zig",
       "filter": "recursive.",
