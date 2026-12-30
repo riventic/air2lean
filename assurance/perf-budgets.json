@@ -1119,11 +1119,11 @@
           "Proofs.Asm.Proofs"
         ],
         "accepted_output": {
-          "bytes": 4928,
-          "sha256": "eab97180a9d9379d58fcdd15d6403440921d3bca71216c37b9d16d280dad042b",
+          "bytes": 4920,
+          "sha256": "0786baa3bc73013c9c4814e98acc43559d5f94af537e3d105c5c32c6a6aa42ec",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}"
+          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}",
+          "revision": "83ac09ad3414d5e3e06d9660ff8d5d3dd40ff21a"
         }
       }
     },
@@ -2442,11 +2442,11 @@
           }
         },
         "accepted_output": {
-          "bytes": 4924,
-          "sha256": "4e02538d0c648805f2caac643dd77e46d89f56c3a884500cc232053506746956",
+          "bytes": 4916,
+          "sha256": "fe0bcfd871c19432c0231ada6ef70288aa22f9e5484463e6efa8c7ffe4b6ffd0",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
+          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}",
+          "revision": "83ac09ad3414d5e3e06d9660ff8d5d3dd40ff21a"
         }
       }
     },
