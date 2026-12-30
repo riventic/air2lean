@@ -6335,8 +6335,6 @@ def emitProgramParts (program : Program) (prefix_ : String)
       outside :=
         if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
         else if !openTys.isEmpty then some "the program has an open interface"
-        else if (targets.map (·.1) ++ groupTasks.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
-          some "a spawned function reads the OS environment"
         else none }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits, asmDefs, globalIds := ids,
     dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
