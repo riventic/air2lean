@@ -86,6 +86,8 @@ CLIENTS = {
              'mutants': f'{LOOPS}/sift/mutants.json'},
     'switch': {'root': f'{LOOPS}/switch', 'files': [f'{LOOPS}/switch/Proof.lean'],
                'mutants': f'{LOOPS}/switch/mutants.json'},
+    'moves': {'root': f'{LOOPS}/moves', 'files': [f'{LOOPS}/moves/Proof.lean'],
+              'mutants': f'{LOOPS}/moves/mutants.json'},
     'digest': {'root': f'{LOOPS}/digest', 'files': [f'{LOOPS}/digest/Proof.lean'],
                'mutants': f'{LOOPS}/digest/mutants.json'},
     'blocks': {'root': f'{LOOPS}/blocks', 'files': [f'{LOOPS}/blocks/Proof.lean'],
