@@ -619,7 +619,7 @@ theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.m
       have hc := sameCalls_eq hc
       rw [← modelKeyK_eq] at hc
       have hn' := (Bool.and_eq_true_iff.1 hn).1
-      simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', shells_calls h hc, ha, hm]
+      simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', shells_calls h hc, ha, hm, hasm]
 
 /-- **Programs whose functions differ in their bodies only call one environment**: they have no open type, or both
 have the same environment and the same calls of the open types. -/
