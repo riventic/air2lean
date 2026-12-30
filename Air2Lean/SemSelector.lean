@@ -201,7 +201,9 @@ theorem blind_asmStep {f : Func} {env : Env} (hinv : InvEnv f env) {D : InstId �
         cases hc : asmCell? f env o with
         | none => rfl
         | some d => simp only [hide_cell hs (hk hc)]
-      simp only [evalAsm, mapM_agree _ _ _ ho]
+      have h := mapM_map_congr id (asmOutput f env s.cells ty) (asmOutput f env s'.cells ty) outs.toList ho
+      rw [List.map_id] at h
+      simp only [evalAsm, h]
     all_goals rfl
   unfold asmStep
   split
@@ -450,7 +452,7 @@ theorem execBody_blind : ∀ l env, InvEnv c.func env → BodyOk c.func l → �
       (fun v cs el e => h21 v cs el e) (fun t v e => h22 t v e)]
     have hstep : Blind D (evalStep c.prog.asm c.func env ⟨id, ty, op⟩ : StateT Frame M Value) := by
       cases hm : asmOp op with
-      | true => cases op <;> first | cases hm | exact blind_asmStep hinv hD _ _
+      | true => cases op <;> first | (cases hm; done) | exact blind_asmStep hinv hD _ _
       | false => exact blind_offFrame (offFrame_evalStep c.prog.asm c.func env _ hm)
     exact blind_bind' hstep
       (evalStep_slotOk hinv (BodyOk.cons hreg).1 (fun p e => h12 p e) fun p v e => h13 p v e) fun v hv =>
