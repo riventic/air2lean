@@ -6166,10 +6166,80 @@ def rem32 (clobbers : Array String) : Array Inst := #[
   asmI 2 tU32 "udiv w17, %[n:w], w9\nmsub %[r:w], w17, w9, %[n:w]" clobbers #[opd "=r" "r"]
     #[opd "r" "n" (Val.inst 0), opd "{w9}" "d" (Val.inst 1)], ret 3 (.inst 2)]
 
+/-- The 128-bit product of `a` and `b`: the low word at `lo`, the high one at `hi`. -/
+def mulTo (id : InstId) (lo hi a b : Val) : Inst :=
+  asmI id tVoid "mul %[lo], %[a], %[b]\numulh %[hi], %[a], %[b]" #[]
+    #[opd "=&r" "lo" lo, opd "=r" "hi" hi] #[opd "r" "a" a, opd "r" "b" b]
+
 /-- The 128-bit product of `%0` and `%1`: the low word through the local 2, the high one through 3. -/
-def mul128 : Array Inst := #[⟨2, tPU64, .alloc⟩, ⟨3, tPU64, .alloc⟩,
-  asmI 4 tVoid "mul %[lo], %[a], %[b]\numulh %[hi], %[a], %[b]" #[]
-    #[opd "=&r" "lo" (Val.inst 2), opd "=r" "hi" (Val.inst 3)] #[opd "r" "a" (Val.inst 0), opd "r" "b" (Val.inst 1)]]
+def mul128 : Array Inst := #[⟨2, tPU64, .alloc⟩, ⟨3, tPU64, .alloc⟩, mulTo 4 (.inst 2) (.inst 3) (.inst 0) (.inst 1)]
+
+/-- `W { a: u64, b: u64 }`, `*W`, `i64` and `*i64`, after the types of `fn`. -/
+def asmTy (k : Nat) : TyId := types.size + k
+def tW : TyId := asmTy 0
+
+/-- A function of `%0` and `%1`, both `u64`, with a local 2 of the type `W` that holds `{ 7, 8 }`, whose fields are
+at 4 and 5, and a local 6 of the type `i64`. -/
+def wfn (d : Dialect) (body : Array Inst) : Func :=
+  { withDialect d (fn #[tU64, tU64] (#[⟨2, asmTy 1, .alloc⟩, store 3 2 (.agg tW #[cIdx 7, cIdx 8]),
+      ⟨4, tPU64, .fieldPtr (.inst 2) 0⟩, ⟨5, tPU64, .fieldPtr (.inst 2) 1⟩, ⟨6, asmTy 3, .alloc⟩] ++ body)) with
+    types := types ++ #[.struct "W" "auto" #[("a", tU64), ("b", tU64)], .ptr "one" false tW, .int true 64,
+      .ptr "one" false (asmTy 2)]
+    layouts := layouts ++ #[{ size := some 16, align := some 8, offsets := #[0, 8] }, ptrLayout 8,
+      { size := some 8, align := some 8 }, ptrLayout 8] }
+
+/-- `%0 - %1` to the place `p`. -/
+def subTo (id : InstId) (p : Val) : Inst :=
+  asmI id tVoid "sub %[r], %[a], %[b]" #[] #[opd "=r" "r" p] #[opd "r" "a" (Val.inst 0), opd "r" "b" (Val.inst 1)]
+
+/-- `f(args)` and the number of blocks after it: a local that is no register has one. -/
+def asmBlocks (name : String) (f : Func) (args : List Value) (v : Value) (n : Nat) : Check :=
+  ⟨name, do let v ← runs f args; pure (.ofList [v, u64 (← get).blocks.size]), .val (.ofList [v, u64 n])⟩
+
+/-- Outputs of a block that are locals without an address, or parts of one. -/
+def asmLocalChecks : List Check := [
+  -- The class: an output keeps the local a register, its address as an input does not.
+  inRegs "asm.out" (localFn #[asmI 4 tVoid "" #[] #[opd "=r" "x" (Val.inst 1)] #[]]) true,
+  inRegs "asm.readwrite" (localFn #[asmI 4 tVoid "" #[] #[opd "+r" "x" (Val.inst 1)] #[]]) true,
+  inRegs "asm.out.field" (pathFn #[asmI 8 tVoid "" #[] #[opd "=r" "x" (Val.inst 5)] #[]]) true,
+  inRegs "asm.in" (localFn #[asmI 4 tU64 "" #[] #[opd "=r" "x"] #[opd "r" "p" (Val.inst 1)]]) false,
+  inRegs "asm.out.in" (localFn #[asmI 4 tVoid "" #[] #[opd "=r" "x" (Val.inst 1)] #[opd "r" "p" (Val.inst 1)]]) false,
+  inRegs "asm.out.inside" (localFn #[asmI 4 tVoid "" #[] #[opd "=r" "x" (.optSome tOpt (.inst 1))] #[]]) false,
+  -- No block for it, and one for a local whose address is used elsewhere: the same value.
+  asmBlocks "asm.local" (withDialect x86 (fn #[tU32, tU32] (divmod ++ #[load 4 tU32 2, ret 5 (.inst 4)])))
+    [u32 17, u32 5] (u32 2) 0,
+  asmBlocks "asm.local.address" (withDialect x86 (fn #[tU32, tU32] (divmod ++ #[⟨6, tU64, .bitcast false (.inst 2)⟩,
+    load 4 tU32 2, ret 5 (.inst 4)]))) [u32 17, u32 5] (u32 2) 1,
+  -- A field, beside one that keeps its value, and both.
+  asmBlocks "asm.local.field" (wfn a64 #[subTo 7 (.inst 5), load 8 tW 2, ret 9 (.inst 8)]) [u64 9, u64 4]
+    (.ofList [u64 7, u64 5]) 0,
+  asmBlocks "asm.local.field.readwrite" (wfn a64 #[
+    asmI 7 tVoid "sub %[x], %[x], %[v]" #[] #[opd "+r" "x" (Val.inst 5)] #[opd "r" "v" (Val.inst 1)],
+    load 8 tW 2, ret 9 (.inst 8)]) [u64 9, u64 3] (.ofList [u64 7, u64 5]) 0,
+  asmBlocks "asm.local.fields" (wfn a64 #[mulTo 7 (.inst 4) (.inst 5) (.inst 0) (.inst 1), load 8 tW 2,
+    ret 9 (.inst 8)]) [u64 (2 ^ 63), u64 6] (.ofList [u64 0, u64 3]) 0,
+  -- Two outputs at one place have no order.
+  ⟨"asm.local.alias", runs (wfn a64 #[mulTo 7 (.inst 4) (.inst 4) (.inst 0) (.inst 1), ret 8 (cU8 0)])
+    [u64 1, u64 1], .stuck⟩,
+  -- An undefined local gets its value, at the output's own type.
+  asmBlocks "asm.local.undef" (wfn a64 #[store 7 5 (.undef tU64), subTo 8 (.inst 5), load 9 tU64 5, ret 10 (.inst 9)])
+    [u64 9, u64 4] (u64 5) 0,
+  asmBlocks "asm.local.signed" (wfn a64 #[subTo 7 (.inst 6), load 8 (asmTy 2) 6, ret 9 (.inst 8)]) [u64 4, u64 9]
+    (.int true 64 (-5)) 0,
+  -- One output in memory and one in a local.
+  asmMem "asm.local.memory.high" [0, 0, 0, 0, 0, 0, 0, 0] #[tPU64] (fun p => [.ptr p]) #[⟨1, tPU64, .alloc⟩,
+    mulTo 2 (.inst 0) (.inst 1) (cIdx (2 ^ 63)) (cIdx 7), load 3 tU64 1, ret 4 (.inst 3)] (.val (u64 3)) a64,
+  asmMem "asm.local.memory.low" [0, 0, 0, 0, 0, 0, 0, 0] #[tPU64] (fun p => [.ptr p]) #[⟨1, tPU64, .alloc⟩,
+    mulTo 2 (.inst 0) (.inst 1) (cIdx (2 ^ 63)) (cIdx 7), load 3 tU64 0, ret 4 (.inst 3)] (.val (u64 (2 ^ 63))) a64,
+  -- `do x -= 4 while (x >= 4)`: each turn reads what the one before wrote.
+  asmBlocks "asm.local.loop" (withDialect a64 (fn #[tU64, tU64] #[⟨2, tPU64, .alloc⟩, store 3 2 (.inst 0),
+    ⟨4, tNoret, .loop #[
+      asmI 5 tVoid "sub %[x], %[x], %[v]" #[] #[opd "+r" "x" (Val.inst 2)] #[opd "r" "v" (Val.inst 1)],
+      load 6 tU64 2, ⟨7, tBool, .cmp .lt (.inst 6) (.inst 1)⟩,
+      ⟨8, tNoret, .condBr (.inst 7) #[ret 9 (.inst 6)] #[⟨10, tNoret, .«repeat» 4⟩]⟩]⟩])) [u64 10, u64 4] (u64 2) 0] ++
+  [(ZigVersion.v0_14_1, "0.14.1"), (.v0_15_2, "0.15.2"), (.v0_16_0, "0.16.0")].map fun (v, n) =>
+    asmBlocks s!"asm.local.fields.{n}" (wfn { a64 with version := v } #[mulTo 7 (.inst 4) (.inst 5) (.inst 0) (.inst 1),
+      load 8 tW 2, ret 9 (.inst 8)]) [u64 (2 ^ 63), u64 6] (.ofList [u64 0, u64 3]) 0
 
 /-- The word behind `%0` plus one. -/
 def incl : Inst := asmI 1 tVoid "incl %[x]" #["cc"] #[opd "+m" "x" (Val.inst 0)] #[]
@@ -6290,7 +6360,7 @@ def checks : List Check :=
   memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
-  carriedChecks ++ passChecks ++ undefPtrChecks ++ reprChecks ++ fieldChecks ++ asmChecks
+  carriedChecks ++ passChecks ++ undefPtrChecks ++ reprChecks ++ fieldChecks ++ asmChecks ++ asmLocalChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

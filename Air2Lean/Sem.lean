@@ -3750,21 +3750,12 @@ def partTy? (f : Func) (t : TyId) (idx : Nat) : Option TyId :=
   | some (.tuple fields) => fields[idx]?
   | _ => none
 
-/-- `packedFieldOffset?` of a bit-pointer type `rt`, in both byte orders: the pointer is the address of the host
-and its bit offset counts from the host's lowest bit, whatever the byte order. `bitPtr?` has the bit-pointers of
-a little-endian target only, since an access through one reads the host's bytes; a field of a copied value reads
-none. -/
-def bitFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
-  let l := { f with dialect := { f.dialect with endian := .little } }
-  if (bitPtr? l rt).isSome then packedFieldOffset? l t idx rt else none
-
 /-- The type of the field `idx` of the struct, `packed` struct, tuple or union that a pointer of the type `t`
 points to, if `rt` is the type of a pointer to it that the field's offset aligns (`alignedAt`): a
 `struct_field_ptr` that a read-only copy may have (`copyAlloc`). A register local has only `cellField?`: its
 parts are places that a `store` writes one by one, which the fields of a union or a `packed` struct are not. -/
 def copyField? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option TyId :=
-  if (cellField? f t idx rt).isSome ||
-      ((fieldPtrOffset? f t idx rt).or (bitFieldOffset? f t idx rt)).any (alignedAt f t rt) then
+  if (cellField? f t idx rt).isSome || (fieldPtrOffset? f t idx rt).any (alignedAt f t rt) then
     ((pointee? f t).bind (partTy? f · idx)).filter (pointee? f rt == some ·)
   else none
 
@@ -8590,7 +8581,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr undefCast Env.hold_none
-  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? bitFieldOffset? fieldVal copyPart lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
+  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? fieldVal copyPart lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo

@@ -2462,9 +2462,9 @@ def allSet (f : Func) (set : Array (List Nat)) : Nat → List Nat → TyId → B
     | some cs => cs.size > 0 && (cs.mapIdx fun k c => allSet f set n (path ++ [k]) c).all id
     | none => false
 
-/-- The index in the top level `top` of `f` of the store that completes the register local `a`, whose
-`alloc` is at `j` and whose type is `t`: stores at the top level, one of the whole local or one per field,
-that nothing reads the local before. `none` if they do not complete it. -/
+/-- The index in the top level `top` of `f` of the instruction that completes the register local `a`, whose
+`alloc` is at `j` and whose type is `t`: stores and outputs of assembly blocks at the top level, one of the
+whole local or one per field, that nothing reads the local before. `none` if they do not complete it. -/
 def setBy (f : Func) (top : Array Inst) (a : InstId) (j : Nat) (t : TyId) : Except String (Option Nat) := do
   let early := s!"inst {a}: a register local read before it is set"
   let mut parts : Array (InstId × List Nat) := #[(a, [])]
@@ -2481,9 +2481,21 @@ def setBy (f : Func) (top : Array Inst) (a : InstId) (j : Nat) (t : TyId) : Exce
     | .store p v =>
       if uses [v] then throw early
       if let some path := part p then
-        if v matches .undef _ then throw early
+        if v matches .undef _ then
+          -- An undefined part is no longer set. A part of a set one would leave the rest set, which `set` does not say.
+          if set.any fun s => s != path && s.isPrefixOf path then throw early
+          set := set.filter (!path.isPrefixOf ·)
+          continue
         set := set.push path
         if allSet f set (f.types.size + 1) [] t then return some k
+    | .asm _ _ _ outs ins =>
+      -- An output that the block reads first is a use.
+      for o in outs do
+        if let some r := o.ref then
+          if let some path := if o.isReadWrite then none else part r then set := set.push path
+          else if uses [r] then throw early
+      if uses (ins.toList.filterMap (·.ref)) then throw early
+      if allSet f set (f.types.size + 1) [] t then return some k
     | _ => if (allInsts #[i]).any fun k => uses (opVals k.op) then throw early
   return none
 
@@ -2514,7 +2526,7 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
     throw s!"inst {i.id}: a read-only copy, a value in the semantics and a local of the translator"
   for a in allocs do
     if regs.contains a == sh.escaping.contains a then
-      throw s!"inst {a}: {AsmCert.placed f a}"
+      throw s!"inst {a}: a local that the translator and the semantics place differently"
   let top := f.body
   unless (Sem.slotsOf f).map (·.1) == sh.escaping.toList do
     throw "escaping locals out of the translator's order"

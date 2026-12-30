@@ -686,12 +686,12 @@ SEM = {
     'reg-field-in-class': one('  cellStep f a t i || (u.copy &&', '  cellStep f a t i || copyStep f a t i || (u.copy &&',
                               'reg.class.field.union'),
     'copy-field-type-any': one('.filter (pointee? f rt == some ·)', '.filter fun _ => true', 'copy.class.field.type'),
-    'copy-field-offset-unchecked': one('(bitFieldOffset? f t idx rt)).any (alignedAt f t rt)', '(bitFieldOffset? f t idx rt)).isSome',
+    'copy-field-offset-unchecked': one('(fieldPtrOffset? f t idx rt).any (alignedAt f t rt)', '(fieldPtrOffset? f t idx rt).isSome',
                                        'copy.class.field.align.base copy.class.field.align.offset'),
-    'copy-field-plain-big': one('if (bitPtr? l rt).isSome then', 'if true then', 'copy.class.field.byte.big'),
-    'copy-field-bits-little-only': both([
-        ('if hostOk && off == bit &&', 'if !f.dialect.bigEndian && hostOk && off == bit &&'),
-        ('then packedFieldOffset? l t idx rt else none', 'then packedFieldOffset? f t idx rt else none')],
+    'copy-field-plain-big': one('if f.ptrTy rt && !f.dialect.bigEndian && bit % 8 == 0', 'if f.ptrTy rt && bit % 8 == 0',
+                                'copy.class.field.byte.big'),
+    'copy-field-bits-little-only': one(
+        'if hostOk && off == bit &&', 'if !f.dialect.bigEndian && hostOk && off == bit &&',
         'copy.field.packed.bits.big copy.field.packed.nested.big'),
     'copy-field-errors': one('  match (fieldVal f t idx v).run with\n  | some (.ok w) => pure w\n  | _ => stuck\n',
                              '  fieldVal f t idx v\n', 'copy.field.inactive copy.field.undef'),
