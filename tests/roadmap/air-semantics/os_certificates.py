@@ -55,10 +55,13 @@ MACOS = {
                               'os_unfair_lock_trylock p0)\n    pure (.ret !i1)'),
     'os-yield-dropped': ('yield', 'Zig.callC Zig.Os.Darwin.sched_yield', 'pure (0 : BitVec 32)'),
 }
-# The error numbers of MIPS and its byte order.
 BIG_ENDIAN = {
-    'os-errno-other-numbers': ('waitOp', '', ''),
-    'os-futex-other-order': ('wakeOp', '', ''),
+    # The error numbers of MIPS, and where its kernel half starts.
+    'os-errno-other-numbers': ('waitOp', 'p2 p3 (abi := { order := .big, errnos := .mips,',
+                               'p2 p3 (abi := { order := .big, errnos := .generic,'),
+    'os-futex-other-order': ('wake', '(1 : BitVec 32) (abi := { order := .big,', '(1 : BitVec 32) (abi := { order := .little,'),
+    'os-futex-other-half': ('wakeOp', 'p1) p2 (abi := { order := .big, errnos := .mips, kernelHigh := true }',
+                            'p1) p2 (abi := { order := .big, errnos := .mips, kernelHigh := false }'),
 }
 MUTANTS = {'0.17.1/x86_64-linux': LINUX, '0.17.1/aarch64-macos': MACOS, '0.17.1/mips64-linux': BIG_ENDIAN}
 

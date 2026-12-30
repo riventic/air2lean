@@ -6088,7 +6088,9 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
   out := out ++ #[
     "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
     "theorem genC_fixpoint : FixpointC program genC concTable :=",
-    s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", "",
+    s!"  ⟨{", ".intercalate (fixes.toList ++ ["trivial"])}⟩", ""] ++
+    -- A case per function, each with its name: Lean's default for each eight.
+    (if fixes.size < 8 then #[] else #[s!"set_option maxHeartbeats {200000 * (fixes.size / 8 + 1)} in"]) ++ #[
     "/-- Every tree of the AIR semantics of the certified names is below the generated program's: each",
     "result, panic and stop at a sync op that it has is the generated definition's. -/",
     s!"theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc {T} program table concTable) genC := by",
@@ -6376,8 +6378,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       lines := lines.push s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = {row} := {proof}"
       panicLemmas := panicLemmas.push (n, s!"bound_{k}")
       -- A row of the OS model asks no oracle (`Sem.callsIn`).
-      if let some (.os fn) := Sem.boundFn? f n then
-        lines := lines.push s!"theorem os_{k} : osFn? {str n} = some .{((repr fn).pretty.splitOn ".").getLastD ""} := (rfl)"
+      if (osFn? n).isSome then
+        lines := lines.push s!"theorem os_{k} : (osFn? {str n}).isSome = true := (rfl)"
         panicLemmas := panicLemmas.push (n, s!"os_{k}")
   lines := lines.push ""
   let reductionLemmasOf (f : Func) :=
