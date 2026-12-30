@@ -46523,6 +46523,7 @@ theorem ww_fix (args : List Value)
 theorem genC_fixpoint : FixpointC program genC concTable :=
   ⟨(by intro f args hp ha; rw [lookup_mpRelAcq] at hp; cases hp; exact mpRelAcq_fix args ha), (by intro f args hp ha; rw [lookup_mpRelaxed] at hp; cases hp; exact mpRelaxed_fix args ha), (by intro f args hp ha; rw [lookup_mpWriter] at hp; cases hp; exact mpWriter_fix args ha), (by intro f args hp ha; rw [lookup_mpWriterRelaxed] at hp; cases hp; exact mpWriterRelaxed_fix args ha), (by intro f args hp ha; rw [lookup_push] at hp; cases hp; exact push_fix args ha), (by intro f args hp ha; rw [lookup_sb] at hp; cases hp; exact sb_fix args ha), (by intro f args hp ha; rw [lookup_sbRelaxed] at hp; cases hp; exact sbRelaxed_fix args ha), (by intro f args hp ha; rw [lookup_stackPush] at hp; cases hp; exact stackPush_fix args ha), (by intro f args hp ha; rw [lookup_twoPlusTwoW] at hp; cases hp; exact twoPlusTwoW_fix args ha), (by intro f args hp ha; rw [lookup_ww] at hp; cases hp; exact ww_fix args ha), trivial⟩
 
+set_option maxHeartbeats 400000 in
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
 theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Atomics.Tgt program table concTable) genC := by
