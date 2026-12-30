@@ -259,7 +259,7 @@ def main (args : List String) : IO Unit := do
     "end TupleClient\n")
   -- A certificate has the equation of a model of plain types only; for any other its callers have the reason.
   let certModel (func : Func) (models : Array ModelBinding) :=
-    Certificate.certModel ⟨#[func], models⟩ models[0]!.symbol
+    Certificate.certModel { funcs := #[func], models } models[0]!.symbol
   let model ← get <| certModel f models
   require (model.index == 0 && model.func.name == models[0]!.symbol && model.func.params == #[0]) "certified model"
   expectError (certModel tupleFunc tupleModels) "registry model with a parameter type outside"
