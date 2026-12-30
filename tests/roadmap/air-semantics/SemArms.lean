@@ -4284,26 +4284,32 @@ Whole runs under the scheduler: `c.main` spawns `c.child`, both hand-written AIR
 by the interpreter too (`SpawnTargets.task`). A check states the set of the outcomes over every
 schedule and every choice of the environment, enumerated from the option counts of the runs. -/
 
-/-- The spawn targets: `c.child` on its captured arguments, a thread of its own or a task of the group `g`, and
-one that is no function here. -/
+/-- The spawn targets: `c.child` on its captured arguments, a thread of its own, a task of the group `g` or a task
+of `Io.async` with the record `s`, and one that is no function here. -/
 inductive ST where
-  | child (g : Option Zig.Ptr) (p : Zig.Ptr) (x : BitVec 32)
+  | child (g s : Option Zig.Ptr) (p : Zig.Ptr) (x : BitVec 32)
   | other
   deriving DecidableEq
 
-@[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) : SpawnTargets ST := .ofTask policy
+/-- `res` is the result type of `c.child` for the tasks of `Io.async`. -/
+@[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) (res : Option ResultTy := none) : SpawnTargets ST := .ofTask policy
   (fun
-    | .child _ p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
+    | .child _ _ p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
     | .other => none)
-  (childOf none)
+  (childOf none none)
   (fun
     | .child g .. => g
     | .other => none)
-  (childOf ∘ some)
+  (fun g => childOf (some g) none)
   (some Zig.Os.Env.example)
+  (fun
+    | .child _ s .. => s
+    | .other => none)
+  (fun s => childOf none (some s))
+  (fun name => if name == "c.child" then res else none)
 where
-  childOf (g : Option Zig.Ptr) : String → List Value → Option ST
-    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g p (x.setWidth 32))
+  childOf (g s : Option Zig.Ptr) : String → List Value → Option ST
+    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g s p (x.setWidth 32))
     | _, _ => some .other
 
 def tTh : TyId := at' 12
@@ -4314,21 +4320,35 @@ def tEUTh : TyId := at' 16
 def tCap : TyId := at' 17
 def tHold : TyId := at' 25
 def tPHold : TyId := at' 26
+def tFut : TyId := at' 27
+def tPFut : TyId := at' 28
+def tFutE : TyId := at' 29
+def tPFutE : TyId := at' 30
+def tFutV : TyId := at' 31
+def tPFutV : TyId := at' 32
+def tFHold : TyId := at' 33
+def tPFHold : TyId := at' 34
 
 /-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`,
 a pointer to the tuple, a packed struct of 32 bits (the flags of an OS row), `i32`, an enum of 32 bits with a
-`_` and one without, and `struct { g: Io.Group, x: u32 }` and a pointer to it. -/
+`_` and one without, `struct { g: Io.Group, x: u32 }`, `Io.Future` of a `u32`, an `E!u32` and `void`, and
+`struct { f: Io.Future(u32), x: u32 }`, the last five each with a pointer to it. -/
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
   .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap,
   .struct "Bits" "packed" #[("bits", tU32)], .int true 32,
   .enum "clockid_t" tU32 false #[("REALTIME", 0), ("MONOTONIC", 1)],
   .enum "Clock" tU32 true #[("REALTIME", 0), ("MONOTONIC", 1)],
-  .struct "Hold" "auto" #[("g", tGroup), ("x", tU32)], .ptr "one" false tHold]
+  .struct "Hold" "auto" #[("g", tGroup), ("x", tU32)], .ptr "one" false tHold,
+  .future tU32, .ptr "one" false tFut, .future tEU32, .ptr "one" false tFutE, .future tVoid, .ptr "one" false tFutV,
+  .struct "FHold" "auto" #[("f", tFut), ("x", tU32)], .ptr "one" false tFHold]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
   { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8,
   { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
   { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
+  { size := some 24, align := some 8, offsets := #[0, 16] }, ptrLayout 8,
+  { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 }, ptrLayout 8,
+  { size := some 8, align := some 8 }, ptrLayout 8,
   { size := some 24, align := some 8, offsets := #[0, 16] }, ptrLayout 8]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
@@ -4336,21 +4356,21 @@ def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect :
   let f := afn params body d
   { f with name, types := f.types ++ boundTypes, layouts := f.layouts ++ boundLayouts, ioModel := io }
 
-/-- A run of `c.main(p, g, io)` with the child's body `cb` under the schedule `o`, and its option
-counts, both functions with the globals `gs`. `p` is a `u32` 0 and `g` an `Io.Group.init`. A call of any
-other function gives the byte 9. -/
+/-- A run of `c.main(p, g, io)` with the child's body `cb` and result type `cr` under the schedule `o`, and its
+option counts, both functions with the globals `gs`. `p` is a `u32` 0 and `g` an `Io.Group.init`. The targets give
+the child's result type changed by `res`, or none. A call of any other function gives the byte 9. -/
 def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io : IoModel)
-    (cb mb : Array Inst) (gs : Array Global) (o : Nat → Nat) : Outcome × Array Nat :=
+    (cb mb : Array Inst) (gs : Array Global) (cr : TyId) (res : Option (ResultTy → ResultTy)) (o : Nat → Nat) : Outcome × Array Nat :=
   let main := { bfn "c.main" #[tPU32, tPGroup, tIo] mb d io with globals := gs }
-  let child := { bfn "c.child" #[tPU32, tU32, tIo] cb d with globals := gs }
+  let child := { bfn "c.child" #[tPU32, tU32, tIo] cb d with globals := gs, ret := cr }
   let s := (withGlobals { funcs := #[main, child] }).toOption.getD ⟨{ funcs := #[] }, []⟩
-  letI : SpawnTargets ST := childTargets policy
+  letI : SpawnTargets ST := childTargets policy (res.map (· (s.prog.funcs.getD 1 child).resultTy))
   let none' : Oracle (Zig.ConcM ST) := fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
   let G : Oracle (Zig.ConcM ST) := fun name args =>
     if name == "c.child" then
       execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (s.prog.funcs.getD 1 child) args
     else pure (u8 9)
-  let dispatch : ST → Zig.ConcM ST Unit := fun t => threadStorage (tlsOf s.prog) (runTask G t)
+  let dispatch : ST → Zig.ConcM ST Unit := fun t => threadStorage (tlsOf s.prog) (checkedTask s.prog t (runTask G t))
   let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
     let p ← Zig.allocStack 4 4
     Zig.store 4 p (0 : BitVec 32)
@@ -4387,9 +4407,11 @@ structure Whole where
   d : Dialect := llvm .v0_17_1
   io : IoModel := .std
   globals : Array Global := #[]
+  cret : TyId := tU8
+  res : Option (ResultTy → ResultTy) := some id
 
 def Whole.passes (c : Whole) : Bool :=
-  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main c.globals)
+  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main c.globals c.cret c.res)
   got.all c.want.contains && c.want.all got.contains
 
 def bcall (id : InstId) (t : TyId) (name : String) (args : Array Val) (worker : Option String := none) : Inst :=
@@ -4437,6 +4459,19 @@ def ok3 : Array Inst := #[ret 91 (cU8 3)]
 /-- `if (r is an error) return true; <rest>; return false`. -/
 def isErrOr (k : InstId) (rest : Array Inst) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
   ⟨31, tNoret, .condBr (.inst 30) #[ret 32 (.bool true)] (rest ++ #[ret 33 (.bool false)])⟩]
+
+/-- `%10 = io.async(c.child, .{ p, 7, io })`, a future of the type `t`, and `%12` its address. -/
+def asyncI (t : TyId := tFut) (pt : TyId := tPFut) (cap : Inst := capture) (worker : String := "c.child") : Array Inst :=
+  #[cap, bcall 10 t "Io.async__anon_7" #[.inst 2, .inst 9] (some worker), ⟨12, pt, .alloc⟩, store 13 12 (.inst 10)]
+/-- `%k = f.await(io)` or `f.cancel(io)` of the future at `p`. -/
+def awaitI (k : InstId) (t : TyId := tU32) (p : Val := .inst 12) (op : String := "await") : Inst :=
+  bcall k t s!"Io.Future(u32).{op}" #[p, .inst 2]
+/-- `return x`. -/
+def childX : Array Inst := #[ret 99 (.inst 1)]
+/-- `if (r is an error) return error.A; return x`. -/
+def childErrOr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
+  ⟨31, tNoret, .condBr (.inst 30) #[ret 32 (.errUnionErr tEU32 "A")]
+    #[⟨33, tEU32, .wrapErrPayload (.inst 1)⟩, ret 34 (.inst 33)]⟩]
 
 /-- `%k = &g` of the `threadlocal` global 0, a `u32`. -/
 def navI (k : InstId) : Inst := ⟨k, tPU32, .runtimeNavPtr 0⟩
@@ -4556,9 +4591,69 @@ def boundChecks : List Whole := [
   -- Under `--io-model translated` the futex rows are not bound: an ordinary call.
   { name := "bound.translated", io := .translated, want := [.val (u8 9)],
     main := #[waitI 10 tU8 "Io.futexWaitUncancelable__anon_3" (cU32 0), ret 11 (.inst 10)] },
-  -- `Io.async` has no arm; a call with another number of arguments neither.
-  { name := "bound.future", main := #[capture, bcall 10 tU8 "Io.async__anon_7" #[.inst 2, .inst 9] (some "c.child"), ret 11 (.inst 10)],
-    child := childRet, want := [.stuck] },
+  -- `Io.async`: a thread, this thread, or deferred to the await. The await gives the task's result and waits for it.
+  { name := "bound.future.await", cret := tU32, child := childX, main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)],
+    want := [.val (u32 7)] },
+  { name := "bound.future.fallible", cret := tU32, child := childX, policy := .fallible,
+    main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)], want := [.val (u32 7)] },
+  { name := "bound.future.effect", cret := tU32, child := childStore ++ childX, main := asyncI ++ #[awaitI 14] ++ retCell,
+    want := [.val (u32 7)] },
+  { name := "bound.future.order", cret := tU32, child := childStore ++ childX, want := [.val (u32 0), .val (u32 7)],
+    main := asyncI ++ #[⟨20, tU32, .atomicLoad (.inst 0) .acquire⟩, awaitI 14, ret 91 (.inst 20)] },
+  { name := "bound.future.race", cret := tU32, child := childStore ++ childX, want := [.err .illegal], env := .threaded 8,
+    main := asyncI ++ #[load 20 tU32 0, awaitI 14, ret 91 (.inst 20)] },
+  -- Without an await: complete where this thread ran the task, a thread without a join otherwise.
+  { name := "bound.future.unawaited", cret := tU32, child := childX, main := asyncI ++ ok3,
+    want := [.val (u8 3), .err .illegal] },
+  { name := "bound.future.unawaited.thread", cret := tU32, child := childX, main := asyncI ++ ok3, env := .threaded 8,
+    want := [.err .illegal] },
+  -- A second await, or a cancel after the await, gives the result that the first one stored in the future.
+  { name := "bound.future.await.twice", cret := tU32, child := childX, want := [.val (u32 7)],
+    main := asyncI ++ #[awaitI 14, awaitI 15, ret 91 (.inst 15)] },
+  { name := "bound.future.await.cancel", cret := tU32, child := childX, want := [.val (u32 7)],
+    main := asyncI ++ #[awaitI 14, awaitI 15 (op := "cancel"), ret 91 (.inst 15)] },
+  -- `cancel` requests and then joins: the task sees the request at `checkCancel`, or has gone on before it.
+  { name := "bound.future.cancel", cret := tEU32, want := [.val (.errOk (u32 7)), .val (.errErr "A")],
+    child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childErrOr 10,
+    main := asyncI tFutE tPFutE ++ #[awaitI 14 tEU32 (op := "cancel"), ret 91 (.inst 14)] },
+  { name := "bound.future.await.no.cancel", cret := tEU32, want := [.val (.errOk (u32 7))],
+    child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childErrOr 10,
+    main := asyncI tFutE tPFutE ++ #[awaitI 14 tEU32, ret 91 (.inst 14)] },
+  { name := "bound.future.void", cret := tVoid, child := childStore ++ #[ret 99 .void], want := [.val (u32 7)],
+    main := asyncI tFutV tPFutV ++ #[awaitI 14 tVoid] ++ retCell },
+  { name := "bound.future.child.panic", cret := tU32, child := #[⟨10, tNoret, .trap⟩], want := [.err .panic],
+    main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  -- A pending future is a value: its copy names the same task, which only one of the two can await.
+  { name := "bound.future.copy", cret := tU32, child := childX, want := [.val (u32 7)],
+    main := asyncI ++ #[load 20 tFut 12, ⟨21, tPFut, .alloc⟩, store 22 21 (.inst 20), awaitI 14 (p := .inst 21),
+      ret 91 (.inst 14)] },
+  { name := "bound.future.copy.both", cret := tU32, child := childX, want := [.err .illegal], env := .threaded 8,
+    main := asyncI ++ #[load 20 tFut 12, ⟨21, tPFut, .alloc⟩, store 22 21 (.inst 20), awaitI 14 (p := .inst 21),
+      awaitI 15, ret 91 (.inst 15)] },
+  { name := "bound.future.part", cret := tU32, child := childX, want := [.val (u32 7)],
+    main := asyncI ++ #[⟨20, tPFHold, .alloc⟩, ⟨21, tPFut, .fieldPtr (.inst 20) 0⟩, store 22 21 (.inst 10),
+      awaitI 14 (p := .inst 21), ret 91 (.inst 14)] },
+  { name := "bound.future.undefined", cret := tU32, child := childX, want := [.err .unspecified],
+    main := #[⟨12, tPFut, .alloc⟩, awaitI 14, ret 91 (.inst 14)] },
+  -- The result type that the targets give is the program's, and the child's result has its type.
+  { name := "bound.future.res.none", cret := tU32, child := childX, res := none, want := [.stuck],
+    main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  { name := "bound.future.res.other", cret := tU32, child := childX, res := some fun r => { r with types := r.types.push .void }, want := [.stuck],
+    env := .threaded 8, main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  { name := "bound.future.res.ret", cret := tU32, child := childX, res := some ({ · with ret := at' 22 }), want := [.stuck],
+    env := .threaded 8, main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  { name := "bound.future.result.type", cret := tU32, child := childRet, want := [.stuck], env := .threaded 8,
+    main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  { name := "bound.future.worker.other", cret := tU32, child := childX, want := [.stuck],
+    main := asyncI (worker := "c.other") ++ ok3 },
+  { name := "bound.future.capture.type", cret := tU32, child := childX, want := [.stuck], env := .threaded 8,
+    main := asyncI (cap := capture (cU8 7)) ++ ok3 },
+  -- The await reads the result type from its pointer's type.
+  { name := "bound.future.await.type", cret := tU32, child := childX, want := [.stuck],
+    main := asyncI ++ #[awaitI 14 (p := .inst 0), ret 91 (.inst 14)] },
+  -- A call with another number of arguments has no arm.
+  { name := "bound.future.args", main := #[capture, bcall 10 tFut "Io.async__anon_7" #[.inst 2] (some "c.child")] ++ ok3,
+    cret := tU32, child := childX, want := [.stuck] },
   { name := "bound.join.args", main := spawnI ++ #[bcall 12 tVoid "Thread.join" #[]] ++ ok3, child := childRet,
     want := [.stuck] }]
 
@@ -4570,6 +4665,8 @@ def handleChecks : List Check :=
   let narrow (f : Func) := { f with
     dialect := { f.dialect with ptrBytes := 4 }, layouts := f.layouts.set! tTh { size := some 4, align := some 4 } }
   let captured : Value := .ofList [.ptr ⟨none, 8⟩, u32 7, .handle .io]
+  let settled := futureVal { task := none, result := some (u32 7) }
+  let pending := futureVal { task := some ⟨none, 8⟩, result := none }
   -- `Hold{ .g = .init, .x = x }` stored in a block, then `rest`.
   let hold (x : Val) (rest : Array Inst) := bfn "arms.f" #[]
     (#[⟨1, tPHold, .alloc⟩, ⟨2, tPHold, .bitcast false (.inst 1)⟩, store 3 2 (.agg tHold #[groupInitV, x])] ++ rest)
@@ -4603,6 +4700,20 @@ def handleChecks : List Check :=
     .val (.ofList [.handle .ioGroup, u32 7])⟩,
   ⟨"const.group.part.undef", exec (hold (.undef tU32) #[⟨4, tPGroup, .fieldPtr (.inst 2) 0⟩, load 5 tGroup 4,
     ret 6 (.inst 5)]) [], .val (.handle .ioGroup)⟩,
+  -- An `Io.Future`: pending and settled, alone and as a part, an argument by its result type, and its bytes.
+  ⟨"bound.arg.future", exec (bfn "arms.f" #[tFut] ok3) [settled], .val (u8 3)⟩,
+  ⟨"bound.arg.future.result.wrong", exec (bfn "arms.f" #[tFut] ok3) [futureVal ⟨none, some (u8 7)⟩], .stuck⟩,
+  ⟨"bound.arg.future.handle.wrong", exec (bfn "arms.f" #[tFut] ok3) [.handle .io], .stuck⟩,
+  ⟨"bound.arg.future.task.wrong", exec (bfn "arms.f" #[tFut] ok3) [.ofList [.handle .io, .optNone]], .stuck⟩,
+  ⟨"handle.mem.future", exec (handleMem tFut 28 #[load 4 tFut 2, ret 5 (.inst 4)]) [settled], .val settled⟩,
+  ⟨"handle.mem.future.pending", exec (handleMem tFut 28 #[load 4 tFut 2, ret 5 (.inst 4)]) [pending], .val pending⟩,
+  ⟨"handle.mem.future.err", exec (handleMem tFutE 30 #[load 4 tFutE 2, ret 5 (.inst 4)])
+    [futureVal ⟨none, some (.errErr "B")⟩], .val (futureVal ⟨none, some (.errErr "B")⟩)⟩,
+  ⟨"handle.mem.future.part", exec (bfn "arms.f" #[tFHold] #[⟨1, tPFHold, .alloc⟩, ⟨2, tPFHold, .bitcast false (.inst 1)⟩,
+    store 3 2 (.inst 0), load 4 tFHold 2, ret 5 (.inst 4)]) [.ofList [pending, u32 7]], .val (.ofList [pending, u32 7])⟩,
+  ⟨"handle.mem.future.byte", exec (handleMem tFut 28 #[⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4,
+    ret 6 (.inst 5)]) [settled], .err .unspecified⟩,
+  ⟨"handle.mem.future.w32", exec (narrow (handleMem tFut 28 #[load 4 tFut 2, ret 5 (.inst 4)])) [settled], .stuck⟩,
   -- At 32-bit pointers a thread's handle has 4 bytes, and `std.Io` no encoding.
   ⟨"handle.mem.thread.w32", exec (narrow (handleMem tTh 18 #[load 4 tTh 2, ret 5 (.inst 4)])) [.handle (.thread 3)],
     .val (.handle (.thread 3))⟩,

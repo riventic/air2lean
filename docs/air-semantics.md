@@ -799,8 +799,11 @@ is the scheduler's part, outside the function's meaning.
   the panic handlers and the program's functions. The interpreter runs the operation of the row: the one
   the emitted code runs, so its meaning is ZigLean's and its premises are the row's (STD-02, STD-03,
   STD-05, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
-  and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
-  `Io.Future` have no arm (a future's task writes a result record). A thread's handle, `std.Io` and `Io.Group.init` are
+  and the wake of `std.Io`, `Io.Group`, `Io.checkCancel`, `Io.async`, and `await` and `cancel` of an `Io.Future`.
+  An `Io.Future` is ZigLean's `Zig.Future` of a result value (`Sem.futureVal`): the runtime record of its task, and its
+  result once the task has been consumed or ran in the caller. In memory it has ZigLean's dictionary
+  (`Zig.Future.instEnc`), at 64-bit pointers only. `callValue_futureAsync` (`Air2Lean/SemConc.lean`) states that
+  `Io.async` is `Zig.asyncWithPolicyC`. A thread's handle, `std.Io` and `Io.Group.init` are
   opaque values (`Value.handle`); in memory their bytes are the model handle's (row *Values in memory*), which only a
   load of the same type reads. A group with tasks is no value: its bytes name the task added last, and a load of it is
   `.unspecified`, as in the generated code (`Zig.IoGroup`). `Io.Group.init` is the type's one constant (`Sem.groupInit`).
@@ -828,7 +831,11 @@ is the scheduler's part, outside the function's meaning.
   give the three back), and has the spawn policy. So the child is the interpreted function, not
   an opaque one: `Sem.dispatch` runs `task t` by the semantics, for a task of a group between its two steps on
   the group (`Zig.ConcM.groupTask`: it leaves the group at its end). A worker without a target makes the spawn
-  stuck.
+  stuck. A task of `Io.async` has the runtime record of its result in its target too (`slot`; `future?` makes the
+  target), and its last step writes the result there (`Zig.Future.complete`), through the dictionary of the worker's
+  result type. The spawner and the task both need that dictionary, and the oracle gives them values, not types, so the
+  targets give the worker's result type (`worker`, a `ResultTy`: the type with its tables). `Sem.dispatch` compares it
+  with the program (`checkedTask`): a task with another result type is stuck.
 * **Whole programs** (`Air2Lean/SemSched.lean`). A tree says which target it spawns, not what the child
   does. `program_le` states the rest once, for every program: if the semantics is below the generated
   oracle and the generated dispatcher runs the generated function of each target, then each run of the
@@ -870,7 +877,7 @@ The bound calls of `tests/roadmap/sync-arms` certify, one function per shape: wa
 an enum, with and without a cancelation, wakes, tasks of a group (two, one per turn of a loop, by
 `Io.Group.concurrent`, one function both as a thread and as a task), await and cancel and `Io.checkCancel`.
 
-Outside, with the reason in the certificate: `Io.async` and `Io.Future`, a futex wait on a word that is no 32-bit
+Outside, with the reason in the certificate: `Io.async` and `Io.Future` (the interpreter has them), a futex wait on a word that is no 32-bit
 integer or enum (a packed struct), a spawn in a program with `threadlocal`
 globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
 the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
@@ -2017,12 +2024,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-29: 22374 functions in 1495 translations, 716 of them rejected and 21658 accepted. `Sem` covers
-21241 of the accepted ones. The generator writes a certificate for 12562. That is an upper bound, not the number that
+On 2026-12-30: 22602 functions in 1507 translations, 716 of them rejected and 21886 accepted. `Sem` covers
+21728 of the accepted ones. The generator writes a certificate for 12628. That is an upper bound, not the number that
 Lean accepts: 966 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
-with these rules, 657 of the 12562 functions, and Lean accepts 402 of them ([below](#checked-certificates)). 557 of the
-12562 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 557 of the
+12628 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22 a reason
@@ -2190,7 +2197,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   obligation of a step, the relation of a rewrite, a called name); the module's proof must fail.
 * `tests/roadmap/air-semantics/start_mutations.py`: the same for the memory at program start
   (`Air2Lean/SemGlobals.lean`, row *Globals*) and the bytes of a constant (`constBytes`,
-  `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`.
+  `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`. `future_mutations.py`: the same for
+  `Io.async`, `Io.Future` and a future's task in the dispatcher.
 * `tests/roadmap/air-semantics/asm_mutations.py`: the same for assembly blocks (`Air2Lean/SemAsm.lean`,
   `Air2Lean/SemAsmIsa.lean`): the operands' order, an output, a memory operand, a region, a clobber, a fault.
 * `tests/roadmap/air-semantics/carry_mutations.py`: the same for the values carried as bytes (row *Values with
@@ -2255,9 +2263,9 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 
 ## Next fragments
 
-Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-29 (a function counts
-under each of its reasons; in parentheses: by this reason only): flagged float operations 63 (47),
-futures 42 (0) and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
+Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-30 (a function counts
+under each of its reasons; in parentheses: by this reason only): flagged float operations 63 (47)
+and calls through a pointer that can reach a registry model 20 (20). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2650, an operand outside it 1265,
@@ -2278,6 +2286,6 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, and
-   `Io.Group` values, which the interpreter has and the certificates do not.
+   `Io.Group` and `Io.Future` values, which the interpreter has and the certificates do not.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

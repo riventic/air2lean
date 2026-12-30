@@ -581,6 +581,21 @@ theorem decodes_optionWith {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} 
   · cases h
   · cases h
 
+/-- A decoded future (`Zig.Future.instEnc`) holds no result or one that its result's dictionary decodes. -/
+theorem decodes_future {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
+    (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) :
+    ∀ bs (x : Zig.Future α), BytesIn R bs → ((@Zig.Future.instEnc α e).decode bs).run = some (.ok x) →
+      ∀ a, x.result = some a → P a := by
+  intro bs x hbs h
+  obtain ⟨task, _, h⟩ := Result.bind_ok h
+  obtain ⟨result, hr, h⟩ := Result.bind_ok h
+  cases h
+  unfold Zig.Future.decodeResult at hr
+  split at hr
+  · cases hr; intro a ha; cases ha
+  · obtain ⟨b, hb, rfl⟩ := Result.map_ok_inv hr
+    intro a ha; cases ha; exact he _ _ (hbs.extract _ _) hb
+
 /-- A decoded error union holds an error or a payload that its payload dictionary decodes. -/
 theorem decodes_errorUnionWithW {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
     (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) (b : Nat) :
@@ -653,17 +668,17 @@ theorem loadBytes_in {R : Zig.Ptr → Prop} {p : Zig.Ptr} {n al : Nat} {m m' : Z
 
 /-- A load through a dictionary gives a value that the dictionary decodes (`Zig.decodeLoad`: of
 the bytes read, or of those bytes with the pointer bytes as addresses). -/
-theorem load_decodes {R : Zig.Ptr → Prop} {P : Value → Prop} {e : Zig.Enc Value}
+theorem load_decodes {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
     (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) (align : Nat)
     (p : Zig.Ptr) (m : Zig.Mem) (hb : BlockBytesIn R m p) :
-    ∀ r, ((@Zig.load Value e align p).run m).run = some (.ok r) → P r.1 := by
+    ∀ r, ((@Zig.load α e align p).run m).run = some (.ok r) → P r.1 := by
   intro r hr
   unfold Zig.load at hr
   rw [StateT.run_bind] at hr
   obtain ⟨⟨bs, m'⟩, hbs, hr⟩ := Result.bind_ok hr
   have hin := (loadBytes_in hb hbs).1
   have hr' : ((get >>= fun s : Zig.Mem =>
-      (StateT.lift (@Zig.decodeLoad Value e s.blocks bs) : Zig.MemM Value)).run m').run =
+      (StateT.lift (@Zig.decodeLoad α e s.blocks bs) : Zig.MemM α)).run m').run =
         some (.ok r) := hr
   rw [StateT.run_bind] at hr'
   obtain ⟨⟨s, m''⟩, hs, hr'⟩ := Result.bind_ok hr'
@@ -1320,6 +1335,16 @@ theorem decodes_encOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
         | (cases he; done)
         | (cases he; exact decodes_encVia_of _ _ _ h.errName)
     · exact h.decodes_errUnionEncOf he fun e' he' => ih _ _ he'
+    -- An `Io.Future`: its task's handle and its result.
+    · unfold futureEncOf at he
+      split at he
+      · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 (Option.eq_some_of_filter_eq_some he)
+        exact decodes_encVia (decodes_future (ih _ _ he')) _ _ fun x hx =>
+          (h.cons _ _).2 ⟨h.handle _, (h.cons _ _).2 ⟨by
+            split
+            · exact h.optNone
+            · next r hr => exact h.optSome r (hx r hr), h.nil⟩⟩
+      · cases he
     · cases he
 
 omit h in

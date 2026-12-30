@@ -2574,7 +2574,7 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
     | .join | .detach | .futexWake | .groupAwait | .groupCancel | .checkCancel =>
       pure ()
     | .futureAsync | .futureAwait | .futureCancel =>
-      throw s!"calls `{n}`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)"
+      throw s!"calls `{n}`: `Io.async` and `Io.Future` have no certificate rule (V02)"
 
 /-- The certificate's program: with the blocks of the memory at program start (`Sem.withGlobals`), where
 the emitter's table (`ids`) gives every global of a pointer constant the same one. Else without blocks:

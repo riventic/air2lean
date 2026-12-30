@@ -315,6 +315,9 @@ theorem noCell_of_valOk (t : Ty) (v : Value) (h : valOk t v = true) : v.noCell =
     · unfold valOk at h
       simp only [Bool.and_eq_true] at h
       exact h.2
+  case future =>
+    unfold valOk at h
+    split at h <;> first | rfl | contradiction | simpa [Value.noCell] using h
   all_goals cases v <;> first | rfl | exact h | simp [valOk] at h
 
 theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.noCell = true := by
@@ -352,6 +355,8 @@ theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.n
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
     -- A pointer or slice (`sliceFits`).
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
+    -- An `Io.Future`.
+    · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.1
     · exact noCell_of_valOk _ _ h
     -- A value carried as bytes.
     · rfl
@@ -1746,6 +1751,62 @@ theorem evalAtomic_cf (f : Func) (E : Env) (i : Inst) :
     · exact ok_bind fun _ => ok_bind fun _ => ok_bind fun _ => ok_pure (hopt _ (fun o => hopt _ (fun _ => rfl) o) _)
   all_goals exact hstuck
 
+/-- The result of a future has no cell names: its dictionary makes none. -/
+theorem futureResult_cf {f : Func} {t : Option TyId} {e : Zig.Enc Value} (h : futureResult? f t = some e) :
+    ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true := by
+  unfold futureResult? at h
+  split at h
+  · split at h
+    · exact noCell_inBytes.decodes_itemEnc h
+    · cases h
+  · cases h
+
+/-- The consumed result of a future is what its dictionary decodes, from the record or from the future. -/
+theorem ok_consumeC {e : Zig.Enc Value}
+    (he : ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true)
+    (p slot : Zig.Ptr) (tid : Zig.ThreadId) :
+    Ok (Value.noCell · = true) (@Zig.consumeC Tgt Frame Value e p slot tid) := by
+  unfold Zig.consumeC Zig.Future.take
+  refine ok_bind fun _ => ok_bind' (Q := (Value.noCell · = true)) (ok_callMC ?_) fun r hr => ok_bind fun _ => ok_callMC ?_
+  · exact mok_bind' (Q := (Value.noCell · = true)) (fun m => load_decodes he _ _ m (BlockBytesIn.true _ _)) fun r hr =>
+      mok_bind fun _ => mok_pure hr
+  · unfold Zig.Os.errnoReturn
+    exact mok_bind fun _ => mok_bind fun _ => mok_pure hr
+
+/-- The result that a future at `p` holds. -/
+theorem ok_loadFuture {e : Zig.Enc Value}
+    (he : ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true) (a : Nat) (p : Zig.Ptr) :
+    Ok (fun x : Zig.Future Value => ∀ r, x.result = some r → r.noCell = true)
+      (Zig.callMC (@Zig.load (Zig.Future Value) (@Zig.Future.instEnc Value e) a p) : Zig.CM Tgt Frame _) :=
+  ok_callMC fun m => load_decodes (decodes_future he) _ _ m (BlockBytesIn.true _ _)
+
+theorem ok_settled {x : Zig.Future Value} (h : ∀ r, x.result = some r → r.noCell = true) :
+    Ok (Value.noCell · = true) (Zig.callRC x.settled : Zig.CM Tgt Frame Value) := by
+  refine ok_callMC (mok_lift ?_)
+  unfold Zig.Future.settled
+  split
+  · next r hr => exact rok_pure (h r hr)
+  · exact rok_throw
+
+theorem ok_awaitC {e : Zig.Enc Value}
+    (he : ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true) (io : Zig.Io) (p : Zig.Ptr) :
+    Ok (Value.noCell · = true) (@Zig.awaitC Tgt Frame Value e io p) := by
+  unfold Zig.awaitC
+  refine ok_bind' (ok_loadFuture he _ _) fun x hx => ?_
+  split
+  · exact ok_settled hx
+  · exact ok_bind fun _ => ok_consumeC he _ _ _
+
+theorem ok_cancelC {e : Zig.Enc Value}
+    (he : ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true) (io : Zig.Io) (p : Zig.Ptr) :
+    Ok (Value.noCell · = true) (@Zig.cancelC Tgt Frame Value e io p) := by
+  unfold Zig.cancelC
+  refine ok_bind' (ok_loadFuture he _ _) fun x hx => ?_
+  split
+  · exact ok_settled hx
+  · exact ok_bind fun _ => ok_bind fun _ => ok_bind fun _ => ok_bind' (ok_consumeC he _ _ _) fun _ hr =>
+      ok_bind fun _ => ok_pure hr
+
 /-- The value of a bound concurrent call has no cell names. -/
 theorem evalBound_cf (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : ThreadFn) (worker : Option String)
     (args : List Val) : Ok (Value.noCell · = true) (evalBound T f E fn worker args : Zig.CM Tgt Frame Value) := by
@@ -1756,6 +1817,8 @@ theorem evalBound_cf (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : ThreadFn)
     · exact h _
   unfold evalBound
   repeat' (first
+    | (with_reducible exact ok_awaitC (futureResult_cf (by assumption)) _ _)
+    | (with_reducible exact ok_cancelC (futureResult_cf (by assumption)) _ _)
     | exact ok_callMC (mok_lift rok_stuck)
     | exact ok_pure rfl
     | exact ok_pure (hexc _ (fun _ => rfl) _)
@@ -1766,20 +1829,30 @@ theorem evalBound_cf (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : ThreadFn)
     | dsimp only
     | split)
 
+/-- The items of an aggregate without cell names have none. -/
+theorem noCell_items : ∀ (v : Value) vs, v.noCell = true → v.items? = some vs → vs.all Value.noCell = true := by
+  intro v
+  induction v with
+  | aggNil => intro vs _ h; cases h; rfl
+  | aggCons v t _ ih =>
+    intro vs hc h
+    simp only [Value.noCell, Bool.and_eq_true] at hc
+    obtain ⟨ws, hw, rfl⟩ := Option.map_eq_some_iff.1 h
+    simp only [List.all_cons, Bool.and_eq_true]
+    exact ⟨hc.1, ih ws hc.2 hw⟩
+  | _ => intro _ _ h; cases h
+
+/-- So have the captured arguments of a task. -/
+theorem rok_captured (worker : Option String) {v : Value} (hv : v.noCell = true) :
+    OkR (fun a => a.2.all Value.noCell = true) (captured worker v) := by
+  unfold captured
+  split
+  · next hvs => exact rok_pure (noCell_items v _ hv hvs)
+  · exact rok_stuck
+
 /-- The captured arguments of a target that a spawn makes are the items of its tuple. -/
 theorem rok_spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Option String) {v : Value} (hv : v.noCell = true) :
     OkR (fun t => ∀ n vs, T.task t = some (n, vs) → vs.all Value.noCell = true) (spawnTarget T g worker v) := by
-  have hitems : ∀ (v : Value) vs, v.noCell = true → v.items? = some vs → vs.all Value.noCell = true := by
-    intro v
-    induction v with
-    | aggNil => intro vs _ h; cases h; rfl
-    | aggCons v t _ ih =>
-      intro vs hc h
-      simp only [Value.noCell, Bool.and_eq_true] at hc
-      obtain ⟨ws, hw, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp only [List.all_cons, Bool.and_eq_true]
-      exact ⟨hc.1, ih ws hc.2 hw⟩
-    | _ => intro _ _ h; cases h
   unfold spawnTarget
   split
   · rename_i vs hvs
@@ -1788,7 +1861,7 @@ theorem rok_spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Op
       refine rok_pure fun n ws h => ?_
       rw [(T.task_target ht).1] at h
       cases h
-      exact hitems v vs hv hvs
+      exact noCell_items v vs hv hvs
     · exact rok_stuck
   · exact rok_stuck
 
@@ -1800,6 +1873,20 @@ theorem ok_groupAsyncStep {P : Tgt → Prop} (g : Zig.Ptr) (io : Zig.Io) {t : Tg
     | exact ok_pure fun _ e => by cases e <;> exact h
     | (refine ok_bind fun _ => ?_)
     | split)
+
+/-- A pending future has no cell names. -/
+theorem ok_futureAsyncStep (T : SpawnTargets Tgt) (name : String) (vs : List Value) :
+    Ok (fun o => ∀ v, o = some v → v.noCell = true) (futureAsyncStep T name vs : Zig.CM Tgt Frame (Option Value)) := by
+  unfold futureAsyncStep
+  split
+  · exact ok_callMC (mok_lift rok_stuck)
+  · refine ok_bind fun _ => ?_
+    split
+    · exact ok_pure nofun
+    · refine ok_bind fun _ => ok_bind fun _ => ok_bind fun r => ?_
+      split
+      · exact ok_bind fun _ => ok_pure fun _ e => by cases e; rfl
+      · exact ok_bind fun _ => ok_pure nofun
 
 end Atomic
 
@@ -1835,6 +1922,8 @@ theorem evalBound_frameFree (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : Th
     Cert.futexWakeC_tree, Cert.groupConcurrentWithPolicyC_tree, Cert.groupAwaitC_tree, Cert.groupCancelC_tree,
     Cert.checkCancelC_tree]
   repeat' (first
+    | (with_reducible exact awaitC_same _ _)
+    | (with_reducible exact cancelC_same _ _)
     | exact .pure _
     | exact .lift _
     | (with_reducible refine .bind ?_ fun _ => ?_)
@@ -1845,6 +1934,15 @@ theorem evalBound_frameFree (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : Th
 theorem groupAsyncStep_frameFree (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) :
     FrameFree (groupAsyncStep g io t : Zig.CM Tgt Frame (Option Tgt)) := by
   simp only [groupAsyncStep, Zig.groupDeferC]
+  repeat' (first
+    | exact .pure _
+    | exact .lift _
+    | (with_reducible refine .bind ?_ fun _ => ?_)
+    | split)
+
+theorem futureAsyncStep_frameFree (T : SpawnTargets Tgt) (name : String) (vs : List Value) :
+    FrameFree (futureAsyncStep T name vs : Zig.CM Tgt Frame (Option Value)) := by
+  unfold futureAsyncStep
   repeat' (first
     | exact .pure _
     | exact .lift _
@@ -2443,6 +2541,16 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
           exact ok_bind fun _ => ok_pure rfl
         · exact ok_stuck
       · exact ok_pure rfl
+  · rename_i io capture _ hargs
+    refine ok_bind' (Q := fun a : (String × List Value) × Option Value =>
+      a.1.2.all Value.noCell = true ∧ ∀ v, a.2 = some v → v.noCell = true)
+      (ok_liftC (ok_bind fun _ => ok_bind' (Q := fun a : String × List Value => a.2.all Value.noCell = true)
+        (ok_callMC (mok_lift (rok_bind fun v hv => rok_captured _ (ho capture (by simp [hargs]) v hv)))) fun _ ha =>
+        ok_bind' (ok_futureAsyncStep _ _ _) fun _ hq => ok_pure ⟨ha, hq⟩)) fun a ha => ?_
+    split
+    · next hv => exact ok_pure (ha.2 _ hv)
+    · exact ok_bind' (ok_call (hcf _ _ ha.1)) fun r hr => ok_pure (by
+        simp only [futureVal, Value.noCell, Bool.true_and, Bool.and_true]; exact hr)
   · exact ok_liftC (evalBound_cf _ _ _ _ _ _)
   · exact ok_evalOs _ _ _ _
 
@@ -3237,6 +3345,12 @@ theorem sim_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option S
         · exact sim_bind (sim_lift _) (ok_true _) fun _ _ => sim_pure rfl
         · exact sim_stuck
       · exact sim_pure rfl
+  · refine sim_bind (sim_liftC (.bind (.lift _) fun _ => .bind (.lift _) fun _ =>
+      .bind (futureAsyncStep_frameFree _ _ _) fun _ => .pure _)) (ok_true _) fun o _ => ?_
+    dsimp only [id]
+    split
+    · exact sim_pure rfl
+    · exact sim_bind (sim_lift _) (ok_true _) fun _ _ => sim_pure rfl
   · exact sim_liftC (evalBound_frameFree _ _ _ _ _ _)
   · unfold evalOs osRun
     dsimp only

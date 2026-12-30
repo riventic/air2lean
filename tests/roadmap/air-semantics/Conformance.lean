@@ -39,7 +39,7 @@ its bytes, as `Diff.lean` writes them. A program whose initial memory the interp
 starts empty, and its pointer constants have no value (`Sem.globalReason`).
 
 A concurrent function (`Program.concFuncs`) runs as a whole program under the scheduler, its threads by the
-interpreter too (`Sem.dispatch` over the targets `Target`), at the schedule and in the
+interpreter too (`Sem.dispatch` over the targets `Sem.AnyTask`), at the schedule and in the
 environment of the model's outcome for that input: the choices that `Diff.lean`'s search recorded
 (`search.prefix` of the `.outcomes` line).
 
@@ -420,31 +420,26 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
   let some (.ok ((), m0)) := (setup.run start).run | throw "the input buffers cannot be made"
   pure (input, withIo f f.params.toList args, m0)
 
-/-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
-policy is that of the examples' translation, the OS environment that of `tests/diff/Concurrent.lean`. -/
-abbrev Target := Option Zig.Ptr × String × List Value
-
-instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args => some (none, name, args)) (·.1)
-  (fun g name args => some (g, name, args)) (some Zig.Os.Env.example)
-
 /-- The turns of one run, as `Diff.lean`'s `scheduleFuel`. -/
 def scheduleFuel : Nat := 100000
 
 /-- A run of `f`: over memory, or with a `schedule` the whole concurrent program at its choices, in the
-environment of `tests/diff/Concurrent.lean`. A program with a registry model has no oracle here. -/
+environment of `tests/diff/Concurrent.lean` and with the spawn policy of the examples' translation. A program with a
+registry model has no oracle here. -/
 def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : List Value) (m0 : Zig.Mem) :
     Zig.Result (Value × Zig.Mem) :=
   if h : p.models.isEmpty then
   letI : Models p := .empty (Array.isEmpty_iff.1 h)
   -- Nor has an open interface an environment.
-  letI : Environment Target p := ⟨fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)⟩
+  letI : SpawnTargets AnyTask := .any p .available (some Zig.Os.Env.example)
+  letI : Environment AnyTask p := ⟨fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)⟩
   match schedule with
   | none => (run p f.name args).run m0
   | some choices =>
     let names := p.funcs.toList.map (·.name)
     let conc := p.concFuncs.toList
     Zig.Sched.run ⟨.any, .available⟩ (dispatch p names conc) scheduleFuel (choices.getD · 0)
-      (runConc Target p names conc f.name args) m0
+      (runConc AnyTask p names conc f.name args) m0
   else stuck
 
 /-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:

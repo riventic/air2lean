@@ -142,9 +142,10 @@ inductive Value where
   it (`Zig.Byte`: undefined, a pointer's byte, …), as the generated `structure U where bytes :
   Vector Zig.Byte n` is (§Extern and packed unions). Its AIR type (`Env`) tells which union. -/
   | bytes (bs : Array Zig.Byte)
-  /-- A std object that the model owns (`Zig.ModelHandle`): a `std.Thread` by its thread id, `std.Io`, and an
-  `Io.Group` without tasks (`Io.Group.init`; one with tasks is no value, as in ZigLean).
-  Only the bound concurrent calls take a thread or an `Io` and make a thread (`evalBound`). -/
+  /-- A std object that the model owns (`Zig.ModelHandle`): a `std.Thread` by its thread id, `std.Io`, an
+  `Io.Group` without tasks (`Io.Group.init`; one with tasks is no value, as in ZigLean), and the task of an
+  `Io.Future` (`futureVal`). Only the bound concurrent calls take a thread or an `Io` and make a thread or a
+  future (`evalBound`, `callValue`). -/
   | handle (h : Zig.ModelHandle)
   deriving DecidableEq, Inhabited
 
@@ -235,17 +236,42 @@ concurrent call (`Thread.spawn`, `Thread.join`, a futex call: `boundFn?`) is a s
 the ZigLean operation that the emitted code runs, through `BodyMonad.conc`. A spawn holds its child as
 data, a `Tgt`; `SpawnTargets` ties that data to a function of the program and its arguments. -/
 
+/-- The result type of a function as data: the type `ret` with the tables that give it a meaning. A task of `Io.async`
+writes its result by it. -/
+structure ResultTy where
+  dialect : Dialect
+  types : Array Ty
+  layouts : Array Layout
+  ret : TyId
+  deriving Repr, Inhabited, BEq
+
+/-- The result type of `f`. -/
+def _root_.Air2Lean.Func.resultTy (f : Func) : ResultTy :=
+  { dialect := f.dialect, types := f.types, layouts := f.layouts, ret := f.ret }
+
+/-- A function with the result type `r` and nothing else, for the operations that read a type of a function. -/
+def ResultTy.func (r : ResultTy) : Func :=
+  { dialect := r.dialect, name := "", params := #[], ret := r.ret, body := #[], types := r.types, layouts := r.layouts,
+    globals := #[] }
+
 /-- What a spawn target of a program stands for: `task t` is the function of the program and its
 captured arguments, `group t` the `Io.Group` that it is a task of (`none`: a thread of its own).
 `target?` is the target that a spawn of a function on arguments makes, in a group or not. `task` and
-`target?` may be `none` (a capture without a `Value`, an `Io.async` task): the spawn, or the child, is then
+`target?` may be `none` (a capture without a `Value`): the spawn, or the child, is then
 stuck. A stuck run is below every other, so a certificate of a spawner is an equation of trees, never only `⊑`.
+
+A task of `Io.async` writes its result into a runtime record: `slot t` is the record (`none`: the result is
+dropped), `future?` the target that `Io.async` makes for a record. `worker n` is the result type of the
+function `n`, which gives the dictionary of the result.
 
 Where each field is checked:
 * `policy` (the program's spawn policy, `--spawn-policy`) and `target?`: by the certificate. The step
   equation of a spawner has the generated spawns on its other side, and holds at no other policy or target.
-* `task_target`: here, by whoever builds the structure (`ofTask` by a check at each spawn).
-* `task` and `group`, as what the scheduler runs for `t`: by nothing here. The scheduler runs a dispatcher, and that the
+* `task_target`, `slot_target` and `future_target`: here, by whoever builds the structure (`ofTask` by a check at
+  each spawn).
+* `worker`: by the interpreter's dispatcher (`Sem.dispatch`), against the program. A task whose result
+  type is not the program's is stuck.
+* `task`, `group` and `slot`, as what the scheduler runs for `t`: by nothing here. The scheduler runs a dispatcher, and that the
   generated one runs `task t` is a hypothesis of the whole-program theorems (`hd` of `program_le` and
   `program_eq`, `Air2Lean/SemSched.lean`). A certificate proves it (`dispatch_<fn>`). -/
 class SpawnTargets (Tgt : Type) where
@@ -257,23 +283,40 @@ class SpawnTargets (Tgt : Type) where
   /-- What the program's run is given of the OS (`Zig.Os.HasEnv` of the generated code: the clocks, the CPU
   mask). `none`: a row that reads it (`OsFn.env`) is stuck. -/
   osEnv : Option Zig.Os.Env := none
+  slot : Tgt → Option Zig.Ptr := fun _ => none
+  slot_target : ∀ {g name args t}, target? g name args = some t → slot t = none := by exact fun _ => rfl
+  future? : Zig.Ptr → String → List Value → Option Tgt := fun _ _ _ => none
+  future_target : ∀ {p name args t}, future? p name args = some t →
+    task t = some (name, args) ∧ group t = none ∧ slot t = some p := by exact nofun
+  worker : String → Option ResultTy := fun _ => none
 
-/-- The targets that decode from a function and its arguments (`dec`, and `groupDec` for a task of a group)
-and stand for exactly them. -/
+/-- The targets that decode from a function and its arguments (`dec`, `groupDec` for a task of a group and
+`futureDec` for a task of `Io.async` with its record) and stand for exactly them. -/
 @[instance_reducible] def SpawnTargets.ofTask {Tgt : Type} (policy : Zig.SpawnPolicy)
     (task : Tgt → Option (String × List Value)) (dec : String → List Value → Option Tgt)
     (group : Tgt → Option Zig.Ptr := fun _ => none)
     (groupDec : Zig.Ptr → String → List Value → Option Tgt := fun _ _ _ => none)
-    (osEnv : Option Zig.Os.Env := none) : SpawnTargets Tgt where
+    (osEnv : Option Zig.Os.Env := none) (slot : Tgt → Option Zig.Ptr := fun _ => none)
+    (futureDec : Zig.Ptr → String → List Value → Option Tgt := fun _ _ _ => none)
+    (worker : String → Option ResultTy := fun _ => none) : SpawnTargets Tgt where
   policy := policy
   osEnv := osEnv
   target? g name args := (g.elim (dec name args) (groupDec · name args)).filter fun t =>
-    task t == some (name, args) && group t == g
+    task t == some (name, args) && group t == g && slot t == none
   task := task
   group := group
+  slot := slot
+  worker := worker
+  future? p name args := (futureDec p name args).filter fun t =>
+    task t == some (name, args) && group t == none && slot t == some p
   task_target h := by
-    have h := Bool.and_eq_true_iff.1 (Option.filter_eq_some_iff.mp h).2
+    have h := Bool.and_eq_true_iff.1 (Bool.and_eq_true_iff.1 (Option.filter_eq_some_iff.mp h).2).1
     exact ⟨eq_of_beq h.1, eq_of_beq h.2⟩
+  slot_target h := eq_of_beq (Bool.and_eq_true_iff.1 (Option.filter_eq_some_iff.mp h).2).2
+  future_target h := by
+    have h := Bool.and_eq_true_iff.1 (Option.filter_eq_some_iff.mp h).2
+    have h' := Bool.and_eq_true_iff.1 h.1
+    exact ⟨eq_of_beq h'.1, eq_of_beq h'.2, eq_of_beq h.2⟩
 
 /-- A program without a spawn has no target. -/
 instance : SpawnTargets Empty := .ofTask .available nofun fun _ _ => none
@@ -925,6 +968,9 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .thread, .handle (.thread _) => true
   | .io, .handle .io => true
   | .ioGroup, .handle .ioGroup => true
+  -- An `Io.Future` by its shape (the result's type is `valOkIn`'s).
+  | .future _, .aggCons (.handle (.future _)) (.aggCons .optNone .aggNil) => true
+  | .future _, .aggCons (.handle (.future _)) (.aggCons (.optSome w) .aggNil) => w.noCell
   | _, _ => false
 
 /-- The length of a slice is a `usize` of the target (`Value.slice` keeps it as a `u64`). -/
@@ -989,6 +1035,10 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     | some ty@(.enum _ tag _ _), w => f.types[tag]?.any (valOk · w) && valOk ty w
     -- A slice's length is a `usize` of the target (first: at 64-bit pointers this is `valOk` by `rfl`).
     | some ty@(.ptr ..), w => sliceFits f w && valOk ty w
+    -- An `Io.Future`: its task, and no result or one of its result type.
+    | some ty@(.future c), w => valOk ty w && match w with
+      | .aggCons _ (.aggCons (.optSome x) _) => valOkIn f n c x
+      | _ => true
     | some ty, w => valOk ty w
     -- A value carried as bytes (`carriedId`): any bytes. Those of a run are as many as the type has.
     | none, .bytes _ => (carriedTy? f t).isSome
@@ -1100,6 +1150,27 @@ def structEncOf (l : Option Layout) (n : Nat) (encs : Option (List (Zig.Enc Valu
     | .optNone => some none
     | .optSome v => some (some v)
     | _ => none
+
+/-- The value of an `Io.Future`, ZigLean's `Future` of a result value: its runtime record, and its result if the
+task has been consumed or ran in the caller. -/
+def futureVal (x : Zig.Future Value) : Value :=
+  .aggCons (.handle (.future x.task)) (.aggCons (match x.result with | none => .optNone | some r => .optSome r) .aggNil)
+
+def futureOf? : Value → Option (Zig.Future Value)
+  | .aggCons (.handle (.future task)) (.aggCons .optNone .aggNil) => some { task, result := none }
+  | .aggCons (.handle (.future task)) (.aggCons (.optSome r) .aggNil) => some { task, result := some r }
+  | _ => none
+
+/-- An `Io.Future` of a result with the dictionary `e`: ZigLean's (`Zig.Future.instEnc`), which the generated code uses. -/
+@[instance_reducible] def futureEnc (e : Zig.Enc Value) : Zig.Enc Value :=
+  encVia (@Zig.Future.instEnc Value e) futureVal futureOf?
+
+/-- `futureEnc` of the type `t`: at 64-bit pointers only (`any_future` is 8 bytes in ZigLean), and only if the
+export has its size and alignment. -/
+def futureEncOf (f : Func) (t : TyId) (e : Option (Zig.Enc Value)) : Option (Zig.Enc Value) :=
+  if f.dialect.ptrBytes == 8 then
+    (e.map futureEnc).filter fun d => layoutOf f t == some (d.size, d.align)
+  else none
 
 /-! ### Pointers and slices
 
@@ -1632,6 +1703,7 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
       else none
     | some (.errorSet _) => errSetEncOf f t
     | some (.errorUnion s p) => errUnionEncOf f t s (encOf f n p)
+    | some (.future c) => futureEncOf f t (encOf f n c)
     | _ => none
 
 /-- The dictionaries model the function's profile: 64-bit pointers at either byte order, or 32-bit
@@ -1648,10 +1720,11 @@ def errTy (f : Func) (t : TyId) : Bool :=
   | some (.errorSet _) | some (.errorUnion ..) => true
   | _ => false
 
-/-- `std.Thread`, `std.Io` or `Io.Group`, whose value is a model handle (`Value.handle`). -/
+/-- `std.Thread`, `std.Io` or `Io.Group`, whose value is a model handle (`Value.handle`), or an `Io.Future`, which
+has one (`futureVal`). -/
 def handleTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with
-  | some .thread | some .io | some .ioGroup => true
+  | some .thread | some .io | some .ioGroup | some (.future _) => true
   | _ => false
 
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, a nullable
@@ -1710,7 +1783,7 @@ def sliceFree (f : Func) : Nat → TyId → Bool
     match f.types[t]? with
     | some (.ptr ..) => !f.sliceTy t
     | some (.optional c) => sliceFree f n c
-    | some (.errorUnion _ p) => sliceFree f n p
+    | some (.errorUnion _ p) | some (.future p) => sliceFree f n p
     | some (.array _ c _) => sliceFree f n c
     | some (.struct _ _ fields) => fields.all fun ft => sliceFree f n ft.2
     | some (.tuple fields) => fields.all (sliceFree f n)
@@ -5763,8 +5836,10 @@ SCH and the row's own). In a sequential body it is stuck, as an atomic op is.
   child is not run here: the scheduler runs it (`Sem.dispatch`).
 * A task that `Io.Group.async` leaves to the caller is an ordinary call of `SpawnTargets.task` of the
   same target, so the task that the caller runs and the one that a thread would run cannot differ.
-* `Thread.spawn`'s configuration (stack size, allocator) is not read, as in the emitted code.
-* `Io.async` and `Io.Future` are stuck (`unsupported`): a future's task writes a result record. -/
+* `Io.async` makes the target of the worker's name, the captured arguments and a new runtime record
+  (`SpawnTargets.future?`). The child writes its result there (`Sem.runTask`), through the dictionary of the
+  worker's result type. A task that the caller runs is an ordinary call of the worker, whose value is the result.
+* `Thread.spawn`'s configuration (stack size, allocator) is not read, as in the emitted code. -/
 
 /-- The row of the thread model or of the OS model that the callee `name` is bound to. -/
 def boundFn? (f : Func) (name : String) : Option BoundFn := boundStdFn? name f.ioModel
@@ -5781,6 +5856,12 @@ def Value.asIo : Value → Result Zig.Io
   | .handle .io => pure ⟨⟩
   | _ => stuck
 
+/-- The function `worker` and its arguments, the captured tuple `v`. -/
+def captured (worker : Option String) (v : Value) : Result (String × List Value) :=
+  match worker, v.items? with
+  | some name, some vs => pure (name, vs)
+  | _, _ => stuck
+
 /-- The target of a spawn of `worker` on the captured tuple `v`, as a task of the group `g` or not. -/
 def spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Option String) (v : Value) : Result Tgt :=
   match worker, v.items? with
@@ -5788,6 +5869,37 @@ def spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Option Str
     | some t => pure t
     | none => stuck
   | _, _ => stuck
+
+/-- The dictionary of a result of the type `r` (`SpawnTargets.worker`) in the runtime record of its task. -/
+def resultEnc? (r : ResultTy) : Option (Zig.Enc Value) := itemEnc? r.func r.ret
+
+/-- `Io.async` of the function `name` on `vs` up to the task that the caller runs itself: the pending future, or
+`none` if the caller runs the task. It is `Zig.asyncWithPolicyC` up to there (`callValue_futureAsync`). -/
+def futureAsyncStep {σ : Type} (T : SpawnTargets Tgt) (name : String) (vs : List Value) :
+    Zig.CM Tgt σ (Option Value) :=
+  match (T.worker name).bind resultEnc? with
+  | none => Zig.callRC stuck
+  | some e => do
+    let choice : Nat ← StateT.lift (ConcM.syncErrno (Tgt := Tgt) .asyncChoice)
+    if choice = 1 then pure none
+    else do
+      let slot ← Zig.callMC (@Zig.Future.slotAlloc Value e)
+      let t ← Zig.callRC (match T.future? slot name vs with | some t => pure t | none => stuck)
+      match ← StateT.lift (ConcM.syncErrno (.spawn t)) with
+      | .ok tid => do
+        Zig.callMC (Zig.store 8 slot tid)
+        pure (some (futureVal { task := some slot, result := none }))
+      | .error _ => do
+        Zig.callMC (Zig.free slot)
+        pure none
+
+/-- The dictionary of the result of the future that a pointer of the type `p` points to. -/
+def futureResult? (f : Func) (p : Option TyId) : Option (Zig.Enc Value) :=
+  match p.bind (f.types[·]?) with
+  | some (.ptr "one" _ t) => match f.types[t]? with
+    | some (.future c) => itemEnc? f c
+    | _ => none
+  | _ => none
 
 /-- `Io.Group.async` up to the task that the caller runs itself: `some` of its target, or `none`
 if the group has it (a thread, or deferred). -/
@@ -5845,6 +5957,12 @@ def evalBound (T : SpawnTargets Tgt) (f : Func) (env : Env) (fn : ThreadFn) (wor
     pure (.ofExcept (fun _ => .void) (← Zig.groupAwaitC (← ptr g) (← io i)))
   | .groupCancel, [g, i] => do Zig.groupCancelC (← ptr g) (← io i); pure .void
   | .checkCancel, [i] => do pure (.ofExcept (fun _ => .void) (← Zig.checkCancelC (← io i)))
+  | .futureAwait, [p, i] => match futureResult? f (operandTy env p) with
+    | some e => do @Zig.awaitC Tgt Frame Value e (← io i) (← ptr p)
+    | none => Zig.callRC stuck
+  | .futureCancel, [p, i] => match futureResult? f (operandTy env p) with
+    | some e => do @Zig.cancelC Tgt Frame Value e (← io i) (← ptr p)
+    | none => Zig.callRC stuck
   | _, _ => Zig.callRC stuck
 
 end Bound
@@ -6026,6 +6144,16 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
         pure .void
       | none => liftR stuck
     | none => pure .void
+  | some (.thread .futureAsync), [io, capture] => do
+    let step ← liftC (do
+      let _ ← Zig.callRC (do (← operand c.func env io).asIo)
+      let task ← Zig.callRC (do captured worker (← operand c.func env capture))
+      pure (task, ← futureAsyncStep T task.1 task.2))
+    match step.2 with
+    | some v => pure v
+    | none => do
+      let r ← StateT.lift (c.call step.1.1 step.1.2)
+      pure (futureVal { task := none, result := some r })
   | some (.thread fn), vals => liftC (evalBound T c.func env fn worker vals)
   | some (.os fn), vals => evalOs c.func env fn vals
 
@@ -6037,10 +6165,10 @@ theorem callValue_call [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} (
       liftR (args.toList.mapM (operand c.func env)) >>= fun vs => callFn c none name vs := by
   unfold callValue; rw [h]
 
-/-- Can a call of the row call back into the program? The caller can run the task of an `Io.Group.async`.
+/-- Can a call of the row call back into the program? The caller can run the task of an `Io.Group.async` or an `Io.async`.
 Reducible: `simp` compares the discharged side condition of `callValue_bound` with it at that transparency. -/
 @[reducible] def callsBack : ThreadFn → Bool
-  | .groupAsync => true
+  | .groupAsync | .futureAsync => true
   | _ => false
 
 /-- The row of a call on the thread model. Any other call has the one that `callValue_bound` is not about. -/
@@ -6048,7 +6176,7 @@ def threadRow : Option BoundFn → ThreadFn
   | some (.thread fn) => fn
   | _ => .groupAsync
 
-/-- Every other row (`callValue_groupAsync` in `Air2Lean/SemConc.lean` is about that one). `h` names the row for
+/-- Every other row (`callValue_groupAsync` and `callValue_futureAsync` in `Air2Lean/SemConc.lean` are about those two). `h` names the row for
 `simp`, which finds `fn` by it: it is one side of `h`, since `simp` does not solve for it below a constructor. -/
 theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} {fn : ThreadFn}
     (h : threadRow (boundFn? c.func name) = fn) (hf : callsBack fn = false) (env : Env)
@@ -6357,7 +6485,10 @@ def kindReason (f : Func) : Nat → TyId → Option String
     -- A thread's handle, `std.Io` and `Io.Group` (`Value.handle`): the bound calls take and make the first two and
     -- take a pointer to the last.
     | some .thread | some .io | some .ioGroup => none
-    | some (.future _) => some "`std.Io.Future` values (stage 6)"
+    -- An `Io.Future` (`futureVal`). Every one is in memory: its record is, and `await` and `cancel` take its address.
+    | some (.future c) => (kindReason f n c).orElse fun _ =>
+      if (itemEnc? f t).isSome then none
+      else some "an `Io.Future` whose result has no memory encoding, or at a target without its encoding (not staged)"
     | some (.floatExpr _) => some "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
@@ -6506,8 +6637,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | some (.vector ..) => if (encFor f t).isSome then none
     else some "a vector in memory whose lanes or layout have no memory encoding here (stage 5)"
-  | some .thread | some .io | some .ioGroup => if (encFor f t).isSome then none
-    else some "a thread's handle, `std.Io` or `Io.Group` in memory at a target without its encoding (not staged)"
+  | some .thread | some .io | some .ioGroup | some (.future _) => if (encFor f t).isSome then none
+    else some "a thread's handle, `std.Io`, `Io.Group` or `Io.Future` in memory at a target without its encoding (not staged)"
   | _ => some "`void` in memory (not staged)"
 
 /-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
@@ -6810,12 +6941,13 @@ def carriedReasons (f : Func) (tyOf : InstId → Option TyId) (i : Inst) : Optio
       then some ["an operation on a value carried as bytes that reads no part of it (no such translation)"] else none
 
 /-- Why a call of the row `fn` with the spawned function `worker` has no meaning here (`evalBound`),
-or `none`. `callOk`: as in `unsupported`. -/
-def boundReason (callOk : String → Bool) (fn : ThreadFn) (worker : Option String) : Option String :=
+or `none`. `callOk`: as in `unsupported`. `first`: the type of the first operand. -/
+def boundReason (f : Func) (callOk : String → Bool) (first : Option TyId) (fn : ThreadFn) (worker : Option String) :
+    Option String :=
   match fn with
-  | .futureAsync | .futureAwait | .futureCancel =>
-    some "`Io.async` and `Io.Future`: a future's task writes a result record (stage 6)"
-  | .spawn | .groupAsync | .groupConcurrent =>
+  | .futureAwait | .futureCancel => if (futureResult? f first).isSome then none
+    else some "an `Io.Future` whose result has no memory encoding, or at a target without its encoding (not staged)"
+  | .spawn | .groupAsync | .groupConcurrent | .futureAsync =>
     if worker.any callOk then none else some "a spawn of a function outside the program (stage 6)"
   | _ => none
 
@@ -6837,10 +6969,10 @@ def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
       | .call (.func callee ..) _ => (panicOf? callee).isSome
       | _ => false
     let callee : List String := match i.op with
-      | .call (.func callee _ worker) _ =>
+      | .call (.func callee _ worker) args =>
         if panicCall then [] else
         match boundFn? f callee with
-        | some (.thread fn) => (boundReason callOk fn worker).toList
+        | some (.thread fn) => (boundReason f callOk (args[0]?.bind (valTy tyOf)) fn worker).toList
         | some (.os fn) => (osReason fn).toList
         | none =>
           if callOk callee then []
@@ -7047,6 +7179,10 @@ theorem monotone_callValue [BodyMonad M Tgt] (prog : Prog) (f : Func) (args : Li
       · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)
       · exact monotone_const _
     · exact monotone_const _
+  · refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun _ => ?_)
+    split
+    · exact monotone_const _
+    · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)
   · exact monotone_const _
   · exact monotone_const _
 
@@ -8309,7 +8445,7 @@ field pointer in the same way: `Air2Lean/SemLocals.lean`, §Steps through a poin
 attribute [air_sem ↓] reduceIte
 -- By its cases, not by unfolding: `simp` goes under the binder of a loaded value before it knows that the value
 -- is an optional or error union (`valOk_ofOpt`), and an unfolded `match` on it would stay stuck.
--- Not by its last case (`valOk.eq_21`), whose side conditions `simp` would try at every value: only an undefined
+-- Not by its last case, whose side conditions `simp` would try at every value: only an undefined
 -- value needs it.
 attribute [air_sem]
   valOk.eq_1 valOk.eq_2 valOk.eq_3 valOk.eq_4 valOk.eq_5 valOk.eq_6 valOk.eq_7 valOk.eq_8
