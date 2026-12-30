@@ -7,7 +7,7 @@ import ZigLean.Sep.Inv.Fold
 
 A loop under `@setFloatMode(.optimized)` moves a local by flagged operations: `s += x * y`. Its value is an expression
 (`FExpr`), and an operation has one only if the expression `Fits`. The equations below say so; `air2lean-invgen` reads
-the step of the fold off them, and states their premises for every iteration (`Air2Lean/InvGenDigest.lean`).
+the step of the fold off them (`Air2Lean/InvGenDigest.lean`), and the caller's walk of an iteration shows their premises.
 `Folded.dot` says what the fold of a dot product's step is.
 -/
 

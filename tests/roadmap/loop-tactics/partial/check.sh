@@ -2,8 +2,8 @@
 # The P09 loops that fold a value by operations that may fail (a checked product, flagged float sums): retranslate the
 # retained AIR of partial.zig (Zig 0.17.1), regenerate the loops' invariants, measures and exit posts (air2lean-invgen)
 # from the operations' equations and the load of an item of a region (scripts/invgen.py), kernel-check Proof.lean, whose
-# `fsym` walks apply each loop's generated invariant, and run the seeded mutants (mutants.json): of the invariants (a
-# premise dropped, asked one iteration less, or of another value; another step, another start), and of the translation.
+# `fsym` walks apply each loop's generated invariant, and run the seeded mutants (mutants.json): of the invariants (another
+# step, another start, a fact dropped), and of the translation.
 # Each must fail the function's theorem.
 # The five loops outside the family have no invariant: Partial/Inv.lean's record, which is regenerated, states why.
 # Needs the built translator (lake build air2lean); no Zig compiler.

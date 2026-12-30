@@ -6,9 +6,9 @@ import ZigLean.Sep.Fsym.AutoAll
 # Values folded by operations that may fail: the clients of `Partial/Inv.lean` (P09)
 
 Each theorem is one `fsym` walk, which applies the loop's generated invariant, measure and exit post. The invariant says
-the premise of each operation for every iteration, over the fold up to there: that no product overflows, or that a flagged
-float operation has a value (`FExpr.Fits`). A theorem's own premise says it of the function's specification, and
-`Folded.eq_rec` turns the one into the other. No step is counted (`unmetered`).
+that the value so far is the fold of the step. That the next operation has a value (no product overflows, a flagged float
+operation `Fits`) is left to the walk of the iteration: a theorem's own premise says it of the function's specification,
+and `Folded.eq_rec` turns the fold into that. No step is counted (`unmetered`).
 -/
 
 open Zig Zig.FAssn

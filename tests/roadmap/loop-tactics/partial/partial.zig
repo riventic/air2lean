@@ -1,6 +1,6 @@
 //! P09 loops that fold a value by operations that may fail (docs/invariant-synthesis.md, "values folded by operations
 //! that may fail"): a checked product, flagged float sums. air2lean-invgen gets the operations' values as equations with
-//! premises, and states each premise for every iteration, over the fold up to there. The items are regions of bytes with
+//! premises, and names the premises that the caller's walk of an iteration has to show. The items are regions of bytes with
 //! known first items (`Zig.FirstItems`). The last five functions are outside the family: they get no invariant.
 
 /// The product of all items is checked.
