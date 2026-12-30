@@ -34,7 +34,7 @@
   "float `@divExact` with safety: the generated code makes an inexact quotient illegal behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)":
    {"examples/floatops": 16, "illegal-behavior": 1, "perf-budgets": 1},
   "inline assembly: its meaning is the A01 effect contract (not staged)":
-   {"asm-a64": 42, "asm-crc32": 12, "asm-effects": 24, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
+   {"asm-a64": 42, "asm-crc32": 12, "asm-effects": 24, "asm-identity": 18, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
   "optionals in memory (stage 4)":
    {"examples/layout": 4, "perf-budgets": 1},
   "the address of a pointer to a function, whose type has no alignment in the export (not staged)":
@@ -193,7 +193,7 @@
   "an indirect call that can reach a function outside the program (a registry model, stage 6)":
    {"address-reuse": 1, "callbacks": 19},
   "an instruction outside the fragment: `asm`":
-   {"asm-a64": 42, "asm-effects": 24, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
+   {"asm-a64": 42, "asm-effects": 24, "asm-identity": 18, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
   "an instruction outside the fragment: `fastUn`":
    {"fast-math": 55},
   "an instruction outside the fragment: `loopSwitchBr`":
