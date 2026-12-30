@@ -44,8 +44,9 @@ module that several workloads import belongs to one of them. `scripts/perf-budge
 recorded limits stay comparable, and `record --rebaseline` builds all of them.
 `waiting_proof_modules` counts the modules without a limit (60 on 2026-12-26). `validate` demands the
 exact number, `modules --write` and `baseline` only lower it, and `output-changes` refuses a number
-above an earlier one; only `record --rebaseline` accepts more, because it measures them. So a proof module that is new or renamed in a listed module's imports needs a
-rebaseline of its workload in the same change.
+above an earlier one; only `record --rebaseline` accepts more, because it measures them, and `baseline`,
+which gives them their limit and refuses to leave more modules waiting than before. So a proof module that
+is new or renamed in a listed module's imports needs a rebaseline of its workload in the same change.
 
 **Zig 0.17.1, the default version.** The committed 0.17.1 goldens are overlays (only the files
 that differ from the shared folder after normalization), so most do not form a uniform 0.17.1
@@ -431,6 +432,24 @@ ratio (`Sync.SemCounter` 2.84 vs 3.09, `Sync.Handoff` 1.98 vs 2.38, `Threadsync.
 regression is visible, so no PR is bisected. Only `threadsync` `elaborate` grew, from 0.60 to 0.94 units:
 the generated module grew by the 202 lines of #822/#840. That is the output change above, not a regression.
 Normalizing on a loaded host is approximate: its calibration runs spread 13%.
+
+**`threadsync`, `iogroup`, `threads` and `sync`, 2026-12-30** (one record for each on `neo`, exclusive guard, revision
+28f2779d31, calibration medians 7.48, 7.51, 7.54 and 7.72 s). Their generated modules had changed since the
+baseline of 2026-11-25, and 49 modules had no limit. `proof.cold` grew from 79 to 91 s, 8 to 19 s, 22 to 52 s and
+65 to 174 s: it times 33, 5, 8 and 30 modules now, before 14, 2, 4 and 7. Among the 13 hotspot modules
+timed both times, five grew by more than a quarter; `WaitGroup`, `WaitGroup.Task` and `Threads.Counter` take less
+than half of their time:
+
+| Module | Before | Now | Changed since the baseline |
+|---|---|---|---|
+| `Threads.Disjoint` | 7.0 s | 28.6 s | one `fsym` walk replaces 793 lines of hand-written proof |
+| `Threadsync.Handoff` | 10.0 s | 16.0 s | an instance of the shared hand-off proof |
+| `Iogroup.Counter` | 6.5 s | 8.6 s | its invariant is generated, 1,084 lines fewer |
+| `Sync.Handoff` | 17.8 s | 23.1 s | an instance of the shared hand-off proof |
+| `Sync.Gen` | 3.8 s | 4.8 s | the generated module itself changed |
+
+`Threads.Disjoint` is the one to make faster: its old limit was 14.4 s (1.93 units). Where the time goes is not
+measured yet; its largest proof is the walk of a function with two spawns and two joins (`main_spec`).
 
 ## Measured hotspots and optimizations
 

@@ -595,6 +595,9 @@ def derive(budgets, measurement, only=None, allow_dirty=False):
                 if isinstance(got.get("seconds"), (int, float)) and got["seconds"] >= HOTSPOT_SECONDS}
     updated["reference_platform"] = measurement.get("platform")
     updated[WAITING] = sum(len(unbudgeted_modules(workload)) for workload in updated["workloads"])
+    if updated[WAITING] > budgets.get(WAITING, 0):
+        raise ValueError(f"{updated[WAITING]} proof modules would have no limit, more than {WAITING} "
+                         f"{budgets.get(WAITING, 0)}: measure the workloads of the new modules")
     if all(workload.get("budget") for workload in updated["workloads"]):
         updated["status"] = "recorded"
         updated.pop("note", None)
@@ -1616,7 +1619,8 @@ def main(argv=None):
     if args.command == "modules":  # before `validate`, which demands what it writes
         return modules_command(args, budgets)
     if args.command != "output-changes":  # it also shows the rows whose effect is still to be written
-        errors = validate_budgets(budgets)
+        # `baseline` gives new modules their limit; `derive` refuses a result with more of them waiting than before.
+        errors = validate_budgets(budgets, rebaseline=args.command == "baseline")
         if errors:
             print("invalid budgets:\n  " + "\n  ".join(errors), file=sys.stderr)
             return 1
