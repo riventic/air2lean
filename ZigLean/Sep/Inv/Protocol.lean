@@ -38,13 +38,13 @@ theorem WP.loop_count {g : Nat → γ} (k : Nat) (body : CM Tgt σ ε) (again : 
     {Q : ε × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (step : ∀ s G m n, inv s G m n → P.WP t (body.run s) (fun r G' m' d =>
       if again r.1 then inv r.2 G' m' d ∧ d < n
-      else ∃ i, i = k ∧ P.inv (upd G' t (g i)) m' ∧ (P.inv (upd G' t (g k)) m' → Q r G' m' d)) G m n)
+      else ∃ i, P.inv (upd G' t (g i)) m' ∧ i = k ∧ (P.inv (upd G' t (g k)) m' → Q r G' m' d)) G m n)
     {s : σ} {G : ThreadId → γ} {m : Mem} {n : Nat} (h : inv s G m n) :
     P.WP t ((Zig.loop body again).run s) Q G m n :=
   WP.loop_on body again inv (fun s G m n hi => WP.mono (fun r G' m' d hq => by
     cases ha : again r.1
     · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hq ⊢
-      obtain ⟨i, rfl, hi, hq⟩ := hq
+      obtain ⟨i, hi, rfl, hq⟩ := hq
       exact hq hi
     · simpa [ha] using hq) (step s G m n hi)) h
 
