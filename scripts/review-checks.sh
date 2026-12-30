@@ -217,7 +217,8 @@ done
 # Execute mutation w on copies of every source the script backs up. No live source is touched.
 mutate="$test_dir/mutate"
 mkdir -p "$mutate/scripts" "$mutate/examples/atomics" "$mutate/examples/recursion" "$mutate/bin"
-cp "$repo_root/scripts/mutate.sh" "$repo_root/scripts/zig-default.sh" "$repo_root/scripts/compat.py" "$mutate/scripts/"
+cp "$repo_root/scripts/mutate.sh" "$repo_root/scripts/zig-default.sh" "$repo_root/scripts/compat.py" \
+  "$repo_root/scripts/check-tree.py" "$mutate/scripts/"
 cp "$repo_root/compatibility.json" "$mutate/"
 # Two shards: w alone in shard2; all other real labels in shard1, maintaining complete coverage.
 awk '{ for (i = 1; i <= NF; i++) if ($i != "w") printf "%s ", $i } END { print ""; print "w" }' \

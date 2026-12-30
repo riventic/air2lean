@@ -64,8 +64,8 @@ theorem firstRet_of {ty? : Func → Option TyId} {fs : List Func} {i : Nat} {f :
 theorem callRet?_of {p : Prog} {name : String} {i : Nat} {f : Func} {t : TyId}
     (hi : (p.funcs.toList.map (callTy? · name)).findIdx? (·.isSome) = some i)
     (hf : p.funcs.toList[i]? = some f) (ht : callTy? f name = some t) : p.callRet? name = some (f, t) := by
-  have hp : p.callRet? name = p.funcs.toList.findSome? fun f => (callTy? f name).map (f, ·) := by
-    rw [Program.callRet?, ← Array.findSome?_toList]
+  have hp : p.directRet? name = p.funcs.toList.findSome? fun f => (callTy? f name).map (f, ·) := by
+    rw [Program.directRet?, ← Array.findSome?_toList]
     congr 1
     funext f
     rw [callTy?, ← Array.findSome?_toList, ← Array.findSome?_toList, List.map_findSome?]
@@ -78,8 +78,8 @@ theorem callRet?_of {p : Prog} {name : String} {i : Nat} {f : Func} {t : TyId}
       | func n _ _ => dsimp only; split <;> rfl
       | _ => rfl
     | _ => rfl
-  rw [hp]
-  exact firstRet_of (ty? := (callTy? · name)) hi hf ht
+  rw [Program.callRet?, hp, firstRet_of (ty? := (callTy? · name)) hi hf ht]
+  rfl
 
 /-- **The equation of a model**: where the oracle's answer is an encoded run whose every value has the type of
 the calls, a call is that run. No part of it is lost to a value of a wrong type. -/

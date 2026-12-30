@@ -495,28 +495,38 @@ def valueOf (v : Value) : Option (Func × TyId) → MemM Value
   | some (f, t) => if valOkIn f (f.types.size + 1) t v then pure v else StateT.lift stuck
   | none => StateT.lift stuck
 
+/-- The first call over the functions without their bodies: the same type. -/
+theorem firstCall_shell (key : Func → Val → Option String) (fs : List Func) (name : String) :
+    firstCall (fs.map fun f => (shell f, callTys key f)) name =
+      (firstCall (fs.map fun f => (f, callTys key f)) name).map fun (f, t) => (shell f, t) := by
+  simp only [firstCall, List.findSome?_map, List.map_findSome?]
+  congr 1
+  funext f
+  simp only [Function.comp_def, Option.map_map]
+
+/-- A value has a type of `f` if it has it of `f` without its body. -/
+theorem valueOf_map_shell (v : Value) (r : Option (Func × TyId)) :
+    valueOf v (r.map fun (f, t) => (shell f, t)) = valueOf v r := by
+  rcases r with _ | ⟨f, t⟩
+  · rfl
+  · simp only [Option.map_some, valueOf]
+    rw [show shell f = f.withBody #[] {} from rfl, valOkIn_withBody]
+    rfl
+
 /-- The value of a call reads the functions without their bodies. -/
 theorem valueOf_shell (key : Func → Val → Option String) (fs : List Func) (name : String) (v : Value) :
     valueOf v (firstCall (fs.map fun f => (f, callTys key f)) name) =
       valueOf v (firstCall (fs.map fun f => (shell f, callTys key f)) name) := by
-  simp only [firstCall]
-  induction fs with
-  | nil => rfl
-  | cons f l ih =>
-    simp only [List.map_cons, List.findSome?_cons]
-    cases (callTys key f).find? (·.1 == name) with
-    | none => exact ih
-    | some c =>
-      simp only [Option.map_some, valueOf]
-      rw [show shell f = f.withBody #[] {} from rfl, valOkIn_withBody]
-      rfl
+  rw [firstCall_shell, valueOf_map_shell]
 
-/-- The value of a model's call by the function without its body. -/
+/-- The value of a model's call by the functions without their bodies: of the type of its first direct call, or of
+its signature. -/
 theorem modelValue_shell (p : Prog) {ms : Array String} {name : String} (hm : ms.contains name = true) (v : Value) :
     modelValue p name v =
-      valueOf v (firstCall (p.funcs.toList.map fun f => (shell f, callTys (modelKey ms) f)) name) := by
-  have hp : p.callRet? name = firstCall (p.funcs.toList.map fun f => (f, callTys (modelKey ms) f)) name := by
-    rw [← firstCall_eq, Program.callRet?]
+      valueOf v (firstCall (p.funcs.toList.map fun f => (shell f, callTys (modelKey ms) f)) name <|>
+        Program.takenRet? { p with funcs := p.funcs.map shell } name) := by
+  have hp : p.directRet? name = firstCall (p.funcs.toList.map fun f => (f, callTys (modelKey ms) f)) name := by
+    rw [← firstCall_eq, Program.directRet?]
     congr 1
     funext f
     congr 1
@@ -535,8 +545,20 @@ theorem modelValue_shell (p : Prog) {ms : Array String} {name : String} (hm : ms
         simp only [h]
       | _ => rfl
     | _ => rfl
-  rw [← valueOf_shell, ← hp]
-  rfl
+  have ht : Program.takenRet? { p with funcs := p.funcs.map shell } name =
+      (p.takenRet? name).map fun (f, t) => (shell f, t) := by
+    have hn : Program.takenTys { p with funcs := p.funcs.map shell } name = p.takenTys name := by
+      simp only [Program.takenTys, Array.toList_map, List.flatMap_map]
+      rfl
+    simp only [Program.takenRet?, hn, Array.findSome?_map, Array.map_findSome?]
+    congr 1
+    funext f
+    simp only [Function.comp_def, Option.map_map]
+    rfl
+  rw [firstCall_shell, ← hp, ht, show modelValue p name v = valueOf v (p.callRet? name) from rfl, Program.callRet?]
+  cases p.directRet? name with
+  | none => exact (valueOf_map_shell v _).symm
+  | some r => exact (valueOf_map_shell v (some r)).symm
 
 /-- The value of a call of the environment by the function without its body. -/
 theorem openValue_shell (p : Prog) {ts : List String} {tn : String} (ht : ts.contains tn = true) (v : Value) :
@@ -591,7 +613,7 @@ theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.m
       have hc := sameCalls_eq hc
       rw [← modelKeyK_eq] at hc
       have hn' := (Bool.and_eq_true_iff.1 hn).1
-      simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', shells_calls h hc]
+      simp only [Sem.modelCall, hi, hx, modelValue_shell _ hn', shells_calls h hc, ha, hm, hasm]
 
 /-- **Programs whose functions differ in their bodies only call one environment**: they have no open type, or both
 have the same environment and the same calls of the open types. -/

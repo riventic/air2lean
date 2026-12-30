@@ -153,6 +153,8 @@ theorem liftMem_lift_ite {c : Prop} [Decidable c] (x y : Result α) :
       if c then ConcM.liftMem (StateT.lift x) else ConcM.liftMem (StateT.lift y) := by
   split <;> rfl
 
+theorem map_throwC (f : α → β) (e : Zig.Error) : (f <$> throw e : ConcM Tgt β) = throw e := rfl
+
 theorem map_callMC (f : α → β) (x : MemM α) :
     (f <$> Zig.callMC x : Zig.CM Tgt σ β) = Zig.callMC (f <$> x) := by
   apply StateT.ext; intro st
@@ -321,7 +323,7 @@ attribute [air_sem] callValue_groupAsync discard_map futexWait_int intPacked_bit
 attribute [air_sem] liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
   Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure
   Zig.CNorm.liftMem_lift_throw Zig.CNorm.run_callC Zig.CNorm.run_callMC Zig.CNorm.run_callRC
-  Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc
+  Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc map_throwC
   -- The atomic arms, down to the picks and memory steps that the generated ops unfold to too.
   evalAtomic orderOf? writeOrder readOrder rmwOf atomicAt? Value.asPtr packedOperand Zig.trunc atomicLoadInt atomicStoreInt
   cmpxchgInt atomicLoadPtr atomicStorePtr cmpxchgPtr BitVec.setWidth_eq BitVec.signExtend_eq

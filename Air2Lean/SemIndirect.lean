@@ -98,6 +98,28 @@ def Program.fnAt (p : Program) (f : Func) (ty : Option TyId) (q : Zig.Ptr) : Zig
       if f.openFnTys.contains tn then if p.isOpen tn then pure (.env tn) else ExceptT.mk none
       else throw .illegal
 
+/-- Does a parameter or the result of `f` carry its value as bytes (`Sem.carriedTy?`)? -/
+def Func.carries (f : Func) : Bool := (f.params.push f.ret).any (f.types.size < ·)
+
+/-- Is a registry model behind a pointer to the function type `tn` in a function of the translated `std.Io`, where
+`fnRow?` takes every name without a body for a function that the export cut? -/
+def Program.cutsModel (p : Program) (tn : String) : Bool :=
+  p.funcs.any fun f => f.ioModel == .translated && f.globals.any fun g => match g.init, f.types[g.ty]? with
+    | some (.func name ..), some (.other t) => t == tn && p.isModel name
+    | _, _ => false
+
+/-- Why a call that can run each of `names` has no meaning, or `none`. A registry model takes and gives values, and
+one call has one form of each argument. -/
+def Program.targetsReason (p : Program) (names : List String) : Option String :=
+  let models := names.filter p.isModel
+  if names.any fun n => (p.lookup n).isNone && !p.isModel n then
+    some "an indirect call that can reach a function outside the program"
+  else if models.any fun n => (p.callRet? n).isNone then
+    some "an indirect call that can reach a registry model without a direct call and without a result type in the export (`fn_types` has none for the calling convention `auto`, or no type table has the type whole)"
+  else if !models.isEmpty && names.any fun n => (p.lookup n).any (·.carries) then
+    some "an indirect call that can reach a registry model and a function that carries a value as bytes"
+  else none
+
 /-- Why a call in `f` through a pointer of the AIR type `ty` has no meaning, or `none`. -/
 def Program.fnTypeReason (p : Program) (f : Func) (ty : TyId) : Option String :=
   match fnPtrTyName? f.types ty with
@@ -108,8 +130,9 @@ def Program.fnTypeReason (p : Program) (f : Func) (ty : TyId) : Option String :=
     else match p.fnTable tn with
       | none => some "an indirect call in a program without the blocks of its globals (constants on a cycle; `withGlobals`, not staged)"
       | some table =>
-        if table.all fun (_, name) => name.all fun n => (p.lookup n).isSome then none
-        else some "an indirect call that can reach a function outside the program (a registry model, stage 6)"
+        if p.cutsModel tn then
+          some "an indirect call that can reach a registry model in a program of the translated `std.Io` (the lookup takes the model for a cut function)"
+        else p.targetsReason (table.filterMap (·.2))
 
 /-- What a body reads of the program besides its tick policy: the functions by type and block, the open
 types, and what an assembly block computes. -/
