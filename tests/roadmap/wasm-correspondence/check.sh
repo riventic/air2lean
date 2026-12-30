@@ -6,7 +6,7 @@
 # (--float-semantics compiler-rt: wasm32's @mulAdd is a compiler_rt routine), compare with the
 # retained WasmCorrespondence/<V>/<T>/Gen.lean files byte for byte, check that the proofs of every
 # version (and the event queue's order and proof of every target) are the written ones (0.17.1,
-# x86_64-linux) renamed and that the invariants of the queue's heap are the generated ones (Inv.lean),
+# x86_64-linux) renamed and that the invariants of the queue's four loops are the generated ones (Inv.lean),
 # build the library WasmCorrespondence (tests/roadmap/lakefile.toml: the translations, the contract
 # stated once in WasmCorrespondence.Contracts, each version's proof that every target meets it, and
 # the negative tests of WasmCorrespondence.Relabel: a native theorem does not elaborate as the
@@ -66,7 +66,7 @@ for v in "${versions[@]}"; do
     modules+=("WasmCorrespondence.$V.$proofs")
   done
 done
-# The invariants of the heap's loops are the generator's, byte for byte (scripts/invgen.py).
+# The invariants of the queue's loops are the generator's, byte for byte (scripts/invgen.py).
 AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "${invariants[@]}"
 python3 -B scripts/fixtures.py build WasmCorrespondence
 python3 -B scripts/fixtures.py audit "${modules[@]}" \

@@ -1,0 +1,47 @@
+[
+ {
+  "name": "counted-place-ahead",
+  "def": "Counts.count.inv",
+  "old": "rp k)",
+  "new": "rp (k + 1))",
+  "in": [
+   "run_wp"
+  ]
+ },
+ {
+  "name": "counted-wide-bound",
+  "def": "Counts.count.inv",
+  "old": "k ≤ 2",
+  "new": "k ≤ 3",
+  "in": [
+   "run_wp"
+  ]
+ },
+ {
+  "name": "counted-free-local",
+  "def": "Counts.count.inv",
+  "old": "(K.i s).toNat = k",
+  "new": "(K.i s).toNat ≤ k",
+  "in": [
+   "run_wp"
+  ]
+ },
+ {
+  "name": "counted-any-thread",
+  "def": "Counts.count.inv",
+  "old": "m.current = t",
+  "new": "True",
+  "in": [
+   "run_wp"
+  ]
+ },
+ {
+  "name": "counted-second-local",
+  "def": "Counts.pair.inv",
+  "old": "(K.j s).toNat = k",
+  "new": "True",
+  "in": [
+   "runPair_wp"
+  ]
+ }
+]

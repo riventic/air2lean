@@ -69,7 +69,7 @@ Completed (PR #1379, 2026-12-24), each scope item and acceptance criterion check
   mentions the pointer width `w` only in `usize_bits`, `pw_byte_count` and `pw_succ`. `meets` proves it for the four
   translations of each version, one proof text for all. The event queue `des_queue_drain` is one `FTotalTriple`: from stack room for its
   array the call returns the hash of its events in event order and gives the room back, so it terminates and never panics;
-  each target's proof is the loops' invariants and `fsym`. `des_queue_drain_run` states the run from program start.
+  each target's proof is `fsym` with the loops' generated invariants. `des_queue_drain_run` states the run from program start.
 * *Tolerances for numerical code:* `FloatKernels.Meets k p` (`Floats.lean`). `+ * /`, `@sqrt` and the checked `@intFromFloat` are the same
   function on every target, with a NaN's bits unspecified. `@mulAdd` on `f32` is fused on aarch64 and compiler_rt's `fmaf` on
   baseline x86_64 and wasm32, where a build may also fold the call: for all operands the results of any two builds are equal
@@ -993,7 +993,16 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   (`ZigLean/Sep/Inv/Sift.lean`), used by `des_queue_drain` in 8 translations.
 - **Loops of a labelled `switch`** (2026-12-29). Generated since [PR1662](https://github.com/riventic/air2lean/pull/1662): the rank of the states, the measure and the
   invariant, from a function of the specification that says what a state has still to compute (`Air2Lean/InvGenSwitch.lean`), used
-  by the tokenizer of `dispatch-templates`. 44 hand-written loop invariants remain.
+  by the tokenizer of `dispatch-templates`.
+- **The contents of a structure** (2026-12-30). Generated since [PR1668](https://github.com/riventic/air2lean/pull/1668): loops that push items on or
+  pop items of a stack or a binary heap, from a function of the specification that says what is still computed from the
+  contents (`ZigLean/Sep/Inv/Contents.lean`, `Air2Lean/InvGenContents.lean`), used by the two outer loops of
+  `des_queue_drain` in 8 translations.
+- **Loops over a protocol's shared state** (2026-12-29). Generated from the protocol's steps where each iteration ends at the
+  place at which it started (`Air2Lean/InvGenProtocol.lean`): the waits of the hand-off (`std.Thread` and `Io`), of `late` and of
+  the gate. Since 2026-12-30 also where a local counts the iterations (fixture loop-tactics/places): the rounds of
+  `mutexCounter`, the spawns of `groupCounter`, and the increments, spawns and joins of `parallelCounter`. 19 hand-written
+  loop invariants remain, 9 of them over a protocol.
 
 ## I01 — Zig build integration and root selection
 
