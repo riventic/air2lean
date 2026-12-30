@@ -4,89 +4,89 @@ import ZigLean
 
 namespace AsmEffects
 
-def airIsaFx_2072205809_block : Zig.Isa.X86.Block where
+def airIsaFx_3178824796_block : Zig.Isa.X86.Block where
   instrs := [.bin .add .w64 (.loc (.vreg 1)) (.vreg 0)]
   inputs := [(.vreg 1, .w64), (.vreg 0, .w64)]
   outputs := [(.vreg 0, .w64)]
   early := []
   clobbers := []
 
-theorem airIsaFx_2072205809_wf : airIsaFx_2072205809_block.check = none := by decide
+theorem airIsaFx_3178824796_wf : airIsaFx_3178824796_block.check = none := by decide
 
-def airIsaFx_2072205809 (i0 : BitVec 64) (i1 : BitVec 64) : BitVec 64 :=
-  (airIsaFx_2072205809_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 64
+def airIsaFx_3178824796 (i0 : BitVec 64) (i1 : BitVec 64) : BitVec 64 :=
+  (airIsaFx_3178824796_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 64
 
-attribute [zig_unfold] airIsaFx_2072205809_block airIsaFx_2072205809
+attribute [zig_unfold] airIsaFx_3178824796_block airIsaFx_3178824796
 
-def airIsaFx_1655126372_block : Zig.Isa.X86.Block where
+def airIsaFx_1986575099_block : Zig.Isa.X86.Block where
   instrs := []
   inputs := []
   outputs := []
   early := []
   clobbers := []
 
-theorem airIsaFx_1655126372_wf : airIsaFx_1655126372_block.check = none := by decide
+theorem airIsaFx_1986575099_wf : airIsaFx_1986575099_block.check = none := by decide
 
-def airIsaFx_1655126372 : Unit :=
+def airIsaFx_1986575099 : Unit :=
   ()
 
-attribute [zig_unfold] airIsaFx_1655126372_block airIsaFx_1655126372
+attribute [zig_unfold] airIsaFx_1986575099_block airIsaFx_1986575099
 
-def airIsaFx_2360474586_block : Zig.Isa.X86.Block where
+def airIsaFx_2136647798_block : Zig.Isa.X86.Block where
   instrs := [.un .inc .w32 (.mem 0)]
   inputs := [(.mem 0, .w32)]
   outputs := [(.mem 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsaFx_2360474586_wf : airIsaFx_2360474586_block.check = none := by decide
+theorem airIsaFx_2136647798_wf : airIsaFx_2136647798_block.check = none := by decide
 
-def airIsaFx_2360474586 (i0 : BitVec 32) : BitVec 32 :=
-  (airIsaFx_2360474586_block.out [i0.setWidth 128] 0).setWidth 32
+def airIsaFx_2136647798 (i0 : BitVec 32) : BitVec 32 :=
+  (airIsaFx_2136647798_block.out [i0.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsaFx_2360474586_block airIsaFx_2360474586
+attribute [zig_unfold] airIsaFx_2136647798_block airIsaFx_2136647798
 
-def airIsaFx_2840265087_block : Zig.Isa.X86.Block where
+def airIsaFx_3456402958_block : Zig.Isa.X86.Block where
   instrs := [.un .inc .w32 (.mem 0)]
   inputs := [(.mem 0, .w32)]
   outputs := [(.mem 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsaFx_2840265087_wf : airIsaFx_2840265087_block.check = none := by decide
+theorem airIsaFx_3456402958_wf : airIsaFx_3456402958_block.check = none := by decide
 
-def airIsaFx_2840265087 (i0 : BitVec 32) : BitVec 32 :=
-  (airIsaFx_2840265087_block.out [i0.setWidth 128] 0).setWidth 32
+def airIsaFx_3456402958 (i0 : BitVec 32) : BitVec 32 :=
+  (airIsaFx_3456402958_block.out [i0.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsaFx_2840265087_block airIsaFx_2840265087
+attribute [zig_unfold] airIsaFx_3456402958_block airIsaFx_3456402958
 
-def airIsaFx_2229968081_block : Zig.Isa.X86.Block where
+def airIsaFx_3092405345_block : Zig.Isa.X86.Block where
   instrs := [.bin .mov .w64 (.loc (.vreg 1)) (.mem 0)]
   inputs := [(.vreg 1, .w64)]
   outputs := [(.mem 0, .w64)]
   early := []
   clobbers := []
 
-theorem airIsaFx_2229968081_wf : airIsaFx_2229968081_block.check = none := by decide
+theorem airIsaFx_3092405345_wf : airIsaFx_3092405345_block.check = none := by decide
 
-def airIsaFx_2229968081 (i0 : BitVec 64) : BitVec 64 :=
-  (airIsaFx_2229968081_block.out [i0.setWidth 128] 0).setWidth 64
+def airIsaFx_3092405345 (i0 : BitVec 64) : BitVec 64 :=
+  (airIsaFx_3092405345_block.out [i0.setWidth 128] 0).setWidth 64
 
-attribute [zig_unfold] airIsaFx_2229968081_block airIsaFx_2229968081
+attribute [zig_unfold] airIsaFx_3092405345_block airIsaFx_3092405345
 
-def airIsaFx_3102165980_block : Zig.Isa.X86.Block where
+def airIsaFx_465322390_block : Zig.Isa.X86.Block where
   instrs := [.bin .mov .w32 (.loc (.mem 0)) (.reg (.gpr 0)), .xchg .w32 (.reg (.gpr 0)) (.mem 1), .bin .mov .w32 (.loc (.reg (.gpr 0))) (.mem 0)]
   inputs := [(.mem 0, .w32), (.mem 1, .w32)]
   outputs := [(.mem 0, .w32), (.mem 1, .w32)]
   early := []
   clobbers := [(.gpr 0)]
 
-theorem airIsaFx_3102165980_wf : airIsaFx_3102165980_block.check = none := by decide
+theorem airIsaFx_465322390_wf : airIsaFx_465322390_block.check = none := by decide
 
-def airIsaFx_3102165980 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 × BitVec 32 :=
-  ((airIsaFx_3102165980_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32, (airIsaFx_3102165980_block.out [i0.setWidth 128, i1.setWidth 128] 1).setWidth 32)
+def airIsaFx_465322390 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 × BitVec 32 :=
+  ((airIsaFx_465322390_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32, (airIsaFx_465322390_block.out [i0.setWidth 128, i1.setWidth 128] 1).setWidth 32)
 
-attribute [zig_unfold] airIsaFx_3102165980_block airIsaFx_3102165980
+attribute [zig_unfold] airIsaFx_465322390_block airIsaFx_465322390
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
@@ -105,7 +105,7 @@ def addr (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
     let _i3 ← modify (fun s => { s with local2 := p0 })
     let a4o0 ← pure ((← get).local2)
-    let a4 := airIsaFx_2072205809 p1 a4o0
+    let a4 := airIsaFx_3178824796 p1 a4o0
     let _i4 ← modify (fun s => { s with local2 := a4 })
     let i5 ← pure ((← get).local2)
     pure (.ret i5)) : Zig.M addrLocals addrExit).run' (default : addrLocals)
@@ -122,7 +122,7 @@ inductive barrierExit where
 
 def barrier  : Zig.Result (Unit) := do
   let e ← ((do
-    let _i0 ← pure (airIsaFx_1655126372)
+    let _i0 ← pure (airIsaFx_1986575099)
     pure .ret) : Zig.M barrierLocals barrierExit).run' (default : barrierLocals)
   match e with
   | .ret => pure ()
@@ -140,7 +140,7 @@ def incLocal (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
   let e ← ((do
     let _i2 ← modify (fun s => { s with local1 := p0 })
     let a3o0 ← pure ((← get).local1)
-    let a3 := airIsaFx_2360474586 a3o0
+    let a3 := airIsaFx_2136647798 a3o0
     let _i3 ← modify (fun s => { s with local1 := a3 })
     let i4 ← pure ((← get).local1)
     pure (.ret i4)) : Zig.M incLocalLocals incLocalExit).run' (default : incLocalLocals)
@@ -158,7 +158,7 @@ inductive incmExit where
 def incm (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let a1o0 ← Zig.load (BitVec 32) 4 p0
-    let a1 := airIsaFx_2840265087 a1o0
+    let a1 := airIsaFx_3456402958 a1o0
     let _i1 ← Zig.store (α := BitVec 32) 4 p0 a1
     pure .ret) : Zig.MM incmLocals incmExit).run' (default : incmLocals)
   match e with
@@ -174,7 +174,7 @@ inductive setmExit where
 
 def setm (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
   let e ← ((do
-    let a2 := airIsaFx_2229968081 p1
+    let a2 := airIsaFx_3092405345 p1
     let _i2 ← Zig.store (α := BitVec 64) 8 p0 a2
     pure .ret) : Zig.MM setmLocals setmExit).run' (default : setmLocals)
   match e with
@@ -193,7 +193,7 @@ def swapm (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
     let _i2 ← Zig.Asm.guard [(p0, 4), (p1, 4)]
     let a2o0 ← Zig.load (BitVec 32) 4 p0
     let a2o1 ← Zig.load (BitVec 32) 4 p1
-    let a2 := airIsaFx_3102165980 a2o0 a2o1
+    let a2 := airIsaFx_465322390 a2o0 a2o1
     let _i2 ← Zig.store (α := BitVec 32) 4 p0 a2.1
     let _i2 ← Zig.store (α := BitVec 32) 4 p1 a2.2
     pure .ret) : Zig.MM swapmLocals swapmExit).run' (default : swapmLocals)

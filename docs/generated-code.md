@@ -686,7 +686,7 @@ A generic member (`inactiveUnionField`, `sentinelMismatch`) is an instance named
 
 ## Inline asm
 
-M21 (register operands, x86_64): one pure function per distinct (source template, ordered constraint list, operand widths) tuple. Two occurrences with the same source, constraints and widths share one function; its name carries a hash of that tuple (`Air2Lean/Emit.lean`'s `asmDefName` — not Lean's own `hash`, just stable within one generation run). Every operand is a register or a declared memory location, so the function is `BitVec` in, `BitVec` out (`Unit` for no output). An input may also carry a matching constraint (`0`) tying it to the sole output register — the standard idiom for a register-modify-in-place instruction (`bswap32`'s `bswap`).
+M21 (register operands, x86_64): one pure function per distinct *identity* (`Air2Lean/AsmIdentity.lean`): the architecture, the source template, each operand in order with its name, constraint, width and whether it is a region's pointer, the clobbers, the memory regions, and whether the instruction model defines the block. The names count: they decide which register each `%[name]` of the template is, so two blocks that differ only there compute different results. Two occurrences with equal identities share one function. Its name carries a 32-bit hash of the identity (not Lean's own `hash`); two identities with one hash stop the translation (`ASM_NAME_COLLISION`, [diagnostics.md](diagnostics.md)). Every operand is a register or a declared memory location, so the function is `BitVec` in, `BitVec` out (`Unit` for no output). An input may also carry a matching constraint (`0`) tying it to the sole output register — the standard idiom for a register-modify-in-place instruction (`bswap32`'s `bswap`).
 
 **Defined blocks (A02, premise [ASM-07](premises.md#asm-07)).** When the template's statements are all instructions of the target's instruction model (`ZigLean/Isa/X86.lean`, `ZigLean/Isa/A64.lean`; `air2lean --print-asm-isa-table`) and, on x86_64, the reviewed allowlist entry is `semantics := .isa`, the translator decodes the template at this op's operand widths (`Air2Lean/AsmIsa.lean`, `Air2Lean/AsmIsaA64.lean`, `Air2Lean/AsmIsaBlock.lean`) into a `Zig.Isa.X86.Block` (`Zig.Isa.A64.Block`) with its declared inputs, outputs, early-clobber outputs and clobbers, and emits:
 
@@ -707,21 +707,21 @@ A proof unfolds the definition (`@[zig_unfold]`); no instruction fact is a hypot
 The decoder and the question whether the model covers a block (`Air2Lean/AsmIsaCore.lean`, `AsmIsa.lean`, `AsmIsaA64.lean`; `asmIsaEntry?`) need the syntax alone, the checked block (`Air2Lean/AsmIsaBlock.lean`) both. The memory analysis imports only the first group, so a certificate or a theorem about a function without inline asm does not rest on an instruction model; every theorem about a block does, because its value, fault and `_wf` theorem are defined over the instance of `InstrSet`. `ZigLean/Isa/X86Arith.lean` has the `BitVec` facts of the x86_64 simp set and no instruction, so it carries no premise either. `tests/roadmap/premises/test_premises.py` checks the imports.
 
 ```lean
-def airIsa_3500345798_block : Zig.Isa.X86.Block where
+def airIsa_4047002312_block : Zig.Isa.X86.Block where
   instrs := [.un .bswap .w32 (.vreg 0)]
   inputs := [(.vreg 0, .w32)]
   outputs := [(.vreg 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsa_3500345798_wf : airIsa_3500345798_block.check = none := by decide
+theorem airIsa_4047002312_wf : airIsa_4047002312_block.check = none := by decide
 
-def airIsa_3500345798 (i0 : BitVec 32) : BitVec 32 :=
-  (airIsa_3500345798_block.out [i0.setWidth 64] 0).setWidth 32
+def airIsa_4047002312 (i0 : BitVec 32) : BitVec 32 :=
+  (airIsa_4047002312_block.out [i0.setWidth 64] 0).setWidth 32
 
 def bswap32 (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    let i1 ← pure (airIsa_3500345798 p0)
+    let i1 ← pure (airIsa_4047002312 p0)
     pure (.ret i1)) : Zig.M bswap32Locals bswap32Exit).run' (default : bswap32Locals)
   match e with
   | .ret v => pure v
@@ -734,7 +734,7 @@ def bswap32 (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
 **More than one output.** Each output is a register output (`=r`, `={reg}`) of an integer, or in a defined block of a 128-bit vector (below). At most one is the expression's result (`-> T`); every other one is an lvalue output: the asm writes it to its operand, a pointer. The function then returns a tuple of all outputs, in output order. The translation binds the result output, and writes each lvalue output with the code of a `store` (a local's field, or `Zig.store` through a pointer). A matching input constraint (`"1"`) can name any output. `examples/asm/asm.zig`'s `divmod` (`xorl %edx, %edx; divl`: the quotient is the result, the remainder goes to the local `rem`; the block faults on a zero divisor):
 
 ```lean
-    let a4 ← Zig.Asm.isaFault (airIsa_3653072158_fault p0 p1) (airIsa_3653072158 p0 p1)
+    let a4 ← Zig.Asm.isaFault (airIsa_1427710073_fault p0 p1) (airIsa_1427710073 p0 p1)
     let i4 ← pure a4.1
     modify (fun s => { s with rem := a4.2 })
 ```
@@ -743,7 +743,7 @@ def bswap32 (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
 
 ### Effect contract: read-write and memory operands, aliases, clobbers (A01)
 
-A01 extends the accepted constraints only where the effect is explicit (`Air2Lean/AsmContract.lean`, `ZigLean/Asm.lean`, premise [ASM-03](premises.md#asm-03)). Register-only ops keep their translation and name. An op with a read-write output, a memory output or a registry-approved `"memory"` clobber is named `airIsaFx_<hash>` when the instruction model covers it (`airAsmFx_<hash>` as an opaque otherwise; same hash):
+A01 extends the accepted constraints only where the effect is explicit (`Air2Lean/AsmContract.lean`, `ZigLean/Asm.lean`, premise [ASM-03](premises.md#asm-03)). Register-only ops keep their translation and name. An op with a read-write output, a memory output or a registry-approved `"memory"` clobber is named `airIsaFx_<hash>` when the instruction model covers it (`airAsmFx_<hash>` as an opaque otherwise):
 
 | Constraint | Operand | Translation |
 |---|---|---|
@@ -757,7 +757,7 @@ The function's type is the contract: it takes the register inputs and the old va
     Zig.Asm.guard [(p0, 4), (p1, 4)]
     let a2o0 ← Zig.load (BitVec 32) 4 p0
     let a2o1 ← Zig.load (BitVec 32) 4 p1
-    let a2 := airIsaFx_3102165980 a2o0 a2o1
+    let a2 := airIsaFx_465322390 a2o0 a2o1
     Zig.store (α := BitVec 32) 4 p0 a2.1
     Zig.store (α := BitVec 32) 4 p1 a2.2
 ```
@@ -814,20 +814,20 @@ Two more effect forms are accepted, each only through a reviewed allowlist entry
   rejects any asm that leaves the direction flag set:
 
 ```lean
-def airIsaFx_2096841937_block : Zig.Isa.X86.StrBlock where
+def airIsaFx_3078613810_block : Zig.Isa.X86.StrBlock where
   op := .movs
   w := .w8
   params := [1]
   outputs := [7, 6, 1]
 
-theorem airIsaFx_2096841937_wf : airIsaFx_2096841937_block.check = true := by decide
+theorem airIsaFx_3078613810_wf : airIsaFx_3078613810_block.check = true := by decide
 
-def airIsaFx_2096841937 (i0 : BitVec 64) (r0 : Array Zig.Byte) : BitVec 64 × BitVec 64 × BitVec 64 × Array Zig.Byte :=
-  ((airIsaFx_2096841937_block.out [i0.setWidth 64] 0).setWidth 64, …, airIsaFx_2096841937_block.written [i0.setWidth 64] r0)
+def airIsaFx_3078613810 (i0 : BitVec 64) (r0 : Array Zig.Byte) : BitVec 64 × BitVec 64 × BitVec 64 × Array Zig.Byte :=
+  ((airIsaFx_3078613810_block.out [i0.setWidth 64] 0).setWidth 64, …, airIsaFx_3078613810_block.written [i0.setWidth 64] r0)
 
     Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]
     let a9r0 ← Zig.callM (Zig.Asm.readRegion a9o1 ((a9o2).toNat))
-    let a9 := airIsaFx_2096841937 a9o2 a9r0
+    let a9 := airIsaFx_3078613810 a9o2 a9r0
     Zig.callM (Zig.Asm.writeRegion a9o0 ((a9o2).toNat) a9.2.2.2)
     modify (fun s => { s with d := (Zig.Asm.movePtr a9o0 a9.1) })
 ```

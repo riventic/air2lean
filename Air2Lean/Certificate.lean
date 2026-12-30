@@ -2719,7 +2719,6 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
     (program.modelNames.filter program.isModel).toList.map fun n => (n, certModel program n)
   let opens : Std.HashMap String (Except String CertModel) := .ofList <|
     (openTypes program).toList.map fun tn => (tn, certOpen program tn)
-  let asmDefs := collectAsmOps funcs
   let trustedOf : Std.HashMap String (Array String) := .ofList (canonFired.toList.map fun (n, fired, _) => (n, fired))
   let mut out : Array (String × String) := #[]
   let mut cands : Array (Func × Array String) := #[]
@@ -2737,7 +2736,7 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
           localReason f (memFuncs.contains f.name) >>= fun cs => do
             localsReason f sh (concFuncs.contains f.name)
             arrayConstReason structs f
-            AsmCert.reason device asmDefs f
+            AsmCert.reason device f
             indirectReason program f
             pure (cs ++ indirectTargets program f)
     match reason with

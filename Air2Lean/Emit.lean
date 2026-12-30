@@ -5,6 +5,7 @@ import Air2Lean.Names
 import Air2Lean.Program
 import Air2Lean.ProofApi
 import Air2Lean.Device
+import Air2Lean.AsmIdentity
 
 /-!
 # Emitter
@@ -3002,150 +3003,9 @@ def FCtx.ascribedDo (fc : FCtx) (body : String) : String :=
 
 /-! ## Inline asm (M21) -/
 
-/-- One distinct asm op across the whole program (`docs/generated-code.md` §asm): the generated
-`opaque` def's name and `BitVec` widths. Two occurrences share a def when their source, ordered
-constraint list (outputs then inputs) and operand widths all match — width is not part of the
-brief's stated key (a hash of template and constraints), but two different-width asm exprs
-sharing a name would give one of them the wrong `BitVec` width, so width is folded into the
-identity here too. -/
-structure AsmDef where
-  name : String
-  inputWidths : Array Nat
-  /-- The width of each output, in output order. -/
-  outputWidths : Array Nat
-  /-- The width of each read-write (`+r`, `+m`) output, in output order: the opaque's trailing
-  parameters, the old values (A01). Empty for a register-only op. -/
-  rwWidths : Array Nat := #[]
-  /-- The regions that the opaque reads (one `Array Zig.Byte` parameter each, after the old
-  values) and writes (one `Array Zig.Byte` result each, after the outputs): A01, ASM-06. -/
-  readRegions : Nat := 0
-  writeRegions : Nat := 0
-  /-- The decoded block of an `isa` allowlist entry (A02): the op is a defined function over the
-  target's instruction model (`airIsa_<hash>`), not an `opaque`. -/
-  isa : Option IsaBlock := none
-
-/-- The identity of an asm op: the source template, the ordered constraint list and the operand
-widths. One output or none keeps the text of an `Option` width, so the names of those ops do not
-change. -/
-def asmKey (source : String) (constraints : Array String) (inputWidths : Array Nat)
-    (outputWidths : Array Nat) : String :=
-  let outs := match outputWidths.toList with
-    | [] => "none"
-    | [w] => s!"(some {w})"
-    | ws => s!"{ws}"
-  s!"{source}\u0001{"\u0001".intercalate constraints.toList}\u0001\
-    {inputWidths.toList}\u0001{outs}"
-
-/-- The generated Lean name of the `opaque` def for an asm op: `airAsm_<hash>`, `<hash>` a small
-FNV-1a hash of the source template, the ordered constraint list and the operand widths. Not
-Lean's own `hash`: this only needs to be stable within one generation run (the toolchain is
-pinned), and a hand-rolled hash keeps that independent of a core implementation detail.
-`collectAsmOps` removes duplicates by the full `asmKey`, not by this name: two different asm ops
-with the same hash give two `opaque` defs of one name, a Lean build error, never one shared def. -/
-def asmHash (key : String) : UInt32 :=
-  key.foldl (init := (0x811c9dc5 : UInt32)) fun h c => (h ^^^ c.val) * 0x01000193
-
-def asmDefName (key : String) : String := s!"airAsm_{asmHash key}"
-
-/-- The opaque's name for an op with these clobbers and outputs: `airAsmFx_<hash>` for an op under
-the effect contract (`asmIsEffect`: a read-write or memory output, or a registry-approved
-`"memory"` clobber; premise ASM-03), else `airAsm_<hash>` (register-only, ASM-01). Same hash. -/
-def asmOpName (clobbers : Array String) (outputs : Array AsmOperand) (key : String)
-    (isa : Bool := false) : String :=
-  -- A defined block (A02, premise ASM-07) has its own names, `airIsa_<hash>` and
-  -- `airIsaFx_<hash>`: the premise rules and the opaque policy go by name.
-  let stem := if isa then "airIsa" else "airAsm"
-  if asmIsEffect clobbers outputs then s!"{stem}Fx_{asmHash key}" else s!"{stem}_{asmHash key}"
-
-/-- The decoded block of an asm op under an `isa` allowlist entry (`Air2Lean/AsmIsaBlock.lean`);
-`none` for any other op, and for an `isa` op that does not decode or fails the footprint check
-(the checker rejects that program, `checkOp`). -/
-def asmIsaOf (arch : String) (entry? : Option AsmAllowEntry) (source : String)
-    (clobbers : Array String) (outputs inputs : Array AsmOperand) (outputWidths inputWidths : Array Nat) :
-    Option IsaBlock :=
-  entry?.bind fun e =>
-    if e.semantics == .isa then
-      (asmIsaBlock arch source outputs inputs outputWidths inputWidths clobbers e.regions).toOption
-    else none
-
 /-- The name that an `isa` op without a block gets: no declaration has it, so a generated
 module with one does not build (the checker rejects the program before). -/
 def asmIsaUndecoded : String := "air2lean_asm_isa_undecoded"
-
-/-- The widths of the read-write integer outputs, in output order (`AsmDef.rwWidths`); a
-pointer output (`isPtr`) passes no old value to the opaque. -/
-def asmRwWidths (outputs : Array AsmOperand) (outputWidths : Array Nat) (isPtr : Array Bool) :
-    Array Nat :=
-  (outputs.zip outputWidths).zipIdx.filterMap fun ((o, w), k) =>
-    if o.isReadWrite && !isPtr[k]?.getD false then some w else none
-
-/-- Which operands of an asm op (AIR order: outputs, then inputs) are pointers, each the base of
-an allowlisted memory region (A01, ASM-06; the checker admits no other pointer operand). They
-are not opaque arguments: the wrapper accesses their regions, and a pointer output is its old
-value moved by an opaque offset (`Zig.Asm.movePtr`). -/
-def asmPtrOperands (types : Array Ty) (tyOf : Val → Option TyId)
-    (outputs inputs : Array AsmOperand) : Array Bool :=
-  let isPtr (t : Option TyId) : Bool := match t.bind (types[·]?) with
-    | some (.ptr ..) => true
-    | _ => false
-  outputs.map (fun o => isPtr ((o.ref.bind tyOf).bind (ptrChild types))) ++
-    inputs.map (fun i => isPtr (i.ref.bind tyOf))
-
-/-- The bit width of `v`'s type within `f` (`asmTyBits`): `Op.asm`'s operands. -/
-def asmValBits (f : Func) (v : Val) : Nat :=
-  match v with
-  | .inst id => ((f.allInsts.find? (·.id == id)).map fun i => asmTyBits f.types i.ty).getD 0
-  | v => (v.constTy?.map (asmTyBits f.types)).getD 0
-
-/-- The bit width of each output of an asm op: the result (no `ref`) has the instruction's type
-`resTy`; an lvalue output has its pointer's child type. -/
-def asmOutputWidths (types : Array Ty) (tyOf : Val → Option TyId) (resTy : TyId)
-    (outputs : Array AsmOperand) : Array Nat :=
-  -- A pointer output (a region base, A01) gets the opaque's 64-bit offset.
-  let tyBits (tid : TyId) : Nat := match types[tid]? with
-    | some (.ptr ..) => 64
-    | _ => asmTyBits types tid
-  outputs.map fun o => match o.ref with
-    | none => tyBits resTy
-    | some r => ((tyOf r).bind fun p => match types[p]? with
-        | some (.ptr _ _ c) => some (tyBits c)
-        | _ => none).getD 0
-
-/-- Every distinct asm op in `funcs`, in first-seen order (`asmKey` gives the identity). -/
-def collectAsmOps (funcs : Array Func) : Array AsmDef := Id.run do
-  let mut seen : Array String := #[]
-  let mut defs : Array AsmDef := #[]
-  for f in funcs do
-    for i in f.allInsts do
-      if i.op.isSpinHint || i.op.isDeviceAsm f.dialect.arch then continue
-      if i.op.isEnvReadAsm f.dialect.arch then continue
-      if let .asm source _ clobbers outputs inputs := i.op then
-        let inputWidths := inputs.map fun o => asmValBits f o.ref.get!
-        let tyOf (v : Val) : Option TyId := match v with
-          | .inst id => (f.allInsts.find? (·.id == id)).map (·.ty)
-          | v => v.constTy?
-        let outputWidths := asmOutputWidths f.types tyOf i.ty outputs
-        let constraints := outputs.map (·.constraint) ++ inputs.map (·.constraint)
-        let key := asmKey source constraints inputWidths outputWidths
-        -- The key omits clobbers, so one key can name both forms (`asm volatile ("")` and the
-        -- registry's `"memory"` barrier): deduplicate by name and key.
-        let entry? := i.op.asmAllowEntry? f.dialect.arch
-        let isa := asmIsaOf f.dialect.arch entry? source clobbers outputs inputs outputWidths
-          inputWidths
-        -- An `isa` op that does not decode has no declaration (`asmIsaUndecoded`).
-        if entry?.any (·.semantics == .isa) && isa.isNone then continue
-        let name := asmOpName clobbers outputs key isa.isSome
-        let isPtr := asmPtrOperands f.types tyOf outputs inputs
-        let regions := (entry?.map (·.regions)).getD []
-        if !seen.contains (name ++ "\u0002" ++ key) then
-          seen := seen.push (name ++ "\u0002" ++ key)
-          defs := defs.push { name, outputWidths, isa,
-                              inputWidths := (inputWidths.zipIdx.filter fun (_, j) =>
-                                !isPtr[outputs.size + j]?.getD false).map (·.1),
-                              rwWidths := asmRwWidths outputs outputWidths isPtr,
-                              readRegions := (regions.filter (·.access == .read)).length,
-                              writeRegions := (regions.filter (·.access == .write)).length }
-  return defs
 
 /-- The `opaque` def for one distinct asm op: an uninterpreted function from its inputs' `BitVec`s
 to its output's `BitVec` (`Unit` for no output; a tuple in output order for more than one). A proof can use only what the caller states
@@ -4423,16 +4283,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindAct fc env inst.id (fc.deviceStep expr)
       (env, some l)
     else
-    -- Same identity as `collectAsmOps` (`asmKey`, `asmOpName`): this must name the very `opaque`
-    -- def that pass emitted, or the call below resolves to nothing.
-    let inputWidths := inputs.map fun i =>
-      ((fc.valTyId? i.ref.get!).map (asmTyBits fc.types)).getD 0
+    -- The definition that `collectAsmOps` has for this block's identity. A02: an `isa` entry's op is the
+    -- defined block function (`airIsa_<hash>`). An environment read has none (`envDraws`).
+    let def? := (AsmIdentity.ofInst? fc.targetArch fc.types fc.valTyId? inst).bind (·.def?)
+    let isa? := def?.bind (·.isa)
+    let name := (def?.map (·.name)).getD asmIsaUndecoded
     let outputWidths := asmOutputWidths fc.types fc.valTyId? inst.ty outputs
-    let constraints := outputs.map (·.constraint) ++ inputs.map (·.constraint)
-    -- A02: an `isa` entry's op is the defined block function (`airIsa_<hash>`).
-    let isa? := asmIsaOf fc.targetArch entry? source clobbers outputs inputs outputWidths inputWidths
-    let name := if entry?.any (·.semantics == .isa) && isa?.isNone then asmIsaUndecoded else
-      asmOpName clobbers outputs (asmKey source constraints inputWidths outputWidths) isa?.isSome
     let isaFaults := isa?.any (·.mayFault)
     let isPtr := asmPtrOperands fc.types fc.valTyId? outputs inputs
     let ptrAt (k : Nat) : Bool := isPtr[k]?.getD false
@@ -6243,6 +6099,8 @@ structure EmitParts where
   device : Option DeviceContract := none
   /-- The recursive declaration groups above a bound (`DeclGroup.overLimit`). -/
   groupLimits : Array GroupLimit := #[]
+  /-- The definitions of the assembly blocks (`collectAsmOps`), whose names must differ. -/
+  asmDefs : Array AsmDef := #[]
 
 /-- The modules the header imports. -/
 def EmitParts.headerImports (parts : EmitParts) : List String :=
@@ -6481,7 +6339,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
         else if (targets.map (·.1) ++ groupTasks.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
           some "a spawned function reads the OS environment"
         else none }
-    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, device, groupLimits, globalIds := ids,
+    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, device, groupLimits, asmDefs, globalIds := ids,
     dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
       if encNames.contains name || !(s.ty matches .struct .. | .enum ..) then none
       else some (emitEnc structNames s) }
@@ -6536,13 +6394,19 @@ def EmitParts.checkGroupLimits (p : EmitParts) : Except String Unit := do
     --split-group-weight, --split-group-members); Lean may exceed its default maxHeartbeats \
     compiling it. Nothing was written."
 
-/-- `emitWithNames`, failing closed (`EmitParts.checkGroupLimits`, `checkPlaceholders`). -/
+/-- The emission gates before the text is rendered: two assembly blocks of one name (`checkAsmNames`), and
+`checkGroupLimits`. -/
+def EmitParts.check (p : EmitParts) : Except String Unit := do
+  checkAsmNames p.asmDefs
+  p.checkGroupLimits
+
+/-- `emitWithNames`, failing closed (`EmitParts.check`, `checkPlaceholders`). -/
 def emitWithNamesChecked (funcs : Array Func) (ns : String) (prefix_ : String)
     (models : Array ModelBinding := #[])
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false) :
     Except String (String × Array (String × String)) := do
   let p := emitParts funcs prefix_ models spawnSemantics proofApi
-  p.checkGroupLimits
+  p.check
   let src := p.render ns
   checkPlaceholders src
   pure (src, p.declNames)

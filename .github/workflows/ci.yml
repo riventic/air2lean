@@ -3334,6 +3334,14 @@ jobs:
           bash tests/roadmap/asm-a64/check.sh
           bash tests/roadmap/asm-crc32/check.sh
 
+      # A02: blocks that differ only in their operands' names, and two blocks of one generated name.
+      - name: Identity of an asm definition (A02)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/asm-identity/check.sh
+          python3 -B tests/roadmap/asm-identity/mutations.py
+
       - name: Assurance environment regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
         env:

@@ -70,16 +70,16 @@ theorem start {n : Nat} (v : Vector (BitVec 8) n) (σ : Placement) (S : Nat) (hS
 
 /-! ## CRC-32C -/
 
-theorem crc32cx (c : BitVec 32) (d : BitVec 64) : airIsa_4075706400 c d = crc32 castagnoli c d := by
+theorem crc32cx (c : BitVec 32) (d : BitVec 64) : airIsa_2736681738 c d = crc32 castagnoli c d := by
   simp [zig_unfold]
 
-theorem crc32cw (c : BitVec 32) (d : BitVec 32) : airIsa_3761386951 c d = crc32 castagnoli c d := by
+theorem crc32cw (c : BitVec 32) (d : BitVec 32) : airIsa_854065791 c d = crc32 castagnoli c d := by
   simp [zig_unfold]
 
-theorem crc32ch (c : BitVec 32) (d : BitVec 16) : airIsa_2095546920 c d = crc32 castagnoli c d := by
+theorem crc32ch (c : BitVec 32) (d : BitVec 16) : airIsa_145496774 c d = crc32 castagnoli c d := by
   simp [zig_unfold]
 
-theorem crc32cb (c : BitVec 32) (d : BitVec 8) : airIsa_459914653 c d = crc32 castagnoli c d := by
+theorem crc32cb (c : BitVec 32) (d : BitVec 8) : airIsa_2380521395 c d = crc32 castagnoli c d := by
   simp [zig_unfold]
 
 -- (ledger #join-context-fact-copies)
@@ -137,16 +137,16 @@ theorem crc32c_start {len : Nat} (v : Vector (BitVec 8) len) {n : BitVec 64} (h 
 
 /-! ## CRC-32 -/
 
-theorem crc32x (c : BitVec 32) (d : BitVec 64) : airIsa_4060038919 c d = crc32 ieee c d := by
+theorem crc32x (c : BitVec 32) (d : BitVec 64) : airIsa_3480765764 c d = crc32 ieee c d := by
   simp [zig_unfold]
 
-theorem crc32w (c : BitVec 32) (d : BitVec 32) : airIsa_653199540 c d = crc32 ieee c d := by
+theorem crc32w (c : BitVec 32) (d : BitVec 32) : airIsa_3867270245 c d = crc32 ieee c d := by
   simp [zig_unfold]
 
-theorem crc32h (c : BitVec 32) (d : BitVec 16) : airIsa_1168139059 c d = crc32 ieee c d := by
+theorem crc32h (c : BitVec 32) (d : BitVec 16) : airIsa_2375726500 c d = crc32 ieee c d := by
   simp [zig_unfold]
 
-theorem crc32b (c : BitVec 32) (d : BitVec 8) : airIsa_4079494032 c d = crc32 ieee c d := by
+theorem crc32b (c : BitVec 32) (d : BitVec 8) : airIsa_4270534717 c d = crc32 ieee c d := by
   simp [zig_unfold]
 
 -- (ledger #join-context-fact-copies)

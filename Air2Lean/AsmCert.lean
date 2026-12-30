@@ -8,9 +8,9 @@ What the generator writes for the functions with inline assembly: the program's 
 (`Program.asm`, `AsmRun.table`), whose rows name the generated definition `airIsa_<hash>` that answers each site, and
 the facts by which a step unfolds a block. The rules are in `Air2Lean/CertAsm.lean`; `Certificate.lean` has the hooks.
 
-A row's definition is the one that the emitter calls (`asmOpName`, `asmKey`). It is not taken on trust that it
-is the site's: the block that the row's site decodes to is compared with the one that the module's definition of that
-name was made of (`misnamed?`), and a difference leaves the function without a certificate.
+A row's definition is the one that the emitter calls: both take it from the block's identity (`AsmIdentity.ofInst?`,
+`AsmIdentity.def?`), and a module has no two definitions of one name (`checkAsmNames`). A row of another definition is no
+soundness matter: its step then equals no generated step, and the theorem of the function fails.
 -/
 
 namespace Air2Lean.AsmCert
@@ -44,8 +44,8 @@ structure Block where
   inputs : Array AsmOperand
   outBits : Array Nat
   inBits : Array Nat
-  /-- The decoded block; `none` for an environment read. -/
-  isa : Option IsaBlock
+  /-- The generated definition; `none` for an environment read. -/
+  def? : Option AsmDef
 
 /-- The type of `v` in `f`. -/
 def valTy? (f : Func) : Val → Option TyId
@@ -74,35 +74,16 @@ def block (device : Option DeviceContract) (f : Func) (i : Inst) : Except String
     | _ => throw s!"the operand `{o.name}` of an assembly block is no integer"
   unless entry.regions.isEmpty do throw "an assembly block with a memory region"
   let outBits := asmOutputWidths f.types (valTy? f) i.ty outputs
-  let inBits := inputs.map fun o => (o.ref.map (asmValBits f)).getD 0
-  let isa ← match entry.semantics with
-    | .isa => match asmIsaBlock f.dialect.arch source outputs inputs outBits inBits clobbers entry.regions with
-      | .ok b => pure (some b)
-      | .error e => throw s!"an assembly block that does not decode: {e.message}"
-    | _ => pure none
-  return { inst := i, entry, source, clobbers, outputs, inputs, outBits, inBits, isa }
-
-/-- The generated definition that the emitter calls at `b` (`collectAsmOps`). -/
-def Block.name (b : Block) : String :=
-  asmOpName b.clobbers b.outputs
-    (asmKey b.source (b.outputs.map (·.constraint) ++ b.inputs.map (·.constraint)) b.inBits b.outBits) (isa := true)
-
-/-- `airIsa_<hash>`'s body, by which two decoded blocks are compared. -/
-def rendered : IsaBlock → List String
-  | .regs a b => toString a :: asmIsaRenderBlock a.model b
-  | .str b => asmIsaRenderStrBlock b
-
-/-- The definition of the block's name in the generated module (`defs`, `collectAsmOps`) is of another block. -/
-def Block.misnamed (defs : Array AsmDef) (b : Block) : Bool :=
-  b.isa.any fun isa => !(defs.find? (·.name == b.name)).any fun d => (d.isa.map rendered) == some (rendered isa)
+  let inBits := inputs.map fun o => ((o.ref.bind (valTy? f)).map (asmTyBits f.types)).getD 0
+  let def? := (AsmIdentity.ofInst? f.dialect.arch f.types (valTy? f) i).bind (·.def?)
+  if entry.semantics == .isa && !def?.any (·.isa.isSome) then throw "an assembly block that does not decode"
+  return { inst := i, entry, source, clobbers, outputs, inputs, outBits, inBits, def? }
 
 /-- Why `f` has no certificate for one of its blocks. -/
-def reason (device : Option DeviceContract) (defs : Array AsmDef) (f : Func) : Except String Unit := do
+def reason (device : Option DeviceContract) (f : Func) : Except String Unit := do
   for i in f.allInsts do
     if i.op matches .asm .. then
-      let b ← (block device f i).mapError (s!"inst {i.id}: " ++ ·)
-      if b.misnamed defs then
-        throw s!"inst {i.id}: the generated definition `{b.name}` is of another assembly block"
+      discard <| (block device f i).mapError (s!"inst {i.id}: " ++ ·)
 
 /-- The blocks of `f`, which has a certificate. -/
 def blocks (f : Func) : Array Block :=
@@ -117,36 +98,41 @@ def Block.site (dialect : Dialect → String) (f : Func) (b : Block) : String :=
   s!"outBits := {arr toString b.outBits}, inBits := {arr toString b.inBits}, clobbers := {arr String.quote b.clobbers}, " ++
   s!"regions := {list region b.entry.regions} }"
 
-/-- The parameters of the block's function: the widths of the inputs, then of the read-write outputs. -/
-def Block.params (b : Block) : List Nat :=
-  b.inBits.toList ++ (asmRwWidths b.outputs b.outBits (b.outputs.map fun _ => false)).toList
+/-- The parameters of a definition: the widths of the inputs, then of the read-write outputs. -/
+def params (d : AsmDef) : List Nat := d.inputWidths.toList ++ d.rwWidths.toList
 
-/-- The answer of `airIsa_<hash>` in the module `ns`, at the registers `i0`, `i1`, … -/
-def Block.answer (ns : String) (b : Block) : String :=
-  let args := String.join (b.params.zipIdx.map fun (w, k) => s!" (i{k}.setWidth {w})")
-  let name := s!"{ns}.{b.name}"
-  let outs := (List.range b.outputs.size).map fun k => s!"({name}{args}){tupleProjection b.outputs.size k}.setWidth 128"
+/-- The answer of the definition `d` of the module `ns`, at the registers `i0`, `i1`, … -/
+def answer (ns : String) (d : AsmDef) : String :=
+  let args := String.join ((params d).zipIdx.map fun (w, k) => s!" (i{k}.setWidth {w})")
+  let name := s!"{ns}.{d.name}"
+  let n := d.outputWidths.size
+  let outs := (List.range n).map fun k => s!"({name}{args}){tupleProjection n k}.setWidth 128"
   let value := s!"\{ outs := {list id outs}, written := [] }"
-  if b.isa.any (·.mayFault) then s!"Zig.Asm.isaFault ({name}_fault{args}) {value}" else s!"pure {value}"
+  if d.isa.any (·.mayFault) then s!"Zig.Asm.isaFault ({name}_fault{args}) {value}" else s!"pure {value}"
 
 def one (x : String) : Array String := #[x, ""]
 
-/-- The program's table and the equation of each of its rows, of the certified functions `frag`. The answers are the
-definitions of the generated module `ns`. -/
-def table (dialect : Dialect → String) (ns : String) (frag : Array Func) : Array String := Id.run do
-  let mut rows : Array (String × Block × Array String) := #[]
+/-- The rows of the certified functions `frag`: each site once, as a term, with its definition and the functions that
+have it. -/
+def rows (dialect : Dialect → String) (frag : Array Func) : Array (String × AsmDef × Array String) := Id.run do
+  let mut rows : Array (String × AsmDef × Array String) := #[]
   for f in frag do
     for b in blocks f do
-      if b.isa.isNone then continue
+      let some d := b.def? | continue
       let site := b.site dialect f
       match rows.findIdx? (·.1 == site) with
-      | some k => rows := rows.modify k fun (s, b, fs) => (s, b, if fs.contains f.name then fs else fs.push f.name)
-      | none => rows := rows.push (site, b, #[f.name])
-  let regs (b : Block) := list (s!"i{·}") (List.range b.params.length)
+      | some k => rows := rows.modify k fun (s, d, fs) => (s, d, if fs.contains f.name then fs else fs.push f.name)
+      | none => rows := rows.push (site, d, #[f.name])
+  return rows
+
+/-- The program's table. The answers are the definitions of the generated module `ns`. -/
+def table (dialect : Dialect → String) (ns : String) (frag : Array Func) : Array String := Id.run do
+  let rows := rows dialect frag
   let mut lines := #[]
-  for ((site, b, fs), k) in rows.zipIdx do
-    lines := lines ++ one (s!"/-- A block of {", ".intercalate (fs.toList.map (s!"`{·}`"))}, answered by `{ns}.{b.name}`. -/\n" ++
-      s!"def asmRow_{k} : AsmRow := ({site},\n  fun regs bytes => match regs, bytes with\n    | {regs b}, [] => {b.answer ns}\n" ++
+  for ((site, d, fs), k) in rows.zipIdx do
+    let regs := list (s!"i{·}") (List.range (params d).length)
+    lines := lines ++ one (s!"/-- A block of {", ".intercalate (fs.toList.map (s!"`{·}`"))}, answered by `{ns}.{d.name}`. -/\n" ++
+      s!"def asmRow_{k} : AsmRow := ({site},\n  fun regs bytes => match regs, bytes with\n    | {regs}, [] => {answer ns d}\n" ++
       "    | _, _ => Sem.stuck)")
   let all := list (s!"asmRow_{·}") (List.range rows.size)
   lines := lines ++ one ("/-- The function of each assembly block of the certified functions. A block without a row is stuck. -/\n" ++
@@ -155,19 +141,15 @@ def table (dialect : Dialect → String) (ns : String) (frag : Array Func) : Arr
 
 /-- The equations of the rows, after the program: `asm_<k>` is what the block of row `k` computes. -/
 def rowFacts (dialect : Dialect → String) (ns : String) (frag : Array Func) : Array String := Id.run do
-  let mut rows : Array (String × Block) := #[]
-  for f in frag do
-    for b in blocks f do
-      let site := b.site dialect f
-      if b.isa.isSome && !rows.any (·.1 == site) then rows := rows.push (site, b)
+  let rows := rows dialect frag
   let mut lines := #[]
-  for ((site, b), k) in rows.zipIdx do
-    let n := b.params.length
+  for ((site, d, _), k) in rows.zipIdx do
+    let n := (params d).length
     let regs := list (s!"i{·}") (List.range n)
     let binder := if n == 0 then "" else s!" ({" ".intercalate ((List.range n).map (s!"i{·}"))} : BitVec 128)"
     let here := s!"(AsmRun.table_here asmRow_{k} {list (s!"asmRow_{·}") ((List.range rows.size).drop (k + 1))})"
     let proof := (List.range k).foldl (fun p _ => s!"((AsmRun.table_next (by decide +kernel)).trans {p})") here
-    lines := lines ++ one (s!"theorem asm_{k}{binder} :\n    program.asm {site} {regs} [] =\n      {b.answer ns} :=\n" ++
+    lines := lines ++ one (s!"theorem asm_{k}{binder} :\n    program.asm {site} {regs} [] =\n      {answer ns d} :=\n" ++
       s!"  congrFun (congrFun (show AsmRun.table asmRows asmRow_{k}.1 = asmRow_{k}.2 from {proof}) {regs}) []")
   -- Whether an output is read-write, by its constraint.
   let outs := ((frag.flatMap blocks).flatMap (·.outputs)).foldl (init := (#[] : Array (String × Bool)))

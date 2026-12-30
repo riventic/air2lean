@@ -678,9 +678,9 @@ private def run (args : List String) : IO UInt32 := do
               (header ++ parts.render a.ns, parts)
             let declNames := parts.declNames
             times := { times with emit := emitNs }
-            -- Fail closed: a recursive declaration group above a bound, or an emitter placeholder (MM-6);
-            -- nothing is written.
-            if let Except.error message := parts.checkGroupLimits *> checkPlaceholders src then
+            -- Fail closed: two assembly blocks of one name, a recursive declaration group above a
+            -- bound, or an emitter placeholder (MM-6); nothing is written.
+            if let Except.error message := parts.check *> checkPlaceholders src then
               return ← die message
             -- Fail closed: a 32-bit translation uses only width-parameterized runtime names.
             if profile.pointerBits != 64 then

@@ -195,7 +195,7 @@
   "an indirect call that can reach a function outside the program (a registry model, stage 6)":
    {"address-reuse": 1, "callbacks": 19},
   "an instruction outside the fragment: `asm`":
-   {"asm-a64": 42, "asm-effects": 24, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
+   {"asm-a64": 42, "asm-effects": 24, "asm-identity": 18, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
   "an instruction outside the fragment: `fastUn`":
    {"fast-math": 55},
   "an instruction outside the fragment: `loopSwitchBr`":
