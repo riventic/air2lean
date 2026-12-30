@@ -213,7 +213,10 @@ def stepFor? (code : Code) (rules : Array Name) (c : Expr) : MetaM (Option Name)
       let some (cmd, _) := stepOf? concl | return false
       let mut e := command cmd
       for _ in [0:32] do
-        if e.getAppFn.isConstOf g then return ← isDefEq e (← openValues code c)
+        if e.getAppFn.isConstOf g then
+          -- (the arguments in turn: two different stores are not unfolded)
+          let (as, bs) := (e.getAppArgs, (← openValues code c).getAppArgs)
+          return as.size == bs.size && (← (as.zip bs).allM fun (a, b) => isDefEq a b)
         let some e' ← fieldOf? e | return false
         e := e'
       return false
