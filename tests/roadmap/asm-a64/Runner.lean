@@ -81,7 +81,7 @@ structure Case where
 
 def cases : List Case := [
   { name := "add", inputs := 8, outputs := 5, run := add
-    block := airIsa_1378607901_block, order := [1, 2, 3, 4, 0]
+    block := airIsa_998933352_block, order := [1, 2, 3, 4, 0]
     mutants := [
       ("carry-dropped", (change · 1 fun i => { i with op := .addSub false true (.shift .lsl 0) })),
       ("limb-swapped", fun b => change b 2 fun i =>
@@ -91,21 +91,21 @@ def cases : List Case := [
         | _ => i))] },
   { name := "rem", inputs := 2, outputs := 1
     run := fun xs => value (rem32 (xs[0]!.setWidth 32) (xs[1]!.setWidth 32))
-    block := airIsa_3548619926_block, order := [0]
+    block := airIsa_898450002_block, order := [0]
     mutants := [("quotient-returned", (change · 1 fun i =>
       { i with op := .logic .orr false false .lsl 0, srcs := [.zr, .loc (.reg (.x 17))] }))] },
   { name := "mul", inputs := 2, outputs := 2, run := mul
-    block := airIsa_3051096560_block, order := [0, 1]
+    block := airIsa_1812100988_block, order := [0, 1]
     mutants := [("high-half-signed", (change · 1 fun i => { i with op := .mulHigh true }))] },
   { name := "rgb", inputs := 3, outputs := 1
     run := fun xs => value (rgb565 (xs[0]!.setWidth 8) (xs[1]!.setWidth 8) (xs[2]!.setWidth 8))
-    block := airIsa_4136587590_block, order := [0]
+    block := airIsa_155194516_block, order := [0]
     mutants := [
       ("channel-misplaced", (change · 4 fun i => { i with op := .bitfield .bfm 22 4 })),
       ("field-cleared", (change · 2 fun i =>
         { i with op := .bitfield .ubfm 27 5, srcs := i.srcs.drop 1 }))] },
   { name := "btw", inputs := 3, outputs := 1, run := fun xs => value (between xs[0]! xs[1]! xs[2]!)
-    block := airIsa_211006738_block, order := [0]
+    block := airIsa_798316682_block, order := [0]
     mutants := [("bound-ignored", (change · 1 fun i => match i.op with
       | .condCmp sub f c => { i with op := .condCmp sub { f with z := true } c }
       | _ => i))] }]

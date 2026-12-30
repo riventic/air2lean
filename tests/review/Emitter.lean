@@ -470,7 +470,7 @@ example : graphSelf.tickPolicy "self" = { loop := true, entry := true, frame := 
 
 -- A body the certificate printer does not print fails the certificate closed; it is never
 -- printed as another (empty) body.
-#guard Certificate.printBodyOrThrow "x" #[{ id := 0, ty := 0, op := .loopSwitchBr .void #[] #[] }] matches .error _
+#guard Certificate.printBodyOrThrow "x" #[{ id := 0, ty := 0, op := .vectorStoreElem .void .void .void }] matches .error _
 #guard Certificate.printBodyOrThrow "x" #[{ id := 0, ty := 0, op := .ret .void }] matches .ok _
 
 /-- A spawn through a std wrapper outside the program keeps only the worker's edge. -/

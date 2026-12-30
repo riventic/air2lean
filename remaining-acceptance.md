@@ -1162,7 +1162,8 @@ elaborate every certificate that the census counts and pins the rejected ones ([
 are values of a certificate, also in memory, behind bit-pointers and in atomic ops ([PR1647](https://github.com/riventic/air2lean/pull/1647)). Certificates also
 cover `@bitCast` between a packed struct and an integer, `bool`, float, enum or packed struct ([PR1650](https://github.com/riventic/air2lean/pull/1650)), calls with C-ABI
 conversions and calls of an open interface ([PR1649](https://github.com/riventic/air2lean/pull/1649)), and registers set late in a function without a loop
-([PR1656](https://github.com/riventic/air2lean/pull/1656)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), and the step
+([PR1656](https://github.com/riventic/air2lean/pull/1656)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), labelled switches
+have one library rule (`loop_comm_exit`, `Renumber.execFunc_selectors`, [PR1666](https://github.com/riventic/air2lean/pull/1666); not a loop over a tagged union), and the step
 policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). Open: casts between a packed struct and an array or a vector, calls of OS rows, stores of errors of a declared set, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 

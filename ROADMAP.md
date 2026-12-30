@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(376 rows: 96 open, 280 closed); the open rows are [below](#open-engine-rows).
+(376 rows: 95 open, 281 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -47,7 +47,7 @@ In the order in which it should be finished.
 |---|---|---|
 | [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | at 8f466e0fbb 43 of 45 parts pass; part 5: #1660; part 11: `claude/v02-carry-total`; then all parts again |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
-| [P09](#p09-generated-invariants) | loop families without a generator (24 loops); join states of the patched arena's `alloc` | next families below |
+| [P09](#p09-generated-invariants) | loop families without a generator (44 loops); join states of the patched arena's `alloc` | next families below |
 | [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | `claude/v01-asm-semantics`, `claude/v01-futures`; steps 7 to 9 |
 | [V02](#v01-and-v02-certified-translation) | a certificate that Lean accepts for every accepted translation | `claude/v02-certs-accepted`; steps 7, 10 and 12 below |
 
@@ -80,19 +80,19 @@ In the order in which it should be finished.
   hand-written states where paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612).
   Two attempts at the cost of one walk (#1617, #1655) lose proofs or make the slowest one slower and do not land
-  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 24 hand-written loop
+  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 44 hand-written loop
   invariants remain, listed by family in [invariant synthesis](docs/invariant-synthesis.md).
-- **Done last:** loops that move items in and out of a stack or a heap, such as the two outer loops of `des_queue_drain`
-  (#1668, 16 in 8 translations); waits on a protocol's shared state (#1672, 4); the order of a binary heap in both directions (#1636); loops
-  of a labelled `switch` (#1662), but for a computed next state (`countdown`, 2).
-- **Next families:** the other concurrent protocol loops (14), the running dot product (4), loops that call through a function pointer.
+- **Done last:** the order of a binary heap in both directions (#1636); loops of a labelled `switch` (#1662), but for a computed
+  next state (`countdown`, 2).
+- **Next families:** concurrent protocol loops (18), the two outer loops of `des_queue_drain` (16, in 8 translations),
+  the running dot product (4), loops that call through a function pointer.
 ### V01 and V02: certified translation
 
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 21,886 functions of the committed exports that the translator accepts, the semantics covers 21,728
-(2026-12-30), and the generator writes a certificate for 12,628 (Lean checks 11,105, rejects 966, and 557 need
+Of the 21,972 functions of the committed exports that the translator accepts, the semantics covers 21,814
+(2026-12-30), and the generator writes a certificate for 12,732 (Lean checks 11,197, rejects 966, and 569 need
 compiler metadata that the check lacks). Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
 at da969df82f, 865 are accepted since #1645; 198 of `interfaces/air` are rejected and not pinned. A complete run is owed
@@ -109,7 +109,7 @@ operations (63).
 | 7 | Calls: registry models, libm, `@returnAddress` (#1624, #1632) and calls through a pointer (#1634, #1644): done. Open interfaces and converted arguments: done (#1649). Inline assembly (#1667) and futures (#1671): semantics done, certificates open. Open: a registry model behind a pointer ([sem-model-behind-pointer](docs/engine-ledger.md#row-sem-model-behind-pointer)); the rows of the OS model run (#1637) and have no certificate rule yet ([sem-os-rows](docs/engine-ledger.md#row-sem-os-rows)) | - |
 | 8 | Values in memory at every pointer width and byte order (#1593), pointers to vector lanes, big-endian bit-pointers and runtime lane stores (#1627). Open: `volatile` pointers (10 functions, [v01-lane-pointers](docs/engine-ledger.md#row-v01-lane-pointers)) | done, but for the 10 functions |
 | 9 | Remaining instruction arms: flagged floats and float `@divExact` with safety. Casts, comparisons, packed and union fields: #1621; operands with undefined parts: #1640; NaN constants: #1641 | - |
-| 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), `std.Io` in memory (e). Done: every type with a dictionary in memory (#1639), bit-pointers and lane pointers (#1642), packed structs as values, in memory, in atomic ops and compared (d, #1647, #1650, #1658) | `claude/v02-memory-rules` for c; handoff `claude/v02-arrays` for b |
+| 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), `std.Io` in memory (e). Done: every type with a dictionary in memory (#1639), bit-pointers and lane pointers (#1642), packed structs as values, in memory, in atomic ops and compared (d, #1647, #1650, #1658), labelled switches (#1666) | `claude/v02-memory-rules` for c; handoff `claude/v02-arrays` for b |
 | 11 | Certificates for translations with a model registry (#1630) | done; what is left has reasons of its own ([air-certificate-registries](docs/engine-ledger.md#row-air-certificate-registries)) |
 | 12 | Elaborate every certificate that the census counts ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)) | `claude/v02-certs-accepted` |
 | 13 | Refresh the trust report and close | last |
@@ -216,7 +216,6 @@ request, a reproducer and the deletion plan of its workarounds.
 | [struct-slot-as-fields](docs/engine-ledger.md#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | 1 |
 | [client-thread-shape](docs/engine-ledger.md#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | 23 |
 | [timed-wait-deadline-copies](docs/engine-ledger.md#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | 4 |
-| [air-certificate-switches](docs/engine-ledger.md#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | - |
 | [aircert-payload-pointers](docs/engine-ledger.md#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | - |
 | [aircert-atomic-value-kinds](docs/engine-ledger.md#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | - |
 | [p09-budget-loops](docs/engine-ledger.md#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | 2 |

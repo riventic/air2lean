@@ -3600,9 +3600,9 @@
   {
    "id": "air-certificate-switches",
    "title": "Certificates take only integer selectors and no labeled switch",
-   "status": "open",
+   "status": "closed",
    "requester": "V01, claude/v01-arms (2026-12-26)",
-   "progress": "Not started. Selectors that are enums or a union's tag certify since #1579; labeled switches do not.",
+   "progress": "Done (#1666): labelled switches certify (Air2Lean/SemDispatch.lean, Air2Lean/SemSelector.lean): every selector that the translator accepts (integer, enum, bool, error, the tag of a union), ranges, else prongs, nested, in and around loops, with memory, views, calls, sync operations and recursion. Still refused, each with its reason in the census: a loop, plain or labelled, over a tagged union (a generated union can have an undefined payload, which is no encoding), and a labelled switch in a function with a call that no function of the program answers.",
    "request": "`Sem` has the arms (#1604); the generator rejects them (\"a switch on a non-integer\"). Reproducer: Air2Lean/Certificate.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."

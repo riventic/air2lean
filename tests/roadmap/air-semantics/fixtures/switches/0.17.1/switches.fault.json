@@ -1,0 +1,258 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "switches.fault",
+ "module": "root",
+ "src": {
+  "file": "switches.zig",
+  "module": "switches",
+  "decl_line": 97
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 21
+  },
+  {
+   "id": 2,
+   "tag": "block",
+   "ty": 3,
+   "body": [
+    {
+     "id": 5,
+     "tag": "cond_br",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 0
+      }
+     ],
+     "then": [
+      {
+       "id": 3,
+       "tag": "br",
+       "ty": 4,
+       "target": 2,
+       "args": [
+        {
+         "ty": 3,
+         "err": "Late"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 4,
+       "tag": "br",
+       "ty": 4,
+       "target": 2,
+       "args": [
+        {
+         "ty": 3,
+         "err": "Lost"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 17
+  },
+  {
+   "id": 14,
+   "tag": "loop_switch_br",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 2
+    }
+   ],
+   "cases": [
+    {
+     "items": [
+      {
+       "ty": 3,
+       "err": "Late"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 8,
+       "tag": "switch_dispatch",
+       "ty": 4,
+       "target": 14,
+       "args": [
+        {
+         "ty": 3,
+         "err": "Lost"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "items": [
+      {
+       "ty": 3,
+       "err": "Lost"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 9,
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 4,
+       "column": 23
+      },
+      {
+       "id": 10,
+       "tag": "ret_safe",
+       "ty": 4,
+       "args": [
+        {
+         "ty": 1,
+         "val": "1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "else": [
+    {
+     "id": 11,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 2,
+     "column": 17
+    },
+    {
+     "id": 12,
+     "tag": "call",
+     "ty": 4,
+     "callee": {
+      "ty": 5,
+      "func": "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
+      "module": "std",
+      "noreturn": true
+     },
+     "args": []
+    },
+    {
+     "id": 13,
+     "tag": "unreach",
+     "ty": 4
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "Late",
+    "Lost"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "other",
+   "name": "fn () noreturn"
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 5,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

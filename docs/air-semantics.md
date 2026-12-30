@@ -197,6 +197,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Error sets | error parameters and results; `bitcast` between error sets, `@intFromError`, `@errorFromInt`, `cmp_lte_errors_len` | `Zig.ErrName`; `Zig.errorIn`, `Zig.intFromErrorIn`, `Zig.errorFromIntIn` on `errorTable` | normalization. The Lean type `Zig.ErrName` has every name, so a parameter of a declared set adds a hypothesis `e<i>` to `f_step`, `f_run` and `f_complete`: the argument is one of the set's errors (`valOk_err_contains`). `f_fix` and `f_sound` need none | **done**; with a parameter of a declared set, a function that has a loop or a slice parameter is excluded, and one that makes certified calls has no `_complete`; a cast of an error union and a comparison of errors are excluded |
 | Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done**; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
+| Labelled switches | `loop_switch_br`/`switch_dispatch` on an integer, an enum, a `bool`, an error or the tag of a union | the same `f.loop<n>` and `f.again<n>`, the selector in the `Locals` field `dispatchValue<n>`, an exit `.dispatch<n> v` per dispatch | loop commutation up to the writes of the exits ([§Labelled switches](#labelled-switches)) | **done**, also nested, in loops and around loops; not with a tagged union that a loop reads or a local holds |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | both sides allocate at entry ([§Locals](#locals)) | **done** (in a function with a loop: allocated before it) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
 | Floats | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*`, at either `--float-semantics` | normalization: `Sem.Value.float` holds the generated `Zig.Float fmt`, and the certificate evaluates the tests on the dialect that the generator evaluated ([§Floats](#floats)) | **done** as values, and in memory as the integers; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod` stay outside |
@@ -241,6 +242,34 @@ including the final-exit tick:
    `execLoop_ok`; `ok_transfer` carries it to the generated loop through `f_loop<n>_comm`.
    The step proof then splits on the generated exit (`bind_congr_ok`, `cases e`) and
    normalizes each possible case; the impossible ones close by their exit hypothesis.
+
+### Labelled switches
+
+The interpreter keeps the selector of the switch `n` in the frame's cell `n`: the entry and each `switch_dispatch`
+write it, and each round of `execDispatch` reads it. The generated code has it in the field
+`dispatchValue<n>` of `Locals`, which the certificate treats as one more register (`Certificate.frameCells`), so the
+four lemmas of [§Loops](#loops) are the same, over `execRound` (`Air2Lean/SemDispatch.lean`: `execDispatch_eq`,
+`execDispatch_ok`). Two facts differ from a register, and each is one library theorem:
+
+* **A dispatch to a switch further out.** The interpreter writes the cell at the instruction. The generated code returns
+  `.dispatch<n> v`, and `f.loop<n>` writes `v` when the exit reaches it. In between the frame is ahead of the generated
+  state by the write that the exit names: the generated map `pend_f_<m>` does it, for a loop `m` inside a labelled
+  switch. `loop_settle` proves that such a map commutes with a loop if it changes nothing at an exit that
+  repeats the loop, and `loop_comm_exit` and its variants are `loop_comm` with it.
+* **A selector before its switch runs.** The cell is absent, the field has its default. `Renumber.execFunc_selectors`
+  (`Air2Lean/SemSelector.lean`) proves for every function that its run does not depend on the cells of its labelled
+  switches at the start: only a switch's own rounds read its cell, after its entry wrote it. The step of a
+  certificate therefore starts from the defaults. The premises: the cells are no locals (evaluated), and no answer of
+  the call oracle names a cell, which the certificate proves of its generated oracles (`gen_cellFree`, …).
+
+Rejected: clearing the cell when the switch ends (a change of the semantics for the proof's sake, and an exit to an outer
+switch still differs), and an optional field in the generated code (each read then needs a proof that it is set).
+
+The completeness of a recursive clique with memory or slices is stated below every oracle that its bodies do not leave
+(`CompleteEnv.least`), also one whose answers name cells: `Renumber.least_of_cellFree` reduces it to the others.
+
+A loop over a tagged union stays outside, plain or labelled: the generated type has values with an undefined payload,
+which are no encodings, and a loop's lemmas are over every state.
 
 ### Locals
 
@@ -2206,8 +2235,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   words of `undefined` pointers: their number, order and value). `indirect_mutations.py`: the same for
   the calls through a pointer (`Air2Lean/SemIndirect.lean`) and the C-ABI conversions (`Sem.callFn`).
 * `tests/roadmap/air-semantics/loop_certificates.py`: the certificates of loops over arrays, of loops that check a
-  bound around a `try` (an item offer, `fs.File.readAll` and `writeAll` of 0.15.2 beside models), and of a call
-  through a pointer that no function fits; each mutant of a generated module fails its certificate.
+  bound around a `try` (an item offer, `fs.File.readAll` and `writeAll` of 0.15.2 beside models), of a call
+  through a pointer that no function fits, and of labelled switches (`switches/switches.zig`,
+  `switches/recursive.zig`, `loop-tactics/switch`); each mutant of a generated module fails its certificate.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.

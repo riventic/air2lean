@@ -60,7 +60,7 @@ def main (args : List String) : IO Unit := do
   let [version] := args | throw (IO.userError "usage: Semantics.lean VERSION")
   let entries := (← System.FilePath.readDir s!"tests/roadmap/futures/air/{version}").qsort (·.fileName < ·.fileName)
   let raws ← IO.ofExcept (Anon.parseProgram (← entries.mapM fun entry => IO.FS.readFile entry.path))
-  let start ← IO.ofExcept (withGlobals ⟨← IO.ofExcept (raws.mapM normalize), #[]⟩)
+  let start ← IO.ofExcept (withGlobals { funcs := ← IO.ofExcept (raws.mapM normalize) })
   let some m0 := start.mem .fresh | throw (IO.userError "no memory at program start")
   let check {α : Type} (name : String) (args : List (BitVec 32)) (value : α → Value) (gen : ConcM Futures.Tgt α) : IO Nat := do
     let some model := allRuns Futures.dispatch value gen (Futures.mem0 .fresh)
