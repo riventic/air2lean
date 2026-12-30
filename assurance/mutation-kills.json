@@ -13055,6 +13055,41 @@
       },
       "block_sha256": "1f0f8b8d0439ebebb0d79e8a9ea80baeacef1813c725e2f0dabe6d9fb68abe7c"
     },
+    "tests/roadmap/loop-tactics/places/mutants.json#counted-any-thread": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/places/check.sh"
+      },
+      "block_sha256": "654374d99504c75a2746b47416fd6f697227514ab03e0cf90d863ccf99e47193"
+    },
+    "tests/roadmap/loop-tactics/places/mutants.json#counted-free-local": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/places/check.sh"
+      },
+      "block_sha256": "654374d99504c75a2746b47416fd6f697227514ab03e0cf90d863ccf99e47193"
+    },
+    "tests/roadmap/loop-tactics/places/mutants.json#counted-place-ahead": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/places/check.sh"
+      },
+      "block_sha256": "654374d99504c75a2746b47416fd6f697227514ab03e0cf90d863ccf99e47193"
+    },
+    "tests/roadmap/loop-tactics/places/mutants.json#counted-second-local": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/places/check.sh"
+      },
+      "block_sha256": "654374d99504c75a2746b47416fd6f697227514ab03e0cf90d863ccf99e47193"
+    },
+    "tests/roadmap/loop-tactics/places/mutants.json#counted-wide-bound": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/places/check.sh"
+      },
+      "block_sha256": "654374d99504c75a2746b47416fd6f697227514ab03e0cf90d863ccf99e47193"
+    },
     "tests/roadmap/loop-tactics/protocol/mutants.json#protocol-any-thread": {
       "killed_by": {
         "kind": "check",
