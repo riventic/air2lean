@@ -18,117 +18,117 @@ structure hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295
 instance : Zig.Enc hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295__ :=
   Zig.Enc.record 4 4 (fun (v : hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295__) => (v.crc)) (fun t => ({ crc := t } : hash_crc_Generic_u32_____polynomial___517762881___initial___4294967295___reflect_input___true___reflect_output___true___xor_output___4294967295__)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32)))
 
-def airIsa_4060038919_block : Zig.Isa.A64.Block where
+def airIsa_3480765764_block : Zig.Isa.A64.Block where
   instrs := [{ op := .crc32 false .w64, sz := .w, dst := some (.vreg 0), srcs := [.loc (.vreg 1), .loc (.vreg 2)] }]
   inputs := [(.vreg 1, .w32), (.vreg 2, .w64)]
   outputs := [(.vreg 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsa_4060038919_wf : airIsa_4060038919_block.check = none := by decide
+theorem airIsa_3480765764_wf : airIsa_3480765764_block.check = none := by decide
 
-def airIsa_4060038919 (i0 : BitVec 32) (i1 : BitVec 64) : BitVec 32 :=
-  (airIsa_4060038919_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
+def airIsa_3480765764 (i0 : BitVec 32) (i1 : BitVec 64) : BitVec 32 :=
+  (airIsa_3480765764_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsa_4060038919_block airIsa_4060038919
+attribute [zig_unfold] airIsa_3480765764_block airIsa_3480765764
 
-def airIsa_653199540_block : Zig.Isa.A64.Block where
+def airIsa_3867270245_block : Zig.Isa.A64.Block where
   instrs := [{ op := .crc32 false .w32, sz := .w, dst := some (.vreg 0), srcs := [.loc (.vreg 1), .loc (.vreg 2)] }]
   inputs := [(.vreg 1, .w32), (.vreg 2, .w32)]
   outputs := [(.vreg 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsa_653199540_wf : airIsa_653199540_block.check = none := by decide
+theorem airIsa_3867270245_wf : airIsa_3867270245_block.check = none := by decide
 
-def airIsa_653199540 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 :=
-  (airIsa_653199540_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
+def airIsa_3867270245 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 :=
+  (airIsa_3867270245_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsa_653199540_block airIsa_653199540
+attribute [zig_unfold] airIsa_3867270245_block airIsa_3867270245
 
-def airIsa_1168139059_block : Zig.Isa.A64.Block where
+def airIsa_2375726500_block : Zig.Isa.A64.Block where
   instrs := [{ op := .crc32 false .w16, sz := .w, dst := some (.vreg 0), srcs := [.loc (.vreg 1), .loc (.vreg 2)] }]
   inputs := [(.vreg 1, .w32), (.vreg 2, .w16)]
   outputs := [(.vreg 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsa_1168139059_wf : airIsa_1168139059_block.check = none := by decide
+theorem airIsa_2375726500_wf : airIsa_2375726500_block.check = none := by decide
 
-def airIsa_1168139059 (i0 : BitVec 32) (i1 : BitVec 16) : BitVec 32 :=
-  (airIsa_1168139059_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
+def airIsa_2375726500 (i0 : BitVec 32) (i1 : BitVec 16) : BitVec 32 :=
+  (airIsa_2375726500_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsa_1168139059_block airIsa_1168139059
+attribute [zig_unfold] airIsa_2375726500_block airIsa_2375726500
 
-def airIsa_4079494032_block : Zig.Isa.A64.Block where
+def airIsa_4270534717_block : Zig.Isa.A64.Block where
   instrs := [{ op := .crc32 false .w8, sz := .w, dst := some (.vreg 0), srcs := [.loc (.vreg 1), .loc (.vreg 2)] }]
   inputs := [(.vreg 1, .w32), (.vreg 2, .w8)]
   outputs := [(.vreg 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsa_4079494032_wf : airIsa_4079494032_block.check = none := by decide
+theorem airIsa_4270534717_wf : airIsa_4270534717_block.check = none := by decide
 
-def airIsa_4079494032 (i0 : BitVec 32) (i1 : BitVec 8) : BitVec 32 :=
-  (airIsa_4079494032_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
+def airIsa_4270534717 (i0 : BitVec 32) (i1 : BitVec 8) : BitVec 32 :=
+  (airIsa_4270534717_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsa_4079494032_block airIsa_4079494032
+attribute [zig_unfold] airIsa_4270534717_block airIsa_4270534717
 
-def airIsa_4075706400_block : Zig.Isa.A64.Block where
+def airIsa_2736681738_block : Zig.Isa.A64.Block where
   instrs := [{ op := .crc32 true .w64, sz := .w, dst := some (.vreg 0), srcs := [.loc (.vreg 1), .loc (.vreg 2)] }]
   inputs := [(.vreg 1, .w32), (.vreg 2, .w64)]
   outputs := [(.vreg 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsa_4075706400_wf : airIsa_4075706400_block.check = none := by decide
+theorem airIsa_2736681738_wf : airIsa_2736681738_block.check = none := by decide
 
-def airIsa_4075706400 (i0 : BitVec 32) (i1 : BitVec 64) : BitVec 32 :=
-  (airIsa_4075706400_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
+def airIsa_2736681738 (i0 : BitVec 32) (i1 : BitVec 64) : BitVec 32 :=
+  (airIsa_2736681738_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsa_4075706400_block airIsa_4075706400
+attribute [zig_unfold] airIsa_2736681738_block airIsa_2736681738
 
-def airIsa_3761386951_block : Zig.Isa.A64.Block where
+def airIsa_854065791_block : Zig.Isa.A64.Block where
   instrs := [{ op := .crc32 true .w32, sz := .w, dst := some (.vreg 0), srcs := [.loc (.vreg 1), .loc (.vreg 2)] }]
   inputs := [(.vreg 1, .w32), (.vreg 2, .w32)]
   outputs := [(.vreg 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsa_3761386951_wf : airIsa_3761386951_block.check = none := by decide
+theorem airIsa_854065791_wf : airIsa_854065791_block.check = none := by decide
 
-def airIsa_3761386951 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 :=
-  (airIsa_3761386951_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
+def airIsa_854065791 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 :=
+  (airIsa_854065791_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsa_3761386951_block airIsa_3761386951
+attribute [zig_unfold] airIsa_854065791_block airIsa_854065791
 
-def airIsa_2095546920_block : Zig.Isa.A64.Block where
+def airIsa_145496774_block : Zig.Isa.A64.Block where
   instrs := [{ op := .crc32 true .w16, sz := .w, dst := some (.vreg 0), srcs := [.loc (.vreg 1), .loc (.vreg 2)] }]
   inputs := [(.vreg 1, .w32), (.vreg 2, .w16)]
   outputs := [(.vreg 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsa_2095546920_wf : airIsa_2095546920_block.check = none := by decide
+theorem airIsa_145496774_wf : airIsa_145496774_block.check = none := by decide
 
-def airIsa_2095546920 (i0 : BitVec 32) (i1 : BitVec 16) : BitVec 32 :=
-  (airIsa_2095546920_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
+def airIsa_145496774 (i0 : BitVec 32) (i1 : BitVec 16) : BitVec 32 :=
+  (airIsa_145496774_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsa_2095546920_block airIsa_2095546920
+attribute [zig_unfold] airIsa_145496774_block airIsa_145496774
 
-def airIsa_459914653_block : Zig.Isa.A64.Block where
+def airIsa_2380521395_block : Zig.Isa.A64.Block where
   instrs := [{ op := .crc32 true .w8, sz := .w, dst := some (.vreg 0), srcs := [.loc (.vreg 1), .loc (.vreg 2)] }]
   inputs := [(.vreg 1, .w32), (.vreg 2, .w8)]
   outputs := [(.vreg 0, .w32)]
   early := []
   clobbers := []
 
-theorem airIsa_459914653_wf : airIsa_459914653_block.check = none := by decide
+theorem airIsa_2380521395_wf : airIsa_2380521395_block.check = none := by decide
 
-def airIsa_459914653 (i0 : BitVec 32) (i1 : BitVec 8) : BitVec 32 :=
-  (airIsa_459914653_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
+def airIsa_2380521395 (i0 : BitVec 32) (i1 : BitVec 8) : BitVec 32 :=
+  (airIsa_2380521395_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
-attribute [zig_unfold] airIsa_459914653_block airIsa_459914653
+attribute [zig_unfold] airIsa_2380521395_block airIsa_2380521395
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
@@ -198,7 +198,7 @@ def crc32Hard.loop11  : Zig.MM crc32HardLocals crc32HardExit := do
           pure (.br30 i32)) : Zig.MM crc32HardLocals crc32HardExit) with
         | .br30 v30 => (do
           match ← ((do
-            let i35 ← pure (airIsa_4060038919 i18 v30)
+            let i35 ← pure (airIsa_3480765764 i18 v30)
             pure (.br34 i35)) : Zig.MM crc32HardLocals crc32HardExit) with
           | .br34 v34 => (do
             let _i37 ← modify (fun s => { s with state := v34 })
@@ -271,7 +271,7 @@ def crc32Hard (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
                 pure (.br79 i81)) : Zig.MM crc32HardLocals crc32HardExit) with
               | .br79 v79 => (do
                 match ← ((do
-                  let i84 ← pure (airIsa_653199540 i67 v79)
+                  let i84 ← pure (airIsa_3867270245 i67 v79)
                   pure (.br83 i84)) : Zig.MM crc32HardLocals crc32HardExit) with
                 | .br83 v83 => (do
                   let _i86 ← modify (fun s => { s with state := v83 })
@@ -330,7 +330,7 @@ def crc32Hard (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
                   pure (.br127 i129)) : Zig.MM crc32HardLocals crc32HardExit) with
                 | .br127 v127 => (do
                   match ← ((do
-                    let i132 ← pure (airIsa_1168139059 i115 v127)
+                    let i132 ← pure (airIsa_2375726500 i115 v127)
                     pure (.br131 i132)) : Zig.MM crc32HardLocals crc32HardExit) with
                   | .br131 v131 => (do
                     let _i134 ← modify (fun s => { s with state := v131 })
@@ -382,7 +382,7 @@ def crc32Hard (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
                 | .br167 => (do
                   let i172 ← Zig.callM (Zig.checkIndex i164.len (0 : BitVec 64) >>= fun _ => Zig.load (BitVec 8) 1 (i164.ptr.elem 1 (0 : BitVec 64)))
                   match ← ((do
-                    let i174 ← pure (airIsa_4079494032 i163 i172)
+                    let i174 ← pure (airIsa_4270534717 i163 i172)
                     pure (.br173 i174)) : Zig.MM crc32HardLocals crc32HardExit) with
                   | .br173 v173 => (do
                     let _i176 ← modify (fun s => { s with state := v173 })
@@ -654,7 +654,7 @@ def crc32cHard.loop11  : Zig.MM crc32cHardLocals crc32cHardExit := do
           pure (.br30 i32)) : Zig.MM crc32cHardLocals crc32cHardExit) with
         | .br30 v30 => (do
           match ← ((do
-            let i35 ← pure (airIsa_4075706400 i18 v30)
+            let i35 ← pure (airIsa_2736681738 i18 v30)
             pure (.br34 i35)) : Zig.MM crc32cHardLocals crc32cHardExit) with
           | .br34 v34 => (do
             let _i37 ← modify (fun s => { s with state := v34 })
@@ -727,7 +727,7 @@ def crc32cHard (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
                 pure (.br79 i81)) : Zig.MM crc32cHardLocals crc32cHardExit) with
               | .br79 v79 => (do
                 match ← ((do
-                  let i84 ← pure (airIsa_3761386951 i67 v79)
+                  let i84 ← pure (airIsa_854065791 i67 v79)
                   pure (.br83 i84)) : Zig.MM crc32cHardLocals crc32cHardExit) with
                 | .br83 v83 => (do
                   let _i86 ← modify (fun s => { s with state := v83 })
@@ -786,7 +786,7 @@ def crc32cHard (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
                   pure (.br127 i129)) : Zig.MM crc32cHardLocals crc32cHardExit) with
                 | .br127 v127 => (do
                   match ← ((do
-                    let i132 ← pure (airIsa_2095546920 i115 v127)
+                    let i132 ← pure (airIsa_145496774 i115 v127)
                     pure (.br131 i132)) : Zig.MM crc32cHardLocals crc32cHardExit) with
                   | .br131 v131 => (do
                     let _i134 ← modify (fun s => { s with state := v131 })
@@ -838,7 +838,7 @@ def crc32cHard (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
                 | .br167 => (do
                   let i172 ← Zig.callM (Zig.checkIndex i164.len (0 : BitVec 64) >>= fun _ => Zig.load (BitVec 8) 1 (i164.ptr.elem 1 (0 : BitVec 64)))
                   match ← ((do
-                    let i174 ← pure (airIsa_459914653 i163 i172)
+                    let i174 ← pure (airIsa_2380521395 i163 i172)
                     pure (.br173 i174)) : Zig.MM crc32cHardLocals crc32cHardExit) with
                   | .br173 v173 => (do
                     let _i176 ← modify (fun s => { s with state := v173 })

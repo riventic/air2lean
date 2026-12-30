@@ -1,3 +1,4 @@
+import Air2Lean.SemAsmIsa
 import Air2Lean.SemTree
 import Air2Lean.SemUndefPtr
 import ZigLean.Conc.Sched
@@ -17,7 +18,8 @@ and calls (the oracle, the panic handlers, the argument check, the frame's end),
 memory at program start of a one-function program, `withGlobals`), and names, slices with a sentinel
 and casts of errors, atomic operations (`atomicChecks`: a run of a concurrent body
 with a fixed answer at each choice, on one and on two threads), and the calls bound to the thread model
-(`boundChecks`: whole programs under the scheduler, over every schedule).
+(`boundChecks`: whole programs under the scheduler, over every schedule), and inline assembly (`asmChecks`: blocks
+of both architectures under the functions of the instruction model).
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
@@ -4282,26 +4284,32 @@ Whole runs under the scheduler: `c.main` spawns `c.child`, both hand-written AIR
 by the interpreter too (`SpawnTargets.task`). A check states the set of the outcomes over every
 schedule and every choice of the environment, enumerated from the option counts of the runs. -/
 
-/-- The spawn targets: `c.child` on its captured arguments, a thread of its own or a task of the group `g`, and
-one that is no function here. -/
+/-- The spawn targets: `c.child` on its captured arguments, a thread of its own, a task of the group `g` or a task
+of `Io.async` with the record `s`, and one that is no function here. -/
 inductive ST where
-  | child (g : Option Zig.Ptr) (p : Zig.Ptr) (x : BitVec 32)
+  | child (g s : Option Zig.Ptr) (p : Zig.Ptr) (x : BitVec 32)
   | other
   deriving DecidableEq
 
-@[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) : SpawnTargets ST := .ofTask policy
+/-- `res` is the result type of `c.child` for the tasks of `Io.async`. -/
+@[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) (res : Option ResultTy := none) : SpawnTargets ST := .ofTask policy
   (fun
-    | .child _ p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
+    | .child _ _ p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
     | .other => none)
-  (childOf none)
+  (childOf none none)
   (fun
     | .child g .. => g
     | .other => none)
-  (childOf ∘ some)
+  (fun g => childOf (some g) none)
   (some Zig.Os.Env.example)
+  (fun
+    | .child _ s .. => s
+    | .other => none)
+  (fun s => childOf none (some s))
+  (fun name => if name == "c.child" then res else none)
 where
-  childOf (g : Option Zig.Ptr) : String → List Value → Option ST
-    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g p (x.setWidth 32))
+  childOf (g s : Option Zig.Ptr) : String → List Value → Option ST
+    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g s p (x.setWidth 32))
     | _, _ => some .other
 
 def tTh : TyId := at' 12
@@ -4312,21 +4320,35 @@ def tEUTh : TyId := at' 16
 def tCap : TyId := at' 17
 def tHold : TyId := at' 25
 def tPHold : TyId := at' 26
+def tFut : TyId := at' 27
+def tPFut : TyId := at' 28
+def tFutE : TyId := at' 29
+def tPFutE : TyId := at' 30
+def tFutV : TyId := at' 31
+def tPFutV : TyId := at' 32
+def tFHold : TyId := at' 33
+def tPFHold : TyId := at' 34
 
 /-- `Thread`, `Io`, `Io.Group`, `*Io.Group`, `E!Thread`, the captured tuple `{ *u32, u32, Io }`, `*Thread`, `*Io`,
 a pointer to the tuple, a packed struct of 32 bits (the flags of an OS row), `i32`, an enum of 32 bits with a
-`_` and one without, and `struct { g: Io.Group, x: u32 }` and a pointer to it. -/
+`_` and one without, `struct { g: Io.Group, x: u32 }`, `Io.Future` of a `u32`, an `E!u32` and `void`, and
+`struct { f: Io.Future(u32), x: u32 }`, the last five each with a pointer to it. -/
 def boundTypes : Array Ty := #[.thread, .io, .ioGroup, .ptr "one" false tGroup, .errorUnion tSet tTh,
   .tuple #[tPU32, tU32, tIo], .ptr "one" false tTh, .ptr "one" false tIo, .ptr "one" false tCap,
   .struct "Bits" "packed" #[("bits", tU32)], .int true 32,
   .enum "clockid_t" tU32 false #[("REALTIME", 0), ("MONOTONIC", 1)],
   .enum "Clock" tU32 true #[("REALTIME", 0), ("MONOTONIC", 1)],
-  .struct "Hold" "auto" #[("g", tGroup), ("x", tU32)], .ptr "one" false tHold]
+  .struct "Hold" "auto" #[("g", tGroup), ("x", tU32)], .ptr "one" false tHold,
+  .future tU32, .ptr "one" false tFut, .future tEU32, .ptr "one" false tFutE, .future tVoid, .ptr "one" false tFutV,
+  .struct "FHold" "auto" #[("f", tFut), ("x", tU32)], .ptr "one" false tFHold]
 def boundLayouts : Array Layout := #[{ size := some 8, align := some 8 }, { size := some 16, align := some 8 },
   { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 },
   { size := some 32, align := some 8, offsets := #[0, 8, 16] }, ptrLayout 8, ptrLayout 8, ptrLayout 8,
   { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
   { size := some 4, align := some 4 }, { size := some 4, align := some 4 },
+  { size := some 24, align := some 8, offsets := #[0, 16] }, ptrLayout 8,
+  { size := some 16, align := some 8 }, ptrLayout 8, { size := some 16, align := some 8 }, ptrLayout 8,
+  { size := some 8, align := some 8 }, ptrLayout 8,
   { size := some 24, align := some 8, offsets := #[0, 16] }, ptrLayout 8]
 
 def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1)
@@ -4334,21 +4356,21 @@ def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect :
   let f := afn params body d
   { f with name, types := f.types ++ boundTypes, layouts := f.layouts ++ boundLayouts, ioModel := io }
 
-/-- A run of `c.main(p, g, io)` with the child's body `cb` under the schedule `o`, and its option
-counts, both functions with the globals `gs`. `p` is a `u32` 0 and `g` an `Io.Group.init`. A call of any
-other function gives the byte 9. -/
+/-- A run of `c.main(p, g, io)` with the child's body `cb` and result type `cr` under the schedule `o`, and its
+option counts, both functions with the globals `gs`. `p` is a `u32` 0 and `g` an `Io.Group.init`. The targets give
+the child's result type changed by `res`, or none. A call of any other function gives the byte 9. -/
 def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io : IoModel)
-    (cb mb : Array Inst) (gs : Array Global) (o : Nat → Nat) : Outcome × Array Nat :=
+    (cb mb : Array Inst) (gs : Array Global) (cr : TyId) (res : Option (ResultTy → ResultTy)) (o : Nat → Nat) : Outcome × Array Nat :=
   let main := { bfn "c.main" #[tPU32, tPGroup, tIo] mb d io with globals := gs }
-  let child := { bfn "c.child" #[tPU32, tU32, tIo] cb d with globals := gs }
+  let child := { bfn "c.child" #[tPU32, tU32, tIo] cb d with globals := gs, ret := cr }
   let s := (withGlobals { funcs := #[main, child] }).toOption.getD ⟨{ funcs := #[] }, []⟩
-  letI : SpawnTargets ST := childTargets policy
+  letI : SpawnTargets ST := childTargets policy (res.map (· (s.prog.funcs.getD 1 child).resultTy))
   let none' : Oracle (Zig.ConcM ST) := fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
   let G : Oracle (Zig.ConcM ST) := fun name args =>
     if name == "c.child" then
       execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (s.prog.funcs.getD 1 child) args
     else pure (u8 9)
-  let dispatch : ST → Zig.ConcM ST Unit := fun t => threadStorage (tlsOf s.prog) (runTask G t)
+  let dispatch : ST → Zig.ConcM ST Unit := fun t => threadStorage (tlsOf s.prog) (checkedTask s.prog t (runTask G t))
   let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
     let p ← Zig.allocStack 4 4
     Zig.store 4 p (0 : BitVec 32)
@@ -4385,9 +4407,11 @@ structure Whole where
   d : Dialect := llvm .v0_17_1
   io : IoModel := .std
   globals : Array Global := #[]
+  cret : TyId := tU8
+  res : Option (ResultTy → ResultTy) := some id
 
 def Whole.passes (c : Whole) : Bool :=
-  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main c.globals)
+  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main c.globals c.cret c.res)
   got.all c.want.contains && c.want.all got.contains
 
 def bcall (id : InstId) (t : TyId) (name : String) (args : Array Val) (worker : Option String := none) : Inst :=
@@ -4435,6 +4459,19 @@ def ok3 : Array Inst := #[ret 91 (cU8 3)]
 /-- `if (r is an error) return true; <rest>; return false`. -/
 def isErrOr (k : InstId) (rest : Array Inst) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
   ⟨31, tNoret, .condBr (.inst 30) #[ret 32 (.bool true)] (rest ++ #[ret 33 (.bool false)])⟩]
+
+/-- `%10 = io.async(c.child, .{ p, 7, io })`, a future of the type `t`, and `%12` its address. -/
+def asyncI (t : TyId := tFut) (pt : TyId := tPFut) (cap : Inst := capture) (worker : String := "c.child") : Array Inst :=
+  #[cap, bcall 10 t "Io.async__anon_7" #[.inst 2, .inst 9] (some worker), ⟨12, pt, .alloc⟩, store 13 12 (.inst 10)]
+/-- `%k = f.await(io)` or `f.cancel(io)` of the future at `p`. -/
+def awaitI (k : InstId) (t : TyId := tU32) (p : Val := .inst 12) (op : String := "await") : Inst :=
+  bcall k t s!"Io.Future(u32).{op}" #[p, .inst 2]
+/-- `return x`. -/
+def childX : Array Inst := #[ret 99 (.inst 1)]
+/-- `if (r is an error) return error.A; return x`. -/
+def childErrOr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
+  ⟨31, tNoret, .condBr (.inst 30) #[ret 32 (.errUnionErr tEU32 "A")]
+    #[⟨33, tEU32, .wrapErrPayload (.inst 1)⟩, ret 34 (.inst 33)]⟩]
 
 /-- `%k = &g` of the `threadlocal` global 0, a `u32`. -/
 def navI (k : InstId) : Inst := ⟨k, tPU32, .runtimeNavPtr 0⟩
@@ -4554,9 +4591,69 @@ def boundChecks : List Whole := [
   -- Under `--io-model translated` the futex rows are not bound: an ordinary call.
   { name := "bound.translated", io := .translated, want := [.val (u8 9)],
     main := #[waitI 10 tU8 "Io.futexWaitUncancelable__anon_3" (cU32 0), ret 11 (.inst 10)] },
-  -- `Io.async` has no arm; a call with another number of arguments neither.
-  { name := "bound.future", main := #[capture, bcall 10 tU8 "Io.async__anon_7" #[.inst 2, .inst 9] (some "c.child"), ret 11 (.inst 10)],
-    child := childRet, want := [.stuck] },
+  -- `Io.async`: a thread, this thread, or deferred to the await. The await gives the task's result and waits for it.
+  { name := "bound.future.await", cret := tU32, child := childX, main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)],
+    want := [.val (u32 7)] },
+  { name := "bound.future.fallible", cret := tU32, child := childX, policy := .fallible,
+    main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)], want := [.val (u32 7)] },
+  { name := "bound.future.effect", cret := tU32, child := childStore ++ childX, main := asyncI ++ #[awaitI 14] ++ retCell,
+    want := [.val (u32 7)] },
+  { name := "bound.future.order", cret := tU32, child := childStore ++ childX, want := [.val (u32 0), .val (u32 7)],
+    main := asyncI ++ #[⟨20, tU32, .atomicLoad (.inst 0) .acquire⟩, awaitI 14, ret 91 (.inst 20)] },
+  { name := "bound.future.race", cret := tU32, child := childStore ++ childX, want := [.err .illegal], env := .threaded 8,
+    main := asyncI ++ #[load 20 tU32 0, awaitI 14, ret 91 (.inst 20)] },
+  -- Without an await: complete where this thread ran the task, a thread without a join otherwise.
+  { name := "bound.future.unawaited", cret := tU32, child := childX, main := asyncI ++ ok3,
+    want := [.val (u8 3), .err .illegal] },
+  { name := "bound.future.unawaited.thread", cret := tU32, child := childX, main := asyncI ++ ok3, env := .threaded 8,
+    want := [.err .illegal] },
+  -- A second await, or a cancel after the await, gives the result that the first one stored in the future.
+  { name := "bound.future.await.twice", cret := tU32, child := childX, want := [.val (u32 7)],
+    main := asyncI ++ #[awaitI 14, awaitI 15, ret 91 (.inst 15)] },
+  { name := "bound.future.await.cancel", cret := tU32, child := childX, want := [.val (u32 7)],
+    main := asyncI ++ #[awaitI 14, awaitI 15 (op := "cancel"), ret 91 (.inst 15)] },
+  -- `cancel` requests and then joins: the task sees the request at `checkCancel`, or has gone on before it.
+  { name := "bound.future.cancel", cret := tEU32, want := [.val (.errOk (u32 7)), .val (.errErr "A")],
+    child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childErrOr 10,
+    main := asyncI tFutE tPFutE ++ #[awaitI 14 tEU32 (op := "cancel"), ret 91 (.inst 14)] },
+  { name := "bound.future.await.no.cancel", cret := tEU32, want := [.val (.errOk (u32 7))],
+    child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childErrOr 10,
+    main := asyncI tFutE tPFutE ++ #[awaitI 14 tEU32, ret 91 (.inst 14)] },
+  { name := "bound.future.void", cret := tVoid, child := childStore ++ #[ret 99 .void], want := [.val (u32 7)],
+    main := asyncI tFutV tPFutV ++ #[awaitI 14 tVoid] ++ retCell },
+  { name := "bound.future.child.panic", cret := tU32, child := #[⟨10, tNoret, .trap⟩], want := [.err .panic],
+    main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  -- A pending future is a value: its copy names the same task, which only one of the two can await.
+  { name := "bound.future.copy", cret := tU32, child := childX, want := [.val (u32 7)],
+    main := asyncI ++ #[load 20 tFut 12, ⟨21, tPFut, .alloc⟩, store 22 21 (.inst 20), awaitI 14 (p := .inst 21),
+      ret 91 (.inst 14)] },
+  { name := "bound.future.copy.both", cret := tU32, child := childX, want := [.err .illegal], env := .threaded 8,
+    main := asyncI ++ #[load 20 tFut 12, ⟨21, tPFut, .alloc⟩, store 22 21 (.inst 20), awaitI 14 (p := .inst 21),
+      awaitI 15, ret 91 (.inst 15)] },
+  { name := "bound.future.part", cret := tU32, child := childX, want := [.val (u32 7)],
+    main := asyncI ++ #[⟨20, tPFHold, .alloc⟩, ⟨21, tPFut, .fieldPtr (.inst 20) 0⟩, store 22 21 (.inst 10),
+      awaitI 14 (p := .inst 21), ret 91 (.inst 14)] },
+  { name := "bound.future.undefined", cret := tU32, child := childX, want := [.err .unspecified],
+    main := #[⟨12, tPFut, .alloc⟩, awaitI 14, ret 91 (.inst 14)] },
+  -- The result type that the targets give is the program's, and the child's result has its type.
+  { name := "bound.future.res.none", cret := tU32, child := childX, res := none, want := [.stuck],
+    main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  { name := "bound.future.res.other", cret := tU32, child := childX, res := some fun r => { r with types := r.types.push .void }, want := [.stuck],
+    env := .threaded 8, main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  { name := "bound.future.res.ret", cret := tU32, child := childX, res := some ({ · with ret := at' 22 }), want := [.stuck],
+    env := .threaded 8, main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  { name := "bound.future.result.type", cret := tU32, child := childRet, want := [.stuck], env := .threaded 8,
+    main := asyncI ++ #[awaitI 14, ret 91 (.inst 14)] },
+  { name := "bound.future.worker.other", cret := tU32, child := childX, want := [.stuck],
+    main := asyncI (worker := "c.other") ++ ok3 },
+  { name := "bound.future.capture.type", cret := tU32, child := childX, want := [.stuck], env := .threaded 8,
+    main := asyncI (cap := capture (cU8 7)) ++ ok3 },
+  -- The await reads the result type from its pointer's type.
+  { name := "bound.future.await.type", cret := tU32, child := childX, want := [.stuck],
+    main := asyncI ++ #[awaitI 14 (p := .inst 0), ret 91 (.inst 14)] },
+  -- A call with another number of arguments has no arm.
+  { name := "bound.future.args", main := #[capture, bcall 10 tFut "Io.async__anon_7" #[.inst 2] (some "c.child")] ++ ok3,
+    cret := tU32, child := childX, want := [.stuck] },
   { name := "bound.join.args", main := spawnI ++ #[bcall 12 tVoid "Thread.join" #[]] ++ ok3, child := childRet,
     want := [.stuck] }]
 
@@ -4568,6 +4665,8 @@ def handleChecks : List Check :=
   let narrow (f : Func) := { f with
     dialect := { f.dialect with ptrBytes := 4 }, layouts := f.layouts.set! tTh { size := some 4, align := some 4 } }
   let captured : Value := .ofList [.ptr ⟨none, 8⟩, u32 7, .handle .io]
+  let settled := futureVal { task := none, result := some (u32 7) }
+  let pending := futureVal { task := some ⟨none, 8⟩, result := none }
   -- `Hold{ .g = .init, .x = x }` stored in a block, then `rest`.
   let hold (x : Val) (rest : Array Inst) := bfn "arms.f" #[]
     (#[⟨1, tPHold, .alloc⟩, ⟨2, tPHold, .bitcast false (.inst 1)⟩, store 3 2 (.agg tHold #[groupInitV, x])] ++ rest)
@@ -4601,6 +4700,20 @@ def handleChecks : List Check :=
     .val (.ofList [.handle .ioGroup, u32 7])⟩,
   ⟨"const.group.part.undef", exec (hold (.undef tU32) #[⟨4, tPGroup, .fieldPtr (.inst 2) 0⟩, load 5 tGroup 4,
     ret 6 (.inst 5)]) [], .val (.handle .ioGroup)⟩,
+  -- An `Io.Future`: pending and settled, alone and as a part, an argument by its result type, and its bytes.
+  ⟨"bound.arg.future", exec (bfn "arms.f" #[tFut] ok3) [settled], .val (u8 3)⟩,
+  ⟨"bound.arg.future.result.wrong", exec (bfn "arms.f" #[tFut] ok3) [futureVal ⟨none, some (u8 7)⟩], .stuck⟩,
+  ⟨"bound.arg.future.handle.wrong", exec (bfn "arms.f" #[tFut] ok3) [.handle .io], .stuck⟩,
+  ⟨"bound.arg.future.task.wrong", exec (bfn "arms.f" #[tFut] ok3) [.ofList [.handle .io, .optNone]], .stuck⟩,
+  ⟨"handle.mem.future", exec (handleMem tFut 28 #[load 4 tFut 2, ret 5 (.inst 4)]) [settled], .val settled⟩,
+  ⟨"handle.mem.future.pending", exec (handleMem tFut 28 #[load 4 tFut 2, ret 5 (.inst 4)]) [pending], .val pending⟩,
+  ⟨"handle.mem.future.err", exec (handleMem tFutE 30 #[load 4 tFutE 2, ret 5 (.inst 4)])
+    [futureVal ⟨none, some (.errErr "B")⟩], .val (futureVal ⟨none, some (.errErr "B")⟩)⟩,
+  ⟨"handle.mem.future.part", exec (bfn "arms.f" #[tFHold] #[⟨1, tPFHold, .alloc⟩, ⟨2, tPFHold, .bitcast false (.inst 1)⟩,
+    store 3 2 (.inst 0), load 4 tFHold 2, ret 5 (.inst 4)]) [.ofList [pending, u32 7]], .val (.ofList [pending, u32 7])⟩,
+  ⟨"handle.mem.future.byte", exec (handleMem tFut 28 #[⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4,
+    ret 6 (.inst 5)]) [settled], .err .unspecified⟩,
+  ⟨"handle.mem.future.w32", exec (narrow (handleMem tFut 28 #[load 4 tFut 2, ret 5 (.inst 4)])) [settled], .stuck⟩,
   -- At 32-bit pointers a thread's handle has 4 bytes, and `std.Io` no encoding.
   ⟨"handle.mem.thread.w32", exec (narrow (handleMem tTh 18 #[load 4 tTh 2, ret 5 (.inst 4)])) [.handle (.thread 3)],
     .val (.handle (.thread 3))⟩,
@@ -5997,12 +6110,187 @@ def abiChecks : List Check :=
   [("0.14.1", llvm .v0_14_1), ("0.15.2", llvm .v0_15_2), ("0.16.0", llvm .v0_16_0), ("be", be64), ("32", le32)].map
     fun (n, d) => ptr s!"ab.via.{n}" all 0 (byte 1) (.val (u8 42)) d
 
+/-! ## Inline assembly (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`)
+
+The blocks are those of the translator's fixtures (`examples/asm`, `asm-effects`, `asm-a64`), and small ones
+whose operands do not commute. -/
+
+/-- An operand: its constraint, its name and what it refers to (none: the block's result). -/
+def opd (constraint name : String) (ref : Option Val := none) : AsmOperand := ⟨constraint, name, ref⟩
+
+def asmI (id : InstId) (t : TyId) (source : String) (clobbers : Array String) (outs ins : Array AsmOperand) : Inst :=
+  ⟨id, t, .asm source true clobbers outs ins⟩
+
+/-- The program whose blocks are the instruction model's. -/
+def isaProg : Prog := { funcs := #[], asm := .isa }
+
+def runs (f : Func) (args : List Value) : Zig.MemM Value := exec f args isaProg
+
+def x86 : Dialect := x86At .v0_17_1
+/-- The self-hosted backend, which has the read-write memory operands. -/
+def x86Self : Dialect := x86At .v0_17_1 "stage2_x86_64"
+def a64 : Dialect := aarch64Debug
+
+/-- `f(args)` on the target `d`. -/
+def asmCheck (name : String) (d : Dialect) (params : Array TyId) (body : Array Inst) (args : List Value)
+    (want : Outcome) : Check :=
+  ⟨name, runs (withDialect d (fn params body)) args, want⟩
+
+/-- `f(p, args)` on the x86_64 target `d`, where `p` points to the bytes `bytes`, 8-byte aligned; `ptrs` makes the pointer
+parameters from it. -/
+def asmMem (name : String) (bytes : List Nat) (params : Array TyId) (ptrs : Zig.Ptr → List Value) (body : Array Inst)
+    (want : Outcome) (d : Dialect := x86) : Check :=
+  ⟨name, do
+    let p ← Zig.allocStack bytes.length 8
+    for (b, i) in bytes.zipIdx do Zig.store 1 (p.elem 1 (BitVec.ofNat 64 i)) (BitVec.ofNat 8 b)
+    runs (withDialect d (fn params body)) (ptrs p), want⟩
+
+def bswap (id : InstId) (x : Val) : Inst := asmI id tU32 "bswap %[ret]" #[] #[opd "=r" "ret"] #[opd "0" "x" x]
+
+/-- Quotient (the result, instruction 3) and remainder (through the local 2) of `%0 / %1`. -/
+def divmod : Array Inst := #[⟨2, tPU32, .alloc⟩,
+  asmI 3 tU32 "xorl %%edx, %%edx\n\tdivl %[b]" #[] #[opd "={eax}" "q", opd "=&{edx}" "r" (Val.inst 2)]
+    #[opd "{eax}" "a" (Val.inst 0), opd "r" "b" (Val.inst 1)]]
+
+def rdtsc (id : InstId) : Inst :=
+  asmI id tU64 "rdtsc\n\tshlq $32, %%rdx\n\torq %%rdx, %%rax" #["cc", "rdx"] #[opd "={rax}" "ret"] #[]
+
+def mrs (reg : String) : Array Inst := #[asmI 0 tU64 s!"mrs %[ret], {reg}" #[] #[opd "=r" "ret"] #[], ret 1 (.inst 0)]
+
+/-- A random word (the local 0) and its success flag (the local 1). -/
+def rdrand : Array Inst := #[⟨0, tPU64, .alloc⟩, ⟨1, tPU8, .alloc⟩,
+  asmI 2 tVoid "rdrand %[v]\n\tsetc %[ok]" #["cc"] #[opd "=r" "v" (Val.inst 0), opd "=r" "ok" (Val.inst 1)] #[]]
+
+/-- The remainder of `%0 / %1`, with `x17` as the scratch register. -/
+def rem32 (clobbers : Array String) : Array Inst := #[
+  asmI 2 tU32 "udiv w17, %[n:w], w9\nmsub %[r:w], w17, w9, %[n:w]" clobbers #[opd "=r" "r"]
+    #[opd "r" "n" (Val.inst 0), opd "{w9}" "d" (Val.inst 1)], ret 3 (.inst 2)]
+
+/-- The 128-bit product of `%0` and `%1`: the low word through the local 2, the high one through 3. -/
+def mul128 : Array Inst := #[⟨2, tPU64, .alloc⟩, ⟨3, tPU64, .alloc⟩,
+  asmI 4 tVoid "mul %[lo], %[a], %[b]\numulh %[hi], %[a], %[b]" #[]
+    #[opd "=&r" "lo" (Val.inst 2), opd "=r" "hi" (Val.inst 3)] #[opd "r" "a" (Val.inst 0), opd "r" "b" (Val.inst 1)]]
+
+/-- The word behind `%0` plus one. -/
+def incl : Inst := asmI 1 tVoid "incl %[x]" #["cc"] #[opd "+m" "x" (Val.inst 0)] #[]
+
+/-- The swap of the words behind `%0` and `%1`. -/
+def swapm : Inst := asmI 2 tVoid "movl %[a], %%eax\n\txchgl %%eax, %[b]\n\tmovl %%eax, %[a]" #["rax"]
+  #[opd "+m" "a" (Val.inst 0), opd "+m" "b" (Val.inst 1)] #[]
+
+/-- `rep stosb` of `n` bytes 7 at `%0`: the pointer in the local 1, the count in the local 2. -/
+def fill (n : Int) : Array Inst := #[⟨1, tPMany, .alloc⟩, ⟨2, tPU64, .alloc⟩, store 3 1 (.inst 0), store 4 2 (cIdx n),
+  asmI 5 tVoid "rep stosb" #["memory"] #[opd "+{rdi}" "d" (Val.inst 1), opd "+{rcx}" "c" (Val.inst 2)]
+    #[opd "{al}" "b" (cU8 7)]]
+
+/-- `rep movsb` of `n` bytes from `%1` to `%0`. -/
+def copyB (n : Int) : Array Inst := #[⟨2, tPMany, .alloc⟩, ⟨3, tPMany, .alloc⟩, ⟨4, tPU64, .alloc⟩,
+  store 5 2 (.inst 0), store 6 3 (.inst 1), store 7 4 (cIdx n),
+  asmI 8 tVoid "rep movsb" #["memory"]
+    #[opd "+{rdi}" "d" (Val.inst 2), opd "+{rsi}" "s" (Val.inst 3), opd "+{rcx}" "c" (Val.inst 4)] #[]]
+
+/-- Item `k` of the many-pointer `%p`, as the function's value. -/
+def itemAt (id p : InstId) (k : Nat) : Array Inst := #[⟨id, tU8, .ptrElemVal (.inst p) (cIdx k)⟩, ret (id + 1) (.inst id)]
+
+def fillMem (name : String) (n : Int) (rest : Array Inst) (want : Outcome) : Check :=
+  asmMem name [10, 20, 30, 40] #[tMany] (fun p => [.ptr p]) (fill n ++ rest) want
+
+/-- `copyB` to the first of the four bytes from item `s`, then item `k`. -/
+def copyMem (name : String) (n : Int) (s k : Nat) (want : Outcome) : Check :=
+  asmMem name [10, 20, 30, 40] #[tMany, tMany] (fun p => [.ptr p, .ptr (p.elem 1 (BitVec.ofNat 64 s))])
+    (copyB n ++ itemAt 9 0 k) want
+
+def asmChecks : List Check := [
+  asmCheck "asm.reg" x86 #[tU32] #[bswap 1 (.inst 0), ret 2 (.inst 1)] [u32 0x12345678] (.val (u32 0x78563412)),
+  -- The result and an output behind a pointer; the divisor zero faults.
+  asmCheck "asm.outputs.result" x86 #[tU32, tU32] (divmod ++ #[ret 4 (.inst 3)]) [u32 17, u32 5] (.val (u32 3)),
+  asmCheck "asm.outputs.stored" x86 #[tU32, tU32] (divmod ++ #[load 4 tU32 2, ret 5 (.inst 4)]) [u32 17, u32 5]
+    (.val (u32 2)),
+  asmCheck "asm.fault" x86 #[tU32, tU32] (divmod ++ #[ret 4 (.inst 3)]) [u32 17, u32 0] (.err .trap),
+  -- Operands that do not commute, and a read-write one after the input in the block's parameters.
+  asmCheck "asm.a64.order" a64 #[tU64, tU64] #[asmI 2 tU64 "sub %[r], %[a], %[b]" #[] #[opd "=r" "r"]
+    #[opd "r" "a" (Val.inst 0), opd "r" "b" (Val.inst 1)], ret 3 (.inst 2)] [u64 9, u64 4] (.val (u64 5)),
+  asmCheck "asm.a64.readwrite" a64 #[tU64, tU64] #[⟨2, tPU64, .alloc⟩, store 3 2 (.inst 0),
+    asmI 4 tVoid "sub %[x], %[x], %[v]" #[] #[opd "+r" "x" (Val.inst 2)] #[opd "r" "v" (Val.inst 1)],
+    load 5 tU64 2, ret 6 (.inst 5)] [u64 10, u64 4] (.val (u64 6)),
+  asmCheck "asm.readwrite" x86 #[tU64, tU64] #[⟨2, tPU64, .alloc⟩, store 3 2 (.inst 0),
+    asmI 4 tVoid "addq %[v], %[x]" #["cc"] #[opd "+r" "x" (Val.inst 2)] #[opd "r" "v" (Val.inst 1)],
+    load 5 tU64 2, ret 6 (.inst 5)] [u64 10, u64 5] (.val (u64 15)),
+  -- A read-write output that has no value yet.
+  asmCheck "asm.readwrite.undefined" x86 #[tU64] #[⟨2, tPU64, .alloc⟩,
+    asmI 4 tVoid "addq %[v], %[x]" #["cc"] #[opd "+r" "x" (Val.inst 2)] #[opd "r" "v" (Val.inst 0)],
+    ret 6 (cU8 0)] [u64 5] (.err .unspecified),
+  -- `2^63 * 6 = 3 * 2^64`: two outputs in their order.
+  asmCheck "asm.a64.outputs.low" a64 #[tU64, tU64] (mul128 ++ #[load 5 tU64 2, ret 6 (.inst 5)]) [u64 (2 ^ 63), u64 6]
+    (.val (u64 0)),
+  asmCheck "asm.a64.outputs.high" a64 #[tU64, tU64] (mul128 ++ #[load 5 tU64 3, ret 6 (.inst 5)]) [u64 (2 ^ 63), u64 6]
+    (.val (u64 3)),
+  -- A written register that is no clobber: the translator refuses the block, and it is stuck.
+  asmCheck "asm.a64.clobber" a64 #[tU32, tU32] (rem32 #["x17"]) [u32 17, u32 5] (.val (u32 2)),
+  asmCheck "asm.a64.clobber.missing" a64 #[tU32, tU32] (rem32 #[]) [u32 17, u32 5] .stuck,
+  -- Memory operands: read and written, written, read, and two at once.
+  asmMem "asm.mem.readwrite" [255, 1, 0, 0] #[tPU32] (fun p => [.ptr p]) #[
+    incl, load 2 tU32 0, ret 3 (.inst 2)] (.val (u32 512)) x86Self,
+  -- No probe shows that the LLVM backend assembles it as the model's instruction.
+  asmMem "asm.backend" [255, 1, 0, 0] #[tPU32] (fun p => [.ptr p]) #[incl, ret 2 (cU8 0)] .stuck,
+  asmMem "asm.mem.output" [0, 0, 0, 0, 0, 0, 0, 0] #[tPU64] (fun p => [.ptr p]) #[
+    asmI 1 tVoid "movq %[v], %[x]" #[] #[opd "=m" "x" (Val.inst 0)] #[opd "r" "v" (cIdx 77)], load 2 tU64 0,
+    ret 3 (.inst 2)] (.val (u64 77)),
+  asmCheck "asm.mem.input" x86 #[tU64] #[asmI 1 tU64 "movq %[x], %[ret]" #[] #[opd "=r" "ret"]
+    #[opd "m" "x" (Val.inst 0)], ret 2 (.inst 1)] [u64 88] (.val (u64 88)),
+  asmMem "asm.mem.swap.first" [1, 0, 0, 0, 2, 0, 0, 0] #[tPU32, tPU32] (fun p => [.ptr p, .ptr (p.elem 4 1)])
+    #[swapm, load 3 tU32 0, ret 4 (.inst 3)] (.val (u32 2)) x86Self,
+  asmMem "asm.mem.swap.second" [1, 0, 0, 0, 2, 0, 0, 0] #[tPU32, tPU32] (fun p => [.ptr p, .ptr (p.elem 4 1)])
+    #[swapm, load 3 tU32 1, ret 4 (.inst 3)] (.val (u32 1)) x86Self,
+  -- Two outputs at one place: the order of the two stores is not the block's contract.
+  asmMem "asm.mem.alias" [1, 0, 0, 0, 2, 0, 0, 0] #[tPU32, tPU32] (fun p => [.ptr p, .ptr p])
+    #[swapm, ret 4 (cU8 0)] (.err .unspecified) x86Self,
+  -- Regions: the bytes written and not written, the pointer moved, the count.
+  fillMem "asm.region.write" 3 (itemAt 6 0 2) (.val (u8 7)),
+  fillMem "asm.region.write.end" 3 (itemAt 6 0 3) (.val (u8 40)),
+  fillMem "asm.region.pointer" 3 (#[load 6 tMany 1] ++ itemAt 7 6 0) (.val (u8 40)),
+  fillMem "asm.region.count" 3 #[load 6 tU64 2, ret 7 (.inst 6)] (.val (u64 0)),
+  fillMem "asm.region.empty" 0 (itemAt 6 0 0) (.val (u8 10)),
+  fillMem "asm.region.outside" 5 #[ret 6 (cU8 0)] (.err .illegal),
+  copyMem "asm.region.read" 2 2 1 (.val (u8 40)),
+  copyMem "asm.region.overlap" 2 1 0 (.err .unspecified),
+  -- Environment reads: a word per output, in output order, cut to the output's width.
+  ⟨"asm.env", withWords #[9, 4] (runs (withDialect x86 (fn #[] #[rdtsc 0, rdtsc 1,
+    ⟨2, tU64, .arith .sub .wrap (.inst 0) (.inst 1)⟩, ret 3 (.inst 2)])) []), .val (u64 5)⟩,
+  ⟨"asm.env.first", withWords #[0x109, 0x204] (runs (withDialect x86 (fn #[]
+    (rdrand ++ #[load 3 tU64 0, ret 4 (.inst 3)]))) []), .val (u64 0x109)⟩,
+  ⟨"asm.env.second", withWords #[0x109, 0x204] (runs (withDialect x86 (fn #[]
+    (rdrand ++ #[load 3 tU8 1, ret 4 (.inst 3)]))) []), .val (u8 4)⟩,
+  ⟨"asm.env.a64", withWords #[6] (runs (withDialect a64 (fn #[] (mrs "ctr_el0"))) []), .val (u64 6)⟩,
+  -- macOS stops a program that reads this register.
+  ⟨"asm.env.a64.os", withWords #[6] (runs (withDialect aarch64 (fn #[] (mrs "ctr_el0"))) []), .stuck⟩,
+  -- No meaning: a spin hint, a block outside the allowlist, an operand that is no integer, a program
+  -- without functions of its blocks.
+  asmCheck "asm.spin" x86 #[] #[asmI 0 tVoid "pause" #[] #[] #[], ret 1 (cU8 0)] [] .stuck,
+  asmCheck "asm.unlisted" x86 #[] #[asmI 0 tVoid "hlt" #[] #[] #[], ret 1 (cU8 0)] [] .stuck,
+  asmCheck "asm.operand" x86 #[tBool] #[bswap 1 (.inst 0), ret 2 (.inst 1)] [.bool true] .stuck,
+  ⟨"asm.program", exec (withDialect x86 (fn #[tU32] #[bswap 1 (.inst 0), ret 2 (.inst 1)])) [u32 1], .stuck⟩,
+  -- Lane 0 of a vector is the lowest part of its register.
+  ⟨"asm.vector.bits", StateT.lift (do
+    pure (.int false 128 (← (asmOps (fn #[] #[])).bits tV4U32 (.ofList [u32 1, u32 2, u32 3, u32 4])))),
+    .val (.int false 128 0x00000004000000030000000200000001)⟩,
+  -- An integer of 128 bits is no value of one register.
+  ⟨"asm.wide", StateT.lift (do
+    pure (.int false 128 (← (asmOps (rcun rcU128 tArrP)).bits rcU128 (.int false 128 1)))), .stuck⟩,
+  ⟨"asm.vector.value", StateT.lift ((asmOps (fn #[] #[])).ofBits tV4U32 0x00000004000000030000000200000001),
+    .val (.ofList [u32 1, u32 2, u32 3, u32 4])⟩] ++
+  [(ZigVersion.v0_14_1, "0.14.1"), (.v0_15_2, "0.15.2"), (.v0_16_0, "0.16.0")].flatMap fun (v, n) => [
+    asmCheck s!"asm.reg.{n}" (x86At v) #[tU32] #[bswap 1 (.inst 0), ret 2 (.inst 1)] [u32 0x12345678]
+      (.val (u32 0x78563412)),
+    asmCheck s!"asm.a64.outputs.high.{n}" { a64 with version := v } #[tU64, tU64]
+      (mul128 ++ #[load 5 tU64 3, ret 6 (.inst 5)]) [u64 (2 ^ 63), u64 6] (.val (u64 3))]
+
 def checks : List Check :=
   modelChecks ++ oracleChecks ++ osChecks ++ fnChecks ++ abiArmChecks ++ abiChecks ++ targetInitChecks ++ nanChecks ++ targetChecks ++ arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ copyLenChecks ++ undefFieldChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ lanePlaceChecks ++ runtimeLaneChecks ++ optSliceChecks ++ nullChecks ++ atomicChecks ++ handleChecks ++
-  carriedChecks ++ passChecks ++ undefPtrChecks ++ reprChecks ++ fieldChecks
+  carriedChecks ++ passChecks ++ undefPtrChecks ++ reprChecks ++ fieldChecks ++ asmChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

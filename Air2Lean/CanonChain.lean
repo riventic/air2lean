@@ -127,6 +127,10 @@ theorem callValue_oracle (c : Ctx M) (o : Oracle M) (h : ∀ n args, RlM r (c.ca
       · exact Rl.bind (Rl.lift (h _ _)) fun _ => Rl.refl _
       · exact Rl.refl _
     · exact Rl.refl _
+  · refine Rl.bind_right fun _ => ?_
+    split
+    · exact Rl.refl _
+    · exact Rl.bind (Rl.lift (h _ _)) fun _ => Rl.refl _
   · exact Rl.refl _
   · exact Rl.refl _
 
@@ -447,13 +451,12 @@ structure Alike (p q : Prog) [Models p] [Models q] : Prop where
   fnLookup : q.fnLookup = p.fnLookup
 
 theorem fnLookup_shell (p : Prog) : Program.fnLookup { p with funcs := p.funcs.map shell } = p.fnLookup :=
-  Program.fnLookup_map p _ shell rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) fun _ => rfl
+  Program.fnLookup_map p _ shell rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) fun _ => rfl
 
 theorem fnLookup_of_shells {p q : Prog} (h : q.funcs.toList.map shell = p.funcs.toList.map shell)
-    (hm : q.models = p.models) : q.fnLookup = p.fnLookup := by
+    (hm : q.models = p.models) (hasm : q.asm = p.asm) : q.fnLookup = p.fnLookup := by
   have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
-  rw [← fnLookup_shell p, ← fnLookup_shell q, ha]
-  exact congrArg (fun ms => Program.fnLookup ⟨p.funcs.map shell, ms⟩) hm
+  rw [← fnLookup_shell p, ← fnLookup_shell q, ha, hm, hasm]
 
 theorem isNone_shell (p : Prog) (name : String) :
     (p.lookup name).isNone = ((p.funcs.map shell).find? (·.name == name)).isNone := by
@@ -601,12 +604,13 @@ and the same direct calls of the models. -/
 theorem Alike.of_shells {p q : Prog} [Models p] [Models q] (h : q.funcs.toList.map shell = p.funcs.toList.map shell)
     (hm : q.models = p.models)
     (hr : p.models = #[] ∨ sameCalls (modelKeyK p.modelNames.toList) q.funcs.toList p.funcs.toList = true ∧
-      Models.ext q = Models.ext p) :
+      Models.ext q = Models.ext p)
+    (hasm : q.asm = p.asm := by rfl) :
     Alike p q := by
   have ha : q.funcs.map shell = p.funcs.map shell := Array.toList_inj.1 (by simpa only [Array.toList_map] using h)
   have hi (name) : q.isModel name = p.isModel name := by
     simp only [Program.isModel, Program.modelNames, hm, isNone_shell, ha]
-  refine { fnLookup := fnLookup_of_shells h hm, models := ⟨hi, fun name args => ?_⟩ }
+  refine { fnLookup := fnLookup_of_shells h hm hasm, models := ⟨hi, fun name args => ?_⟩ }
   rcases hr with he | ⟨hc, hx⟩
   · rw [modelCall_stuck (isModel_of_empty (hm.trans he) name), modelCall_stuck (isModel_of_empty he name)]
   · cases hn : p.isModel name with
@@ -626,7 +630,9 @@ theorem openCall_of_shells {Tgt : Type} {p q : Prog} [Environment Tgt p] [Enviro
       Environment.ext (Tgt := Tgt) q = Environment.ext p) :
     openCall Tgt q = openCall Tgt p := by
   funext tn args
-  have hi : q.isOpen tn = p.isOpen tn := congrFun (congrArg Prod.snd (fnLookup_of_shells h hm)) tn
+  -- The open types do not read the assembly blocks.
+  have hi : q.isOpen tn = p.isOpen tn := congrFun (congrArg (·.2.1)
+    (fnLookup_of_shells (p := { p with asm := .none }) (q := { q with asm := .none }) h hm rfl)) tn
   cases hn : p.isOpen tn with
   | false => simp only [openCall, hi, hn, Bool.false_eq_true, ite_false]
   | true =>
@@ -716,7 +722,7 @@ theorem runConc_linked (Tgt : Type) [SpawnTargets Tgt] [Environment Tgt p] [Envi
     (hp : SamePolicy p q names) (hopen : openCall Tgt q = openCall Tgt p)
     (hc : Linked r p q conc) (hcp : SamePolicy p q conc) (n : String) (args : List Value) :
     RlM r (runConc Tgt p names conc n args) (runConc Tgt q names conc n args) := by
-  have his : q.isOpen = p.isOpen := congrArg Prod.snd ha.fnLookup
+  have his : q.isOpen = p.isOpen := congrArg (·.2.1) ha.fnLookup
   by_cases hr : r = .eq
   · subst hr
     have hon : runOn p names = runOn q names := funext fun n => funext fun args => runOn_linked h ha hp n args

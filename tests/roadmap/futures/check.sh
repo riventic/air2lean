@@ -58,6 +58,8 @@ for version in "${versions[@]}"; do
   "${lean_cmd[@]}" -R $case_dir $case_dir/Futures/Strict.lean
   "${lean_cmd[@]}" -R $case_dir --run $case_dir/Futures/Runtime.lean
   "${lean_cmd[@]}" --run $case_dir/FallibleRuntime.lean
+  # The AIR semantics (V01) of this version's export has the runs of the generated code.
+  "${lean_cmd[@]}" --run $case_dir/Semantics.lean "$version"
   # `futures_env.zig`: a task with a read(2), bound to the host model by the ENV-03 registry.
   minor=${version#0.}; ns=FuturesEnv${minor%.*}
   mkdir -p "$out/$ns"

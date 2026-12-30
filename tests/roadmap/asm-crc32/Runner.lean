@@ -59,10 +59,10 @@ def run (f : Ptr → BitVec 64 → MemM (BitVec 32)) (message : List (BitVec 8))
 
 /-- The asm blocks: the function, the number of message bytes, the block. -/
 def blocks : List (String × Nat × A64.Block) :=
-  [("crc32cHard", 1, airIsa_459914653_block), ("crc32cHard", 2, airIsa_2095546920_block),
-    ("crc32cHard", 4, airIsa_3761386951_block), ("crc32cHard", 8, airIsa_4075706400_block),
-    ("crc32Hard", 1, airIsa_4079494032_block), ("crc32Hard", 2, airIsa_1168139059_block),
-    ("crc32Hard", 4, airIsa_653199540_block), ("crc32Hard", 8, airIsa_4060038919_block)]
+  [("crc32cHard", 1, airIsa_2380521395_block), ("crc32cHard", 2, airIsa_145496774_block),
+    ("crc32cHard", 4, airIsa_854065791_block), ("crc32cHard", 8, airIsa_2736681738_block),
+    ("crc32Hard", 1, airIsa_4270534717_block), ("crc32Hard", 2, airIsa_2375726500_block),
+    ("crc32Hard", 4, airIsa_3867270245_block), ("crc32Hard", 8, airIsa_3480765764_block)]
 
 /-- The checksum of a message that is the data of one block, in little-endian order. -/
 def single (b : A64.Block) (message : List (BitVec 8)) : BitVec 32 :=

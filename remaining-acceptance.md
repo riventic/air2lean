@@ -1115,9 +1115,15 @@ meaning, and an `unreachable` without a safety check is illegal behaviour ([PR16
 the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637); open: `sched_getaffinity`). A call
 of an open interface asks the environment, for every environment (`Sem.Environment`), and a call with C-ABI conversions converts
 its pointers as the generated code does (`Sem.callFn`, [PR1649](https://github.com/riventic/air2lean/pull/1649)). The
-interpreter covers 21,556 of 21,858 accepted functions (2026-12-29). An `undefined` pointer in an operand reads the oracle word that
+interpreter covers 21,728 of 21,886 accepted functions (2026-12-30). An `undefined` pointer in an operand reads the oracle word that
 the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet.
-`Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Open by function count: inline assembly, flagged float operations, futures, and a registry model behind a pointer
+`Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Inline assembly ([PR1667](https://github.com/riventic/air2lean/pull/1667)): `Sem.evalAsm` runs an allowlisted
+block (x86_64 and aarch64) through the wrapper of `ZigLean/Asm.lean` and the translator's decoded block; 102 of the 105
+functions with a block are covered, a spin hint and two device blocks stay outside with a reason. Certificates
+over assembly are open (V02).
+`std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureAsync`),
+and the dispatcher writes the task's result into its record; no certificate rule yet (V02).
+Open by function count: flagged float operations and a registry model behind a pointer
 (ledger `sem-model-behind-pointer`).
 
 ## V02 — Normalization and emission preservation
@@ -1149,7 +1155,8 @@ elaborate every certificate that the census counts and pins the rejected ones ([
 are values of a certificate, also in memory, behind bit-pointers and in atomic ops ([PR1647](https://github.com/riventic/air2lean/pull/1647)). Certificates also
 cover `@bitCast` between a packed struct and an integer, `bool`, float, enum or packed struct ([PR1650](https://github.com/riventic/air2lean/pull/1650)), calls with C-ABI
 conversions and calls of an open interface ([PR1649](https://github.com/riventic/air2lean/pull/1649)), and registers set late in a function without a loop
-([PR1656](https://github.com/riventic/air2lean/pull/1656)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), and the step
+([PR1656](https://github.com/riventic/air2lean/pull/1656)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), labelled switches
+have one library rule (`loop_comm_exit`, `Renumber.execFunc_selectors`, [PR1666](https://github.com/riventic/air2lean/pull/1666); not a loop over a tagged union), and the step
 policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). Open: casts between a packed struct and an array or a vector, calls of OS rows, stores of errors of a declared set, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 

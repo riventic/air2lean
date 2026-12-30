@@ -1,0 +1,916 @@
+{
+ "schema": 12,
+ "zig_version": "0.15.2",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.16-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "switches.nest",
+ "module": "root",
+ "src": {
+  "file": "switches.zig",
+  "module": "switches",
+  "decl_line": 45
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 2,
+   "tag": "alloc",
+   "ty": 3
+  },
+  {
+   "id": 3,
+   "tag": "store_safe",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "ty": 1,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "dbg_var_ptr",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 2
+    }
+   ],
+   "name": "sum"
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 20
+  },
+  {
+   "id": 6,
+   "tag": "alloc",
+   "ty": 4
+  },
+  {
+   "id": 7,
+   "tag": "store",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 6
+    },
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "block",
+   "ty": 2,
+   "body": [
+    {
+     "id": 62,
+     "tag": "loop_switch_br",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 0
+      }
+     ],
+     "cases": [
+      {
+       "items": [],
+       "ranges": [
+        [
+         {
+          "ty": 0,
+          "val": "-128"
+         },
+         {
+          "ty": 0,
+          "val": "-1"
+         }
+        ]
+       ],
+       "body": [
+        {
+         "id": 9,
+         "tag": "load",
+         "ty": 0,
+         "args": [
+          {
+           "inst": 6
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "tag": "dbg_var_val",
+         "ty": 2,
+         "args": [
+          {
+           "inst": 9
+          }
+         ],
+         "name": "k"
+        },
+        {
+         "id": 11,
+         "tag": "dbg_stmt",
+         "ty": 2,
+         "line": 5,
+         "column": 13
+        },
+        {
+         "id": 12,
+         "tag": "load",
+         "ty": 1,
+         "args": [
+          {
+           "inst": 2
+          }
+         ]
+        },
+        {
+         "id": 13,
+         "tag": "sub_wrap",
+         "ty": 1,
+         "args": [
+          {
+           "inst": 12
+          },
+          {
+           "ty": 1,
+           "val": "1"
+          }
+         ]
+        },
+        {
+         "id": 14,
+         "tag": "store_safe",
+         "ty": 2,
+         "args": [
+          {
+           "inst": 2
+          },
+          {
+           "inst": 13
+          }
+         ]
+        },
+        {
+         "id": 15,
+         "tag": "dbg_stmt",
+         "ty": 2,
+         "line": 6,
+         "column": 13
+        },
+        {
+         "id": 16,
+         "tag": "add_wrap",
+         "ty": 0,
+         "args": [
+          {
+           "inst": 9
+          },
+          {
+           "ty": 0,
+           "val": "64"
+          }
+         ]
+        },
+        {
+         "id": 17,
+         "tag": "block",
+         "ty": 5,
+         "body": [
+          {
+           "id": 63,
+           "tag": "store",
+           "ty": 2,
+           "args": [
+            {
+             "inst": 6
+            },
+            {
+             "inst": 16
+            }
+           ]
+          },
+          {
+           "id": 64,
+           "tag": "switch_dispatch",
+           "ty": 5,
+           "target": 62,
+           "args": [
+            {
+             "inst": 16
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "items": [],
+       "ranges": [
+        [
+         {
+          "ty": 0,
+          "val": "0"
+         },
+         {
+          "ty": 0,
+          "val": "9"
+         }
+        ]
+       ],
+       "body": [
+        {
+         "id": 18,
+         "tag": "dbg_stmt",
+         "ty": 2,
+         "line": 8,
+         "column": 34
+        },
+        {
+         "id": 19,
+         "tag": "block",
+         "ty": 2,
+         "body": [
+          {
+           "id": 54,
+           "tag": "loop_switch_br",
+           "ty": 5,
+           "args": [
+            {
+             "ty": 6,
+             "enum": "0"
+            }
+           ],
+           "cases": [
+            {
+             "items": [
+              {
+               "ty": 6,
+               "enum": "0"
+              }
+             ],
+             "ranges": [],
+             "body": [
+              {
+               "id": 20,
+               "tag": "dbg_stmt",
+               "ty": 2,
+               "line": 9,
+               "column": 38
+              },
+              {
+               "id": 41,
+               "tag": "loop_switch_br",
+               "ty": 5,
+               "args": [
+                {
+                 "ty": 7,
+                 "val": "1"
+                }
+               ],
+               "cases": [
+                {
+                 "items": [
+                  {
+                   "ty": 7,
+                   "val": "0"
+                  }
+                 ],
+                 "ranges": [],
+                 "body": [
+                  {
+                   "id": 22,
+                   "tag": "switch_dispatch",
+                   "ty": 5,
+                   "target": 54,
+                   "args": [
+                    {
+                     "ty": 6,
+                     "enum": "1"
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "items": [
+                  {
+                   "ty": 7,
+                   "val": "1"
+                  }
+                 ],
+                 "ranges": [],
+                 "body": [
+                  {
+                   "id": 23,
+                   "tag": "dbg_stmt",
+                   "ty": 2,
+                   "line": 12,
+                   "column": 21
+                  },
+                  {
+                   "id": 24,
+                   "tag": "load",
+                   "ty": 1,
+                   "args": [
+                    {
+                     "inst": 2
+                    }
+                   ]
+                  },
+                  {
+                   "id": 25,
+                   "tag": "add_wrap",
+                   "ty": 1,
+                   "args": [
+                    {
+                     "inst": 24
+                    },
+                    {
+                     "ty": 1,
+                     "val": "2"
+                    }
+                   ]
+                  },
+                  {
+                   "id": 26,
+                   "tag": "store_safe",
+                   "ty": 2,
+                   "args": [
+                    {
+                     "inst": 2
+                    },
+                    {
+                     "inst": 25
+                    }
+                   ]
+                  },
+                  {
+                   "id": 27,
+                   "tag": "dbg_stmt",
+                   "ty": 2,
+                   "line": 13,
+                   "column": 21
+                  },
+                  {
+                   "id": 28,
+                   "tag": "switch_dispatch",
+                   "ty": 5,
+                   "target": 41,
+                   "args": [
+                    {
+                     "ty": 7,
+                     "val": "3"
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "items": [
+                  {
+                   "ty": 7,
+                   "val": "2"
+                  }
+                 ],
+                 "ranges": [],
+                 "body": [
+                  {
+                   "id": 29,
+                   "tag": "block",
+                   "ty": 5,
+                   "body": [
+                    {
+                     "id": 65,
+                     "tag": "store",
+                     "ty": 2,
+                     "args": [
+                      {
+                       "inst": 6
+                      },
+                      {
+                       "ty": 0,
+                       "val": "100"
+                      }
+                     ]
+                    },
+                    {
+                     "id": 66,
+                     "tag": "switch_dispatch",
+                     "ty": 5,
+                     "target": 62,
+                     "args": [
+                      {
+                       "ty": 0,
+                       "val": "100"
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "items": [
+                  {
+                   "ty": 7,
+                   "val": "3"
+                  }
+                 ],
+                 "ranges": [],
+                 "body": [
+                  {
+                   "id": 30,
+                   "tag": "block",
+                   "ty": 7,
+                   "body": [
+                    {
+                     "id": 31,
+                     "tag": "dbg_stmt",
+                     "ty": 2,
+                     "line": 16,
+                     "column": 42
+                    },
+                    {
+                     "id": 32,
+                     "tag": "load",
+                     "ty": 1,
+                     "args": [
+                      {
+                       "inst": 2
+                      }
+                     ]
+                    },
+                    {
+                     "id": 33,
+                     "tag": "cmp_gt",
+                     "ty": 8,
+                     "args": [
+                      {
+                       "inst": 32
+                      },
+                      {
+                       "ty": 1,
+                       "val": "3"
+                      }
+                     ]
+                    },
+                    {
+                     "id": 36,
+                     "tag": "cond_br",
+                     "ty": 5,
+                     "args": [
+                      {
+                       "inst": 33
+                      }
+                     ],
+                     "then": [
+                      {
+                       "id": 34,
+                       "tag": "br",
+                       "ty": 5,
+                       "target": 30,
+                       "args": [
+                        {
+                         "ty": 7,
+                         "val": "2"
+                        }
+                       ]
+                      }
+                     ],
+                     "else": [
+                      {
+                       "id": 35,
+                       "tag": "br",
+                       "ty": 5,
+                       "target": 30,
+                       "args": [
+                        {
+                         "ty": 7,
+                         "val": "0"
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "id": 37,
+                   "tag": "switch_dispatch",
+                   "ty": 5,
+                   "target": 41,
+                   "args": [
+                    {
+                     "inst": 30
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ],
+               "else": [
+                {
+                 "id": 38,
+                 "tag": "dbg_stmt",
+                 "ty": 2,
+                 "line": 9,
+                 "column": 38
+                },
+                {
+                 "id": 39,
+                 "tag": "call",
+                 "ty": 5,
+                 "callee": {
+                  "ty": 9,
+                  "func": "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
+                  "module": "std",
+                  "noreturn": true
+                 },
+                 "args": []
+                },
+                {
+                 "id": 40,
+                 "tag": "unreach",
+                 "ty": 5
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "items": [
+              {
+               "ty": 6,
+               "enum": "1"
+              }
+             ],
+             "ranges": [],
+             "body": [
+              {
+               "id": 44,
+               "tag": "dbg_stmt",
+               "ty": 2,
+               "line": 19,
+               "column": 17
+              },
+              {
+               "id": 45,
+               "tag": "load",
+               "ty": 1,
+               "args": [
+                {
+                 "inst": 2
+                }
+               ]
+              },
+              {
+               "id": 46,
+               "tag": "add_wrap",
+               "ty": 1,
+               "args": [
+                {
+                 "inst": 45
+                },
+                {
+                 "ty": 1,
+                 "val": "5"
+                }
+               ]
+              },
+              {
+               "id": 47,
+               "tag": "store_safe",
+               "ty": 2,
+               "args": [
+                {
+                 "inst": 2
+                },
+                {
+                 "inst": 46
+                }
+               ]
+              },
+              {
+               "id": 48,
+               "tag": "dbg_stmt",
+               "ty": 2,
+               "line": 20,
+               "column": 17
+              },
+              {
+               "id": 49,
+               "tag": "switch_dispatch",
+               "ty": 5,
+               "target": 54,
+               "args": [
+                {
+                 "ty": 6,
+                 "enum": "0"
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "items": [
+              {
+               "ty": 6,
+               "enum": "2"
+              }
+             ],
+             "ranges": [],
+             "body": [
+              {
+               "id": 50,
+               "tag": "br",
+               "ty": 5,
+               "target": 19,
+               "args": [
+                {
+                 "ty": 2,
+                 "val": "{}"
+                }
+               ]
+              }
+             ]
+            }
+           ],
+           "else": [
+            {
+             "id": 51,
+             "tag": "dbg_stmt",
+             "ty": 2,
+             "line": 8,
+             "column": 34
+            },
+            {
+             "id": 52,
+             "tag": "call",
+             "ty": 5,
+             "callee": {
+              "ty": 9,
+              "func": "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
+              "module": "std",
+              "noreturn": true
+             },
+             "args": []
+            },
+            {
+             "id": 53,
+             "tag": "unreach",
+             "ty": 5
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 57,
+         "tag": "br",
+         "ty": 5,
+         "target": 8,
+         "args": [
+          {
+           "ty": 2,
+           "val": "{}"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 58,
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 24,
+       "column": 17
+      },
+      {
+       "id": 59,
+       "tag": "load",
+       "ty": 1,
+       "args": [
+        {
+         "inst": 2
+        }
+       ]
+      },
+      {
+       "id": 60,
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 24,
+       "column": 17
+      },
+      {
+       "id": 61,
+       "tag": "ret_safe",
+       "ty": 5,
+       "args": [
+        {
+         "inst": 59
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 67,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 26,
+   "column": 5
+  },
+  {
+   "id": 68,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "ty": 1,
+     "val": "-1"
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 1,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "enum",
+   "name": "switches.State",
+   "module": "root",
+   "tag": 10,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "start",
+     "value": "0"
+    },
+    {
+     "name": "item",
+     "value": "1"
+    },
+    {
+     "name": "stop",
+     "value": "2"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 2,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn () noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 9,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

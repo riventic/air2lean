@@ -134,9 +134,11 @@ def Program.fnTypeReason (p : Program) (f : Func) (ty : TyId) : Option String :=
           some "an indirect call that can reach a registry model in a program of the translated `std.Io` (the lookup takes the model for a cut function)"
         else p.targetsReason (table.filterMap (·.2))
 
-/-- What the lookup reads of the program: the functions by type and block, and the open types. -/
-def Program.fnLookup (p : Program) : (String → Option (List (Nat × Option String))) × (String → Bool) :=
-  (p.fnTable, p.isOpen)
+/-- What a body reads of the program besides its tick policy: the functions by type and block, the open
+types, and what an assembly block computes. -/
+def Program.fnLookup (p : Program) :
+    (String → Option (List (Nat × Option String))) × (String → Bool) × AsmRun :=
+  (p.fnTable, p.isOpen, p.asm)
 
 /-- The table reads the functions' globals, types, conversions and names only. -/
 theorem Program.fnTable_map (p q : Program) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
@@ -152,17 +154,25 @@ theorem Program.fnTable_map (p q : Program) (g : Func → Func) (hq : q.funcs = 
   funext tn
   simp only [Program.fnTable, hrows]
 
-/-- The lookup reads the functions' globals, types, conversions, open types and names, and the models. -/
+/-- The open types are read from the functions' open types and names, and the models. -/
+theorem Program.isOpen_map (p q : Program) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
+    (hmodels : q.models = p.models) (hname : ∀ f, (g f).name = f.name)
+    (hopen : ∀ f, (g f).openFnTys = f.openFnTys) : q.isOpen = p.isOpen := by
+  funext tn
+  have hl : (q.lookup tn).isNone = (p.lookup tn).isNone := by
+    simp only [Program.lookup, hq, Array.find?_map, Function.comp_def, hname, Option.isNone_map]
+  simp only [Program.isOpen, Program.isModel, Program.modelNames, hmodels, hl, hq, Array.any_map,
+    Function.comp_def, hopen]
+
+/-- The lookup reads the functions' globals, types, conversions, open types and names, the models, and the
+assembly blocks. -/
 theorem Program.fnLookup_map (p q : Program) (g : Func → Func) (hq : q.funcs = p.funcs.map g)
-    (hmodels : q.models = p.models)
+    (hmodels : q.models = p.models) (hasm : q.asm = p.asm)
     (hname : ∀ f, (g f).name = f.name) (hglobals : ∀ f, (g f).globals = f.globals)
     (htypes : ∀ f, (g f).types = f.types) (habi : ∀ f, (g f).abiCalls = f.abiCalls)
     (hio : ∀ f, (g f).ioModel = f.ioModel) (hopen : ∀ f, (g f).openFnTys = f.openFnTys) :
-    q.fnLookup = p.fnLookup := by
-  refine Prod.ext (Program.fnTable_map p q g hq hname hglobals htypes habi hio) (funext fun tn => ?_)
-  have hl : (q.lookup tn).isNone = (p.lookup tn).isNone := by
-    simp only [Program.lookup, hq, Array.find?_map, Function.comp_def, hname, Option.isNone_map]
-  simp only [Program.fnLookup, Program.isOpen, Program.isModel, Program.modelNames, hmodels, hl, hq, Array.any_map,
-    Function.comp_def, hopen]
+    q.fnLookup = p.fnLookup :=
+  Prod.ext (Program.fnTable_map p q g hq hname hglobals htypes habi hio)
+    (Prod.ext (Program.isOpen_map p q g hq hmodels hname hopen) hasm)
 
 end Air2Lean

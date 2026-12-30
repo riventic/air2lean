@@ -378,6 +378,73 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | split
       | dsimp only
 
+theorem asmStuck {α : Type} : ReadCongr (Air2Lean.asmStuck : MemM α) := .lift _
+
+theorem asmGuard (on : Bool) (locs : List (Ptr × Nat)) : ReadCongr (Air2Lean.asmGuard on locs) :=
+  .ite (.ite (.pure _) (.throw _)) (.pure _)
+
+theorem asmOps_store (f : Func) (t : TyId) (p : Ptr) (al : Nat) (v : Value) :
+    ReadCongr ((asmOps f).store t p al v) := by
+  cases v
+  case int s w x => exact storeInt f s x p al
+  case ptr q => exact withPtrEnc f fun e => @store _ e al p q
+  all_goals exact (storeEnc f (some t) p al _ : ReadCongr (Sem.storeEnc f (some t) p al _))
+
+theorem asmOld (f : Func) (o : AsmSlot Value) : ReadCongr (Air2Lean.asmOld (asmOps f) o) := by
+  unfold Air2Lean.asmOld
+  refine .ite ?_ (.pure _)
+  split
+  · exact (loadAs f ..).map _
+  · exact asmStuck
+
+theorem asmEnv : ∀ ws, ReadCongr (Air2Lean.asmEnv ws)
+  | [] => .pure _
+  | _ :: ws => (arbitraryWord.bind fun _ => .pure _ : ReadCongr (Zig.Asm.envWord _)).bind fun _ =>
+      (asmEnv ws).bind fun _ => .pure _
+
+theorem asmStore (f : Func) : ∀ vs, ReadCongr (Air2Lean.asmStore (asmOps f) vs)
+  | [] => .pure _
+  | (o, v) :: rest => by
+    unfold Air2Lean.asmStore
+    refine ReadCongr.bind ?_ fun _ => asmStore f rest
+    split
+    · exact asmOps_store ..
+    · exact .pure _
+
+theorem writeRegion (p : Ptr) (n : Nat) (bs : Array Byte) : ReadCongr (Zig.Asm.writeRegion p n bs) :=
+  .ite (.pure _) (storeBytes ..)
+
+theorem asmWriteRegions : ∀ ws, ReadCongr (Air2Lean.asmWriteRegions ws)
+  | [] => .pure _
+  | _ :: ws => (writeRegion ..).bind fun _ => asmWriteRegions ws
+
+theorem asmBlock (run : AsmRun) (f : Func) (types : Array Ty) (d : Dialect) (entry : AsmAllowEntry) (source : String)
+    (clobbers : Array String) (outs ins : List (AsmSlot Value)) (olds : List (Option Value))
+    (bytes : List (Array Byte)) :
+    ReadCongr (Air2Lean.asmBlock (asmOps f) run types d entry source clobbers outs ins olds bytes) := by
+  unfold Air2Lean.asmBlock
+  dsimp only
+  split
+  · exact .ite ((asmEnv _).map _) asmStuck
+  · exact .lift _
+  all_goals exact asmStuck
+
+theorem asmFinish (f : Func) (outs : List (AsmSlot Value)) (olds : List (Option Value)) (writes : List (Ptr × Nat))
+    (x : AsmResult) : ReadCongr (Air2Lean.asmFinish (asmOps f) outs olds writes x) :=
+  .ite ((asmWriteRegions _).bind fun _ => (lift _).bind fun _ => (asmStore ..).bind fun _ => .pure _) asmStuck
+
+/-- So does the step of an assembly block. -/
+theorem evalAsm (run : AsmRun) (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalAsm run f env i) := by
+  unfold Sem.evalAsm
+  split
+  · refine (lift _).bind fun _ => (lift _).bind fun _ => ?_
+    split
+    · exact (asmGuard ..).bind fun _ => (mapM (asmOld f) _).bind fun _ => (lift _).bind fun _ => (lift _).bind fun _ =>
+        (asmGuard ..).bind fun _ => (mapM (fun _ => .ite (.pure _) (loadBytes ..)) _).bind fun _ =>
+          (asmBlock ..).bind fun _ => asmFinish ..
+    · exact .lift _
+  · exact .lift _
+
 end ReadCongr
 
 /-! ## Two runs up to reads
@@ -684,6 +751,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_retLoadVal ..
       | with_reducible exact agreesS_evalOs ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
+      | with_reducible exact agreesS_liftMem (ReadCongr.ite (.evalAsm ..) (.evalMem ..)).agrees
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_callFn prog f args slots h _ _ _
       | with_reducible exact agreesS_lift (h _ _)

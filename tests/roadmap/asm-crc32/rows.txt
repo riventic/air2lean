@@ -1,0 +1,12 @@
+crc32Hard &0 0 | | | 0 |
+crc32cHard &0 0 | | | 0 |
+crc32Hard &0 1 | 61 | | 3904355907 | 61
+crc32cHard &0 1 | 61 | | 3251651376 | 61
+crc32Hard &0 2 | 6162 | | 2659403885 | 6162
+crc32cHard &0 2 | 6162 | | 3802278198 | 6162
+crc32Hard &0 3 | 616263 | | 891568578 | 616263
+crc32cHard &0 3 | 616263 | | 910901175 | 616263
+crc32Hard &0 9 | 313233343536373839 | | 3421780262 | 313233343536373839
+crc32cHard &0 9 | 313233343536373839 | | 3808858755 | 313233343536373839
+crc32Hard &0 23 | c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcddde | | 2389000201 | c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcddde
+crc32cHard &0 23 | c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcddde | | 1663645135 | c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcddde

@@ -8,7 +8,8 @@ import Air2Lean.FastMath
 /-! Check-only diagnostic collection. No compiler or proof checker runs here. The emitter runs
 only on a fully accepted program, so that an arm the checker failed to exclude is rejected here
 as in the CLI (`EMITTER_PLACEHOLDER`), and so is a recursive group that no split fits
-(`RECURSIVE_GROUP_LIMIT`); its output is discarded. -/
+(`RECURSIVE_GROUP_LIMIT`), or two assembly blocks of one generated name (`ASM_NAME_COLLISION`); its
+output is discarded. -/
 namespace Air2Lean.Diagnostics
 open Lean
 
@@ -543,7 +544,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
           message := ""
           prerequisites := #["validated_selected_program"] }
           (checkAsmCpuFeatures funcs profile asmCpuFeatures)
-    -- The CLI's emission gates (`EmitParts.checkGroupLimits`, `checkPlaceholders`), so that
+    -- The CLI's emission gates (`EmitParts.check`, `checkPlaceholders`), so that
     -- both modes agree. Like the CLI, it runs only once every check has passed. Diagnostics
     -- mode takes no emission flags, so this is the default emission (IEEE floats, no std
     -- models, no proof API, the default `SplitBound`) of the program with its carried values
@@ -551,6 +552,12 @@ def collectProgram (units : Array FileResult) (initial : Log)
     -- prefix only name declarations.
     if !log.failed && units.all (·.localPassed) then
       let parts := emitParts carried "" #[] spawnPolicy (device := device)
+      log := log.record {
+        code := .asmNameCollision
+        phase := .program
+        category := .validationFailure
+        message := ""
+        prerequisites := #["validated_selected_program"] } (checkAsmNames parts.asmDefs)
       log := log.record {
         code := .recursiveGroupLimit
         phase := .program

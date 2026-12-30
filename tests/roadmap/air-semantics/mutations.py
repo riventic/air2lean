@@ -1483,7 +1483,8 @@ SEM = {
     'handle-mem-io-any-width': one('    | some .io => if f.dialect.ptrBytes == 8 then\n', '    | some .io => if true then\n',
                                    'handle.mem.io.w32'),
     # `Io.Group.init`: in memory (`encOf`, `encFor`), as a constant (`groupInit`) and its bytes (`constBytes`).
-    'handle-mem-group-none': one('  | some .thread | some .io | some .ioGroup => true\n', '  | some .thread | some .io => true\n',
+    'handle-mem-group-none': one('  | some .thread | some .io | some .ioGroup | some (.future _) => true\n',
+                                 '  | some .thread | some .io | some (.future _) => true\n',
                                  'handle.mem.group bound.group.local bound.group.copy'),
     'handle-mem-group-as-io': one('(inferInstance : Zig.Enc Zig.IoGroup)', '(inferInstance : Zig.Enc Zig.Io)',
                                   'bound.group.local bound.group.global'),
@@ -1622,7 +1623,7 @@ SEM = {
     'bound-group-async-eager-dropped': both([
         ('        let _ ← StateT.lift (c.call name vs)\n        pure .void\n',
          '        let _ := (name, vs)\n        pure .void\n'),
-        ('exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)', 'exact monotone_const _')],
+        ('      · exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)', '      · exact monotone_const _')],
         'bound.groupAsync.await bound.groupAsync.eager'),
     'bound-group-async-unregistered': one('      Zig.callMC (Zig.Thread.groupAdd g tid)\n', '      let _ := (g, tid)\n',
                                           'bound.groupAsync.await'),
