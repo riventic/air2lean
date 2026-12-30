@@ -14,13 +14,6 @@ namespace Threads.Counter
 
 variable (n : BitVec 32) {Tgt : Type} (K : CounterCode Tgt)
 
-/-- `bump`'s loop invariant: at the loop head the thread did `i` increments. -/
-def CounterCode.bumpInv (u : ThreadId) (p : Ptr) (s : K.σb) (G : ThreadId → Gh) (m : Mem)
-    (_ : Nat) : Prop :=
-  m.current = u ∧ (K.iOf s).toNat ≤ n.toNat ∧
-    Inv n (Conc.upd G u (.bump p (K.iOf s).toNat false)) m ∧
-    Ex (Conc.upd G u (.bump p (K.iOf s).toNat false)) m
-
 /-- `bump`'s loop ends after `n` increments. -/
 def CounterCode.bumpPost (u : ThreadId) (p : Ptr) (r : K.Eb × K.σb) (G : ThreadId → Gh) (m : Mem)
     (_ : Nat) : Prop :=
@@ -29,9 +22,9 @@ def CounterCode.bumpPost (u : ThreadId) (p : Ptr) (r : K.Eb × K.σb) (G : Threa
 
 /-- One repeat of `bump`'s loop: one increment and a stop, or the end. -/
 theorem CounterCode.bump_body (p : Ptr) (u : ThreadId) (s : K.σb) (G : ThreadId → Gh) (m : Mem)
-    (d : Nat) (h : K.bumpInv n u p s G m d) :
+    (d : Nat) (h : CounterCode.bbody.inv K n K.bumpOf u p s G m d) :
     (K.P n).WP u ((K.bbody p).run s) (fun r G' m' d' =>
-      if K.bagain r.1 then K.bumpInv n u p r.2 G' m' d' ∧
+      if K.bagain r.1 then CounterCode.bbody.inv K n K.bumpOf u p r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σb) => 0) s)
       else K.bumpPost n u p r G' m' d') G m d := by
   rw [K.bbody_eq, bumpBodyOf]
@@ -39,9 +32,9 @@ theorem CounterCode.bump_body (p : Ptr) (u : ThreadId) (s : K.σb) (G : ThreadId
   -- the body's step tick: the invariant does not read the step count
   refine WP.bind (WP.callMC_tick ?_)
   dsimp only
-  replace h : K.bumpInv n u p s G { m with ticks := m.ticks + 1 } d := h
+  replace h : CounterCode.bbody.inv K n K.bumpOf u p s G { m with ticks := m.ticks + 1 } d := h
   generalize { m with ticks := m.ticks + 1 } = m at h ⊢
-  obtain ⟨hcur, hle, hi, he⟩ := h
+  obtain ⟨hcur, _, rfl, hle, hi, he⟩ := h
   have hg : (Conc.upd G u (.bump p (K.iOf s).toNat false)) u = .bump p (K.iOf s).toNat false :=
     Conc.upd_self _ _ _
   have hnd : ∀ q, (Conc.upd G u (.bump p (K.iOf s).toNat false)) m.current ≠
@@ -71,33 +64,17 @@ theorem CounterCode.bump_body (p : Ptr) (u : ThreadId) (s : K.σb) (G : ThreadId
     have he₂ := ex_recordAt (b := 1) (o := o₂) (l := 8) (k := .read) he₁ (.inl ⟨rfl, rfl⟩) hlt₀
       (by simp [Mem.recordAt, hcs₀])
     refine ⟨rfl, ?_⟩
-    simp only [atomicRmwC, StateT.run_bind, bind_assoc]
-    refine WP.bind (WP.pickC fun k hk => ⟨.bump p (K.iOf s).toNat false, ⟨hi₂, he₂⟩,
-      fun G₁ m₃ hg₁ hie₃ c hcr => ?_⟩)
-    obtain ⟨hi₃, he₃⟩ := hie₃
-    have hi₃' := inv_current (u := u) n hi₃
-    have he₃' : Ex G₁ { m₃ with current := u } := he₃
-    have hnd₃ : ∀ q, G₁ ({ m₃ with current := u } : Mem).current ≠ .bump q n.toNat true := by
-      show ∀ q, G₁ u ≠ _; rw [hg₁]; intro q h; injection h with _ _ h3; cases h3
-    have hlt₃ : ({ m₃ with current := u } : Mem).current < ({ m₃ with current := u } : Mem).threads.size :=
-      (inv_kid n hi₃ hg₁).2.1
-    refine WP.bind (WP.callMC (fun e h => by
-      exact (rmw_noErr n hi₃' he₃' hnd₃ hlt₃ hcr e h).elim)
-      fun old m₄ hr => ?_)
-
-    obtain ⟨hi₄, he₄, hc₄⟩ := inv_rmw n hi₃' he₃' hg₁ rfl hr
-    refine ⟨inv_size n hi₃' hi₄ (Conc.upd_ne _ _ (Nat.ne_of_lt (inv_kid n hi₃ hg₁).1)), ?_⟩
+    dsimp only
     have hlt' : (K.iOf s).toNat < n.toNat := by simpa [lt, BitVec.ult] using hlt
+    refine WP.bind (WP.mono ?_ (wp_inc n hlt' rfl ⟨hi₂, he₂⟩))
+    rintro ⟨old, _⟩ G₁ m₄ d' ⟨rfl, hd, hc₄, hi₄⟩
     refine WP.bind (WP.callRC (fun e h => (add_one_noErr (a := K.iOf s)
       (by have := n.isLt; omega) e h).elim) fun i' hadd => ?_)
     have hin : i'.toNat = (K.iOf s).toNat + 1 := add_one_ok hadd (by have := n.isLt; omega)
     simp only [StateT.run_modify, StateT.run_pure, pure_bind]
     refine WP.pure' ?_
     simp only [K.bagain_rep, ↓reduceIte]
-    refine ⟨⟨by rw [hc₄], by simp only [K.iOf_setI]; omega,
-      by simp only [K.iOf_setI]; rw [hin]; exact hi₄,
-      by simp only [K.iOf_setI]; rw [hin]; exact he₄⟩, .inl ?_⟩
-    omega
+    exact ⟨⟨hc₄, _, rfl, by simp only [K.iOf_setI]; omega, by simp only [K.iOf_setI]; rw [hin]; exact hi₄⟩, .inl hd⟩
   · rename_i hge
     simp only [StateT.run_pure, pure_bind]
     refine WP.pure' ?_
@@ -609,30 +586,24 @@ theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : N
     simp only [K.again9_stop, Bool.false_eq_true, ↓reduceIte]
     exact ⟨rfl, rfl, hhd, hpa, hpb, hcnt, fun blk hb k hk => hsl blk hb k (by omega)⟩
 
-/-- The invariant of `main`'s spawn loop: it spawned `local29` threads, and the cleanup
-counter `started` agrees with the loop index. -/
-def CounterCode.inv32 (s : K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  (K.st s) = (K.l29 s) ∧ (K.l29 s).toNat ≤ 4 ∧ m.current = 0 ∧
-    Inv n (Conc.upd G 0 (.main (K.l29 s).toNat [] 0)) m ∧
-    Ex (Conc.upd G 0 (.main (K.l29 s).toNat [] 0)) m
-
 def CounterCode.post32 (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   r.1 = K.stop32 ∧ m.current = 0 ∧ Inv n (Conc.upd G 0 (.main 4 [] 0)) m ∧
     Ex (Conc.upd G 0 (.main 4 [] 0)) m
 
 theorem CounterCode.loop32_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (h : K.inv32 n s G m d) :
+    (h : CounterCode.l32.inv K n K.bumpOf s G m d) :
     (K.P n).WP 0 ((K.l32 ⟨some 1, 0⟩ ⟨some 2, 0⟩).run s) (fun r G' m' d' =>
-      if K.again32 r.1 then K.inv32 n r.2 G' m' d' ∧
+      if K.again32 r.1 then CounterCode.l32.inv K n K.bumpOf r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun (_ : K.σ) => 0) r.2 < (fun (_ : K.σ) => 0) s)
       else K.post32 n r G' m' d') G m d := by
   rw [K.l32_eq, loop32Of]
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   refine WP.bind (WP.callMC_tick ?_)
   dsimp only
-  replace h : K.inv32 n s G { m with ticks := m.ticks + 1 } d := h
+  replace h : CounterCode.l32.inv K n K.bumpOf s G { m with ticks := m.ticks + 1 } d := h
   generalize { m with ticks := m.ticks + 1 } = m at h ⊢
-  obtain ⟨hstarted, hle, hcur, hi, he⟩ := h
+  obtain ⟨hcur, _, rfl, hst, hle, hi, he⟩ := h
+  have hstarted := BitVec.eq_of_toNat_eq hst
   split
   · rename_i hlt
     have hlt' : (K.l29 s).toNat < 4 := by simpa [lt, BitVec.ult] using hlt
@@ -653,31 +624,12 @@ theorem CounterCode.loop32_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     refine WP.bind (WP.callMC_checkIndex (by simpa using hlt') ?_)
     refine WP.bind (WP.callMC_ptrProject prC ?_)
     dsimp only
-    refine WP.bind (WP.spawnC fun k hk => ⟨.main (K.l29 s).toNat [] 0, ⟨hi, he⟩,
-      fun G₁ m₁ hg₁ hie₁ => ⟨_, K.init_sw n _, fun child m₂ hf => ?_⟩⟩)
-    obtain ⟨hi₁, he₁⟩ := hie₁
-    have hsz₁ : m₁.threads.size = (K.l29 s).toNat + 1 := by
-      obtain ⟨s', J', w', hG', -, h, -⟩ := hi₁; rw [hg₁] at hG'; cases hG'; exact h
-    have hcs₁ : m₁.clocks.size = m₁.threads.size := by
-      obtain ⟨s', J', w', hG', -, h1, h2, -⟩ := hi₁; rw [h1, h2]
-    obtain ⟨he₂, hcur₂, -⟩ := ex_fork (G' := G₁) he₁ hg₁ rfl hcs₁ (by omega) hf
-    have hch : child = (K.l29 s).toNat + 1 := by rw [(fork_ok hf).1]; exact hsz₁
-    obtain ⟨bk, hbk, hkk, -, hacc⟩ := access_blk (o := 8 * (K.l29 s).toNat)
-      (len := (Enc.encode child).size) (a := 8) he₂.2.2.1
-      (by rw [show (Enc.encode child).size = 8 from LawfulEnc.size_encode _]; omega)
-      (fun A h => by omega) (p := (⟨some 2, 0⟩ : Ptr).elem 8 (K.l29 s))
-      (by simp [Ptr.elem, Ptr.add])
+    refine WP.bind (WP.mono ?_ (wp_spawn n (k := (K.l29 s).toNat) (by rw [ctxPtr_elem]; exact K.init_sw n _) ⟨hi, he⟩))
+    rintro ⟨_, _⟩ _ m₂ d₂ ⟨child, G₁, m₁, hr, hd, rfl, hf, hi₁⟩
+    cases hr
     simp only [StateT.run_bind, bind_assoc]
-    refine WP.bind (WP.liftM (fun e h => (MemM.noErr_of_run
-      (storeBytes_run hacc hkk (noRace_b2 he₂.2.2.2.1 hcur₂)) e h).elim) fun _ m₃ hs₃ => ?_)
-    obtain ⟨hc, hcur₃, hi₃⟩ := inv_spawn n hi₁ hg₁ hlt' hf hs₃ (by simp [Ptr.elem, Ptr.add])
-    subst hc
-    have he₃ := ex_handle (G := G₁)
-      (G' := Conc.upd (Conc.upd G₁ ((K.l29 s).toNat + 1) (.bump (ctxPtr (K.l29 s).toNat) 0 false))
-        0 (.main ((K.l29 s).toNat + 1) [] 0)) he₂ hg₁ (Conc.upd_self _ _ _) hlt' hcur₂
-      (by obtain ⟨_, h⟩ := (fork_ok hf); rw [(fork_eq hf).2]; simp [hcs₁])
-      (by rw [(fork_ok hf).2]; omega) (by simp [Ptr.elem, Ptr.add]) hs₃
-    refine ⟨by obtain ⟨b, blk, o, -, -, rfl⟩ := Proto.store_ok hs₃; rfl, ?_⟩
+    refine WP.bind (WP.mono ?_ (wp_handle n hlt' (by simp [Ptr.elem, Ptr.add]) hf hi₁))
+    rintro ⟨_, _⟩ G₂ m₃ _ ⟨rfl, rfl, hcur₃, hi₃⟩
     simp only [StateT.run_pure, pure_bind, StateT.run_bind, StateT.run_get]
     refine WP.bind (WP.callRC (fun e h => (add_one_noErr (a := (K.st s))
       (by rw [hstarted]; omega) e h).elim) fun started' hstartedAdd => ?_)
@@ -690,13 +642,9 @@ theorem CounterCode.loop32_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     simp only [StateT.run_modify, pure_bind]
     refine WP.pure' ?_
     simp only [K.again32_rep, ↓reduceIte]
-    refine ⟨⟨?_, by rw [K.l29_set29]; omega, hcur₃, ?_, ?_⟩, .inl (by omega)⟩
-    · rw [K.st_set29, K.st_setSt, K.l29_set29]
-      exact BitVec.eq_of_toNat_eq (hstartedNat.trans hkn.symm)
-    · rw [K.l29_set29, hkn, ctxPtr_elem]
-      exact hi₃
-    · rw [K.l29_set29, hkn, ctxPtr_elem]
-      exact he₃
+    refine ⟨⟨hcur₃, _, rfl, ?_, by rw [K.l29_set29]; omega, by rw [K.l29_set29, hkn]; exact hi₃⟩, .inl hd⟩
+    rw [K.st_set29, K.st_setSt, K.l29_set29]
+    exact hstartedNat.trans hkn.symm
   · rename_i hge
     have hge' : ¬ (K.l29 s).toNat < 4 := by simpa [lt, BitVec.ult] using hge
     simp only [StateT.run_pure, pure_bind]
@@ -705,30 +653,23 @@ theorem CounterCode.loop32_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     have h4 : (K.l29 s).toNat = 4 := by omega
     exact ⟨rfl, hcur, h4 ▸ hi, h4 ▸ he⟩
 
-/-- The invariant of `main`'s join loop: it joined `local85` threads (the list `J`). -/
-def CounterCode.inv88 (s : K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  (K.l85 s).toNat ≤ 4 ∧ m.current = 0 ∧
-    ∃ J : List Nat, J.length = (K.l85 s).toNat ∧ (∀ u ∈ J, u ≤ (K.l85 s).toNat) ∧
-      Inv n (Conc.upd G 0 (.main 4 J (K.l85 s).toNat)) m ∧
-      Ex (Conc.upd G 0 (.main 4 J (K.l85 s).toNat)) m
-
 def CounterCode.post88 (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   r.1 = K.stop88 ∧ m.current = 0 ∧ ∃ J : List Nat, J.length = 4 ∧
     Inv n (Conc.upd G 0 (.main 4 J 4)) m ∧ Ex (Conc.upd G 0 (.main 4 J 4)) m
 
 theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (h : K.inv88 n s G m d) :
+    (h : CounterCode.l88.inv K n K.bumpOf s G m d) :
     (K.P n).WP 0 ((K.l88 ⟨some 2, 0⟩).run s) (fun r G' m' d' =>
-      if K.again88 r.1 then K.inv88 n r.2 G' m' d' ∧
+      if K.again88 r.1 then CounterCode.l88.inv K n K.bumpOf r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun (_ : K.σ) => 0) r.2 < (fun (_ : K.σ) => 0) s)
       else K.post88 n r G' m' d') G m d := by
   rw [K.l88_eq, loop88Of]
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   refine WP.bind (WP.callMC_tick ?_)
   dsimp only
-  replace h : K.inv88 n s G { m with ticks := m.ticks + 1 } d := h
+  replace h : CounterCode.l88.inv K n K.bumpOf s G { m with ticks := m.ticks + 1 } d := h
   generalize { m with ticks := m.ticks + 1 } = m at h ⊢
-  obtain ⟨hle, hcur, J, hJl, hJle, hi, he⟩ := h
+  obtain ⟨hcur, _, J, rfl, hle, hJl, hJle, hi, he⟩ := h
   have hnd : ∀ q, (Conc.upd G 0 (.main 4 J (K.l85 s).toNat)) m.current ≠ .bump q n.toNat true := by
     rw [hcur, Conc.upd_self]; intro q h; cases h
   split
@@ -741,7 +682,7 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
       obtain ⟨s', J', w', hG', -, h1, h2, -⟩ := hi; rw [h1, h2]
     have hG4 : (Conc.upd G 0 (.main 4 J (K.l85 s).toNat)) 0 = .main 4 J (K.l85 s).toNat :=
       Conc.upd_self _ _ _
-    obtain ⟨-, -, B2, hfp, hsp, s', J', w', hG', hd, hop⟩ := id he
+    obtain ⟨-, -, B2, hfp, -, s', J', w', hG', hd, -⟩ := id he
     rw [hG4] at hG'; cases hG'
     obtain ⟨bk, hbk, hbK, hbs, hacc⟩ := access_blk (o := 8 * (K.l85 s).toNat)
       (len := Enc.size ThreadId) (a := 8) B2 (by show _ + 8 ≤ 32; omega) (fun A h => by omega)
@@ -762,53 +703,8 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
       (k := .read) (G := Conc.upd G 0 (.main 4 J (K.l85 s).toNat)) he (.inr (.inr ⟨rfl, hcur⟩))
       (by rw [hcur, hsz]; decide) hcs
     refine ⟨rfl, ?_⟩
-    -- The join call of thread `i + 1`: its handle is open.
-    have hlt₁ : (K.l85 s).toNat + 1 < m.threads.size := by rw [hsz]; omega
-    have hr : (m.recordAt 2 (8 * (K.l85 s).toNat) (Enc.size ThreadId) .read).threads[
-        (K.l85 s).toNat + 1]? = some _ := Array.getElem?_eq_getElem hlt₁
-    have hr₁ := hsp _ (Array.getElem_mem hlt₁)
-    have hjf : ∀ {G' : ThreadId → Gh} {m' : Mem} {w'}, Inv n G' m' → G' 0 = .main 4 J w' →
-        ∀ h : (K.l85 s).toNat + 1 < m'.threads.size,
-          (m'.threads[(K.l85 s).toNat + 1]).joined = false := by
-      intro G' m' w' hi' hG₀ h
-      obtain ⟨s₂, J₂, w₂, hG₂, -, -, -, -, -, -, -, hjoined, -⟩ := hi'
-      rw [hG₀] at hG₂; cases hG₂
-      cases hjv : (m'.threads[(K.l85 s).toNat + 1]).joined
-      · rfl
-      · rcases hjoined _ h hjv with h | h
-        · omega
-        · have := hJle _ h; omega
-    have hopen := hop _ _ (Nat.succ_pos _) hr
-    rw [ite_eq_right (Nat.not_succ_le_self _)] at hopen
-    have hcall := inv_call n hi₁ he₁ hG4 hcur hr
-    rw [Proto.upd_upd] at hcall
-    refine WP.bind (WP.joinC hr (handleOpen_own hr (hr₁.1.trans hcur.symm) (hjf hi hG4 hlt₁) hopen
-      (.inl hr₁.2.1)) (fun h => Nat.succ_ne_zero _ (h.trans hcur))
-      fun k hk => ⟨_, hcall, fun G₁ m₂ hg₁ hie₂ => ⟨fun _ => ?_, fun hfin m' hj => ?_⟩⟩)
-    · obtain ⟨hi₂, he₂⟩ := hie₂
-      have hjf₂ := hjf hi₂ hg₁
-      obtain ⟨s₂, J₂, w₂, hG₂, -, hsz₂, -, -, -, -, -, -, ⟨h0, hj0⟩, -⟩ := hi₂
-      rw [hg₁] at hG₂; cases hG₂
-      obtain ⟨-, -, -, -, hsp₂, s₃, J₃, w₃, hG₃, -, hop₂⟩ := he₂
-      rw [hg₁] at hG₃; cases hG₃
-      have hlt₂ : (K.l85 s).toNat + 1 < m₂.threads.size := by rw [hsz₂]; omega
-      have hr₂ := Array.getElem?_eq_getElem hlt₂
-      exact ⟨Nat.succ_pos _, hlt₂, trivial, joinValid_of hr₂
-        ((hop₂ _ _ (Nat.succ_pos _) hr₂).trans (ite_eq_left (Nat.le_refl _))) (hjf₂ hlt₂)
-        (hsp₂ _ (Array.getElem_mem hlt₂)).2.1
-        (joinCycle_of_free fun r h => .inl (by
-          rw [Array.getElem?_eq_getElem h0] at h; cases h; exact hj0))
-        (hsp₂ _ (Array.getElem_mem hlt₂)).2.2⟩
-    obtain ⟨hi₂, he₂⟩ := hie₂
-    obtain ⟨p, hp⟩ := hfin
-    obtain ⟨htJ, hcur', hi'⟩ := inv_join n hi₂ hg₁ ⟨p, hp⟩ hj
-    have hcs₂ : m₂.clocks.size = m₂.threads.size := by
-      obtain ⟨s₂, J₂, w₂, -, -, h1, h2, -⟩ := hi₂; rw [h1, h2]
-    have hsz₂ : 0 < m₂.threads.size := by
-      obtain ⟨s₂, J₂, w₂, -, -, h1, -⟩ := hi₂; rw [h1]; omega
-    obtain ⟨he', -⟩ := ex_join
-      (G' := Conc.upd G₁ 0 (.main 4 (((K.l85 s).toNat + 1) :: J) ((K.l85 s).toNat + 1)))
-      he₂ (.inr ⟨4, J, _, _, hg₁, Conc.upd_self _ _ _⟩) hcs₂ hsz₂ hj
+    refine WP.bind (WP.mono ?_ (wp_join n hlt' rfl hJl hJle (by exact hcur) ⟨hi₁, he₁⟩))
+    rintro ⟨_, _⟩ G₁ m' d' ⟨rfl, hd', hcur', J', hJl', hJle', hi'⟩
     simp only [StateT.run_pure, pure_bind, StateT.run_bind]
     refine WP.bind (WP.callRC (fun e h => (add_one_noErr (a := (K.l85 s)) (by omega) e h).elim)
       fun k' hadd => ?_)
@@ -816,15 +712,8 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     simp only [StateT.run_modify, pure_bind]
     refine WP.pure' ?_
     simp only [K.again88_rep, ↓reduceIte]
-    refine ⟨⟨by rw [K.l85_set85]; omega, hcur', ((K.l85 s).toNat + 1) :: J, ?_, ?_,
-      by rw [K.l85_set85, hkn]; exact hi', by rw [K.l85_set85, hkn]; exact he'⟩,
-      .inl (by omega)⟩
-    · rw [K.l85_set85, hkn, List.length_cons, hJl]
-    · intro u hu
-      rw [K.l85_set85, hkn]
-      rcases List.mem_cons.mp hu with rfl | hu
-      · exact Nat.le_refl _
-      · exact Nat.le_succ_of_le (hJle u hu)
+    exact ⟨⟨hcur', _, J', rfl, by rw [K.l85_set85]; omega, by rw [K.l85_set85, hkn]; exact hJl',
+      by rw [K.l85_set85, hkn]; exact hJle', by rw [K.l85_set85, hkn]; exact hi'⟩, .inl hd'⟩
   · rename_i hge
     have hge' : ¬ (K.l85 s).toNat < 4 := by simpa [lt, BitVec.ult] using hge
     simp only [StateT.run_pure, pure_bind]
@@ -848,9 +737,9 @@ theorem CounterCode.bump_wp (p : Ptr) (u : ThreadId) (G : ThreadId → Gh) (m : 
   show (K.P n).WP u ((fun (r : K.Eb × K.σb) => r.1) <$> StateT.run _ default) _ G _ d
   refine WP.map ?_
   simp only [StateT.run_bind, StateT.run_modify, pure_bind]
-  refine WP.bind (WP.mono ?_ (WP.loop (K.bbody p) K.bagain (K.bumpInv n u p) (fun _ => 0)
+  refine WP.bind (WP.mono ?_ (WP.loop (K.bbody p) K.bagain (CounterCode.bbody.inv K n K.bumpOf u p) (fun _ => 0)
     (K.bumpPost n u p) (fun s G m d h => K.bump_body n p u s G m d h) _ G _ d
-    ⟨rfl, by simp [K.iOf_setI], ?_⟩))
+    ⟨rfl, _, rfl, by simp [K.iOf_setI], ?_⟩))
   · rintro ⟨e, s'⟩ G' m' d' ⟨hex, hc', hi', he'⟩
     simp only at hex
     subst hex
@@ -999,19 +888,19 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
     funext u; by_cases hu : u = 0
     · subst hu; simp [Conc.upd, G0]
     · simp [Conc.upd, hu]
-  refine WP.bind (WP.mono (fun r G' m' d' hp => ?_) (WP.loop _ _ (K.inv32 n)
+  refine WP.bind (WP.mono (fun r G' m' d' hp => ?_) (WP.loop _ _ (CounterCode.l32.inv K n K.bumpOf)
     (fun _ => 0) (K.post32 n) (fun s G m d h => K.loop32_body n s G m d h) _ _ _ _
-    ⟨by rw [K.st_set29, K.st_setSt, K.l29_set29], by simp [K.l29_set29], hpa7.cur,
-      by simpa [hG0, K.l29_set29] using hi₇, by simpa [hG0, K.l29_set29] using he₇⟩))
+    ⟨hpa7.cur, _, rfl, by rw [K.st_set29, K.st_setSt, K.l29_set29], by simp [K.l29_set29],
+      by rw [K.l29_set29]; exact hG0.symm ▸ ⟨hi₇, he₇⟩⟩))
   obtain ⟨hr, hcur8, hi₈, he₈⟩ := hp
   obtain ⟨e, s₂⟩ := r
   simp only at hr; subst hr
   simp only [K.k32_stop, StateT.run_bind, StateT.run_modify, pure_bind]
   -- The join loop.
-  refine WP.bind (WP.mono (fun r G' m' d' hp => ?_) (WP.loop _ _ (K.inv88 n)
+  refine WP.bind (WP.mono (fun r G' m' d' hp => ?_) (WP.loop _ _ (CounterCode.l88.inv K n K.bumpOf)
     (fun _ => 0) (K.post88 n) (fun s G m d h => K.loop88_body n s G m d h) _ _ _ _
-    ⟨by simp [K.l85_set85], hcur8, [], by simp [K.l85_set85], by simp,
-      by simpa [K.l85_set85] using hi₈, by simpa [K.l85_set85] using he₈⟩))
+    ⟨hcur8, _, [], rfl, by simp [K.l85_set85], by simp [K.l85_set85], by simp,
+      by rw [K.l85_set85]; exact ⟨hi₈, he₈⟩⟩))
   obtain ⟨hr, hcur9, J, hJ4, hi₉, he₉⟩ := hp
   obtain ⟨e, s₃⟩ := r
   simp only at hr; subst hr
