@@ -90,6 +90,12 @@ theorem argsOk_cons_of {f : Func} {t : TyId} {ts : List TyId} {v : Value} {vs : 
   rw [argsOk, h, hs]
   rfl
 
+/-- An error of a declared set is a value of its type. -/
+theorem valOkIn_err {f : Func} {n : Nat} {t : TyId} {names : Array String} {e : String}
+    (h : f.types[t]? = some (.errorSet (some names))) (he : names.toList.contains e = true) :
+    valOkIn f (n + 1) t (.errName e) = true := by
+  simpa [valOkIn, h, errIn] using he
+
 /-- An arm of a certificate's environment at arguments of its types. -/
 theorem openArm {c : Bool} {x y : ConcM Tgt Value} (h : c = true) (hx : x = y) :
     (if c = true then x else ConcM.liftMem (StateT.lift stuck)) = y := (ite_eq_left h).trans hx

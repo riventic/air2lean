@@ -2721,6 +2721,7 @@ def certOpen (program : Program) (tn : String) : Except String CertModel := do
   let params ← ModelRegistry.argumentTypeIds (ModelRegistry.valueTypeIndex f.types insts) args
   let func := { f with name := tn, params, ret, body := #[] }
   if let some why := paramReason func then throw s!"an open function type with {why}"
+  if params.any (isCarried f) then throw "an open function type with a parameter that is carried as bytes"
   unless (retScalar? f ret).isSome do throw "an open function type with a result type outside the fragment"
   return { index, source, func }
 
@@ -5589,25 +5590,27 @@ def encodedOk? (c : StructCtx) (f : Func) (air : String) (t : TyId) (inv : Strin
     s!"((fun n : Nat => {typedTerm c f air (typeDepth f t) t}) {argFuel f t} : Typed {air} _ {t} {sc.encF} {sc.decF}).ok_of\n    (congrArg {sc.encF} {inv})"
 
 /-- The proof that every result `v` of the open type `func` is a value of its type (`openCall_of_ext`), or `none`: the
-Lean type of an error has every name, and a generated union can have an undefined payload. `air`: its signature, over
-the types of the function `source`. -/
+Lean type of an error has every name, and a generated union can have an undefined payload. A type without a law
+(`Thread`, `std.Io`) computes. `air`: its signature, over the types of the function `source`. -/
 def openResult? (c : StructCtx) (func : Func) (air source : String) : Option String :=
   let t := func.ret
   if hasDeclaredErr func t || hasUnion func t then none
-  else (fieldScalar? func t).bind fun sc => (encodedOk? c func air t (inverseOf c func t sc "v")).map fun ok =>
-    s!"fun v => (valOkIn_sig {source} _ _ _ _ _ _).symm.trans ({ok})"
+  else match (fieldScalar? func t).bind fun sc => encodedOk? c func air t (inverseOf c func t sc "v") with
+    | some ok => some s!"fun v => (valOkIn_sig {source} _ _ _ _ _ _).symm.trans ({ok})"
+    | none => some "fun v => by first | rfl | (cases v <;> rfl)"
 
 /-- `typed_<d>_ok`: the encoded arguments of the open type `func` match its parameters. And the equation
 `environment_<d>`: the environment answers them with `res` of the arguments themselves, by the inverse law of each. An
-error of a declared set and a tagged union have theirs from the hypotheses (`Sig.errNames`, `Sig.unionNames`). -/
+error of a declared set and a tagged union have theirs from the hypotheses (`Sig.errNames`, `Sig.unionNames`); a type
+without a law computes. -/
 def openArgs (c : StructCtx) (func : Func) (air d call : String) (wrap : String → String) : Array String × String :=
   let s := sig func
   let inverse (i : Nat) (sc : Scalar) : String :=
     if s.unionNames.contains s!"u{i}" then s!"u{i}"
     else inverseOf c func (func.params.getD i 0) sc s!"p{i}"
   let ok (i : Nat) (sc : Scalar) : String :=
-    if s.errNames.contains s!"e{i}" then s!"e{i}"
-    else ((func.params[i]?).bind (encodedOk? c func air · (inverse i sc))).getD "?"
+    if s.errNames.contains s!"e{i}" then s!"valOkIn_err rfl e{i}"
+    else ((func.params[i]?).bind (encodedOk? c func air · (inverse i sc))).getD "rfl"
   let ps := s.ps.toList
   let typed := ps.foldr (init := "rfl") fun (i, sc) rest => s!"(argsOk_cons_of ({ok i sc})\n    {rest})"
   let same := ps.foldl (init := none) fun done (i, sc) => some <| match done with
