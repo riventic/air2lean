@@ -194,7 +194,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | 1 |
 | [invgen-switch-loop](docs/engine-ledger.md#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | 1 |
 | [invgen-heap-order](docs/engine-ledger.md#row-invgen-heap-order) | No generator family states the order of a binary heap | 1 |
-| [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 2 |
+| [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 10 |
 | [invgen-credit-call-loop](docs/engine-ledger.md#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | 1 |
 | [invgen-device-trace](docs/engine-ledger.md#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | 1 |
 | [invgen-sweep-slice-items](docs/engine-ledger.md#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | - |

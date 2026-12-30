@@ -1613,6 +1613,8 @@ jobs:
           bash tests/roadmap/loop-tactics/branch/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Branch.log"
           # Loops that reverse a range of a slice in place, from both ends (P09).
           bash tests/roadmap/loop-tactics/swap/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Swap.log"
+          # The loops over a protocol's shared state (P09).
+          bash tests/roadmap/loop-tactics/protocol/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Protocol.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
