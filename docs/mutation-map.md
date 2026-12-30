@@ -99,7 +99,7 @@ The seeded mutants of the generated loop invariants (`tests/roadmap/loop-tactics
 P09) follow the same rule in `tests/roadmap/loop-tactics/invgen_mutants.py`: the mutated `Inv.lean`
 must elaborate and the proof must fail inside the mutant's named theorems.
 
-Four more runners report kills of mutants that are not edits of a retained translation:
+These runners also report kills of mutants that are not edits of a retained translation:
 
 - `tests/roadmap/packed-casts/check.sh` (L07): each line of `expected/wrong.txt` is the result of a
   wrong model of a cast. Put in place of the model's line of that name, it must fail the comparison
