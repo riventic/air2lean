@@ -15,6 +15,8 @@ set_option linter.unusedSimpArgs false
 
 set_option maxRecDepth 2424
 
+noncomputable section
+
 namespace Iogroup.AirCert
 
 open Air2Lean Air2Lean.Sem
@@ -49,7 +51,7 @@ stays trusted:
 -/
 
 set_option maxRecDepth 2456 in
-def source_0 : _root_.Air2Lean.Func :=
+noncomputable def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -20681,7 +20683,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 set_option maxRecDepth 2440 in
-def source_1 : _root_.Air2Lean.Func :=
+noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -40938,7 +40940,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_2 : _root_.Air2Lean.Func :=
+noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -43084,7 +43086,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 set_option maxRecDepth 2432 in
-def source_3 : _root_.Air2Lean.Func :=
+noncomputable def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -62487,7 +62489,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_4 : _root_.Air2Lean.Func :=
+noncomputable def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -63160,7 +63162,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 set_option maxRecDepth 2384 in
-def source_5 : _root_.Air2Lean.Func :=
+noncomputable def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -81726,7 +81728,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 set_option maxRecDepth 2472 in
-def source_6 : _root_.Air2Lean.Func :=
+noncomputable def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -101879,7 +101881,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 set_option maxRecDepth 2472 in
-def source_7 : _root_.Air2Lean.Func :=
+noncomputable def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -122997,7 +122999,7 @@ theorem Io_Mutex_unlock_run (p0 : Zig.Ptr) (p1 : Zig.Io) :
 -/
 
 /-- `Io.Mutex.lock` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
+noncomputable def raw_0 : Func :=
   { source_0 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -123086,7 +123088,7 @@ def raw_0 : Func :=
     ⟨107, 15, (.ret (.errUnionOk 2 .void))⟩] }
 
 /-- `Io.Mutex.lockUncancelable` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
+noncomputable def raw_1 : Func :=
   { source_1 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -123167,7 +123169,7 @@ def raw_1 : Func :=
     ⟨97, 14, (.ret .void)⟩] }
 
 /-- `Io.Mutex.tryLock` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
+noncomputable def raw_2 : Func :=
   { source_2 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -123196,7 +123198,7 @@ def raw_2 : Func :=
     ⟨25, 12, (.ret (.inst 23))⟩] }
 
 /-- `Io.Mutex.unlock` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
+noncomputable def raw_3 : Func :=
   { source_3 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -123241,7 +123243,7 @@ def raw_3 : Func :=
     ⟨49, 13, (.ret .void)⟩] }
 
 /-- `debug.assert` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
+noncomputable def raw_4 : Func :=
   { source_4 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.line 3)⟩,
@@ -123252,7 +123254,7 @@ def raw_4 : Func :=
     ⟨9, 2, (.ret .void)⟩] }
 
 /-- `iogroup.add` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
+noncomputable def raw_5 : Func :=
   { source_5 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -123286,7 +123288,7 @@ def raw_5 : Func :=
     ⟨29, 10, (.ret .void)⟩] }
 
 /-- `iogroup.groupConcurrent` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
+noncomputable def raw_6 : Func :=
   { source_6 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -123335,7 +123337,7 @@ def raw_6 : Func :=
     ⟨53, 17, (.ret (.inst 52))⟩] }
 
 /-- `iogroup.groupCounter` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_7 : Func :=
+noncomputable def raw_7 : Func :=
   { source_7 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,

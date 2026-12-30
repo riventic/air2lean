@@ -12,6 +12,8 @@ import Proofs.Vectors.Gen
 
 set_option linter.unusedSimpArgs false
 
+noncomputable section
+
 namespace Vectors.AirCert
 
 open Air2Lean Air2Lean.Sem
@@ -70,7 +72,7 @@ stays trusted:
 * `vectors.xorLanes` trusted-Canon: none
 -/
 
-def source_0 : _root_.Air2Lean.Func :=
+noncomputable def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -795,7 +797,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_1 : _root_.Air2Lean.Func :=
+noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -1388,7 +1390,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_2 : _root_.Air2Lean.Func :=
+noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -2014,7 +2016,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_3 : _root_.Air2Lean.Func :=
+noncomputable def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -2660,7 +2662,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_4 : _root_.Air2Lean.Func :=
+noncomputable def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -3252,7 +3254,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_5 : _root_.Air2Lean.Func :=
+noncomputable def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -3844,7 +3846,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_6 : _root_.Air2Lean.Func :=
+noncomputable def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -4506,7 +4508,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_7 : _root_.Air2Lean.Func :=
+noncomputable def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -5099,7 +5101,7 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_8 : _root_.Air2Lean.Func :=
+noncomputable def source_8 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -5692,7 +5694,7 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_9 : _root_.Air2Lean.Func :=
+noncomputable def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -6285,7 +6287,7 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_10 : _root_.Air2Lean.Func :=
+noncomputable def source_10 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -7087,7 +7089,7 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_11 : _root_.Air2Lean.Func :=
+noncomputable def source_11 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -7717,7 +7719,7 @@ def source_11 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_12 : _root_.Air2Lean.Func :=
+noncomputable def source_12 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -8536,7 +8538,7 @@ def source_12 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_13 : _root_.Air2Lean.Func :=
+noncomputable def source_13 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -9355,7 +9357,7 @@ def source_13 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_14 : _root_.Air2Lean.Func :=
+noncomputable def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -9981,7 +9983,7 @@ def source_14 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_15 : _root_.Air2Lean.Func :=
+noncomputable def source_15 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -10671,7 +10673,7 @@ def source_15 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_16 : _root_.Air2Lean.Func :=
+noncomputable def source_16 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -11554,7 +11556,7 @@ def source_16 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_17 : _root_.Air2Lean.Func :=
+noncomputable def source_17 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -12201,7 +12203,7 @@ def source_17 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_18 : _root_.Air2Lean.Func :=
+noncomputable def source_18 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -12794,7 +12796,7 @@ def source_18 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_19 : _root_.Air2Lean.Func :=
+noncomputable def source_19 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -13538,7 +13540,7 @@ def source_19 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_20 : _root_.Air2Lean.Func :=
+noncomputable def source_20 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -14237,7 +14239,7 @@ def source_20 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_21 : _root_.Air2Lean.Func :=
+noncomputable def source_21 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -15634,7 +15636,7 @@ def source_21 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_22 : _root_.Air2Lean.Func :=
+noncomputable def source_22 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -16437,7 +16439,7 @@ def source_22 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_23 : _root_.Air2Lean.Func :=
+noncomputable def source_23 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -17117,7 +17119,7 @@ def source_23 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_24 : _root_.Air2Lean.Func :=
+noncomputable def source_24 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -18164,7 +18166,7 @@ def source_24 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_25 : _root_.Air2Lean.Func :=
+noncomputable def source_25 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -18909,7 +18911,7 @@ def source_25 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_26 : _root_.Air2Lean.Func :=
+noncomputable def source_26 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -19565,7 +19567,7 @@ def source_26 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_27 : _root_.Air2Lean.Func :=
+noncomputable def source_27 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -20924,7 +20926,7 @@ def source_27 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_28 : _root_.Air2Lean.Func :=
+noncomputable def source_28 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -21838,7 +21840,7 @@ def source_28 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_29 : _root_.Air2Lean.Func :=
+noncomputable def source_29 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -22581,7 +22583,7 @@ def source_29 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_30 : _root_.Air2Lean.Func :=
+noncomputable def source_30 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
@@ -25477,7 +25479,7 @@ def callers : Table := [
 -/
 
 /-- `vectors.addTo` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
+noncomputable def raw_0 : Func :=
   { source_0 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -25488,7 +25490,7 @@ def raw_0 : Func :=
     ⟨6, 3, (.ret .void)⟩] }
 
 /-- `vectors.andLanes` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
+noncomputable def raw_1 : Func :=
   { source_1 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25497,7 +25499,7 @@ def raw_1 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.checkedAdd` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
+noncomputable def raw_2 : Func :=
   { source_2 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25507,7 +25509,7 @@ def raw_2 : Func :=
     ⟨5, 2, (.ret (.inst 3))⟩] }
 
 /-- `vectors.fDot` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
+noncomputable def raw_3 : Func :=
   { source_3 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25518,7 +25520,7 @@ def raw_3 : Func :=
     ⟨6, 3, (.ret (.inst 4))⟩] }
 
 /-- `vectors.fMax` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
+noncomputable def raw_4 : Func :=
   { source_4 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25527,7 +25529,7 @@ def raw_4 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.fMin` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
+noncomputable def raw_5 : Func :=
   { source_5 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25536,7 +25538,7 @@ def raw_5 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.interleave` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
+noncomputable def raw_6 : Func :=
   { source_6 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25546,7 +25548,7 @@ def raw_6 : Func :=
     ⟨5, 2, (.ret (.inst 3))⟩] }
 
 /-- `vectors.maxLane` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_7 : Func :=
+noncomputable def raw_7 : Func :=
   { source_7 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25555,7 +25557,7 @@ def raw_7 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.minLane` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_8 : Func :=
+noncomputable def raw_8 : Func :=
   { source_8 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25564,7 +25566,7 @@ def raw_8 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.orLanes` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_9 : Func :=
+noncomputable def raw_9 : Func :=
   { source_9 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25573,7 +25575,7 @@ def raw_9 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.pick` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_10 : Func :=
+noncomputable def raw_10 : Func :=
   { source_10 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -25584,7 +25586,7 @@ def raw_10 : Func :=
     ⟨6, 3, (.ret (.inst 4))⟩] }
 
 /-- `vectors.reverse` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_11 : Func :=
+noncomputable def raw_11 : Func :=
   { source_11 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.line 2)⟩,
@@ -25593,7 +25595,7 @@ def raw_11 : Func :=
     ⟨4, 2, (.ret (.inst 2))⟩] }
 
 /-- `vectors.sMod` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_12 : Func :=
+noncomputable def raw_12 : Func :=
   { source_12 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25606,7 +25608,7 @@ def raw_12 : Func :=
     ⟨11, 3, (.ret (.inst 9))⟩] }
 
 /-- `vectors.sRem` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_13 : Func :=
+noncomputable def raw_13 : Func :=
   { source_13 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25619,7 +25621,7 @@ def raw_13 : Func :=
     ⟨11, 3, (.ret (.inst 9))⟩] }
 
 /-- `vectors.satAdd` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_14 : Func :=
+noncomputable def raw_14 : Func :=
   { source_14 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25629,7 +25631,7 @@ def raw_14 : Func :=
     ⟨5, 2, (.ret (.inst 3))⟩] }
 
 /-- `vectors.splatAdd` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_15 : Func :=
+noncomputable def raw_15 : Func :=
   { source_15 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -25642,7 +25644,7 @@ def raw_15 : Func :=
     ⟨8, 3, (.ret (.inst 6))⟩] }
 
 /-- `vectors.twiceInMem` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_16 : Func :=
+noncomputable def raw_16 : Func :=
   { source_16 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.line 2)⟩,
@@ -25657,7 +25659,7 @@ def raw_16 : Func :=
     ⟨10, 4, (.ret (.inst 8))⟩] }
 
 /-- `vectors.uDotWrap` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_17 : Func :=
+noncomputable def raw_17 : Func :=
   { source_17 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25668,7 +25670,7 @@ def raw_17 : Func :=
     ⟨6, 3, (.ret (.inst 4))⟩] }
 
 /-- `vectors.uMinLane` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_18 : Func :=
+noncomputable def raw_18 : Func :=
   { source_18 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25677,7 +25679,7 @@ def raw_18 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.vAbs` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_19 : Func :=
+noncomputable def raw_19 : Func :=
   { source_19 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25686,7 +25688,7 @@ def raw_19 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.vBits` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_20 : Func :=
+noncomputable def raw_20 : Func :=
   { source_20 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25699,7 +25701,7 @@ def raw_20 : Func :=
     ⟨8, 2, (.ret (.inst 6))⟩] }
 
 /-- `vectors.vDiv` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_21 : Func :=
+noncomputable def raw_21 : Func :=
   { source_21 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25719,7 +25721,7 @@ def raw_21 : Func :=
     ⟨21, 5, (.ret (.inst 19))⟩] }
 
 /-- `vectors.vLess` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_22 : Func :=
+noncomputable def raw_22 : Func :=
   { source_22 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25730,7 +25732,7 @@ def raw_22 : Func :=
     ⟨6, 3, (.ret (.inst 4))⟩] }
 
 /-- `vectors.vMinMax` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_23 : Func :=
+noncomputable def raw_23 : Func :=
   { source_23 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25742,7 +25744,7 @@ def raw_23 : Func :=
     ⟨7, 2, (.ret (.inst 5))⟩] }
 
 /-- `vectors.vMod` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_24 : Func :=
+noncomputable def raw_24 : Func :=
   { source_24 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25756,7 +25758,7 @@ def raw_24 : Func :=
     ⟨12, 5, (.ret (.inst 10))⟩] }
 
 /-- `vectors.vNarrow` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_25 : Func :=
+noncomputable def raw_25 : Func :=
   { source_25 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25765,7 +25767,7 @@ def raw_25 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.vNeg` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_26 : Func :=
+noncomputable def raw_26 : Func :=
   { source_26 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.line 2)⟩,
@@ -25774,7 +25776,7 @@ def raw_26 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.vOverflow` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_27 : Func :=
+noncomputable def raw_27 : Func :=
   { source_27 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25796,7 +25798,7 @@ def raw_27 : Func :=
     ⟨17, 8, (.ret (.inst 15))⟩] }
 
 /-- `vectors.vShift` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_28 : Func :=
+noncomputable def raw_28 : Func :=
   { source_28 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -25812,7 +25814,7 @@ def raw_28 : Func :=
     ⟨11, 3, (.ret (.inst 9))⟩] }
 
 /-- `vectors.vToFloat` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_29 : Func :=
+noncomputable def raw_29 : Func :=
   { source_29 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -25821,7 +25823,7 @@ def raw_29 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `vectors.xorLanes` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_30 : Func :=
+noncomputable def raw_30 : Func :=
   { source_30 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
