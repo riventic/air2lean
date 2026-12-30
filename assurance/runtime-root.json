@@ -5,6 +5,8 @@
   "theory_floor": [
     "ZigLean.Mem.Lemmas",
     "ZigLean.Conc.Lemmas",
+    "ZigLean.Conc.Fair",
+    "ZigLean.Conc.Total",
     "ZigLean.Float.Lemmas"
   ]
 }

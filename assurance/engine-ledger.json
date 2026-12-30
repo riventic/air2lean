@@ -3969,6 +3969,16 @@
    "request": "`numberFrom .start (addWrap (mulWrap v 10) i45) cs = numberFrom .start (v * 10#32 + BitVec.ofNat 32 (c.toNat - 48)) cs`, with `i45.toNat + 48 = c.toNat` known, is not proved: `arithCore` normalizes both sides and then compares the calls as atoms, and `congrApp` sees the sides before the normalization. So a loop that parses digits through casts gets no generated invariant. Wanted: `congrApp` on the normalized sides.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "runtime-root-conc-logic",
+   "title": "The runtime root still reaches the proofs of the schedule logic",
+   "status": "open",
+   "requester": "coordinator, #1675 (2026-12-30)",
+   "progress": "Not started. The float proofs, `ZigLean.Conc.Fair` and `ZigLean.Conc.Total` left the root in #1675.",
+   "request": "`ZigLean` imports `ZigLean.Conc`, which imports `ZigLean.Conc.Logic` (98 theorems) and `ZigLean.Conc.Progress` (5 theorems, imports `Logic`). A change of the scheduler that breaks one of these proofs stops every differential build, so a mutant of it has a setup error, not a verdict. It is not the split of #1675, because generated code uses the logic: `Tgt.spawnInit` names `Zig.Conc.Proto`, the loop specifications name `Zig.Conc.Proto.WP` and are proved by the theorem `WP.loop`, and `Zig.spinLoopHintC` is defined in `Progress`. 34 tracked files that name the logic reach it only through the root, 29 of them translations. Wanted: a module with `Proto` and the program primitives for the root; the emitter writes `import ZigLean.Conc.Logic` where it writes a loop specification of a concurrent function, and the translations are regenerated; then `ZigLean.Conc.Logic` joins the theory floor (`assurance/runtime-root.json`).",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 375 rows, 95 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 376 rows, 96 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -119,6 +119,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [joined-fact-once](#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | review of #1636 (2026-12-28) | - | - |
 | [local-array-literal-store](#row-local-array-literal-store) | A store at a literal index of a local array finds no rule | #1636 (2026-12-29) | - | - |
 | [arith-word-argument](#row-arith-word-argument) | A word argument of a specification function is compared only as it is written | P09, #1662 (2026-12-29) | - | - |
+| [runtime-root-conc-logic](#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | coordinator, #1675 (2026-12-30) | - | - |
 
 ## Closed rows
 
@@ -4385,3 +4386,12 @@ Status: **open**. Requester: P09, #1662 (2026-12-29).
 Progress: Not started.
 
 Request: `numberFrom .start (addWrap (mulWrap v 10) i45) cs = numberFrom .start (v * 10#32 + BitVec.ofNat 32 (c.toNat - 48)) cs`, with `i45.toNat + 48 = c.toNat` known, is not proved: `arithCore` normalizes both sides and then compares the calls as atoms, and `congrApp` sees the sides before the normalization. So a loop that parses digits through casts gets no generated invariant. Wanted: `congrApp` on the normalized sides.
+
+<a id="row-runtime-root-conc-logic"></a>
+### #runtime-root-conc-logic The runtime root still reaches the proofs of the schedule logic
+
+Status: **open**. Requester: coordinator, #1675 (2026-12-30).
+
+Progress: Not started. The float proofs, `ZigLean.Conc.Fair` and `ZigLean.Conc.Total` left the root in #1675.
+
+Request: `ZigLean` imports `ZigLean.Conc`, which imports `ZigLean.Conc.Logic` (98 theorems) and `ZigLean.Conc.Progress` (5 theorems, imports `Logic`). A change of the scheduler that breaks one of these proofs stops every differential build, so a mutant of it has a setup error, not a verdict. It is not the split of #1675, because generated code uses the logic: `Tgt.spawnInit` names `Zig.Conc.Proto`, the loop specifications name `Zig.Conc.Proto.WP` and are proved by the theorem `WP.loop`, and `Zig.spinLoopHintC` is defined in `Progress`. 34 tracked files that name the logic reach it only through the root, 29 of them translations. Wanted: a module with `Proto` and the program primitives for the root; the emitter writes `import ZigLean.Conc.Logic` where it writes a loop specification of a concurrent function, and the translations are regenerated; then `ZigLean.Conc.Logic` joins the theory floor (`assurance/runtime-root.json`).

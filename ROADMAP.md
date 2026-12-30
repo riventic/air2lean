@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(375 rows: 95 open, 280 closed); the open rows are [below](#open-engine-rows).
+(376 rows: 96 open, 280 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -242,6 +242,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [joined-fact-once](docs/engine-ledger.md#row-joined-fact-once) | a rule whose side goals the cases of joined paths prove is applied twice | - |
 | [local-array-literal-store](docs/engine-ledger.md#row-local-array-literal-store) | A store at a literal index of a local array finds no rule | - |
 | [arith-word-argument](docs/engine-ledger.md#row-arith-word-argument) | A word argument of a specification function is compared only as it is written | - |
+| [runtime-root-conc-logic](docs/engine-ledger.md#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions
