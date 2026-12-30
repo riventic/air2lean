@@ -1115,9 +1115,13 @@ meaning, and an `unreachable` without a safety check is illegal behaviour ([PR16
 the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637); open: `sched_getaffinity`). A call
 of an open interface asks the environment, for every environment (`Sem.Environment`), and a call with C-ABI conversions converts
 its pointers as the generated code does (`Sem.callFn`, [PR1649](https://github.com/riventic/air2lean/pull/1649)). The
-interpreter covers 21,556 of 21,858 accepted functions (2026-12-29). An `undefined` pointer in an operand reads the oracle word that
+interpreter covers 21,686 of 21,886 accepted functions (2026-12-30). An `undefined` pointer in an operand reads the oracle word that
 the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet.
-`Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Open by function count: inline assembly, flagged float operations, futures, and a registry model behind a pointer
+`Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Inline assembly ([PR1667](https://github.com/riventic/air2lean/pull/1667)): `Sem.evalAsm` runs an allowlisted
+block (x86_64 and aarch64) through the wrapper of `ZigLean/Asm.lean` and the translator's decoded block; 102 of the 105
+functions with a block are covered, a spin hint and two device blocks stay outside with a reason. Certificates
+over assembly are open (V02).
+Open by function count: flagged float operations, futures, and a registry model behind a pointer
 (ledger `sem-model-behind-pointer`).
 
 ## V02 — Normalization and emission preservation

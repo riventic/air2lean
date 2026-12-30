@@ -3784,7 +3784,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632). Open: assembly and the flagged fast-math operations. The latter (MTH-09) need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).
+Progress: Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632), inline assembly (PR #1667). Open: the flagged fast-math operations (MTH-09), which need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).
 
 Request: Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).
 
