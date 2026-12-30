@@ -498,7 +498,8 @@ MUTANTS = {
         PERF, 'perf', ('Attribution.test_a_hand_written_acceptance_is_refused',)),
     # Q06: proof modules without a limit do not become more.
     'perf-waiting-modules-rise': (
-        'scripts/perf-budgets.py', '    if waiting != data.get(WAITING, 0):\n',
+        'scripts/perf-budgets.py',
+        '    if waiting != data.get(WAITING, 0) and not (rebaseline and waiting > data.get(WAITING, 0)):\n',
         '    if waiting < data.get(WAITING, 0):\n',
         PERF, 'perf', ('ProofModules.test_the_number_of_waiting_modules_only_falls',)),
     # Q06: a proof module that no workload measures is refused.

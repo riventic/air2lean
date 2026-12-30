@@ -37,7 +37,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(379 rows: 98 open, 281 closed); the open rows are [below](#open-engine-rows).
+(380 rows: 98 open, 282 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -47,7 +47,7 @@ In the order in which it should be finished.
 |---|---|---|
 | [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | at 8f466e0fbb 43 of 45 parts pass; part 5: #1660; part 11: `claude/v02-carry-total`; then all parts again |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
-| [P09](#p09-generated-invariants) | loop families without a generator (44 loops); join states of the patched arena's `alloc` | next families below |
+| [P09](#p09-generated-invariants) | loop families without a generator (19 loops); join states of the patched arena's `alloc` | next families below |
 | [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | all but 138 functions of the census; steps 8 and 9 |
 | [V02](#v01-and-v02-certified-translation) | a certificate that Lean accepts for every accepted translation | `claude/v02-certs-accepted`; steps 7, 10 and 12 below |
 
@@ -80,12 +80,12 @@ In the order in which it should be finished.
   hand-written states where paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612).
   Two attempts at the cost of one walk (#1617, #1655) lose proofs or make the slowest one slower and do not land
-  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 44 hand-written loop
+  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 19 hand-written loop
   invariants remain, listed by family in [invariant synthesis](docs/invariant-synthesis.md).
 - **Done last:** the order of a binary heap in both directions (#1636); loops of a labelled `switch` (#1662), but for a computed
-  next state (`countdown`, 2).
-- **Next families:** concurrent protocol loops (18), the two outer loops of `des_queue_drain` (16, in 8 translations),
-  the running dot product (4), loops that call through a function pointer.
+  next state (`countdown`, 2); waits on a protocol's shared state (#1672); loops that move items in and out of
+  a stack or a heap, with the specification as an input (#1668).
+- **Next families:** the other concurrent protocol loops (9), the running dot product (4), loops that call through a function pointer.
 ### V01 and V02: certified translation
 
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
@@ -193,8 +193,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [errunion-local-record](docs/engine-ledger.md#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | 2 |
 | [p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | 1 |
 | [invgen-switch-loop](docs/engine-ledger.md#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | 1 |
-| [invgen-heap-order](docs/engine-ledger.md#row-invgen-heap-order) | No generator family states the order of a binary heap | 1 |
-| [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 2 |
+| [invgen-protocol-loop](docs/engine-ledger.md#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | 8 |
 | [invgen-credit-call-loop](docs/engine-ledger.md#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | 1 |
 | [invgen-device-trace](docs/engine-ledger.md#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | 1 |
 | [invgen-sweep-slice-items](docs/engine-ledger.md#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | - |
@@ -243,6 +242,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [sem-model-auto-result](docs/engine-ledger.md#row-sem-model-auto-result) | The interpreter refuses a registry model of a Zig function that is reached through its address alone | - |
 | [sem-model-beside-bytes](docs/engine-ledger.md#row-sem-model-beside-bytes) | The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes | - |
 | [sem-translated-model-cut](docs/engine-ledger.md#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | - |
+| [sift-down-list-cost](docs/engine-ledger.md#row-sift-down-list-cost) | The walk of a sift down over a list takes minutes | - |
 | [runtime-root-conc-logic](docs/engine-ledger.md#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | - |
 <!-- engine-ledger:open:end -->
 

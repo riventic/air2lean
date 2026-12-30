@@ -1253,6 +1253,58 @@ each with its reason in the record: a child that is not compared (`leftOnly`), t
 moved and not exchanged (`lost`), and a heap with four children an item (`wide`). Zig 0.15.2 and 0.14.1 read each item of a
 local array through a copy of the whole array, so `least` has an invariant from 0.16.0 on only.
 
+### Implemented: the contents of a structure (ledger #invgen-heap-order)
+
+A loop that moves items: it pushes the items of its input on a structure, or pops them off, or both
+(`Air2Lean/InvGenContents.lean`). The **structure** is an array with its length in a local; the items below the length are
+the **contents**. All of this is read off the body's paths:
+
+* the length: a local that a path raises by 1 where it stores an item at the old length (a **push**), or lowers by 1
+  where it loads one at the new length (a **pop**, of that item or of the first one, whose place it takes);
+* the order: an inner loop of the heap family makes the structure a **heap** by that loop's comparison. Without one it is a
+  **stack**;
+* the input: an index that goes up by 1 below a bound, and the items of one other array that are loaded at it;
+* the measure: the iterations left if there is an index, else the length;
+* the bound of the length: from the program's own test, else from the iterations left.
+
+What the loop computes comes from the specification: **a function of the contents**, given by `--contract`. It says what the
+program's result is from there on. Its last parameter is the list of the contents. The others are, by their types, the
+items of the input that are left (a list), the number of iterations left (a `Nat`), and locals that the iterations move, in
+order. The invariant says that its value has not changed since the entry (`ZigLean/Sep/Inv/Contents.lean`):
+
+    F.loopN.inv … r0 s0 s = ∃ ws, ⟪… ∧ HeapOrder lt (itemAt T ws) s.n ∧ Contents R (f (listFrom xs s.i) s.x) (itemAt T ws) s.n r0⟫ ⋆ up (regionIn p A S K al ws) ⋆ …
+
+`Contents R g items n r0` says that `g` has the value `r0` at every list that is the contents by `R`: the items themselves
+for a stack, the last one first (`Eq`), and any order of them for a heap (`List.Perm`). An exit says the same of the value
+returned; where the loop's test has found the structure empty, `f` is taken at no contents. So the function is the only
+link between the loops of a function: the exit of the loop that pushes is the entry of the one that pops.
+
+`fsym` checks the step by one library rule for each way of moving an item (a push, a push that a sift up repairs, a pop of the
+last item, a pop of the first one that a sift down repairs), over a region of bytes and over a list. Each leaves an equation
+between two values of the specification's function, which the client's own equations decide (`@[fsym_arith]`: one for each
+way of moving an item). A pop from a heap may use that the item is a least one (`Least lt x c`), and the client says
+that its function does not depend on the order (`Respects List.Perm f`). The generator knows no function, no element type and
+no comparison: it takes the first given function whose parameters fit and with which `fsym` checks the step.
+
+Clients: the two outer loops of `des_queue_drain` (`tests/roadmap/wasm-correspondence`, 8 translations: events in a local array,
+pushed from a generator's state and popped into a hash), whose hand-written invariants and lemmas are deleted, and
+`tests/roadmap/loop-tactics/moves` (Zig 0.17.1 and 0.16.0: a stack in a slice, a stack that one loop pushes on and pops
+from with exits in between, and a heap whose first item is a greatest one, in a slice and in a local array). Outside,
+each with its reason in the record:
+
+* an iteration that moves two items (`twice`), or a length that is computed;
+* a pop where no test and no index says that there is an item (`blind`), and pushes that nothing bounds;
+* a store outside the structure (`unload`: popped items that go to another array), two input arrays, and an input read at
+  another place than the index;
+* a program that computes another value than the function (`skewed`): the record has the equation that `fsym` could not
+  prove.
+
+Not covered: a queue that takes items out at a second index (first in, first out: the contents then start at that index), and
+a structure behind functions (`push(q, x)` as a call, whose contract says what becomes of the contents). Both change what the
+contents are read from, not the invariant's shape. The arithmetic compares a word argument of the function as it is written
+(ledger #arith-word-argument), so a client writes a word that the program computes by checked arithmetic or a cast by
+its value (`Order.lean`: `BitVec.ofNat 64 e.seq.toNat`).
+
 ### Implemented: loops of a labelled `switch` (ledger #invgen-switch-loop)
 
 The translation of a labelled `switch` is a loop whose selector is the local `dispatchValueN` and whose exit
@@ -1300,6 +1352,85 @@ reason in the record:
 One shape is accepted by the family and not yet proved by `fsym`: a function that takes a word which the program computes by
 other operations than the specification (`value * 10 + (c - '0')` widened by casts). The arithmetic compares such an
 argument only as it is written.
+
+### Implemented: loops over a protocol's shared state (ledger #invgen-protocol-loop)
+
+A thread that waits for others runs a loop such as `while (!ready) cond.wait(&mutex)`. Its proof is a `WP` in a protocol
+(`Zig.Conc.Proto`), and its invariant is about the ghost state that the threads share. The part that matters is the thread's
+**place**, its ghost value.
+
+**Input.** The specification is the protocol, by its **steps**: the theorems `P.WP t (call …) Q G m d` that say from which
+place the thread may make a call (a premise `P.inv (upd G t place) m`) and at which place it is after it (the post). They
+are the protocol's own operations (`Proofs/Shared/Handoff/Ops.lean`), given by `--contract`. A step may also be a
+definition of a proposition, for one that a later module proves. A step is any command: a call, a store under a mutex, an
+atomic operation, a spawn or a join. Its post may give the place at an earlier memory (`∃ m₁, P.inv (upd G₁ t place) m₁ ∧ …`):
+between a spawn and the store of the thread's handle, the invariant does not hold of the memory now.
+
+**What is read off the code** (`Air2Lean/InvGenProtocol.lean`). The loops are those of a **code structure**, which stands
+for the generated code of several translations: its fields are the parts (`body`, `again`), with their equations over
+normal forms (`body_eq`, `main_eq`). `scripts/invgen.py` lists the modules (`STRUCTURES`); no export is behind one, so
+the hash of the module is the fingerprint of its loops. The loops of a translated function are read the same way. The generator reads the paths through the body, the exit test at the end of
+each one, and the steps on it.
+
+**The invariant.** A path that repeats the loop ends at the place that its last step gives. The invariant is that step's
+post, without what it says of the call's value and of the stops left:
+
+    K.body.inv … (_ : σ) G m _ = m.current = t ∧ ∃ rL, P.inv (upd G t (gH rM rL { ph := .run })) m
+
+The variables of the step that it names are its parameters. The generator proves nothing by the steps and does not walk the
+body, because their premises (which mutex, which environment) are the arguments of the module's proof: the record says so
+(`unwalked`), and a wrong invariant fails in that proof.
+
+**A place that a local counts.** If the steps of an iteration move the thread, its place may be a function of a local that
+the iteration changes: `work` of `mutexCounter` is at `gOut ids rp k` after `k` rounds, and its local `i` is `k`. The generator
+follows the locals along each path that repeats the loop and takes the ones that the path adds a number `d` to. In the last
+step's post it looks for the natural-number variable `k` such that every path leads from the place at `v` to the place at
+`v + d`. The invariant is the post with the local's value for it:
+
+    K.count.inv … (s : K.σ) G m _ = m.current = t ∧ ∃ k, (K.i s).toNat = k ∧ k ≤ 2 ∧ P.inv (upd G t (gOut ids rp k)) m
+
+The bound comes from the steps' premises (`k < 2` of the increment). Another local that counts together with the first one
+gets its own equation, so a checked sum of it does not overflow. The number at the entry (the local's start, if the code
+tells it) has to be the place's at the last step before the loop. Without a step before the loop, the walk's own premise says
+where the thread is.
+
+The walk uses `Zig.Conc.Proto.WP.loop_count`: `WP.loop_on` for a loop that ends when the local is a given number, so what
+follows the loop starts at the place of that number.
+
+**No exit post, no step theorem.** `Zig.Conc.Proto.WP.loop_on` (`ZigLean/Sep/Inv/Protocol.lean`) is the loop rule with the
+goal's own post: an iteration that ends the loop goes on with what follows it. So one `fsym` walks the function through
+the loop, and what the thread learns in its last iteration (`ready = true`) stays in the context.
+
+**Outside**, each with its reason in the record (`tests/roadmap/loop-tactics/protocol` and `places` have one loop of each):
+
+* a path that repeats the loop without a step (`spin`): nothing says where the thread is;
+* a step from another place than the thread is at (`drop`: the second iteration waits out of the mutex);
+* steps that lead from the place to another one which no local counts (`swap`, `loose`), or by another number than the one
+  that the iteration adds to the local (`skip`);
+* a counting local that starts at a value which the code does not tell (`sinceArg`: an argument), or at another number than
+  the thread's place (`ahead`);
+* a loop that is entered at another place (`late`), or that no step precedes (`bare`);
+* a loop in the body (`outer`), an exit that the equations do not tell, a call by two of the given steps.
+
+**The 18 loops** that had a hand-written invariant over a protocol, and where each part of it comes from:
+
+| Loop | The invariant says | From | Generated |
+|---|---|---|---|
+| `Shared/Handoff/ThreadCode`, `IoCode`; `Shared/Late/Code` | `main` holds the mutex at `run` | the wait's post | yes (3) |
+| `Sync/Gate/IoCode` | waiter `t` holds the mutex at `wl` | the wait's post | yes |
+| `Shared/Handoff/CancelCode` | the same place as `ThreadCode`, with a part in `T` | the wait is a parameter of the code, and its step is a hypothesis of the theorem (`hw`), which no module states by itself | no: it needs that hypothesis as a definition. Its proof uses `WP.loop_on` |
+| `cond-timed` `receive`, `receiveUntimed` | the same place, with the clock's state | the wait's post | no: the instances of the sync contracts that the steps are about are a module that `check.sh` writes for each translation, so no committed module can state the steps |
+| `Threadsync/EventCode` `waitUntilSet` | the waiter at `w1` with its deadline block, and `d ≤ D` | the wait's post; the bound on the stops left from the function's own post | no: the family states no bound on the stops |
+| `Shared/MutexCounter/ThreadCode` | the place after `k` rounds, where a local is `k` | the steps' posts, and the local that counts | yes |
+| `Iogroup/Counter`, `Threads/CounterCode` (`bump`, the spawns, the joins) | the increments done, the threads spawned or joined so far | the steps' posts, and the local that counts | yes (4) |
+| `Shared/Counted/Loop` | the client's own fact `I k`, where a local is `k` | a parameter of the theorem, for every `I`; the walk of the body is a hypothesis (`hbody`) | no: no step of a protocol says what `I` is |
+| `Threads/CounterCode` (the contexts) | the slots below `i` are written, and no thread is spawned | the store's effect on the array | no: `main` runs alone before the protocol starts, so there is no place. It is a fill of an array, in a `WP` |
+| `Atomics/StackCode` | a place where the push is still to do (`g.pushing u`) | a property of the place, not a place; the steps are atomic operations, not calls | no |
+| `Threadsync/CondCode` | the place that the last read state gives (`afterSRead h c (st s)`) | a local | no: the place is a function of a local |
+| `event-reuse` | the round `s.i` of the run, with the states of the clock and of the event | the function's specification | no |
+
+So the statement of the protocol is enough where each iteration ends at the place at which it started, or at one that a local
+counts. 9 of the 18 loops are generated. The next step is a bound on the stops (1).
 
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
@@ -1928,22 +2059,22 @@ one of them. "Asked" gives the generator's own reason for the loop.
 
 | Loops | Count | Family | Why |
 |---|---|---|---|
-| `WP.loop` over a protocol: `Proofs/Atomics`, `Iogroup`, `Shared` (6), `Sync/Gate`, `Threads` (4), `Threadsync` (2); `tests/roadmap/cond-timed` (2), `event-reuse` (1) | 18 | none | the invariant is about the protocol's shared state (a lock, a futex word, ghost tokens); every family is sequential |
+| `WP.loop` over a protocol: `Proofs/Atomics`, `Shared` (2), `Threads`, `Threadsync` (2); `tests/roadmap/cond-timed` (2), `event-reuse` (1) | 9 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
-| `tests/roadmap/wasm-correspondence` `des_queue_drain`, the 2 outer loops in 8 translations | 16 | none | the loops that push and pop the events: their invariants say which events the heap holds and what the hash has read (`Filled`, `Draining`), which is the function's specification. The 2 loops that repair the order are generated ("The order of a binary heap") |
 | `tests/roadmap/dispatch` `countdown` | 2 | none | a labelled `switch` whose next state is computed: the inner selector is the counter, and the invariant relates it to two locals, which no function of a state says |
 | `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 44 loops keep a hand-written invariant: 18 concurrent and 26 sequential, 16 of these in the
-translations of `des_queue_drain` (written once; the other translations have the same text).
+So 19 loops keep a hand-written invariant: 9 concurrent and 10 sequential.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
 themselves. Without them it was 45, and the tokenizer's loop makes it 44. Two entries of the concurrent row changed and
-its sum did not: `cond-timeout` instantiates the invariants of `Proofs/Shared`, which has 6, and `event-reuse` has 1.
+its sum did not: `cond-timeout` instantiates the invariants of `Proofs/Shared`, which had 6, and `event-reuse` has 1. The
+waits of the hand-off (2), of `late` and of the gate are generated since, which makes it 40, and so are the 2 outer loops of
+`des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19.
 
 ### Engine ledger rows
 

@@ -86,6 +86,8 @@ CLIENTS = {
              'mutants': f'{LOOPS}/sift/mutants.json'},
     'switch': {'root': f'{LOOPS}/switch', 'files': [f'{LOOPS}/switch/Proof.lean'],
                'mutants': f'{LOOPS}/switch/mutants.json'},
+    'moves': {'root': f'{LOOPS}/moves', 'files': [f'{LOOPS}/moves/Proof.lean'],
+              'mutants': f'{LOOPS}/moves/mutants.json'},
     'tokenizer': {'root': 'tests/roadmap/dispatch-templates',
                   'files': ['tests/roadmap/dispatch-templates/TokenizerProof.lean'],
                   'mutants': 'tests/roadmap/dispatch-templates/mutants.json'},

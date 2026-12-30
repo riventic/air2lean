@@ -1,0 +1,29 @@
+[
+ {
+  "name": "protocol-out-of-mutex",
+  "def": "Waits.yield.inv",
+  "old": "gH rM rL {",
+  "new": "gO rM {",
+  "in": [
+   "recv_wp"
+  ]
+ },
+ {
+  "name": "protocol-other-place",
+  "def": "Waits.yield.inv",
+  "old": "Ph.run",
+  "new": "Ph.ev",
+  "in": [
+   "recv_wp"
+  ]
+ },
+ {
+  "name": "protocol-any-thread",
+  "def": "Waits.yield.inv",
+  "old": "m.current = 0",
+  "new": "True",
+  "in": [
+   "recv_wp"
+  ]
+ }
+]

@@ -199,8 +199,9 @@ def validate_accepted(data, workload):
     return errors
 
 
-def validate_budgets(data, root=ROOT):
-    """Return a list of structural errors in a budgets document."""
+def validate_budgets(data, root=ROOT, rebaseline=False):
+    """Return a list of structural errors in a budgets document. `rebaseline`: new modules may be without a limit,
+    since the recording that gives them one starts from this document."""
     errors = []
     if data.get("schema") != BUDGETS_SCHEMA:
         return [f"budgets schema must be {BUDGETS_SCHEMA}"]
@@ -305,7 +306,7 @@ def validate_budgets(data, root=ROOT):
         if not evidence_errors:
             errors += [f"{ident}: {error}" for error in validate_accepted(data, workload)]
     waiting = sum(len(unbudgeted_modules(workload)) for workload in workloads)
-    if waiting != data.get(WAITING, 0):
+    if waiting != data.get(WAITING, 0) and not (rebaseline and waiting > data.get(WAITING, 0)):
         errors.append(f"{waiting} proof modules have no limit, but {WAITING} is {data.get(WAITING, 0)}: "
                       + ("lower it (scripts/perf-budgets.py modules --write)" if waiting < data.get(WAITING, 0) else
                          "rebaseline the workloads of the new modules (docs/perf-budgets.md)"))
@@ -594,6 +595,9 @@ def derive(budgets, measurement, only=None, allow_dirty=False):
                 if isinstance(got.get("seconds"), (int, float)) and got["seconds"] >= HOTSPOT_SECONDS}
     updated["reference_platform"] = measurement.get("platform")
     updated[WAITING] = sum(len(unbudgeted_modules(workload)) for workload in updated["workloads"])
+    if updated[WAITING] > budgets.get(WAITING, 0):
+        raise ValueError(f"{updated[WAITING]} proof modules would have no limit, more than {WAITING} "
+                         f"{budgets.get(WAITING, 0)}: measure the workloads of the new modules")
     if all(workload.get("budget") for workload in updated["workloads"]):
         updated["status"] = "recorded"
         updated.pop("note", None)
@@ -868,7 +872,7 @@ def git(*args):
 def record(args):
     args.out.unlink(missing_ok=True)  # a gate after a failed run must not read an older measurement
     budgets = load_json(args.budgets)
-    errors = validate_budgets(budgets)
+    errors = validate_budgets(budgets, rebaseline=args.rebaseline)
     if errors:
         raise SystemExit("invalid budgets:\n  " + "\n  ".join(errors))
     if os.environ.get("LEAN_NUM_THREADS") != "1" and not args.allow_unserialized:
@@ -1615,7 +1619,8 @@ def main(argv=None):
     if args.command == "modules":  # before `validate`, which demands what it writes
         return modules_command(args, budgets)
     if args.command != "output-changes":  # it also shows the rows whose effect is still to be written
-        errors = validate_budgets(budgets)
+        # `baseline` gives new modules their limit; `derive` refuses a result with more of them waiting than before.
+        errors = validate_budgets(budgets, rebaseline=args.command == "baseline")
         if errors:
             print("invalid budgets:\n  " + "\n  ".join(errors), file=sys.stderr)
             return 1

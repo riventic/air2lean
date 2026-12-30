@@ -11,7 +11,7 @@ and FIXTURE/Proof.lean must then fail with an error inside one of the theorems l
 its `theorem` line to the next declaration), so that an import error or a failure elsewhere does not
 count. With `inv`, the mutant changes that
 generated file instead: NAMESPACE/Gen.lean, a wrong program, over which the specifications SPEC and
-the committed Inv.lean are compiled again. WORK/olean holds the compiled NAMESPACE/Gen.olean and
+the committed Inv.lean are compiled again. WORK/olean holds the compiled modules of NAMESPACE and
 LEAN_PATH reaches the library. AIR2LEAN_MUTANT_JOBS mutants run at a time (default 1: each one
 elaborates the whole proof).
 """
@@ -104,7 +104,9 @@ def run(fixture, ns, work, mutant, theorems, specs):
         files = [target, *(f'{spec}.lean' for spec in specs), f'{ns}/Inv.lean']
     else:
         files = [target]
-        shutil.copy(work / 'olean' / ns / 'Gen.olean', mdir / 'olean' / ns)
+        # (the namespace's directory in `mdir` hides the one in WORK/olean, so its other modules go along)
+        for olean in (work / 'olean' / ns).glob('*.olean'):
+            shutil.copy(olean, mdir / 'olean' / ns)
     for file in files:
         root = mdir / 'src' if file == target else fixture
         subprocess.run(['lake', 'env', 'lean', '-R', str(root), '-o', str((mdir / 'olean' / file).with_suffix('.olean')),

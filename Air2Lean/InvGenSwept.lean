@@ -219,10 +219,12 @@ def cellsOf (r : Run) (idx : Expr) (fixed : Expr → Bool) : Array Cell :=
     if c.isAppOfArity `Zig.load 4 && ptr.isAppOfArity `Zig.Ptr.elem 3 && ptr.getArg! 2 == idx &&
         fixed (ptr.getArg! 0) then some { x, base := ptr.getArg! 0, al := c.getArg! 2 } else none
 
-/-- The index of the loop: a local below a bound that a repeating path raises by 1, with the bound. -/
-def indexOf? (structName : Name) (s : Expr) (r : Run) : MetaM (Option (Name × Expr × Expr)) := do
+/-- The index of the loop: a local other than `skip` below a bound that a repeating path raises by 1, with the bound. -/
+def indexOf? (structName : Name) (s : Expr) (r : Run) (skip : Name := .anonymous) :
+    MetaM (Option (Name × Expr × Expr)) := do
   let field (e : Expr) (f : Name) : MetaM Expr := norm (mkApp (.const (structName ++ f) []) e)
   (getStructureFields (← getEnv) structName).findSomeM? fun f => do
+    if f == skip then return none
     let i ← field s f
     let v ← field r.locals f
     let some (_, _, a, b) := r.ops.find? fun (x, op, _, _) => x == v && op == `Zig.add | return none

@@ -157,6 +157,20 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "moves/air",
+      "source": "moves/moves.zig",
+      "filter": "moves.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "moves/variants/{version}/air",
+      "source": "moves/moves.zig",
+      "filter": "moves.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "digest/air",
       "source": "digest/digest.zig",
       "filter": "digest.",
