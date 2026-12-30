@@ -328,19 +328,4 @@ def isaFault {α : Type} (fault : Option Zig.Isa.Fault) (v : α) : Result α :=
 @[simp] theorem isaFault_unspecified {α : Type} (v : α) :
     isaFault (some .unspecified) v = throw .unspecified := rfl
 
-/-- The rest of a run after a block that can fault, by the fault: two runs of one block reach it with
-results of their own. -/
-theorem isaFault_bind {α β : Type} (c : Option Zig.Isa.Fault) (x : α) (k : α → Result β) :
-    isaFault c x >>= k = match c with
-      | none => k x
-      | some .trap => throw .trap
-      | some .unspecified => throw .unspecified := by
-  match c with
-  | none | some .trap | some .unspecified => rfl
-
-theorem isaFault_map {α β : Type} (c : Option Zig.Isa.Fault) (x : α) (g : α → β) :
-    g <$> isaFault c x = isaFault c (g x) := by
-  match c with
-  | none | some .trap | some .unspecified => rfl
-
 end Zig.Asm

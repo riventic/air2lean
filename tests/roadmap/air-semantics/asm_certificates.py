@@ -49,7 +49,7 @@ GENERATED = {
 }
 # name -> (text of the certificate of `Pack`, its replacement everywhere, the theorem that fails first).
 TABLE = {
-    'asm-row-missing': ('asmRows : List AsmRow := [asmRow_0, asmRow_1]', 'asmRows : List AsmRow := [asmRow_0]', 'asm_1'),
+    'asm-row-missing': ('asmRows : List AsmRow := [asmRow_0, asmRow_1]', 'asmRows : List AsmRow := [asmRow_1]', 'asm_0'),
     'asm-row-other-definition': (f'Pack.{RGB} (i0', f'Pack.{BGR} (i0', 'pack_rgb565_step'),
 }
 

@@ -15,8 +15,8 @@ The step of a block is the wrapper of `Air2Lean/SemAsm.lean`, which `simp` unfol
 kernel evaluates once per block.
 
 This module names no instruction model: a certificate rests on the premise ASM-07 of an architecture through
-the definitions of its own rows only. The rules of a block's fault (`Zig.Asm.isaFault_bind`) are simp rules only where this
-module is imported, that is in certificates with a block.
+the definitions of its own rows only. The rules of a block's fault (`Sem.afterFault`) are simp rules only where
+this module is imported, that is in certificates with a block.
 -/
 
 open Zig
@@ -153,6 +153,28 @@ theorem asmOps_ofBits (t : TyId) (x : BitVec 128) : (asmOps f).ofBits t x = matc
       · rfl
     | _ => rfl
 
+/-- The run `r` after a block with the fault `c`. Two runs of one block reach it with their own `r`, so a run after a
+fault has this one form (`isaFault_eq`), and what follows moves into `r`. -/
+def afterFault {α : Type} (c : Option Zig.Isa.Fault) (r : Result α) : Result α :=
+  match c with
+  | none => r
+  | some .trap => throw .trap
+  | some .unspecified => throw .unspecified
+
+theorem isaFault_eq {α : Type} (c : Option Zig.Isa.Fault) (x : α) : Zig.Asm.isaFault c x = afterFault c (pure x) := by
+  match c with
+  | none | some .trap | some .unspecified => rfl
+
+theorem afterFault_bind {α β : Type} (c : Option Zig.Isa.Fault) (r : Result α) (k : α → Result β) :
+    afterFault c r >>= k = afterFault c (r >>= k) := by
+  match c with
+  | none | some .trap | some .unspecified => rfl
+
+theorem afterFault_map {α β : Type} (c : Option Zig.Isa.Fault) (r : Result α) (g : α → β) :
+    g <$> afterFault c r = afterFault c (g <$> r) := by
+  match c with
+  | none | some .trap | some .unspecified => rfl
+
 /-- A block that writes no memory location or one has nothing to compare. -/
 theorem guard_nil : Zig.Asm.guard [] = pure () := rfl
 theorem guard_one (l : Zig.Ptr × Nat) : Zig.Asm.guard [l] = pure () := rfl
@@ -166,7 +188,7 @@ attribute [air_sem] evalAsmAs asmEntryOf asmOutput asmInput runAsm asmBlock asmF
   asmOps_store_int asmOps_store_ptr asmOps_bits_int asmOps_ofBits setWidth_register guard_nil guard_one ptrOf?
   List.filter_cons List.filter_nil List.map_cons List.map_nil List.zip_cons_cons List.zip_nil_right List.zip_nil_left
   List.length_cons List.length_nil List.isEmpty_cons List.isEmpty_nil List.append_nil List.find?_nil Option.elim_some
-  Option.elim_none Option.isNone_some Option.join_some Option.join_none Zig.Asm.isaFault_bind Zig.Asm.isaFault_map
+  Option.elim_none Option.isNone_some Option.join_some Option.join_none isaFault_eq afterFault_bind afterFault_map
 
 end Sem
 
