@@ -44,7 +44,7 @@ module that several workloads import belongs to one of them. `scripts/perf-budge
 recorded limits stay comparable, and `record --rebaseline` builds all of them.
 `waiting_proof_modules` counts the modules without a limit (60 on 2026-12-26). `validate` demands the
 exact number, `modules --write` and `baseline` only lower it, and `output-changes` refuses a number
-above an earlier one. So a proof module that is new or renamed in a listed module's imports needs a
+above an earlier one; only `record --rebaseline` accepts more, because it measures them. So a proof module that is new or renamed in a listed module's imports needs a
 rebaseline of its workload in the same change.
 
 **Zig 0.17.1, the default version.** The committed 0.17.1 goldens are overlays (only the files

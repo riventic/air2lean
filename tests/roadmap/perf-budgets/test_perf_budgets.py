@@ -790,6 +790,10 @@ class ProofModules(unittest.TestCase):
         workload["budget"]["proof_modules"].pop()  # one more module without a limit
         self.assertTrue(any(f"{count + 1} proof modules have no limit" in error
                             for error in perf.validate_budgets(data)))
+        # The recording that gives the module its limit starts from this document; a count that is too high stays wrong.
+        self.assertEqual(perf.validate_budgets(data, rebaseline=True), [])
+        self.assertTrue(any("proof modules have no limit" in error for error in
+                            perf.validate_budgets({**data, perf.WAITING: count + 2}, rebaseline=True)))
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
             path = Path(temporary) / "budgets.json"
             for before, after in ((count, count), (count + 5, count + 1)):
