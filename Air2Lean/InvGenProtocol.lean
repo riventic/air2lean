@@ -439,6 +439,9 @@ def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (afte
     let uses (e : Expr) := e.containsFVar x.fvarId!
     if !hidden.contains x && (all.any uses || (← used.anyM fun y => return uses (← inferType y))) then
       used := used.push x
+  -- (the others do not shadow the definition's own names)
+  let lctx := (xs.filter (!used.contains ·)).foldl (fun l x => l.setUserName x.fvarId! `_) (← getLCtx)
+  withLCtx lctx (← getLocalInstances) do
   let reserved := [`σ, `G, `m] ++ (if locals?.isSome then [`s, `K] else [])
   let mut binders := ""
   for x in used.reverse do
@@ -528,9 +531,7 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
     let hidden := if target.isFVar && xs.contains target then #[target] else #[]
     let doc := s!"The invariant of `{name}`, a loop whose iterations move the thread: the place, which the step \
       `{relName ns rule}` gives,\nis the one at the local `{shown}`."
-    -- (the hidden variables give their names to the ones that stand for them)
-    let lctx := (hidden.push k).foldl (fun l x => l.setUserName x.fvarId! `_) (← getLCtx)
-    let lctx := lctx.setUserName v.fvarId! (← k.fvarId!.getUserName)
+    let lctx := (← getLCtx).setUserName v.fvarId! (← k.fvarId!.getUserName)
     let write (K? : Option Expr) : MetaM String := do
       let parts ← match K? with
         | some K => (getStructureFields (← getEnv) code.struct).mapM (mkProjection K)
