@@ -897,12 +897,12 @@ class Baseline(unittest.TestCase):
     def test_a_partial_baseline_does_not_raise_the_number_of_waiting_modules(self):
         budgets = perf.derive(pending_budgets(), measurement())
         basic = budgets["workloads"][0]
-        basic["budget"]["proof_modules"] = ["Proofs.Old"]  # its listed modules are new
-        new = len(perf.unbudgeted_modules(basic))
-        self.assertGreater(new, 0)
-        with self.assertRaisesRegex(ValueError, f"{new} proof modules would have no limit"):
+        basic["proof_modules"] = ["Proofs.Old", "Proofs.New"]
+        basic["budget"]["proof_modules"] = ["Proofs.Old"]
+        with self.assertRaisesRegex(ValueError, "1 proof modules would have no limit"):
             perf.derive(budgets, measurement(), only=["layout"])
-        self.assertEqual(perf.derive(budgets, measurement(), only=["basic"])[perf.WAITING], 0)
+        budgets[perf.WAITING] = 1  # it waited before
+        self.assertEqual(perf.derive(budgets, measurement(), only=["layout"])[perf.WAITING], 1)
 
     def test_cli_baseline_then_gate(self):
         with tempfile.TemporaryDirectory() as temporary:
