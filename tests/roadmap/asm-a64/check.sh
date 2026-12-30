@@ -23,3 +23,6 @@ for unit in Limbs Env; do
   "${lean_cmd[@]}" -R "$dir" -o "$work/$unit/Gen.olean" "$dir/$unit/Gen.lean"
   "${lean_cmd[@]}" -R "$dir" "$dir/$unit/Proofs.lean"
 done
+# The generated functions on the rows that conformance.py runs in the AIR interpreter.
+"${lean_cmd[@]}" -R tests/roadmap/asm-semantics -o "$work/Rows.olean" tests/roadmap/asm-semantics/Rows.lean
+"${lean_cmd[@]}" --run "$dir/RunRows.lean"

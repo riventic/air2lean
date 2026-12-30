@@ -3379,9 +3379,9 @@
   {
    "id": "sem-io-future",
    "title": "The interpreter has no arm for `Io.async` and `Io.Future`",
-   "status": "open",
+   "status": "closed",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates have no rule for it yet (V02).",
    "request": "The task writes a result record, which `SpawnTargets` does not hold (`boundReason`, Air2Lean/Sem.lean).",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3391,7 +3391,7 @@
    "title": "The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs",
    "status": "open",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632). Open: assembly and the flagged fast-math operations. The latter (MTH-09) need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).",
+   "progress": "Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632), inline assembly (PR #1667). Open: the flagged fast-math operations (MTH-09), which need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).",
    "request": "Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3602,9 +3602,9 @@
   {
    "id": "air-certificate-switches",
    "title": "Certificates take only integer selectors and no labeled switch",
-   "status": "open",
+   "status": "closed",
    "requester": "V01, claude/v01-arms (2026-12-26)",
-   "progress": "Not started. Selectors that are enums or a union's tag certify since #1579; labeled switches do not.",
+   "progress": "Done (#1666): labelled switches certify (Air2Lean/SemDispatch.lean, Air2Lean/SemSelector.lean): every selector that the translator accepts (integer, enum, bool, error, the tag of a union), ranges, else prongs, nested, in and around loops, with memory, views, calls, sync operations and recursion. Still refused, each with its reason in the census: a loop, plain or labelled, over a tagged union (a generated union can have an undefined payload, which is no encoding), and a labelled switch in a function with a call that no function of the program answers.",
    "request": "`Sem` has the arms (#1604); the generator rejects them (\"a switch on a non-integer\"). Reproducer: Air2Lean/Certificate.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."

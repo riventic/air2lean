@@ -61,11 +61,11 @@ dividend `edx:eax = eax`, so the quotient always fits and #DE is the divisor bei
 was the allowlist entry's reviewed claim (`AsmFault.zeroInput 1`, premise ASM-04); it is now a
 theorem about the instructions. -/
 theorem divmod_fault (a b : BitVec 32) :
-    airIsa_3653072158_fault a b = if b = 0 then some .trap else none := by
+    airIsa_1427710073_fault a b = if b = 0 then some .trap else none := by
   simp [zig_unfold]
 
 /-- `divl` with `edx = 0` gives the quotient and the remainder. -/
-theorem divmod_block (a b : BitVec 32) : airIsa_3653072158 a b = (a / b, a % b) := by
+theorem divmod_block (a b : BitVec 32) : airIsa_1427710073 a b = (a / b, a % b) := by
   simp [zig_unfold]
 
 /-- For a nonzero divisor, `divmod` puts the remainder in the high 32 bits and the quotient in
