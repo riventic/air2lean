@@ -768,7 +768,7 @@ def Calls (p : Prog) (called : List String) : List String → Prop
   | [] => True
   | n :: t => (∃ f ptrs cs, p.lookup n = some f ∧ Walk.everyBody (callsTo ptrs cs) f.body.toList = true ∧
       (ptrs = false ∨ (p.fnTargets f).all called.contains = true) ∧
-      (cs.all fun c => (panicOf? c).isSome || called.contains c) = true) ∧ Calls p called t
+      (cs.all fun c => (panicOf? c).isSome || called.contains c || (osFn? c).isSome) = true) ∧ Calls p called t
 
 omit [Models p] in
 theorem closed_of_calls {called : List String} (h : Calls p called names) : Closed p names called = true := by

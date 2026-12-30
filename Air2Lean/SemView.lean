@@ -3748,11 +3748,12 @@ A certificate states a function without memory for the program restricted to its
 The composition needs the answers of the program itself (`run`), which are the same when the
 names are closed under calls. -/
 
-/-- The instruction calls no function outside `names` (a panic handler is no call: it throws). A call through
+/-- The instruction calls no function outside `names` (a panic handler is no call: it throws; an OS row asks no
+oracle: `evalOs` answers it). A call through
 a pointer can run every function of `targets`, the `Program.fnTargets` of the instruction's function. -/
 def callsIn (targets names : List String) (i : Inst) : Bool :=
   match i.op with
-  | .call (.func n ..) _ => (panicOf? n).isSome || names.contains n
+  | .call (.func n ..) _ => (panicOf? n).isSome || names.contains n || (osFn? n).isSome
   | .call .. => targets.all names.contains
   | _ => true
 
@@ -3826,9 +3827,13 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     intro i rest env name nr sp as hop he ih hc hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hi := Walk.everyInst_self hc
-    simp only [callsIn, he, Option.isSome_none, Bool.false_or, List.contains_iff_mem] at hi
-    simp only [execInst, he, callValue_memM, callFn, h name hi]
-    exact bind_congr fun v => ih v hrest
+    simp only [callsIn, he, Option.isSome_none, Bool.false_or, Bool.or_eq_true, List.contains_iff_mem,
+      Option.isSome_iff_exists] at hi
+    rcases hi with hi | ⟨fn, hfn⟩
+    · simp only [execInst, he, callValue_memM, callFn, h name hi]
+      exact bind_congr fun v => ih v hrest
+    · simp only [execInst, he, callValue_memM, boundFn?, boundStdFn?_osFn hfn]
+      exact bind_congr fun v => ih v hrest
   case case30 =>
     intro i rest env callee vals hnf hop ih hc hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop

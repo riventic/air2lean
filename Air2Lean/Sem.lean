@@ -6208,6 +6208,32 @@ theorem boundStdFn?_translated {name : String} {r : Option BoundFn} (h : boundSt
     | some (.os fn) => some (.os fn)
     | _ => none) e
 
+/-- A row of the OS model is bound under every `--io-model`: none is an `Io.` row. -/
+theorem boundStdFn?_osFn {name : String} {fn : OsFn} (h : osFn? name = some fn) (io : IoModel) :
+    boundStdFn? name io = some (.os fn) := by
+  have hrows : ∀ m ∈ stdModels, ∀ fn, m.kind = .os fn → m.ioRow = false := by
+    have : stdModels.all (fun m => match m.kind with | .os _ => !m.ioRow | _ => true) = true := by decide +kernel
+    intro m hm fn hk
+    have := Array.all_eq_true_iff_forall_mem.mp this m hm
+    simpa only [hk, Bool.not_eq_true'] using this
+  have h' : (match (anyStdModel? name).filter (·.activeIn .std) |>.map (·.kind) with
+    | some (.os fn) => some fn
+    | _ => none) = some fn := h
+  show (match (anyStdModel? name).filter (·.activeIn io) |>.map (·.kind) with
+    | some (.thread fn) => some (BoundFn.thread fn)
+    | some (.os fn) => some (.os fn)
+    | _ => none) = _
+  cases hm : anyStdModel? name with
+  | none => rw [hm] at h'; cases h'
+  | some m =>
+    have hmem : m ∈ stdModels := by
+      rw [anyStdModel?, Array.findRev?_eq_find?_reverse] at hm
+      exact Array.mem_reverse.mp (Array.mem_of_find?_eq_some hm)
+    rw [hm] at h'
+    have hk : m.kind = .os fn := by
+      cases hk : m.kind <;> simp [Option.filter, StdModel.activeIn, hk] at h' ⊢ <;> exact h'
+    simp [Option.filter, StdModel.activeIn, hrows m hmem fn hk, hk]
+
 /-- Over memory only a bound concurrent call is stuck, before its operands. -/
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
     (callValue c env name worker args : SM Value) =

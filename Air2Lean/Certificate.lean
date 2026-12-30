@@ -1400,7 +1400,9 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .call (.func n _ worker) args =>
     match Sem.boundFn? f n with
     -- One rule for every row (`Sem.Cert.osRun_pure`). `osConstReason` checks the constants among the flags.
-    | some (.os fn) => for (v, k) in args.toList.zipIdx do
+    | some (.os fn) =>
+      if let some r := Sem.osReason fn then throw s!"inst {i.id}: calls `{n}`: {r}"
+      for (v, k) in args.toList.zipIdx do
         if (osFlags fn).contains k then
           unless typed (fun t => packedTy f t && (Sem.packable? f t).any (·.bits == 32)) v do
             throw s!"inst {i.id}: calls `{n}` with flags of a type outside the fragment"
@@ -6373,6 +6375,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       let proof := if f.ioModel == .translated && row != "none" then "boundStdFn?_translated rfl (by decide +kernel)" else "(rfl)"
       lines := lines.push s!"theorem bound_{k} : boundStdFn? {str n} {ioModelT f} = {row} := {proof}"
       panicLemmas := panicLemmas.push (n, s!"bound_{k}")
+      -- A row of the OS model asks no oracle (`Sem.callsIn`).
+      if let some (.os fn) := Sem.boundFn? f n then
+        lines := lines.push s!"theorem os_{k} : osFn? {str n} = some .{((repr fn).pretty.splitOn ".").getLastD ""} := (rfl)"
+        panicLemmas := panicLemmas.push (n, s!"os_{k}")
   lines := lines.push ""
   let reductionLemmasOf (f : Func) :=
     (sourceLemmas.filter fun (n, _) => n == f.name).toList.map (·.2) ++

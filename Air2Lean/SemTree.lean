@@ -52,9 +52,10 @@ partial_fixpoint
 arguments. -/
 theorem target_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Option (String × List Value)}
     {dec : String → List Value → Option Tgt} {group : Tgt → Option Zig.Ptr}
-    {groupDec : Zig.Ptr → String → List Value → Option Tgt} {name : String} {args : List Value} {t : Tgt}
+    {groupDec : Zig.Ptr → String → List Value → Option Tgt} {osEnv : Option Zig.Os.Env} {name : String}
+    {args : List Value} {t : Tgt}
     (hd : dec name args = some t) (ht : task t = some (name, args)) (hg : group t = none) :
-    (SpawnTargets.ofTask policy task dec group groupDec).target? none name args = some t := by
+    (SpawnTargets.ofTask policy task dec group groupDec osEnv).target? none name args = some t := by
   show (dec name args).filter _ = some t
   rw [hd]
   exact Option.filter_eq_some_iff.mpr
@@ -63,9 +64,10 @@ theorem target_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Op
 /-- `target_ofTask` for a task of the group `g`. -/
 theorem group_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Option (String × List Value)}
     {dec : String → List Value → Option Tgt} {group : Tgt → Option Zig.Ptr}
-    {groupDec : Zig.Ptr → String → List Value → Option Tgt} {g : Zig.Ptr} {name : String} {args : List Value}
+    {groupDec : Zig.Ptr → String → List Value → Option Tgt} {osEnv : Option Zig.Os.Env} {g : Zig.Ptr}
+    {name : String} {args : List Value}
     {t : Tgt} (hd : groupDec g name args = some t) (ht : task t = some (name, args)) (hg : group t = some g) :
-    (SpawnTargets.ofTask policy task dec group groupDec).target? (some g) name args = some t := by
+    (SpawnTargets.ofTask policy task dec group groupDec osEnv).target? (some g) name args = some t := by
   show (groupDec g name args).filter _ = some t
   rw [hd]
   exact Option.filter_eq_some_iff.mpr
