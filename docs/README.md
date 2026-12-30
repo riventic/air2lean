@@ -239,6 +239,7 @@ Compiler:
 [compiler_rt `fma` with a power-of-two addend (0.17.1)](upstream/compiler-rt-fma-power-of-two-addend.md),
 [compiler_rt `fmaf` on a subnormal result](upstream/compiler-rt-fmaf-subnormal-double-rounding.md),
 [`f80` atomic store](upstream/f80-atomic-store.md),
+[float `@atomicRmw` loses its update (0.14.1)](upstream/aarch64-float-rmw-lost-update-0.14.1.md),
 [packed `@fieldParentPtr`](upstream/field-parent-ptr-packed.md),
 [`x + 0.0` fold (0.14.1)](upstream/float-add-zero-fold.md),
 [`@intFromFloat` check poison (0.14.1)](upstream/int-from-float-check-poison-0.14.1.md),
