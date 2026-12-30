@@ -456,8 +456,9 @@ def render (ns : Name) (name doc : String) (rule : Name) (xs : Array Expr) (afte
   let vars ← after.vars.mapM fun v => do
     return s!"∃ {(← v.fvarId!.getDecl).userName} : {← text (← inferType v)},"
   -- (a quantifier or a weaker connective would take what follows it)
-  let conj (e : Expr) := return
-    if [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf then s!"{← text e} ∧" else s!"({← text e}) ∧"
+  let conj (e : Expr) : MetaM String := do
+    let bare := [``Eq, ``Ne, ``LE.le, ``LT.lt, ``Membership.mem].any e.isAppOf
+    return if bare then s!"{← text e} ∧" else s!"({← text e}) ∧"
   let parts := #[s!"m.current = {cur} ∧"] ++ vars ++ (← after.facts.mapM conj)
   let locals ← match locals? with
     | some s => do

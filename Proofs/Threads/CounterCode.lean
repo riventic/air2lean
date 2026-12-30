@@ -67,7 +67,8 @@ theorem CounterCode.bump_body (p : Ptr) (u : ThreadId) (s : K.σb) (G : ThreadId
     dsimp only
     have hlt' : (K.iOf s).toNat < n.toNat := by simpa [lt, BitVec.ult] using hlt
     refine WP.bind (WP.mono ?_ (wp_inc n hlt' rfl ⟨hi₂, he₂⟩))
-    rintro ⟨old, _⟩ G₁ m₄ d' ⟨rfl, hd, hc₄, hi₄⟩
+    rintro ⟨old, _⟩ G₁ m₄ d' ⟨hs, hd, hc₄, hi₄⟩
+    obtain rfl := hs.symm
     refine WP.bind (WP.callRC (fun e h => (add_one_noErr (a := K.iOf s)
       (by have := n.isLt; omega) e h).elim) fun i' hadd => ?_)
     have hin : i'.toNat = (K.iOf s).toNat + 1 := add_one_ok hadd (by have := n.isLt; omega)
@@ -629,7 +630,8 @@ theorem CounterCode.loop32_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     cases hr
     simp only [StateT.run_bind, bind_assoc]
     refine WP.bind (WP.mono ?_ (wp_handle n hlt' (by simp [Ptr.elem, Ptr.add]) hf hi₁))
-    rintro ⟨_, _⟩ G₂ m₃ _ ⟨rfl, rfl, hcur₃, hi₃⟩
+    rintro ⟨_, _⟩ G₂ m₃ _ ⟨hs, rfl, hcur₃, hi₃⟩
+    obtain rfl := hs.symm
     simp only [StateT.run_pure, pure_bind, StateT.run_bind, StateT.run_get]
     refine WP.bind (WP.callRC (fun e h => (add_one_noErr (a := (K.st s))
       (by rw [hstarted]; omega) e h).elim) fun started' hstartedAdd => ?_)
@@ -704,7 +706,8 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
       (by rw [hcur, hsz]; decide) hcs
     refine ⟨rfl, ?_⟩
     refine WP.bind (WP.mono ?_ (wp_join n hlt' rfl hJl hJle (by exact hcur) ⟨hi₁, he₁⟩))
-    rintro ⟨_, _⟩ G₁ m' d' ⟨rfl, hd', hcur', J', hJl', hJle', hi'⟩
+    rintro ⟨_, _⟩ G₁ m' d' ⟨hs, hd', hcur', J', hJl', hJle', hi'⟩
+    obtain rfl := hs.symm
     simp only [StateT.run_pure, pure_bind, StateT.run_bind]
     refine WP.bind (WP.callRC (fun e h => (add_one_noErr (a := (K.l85 s)) (by omega) e h).elim)
       fun k' hadd => ?_)
