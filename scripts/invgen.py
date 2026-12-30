@@ -179,6 +179,7 @@ FIRST_CONTRACTS = {
     **{f'Proofs/Shared/Handoff/{unit}Inv.lean':
            ('Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait']) for unit in ('Thread', 'Io')},
     'Proofs/Shared/Late/Inv.lean': ('Proofs.Shared.Late.Ops', ['Zig.Late.wp_lockM', 'Zig.Late.wp_cwait']),
+    'Proofs/Iogroup/CounterInv.lean': ('Proofs.Iogroup.CounterSteps', ['Iogroup.GroupCounter.async_spec']),
     'Proofs/Shared/MutexCounter/ThreadInv.lean': ('Proofs.Shared.MutexCounter.Protocol', COUNTER_STEPS),
     'Proofs/Threads/CounterInv.lean': (
         'Proofs.Threads.CounterForms', [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join')]),
@@ -346,6 +347,7 @@ GOLDEN = {
     'Proofs/Basic/Inv.lean': ('Proofs.Basic.Gen', 'Basic', 'Proofs/Basic/Inv', []),
     'Proofs/Errors/Inv.lean': ('Proofs.Errors.Gen', 'Errors', 'Proofs/Errors/Inv', []),
     'Proofs/Floats/Inv.lean': ('Proofs.Floats.Gen', 'Floats', 'Proofs/Floats/Inv', []),
+    'Proofs/Iogroup/CounterInv.lean': ('Proofs.Iogroup.Gen', 'Iogroup', 'Proofs/Iogroup/CounterInv', []),
     'Proofs/Options/Inv.lean': ('Proofs.Options.Gen', 'Options', 'Proofs/Options/Inv', []),
     'Proofs/Slices/Inv.lean': ('Proofs.Slices.Gen', 'Slices', 'Proofs/Slices/Inv', ['0.15.2']),
     'Proofs/Variants/Inv.lean': ('Proofs.Variants.Gen', 'Variants', 'Proofs/Variants/Inv', ['0.14.1']),
