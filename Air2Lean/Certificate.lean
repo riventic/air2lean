@@ -6102,7 +6102,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
   let armProofs : Array String :=
     (conc.mapIdx fun i _ => s!"fun h => absurd (List.mem_of_getElem? (i := {i}) rfl) h") ++
     shared.map (s!"fun _ _ => others_of_lookup lookup_{declOf ·}") ++
-    called.map (fun m => s!"fun _ args => others_of_isModel air2lean_model_{m.index}_isModel " ++
+    called.map (fun m => s!"fun _ args => .inl <| others_of_isModel air2lean_model_{m.index}_isModel " ++
       match inGen.findIdx? (·.index == m.index) with
       | some i => if frag.isEmpty then "rfl" else s!"(gen_at_{frag.size + i} args).symm"
       | none => "rfl") ++

@@ -150,6 +150,10 @@ These runners also report kills of mutants that are not edits of a retained tran
 - `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
   (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
   another error numbering. The certificate must fail at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/open_certificates.py` (V02): changes of the calls that the environment answers with
+  every kind of value (`tests/roadmap/air-semantics/opencalls`): a field, a tag, a payload, an item or a result
+  changed or dropped. The certificate must fail at the step theorem of the changed function. An environment without
+  an answer, or with its operands in another order, must fail at the theorem that states its answer.
 - `tests/roadmap/air-semantics/chain_mutations.py` (V02): mutants of the chain from the exported function to the
   canonical one (`Air2Lean/CanonChain.lean`): a link without its condition. The module's own proof must fail.
 - `tests/roadmap/air-semantics/loop_certificates.py` (V02): changes of generated loops (another item of an

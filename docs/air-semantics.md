@@ -2299,6 +2299,10 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.
+* `tests/roadmap/air-semantics/open_certificates.py`: the certificates of calls that the environment answers, with a
+  struct, a packed struct, an array, a slice, an enum, an optional, an error union and a tagged union
+  (`opencalls/`), 64-bit little and big-endian and 32-bit; each mutant of a generated call or of its result fails
+  the step theorem of its function, and each of the certificate's environment the theorem that states its answer.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.

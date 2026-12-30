@@ -230,8 +230,7 @@ theorem others_of_lookup {f : Func} (h : p.lookup name = some f) : Answers Tgt p
   rw [others, ite_eq_right (Bool.eq_false_iff.mp (isModel_of_lookup h)), ite_eq_right (Bool.eq_false_iff.mp (isOpen_of_lookup h))]
 
 theorem others_of_isModel {x : MemM Value} (h : p.isModel name = true) (hx : x = H name args) :
-    Answers Tgt p H name args (ConcM.shared x) := by
-  refine .inl ?_
+    ConcM.shared x = others Tgt p H name args := by
   rw [others, ite_eq_left h, hx]
 
 /-- Without an open type. -/
