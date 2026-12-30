@@ -4,6 +4,7 @@
   "root": "ZigLean",
   "theory_floor": [
     "ZigLean.Mem.Lemmas",
-    "ZigLean.Conc.Lemmas"
+    "ZigLean.Conc.Lemmas",
+    "ZigLean.Float.Lemmas"
   ]
 }

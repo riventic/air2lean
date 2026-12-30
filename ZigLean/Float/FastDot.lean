@@ -1,4 +1,4 @@
-import ZigLean.Float.Fast
+import ZigLean.Float.FastLemmas
 
 /-!
 # The expression of a flagged dot product (F03)
