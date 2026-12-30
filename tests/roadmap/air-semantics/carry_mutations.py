@@ -120,7 +120,7 @@ PASS = {
                                 'carry.local.undef carry.local.value'),
     # The types that only `extend` has: the tuple of one value, and the bytes of a load.
     'carry-types-not-extended': one('  if g.allInsts.any (·.ty > 2 * f.types.size) then over (extend f) else g', '  g',
-                                    'carry.result.decoded.value carry.nan carry.load.unused'),
+                                    'carry.result.decoded.value carry.nan.wrap carry.load.unused'),
     # A load that nothing uses: no value, but an access.
     'carry-unused-load-decoded': one('if c.unused.contains i.id then', 'if false then',
                                      'carry.load.unused carry.load.unused.debug'),
