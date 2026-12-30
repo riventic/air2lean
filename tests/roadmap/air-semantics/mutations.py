@@ -627,9 +627,10 @@ SEM = {
                             'ins.toList.all fun o => o.ref.all (clearOf a)', 'copy.class.asm.out reg.class.use.asm.out'),
     'copy-asm-is-use': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf a)',
                            '(outs.toList ++ ins.toList).all fun o => o.ref.isNone', 'copy.class.asm.others reg.class.by.asm.in'),
-    'copy-nav-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .retAddr => true\n', 'copy.class.nav'),
-    'copy-ret-addr-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .runtimeNavPtr _ => true\n',
-                                'copy.class.retAddr'),
+    'copy-nav-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n',
+                           '  | .retAddr => true\n  | .runtimeNavPtr _ => false\n', 'copy.class.nav'),
+    'copy-ret-addr-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n',
+                                '  | .runtimeNavPtr _ => true\n  | .retAddr => false\n', 'copy.class.retAddr'),
     # A constant that names the local in a part is a use of it, and no other constant is (`clearOf`).
     'clear-union-part': one('  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => clearOf a v\n',
                             '  | .optSome _ v | .errUnionOk _ v => clearOf a v\n  | .unionVal .. => true\n',
@@ -925,8 +926,8 @@ SEM = {
         'ret.load.cell ret.load.cell.agg'),
     'retload-memory-stuck': one('    | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)', '    | _ => liftR stuck',
                                 'ret.load.block ret.load.fields ret.load.pointee'),
-    'retload-takes-address': one('  | .load _ | .retLoad _ => true\n', '  | .load _ => true\n',
-                                 'ret.load.cell.type'),
+    'retload-takes-address': one('  | .load _ | .retLoad _ => true\n',
+                                 '  | .load _ => true\n  | .retLoad _ => false\n', 'ret.load.cell.type'),
     # What takes a local's address (`regUse`, `clearOf`), of the operations on aggregates.
     'cell-field-read-takes-address': one('  | .structFieldVal x _ => clearOf a x\n', '  | .structFieldVal _ _ => false\n',
                                          'mem.cell.field.read'),
@@ -1568,9 +1569,6 @@ SEM = {
                                     'atomic.store.packed.big'),
     'atomic-rmw-bits-little': one('Zig.atomicRmwAsCOf .big', 'Zig.atomicRmwAsCOf .little', 'atomic.add.packed.big'),
     'atomic-cas-bits-little': one('Zig.cmpxchgAsCOf .big', 'Zig.cmpxchgAsCOf .little', 'atomic.cas.packed.big'),
-    'atomic-cas-weak-as-strong': one(
-        'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if false then Zig.cmpxchgWeakCOf o s l a p x y else',
-        'atomic.cas.weak.spurious', ('Atomics', ['push_loop12_body'])),
     'atomic-cas-strong-as-weak': one(
         'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if true then Zig.cmpxchgWeakCOf o s l a p x y else',
         'atomic.cas.strong.spurious'),

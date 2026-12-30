@@ -7909,7 +7909,7 @@
         {"name": "atomic-store-bits-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "atomic-rmw-bits-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "atomic-cas-bits-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "atomic-cas-weak-as-strong", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-cas-weak-as-strong", "path": "tests/roadmap/air-semantics/weak_cas_mutations.py", "category": "other"},
         {"name": "atomic-cas-strong-as-weak", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "atomic-cas-orders-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "atomic-cas-operands-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
