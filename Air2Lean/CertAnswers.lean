@@ -10,9 +10,6 @@ Here it is a list (`answer`), whose names one evaluation finds to be different (
 then its place in the list (`answer_at`), and what holds of all names is a proof for each item (`Arms`).
 -/
 
-/-- The equations of a certificate's oracles, for the names that it calls. -/
-register_simp_attr air_gen
-
 namespace Air2Lean.Sem
 
 variable {β : Type}

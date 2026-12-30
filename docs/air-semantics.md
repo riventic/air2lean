@@ -136,7 +136,7 @@ Other facts about the whole program are stated once and read by place, not found
 
 * A function's lookup and step policy are its place in the program (`Eval.lookup_of_place`, `Program.tickPolicy_of_tickPolicies`).
 * The oracles `gen` and `genC` are lists of the generated definitions (`Sem.answer`, `Air2Lean/CertAnswers.lean`). The
-  equation `gen_at_i` of a name is its place in the list, and `simp` has these equations in the set `air_gen`.
+  equation `gen_at_i` of a name is its place in the list, and the certificate adds it to `air_sem`.
 * `plain_i` states for 32 callees at once that they are no panic handler and have no thread or OS model
   (`Air2Lean/CertCallees.lean`). The symbols of these models are numbers that the library computes (`Eval.modelCodes`).
 * `fnTable_i` is the table of a function type, for all calls through a pointer (`Air2Lean/CertIndirect.lean`).
