@@ -848,13 +848,15 @@ is the scheduler's part, outside the function's meaning.
 * **The rule of the OS rows** (`Air2Lean/CertOs.lean`). A certificate has one rule for the whole family,
   `Cert.osRun_pure`: on operands with the values `x`, the call is the row's definition at `x`, and the result's
   encoding. The generated code calls the same definition, so the step ends there and nothing of `ZigLean/Os/` is
-  unfolded; a new row needs its arm in `evalOs`, and its flags operands in `Certificate.osFlags`. What the two sides read in different ways are facts of the function
-  (`Certificate.osFacts`): the target's OS, the futex ABI (byte order, error numbers, where the kernel half starts) and
-  the 32 bits of a flags operand, of a constant by `rfl` and of a computed one from the law of its type
-  (`Cert.flagBits_via`, over the `PackedVia` of atomic ops and packed structs). In a program with a clock the concurrent
-  section is for every OS environment (`variable [Zig.Os.HasEnv]`): the interpreter's run has the one that the generated
-  definitions take (`os_env`), so a spawned function can read it too. Outside: flags of a type without such a law, and
-  constant flags with an undefined part.
+  unfolded; a new row needs its arm in `evalOs`, and its flags operands in `Certificate.osFlags`. What the two sides
+  read in different ways are facts of the function (`Certificate.osFacts`): the target's OS, the futex ABI (byte order,
+  error numbers, where the kernel half starts) and the 32 bits of a flags operand, from the law of its type
+  (`Cert.flagBits_via` for a computed one, `Cert.bits32_of` for a constant, over the `PackedVia` of atomic ops and
+  packed structs). In a program with a clock the concurrent section is for every OS environment
+  (`variable [Zig.Os.HasEnv]`): the interpreter's run has the one that the generated definitions take (`os_env`), so a
+  spawned function can read it too. A row asks no call oracle, so the names closed under calls (`callsIn`, `Closed`)
+  need no entry for it. Outside: `sched_getaffinity` (`osReason`), flags of a type without such a law, and constant
+  flags with an undefined part.
 * **The law of the rows** (`Air2Lean/SemSync.lean`). `RowCall` lists the operations of the rows on the values of
   the generated code; `RowCall.run` is the call that the translator emits, in `Zig.CM Tgt σ` with any locals
   `σ`. One theorem, `RowCall.run_eq`, says for every row, argument and `σ` that the call is a lifted tree
@@ -2247,6 +2249,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   bound around a `try` (an item offer, `fs.File.readAll` and `writeAll` of 0.15.2 beside models), of a call
   through a pointer that no function fits, and of labelled switches (`switches/switches.zig`,
   `switches/recursive.zig`, `loop-tactics/switch`); each mutant of a generated module fails its certificate.
+* `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
+  Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
+  its target) fails the step theorem of its function.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
