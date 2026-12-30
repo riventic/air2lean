@@ -57,4 +57,24 @@ theorem openCall_typed {f : Func} {t : TyId} {α : Type} {enc : α → Value} {x
   simp only [pure_bind, openValue, ht]
   split <;> rfl
 
+/-! The signature of an open type is a function of the program with other parameters and another result
+(`air_air2lean_open_<i>`). The certificate proves by its laws (`Typed`) that the encoded arguments and results are
+values of their types. -/
+
+/-- The signature of a function has no part in its values' types. -/
+theorem valOkIn_sig (f : Func) (name : String) (params : Array TyId) (ret : TyId) :
+    ∀ n t v, valOkIn { f with name, params, ret } n t v = valOkIn f n t v
+  | 0, _, _ => rfl
+  | n + 1, t, v => by
+    have ih : valOkIn { f with name, params, ret } n = valOkIn f n :=
+      funext fun t => funext fun v => valOkIn_sig f name params ret n t v
+    unfold valOkIn
+    rw [ih]
+    rfl
+
+theorem argsOk_cons_of {f : Func} {t : TyId} {ts : List TyId} {v : Value} {vs : List Value}
+    (h : valOkIn f (f.types.size + 1) t v = true) (hs : argsOk f ts vs = true) : argsOk f (t :: ts) (v :: vs) = true := by
+  rw [argsOk, h, hs]
+  rfl
+
 end Air2Lean.Sem

@@ -5568,20 +5568,50 @@ def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Arr
     "/-- What the registry models of the program do: the definitions that the generated code calls. -/",
     "instance : Models program := ⟨models⟩", ""] ++ equations
 
+/-- The encoded results of the run `run` of an open type. -/
+def CertModel.openWrap (o : CertModel) (run : String) : String :=
+  let ret := (sig o.func).ret
+  s!"(fun {ret.binder} => {ret.enc "v"}) <$> {run}"
+
 /-- The generated definition of the environment's functions of an open type, on the encoded arguments `args`. -/
 def CertModel.openAnswer (o : CertModel) (ns args : String) : String :=
-  let ret := (sig o.func).ret
-  s!"(fun {ret.binder} => {ret.enc "v"}) <$> {ns}.Ext.call{o.index} {args}"
+  o.openWrap s!"{ns}.Ext.call{o.index} {args}"
 
-/-- The proof that every result `v` of the open type `func`, whose types are those of `source`, is a value of its type
-(`openCall_of_ext`), or `none`: the Lean type of an error has every name, and a generated union can have an undefined
-payload. -/
-def openResult? (c : StructCtx) (func : Func) (source : String) : Option String :=
+/-- The proof that the encoding of a value of the type `t` of `f` is a value of it, by the law of the type: `inv`
+proves that the value is the decoding of its encoding. `none`: a type without a law. -/
+def encodedOk? (c : StructCtx) (f : Func) (air : String) (t : TyId) (inv : String) : Option String :=
+  (fieldScalar? f t).map fun sc =>
+    s!"((fun n : Nat => {typedTerm c f air (typeDepth f t) t}) {argFuel f t} : Typed {air} _ {t} {sc.encF} {sc.decF}).ok_of\n    (congrArg {sc.encF} {inv})"
+
+/-- The proof that every result `v` of the open type `func` is a value of its type (`openCall_of_ext`), or `none`: the
+Lean type of an error has every name, and a generated union can have an undefined payload. `air`: its signature, over
+the types of the function `source`. -/
+def openResult? (c : StructCtx) (func : Func) (air source : String) : Option String :=
   let t := func.ret
   if hasDeclaredErr func t || hasUnion func t then none
-  else if (structsIn func #[t] ++ arraysIn func #[t]).isEmpty then some "fun v => by first | rfl | (cases v <;> rfl)"
-  else (fieldScalar? func t).map fun sc =>
-    s!"fun v => ((fun n : Nat => {typedTerm c func source (typeDepth func t) t}) {argFuel func t} : Typed {source} _ {t} {sc.encF} {sc.decF}).ok_of\n    (congrArg {sc.encF} ({(leftInverse? c func t).getD "(fun _ => rfl)"} v))"
+  else (encodedOk? c func air t s!"({(leftInverse? c func t).getD "(fun _ => rfl)"} v)").map fun ok =>
+    s!"fun v => (valOkIn_sig {source} _ _ _ _ _ _).symm.trans ({ok})"
+
+/-- `typed_<d>_ok`: the encoded arguments of the open type `func` match its parameters. And the equation
+`environment_<d>`: the environment answers them with `res` of the arguments themselves, by the inverse law of each. An
+error of a declared set and a tagged union have theirs from the hypotheses (`Sig.errNames`, `Sig.unionNames`). -/
+def openArgs (c : StructCtx) (func : Func) (air d call : String) (wrap : String → String) : Array String × String :=
+  let s := sig func
+  let inverse (i : Nat) (sc : Scalar) : String :=
+    if s.unionNames.contains s!"u{i}" then s!"u{i}"
+    else s!"(show {sc.decT (sc.enc s!"p{i}")} = p{i} from {((func.params[i]?).bind (leftInverse? c func)).getD "(fun _ => rfl)"} p{i})"
+  let ok (i : Nat) (sc : Scalar) : String :=
+    if s.errNames.contains s!"e{i}" then s!"e{i}"
+    else ((func.params[i]?).bind (encodedOk? c func air · (inverse i sc))).getD "?"
+  let ps := s.ps.toList
+  let typed := ps.foldr (init := "rfl") fun (i, sc) rest => s!"(argsOk_cons_of ({ok i sc})\n    {rest})"
+  let same := ps.foldl (init := none) fun done (i, sc) => some <| match done with
+    | none => s!"(congrArg {call} {inverse i sc})"
+    | some fn => s!"(congr {fn} {inverse i sc})"
+  (#[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
+    s!"theorem typed_{d}_ok {s.binders} : typed_{d} [{s.encArgs}] = true :=",
+    s!"  show argsOk {air} {list toString func.params} [{s.encArgs}] = true from\n    {typed}", ""],
+   s!"\n  (if_pos (typed_{d}_ok {s.argNames}{s.hypArgs})).trans\n    (congrArg (fun r => {wrap "r"}) {same.getD "rfl"})")
 
 /-- The environment of the program's open interfaces (`Sem.Environment`), from the parameter `Ext` of the
 certificate: for each open type that the certified functions call, the equation `<d>_call` for all pointers and
@@ -5599,18 +5629,16 @@ def environmentCert (program : Program) (c : StructCtx) (opens : Array CertModel
     let { func := f, source, index } := o
     let d := openStem index
     let s := sig f
-    let proof := byDecode f [] ["environment", s!"typed_{d}_ok"]
+    let air := s!"air_{d}"
+    let (typedArgs, proof) := openArgs c f air d s!"{ns}.Ext.call{index}" o.openWrap
     let res := o.openAnswer ns
-    let total := openResult? c f s!"source_{source}"
-    let typed := s!"({ns}.Ext.call{index} {s.argNames} >>= fun {s.ret.binder} =>\n      " ++
+    let total := openResult? c f air s!"source_{source}"
+    let tested := s!"({ns}.Ext.call{index} {s.argNames} >>= fun {s.ret.binder} =>\n      " ++
       s!"if valOkIn source_{source} (source_{source}.types.size + 1) {f.ret} {s.ret.enc "v"} = true then pure {s.ret.enc "v"} else Zig.ConcM.liftMem (StateT.lift stuck))"
     let decoded := res (" ".intercalate (s.ps.toList.map fun (i, sc) => sc.dec i))
     out := out ++ #[s!"/-- The signature of the open type `{f.name}`, in the types of its first caller: the pointer, then the arguments. -/",
-      s!"def air_{d} : _root_.Air2Lean.Func := \{ source_{source} with name := {str f.name}, params := {arr toString f.params}, ret := {f.ret} }", ""] ++
-      structFacts c f s!"air_{d}" ++
-      typedCert f s!"air_{d}" d
-        { views := #[], params := s.binders, binders := s.binders, viewArgs := s.argNames,
-          readBinders := s.binders, readArgs := s.argNames, reads := "", encArgs := s.encArgs, genArgs := s.argNames }
+      s!"def {air} : _root_.Air2Lean.Func := \{ source_{source} with name := {str f.name}, params := {arr toString f.params}, ret := {f.ret} }", ""] ++
+      packedFacts c { f with body := #[] } air ++ typedArgs
     arms := arms.push s!"  | {str f.name}, args =>
     if typed_{d} args then {decoded} else Zig.ConcM.liftMem (StateT.lift stuck)"
     equations := equations ++ #[
@@ -5620,7 +5648,7 @@ def environmentCert (program : Program) (c : StructCtx) (opens : Array CertModel
       s!"/-- **The equation of the open type `{f.name}`**: a call of the AIR semantics at a pointer that is no",
       s!"function of the program is `Ext.call{index}`, the environment's function there, for every environment{if total.isSome then "" else ";\nstuck where its result is no value of the type"}. -/",
       s!"theorem {d}_call {s.binders} :",
-      s!"    openCall {T} program {str f.name} [{s.encArgs}] = {if total.isSome then res s.argNames else typed} :=",
+      s!"    openCall {T} program {str f.name} [{s.encArgs}] = {if total.isSome then res s.argNames else tested} :=",
       match total with
         | some h => s!"  openCall_of_ext {d}_isOpen {d}_type (environment_{d} {s.argNames}{s.hypArgs}) {h}"
         | none => s!"  openCall_typed {d}_isOpen {d}_type (environment_{d} {s.argNames}{s.hypArgs})", "",
