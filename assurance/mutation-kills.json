@@ -8071,6 +8071,41 @@
       },
       "block_sha256": "11c175cafc45210eceea28640bf524e0c87800bb77270f04e3d61db107cb214d"
     },
+    "tests/roadmap/asm-identity/mutations.py#clobbers-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-identity/mutations.py"
+      },
+      "block_sha256": "94556df630deca0f688f7bd10f84fc89ccb1ea627d049928756412210c073a4c"
+    },
+    "tests/roadmap/asm-identity/mutations.py#collision-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-identity/mutations.py"
+      },
+      "block_sha256": "94556df630deca0f688f7bd10f84fc89ccb1ea627d049928756412210c073a4c"
+    },
+    "tests/roadmap/asm-identity/mutations.py#collision-merged": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-identity/mutations.py"
+      },
+      "block_sha256": "94556df630deca0f688f7bd10f84fc89ccb1ea627d049928756412210c073a4c"
+    },
+    "tests/roadmap/asm-identity/mutations.py#lengths-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-identity/mutations.py"
+      },
+      "block_sha256": "94556df630deca0f688f7bd10f84fc89ccb1ea627d049928756412210c073a4c"
+    },
+    "tests/roadmap/asm-identity/mutations.py#names-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-identity/mutations.py"
+      },
+      "block_sha256": "94556df630deca0f688f7bd10f84fc89ccb1ea627d049928756412210c073a4c"
+    },
     "tests/roadmap/asm-semantics/A64Decode.lean#architecture-unchecked": {
       "killed_by": {
         "kind": "check",
