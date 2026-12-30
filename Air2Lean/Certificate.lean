@@ -2376,16 +2376,20 @@ def restricted? (f : Func) : Option String :=
   else if !(unionParams f).isEmpty then some "a tagged union"
   else none
 
+/-- Why a parameter of `f` is outside the fragment. -/
+def paramReason (f : Func) : Option String := f.params.findSome? fun p =>
+  if let some r := structReason f p then some s!"a parameter of {r}"
+  else if (scalar? f p).isNone then
+    some "a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these"
+  else if !(f.types[p]? matches some (.errorSet _)) && hasDeclaredErr f p then
+    some "a parameter that holds an error of a declared set"
+  else if hasUnion f (payloadTy f p) && payloadTy f p != p then
+    some "a parameter of a tagged union in an optional or error union"
+  else none
+
 /-- The local reason a function is outside the fragment, or its non-panic callees. -/
 def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
-  for p in f.params do
-    if let some r := structReason f p then throw s!"a parameter of {r}"
-    unless (scalar? f p).isSome do
-      throw "a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these"
-    unless f.types[p]? matches some (.errorSet _) || !hasDeclaredErr f p do
-      throw "a parameter that holds an error of a declared set"
-    if hasUnion f (payloadTy f p) && payloadTy f p != p then
-      throw "a parameter of a tagged union in an optional or error union"
+  if let some r := paramReason f then throw r
   if !mem then
     if f.params.any f.nullSlice then throw "a slice parameter of a nullable pointer"
     let views ← viewParams f
@@ -2716,13 +2720,8 @@ def certOpen (program : Program) (tn : String) : Except String CertModel := do
     | throw "an open function type without a call"
   let params ← ModelRegistry.argumentTypeIds (ModelRegistry.valueTypeIndex f.types insts) args
   let func := { f with name := tn, params, ret, body := #[] }
-  for p in params do
-    unless (scalar? f p).isSome do throw "an open function type with a parameter type outside the fragment"
+  if let some why := paramReason func then throw s!"an open function type with {why}"
   unless (retScalar? f ret).isSome do throw "an open function type with a result type outside the fragment"
-  if let some why := restricted? func then throw s!"an open function type with a parameter of {why}"
-  -- The two cases of a `?*T` compute; the other types of `lawTys` need their laws.
-  unless (lawTys func).all (Sem.plainOptPtr f) do
-    throw "an open function type with an aggregate, optional or error union"
   return { index, source, func }
 
 /-- The open types of the program (`Program.isOpen`). -/
@@ -5569,21 +5568,26 @@ def modelsCert (models : Array CertModel) (gen air stem : Func → String) : Arr
     "/-- What the registry models of the program do: the definitions that the generated code calls. -/",
     "instance : Models program := ⟨models⟩", ""] ++ equations
 
-/-- The parameters of `f` that are enums: the index, the name of the enum's certificate definitions, and whether its
-tag type is signed and its width. -/
-def enumParams (f : Func) : Array (Nat × String × Bool × Nat) := f.params.zipIdx.filterMap fun (t, i) => do
-  let .enum n tag _ _ ← f.types[t]? | none
-  let .int s w ← f.types[tag]? | none
-  return (i, enumName n, s, w)
+/-- The generated definition of the environment's functions of an open type, on the encoded arguments `args`. -/
+def CertModel.openAnswer (o : CertModel) (ns args : String) : String :=
+  let ret := (sig o.func).ret
+  s!"(fun {ret.binder} => {ret.enc "v"}) <$> {ns}.Ext.call{o.index} {args}"
 
-/-- The equation that a step rewrites a call of the open type `func` with: for an enum argument also at a constant tag. -/
-def CertModel.openCall (o : CertModel) : String :=
-  s!"{openStem o.index}_{if (enumParams o.func).isEmpty then "call" else "tags"}"
+/-- The proof that every result `v` of the open type `func`, whose types are those of `source`, is a value of its type
+(`openCall_of_ext`), or `none`: the Lean type of an error has every name, and a generated union can have an undefined
+payload. -/
+def openResult? (c : StructCtx) (func : Func) (source : String) : Option String :=
+  let t := func.ret
+  if hasDeclaredErr func t || hasUnion func t then none
+  else if (structsIn func #[t] ++ arraysIn func #[t]).isEmpty then some "fun v => by first | rfl | (cases v <;> rfl)"
+  else (fieldScalar? func t).map fun sc =>
+    s!"fun v => ((fun n : Nat => {typedTerm c func source (typeDepth func t) t}) {argFuel func t} : Typed {source} _ {t} {sc.encF} {sc.decF}).ok_of\n    (congrArg {sc.encF} ({(leftInverse? c func t).getD "(fun _ => rfl)"} v))"
 
 /-- The environment of the program's open interfaces (`Sem.Environment`), from the parameter `Ext` of the
 certificate: for each open type that the certified functions call, the equation `<d>_call` for all pointers and
-arguments. Stuck for any other name. `T`: the program's spawn targets. -/
-def environmentCert (program : Program) (opens : Array CertModel) (T ns : String) : Array String := Id.run do
+arguments, and `<d>_le`, by which the oracle of the concurrent functions answers it (`Air2Lean/CertOpen.lean`). Stuck
+for any other name. `T`: the program's spawn targets. -/
+def environmentCert (program : Program) (c : StructCtx) (opens : Array CertModel) (T ns : String) : Array String := Id.run do
   if (openTypes program).isEmpty then return #[
     "/-- The program has no open interface (`Sem.Environment`). -/",
     s!"instance : Environment {T} program := .empty (by decide +kernel)", ""]
@@ -5591,47 +5595,39 @@ def environmentCert (program : Program) (opens : Array CertModel) (T ns : String
   let mut out := #[]
   let mut arms := #[]
   let mut equations := #[]
-  for { func := f, source, index } in opens do
+  for o in opens do
+    let { func := f, source, index } := o
     let d := openStem index
     let s := sig f
-    let opts := (s.ps.filter fun (i, _) => (f.params[i]?).any (Sem.plainOptPtr f)).map fun (i, _) => s!"cases p{i}"
-    let proof := if opts.isEmpty then byDecode f [] ["environment", s!"typed_{d}_ok"] else s!"by {" <;> ".intercalate opts.toList} <;> rfl"
-    let res (args : String) := s!"(fun {s.ret.binder} => {s.ret.enc "v"}) <$> {ns}.Ext.call{index} {args}"
+    let proof := byDecode f [] ["environment", s!"typed_{d}_ok"]
+    let res := o.openAnswer ns
+    let total := openResult? c f s!"source_{source}"
+    let typed := s!"({ns}.Ext.call{index} {s.argNames} >>= fun {s.ret.binder} =>\n      " ++
+      s!"if valOkIn source_{source} (source_{source}.types.size + 1) {f.ret} {s.ret.enc "v"} = true then pure {s.ret.enc "v"} else Zig.ConcM.liftMem (StateT.lift stuck))"
+    let decoded := res (" ".intercalate (s.ps.toList.map fun (i, sc) => sc.dec i))
     out := out ++ #[s!"/-- The signature of the open type `{f.name}`, in the types of its first caller: the pointer, then the arguments. -/",
       s!"def air_{d} : _root_.Air2Lean.Func := \{ source_{source} with name := {str f.name}, params := {arr toString f.params}, ret := {f.ret} }", ""] ++
+      structFacts c f s!"air_{d}" ++
       typedCert f s!"air_{d}" d
         { views := #[], params := s.binders, binders := s.binders, viewArgs := s.argNames,
           readBinders := s.binders, readArgs := s.argNames, reads := "", encArgs := s.encArgs, genArgs := s.argNames }
     arms := arms.push s!"  | {str f.name}, args =>
-    if typed_{d} args then {res (" ".intercalate (s.ps.toList.map fun (i, sc) => sc.dec i))} else Zig.ConcM.liftMem (StateT.lift stuck)"
+    if typed_{d} args then {decoded} else Zig.ConcM.liftMem (StateT.lift stuck)"
     equations := equations ++ #[
       s!"theorem {d}_isOpen : program.isOpen {str f.name} = true := by decide +kernel",
       s!"theorem {d}_type : program.openRet? {str f.name} = some (source_{source}, {f.ret}) :=\n  openRet?_of policies_all (by decide +kernel) {source} (by decide +kernel) rfl (by decide +kernel)",
       s!"theorem environment_{d} {s.binders} : environment {str f.name} [{s.encArgs}] = {res s.argNames} := {proof}", "",
       s!"/-- **The equation of the open type `{f.name}`**: a call of the AIR semantics at a pointer that is no",
-      s!"function of the program is `Ext.call{index}`, the environment's function there, for every environment. -/",
+      s!"function of the program is `Ext.call{index}`, the environment's function there, for every environment{if total.isSome then "" else ";\nstuck where its result is no value of the type"}. -/",
       s!"theorem {d}_call {s.binders} :",
-      s!"    openCall {T} program {str f.name} [{s.encArgs}] = {res s.argNames} :=",
-      s!"  openCall_of_ext {d}_isOpen {d}_type (environment_{d} {s.argNames}) fun v => by first | rfl | (cases v <;> rfl)", ""]
-    -- A constant enum argument is a literal tag in the AIR, a constructor in the generated call.
-    let enums := enumParams f
-    unless enums.isEmpty do
-      let at_ (i : Nat) := enums.find? (·.1 == i)
-      let binders := s.ps.toList.map fun (i, sc) => match at_ i with
-        | some (_, e, _, w) => s!"(p{i} : BitVec {w}) (h{i} : {e}.bits ({e}.ofBits p{i}) = p{i})"
-        | none => s!"(p{i} : {sc.lean})"
-      let encs := s.ps.toList.map fun (i, sc) => match at_ i with
-        | some (_, _, sgn, w) => s!"(Value.int {bool sgn} {w} p{i})"
-        | none => sc.enc s!"p{i}"
-      let gens := " ".intercalate <| s.ps.toList.map fun (i, _) => match at_ i with
-        | some (_, e, _, _) => s!"({e}.ofBits p{i})"
-        | none => s!"p{i}"
-      equations := equations ++ #[
-        s!"/-- `{d}_call` for the tags of the enum arguments, each the tag of a value. -/",
-        s!"theorem {d}_tags {" ".intercalate binders} :",
-        s!"    openCall {T} program {str f.name} [{", ".intercalate encs}] = {res gens} := by",
-        s!"  have h := {d}_call {gens}",
-        s!"  rwa [{", ".intercalate (enums.toList.map fun (i, _) => s!"h{i}")}] at h", ""]
+      s!"    openCall {T} program {str f.name} [{s.encArgs}] = {if total.isSome then res s.argNames else typed} :=",
+      match total with
+        | some h => s!"  openCall_of_ext {d}_isOpen {d}_type (environment_{d} {s.argNames}{s.hypArgs}) {h}"
+        | none => s!"  openCall_typed {d}_isOpen {d}_type (environment_{d} {s.argNames}{s.hypArgs})", "",
+      s!"/-- The interpreter's call is below the generated one, for all arguments. -/",
+      s!"theorem {d}_le (args : List Value) :",
+      s!"    Lean.Order.PartialOrder.rel (openCall {T} program {str f.name} args) ({decoded}) :=",
+      s!"  openCall_le (c := typed_{d} args) rfl", ""]
   return out ++ #["/-- The environment's functions as an oracle (arguments decoded by type). -/",
     s!"def environment : {O}"] ++ arms ++ #["  | _, _ => Zig.ConcM.liftMem (StateT.lift stuck)", "",
     "/-- What the environment does in the program: any `Ext`. -/",
@@ -6041,7 +6037,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
   let osEnv := !(envFunctions program.funcs).isEmpty
   let vars := (if open_ then #[s!"variable [{ns}.Ext]"] else #[]) ++ (if osEnv then #["variable [Zig.Os.HasEnv]"] else #[])
   let mut out := (if vars.isEmpty then #[] else #["section"] ++ vars ++ #[""]) ++ targetsCert spawn T covered others declOf osEnv ++
-    environmentCert program opens T ns
+    environmentCert program c opens T ns
   if frag.isEmpty then
     out := out ++ #["/-- No certified function without a sync op. -/", "def table : Table := []",
       s!"def gen : Oracle := {if registry then "models" else "fun _ _ => StateT.lift stuck"}",
@@ -6063,7 +6059,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
         (f.name, s!"{encMap s} <$> {genName f} {" ".intercalate (s.ps.map fun (i, sc) => sc.dec i).toList}")) ++
       shared.map (fun f => (f.name, s!"Zig.ConcM.liftMem (gen {str f.name} args)")) ++
       called.map (fun m => (m.func.name, s!"Zig.ConcM.shared (models {str m.func.name} args)")) ++
-      opens.map fun o => (o.func.name, s!"openCall {T} program {str o.func.name} args"))
+      opens.map fun o => (o.func.name, o.openAnswer ns (" ".intercalate ((sig o.func).ps.toList.map fun (i, sc) => sc.dec i))))
   out := out ++ cellFreeCert conc "gen" ++ cellFreeCert conc "genC"
   let mut fixes : Array String := #[]
   for f in conc do
@@ -6075,7 +6071,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     let oracle := if calls then "genC" else "call"
     -- The AIR stays opaque: a step rewrites its fields and the facts of `concFacts` only.
     let (factNames, facts) := concFacts c f (airName f)
-    let factNames := factNames ++ (opens.filter (callees.contains ·.func.name)).toList.map (·.openCall) ++
+    let factNames := factNames ++
       if (spawnsIn f).isEmpty then [] else
       ["spawn_policy", "Option.toList_none", "Value.items?_ofList"] ++
         (covered.toList.filter fun t => (tasksIn f).any fun (w, fn) => w == t.f.name && t.group == (fn != .spawn)).flatMap fun t =>
@@ -6105,12 +6101,12 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
   let inGen := calledModels program frag conc models
   let armProofs : Array String :=
     (conc.mapIdx fun i _ => s!"fun h => absurd (List.mem_of_getElem? (i := {i}) rfl) h") ++
-    shared.map (s!"fun _ _ => others_of_lookup lookup_{declOf ·}") ++
-    called.map (fun m => s!"fun _ args => others_of_isModel air2lean_model_{m.index}_isModel " ++
+    shared.map (s!"fun _ _ => answers_of_lookup lookup_{declOf ·}") ++
+    called.map (fun m => s!"fun _ args => answers_of_isModel air2lean_model_{m.index}_isModel " ++
       match inGen.findIdx? (·.index == m.index) with
       | some i => if frag.isEmpty then "rfl" else s!"(gen_at_{frag.size + i} args).symm"
       | none => "rfl") ++
-    opens.map (s!"fun _ _ => others_of_isOpen {openStem ·.index}_isOpen") ++ #["trivial"]
+    opens.map (fun o => s!"fun _ args => .inr ⟨{openStem o.index}_isOpen, {openStem o.index}_le args⟩") ++ #["trivial"]
   out := out ++ #[
     "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
     "theorem genC_fixpoint : FixpointC program genC concTable :=",
@@ -6216,7 +6212,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       "\nimport Air2Lean.SemLocals\nimport Air2Lean.PolicyTable\nimport Air2Lean.CertCallees\nimport Air2Lean.CertAnswers" ++
       (if frag.any (fun f => !(selectorTys f).isEmpty) then "\nimport Air2Lean.SemDispatch\nimport Air2Lean.SemSelector" else "") ++
       (if frag.any callsIndirect then "\nimport Air2Lean.CertIndirect" else "") ++
-      (if frag.any fun f => concFuncs.contains f.name && !f.openFnTys.isEmpty then "\nimport Air2Lean.SemOpen" else "") ++
+      (if frag.any fun f => concFuncs.contains f.name && !f.openFnTys.isEmpty then "\nimport Air2Lean.CertOpen" else "") ++
       (if frag.any (!·.abiCalls.isEmpty) then "\nimport Air2Lean.CertAbi" else "") ++
       (if frag.any AsmCert.hasBlocks then "\nimport Air2Lean.CertAsm" else "") ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++

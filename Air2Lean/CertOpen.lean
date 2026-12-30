@@ -1,0 +1,60 @@
+import Air2Lean.SemOpen
+
+/-!
+# Calls of the environment with every kind of value
+
+An open type (docs/interfaces.md) has implementations outside the program, `Ext.call<i>` of the generated code. A value
+of the Lean type of a parameter or of the result need not be one of the Zig type: `Zig.ErrName` has every name, where a
+declared error set has some, and a generated union has values with an undefined payload. The interpreter's call
+(`openCall`) is then stuck, and the generated code goes on. So two statements replace the one of `openCall_of_ext`, for
+every implementation and with no assumption on it:
+
+* `openCall_le`: the interpreter's call is below the generated one. The certificate's oracle answers an open type by the
+  generated definition, as it answers a function of the program (`Sem.Answers`).
+* `openCall_typed`: the interpreter's call *is* the generated one with a test of each result against the type of the
+  calls. A stuck run satisfies the first statement trivially, this one not. Where every result passes the test, the
+  certificate states the equation without it (`openCall_of_ext`).
+-/
+
+namespace Air2Lean.Sem
+
+open Zig Lean.Order
+
+variable {Tgt : Type} {p : Prog} [Environment Tgt p] {tn : String} {args : List Value}
+
+/-- A call is below the environment's answer: a value of another type than the call's has no behaviour. -/
+theorem openCall_le_ext : openCall Tgt p tn args ⊑ Environment.ext p tn args := by
+  unfold openCall
+  split
+  · conv => rhs; rw [← bind_pure (Environment.ext p tn args)]
+    refine MonoBind.bind_mono_right fun v => ?_
+    unfold openValue
+    split
+    · split
+      · exact rel_of_eq rfl
+      · exact liftMem_stuck_le _
+    · exact liftMem_stuck_le _
+  · exact liftMem_stuck_le _
+
+/-- The environment of a certificate is stuck at arguments of other types (`c`), else the generated definition `x`. -/
+theorem openCall_le {c : Bool} {x : ConcM Tgt Value}
+    (h : Environment.ext p tn args = if c = true then x else ConcM.liftMem (StateT.lift stuck)) :
+    openCall Tgt p tn args ⊑ x := by
+  refine PartialOrder.rel_trans openCall_le_ext ?_
+  rw [h]
+  split
+  · exact PartialOrder.rel_refl
+  · exact liftMem_stuck_le _
+
+/-- **The equation of an open type** whose results the Lean type does not bound: a call is the environment's encoded
+run, stuck where a result is no value of the type of the calls. -/
+theorem openCall_typed {f : Func} {t : TyId} {α : Type} {enc : α → Value} {x : ConcM Tgt α} (h : p.isOpen tn = true)
+    (ht : p.openRet? tn = some (f, t)) (hx : Environment.ext p tn args = enc <$> x) :
+    openCall Tgt p tn args = x >>= fun a =>
+      if valOkIn f (f.types.size + 1) t (enc a) = true then pure (enc a) else ConcM.liftMem (StateT.lift stuck) := by
+  rw [openCall, ite_eq_left h, hx, map_eq_pure_bind, bind_assoc]
+  refine bind_congr fun a => ?_
+  simp only [pure_bind, openValue, ht]
+  split <;> rfl
+
+end Air2Lean.Sem
