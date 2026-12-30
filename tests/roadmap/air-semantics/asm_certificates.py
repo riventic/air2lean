@@ -3,9 +3,10 @@
 
     python3 -B tests/roadmap/air-semantics/asm_certificates.py BINARY [--jobs N]
 
-At every exported Zig version the functions of `PARTS` have a certificate and those of `EXCLUDED` are refused with their
-reason; at the last version the certificates check: a pair of aarch64 blocks that differ in their operands' names only,
-an x86_64 block that can fault (and a caller of it), memory operands with the aliasing guard, and environment reads.
+At every exported Zig version the functions of `PARTS` have a certificate and the others are refused with their
+reason. At the last version the certificates check, with the premises `PREMISES`: a pair of aarch64 blocks that differ
+in their operands' names only, an x86_64 block that can fault (and a caller of it), memory operands with the aliasing
+guard, and environment reads.
 
 Then the mutants. `GENERATED` changes the generated module: another block's definition, its operands, its fault, a
 store or the guard; the certificate must fail first at the function's step theorem. `TABLE` changes the program's table
@@ -105,8 +106,10 @@ run_cmd do
 '''
 
 
-def check_premises(namespace, cert):
-    """The certificate `cert` rests on the instruction model of the part's architecture and on no other."""
+def check_with_premises(namespace, gen, cert):
+    """The certificate `cert` checks against the generated module `gen`, and rests on the instruction model of the
+    part's architecture and on no other."""
+    test_lean.compile_module(gen, gen.parent)
     probe = cert.with_name(f'{cert.stem}Closure.lean')
     probe.write_text('import Lean\n' + cert.read_text() + CLOSURE)
     output = test_lean.check_certificate(probe, cert.parent).stdout
@@ -114,7 +117,7 @@ def check_premises(namespace, cert):
     assert 'Air2Lean.Sem' in modules, output
     premises = {p for m in modules for p in RUNTIME.get(m.strip(), []) if p.startswith('ASM-07')}
     assert premises == PREMISES[namespace], (namespace, premises)
-    print(f'{namespace}: premises {sorted(premises)}')
+    print(f'{namespace}: the certificates check, with the premises {sorted(premises)}')
 
 
 def reject_generated(name, gen, cert, old, new, theorem):
@@ -133,9 +136,7 @@ def reject_table(name, cert, old, new, theorem):
 
 
 def check_part(namespace, gen, cert):
-    test_lean.check_module(gen, cert, gen.parent)
-    print(f'{namespace}: the certificates check')
-    check_premises(namespace, cert)
+    check_with_premises(namespace, gen, cert)
     mutants = [(reject_generated, name, gen, cert, *mutation) for name, (part, *mutation) in GENERATED.items()
                if part == namespace]
     if namespace == 'Pack':
