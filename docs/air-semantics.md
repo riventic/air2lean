@@ -207,7 +207,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; in memory whole, by its tag and by its fields; not in an optional or another union, not from a call, not a register local built field by field |
 | Globals | a pointer constant into a global with a block, as the operand of an access | `⟨some b, off⟩`, with `b` the block in `mem0` | normalization: `Global.block` is part of the certificate's program, whose blocks the generator compares with the emitter's table first (`Certificate.withBlocks`; tables that differ leave every global without a block) | **done** for every global that has a block (row *Globals* above), and for the calling thread's instance of a `threadlocal` one (`runtime_nav_ptr`); not a function with a slice parameter that names a global (its view is over every memory) |
 | Byte locals, arrays, unions in memory, enums in memory, threads, external models | — | — | each needs its values in `Sem.Value` first | outside |
-| Inline assembly | a block of the allowlist (row *Inline assembly* above) | `airIsa_<hash>` in the wrapper of `ZigLean/Asm.lean` | the certificate's program must answer its blocks with those definitions | outside |
+| Inline assembly | a block of the allowlist (row *Inline assembly* above) | `airIsa_<hash>` in the wrapper of `ZigLean/Asm.lean` | the certificate's program answers its blocks with those definitions ([§Certificates of assembly blocks](#certificates-of-assembly-blocks)); outside: an output into a local that the generated code keeps in `Locals`, a vector operand, a memory region, a spin hint, a block of a device contract |
 | Calls through a pointer | a call of a pointer value: a parameter, a load, a field of a vtable, an optional's payload, a register | the chain of comparisons with the program's function addresses (`FCtx.lowerCall`) | the lookup of the address in the program's table is that chain (`Program.fnAt_rows`, `Air2Lean/SemTargets.lean`, instantiated once per function and called type, `Air2Lean/CertIndirect.lean`); each arm is then a direct call. The calls can run only the functions of `Program.fnTargets` (`fnAt_mem`), which must have certificates too (`Sem.callsIn`) | **done** for every pointer type that the interpreter calls (row *Calls through a pointer* above) |
 
 ### Loops
@@ -2065,6 +2065,26 @@ Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
 does not cover every type, so the tags do not give the share of covered functions.
 
+### Certificates of assembly blocks
+
+What a block computes is a parameter of the interpreter (`Program.asm`). A certificate of a function with a block
+gives it a table (`AsmRun.table`, `Air2Lean/CertAsm.lean`). A row is the site as the AIR has it (dialect, template,
+constraints, operand names, widths, clobbers, regions) and the generated definition `airIsa_<hash>`, with its
+`_fault`, that answers there. The step of the function is then an equality with the generated step:
+
+* the file shows which definition answers which site, and the theorem's `program` depends on it;
+* a site without a row is stuck, which equals no generated step, so a missing row fails the proof;
+* no `airIsa_<hash>` is unfolded, so a row with another definition than the generated call fails the proof.
+
+The theorem does not say that `airIsa_<hash>` is what the CPU does with the template: that is premise ASM-07 of the
+architecture, as for the generated code itself. Only a certificate with a row rests on it, and only on the half of its
+own architecture, since `CertAsm.lean` and the interpreter name no instruction model. An environment read has no row; its
+value is the environment's word (premise ASM-05).
+
+`Air2Lean/AsmCert.lean` writes the rows, one equation per row (`asm_<k>`) and the allowlist entry of each block. The
+kernel evaluates the entry, on aarch64 with the decoder, which therefore reads the template by structural recursion on
+its characters (`Air2Lean/AsmFeatures.lean`).
+
 ### Checked certificates
 
 `tests/roadmap/air-semantics/certificate_check.py` elaborates the certificate of every translation of the
@@ -2238,6 +2258,10 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   bound around a `try` (an item offer, `fs.File.readAll` and `writeAll` of 0.15.2 beside models), of a call
   through a pointer that no function fits, and of labelled switches (`switches/switches.zig`,
   `switches/recursive.zig`, `loop-tactics/switch`); each mutant of a generated module fails its certificate.
+* `tests/roadmap/air-semantics/asm_certificates.py`: the certificates of assembly blocks at every exported version: two
+  blocks that differ in their operands' names only, a fault (`blocks/blocks.zig`), memory operands and environment
+  reads. Each mutant of a generated module fails its certificate, and so does a table of answers without a site's row or
+  with another definition in it.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.

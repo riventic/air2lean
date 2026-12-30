@@ -151,6 +151,10 @@ Four more runners report kills of mutants that are not edits of a retained trans
   call through a pointer that no function fits, and of labelled switches (another selector at the entry, at a dispatch
   or at an exit to the outer switch, a selector not written, a dispatch that repeats the wrong switch, another range).
   The certificate must fail, first at the theorem that is named.
+- `tests/roadmap/air-semantics/asm_certificates.py` (V02): changes of generated assembly blocks (another block's
+  definition, exchanged arguments, no fault, no aliasing guard, another store, one environment read for two) and of the
+  certificate's table of answers (`Program.asm`: no row, or another definition). The certificate must fail, first at
+  the theorem named.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make
   the `unordered` load or store of `ZigLean/Mem/Unordered.lean` stronger or weaker (`MODEL_MUTANTS`:
