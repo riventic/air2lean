@@ -116,6 +116,14 @@
     },
 
     {
+      "out": "fixtures/blocks/{version}",
+      "source": "blocks/blocks.zig",
+      "filter": "blocks.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+
+    {
       "out": "fixtures/osrows/{version}/x86_64-linux",
       "source": "osrows/oslinux.zig",
       "filter": "oslinux.",

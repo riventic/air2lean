@@ -126,6 +126,9 @@ These runners also report kills of mutants that are not edits of a retained tran
 - `tests/roadmap/air-semantics/future_mutations.py` (V01): mutants of `Io.async`, of `await` and `cancel`, of the
   value of an `Io.Future`, and of its task in the interpreter's dispatcher (`Air2Lean/SemTree.lean`). Each must fail
   the `bound.future.*`, `bound.arg.future.*` or `handle.mem.future.*` checks of `SemArms.lean` that it names.
+- `tests/roadmap/air-semantics/weak_cas_mutations.py` (V01): a weak compare-exchange that never fails spuriously, in
+  the interpreter. It must fail `atomic.cas.weak.spurious` of `SemArms.lean` and `push_loop12_body` of
+  `Proofs/Atomics/AirCert.lean`.
 - `tests/roadmap/air-semantics/asm_mutations.py` (V01): mutants of the interpreter's assembly blocks
   (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`). Each must fail the `asm.*` checks of `SemArms.lean` that it
   names.
@@ -154,6 +157,10 @@ These runners also report kills of mutants that are not edits of a retained tran
   call through a pointer that no function fits, and of labelled switches (another selector at the entry, at a dispatch
   or at an exit to the outer switch, a selector not written, a dispatch that repeats the wrong switch, another range).
   The certificate must fail, first at the theorem that is named.
+- `tests/roadmap/air-semantics/asm_certificates.py` (V02): changes of generated assembly blocks (another block's
+  definition, exchanged arguments, no fault, no aliasing guard, another store, one environment read for two) and of the
+  certificate's table of answers (`Program.asm`: no row, or another definition). The certificate must fail, first at
+  the theorem named.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make
   the `unordered` load or store of `ZigLean/Mem/Unordered.lean` stronger or weaker (`MODEL_MUTANTS`:

@@ -4168,7 +4168,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
 
-Progress: PR #1656: a function without a loop gets its certificate (61 of 82). Open: the 21 functions with a loop. Sampled new certificates that Lean does not accept yet: 6 of asm-crc32 `Crc(...).final` (recursion depth in `lookup_`) and 2 of wasm-correspondence `kernels.int_mix` (0.16.0 and 0.17.1, above 12000 MiB).
+Progress: PR #1656: a function without a loop gets its certificate (61 of 82). Open: the 21 functions with a loop. Sampled new certificates that Lean does not accept yet: 2 of wasm-correspondence `kernels.int_mix` (0.16.0 and 0.17.1, above 12000 MiB).
 
 Request: `simp` takes time exponential in the steps after a store through a pointer in a loop, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig. Needed: the store rule of Air2Lean/SemLocals.lean gives a normal form that later steps do not reopen.
 

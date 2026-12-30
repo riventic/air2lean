@@ -224,7 +224,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; in memory whole, by its tag and by its fields; not in an optional or another union, not from a call, not a register local built field by field |
 | Globals | a pointer constant into a global with a block, as the operand of an access | `⟨some b, off⟩`, with `b` the block in `mem0` | normalization: `Global.block` is part of the certificate's program, whose blocks the generator compares with the emitter's table first (`Certificate.withBlocks`; tables that differ leave every global without a block) | **done** for every global that has a block (row *Globals* above), and for the calling thread's instance of a `threadlocal` one (`runtime_nav_ptr`); not a function with a slice parameter that names a global (its view is over every memory) |
 | Byte locals, arrays, unions in memory, enums in memory, threads, external models | — | — | each needs its values in `Sem.Value` first | outside |
-| Inline assembly | a block of the allowlist (row *Inline assembly* above) | `airIsa_<hash>` in the wrapper of `ZigLean/Asm.lean` | the certificate's program must answer its blocks with those definitions | outside |
+| Inline assembly | a block of the allowlist (row *Inline assembly* above) | `airIsa_<hash>` in the wrapper of `ZigLean/Asm.lean` | the certificate's program answers its blocks with those definitions ([§Certificates of assembly blocks](#certificates-of-assembly-blocks)); outside: an output into a local that the generated code keeps in `Locals`, a vector operand, a memory region, a spin hint, a block of a device contract |
 | Calls through a pointer | a call of a pointer value: a parameter, a load, a field of a vtable, an optional's payload, a register | the chain of comparisons with the program's function addresses (`FCtx.lowerCall`) | the lookup of the address in the program's table is that chain (`Program.fnAt_rows`, `Air2Lean/SemTargets.lean`, instantiated once per function and called type, `Air2Lean/CertIndirect.lean`); each arm is then a direct call. The calls can run only the functions of `Program.fnTargets` (`fnAt_mem`), which must have certificates too (`Sem.callsIn`) | **done** for every pointer type that the interpreter calls (row *Calls through a pointer* above) |
 | Calls of the OS | a call that a row of the OS model binds: mappings, `sched_yield`, the `errno` cell, clocks, futex, ulock, `os_unfair_lock` | `Zig.Os.<definition>`, lifted by `Zig.callM`, `Zig.callC` or `Zig.callSharedC` | none: both sides call the same definition ([§Concurrent functions](#concurrent-functions), *The rule of the OS rows*) | **done**, but `sched_getaffinity`, which has no arm |
 
@@ -1796,16 +1796,15 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `vectors` | lane-wise: `checkedAdd`, `satAdd`, `splatAdd`, `sMod`, `sRem`, `uDotWrap`, `vAbs`, `vBits`, `vLess`, `vMinMax`, `vNarrow`, `vShift`; `@reduce`: `andLanes`, `orLanes`, `xorLanes`, `maxLane`, `minLane`, `uMinLane`; `pick` (`@select`), `reverse`, `interleave` (`@shuffle`); `addTo`, `twiceInMem` (vectors in memory) | `_run` |
 | `iogroup` | `debug.assert`; `Io.Mutex.tryLock`, `lock`, `lockUncancelable`, `unlock` (atomic ops and futex waits on an enum) | `_run` |
 | `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
-| `asm` | — | — |
+| `asm` | `bswap32`, `lzcnt64`, `popcnt64` (an assembly block each) | `_run` |
 
-125 of the 146 functions of these 14 examples certify. Every other function is listed in its
+130 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
-| an instruction outside the fragment | 7 |
 | a store of a type outside the fragment (`std.Io.Group`); a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`) | 1 each |
+| a load of a type outside the fragment (`std.Io.Group`); a tagged union from a call; a return type outside the fragment; an overflow builtin on vectors; a register local set late in a function with a loop (`slices.reverse`); a local that the translator and the semantics place differently; a local that an assembly block writes (`asm.divmod`: the block runs in memory, and the generated code keeps the local in `Locals`) | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but
@@ -2087,17 +2086,37 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-30: 22840 functions in 1540 translations, 716 of them rejected and 22124 accepted. `Sem` covers
-21982 of the accepted ones. The generator writes a certificate for 13344. That is an upper bound, not the number that
-Lean accepts: 966 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
+On 2026-12-30: 22849 functions in 1543 translations, 716 of them rejected and 22133 accepted. `Sem` covers
+21991 of the accepted ones. The generator writes a certificate for 13433. That is an upper bound, not the number that
+Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
 with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 569 of the
-13344 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+13433 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 Of the 199 AIR tags that decode to an operation, 177 have an arm in `Sem` and 22 a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
 does not cover every type, so the tags do not give the share of covered functions.
+
+### Certificates of assembly blocks
+
+What a block computes is a parameter of the interpreter (`Program.asm`). A certificate of a function with a block
+gives it a table (`AsmRun.table`, `Air2Lean/CertAsm.lean`). A row is the site as the AIR has it (dialect, template,
+constraints, operand names, widths, clobbers, regions) and the generated definition `airIsa_<hash>`, with its
+`_fault`, that answers there. The step of the function is then an equality with the generated step:
+
+* the file shows which definition answers which site, and the theorem's `program` depends on it;
+* a site without a row is stuck, which equals no generated step, so a missing row fails the proof;
+* no `airIsa_<hash>` is unfolded, so a row with another definition than the generated call fails the proof.
+
+The theorem does not say that `airIsa_<hash>` is what the CPU does with the template: that is premise ASM-07 of the
+architecture, as for the generated code itself. Only a certificate with a row rests on it, and only on the half of its
+own architecture, since `CertAsm.lean` and the interpreter name no instruction model. An environment read has no row; its
+value is the environment's word (premise ASM-05).
+
+`Air2Lean/AsmCert.lean` writes the rows, one equation per row (`asm_<k>`) and the allowlist entry of each block. The
+kernel evaluates the entry, on aarch64 with the decoder, which therefore reads the template by structural recursion on
+its characters (`Air2Lean/AsmFeatures.lean`).
 
 ### Checked certificates
 
@@ -2122,12 +2141,12 @@ repeats only the certificates that it changes, one of `Sem.lean` repeats all.
 On 2026-12-27 (macOS and Linux hosts together): 1273 different certificates for 6714 functions; 5744 functions
 check and 970 are named. That took 11.1 hours of Lean, at most 450 s for one certificate; one process may take
 12000 MiB. So the full run is one of main health or a nightly job, not of a pull request, and no job runs it yet.
-Four of the 970 check since then (`opaque_ptrs.optErase` at each version) and are no longer named.
+Twenty of the 970 check since then (`opaque_ptrs.optErase` at each version, and 16 functions of `asm-crc32`
+with a long name) and are no longer named.
 
 | Cause in `certificate-failures.json` | Functions | Translations |
 |---|---|---|
 | elaboration above 12000 MiB (the kernel evaluation `policies`, or the proofs of loops and concurrent functions) | 934 | 67 |
-| recursion depth in the lookup of a long function name | 16 | 6 |
 | recursion depth of a quoted function | 12 | 4 |
 | the big-endian encoding of an integer with excess alignment stays an unreduced `if` | 2 | 1 |
 | step of a loop body: heartbeat timeout | 2 | 1 |
@@ -2154,8 +2173,7 @@ for one). Lean's compiler reaches its recursion depth on the definition of a lon
 `source_8` of `std-sha2`, `source_9`, `source_7` and `source_12` of `emit-large/air/fuzz_e108`, `fuzz_e127` and
 `fuzz_e140`. `program` depends on it, and every theorem on `program`.
 
-Samples of other fixtures found 8 more that Lean rejects: 6 of `asm-crc32`'s `Crc(...).final` and 2 of
-`kernels.int_mix` (ledger `cert-late-register`).
+Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
 
 The functions of a module with a recursive declaration group (`metadata`) are neither checked nor named.
 
@@ -2258,7 +2276,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
 * `tests/roadmap/air-semantics/start_mutations.py`: the same for the memory at program start
   (`Air2Lean/SemGlobals.lean`, row *Globals*) and the bytes of a constant (`constBytes`,
   `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`. `future_mutations.py`: the same for
-  `Io.async`, `Io.Future` and a future's task in the dispatcher.
+  `Io.async`, `Io.Future` and a future's task in the dispatcher. `weak_cas_mutations.py`: the weak
+  compare-exchange as a strong one, with `Air2Lean/Renumber.lean` built again.
 * `tests/roadmap/air-semantics/asm_mutations.py`: the same for assembly blocks (`Air2Lean/SemAsm.lean`,
   `Air2Lean/SemAsmIsa.lean`): the operands' order, an output, a memory operand, a region, a clobber, a fault.
 * `tests/roadmap/air-semantics/carry_mutations.py`: the same for the values carried as bytes (row *Values with
@@ -2269,6 +2288,10 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   bound around a `try` (an item offer, `fs.File.readAll` and `writeAll` of 0.15.2 beside models), of a call
   through a pointer that no function fits, and of labelled switches (`switches/switches.zig`,
   `switches/recursive.zig`, `loop-tactics/switch`); each mutant of a generated module fails its certificate.
+* `tests/roadmap/air-semantics/asm_certificates.py`: the certificates of assembly blocks at every exported version: two
+  blocks that differ in their operands' names only, a fault (`blocks/blocks.zig`), memory operands and environment
+  reads. Each mutant of a generated module fails its certificate, and so does a table of answers without a site's row or
+  with another definition in it.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.
@@ -2332,9 +2355,10 @@ under each of its reasons; in parentheses: by this reason only): flagged float o
 and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
 The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
 
-Missing certificates, by the first reason of each function: a callee outside the fragment 2449, an operand outside it 1263,
-a certificate that Lean rejects 966 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
-the translator and the semantics place differently 613, a store of a type outside it 562.
+Missing certificates, by the first reason of each function: a callee outside the fragment 2443, an operand outside it 1263,
+a certificate that Lean rejects 950 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
+the translator and the semantics place differently 613, a store of a type outside it 562. A block of inline assembly
+keeps 37 outside: 34 by an output into a local that the generated code has in `Locals`, 2 by a device contract and 1 by a spin hint.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 

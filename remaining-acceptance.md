@@ -1161,7 +1161,10 @@ conversions and calls of an open interface ([PR1649](https://github.com/riventic
 have one library rule (`loop_comm_exit`, `Renumber.execFunc_selectors`, [PR1666](https://github.com/riventic/air2lean/pull/1666); not a loop over a tagged union), and the step
 policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). A call of an OS row has one certificate rule for the whole
 family, `Cert.osRun_pure`: the call is the row's definition at the operands' values, and nothing of `ZigLean/Os/` is unfolded
-([PR1673](https://github.com/riventic/air2lean/pull/1673)); `sched_getaffinity` is refused by name. Open: casts between a packed struct and an array or a vector, stores of errors of a declared set, untagged unions, tuples, and a complete run of
+([PR1673](https://github.com/riventic/air2lean/pull/1673)); `sched_getaffinity` is refused by name. A function with allowlisted
+assembly blocks (integer operands, read-write and memory outputs, faults, environment reads) has a certificate whose program
+names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). Open: assembly outputs into a local kept in `Locals`, vector
+operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
 ## V03 — Exporter and compiler correspondence

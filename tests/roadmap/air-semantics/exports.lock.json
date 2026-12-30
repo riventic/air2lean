@@ -1,5 +1,14 @@
 {
   "air_sha256": {
+    "fixtures/blocks/0.15.2/blocks.copy.json": "48fc8bae8a1fc9f98aa4c999537b3471d8e1633cbef22704110cb26eb1fcbd75",
+    "fixtures/blocks/0.15.2/blocks.divide.json": "d37008ed77993d649f76f3266f855f51f903a4a0329807001752d5e29eb801f3",
+    "fixtures/blocks/0.15.2/blocks.divideTwice.json": "d5bcbb99ded85c4832016295f5a106585bf0cf50ead00437556a18e750a94c7d",
+    "fixtures/blocks/0.16.0/blocks.copy.json": "429e73626fd784ff1005680775d02034da714f31ad229fa88836c677f9dc46bb",
+    "fixtures/blocks/0.16.0/blocks.divide.json": "183d7ce6665ae68cfa4623bbf575d7d7210396b4d3a7f54f81960184c1d21ca4",
+    "fixtures/blocks/0.16.0/blocks.divideTwice.json": "f6f95f83cf386eef2ea1fa76af041a94f38fc5d10485d1d01082959fc49daf15",
+    "fixtures/blocks/0.17.1/blocks.copy.json": "74e9aaa4ed7b3b6a71d21c8ed5e42f36dd0e3576c264b90b2875544a930db881",
+    "fixtures/blocks/0.17.1/blocks.divide.json": "fd48c6ffdb80389767bb5cf93e0b152b6b0c1038a2217caf334456dec5d95b4d",
+    "fixtures/blocks/0.17.1/blocks.divideTwice.json": "dfbb8673b1874430bc8d5d122b31611ae93a351c28fe4784d5a5a0a5ff4c068e",
     "fixtures/caller/basic.scale.json": "ce22cb6e77312661c5a9de3ed550aa422de27c8a0a2c25f4e159ce49a5d1cfbc",
     "fixtures/caller/basic.scaleTwice.json": "1ee50ec4270b1235fa819405b95b1927a3572ab8730018a8f867545b848b7e55",
     "fixtures/casts/0.14.1/s390x-linux/casts.bump.json": "b228d61d63adc30b5701bf063485077a83258cfbfa37a99479589d25240a1a1e",
@@ -910,10 +919,11 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "f8998e0b504180d1ca85ddab7552cbf2851573c33d91e28cf0e0cf05135672a9",
+  "manifest_sha256": "8a07fdfc5e41d48dc4ae45a06866abd1a74f43d5175087de9187245a444b344d",
   "schema": 1,
   "sources_sha256": {
     "atomics.zig": "aadcf959fa393c39b3685d4184540c5c9222ed0b0ca1afa41a9ec566cae8980a",
+    "blocks/blocks.zig": "bf34850a3114a7ea1cdee2c18978aef90914dc976a56a0a1a3fe7b07a1769400",
     "caller/basic.zig": "d3a52d147bbd32b825493f7b7ffa67bae44354f15d73cf3eedb11799dd142e91",
     "casts/casts.zig": "3672e700d920f4e7265fa3fc75b6779341105d6369d614bea56bcdc7e702677d",
     "casts/casts017.zig": "ebf7fdcb733f197ead37813d47a22092e7a3f9fef07413526506659e3685ad56",
