@@ -843,8 +843,17 @@ is the scheduler's part, outside the function's meaning.
   meaning over memory; in a concurrent function a mapping stops first (`ConcM.shared`). A row of the scheduler or a
   clock is stuck in a sequential one. The clocks read the environment that the program's run is given
   (`SpawnTargets.osEnv`); without one they are stuck. `mmap`, `munmap` and `mremap` are stuck on a target other than
-  Linux and macOS, and `sched_getaffinity` has no arm. A certificate has no rule for these rows yet: a
-  function that calls one is refused with that reason.
+  Linux and macOS, and `sched_getaffinity` has no arm.
+* **The rule of the OS rows** (`Air2Lean/CertOs.lean`). A certificate has one rule for the whole family,
+  `Cert.osRun_pure`: on operands with the values `x`, the call is the row's definition at `x`, and the result's
+  encoding. The generated code calls the same definition, so the step ends there and nothing of `ZigLean/Os/` is
+  unfolded; a new row needs its arm in `evalOs` only. What the two sides read in different ways are facts of the function
+  (`Certificate.osFacts`): the target's OS, the futex ABI (byte order, error numbers, where the kernel half starts) and
+  the 32 bits of a flags operand, of a constant by `rfl` and of a computed one from the law of its type
+  (`Cert.flagBits_via`, over the `PackedVia` of atomic ops and packed structs). In a program with a clock the concurrent
+  section is for every OS environment (`variable [Zig.Os.HasEnv]`): the interpreter's run has the one that the generated
+  definitions take (`os_env`), so a spawned function can read it too. Outside: flags of a type without such a law, and
+  constant flags with an undefined part.
 * **The law of the rows** (`Air2Lean/SemSync.lean`). `RowCall` lists the operations of the rows on the values of
   the generated code; `RowCall.run` is the call that the translator emits, in `Zig.CM Tgt σ` with any locals
   `σ`. One theorem, `RowCall.run_eq`, says for every row, argument and `σ` that the call is a lifted tree
