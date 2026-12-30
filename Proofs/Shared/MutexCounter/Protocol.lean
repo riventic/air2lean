@@ -473,7 +473,7 @@ theorem wp_incr {p : Ptr} (hp : p = Lo.st.ptr.add (Lo.mo + 4)) {v : BitVec 32} {
       ∃ rL', (proto Lo workOf).inv (upd G' t (gHold ids rp (k + 1) rL')) m') G m d := by
   subst hp hv
   have hX : ∀ g : Gh, (fun u => (upd G t g u).2) = upd (fun u => (G u).2) t g.2 := fun g => upd_snd _ _ _
-  obtain ⟨-, -, hu₀⟩ := id hi
+  obtain ⟨_, -, hu₀⟩ := id hi
   have hsh := hu₀.shape
   rw [hX] at hsh
   refine fits.wp_hold (g' := gHold ids rp (k + 1)) hi hc (by rw [upd_self]; rfl)

@@ -333,7 +333,7 @@ where
 structure Counter where
   /-- The local, a term of the locals at the start of the iteration. -/
   value : Expr
-  by : Nat
+  step : Nat
   /-- A test on the way reads it. -/
   tested : Bool
   deriving BEq
@@ -348,7 +348,7 @@ def countersOn (code : Code) (s : Expr) (w : Way) : MetaM (Array Counter) := do
     if d.toNat == 0 || !value.containsFVar s.fvarId! then continue
     if (collectFVars {} value).fvarIds.any fun v => v != s.fvarId! && !code.has v then continue
     if (← localAt code (value.replaceFVar s last)) == a then
-      out := out.push { value, by := d.toNat, tested := w.tests.any fun t => (t.find? (· == value)).isSome }
+      out := out.push { value, step := d.toNat, tested := w.tests.any fun t => (t.find? (· == value)).isSome }
   return out
 
 /-- A way that goes round again: its steps and the locals that count it. -/
@@ -470,7 +470,7 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
     (entries : Array Entry) (rule : Name) (xs : Array Expr) (after : After) : MetaM String := do
   let text := show' ns
   let common := rounds.foldl (init := (rounds[0]?.map (·.counters)).getD #[]) fun cs r =>
-    cs.filter fun c => r.counters.any fun c' => c'.value == c.value && c'.by == c.by
+    cs.filter fun c => r.counters.any fun c' => c'.value == c.value && c'.step == c.by
   let some main := common.find? (·.tested) <|> common[0]?
     | throwError "{moved}, so no place is the same at every iteration, and no local counts the iterations"
   withLocalDeclD `v (mkConst ``Nat) fun v => do
@@ -484,11 +484,11 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
       let bounds ← rounds.mapM fun round => withoutModifyingState do
         try
           let (last, limits) ← placeAfter ns after round.steps.toList place
-          unless ← hasInstance (place.replaceFVar v (plus main.by)) after.vars last #[] do return none
+          unless ← hasInstance (place.replaceFVar v (plus main.step)) after.vars last #[] do return none
           -- (the last value that the premises admit, one round before the bound)
           let below := limits.filterMapM (m := MetaM) fun l => do
             let bound := l.getArg! 3
-            if bound.hasExprMVar || bound.containsFVar v.fvarId! || !(← isDefEq (l.getArg! 2) (plus (main.by - 1))) then
+            if bound.hasExprMVar || bound.containsFVar v.fvarId! || !(← isDefEq (l.getArg! 2) (plus (main.step - 1))) then
               return none
             return some bound
           return some (← below)
@@ -499,9 +499,9 @@ def defineCounted (ns : Name) (name moved : String) (code : Code) (s Tgt : Expr)
     let shown ← text main.value
     let #[(place, facts, bounds)] := found
       | throwError "{moved}, and {found.size} variables of the step `{rule}` give the place by the local `{shown}`, \
-          to which an iteration adds {main.by}"
+          to which an iteration adds {main.step}"
     -- the locals at the start
-    let mut same := common.filter fun c => c.value != main.value && c.by == main.by
+    let mut same := common.filter fun c => c.value != main.value && c.step == main.by
     for entry in entries do
       let start (c : Counter) : Option Nat := (entry.starts.find? (·.1 == c.value)).map (·.2)
       let some n := start main
@@ -672,7 +672,7 @@ end Protocol
 
 /-- The loops over a protocol's shared state (`Air2Lean/InvGenProtocol.lean`): a loop of a code structure or of a
 translated function, with the protocol's steps among the given contracts. -/
-def protocolFamily : Family := fun ns body _ contracts => do
+def protocolFamily : Family := fun ns body again contracts => do
   let rules ← Protocol.steps (contracts.map (·.2))
   if rules.isEmpty then return none
   let name := relName ns body
