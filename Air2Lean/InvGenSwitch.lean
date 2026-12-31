@@ -573,7 +573,9 @@ def define (ns body again : Name) (m : Machine) (rank : Array Nat) (items? : Opt
   let mut facts : Array String := #[]
   for (k, i) in m.states.zipIdx do
     let into ← m.steps.filterM fun st => match st.next? with
-      | some n => return (← m.sel.computed n) || (← m.place (some n)) == i
+      | some n => do
+        if ← m.sel.computed n then return true
+        return (← m.place (some n)) == i
       | none => return false
     let tested ← into.mapM fun st => do
       st.run.conds.filterM fun (c, _) => do
