@@ -2401,9 +2401,10 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 ## Next fragments
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-31 (a function counts
-under each of its reasons; in parentheses: by this reason only): float `@divExact`
-with safety 18 (18) and `sched_getaffinity` 4 (4). A `volatile` pointer, whose access is a device's (`Zig.vload`, `Zig.vstore`), keeps 10 (10) outside.
-The assembly of a device contract keeps 2 (2) outside, and a spin hint 1 (1).
+under each of its reasons; in parentheses: by this reason only): a union in memory whose tag has padding bits, at a
+backend whose padding rule is unknown, 6 (6), `sched_getaffinity` 4 (4), an access through a `volatile` pointer, which is
+a device's (`Zig.vload`, `Zig.vstore`), 4 (4), the assembly of a device contract 2 (2), a union without a stored tag
+1 (1) and a spin hint 1 (1).
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2443, an operand outside it 1264,
 a certificate that Lean rejects 950 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
