@@ -36,6 +36,7 @@ RT = {'semantics': 'compiler-rt', 'zig_versions': ALL, 'targets': ALL_TARGETS, '
 # Every supported version (zig-patch/versions.toml), the only version list a combined label takes.
 EVERY = sorted(fs.supported_versions(), key=lambda v: tuple(map(int, v.split('.'))))
 BOTH = {'semantics': 'ieee+compiler-rt', 'zig_versions': EVERY, 'targets': ALL_TARGETS, 'correspondence': 'model'}
+BOTH_FAST = dict(BOTH, semantics='ieee+compiler-rt+fast-envelope')
 
 
 def write(path, text):
@@ -452,6 +453,30 @@ class GraphTests(unittest.TestCase):
                 report = self.report(self.raw([('spec', [dependency])], extra), self.labels(spec=entry))
                 self.assertEqual(self.classes(report), [('spec', 'float-semantics-mismatch')])
 
+    def test_a_theorem_for_every_dialect_that_reaches_a_flagged_operation(self):
+        """`ieee+compiler-rt+fast-envelope` exactly for what reaches the helper ports and the flagged operations."""
+        fast = dict(IEEE, semantics='fast-envelope')
+        extra = [self.node('Zig.Float.fastObserve', 'ZigLean.Float.FastOps', ['Zig.Float.add'])]
+        every = ['Zig.Float.mulRt', 'Zig.Float.fastObserve']
+        for dependencies, right in [(every, BOTH_FAST), (every[:1], BOTH), (every[1:], fast), (['Zig.Float.add'], IEEE)]:
+            for entry in (BOTH_FAST, BOTH, fast, IEEE):
+                with self.subTest(dependencies=dependencies, entry=entry['semantics']):
+                    report = self.report(self.raw([('spec', dependencies)], extra), self.labels(spec=entry))
+                    self.assertEqual(self.classes(report),
+                                     [] if entry == right else [('spec', 'float-semantics-mismatch')])
+            # The default of a family for every dialect gives each theorem its part.
+            raw = self.raw([], extra)
+            for name, needs in (('all_spec', every), ('spec', dependencies)):
+                raw['nodes'].append(self.node(name, 'Air2Lean.SemFixture', needs, kind='theorem'))
+                raw['theorems'].append({'name': name, 'module': 'Air2Lean.SemFixture', 'axioms': []})
+            raw['modules'] = ['Air2Lean.SemFixture']
+            registry = copy.deepcopy(self.registry)
+            registry['module_defaults'] = {'Air2Lean.Sem': dict(BOTH_FAST, reason='test family')}
+            report = self.report(raw, registry)
+            self.assertEqual(report['status'], 'pass', report['violations'])
+            records = {t['name']: t['float_semantics']['semantics'] for t in report['theorems']}
+            self.assertEqual(records, {'all_spec': BOTH_FAST['semantics'], 'spec': right['semantics']})
+
     def test_contract_label_names_the_assumed_implementation(self):
         """`libm-contract@open` for a contract that is a hypothesis, `@<platform>` exactly with
         the platform premise (MTH-08)."""
@@ -648,9 +673,9 @@ class GraphTests(unittest.TestCase):
             (Path(tmp) / 'zig-patch').mkdir()
             (Path(tmp) / 'zig-patch/versions.toml').write_bytes((ROOT / 'zig-patch/versions.toml').read_bytes())
             labels = fs.certificate_defaults(Path(tmp))
-        both = dict(BOTH, zig_versions=['0.15.2'], targets=['x86_64-linux'])
+        both = dict(BOTH_FAST, zig_versions=['0.15.2'], targets=['x86_64-linux'])
         self.assertEqual(labels, {'Proofs.One.AirCert': both,
-                                  'Proofs.Two.AirCert': dict(BOTH, zig_versions=['0.15.2', '0.16.0'],
+                                  'Proofs.Two.AirCert': dict(BOTH_FAST, zig_versions=['0.15.2', '0.16.0'],
                                                              targets=['aarch64-macos', 'x86_64-linux'])})
         raw = self.raw([])
         for name, dependency in (('sum_loop7', 'Zig.Float.mulRt'), ('sum_view', 'Zig.Float.add')):
