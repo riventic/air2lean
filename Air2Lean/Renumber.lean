@@ -1429,7 +1429,6 @@ theorem mok_libmLanes (f : Func) (op : LibmOp) (c : TyId) (vs : List Value) :
     rfl
   · exact mok_lift rok_stuck
 
-/-- The arms of flagged floats give expressions, floats, integers and `bool`s. -/
 theorem mok_mapM {α : Type} {k : α → MemM Value} (hk : ∀ a m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((k a).run m)) :
     ∀ (l : List α) m, OkR ((fun ys : List Value => ∀ y ∈ ys, y.noCell = true) ∘ Prod.fst) ((l.mapM k).run m)
   | [] => by rw [List.mapM_nil]; exact mok_pure (by simp)
@@ -1438,6 +1437,7 @@ theorem mok_mapM {α : Type} {k : α → MemM Value} (hk : ∀ a m, OkR ((Value.
     exact mok_bind' (hk a) fun y hy => mok_bind' (mok_mapM hk l) fun ys hys =>
       mok_pure (List.forall_mem_cons.2 ⟨hy, hys⟩)
 
+/-- The arms of flagged floats give expressions, floats, integers and `bool`s. -/
 theorem mok_evalFastBin (f : Func) (env : Env) (t : TyId) (op : FastBin) (a b : Val) :
     ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((evalFastBin f env t op a b).run m) := by
   have hk (fmt : FloatFmt) (v w : Value) :

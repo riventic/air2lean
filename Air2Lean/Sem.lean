@@ -7126,8 +7126,7 @@ def exprReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option 
       fastBinTys? f op ta tb i.ty).isSome) types
   | .fastUn op a => need (((valTy tyOf a).bind (fastUnTys? f op · i.ty)).isSome) types
   | .alloc => need (!(pointee? f i.ty).any isExpr || isCell i.id || copyAlloc f i.id i.ty) inBlock
-  | .block _ | .br .. | .store .. | .line _ | .dbg .. => []
-  | .load _ => []
+  | .block _ | .br .. | .load _ | .store .. | .line _ | .dbg .. => []
   | op => need (!(isExpr i.ty || (opVals op).any fun v => (valTy tyOf v).any isExpr))
       "an operation outside a flagged float region on an expression (no such translation)"
 
