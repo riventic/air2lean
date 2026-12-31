@@ -2722,7 +2722,8 @@ def definedReason? (funcs : Array Func) (memFuncs : Array String) (name : String
   match funcs.find? (·.name == name) with
   | none => some "and is no function of the fragment, which says nothing of the payload"
   | some g =>
-    if hasLoop g then some "which has a loop"
+    if (scalar? g g.ret).isNone then some "whose result has no decoding"
+    else if hasLoop g then some "which has a loop"
     else if isView g memFuncs then some "which has a slice parameter"
     else if unionCallsReach funcs name (unionCalls g).toList then some "which calls itself for one"
     else none
@@ -3348,7 +3349,7 @@ structure RunMode where
   viewCalls : Bool := false
   /-- The oracle that answers the calls of a function without a view. -/
   answers : String := "gen"
-  /-- The steps of the function's calls for a tagged union (`definedCalls`). -/
+  /-- The steps of the function's calls for a tagged union (`definedCall`). -/
   unionCalls : Array DefinedStep := #[]
 
 /-- The options of every `simp` call of a concurrent function's step. `simp` leaves out the proof of a
@@ -3583,9 +3584,9 @@ def discardAlts (f : Func) (conc : Bool) : Array String :=
 /-- The proof that a value is defined, from the hypotheses before it. -/
 def definedHyp : String := "(by first | assumption | simp only [*, air_sem])"
 
-/-- The steps of `f` that take a tagged union out of a defined value. -/
-def payloadSteps (f : Func) : Array DefinedStep := Id.run do
-  let mut out := #[]
+/-- The steps of `f` that load a tagged union or take one out of a defined value. `air`: the name of its AIR. -/
+def definedSteps (f : Func) (air : String) : Array DefinedStep := Id.run do
+  let mut out := (loadedUnions f).map fun t => ⟨.mem, [], s!"{air}_loaded{t}"⟩
   for t in structTys f do
     let some (.union n _ _ fields) := f.types[t]? | continue
     for ((_, p), k) in fields.zipIdx do
@@ -3602,22 +3603,33 @@ def payloadSteps (f : Func) : Array DefinedStep := Id.run do
     if v.unions then out := out.push ⟨.pure, [], s!"index_ok ho{v.idx}"⟩
   return out
 
-/-- The alternative of `closeAlts` at the step `s`: `h` says that its result `r` is defined, each case of the optionals
-and error unions around the union is a goal of its own, and that of the union rewrites by `h`. -/
-def DefinedStep.alt (s : DefinedStep) (set opt : String) (conc : Bool) : String :=
-  let start := match s.run, conc with
-    | .pure, false => s!"refine bind_congr_result ?_; intro r h; replace h := {s.rule} h"
-    | .mem, false => s!"refine bind_congr_result ?_; rintro ⟨r, _⟩ h; replace h := {s.rule} h"
-    | .pure, true => s!"refine bind_congr_pureC ?_; intro r h; replace h := {s.rule} h"
-    | .mem, true => s!"refine bind_congr_memC (fun _ ⟨_, _⟩ h => {s.rule} h) ?_; intro r h"
-    | .conc, _ => s!"refine bind_congr_returns ({s.rule}) ?_; intro r h"
-  let simp (hyp : String) := s!"simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{hyp}{set}]"
-  let known (h : String) := s!"replace h := {h}; try dsimp only at h; {simp "↓h, "}"
-  if s.wraps.isEmpty then s!"    | ({start}; {known "h"})" else
+/-- After a step whose result `r` is defined, by `h`: each case of the optionals and error unions around the union is a
+goal of its own, and that of the union rewrites by `h`. `simp`: the call with these lemmas before the simp set. -/
+def DefinedStep.finish (s : DefinedStep) (simp : String → String) : String :=
+  let known (h : String) := s!"replace h := {h}; (try dsimp only at h); {simp "↓h, "}"
+  if s.wraps.isEmpty then known "h" else
     let pat := s.wraps.foldr (fun _ p => s!"(_ | {p})") "_"
     let h := s.wraps.foldl (fun h w => s!"({if w then "Option.some" else "Except.ok"}.inj {h})") "h"
     -- The other cases have no union: `replace` fails there.
-    s!"    | ({start}; rcases r with {pat} <;> first | ({known h}) | {simp ""})"
+    s!"rcases r with {pat} <;> first | ({known h}) | {simp ""}"
+
+/-- The alternatives of `closeAlts` at the step `s`. `same`: also where the step is the last one of an equation
+`f <$> x = x` (`definedCert`). -/
+def DefinedStep.alts (s : DefinedStep) (set opt : String) (conc same : Bool) : Array String :=
+  let simp (hyp : String) := s!"simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [{hyp}{set}]"
+  let known := s!"replace h := {s.rule} h"
+  let (bind, self, intro) := match s.run, conc with
+    | .pure, false => ("bind_congr_result", "map_self_result", s!"intro r h; {known}")
+    | .mem, false => ("bind_congr_result", "map_self_result", s!"rintro ⟨r, _⟩ h; {known}")
+    | .pure, true => ("bind_congr_pureC", "map_self_pureC", s!"intro r h; {known}")
+    | .mem, true =>
+      let rule := s!"(fun _ ⟨_, _⟩ h => {s.rule} h)"
+      (s!"bind_congr_memC {rule}", s!"map_self_memC {rule}", "intro r h")
+    | .conc, _ => (s!"bind_congr_returns ({s.rule})", s!"map_self_returns ({s.rule})", "intro r h")
+  let alt (start : String) := s!"    | ({start}; {intro}; {s.finish simp})"
+  #[alt s!"refine {bind} ?_"] ++
+    -- `flatStep` swaps the sides of an `enumSwitch`.
+    if same then #[alt s!"first | refine {self} ?_ | refine Eq.symm ({self} ?_)"] else #[]
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), at a `try` the two
@@ -3625,12 +3637,11 @@ cases of its error union, a called function's answer, and the cases of an `enumS
 of a bind are two variables at a `try`: `split` then puts the case of the value into both sides. The first alternative before these is a
 syntactic `rfl`: unfolding two sides that differ is slow, so the unrestricted one is the last. -/
 def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := "") (conc : Bool := false)
-    (calls : Array DefinedStep := #[]) : Array String :=
+    (calls : Array DefinedStep := #[]) (same : Bool := false) : Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   let bind := "    | (refine bind_congr fun _ => ?_)"
   boundsStep f conc ++ discardAlts f conc ++
-  (loadedUnions f).map (fun t => s!"    | (refine bind_congr_result fun _ h => ?_; replace h := {air}_loaded{t} h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [↓h, {set}])") ++
-  (calls ++ payloadSteps f).map (·.alt set opt conc) ++
+  (calls ++ definedSteps f air).flatMap (·.alts set opt conc same) ++
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
     (if hasTry f || enumSwitch f then
       -- `*`: the case of an enum is a hypothesis.
@@ -3640,21 +3651,22 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try` and the cases of an `enumSwitch`. -/
 def flatStep (f : Func) (set : String) (opt : String := "") (air : String := "") (conc : Bool := false)
-    (calls : Array DefinedStep := #[]) : Array String :=
+    (calls : Array DefinedStep := #[]) (same : Bool := false) : Array String :=
   #[s!"  simp{stepOpt opt} only [{set}]"] ++
     (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
-    if enumSwitch f || hasTry f || checksBounds f || hasCarried f || !(loadedUnions f).isEmpty ||
-        !(calls ++ payloadSteps f).isEmpty then
-      #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt air conc calls
+    if enumSwitch f || hasTry f || checksBounds f || hasCarried f || !(calls ++ definedSteps f air).isEmpty then
+      #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt air conc calls same
     else #[]
 
 /-- The generated definition `gen` of `f` gives defined values only (`Air2Lean/SemDefined.lean`): `<d>_defined`, and
-`<d>_ok` of a single result, which the certificate of a caller uses (`definedCalls`). `tgt`: the spawn targets of a
+`<d>_ok` of a single result, which the certificate of a caller uses (`definedCall`). `tgt`: the spawn targets of a
 concurrent function's program. -/
 def definedCert (f : Func) (gen air d : String) (mem : Bool) (tgt : Option String) (calls : Array DefinedStep) :
     Array String :=
   let s := sig f
-  let (enc, dec) := (s.ret.enc, s.ret.decT)
+  -- The result as a value that has a decoding (`retScalar?` has none of an optional or error union).
+  let ret := (scalar? f f.ret).getD s.ret
+  let (enc, dec) := (ret.enc, ret.decT)
   let params (l r : String) := " ".intercalate (s.ps.toList.map fun (i, sc) => s!"{l}p{i} : {sc.lean}{r}") ++ s.unionBinders
   let args := s.argNames ++ String.join (s.unionNames.map (" " ++ ·))
   let app := s!"{gen} {s.argNames}"
@@ -3667,17 +3679,16 @@ def definedCert (f : Func) (gen air d : String) (mem : Bool) (tgt : Option Strin
     s!"theorem {d}_defined {params "(" ")"}{if runs then " (m : Zig.Mem)" else ""} :",
     s!"    {value} <$> {if runs then run else s!"({run})"} = {run} := by",
     s!"  rw [{unfoldName f gen}]"] ++
-    flatStep f set (if tgt.isSome then explicitProofs else "") air tgt.isSome calls ++ #["",
+    flatStep f set (if tgt.isSome then explicitProofs else "") air tgt.isSome calls (same := true) ++ #["",
     s!"theorem {d}_ok {params "{" "}"}" ++ match tgt, mem with
       | some T, _ => s!" :\n    Returns (M := Zig.ConcM {T}) (fun r => {dec (enc "r")} = r) ({app}) := returns_of_map_eq ({d}_defined {args})"
-      | none, true => s!" \{m m' : Zig.Mem} \{r : {s.ret.lean}} (h : (({app}).run m).run = some (.ok (r, m'))) :\n    {dec (enc "r")} = r := map_run_ok ({d}_defined {args} m) h"
-      | none, false => s!" \{r : {s.ret.lean}} (h : ({app}).run = some (.ok r)) : {dec (enc "r")} = r :=\n  map_ok ({d}_defined {args}) h", ""]
+      | none, true => s!" \{m m' : Zig.Mem} \{r : {ret.lean}} (h : (({app}).run m).run = some (.ok (r, m'))) :\n    {dec (enc "r")} = r := map_run_ok ({d}_defined {args} m) h"
+      | none, false => s!" \{r : {ret.lean}} (h : ({app}).run = some (.ok r)) : {dec (enc "r")} = r :=\n  map_ok ({d}_defined {args}) h", ""]
 
-/-- `f`'s calls for a tagged union, as steps by the callees' theorems (`definedCert`). -/
-def definedCalls (funcs : Array Func) (stem : Func → String) (isMem isConc : Func → Bool) (f : Func) : Array DefinedStep :=
-  (unionCalls f).filterMap fun n => (funcs.find? (·.name == n)).map fun g =>
-    { run := if isConc g then .conc else if isMem g then .mem else .pure, wraps := wrapsOf g g.ret,
-      rule := s!"{stem g}_ok{String.join ((unionParams g).toList.map fun _ => " " ++ definedHyp)}" }
+/-- A call of `g` for a tagged union, as a step by its theorem (`definedCert`). -/
+def definedCall (stem : Func → String) (isMem isConc : Func → Bool) (g : Func) : DefinedStep :=
+  { run := if isConc g then .conc else if isMem g then .mem else .pure, wraps := wrapsOf g g.ret,
+    rule := s!"{stem g}_ok{String.join ((unionParams g).toList.map fun _ => " " ++ definedHyp)}" }
 
 /-- The functions of `funcs` that one of `callers` calls for a tagged union, directly or through others of them: a
 callee first (`definedReason?` leaves out a cycle). -/
@@ -5203,6 +5214,8 @@ private structure CompleteEnv where
   answers : CompleteDecl → List String := fun _ => []
   /-- The theorem that the oracle's answers name no cell (`startSelectors`). -/
   cellFree : String := "(Renumber.runOn_cellFree program table)"
+  /-- A call for a tagged union (`definedCall`). -/
+  calledFor : Func → DefinedStep
 
 /-- A declaration without a clique. -/
 private def ordinaryMember (ns : String) (emitted : EmittedDecl) : CompiledMember :=
@@ -5264,6 +5277,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   let simplify := s!"simp (config := \{ failIfUnchanged := false }) only [{simpSet}]"
   -- In a loop the environment is a variable: the values that `hxy` decodes from it need the hypotheses.
   -- An enum in a local is decoded from its cell, which is no `rfl` for a variable.
+  let known (hyp : String) := s!"simp (config := \{ failIfUnchanged := false }) only [{hyp}{simpSet}]"
   let normalize := if decl.loop.isSome || !(enumsOf #[decl.source]).isEmpty then simplify else "simp only [bind_map_left]"
   let bindPrefix (hxy q hx : String) : String :=
     let descend := s!"refine bind_le_ok _ {q} {hx} ?_"
@@ -5301,9 +5315,17 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
       let (value, split) := match callee.source.types[callee.source.ret]? with
         | some (.optional _) | some (.errorUnion ..) => (if mem then "⟨r, m⟩" else "r", s!"cases r <;> {simplify}")
         | _ => ("r", simplify)
+      if hasUnion callee.source callee.source.ret then
+        let s := e.calledFor callee.source
+        out := out.push <| bindPrefix s!"({hyp} {args})" "_" "(fun _ h => h)" ++
+          s!"         rintro {if mem then "⟨r, m⟩" else "r"} h; replace h := {s.rule} h\n         {s.finish known})"
+        continue
       out := out.push <|
         bindPrefix s!"({hyp} {args})" "(fun _ => True)" "(fun _ _ => True.intro)" ++
         s!"         rintro {value} _\n         {split})"
+  for s in definedSteps decl.source air do
+    out := out.push <| s!"      | (refine bind_le_ok _ _ (fun _ h => h) ?_; " ++
+      s!"rintro {if s.run == .mem then "⟨r, _⟩" else "r"} h; replace h := {s.rule} h; {s.finish known})"
   pure <| out ++ #[
     -- As in `closeAlts`: syntactic first, and the unrestricted alternatives last.
     "      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_",
@@ -5800,7 +5822,7 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (registry : 
     (shapes : Array (String × CertShape)) (ns : String)
     (gen air stem : Func → String) (lemmasOf : Func → List String)
     (theoremOf : Func → String × Bool) (asked : List String) (declGroups : Array DeclGroup)
-    (compiled : Array CompiledGroup) (definedOf : Func → Array DefinedStep) : Except String ViewsCert := do
+    (compiled : Array CompiledGroup) (calledFor : Func → DefinedStep) (definedOf : Func → Array DefinedStep) : Except String ViewsCert := do
   let funcs := table ++ views
   let callsOf : Std.HashMap String (List Sem.ViewCall) :=
     .ofList (← views.toList.mapM fun f => do pure (f.name, ← viewCallsOf funcs f))
@@ -5865,7 +5887,7 @@ def viewsCert (views table : Array Func) (models : Array CertModel) (registry : 
       out := out.push ""
     if recursive && eq then
       let c ← clique group shapes ns { oracle := "o", viewed := true } declGroups compiled
-      out := out ++ (← viewCliqueCert { ns, gen, air, stem, lemmasOf, openRun := fun _ => #[] } c typed calls
+      out := out ++ (← viewCliqueCert { ns, gen, air, stem, lemmasOf, calledFor, openRun := fun _ => #[] } c typed calls
         (outer.toArray.map fun n => (n, ((funcs.find? (·.name == n)).map stem).getD n ++ "_answer")))
     for f in group do
       let d := stem f
@@ -6093,7 +6115,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
     (gen air stem : Func → String) (lemmasOf : Func → List String) (theoremOf : Func → String × Bool)
     (isMem : Func → Bool) (callsIn : Func → Array String)
     (viewed : ViewsCert) (reaching : Array String) (declGroups : Array DeclGroup)
-    (compiled : Array CompiledGroup) (definedOf : Func → Array DefinedStep) : Except String (Array String) := do
+    (compiled : Array CompiledGroup) (calledFor : Func → DefinedStep) (definedOf : Func → Array DefinedStep) : Except String (Array String) := do
   let isModel (f : Func) : Bool := models.any (·.func.name == f.name)
   let funcs := table ++ views ++ callers ++ models.map (·.func)
   let callsOf (f : Func) : Array Func := (callsIn f).filterMap fun n => funcs.find? (·.name == n)
@@ -6250,7 +6272,7 @@ def callersCert (callers views table : Array Func) (models : Array CertModel) (r
       let c ← clique group shapes ns { oracle := "o", mem := true } declGroups compiled
       let run (f : Func) := s!"(execFunc program o {air f} _).run _"
       let proofs : CompleteEnv := {
-        ns, gen, air, stem, lemmasOf
+        ns, gen, air, stem, lemmasOf, calledFor
         openRun := fun decl => #[
           s!"    refine Lean.Order.PartialOrder.rel_trans (y := {run decl.source}) ?_ (h₁ {str decl.source.name} (by decide) _ lookup_{stem decl.source} _ m)"]
         answers := fun decl => (outer.map fun n => s!"h₂ {str n} (by decide)") ++
@@ -6845,7 +6867,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     lines := lines ++ indirectFacts program frag f (airName f) ++ abiFacts program f (callsIn f) (airName f) ++
       AsmCert.entryFacts printVal f (airName f)
   -- The called functions that give a tagged union. Those with sync ops are in `concCert`.
-  let definedOf := definedCalls frag stem isMem (concFuncs.contains ·.name)
+  let calledFor := definedCall stem isMem (concFuncs.contains ·.name)
+  let definedOf (f : Func) := (unionCalls f).filterMap fun n => (frag.find? (·.name == n)).map calledFor
   for g in definedOrder frag frag do
     unless concFuncs.contains g.name do
       lines := lines ++ definedCert g (genName g) (airName g) (stem g) (isMem g) none (definedOf g)
@@ -6911,10 +6934,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let viewSection (theoremOf : Func → String × Bool) : Except String (Array String) := do
     let asked := (callers.toList.flatMap fun f => (callsIn f).toList).filter fun n => views.any (·.name == n)
     let viewed ← if views.isEmpty then pure {} else
-      viewsCert views frag models registry shapes ns genName airName stem reductionLemmasOf theoremOf asked parts.declGroups compiled definedOf
+      viewsCert views frag models registry shapes ns genName airName stem reductionLemmasOf theoremOf asked parts.declGroups compiled calledFor definedOf
     if callers.isEmpty then return viewed.lines
     return viewed.lines ++ (← callersCert callers views frag models registry shapes ns genName airName stem
-      reductionLemmasOf theoremOf isMem callsIn viewed reaching parts.declGroups compiled definedOf)
+      reductionLemmasOf theoremOf isMem callsIn viewed reaching parts.declGroups compiled calledFor definedOf)
   let concSection ← concCert program structs conc frag models registry parts.spawn shapes ns genName airName (declOf ·.name) reductionLemmasOf definedOf
   if frag.isEmpty then
     lines := lines ++ (← viewSection fun _ => ("", false)) ++ concSection
@@ -7016,7 +7039,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"completeHelpers.{decl.emitted.name}_complete" else s!"{declOf decl.source.name}_complete"
   let ordinary := ordinaryMember ns
   let proofs : CompleteEnv := {
-    ns, gen := genName, air := airName, stem := (declOf ·.name), lemmasOf := reductionLemmasOf
+    ns, gen := genName, air := airName, stem := (declOf ·.name), lemmasOf := reductionLemmasOf, calledFor
     openRun := fun decl => #[s!"    rw [runOn_of_lookup (by decide) lookup_{declOf decl.source.name}]"] }
   let mut complete : Array (CompleteDecl × String × String) := #[]
   let declarations := parts.declGroups.flatMap (·.members)

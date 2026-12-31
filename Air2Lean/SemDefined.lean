@@ -55,6 +55,29 @@ theorem bind_congr_memC {Tgt : Type} [SpawnTargets Tgt] {x : MemM α} {Q : α �
     ConcM.liftMem x >>= k₁ = ConcM.liftMem x >>= k₂ :=
   bind_congr_returns (LoopMonad.returns_mem (M := ConcM Tgt) hx) h
 
+/-! A step that is the last one: mapping its results by `f` changes nothing when each is a fixed point of `f`. -/
+
+theorem map_self_result {x : Result α} {f : α → α} (h : ∀ r, x.run = some (.ok r) → f r = r) : f <$> x = x := by
+  rw [map_eq_pure_bind]
+  exact (bind_congr_result fun r hr => congrArg pure (h r hr)).trans (bind_pure x)
+
+section Conc
+variable {Tgt : Type} [SpawnTargets Tgt] {f : α → α}
+
+theorem map_self_returns {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x) (h : ∀ r, Q r → f r = r) : f <$> x = x := by
+  rw [map_eq_pure_bind]
+  exact (bind_congr_returns hx fun r hr => congrArg pure (h r hr)).trans (bind_pure x)
+
+theorem map_self_memC {x : MemM α} {Q : α → Prop} (hx : ∀ m r, (x.run m).run = some (.ok r) → Q r.1)
+    (h : ∀ r, Q r → f r = r) : f <$> (ConcM.liftMem x : ConcM Tgt α) = ConcM.liftMem x :=
+  map_self_returns (LoopMonad.returns_mem (M := ConcM Tgt) hx) h
+
+theorem map_self_pureC {x : Result α} (h : ∀ r, x.run = some (.ok r) → f r = r) :
+    f <$> (ConcM.liftMem (StateT.lift x) : ConcM Tgt α) = ConcM.liftMem (StateT.lift x) :=
+  map_self_returns (LoopMonad.returns_lift (M := ConcM Tgt) fun _ hr => hr) h
+
+end Conc
+
 /-! The payload of a defined optional or error union. -/
 
 theorem optPayload_ok {g : α → Value} {d : Value → α} {o : Option α} (e : (Value.ofOpt g o).toOpt d = o) {r : α}
