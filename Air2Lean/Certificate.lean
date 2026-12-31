@@ -6263,7 +6263,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     -- The proofs recurse over the error table, the names and the types, one level per entry (`Emit.vectorLit`),
     -- and over the characters of a name.
     (if entries ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 8 * entries}", ""]) ++ #[
-    s!"namespace {ns}.AirCert", "", "open Air2Lean Air2Lean.Sem"] ++ (profileOpens funcs).toArray ++ #["",
+    -- The proofs reduce the quoted functions and never run them. Lean's compiler recurses once per constructor
+    -- application of a term, so the quotation of a long function is past its depth.
+    "noncomputable section", "", s!"namespace {ns}.AirCert", "", "open Air2Lean Air2Lean.Sem"] ++ (profileOpens funcs).toArray ++ #["",
     "/-! Certified: " ++ (if frag.isEmpty then "(none)" else ", ".intercalate (frag.toList.map (s!"`{·.name}`"))),
     "", "Outside the certificate fragment:", ""]
   for (n, r) in out do lines := lines.push s!"* `{n}`: {r}"
@@ -6309,7 +6311,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     -- One level per list element: the constant of a vector of 300 lanes is past the default depth.
     let depth := nesting source
     let deep := if depth ≤ 100 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
-    lines := lines.push s!"{deep}def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
+    lines := lines.push s!"{deep}noncomputable def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
   let bindings ← Reify.models program.models
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"
   let blocks := frag.filter AsmCert.hasBlocks

@@ -2200,8 +2200,8 @@ On 2026-12-28, with the rules of batches 40 and 41 and `PolicyEval`, these fixtu
 |---|---|---|---|
 | `undef-values/air` | 127 | 127 | 0 |
 | `interfaces/air` | 473 | 473 (on 2026-12-30) | 0 |
-| `std-sha2` | 12 | 0 | 12 |
-| `emit-large` | 45 | 0 | 45 |
+| `std-sha2` | 12 | 12 (on 2026-12-31) | 0 |
+| `emit-large` | 48 | 48 (on 2026-12-31) | 0 |
 
 On 2026-12-28 Lean rejected 198 of the 473 (ledger `certificates-not-elaborated`). All 166 functions of `kinds` needed
 more than 12000 MiB for one certificate; now the largest takes 8862 MiB and 969 s, since facts about the whole program
@@ -2211,10 +2211,11 @@ are stated once and read by place. For 32 functions of `lists`, `pair`, `scalars
 `certificate-failures.json` still names functions whose certificate checks: `update` needs the result of every
 certificate, and that complete run, over all functions that the generator certifies, is owed.
 
-No certificate of `std-sha2` and `emit-large` checks, and memory and time are not the reason (at most 9110 MiB and 750 s
-for one). Lean's compiler reaches its recursion depth on the definition of a long quoted function: `source_3` and
-`source_8` of `std-sha2`, `source_9`, `source_7` and `source_12` of `emit-large/air/fuzz_e108`, `fuzz_e127` and
-`fuzz_e140`. `program` depends on it, and every theorem on `program`.
+On 2026-12-28 Lean accepted no certificate of `std-sha2` and `emit-large`: its compiler recurses once per constructor
+application, so it reached its recursion depth on the definition of a long quoted function (`source_<i>`), on which
+`program` and every theorem depend. A certificate reduces its quoted functions and never runs them, so they are
+`noncomputable` now and nothing compiles them; `RoundTrip.lean`, which runs the committed ones, compiles copies of its
+own. The largest certificate of the two takes 9063 MiB and 442 s.
 
 Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
 

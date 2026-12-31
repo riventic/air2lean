@@ -8021,6 +8021,8 @@
         {"name": "open-store-other-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "dispatch-group-as-thread", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "model-without-stop", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "quotation-compiled", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "quotation-option-after-comment", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "model-name-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "model-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "abs-int-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
