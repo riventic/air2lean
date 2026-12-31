@@ -109,11 +109,15 @@ def placesAfter (code : Code) (s : Expr) (last? : Option Expr) (t : Trail) : Met
       unless code.has v || v == s.fvarId! || used'.any (·.fvarId! == v) do
         throwError "the place `{← ppExpr place}` after an iteration depends on the value `{← v.getUserName}` of the \
           iteration, which no step gives"
-  let alt ← mkLambdaFVars used' (mkAppN (mkConst `Air2Lean.InvGen.Protocol.alt) (#[place] ++ kept))
-  let body := mkAppN placesTag #[← instantiateMVars now.proto, ← instantiateMVars now.thread, alt]
-  withLocalDeclD `m (mkConst `Zig.Mem) fun mv => do
-    m.mvarId!.assign mv
-    Places.close (← mkLambdaFVars #[mv] (← instantiateMVars body))
+  -- (the open variables first: they are the parameters, so they do not depend on the iteration's)
+  let pack := mkAppN placesTag (#[← instantiateMVars now.proto, ← instantiateMVars now.thread, m, place] ++ kept)
+  let r ← abstractMVars (← instantiateMVars pack)
+  lambdaBoundedTelescope (r.expr.instantiateLevelParamsArray r.paramNames (r.paramNames.map fun _ => Level.one)) r.numMVars
+    fun ps pack => do
+      let args := pack.getAppArgs
+      let m := args[2]!
+      let alt ← mkLambdaFVars used' (mkAppN (mkConst `Air2Lean.InvGen.Protocol.alt) (args.extract 3 args.size))
+      return { params := ps.size - 1, body := ← mkLambdaFVars ((ps.erase m).push m) (mkAppN placesTag #[args[0]!, args[1]!, alt]) }
 
 /-- The thread is at one of the places `body` (`places P t alt…`, its parameters open) for the locals `last?`. -/
 def isAt (r : Reading) (s : Expr) (last? : Option Expr) (body : Expr) (now : After) : MetaM Bool := do

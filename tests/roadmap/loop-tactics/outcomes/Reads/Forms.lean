@@ -44,13 +44,16 @@ def opOf (op : RmwOp) (st : σ → BitVec 32) (rep stop : E) (p : Ptr) : CM Tgt 
   let _ ← atomicRmwC op false AtomicOrder.acquire 4 p (1 : BitVec 32)
   if st (← get) != (2 : BitVec 32) then pure rep else pure stop
 
-/-- A loop after a first read. -/
-def readOf [Inhabited σ] (setSt : σ → BitVec 32 → σ) (body : Ptr → CM Tgt σ E) (again : E → Bool) (p : Ptr) :
-    ConcM Tgt Unit :=
+/-- A loop after a first read, unless this one gave `is_set`. -/
+def readOf [Inhabited σ] (st : σ → BitVec 32) (setSt : σ → BitVec 32 → σ) (body : Ptr → CM Tgt σ E) (again : E → Bool)
+    (p : Ptr) : ConcM Tgt Unit :=
   StateT.run' (do
     let v ← atomicLoadC (n := 32) AtomicOrder.acquire 4 p
     modify (setSt · v)
-    let _ ← loop (body p) again) default
+    if st (← get) != (2 : BitVec 32) then do
+      let _ ← loop (body p) again
+      pure ()
+    else pure ()) default
 
 /-- `cmpxchg(unset → waiting)`; at `waiting` the loop. -/
 def enterOf [Inhabited σ] (st : σ → BitVec 32) (setSt : σ → BitVec 32 → σ) (body : Ptr → CM Tgt σ E)
@@ -94,7 +97,7 @@ structure Reads (Tgt : Type) where
   spin : Ptr → CM Tgt σ E
   spin_eq : ∀ p, spin p = spinOf st setSt rep stop p
   runSpin : Ptr → ConcM Tgt Unit
-  runSpin_eq : ∀ p, runSpin p = readOf setSt spin again p
+  runSpin_eq : ∀ p, runSpin p = readOf st setSt spin again p
   doze : Ptr → CM Tgt σ E
   doze_eq : ∀ p, doze p = dozeOf st setSt rep stop p
   runDoze : Ptr → ConcM Tgt Unit
@@ -103,7 +106,7 @@ structure Reads (Tgt : Type) where
   blind : Ptr → CM Tgt σ E
   blind_eq : ∀ p, blind p = blindOf st rep stop p
   runBlind : Ptr → ConcM Tgt Unit
-  runBlind_eq : ∀ p, runBlind p = readOf setSt blind again p
+  runBlind_eq : ∀ p, runBlind p = readOf st setSt blind again p
   -- entered at a place that no step gives
   bare : Ptr → CM Tgt σ E
   bare_eq : ∀ p, bare p = dozeOf st setSt rep stop p

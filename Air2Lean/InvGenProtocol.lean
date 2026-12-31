@@ -434,7 +434,7 @@ def normalPlace (same : Array Name) (e : Expr) : MetaM Expr := do
   return e
 
 /-- The places `a` and `b` are the same one, up to the equations `same`. -/
-def samePlace (same : Array Name) (a b : Expr) : MetaM Bool := do
+def samePlace (same : Array Name) (a b : Expr) : MetaM Bool := approxDefEq do
   if ← isDefEq a b then return true
   same.anyM fun r => do
     let s ← saveState
@@ -527,6 +527,8 @@ where
     let own := (command cmd).getAppArgs.zip c.getAppArgs
     let own ← own.filterMapM fun (a, v) => do
       let a ← instantiateMVars a
+      -- (one that the code fixes, as the order of an atomic operation)
+      if a.isMVar && !(← instantiateMVars v).hasFVar then discard <| isDefEq a v
       let value := (collectFVars {} v).fvarIds.any (!r.code.has ·)
       unless a.isMVar && value && !(← isProp (← inferType v)) && !(← inferType a).hasExprMVar do return none
       return some (a, v)
@@ -836,7 +838,7 @@ def elaborate (ns : Name) (text : String) : MetaM Unit := do
   let (_, msgs) ← Lean.Elab.process s!"namespace {ns}\n{opens}\n\n{text}\nend {ns}\n" (← getEnv) {}
     (some "<air2lean-invgen check>")
   for m in msgs.toList do
-    if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString}{text}"
+    if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString}"
 
 /-- The rules that are steps of a protocol. -/
 def steps (rules : Array Name) : MetaM (Array Name) :=
