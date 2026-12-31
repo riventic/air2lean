@@ -641,7 +641,7 @@ theorem optPtrOperand_run (f : Func) (env : Env) (v : Val) :
   unfold optPtrOperand
   split
   · split
-    · rcases result_cases (ptrOperand_run f env v) with h | ⟨w, h⟩
+    · rcases result_cases (castOperand_run f env v) with h | ⟨w, h⟩
       · left; rw [h, stuck_bind]; rfl
       · rw [h, pure_bind]; exact .inr ⟨_, rfl⟩
     · split

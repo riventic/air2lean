@@ -60,7 +60,7 @@ def outTy? (f : Func) (i : Inst) (o : AsmOperand) : Option TyId := match o.ref w
 /-- The block at the instruction `i` of `f`, or why a certificate has no rule for it. -/
 def block (device : Option DeviceContract) (f : Func) (i : Inst) : Except String Block := do
   let .asm source _ clobbers outputs inputs := i.op | throw "no assembly block"
-  if i.op.isSpinHint then throw "a spin hint (`Zig.spinLoopHintC`), which the semantics does not have"
+  if i.op.isSpinHint then throw "a spin hint (`Zig.spinLoopHintC`), a stop of the thread model that no rule relates yet"
   if i.op.isDeclaredAsm device then throw "an assembly block that the device contract declares, whose meaning is its trace"
   let some entry := i.op.asmAllowEntry? f.dialect.arch
     | throw "an assembly block outside the allowlist, whose meaning is its trace"

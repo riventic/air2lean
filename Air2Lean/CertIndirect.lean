@@ -252,11 +252,13 @@ def indirectFacts (program : Program) (funcs : Array Func) (f : Func) (air : Str
     s!"  _root_.Air2Lean.Program.fnTargets_of (opens := fnOpens) {rows} rfl rfl (by decide +kernel)",
     s!"attribute [local air_sem ↓] {air}_targets", s!"attribute [local air_sem] {" ".intercalate names}", ""]
 
-/-- Does a cast in `f` make or take a pointer to a function without `align`? -/
+/-- Does a cast in `f` make or take a pointer to a function without `align`, or an optional one? -/
 def castsFnPtr (f : Func) : Bool :=
   let insts := f.allInsts.toList
   let tyOf (r : InstId) : Option TyId := (insts.find? (·.id == r)).map (·.ty)
-  let bare (t : TyId) : Bool := (fnPtrTyName? f.types t).isSome && (Sem.ptrAlignOf f t).isNone
+  let bare (t : TyId) : Bool :=
+    let p := (Sem.optPayloadTy? f t).getD t
+    (fnPtrTyName? f.types p).isSome && (Sem.ptrAlignOf f p).isNone
   insts.any fun i => match i.op with
     | .bitcast _ a => bare i.ty || (Sem.valTy tyOf a).any bare
     | _ => false

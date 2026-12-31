@@ -494,30 +494,36 @@ theorem encIn_enum {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)}
     · exact BytesIn.of_noFrag (noFrag_intEnc he _)
     · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
 
+theorem encIn_unionEnc {te : Zig.Enc Value} {ps : List (Value × Zig.Enc Value)} (size align to po : Nat)
+    (hte : EncIn R te) (hps : ∀ p ∈ ps, EncIn R p.2) : EncIn R (unionEnc size align to po te ps) := by
+  intro v hv
+  change BytesIn R (match v.items? with
+    | some [tag, _] => match ps.find? (·.1 == tag) with
+      | some (_, e) => (structEnc size align [(to, te), (po, e)]).encode v
+      | none => Array.replicate size .undef
+    | _ => Array.replicate size .undef)
+  split
+  · split
+    · next hf =>
+      refine encIn_struct _ _ _ (fun p hp => ?_) v hv
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · exact hte
+      · exact hps _ (List.mem_of_find?_eq_some hf)
+    · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
+  · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
+
 theorem encIn_unionEncOf {te : Option (Zig.Enc Value)} {offs l : Option (Nat × Nat)}
     {parts : Option (List (Value × Zig.Enc Value))} {e : Zig.Enc Value}
     (he : unionEncOf te offs l parts = some e) (hte : ∀ e', te = some e' → EncIn R e')
     (hps : ∀ ps, parts = some ps → ∀ p ∈ ps, EncIn R p.2) : EncIn R e := by
   unfold unionEncOf at he
   split at he
-  · next te' to po size align ps =>
-    cases he
-    intro v hv
-    change BytesIn R (match v.items? with
-      | some [tag, _] => match ps.find? (·.1 == tag) with
-        | some (_, e) => (structEnc size align [(to, te'), (po, e)]).encode v
-        | none => Array.replicate size .undef
-      | _ => Array.replicate size .undef)
-    split
-    · split
-      · next hf =>
-        refine encIn_struct _ _ _ (fun p hp => ?_) v hv
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-        rcases hp with rfl | rfl
-        · exact hte _ rfl
-        · exact hps _ rfl _ (List.mem_of_find?_eq_some hf)
-      · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
-    · exact BytesIn.of_noFrag (noFrag_replicate_undef _)
+  · cases he; exact encIn_unionEnc _ _ _ _ (hte _ rfl) (hps _ rfl)
+  · split at he
+    · cases he
+      exact encIn_unionEnc _ _ _ _ (encIn_via _ _ _ fun _ _ _ _ => BytesIn.of_noFrag rfl) (hps _ rfl)
+    · cases he
   · cases he
 
 theorem encIn_vecEnc {α : Type} (n : Nat) (e : Zig.Enc (Zig.Vec α n)) (inj : α → Value)
@@ -1024,7 +1030,13 @@ theorem copyIn_copyOf {f : Func} (hd : ∀ t e, itemEnc? f.noBody t = some e →
             simp only [Array.getElem?_eq_getElem hk, Option.map_some, Option.getD_some]
             exact ih _ (hsf.2 _ (Array.getElem_mem hk))
           · exact copyIn_fields 0 (by simp)
-        · exact copyIn_stuck
+        · split
+          · next hs =>
+            refine copyIn_fields _ fun p hp => ?_
+            cases List.mem_singleton.1 hp
+            obtain ⟨ft, hft, rfl⟩ := soleUnion?_field hs ht
+            exact ih _ (hsf.2 ft hft)
+          · exact copyIn_stuck
       · exact copyIn_leaf hl.1 hl.2
 
 /-- A raw union stores fragments only from pointers allowed in the field value. -/
@@ -2759,7 +2771,7 @@ theorem optPtrOperand_in {f : Func} {V : InstId → Option (Array Value)} {args 
   unfold optPtrOperand
   split
   · split
-    · refine okR_bind' (ptrOperand_in h v) fun qa hqa => okR_pure ?_
+    · refine okR_bind' (castOperand_in h v) fun qa hqa => okR_pure ?_
       intro p hp; cases hp; exact hqa
     · split
       · intro r hr
