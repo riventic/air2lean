@@ -595,6 +595,51 @@ class ModelVersionTests(unittest.TestCase):
         self.assert_model(self.checkout, "0.16.0", True)
         self.assert_model(self.checkout, "0.17.1", False)
 
+    def test_mutant_is_accepted_only_as_declared(self):
+        """A changed module of a check tree is refused, in a unit's own copy of the checkout too. It is
+        accepted only when it is declared a mutant of the right translation (scripts/mutate.sh)."""
+        module = "Proofs/Basic/Gen.lean"
+        tree = Path(self.temp.name) / "tree"
+        shutil.copytree(self.checkout, tree)
+        (tree / ".air2lean-check-tree.json").write_text(json.dumps({"checkout": str(self.checkout)}))
+        mutated = BODY.replace(b"42", b"43")
+        original = Path(self.temp.name) / "original"
+
+        def check(data, before=BODY, path=module, version="0.16.0"):
+            (tree / module).write_bytes(data)
+            original.write_bytes(before)
+            self.check(version, ["basic"], tree, "Linux", "x86_64", "ReleaseSafe",
+                       None if path is None else f"{path}={original}")
+
+        check(BODY, path=None)
+        check(mutated)
+        check(generated(CURRENT, mutated))  # a mutated source, translated again
+        for reason, args in (
+                ("is not the translation of Zig", dict(data=mutated, path=None)),
+                ("does not differ", dict(data=BODY)),
+                # The original must itself be the translation of this version.
+                ("is not the translation of Zig", dict(data=mutated, before=self.other)),
+                ("is not the translation of Zig", dict(data=mutated, version="0.17.1")),
+                ("is the translation of Zig", dict(data=generated(CURRENT, mutated), before=self.other,
+                                                   version="0.17.1")),
+                ("bad --mutant", dict(data=mutated, path="Proofs/Lists/Gen.lean")),
+                ("bad --mutant", dict(data=mutated, path=""))):
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, reason):
+                check(**args)
+
+    def test_mutant_does_not_excuse_another_module(self):
+        lists = self.checkout / "Proofs/Lists/Gen.lean"
+        lists.parent.mkdir(parents=True)
+        lists.write_bytes(BODY)
+        tree = Path(self.temp.name) / "tree"
+        shutil.copytree(self.checkout, tree)
+        (tree / ".air2lean-check-tree.json").write_text(json.dumps({"checkout": str(self.checkout)}))
+        for ex in ("Basic", "Lists"):
+            (tree / f"Proofs/{ex}/Gen.lean").write_bytes(BODY.replace(b"42", b"43"))
+        with self.assertRaisesRegex(ValueError, "Proofs/Lists/Gen.lean is not the translation of Zig"):
+            self.check("0.16.0", ["basic", "lists"], tree, "Linux", "x86_64",
+                       mutant=f"Proofs/Basic/Gen.lean={self.module}")
+
     def test_build_mode_of_the_native_code(self):
         """An example that `mode_translations` lists for this host, version and mode needs that mode's
         own translation; no run may use another unsafe or unlisted mode's translation."""

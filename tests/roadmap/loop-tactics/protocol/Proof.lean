@@ -3,7 +3,7 @@ import Proofs.Shared.Handoff.ThreadForms
 import ZigLean.Sep.Inv.Protocol
 
 /-!
-# `recv` by the generated invariant of its loop
+# `recv` and `runAsk` by the generated invariants of their loops
 
 `main` takes the mutex, waits until it reads `ready = true` and releases the mutex: it ends out of the mutex, at the
 place `run` where it started. The invariant is `Waits/Inv.lean`'s; nothing here says what the loop keeps.
@@ -33,5 +33,30 @@ theorem recv_wp (hM : (proto (lo K b V) prodOf).Gives (K.M.env ⟨⟩))
     wp_cwait (Lo := lo K b V) (prodOf := prodOf) K.C K.hC rfl rfl ⟨⟩ hC hpl,
     wp_unlockRun (Lo := lo K b V) (prodOf := prodOf) K.M rfl rfl ⟨⟩ hM hpl,
     K.yield_eq, yieldOf, readyOf, waitOf, K.again_rep, K.again_stop, Waits.yield.inv]
+
+/-- **`runAsk`, for every wait that leads `main` from its place to its place** (`hw`): `main` keeps a part in `T` through all the waits. -/
+theorem ask_wp {ω : Type} {M : MutexImpl Tgt} {wait : Ptr → Io → Ptr → ConcM Tgt ω} (A : Asks M wait)
+    (hM : (proto (threadLo b V M.c A.c_ok A.eb) prodOf).Gives (M.env ⟨⟩))
+    {T : FAssn} (hpl : ∀ r, T r → r.Plain) {W : ω → Prop}
+    (hw : ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}, T rM →
+      (proto (threadLo b V M.c A.c_ok A.eb) prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m →
+      m.current = 0 → (G 1).2.ph.hasR = false →
+      (proto (threadLo b V M.c A.c_ok A.eb) prodOf).WP 0 (wait ((threadLo b V M.c A.c_ok A.eb).st.ptr.add 4) ⟨⟩
+        (threadLo b V M.c A.c_ok A.eb).st.ptr) (fun x G' m' d' => d' < d ∧ m'.current = 0 ∧ W x ∧ ∃ rM' rL',
+          T rM' ∧ (proto (threadLo b V M.c A.c_ok A.eb) prodOf).inv (upd G' 0 (gH rM' rL' { ph := .run })) m')
+        G m d)
+    {rM : Res} (hT : T rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+    (hi : (proto (threadLo b V M.c A.c_ok A.eb) prodOf).inv (upd G 0 (gO rM { ph := .run })) m) :
+    (proto (threadLo b V M.c A.c_ok A.eb) prodOf).WP 0 (A.runAsk (threadLo b V M.c A.c_ok A.eb).st.ptr)
+      (fun _ G' m' _ => m'.current = 0 ∧ ∃ rM', T rM' ∧
+        (proto (threadLo b V M.c A.c_ok A.eb) prodOf).inv (upd G' 0 (gO rM' { ph := .run })) m') G m d := by
+  rw [A.runAsk_eq, lockedOf]
+  fsym [WP.liftMem_pure (projI (Lo := threadLo b V M.c A.c_ok A.eb) (prodOf := prodOf) _ _) rfl,
+    (fitsL (Lo := threadLo b V M.c A.c_ok A.eb) (prodOf := prodOf)).wp_tick_plain,
+    wp_lockM (Lo := threadLo b V M.c A.c_ok A.eb) (prodOf := prodOf) M rfl rfl ⟨⟩ hM,
+    WP.loop_on _ _ (Asks.ask.inv (threadLo b V M.c A.c_ok A.eb) prodOf T),
+    wp_holdRun (Lo := threadLo b V M.c A.c_ok A.eb) (prodOf := prodOf), hw,
+    wp_unlockRun (Lo := threadLo b V M.c A.c_ok A.eb) (prodOf := prodOf) M rfl rfl ⟨⟩ hM, hpl,
+    A.ask_eq, waitsOf, readyOf, waitOf, A.again_rep, A.again_stop, Asks.ask.inv]
 
 end Waits

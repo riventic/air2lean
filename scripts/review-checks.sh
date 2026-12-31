@@ -351,13 +351,18 @@ cat > "$mutate/scripts/diff.sh" <<'EOF'
 set -euo pipefail
 if [ ! -f "$DIFF_BASELINE_MARKER" ]; then
   touch "$DIFF_BASELINE_MARKER"
+  [ -z "${AIR2LEAN_DIFF_MUTANT:-}" ] || { echo 'the unmutated baseline declares a mutant'; exit 1; }
   cmp original-conc.lean ZigLean/Conc.lean || exit 1
   if [ "$DIFF_MODE" = baseline-error ]; then echo 'TOTAL: mismatch=1'; exit 1; fi
   cmp original-lists.lean Proofs/Lists/Gen.lean || exit 1
   exit 0
 fi
 python3 - <<'PYTEST'
+import os
 from pathlib import Path
+module, _, original = os.environ['AIR2LEAN_DIFF_MUTANT'].partition('=')
+assert module == 'Proofs/Lists/Gen.lean', 'the mutated module is not declared to diff.sh'
+assert Path(original).read_text() == Path('original-lists.lean').read_text(), 'the declared original is another file'
 before = Path('original-lists.lean').read_text()
 after = Path('Proofs/Lists/Gen.lean').read_text()
 old, new = ('let i7 ← Zig.add false i6 (%d : BitVec 64)\n' % n for n in (1, 0))

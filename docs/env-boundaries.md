@@ -63,13 +63,15 @@ Every contract clause covers an open handle only:
   OSK-01's model of `clock_gettime` (`Zig.Os.readClock`) is an instance
   (`ZigLean/Env/OsClock.lean`, `Ops.withOsClock`: the state is the run's read count, and
   OSK-01's `clock_mono` gives the field; `tests/roadmap/env-boundaries/OsClock.lean`: a
-  non-vacuous instance), so the two clock models of E03 are one. This clock is separate
+  non-vacuous instance). That is a statement about the operations only: no invariant ties the installed
+  host (`Mem.host`) to the run's read count (`Mem.os.clockReads`), so a client proved against
+  `Contract` for the installed host says nothing about translated `clock_gettime`. This clock is separate
   from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02). No bridge between them is
   proved.
 
 `call` is a call of a host import: the host says whether it returns, or ends the activation. The
 contract of handles and clocks says nothing about it but that it does not turn a monotone clock back;
-which import returns is said per import (`Boxhub.LogResumes`,
+which import returns is said per import (`HostLog.LogResumes`,
 [Host imports](#host-imports-of-a-wasm-module)).
 
 Behavior on a closed handle is unconstrained. The client wrappers `writeAll` and
@@ -120,7 +122,8 @@ EACCES 13, `inputOutput` EIO 5, `connectionReset` ECONNRESET 104). A zero count 
 without a request. `write` reads its `count` source bytes through the checked memory model
 (an undefined byte is `.unspecified`) and offers them to `Ops.write`. `read` asks `Ops.read`
 for at most `count` bytes and stores them through the checked memory model. `close` calls
-`Ops.close`. Each request appends its `wrote`, `received`, `failed` or `closed` event to the host
+`Ops.close` and returns 0: the model has no failing `close`, so a kernel that answers `-errno` for an open
+descriptor (`EIO` of a delayed write, `EINTR`) is outside ENV-03. Each request appends its `wrote`, `received`, `failed` or `closed` event to the host
 log. A descriptor that is negative or not open is `.illegal`. This is stricter than the
 kernel, which returns `EBADF` or acts on a reused descriptor.
 
@@ -166,8 +169,8 @@ activation, and the run stops with `Error.trap`. The evidence is proved once, fo
 
 | Import | Model | Contract / evidence | Footprint | Errors | Premise |
 |---|---|---|---|---|---|
-| `boxhub_log` | `Zig.Env.Boxhub.log` | `logContract` / `logEvidence` | reads `[1]` | `illegal`, `unspecified` | ENV-04 |
-| `boxhub_panic` | `Zig.Env.Boxhub.panic` | `panicContract` / `panicEvidence` | reads `[0]` | `illegal`, `unspecified`, `trap` | ENV-04 |
+| `host_log` | `Zig.Env.HostLog.log` | `logContract` / `logEvidence` | reads `[1]` | `illegal`, `unspecified` | ENV-04 |
+| `host_panic` | `Zig.Env.HostLog.panic` | `panicContract` / `panicEvidence` | reads `[0]` | `illegal`, `unspecified`, `trap` | ENV-04 |
 
 Both are families over `Zig.PtrWidth` ([external-models.md](external-models.md#pointer-width)), bound
 by explicit registry rows (`tests/roadmap/host-imports/bindings.json`). An empty range is a call
@@ -181,7 +184,7 @@ import, for example one that returns a number or writes the program's memory, is
 
 - `logRecord_spec`: a sink that puts a scope before the message in a stack buffer sends exactly
   `scope ++ msg`, or `msg` alone when both do not fit, in one call.
-- `fail_spec`: a panic handler (`boxhub_panic`, then `@trap()`) stops the module for every host: by its
+- `fail_spec`: a panic handler (`host_panic`, then `@trap()`) stops the module for every host: by its
   own trap if the host returns, by the host otherwise. Which one it is depends on the host's answer to
   exactly this message, so the theorem also says that the message reaches the host.
 - `logShort_spec`, `logShort_long`: a message within a limit is logged, and a longer one is a panic
@@ -192,9 +195,9 @@ host in use:
 
 | Other wording | Why not |
 |---|---|
-| `boxhub_panic` does not return | False: the browser workers of our production client record the message and return; the module stops by its own `@trap()`. `failOpen_returns` (`Neg.lean`): a handler without the `@trap()` runs on. |
-| `boxhub_panic` returns | False: other hosts of the same client throw. `failOpen_ends`: then the call has no result. |
-| nothing about the return of `boxhub_log` | Too weak: `logShort_needs_return`, a client that logs has no total proof. |
+| `host_panic` does not return | False: the browser workers of our production client record the message and return; the module stops by its own `@trap()`. `failOpen_returns` (`Neg.lean`): a handler without the `@trap()` runs on. |
+| `host_panic` returns | False: other hosts of the same client throw. `failOpen_ends`: then the call has no result. |
+| nothing about the return of `host_log` | Too weak: `logShort_needs_return`, a client that logs has no total proof. |
 | nothing about writes to memory | Too weak: a client could not keep a byte that it owns. Mutant `import-changes-memory`. |
 | the `len` bytes at `ptr`, without "unsigned" | JavaScript gets an `i32` as a signed number: a pointer of 2 GiB or more is negative there, and `subarray(ptr, ptr + len)` then counts from the end of the memory. A host meets the premise if it converts (`ptr >>> 0`) or its module's memory is at most 2 GiB. |
 | also calls during the instantiation | A host cannot read the module's memory before the instantiation has returned it. |
@@ -347,10 +350,10 @@ and the file paths above are rejected.
 - [ENV-02](premises.md#env-02): a clock read is an environment operation; monotone clocks
   never go back.
 - [ENV-03](premises.md#env-03) covers Linux raw `read`, `write`, `close`, `readv` and `writev`.
-- [ENV-04](premises.md#env-04) covers the wasm host imports `boxhub_log` and `boxhub_panic`.
+- [ENV-04](premises.md#env-04) covers the wasm host imports `host_log` and `host_panic`.
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
-from `ZigLean.Env.Linux`, ENV-04 from `ZigLean.Env.Boxhub`, and ENV-02 from the
+from `ZigLean.Env.Linux`, ENV-04 from `ZigLean.Env.HostLog`, and ENV-02 from the
 `Ops.clock`/`clockMonotone` tokens. A translation that a check script makes and does not commit
 brings the premises of the registry rows that it binds
 ([premises.md](premises.md#how-premises-are-derived), "Translations made at gate time"): so the theorems of
