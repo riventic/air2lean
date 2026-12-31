@@ -70,7 +70,7 @@ their panic handler calls back into the program with an argument, which no compi
     errstores/errstores.zig: stores in memory of errors of declared sets (`ERR_STORE_MUTANTS`).
 (v) The same as (l) for the functions on parts of a value behind a pointer (`PART_FUNCTIONS`, `PART_MUTANTS`).
 (w) A call with an `Io` argument certifies and checks, and not without the equation of `Sem.valOk` at `Ty.io`
-    (`WITHOUT_IO`).
+    (`IO_EQUATIONS`).
 
 `--jobs N` runs the same checks with up to N Lean processes at once (default 1); most take 3 GB, some 5.5 GB.
 """
@@ -951,8 +951,8 @@ def check_array_values(binary, tmp):
 
 # The functions of tests/roadmap/global-init/escape.zig that certify, at every Zig version.
 GLOBAL_CERTIFIED = ['add', 'addressOf', 'bump', 'fineCode', 'finePayload', 'manyItem', 'passConstant', 'passCount',
-                    'pick', 'pickCount', 'returned', 'sum', 'swapped', 'throughGlobal', 'throughInterface', 'uPickBytes',
-                    'uPickCount', 'uPlainCode']
+                    'pick', 'pickCount', 'returned', 'sum', 'sumSlice', 'swapped', 'throughGlobal', 'throughInterface',
+                    'uPickBytes', 'uPickCount', 'uPlainCode']
 # Mutants of its generated module, as in `BIT_MUTANTS`: another byte of a global, and another global.
 GLOBAL_MUTANTS = {
     'global-other-offset': ('manyItem', '⟨some 0, 17⟩', '⟨some 0, 16⟩'),
@@ -1427,21 +1427,27 @@ def check_sync(binary, tmp):
     reject_definitions(tmp / 'SyncAvailable0171Gen.lean', tmp / 'SyncAvailable0171Cert.lean', SYNC_MUTANTS, tmp)
 
 
-# `air_sem` without the equation of `Sem.valOk` that decides an `Io` argument, by what it states.
-WITHOUT_IO = '''open Lean Elab Command in
+# Prints the names of the equations of `Sem.valOk` that decide an `Io` argument, by what they state. The last
+# equation is the case of no other one, which is not in `air_sem`.
+IO_EQUATIONS = '''import Air2Lean.Sem
+open Lean Elab Command in
 run_cmd
-  for eqn in ← liftTermElabM (return (← Meta.getEqnsFor? ``valOk).getD #[]) do
+  for eqn in ((← liftTermElabM (Meta.getEqnsFor? ``Air2Lean.Sem.valOk)).getD #[]).pop do
     if (← getConstInfo eqn).type.getUsedConstants.contains ``Air2Lean.Ty.io then
-      elabCommand (← `(attribute [-air_sem] $(mkIdent eqn)))
-
+      IO.println s!"equation {eqn}"
 '''
 
 
 def check_io_argument(binary, tmp):
     gen, cert = certify_some(binary, ROOT / 'tests/roadmap/sync-arms/air/0.17.1', 'sync_arms.', ['canceled'], tmp, 'IoArgument')
     check_module(gen, cert, tmp)
+    query = tmp / 'IoEquations.lean'
+    query.write_text(IO_EQUATIONS)
+    equation, = re.findall(r'^equation (\S+)$', check_certificate(query, tmp).stdout, re.M)
+    # A command of its own: what a `run_cmd` takes out of `air_sem` is back after it.
     source, first = cert.read_text(), '\nnoncomputable def '
-    reject_first('io-argument-equation', source.replace(first, '\n' + WITHOUT_IO + first[1:], 1), 'canceled_step', tmp)
+    without = source.replace(first, f'\nattribute [-air_sem] _root_.{equation}\n{first}', 1)
+    reject_first('io-argument-equation', without, 'canceled_step', tmp)
     print('io argument: sync_arms.canceled checks')
 
 
@@ -1512,8 +1518,11 @@ MODEL_DEFINITIONS = {
 }
 # The functions of interfaces/air/<version>/pair that certify, and two of atomic-arms: in one program with
 # the open interface, they are concurrent and their generated definitions take the environment.
-OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'mem.Allocator.destroy',
-                  'pair.swap', 'pair.take']
+OPEN_CERTIFIED = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits',
+                  'mem.Allocator.allocBytesWithAlignment', 'mem.Allocator.create', 'mem.Allocator.destroy', 'pair.first',
+                  'pair.make', 'pair.swap', 'pair.take']
+OPEN_CERTIFIED_017 = ['debug.assert', 'math.isPowerOfTwo', 'mem.Alignment.fromByteUnits', 'mem.Allocator.allocBytesAligned',
+                      'mem.Allocator.destroy', 'pair.swap', 'pair.take']
 OPEN_CONCURRENT = ['atomic_arms.addSub', 'atomic_arms.storeRelease']
 # Mutants of that program's generated module, as in `SPAWN_MUTANTS`.
 REGISTRY_MUTANTS = {
@@ -1539,7 +1548,8 @@ def check_registry(binary, tmp):
             shutil.copy(fixtures / 'atomic-arms/air' / version / f'{name}.json', air)
         gen, open_cert, certified = certify(binary, air, tmp, here, 'pair.', '--model-registry',
                                             str(fixtures / 'interfaces/registry-alloc.json'))
-        assert plain(certified) == OPEN_CONCURRENT + OPEN_CERTIFIED, (version, certified)
+        names = OPEN_CERTIFIED_017 if version == '0.17.1' else OPEN_CERTIFIED
+        assert plain(certified) == OPEN_CONCURRENT + names, (version, certified)
         assert f'\nvariable [{here}.Ext]\n' in open_cert.read_text(), open_cert
     source = cert.read_text()
     check_module(models, cert, tmp)
