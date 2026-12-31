@@ -375,7 +375,7 @@ theorem returns_checkCancel : Returns (fun r => okExcept (fun e => List.contains
     unfold Zig.Future.takeCancel at hr
     simp only [StateT.run_bind, StateT.run_get, pure_bind] at hr
     split at hr
-    · cases hr; decide +kernel
+    · cases hr; exact (by decide : List.contains ["Canceled"] "Canceled" = true)
     · cases hr; rfl
   rw [RowCall.tree, map_eq_pure_bind]
   exact LoopMonad.returns_bind (h ()) fun _ hr => LoopMonad.returns_pure hr
@@ -387,7 +387,7 @@ theorem returns_async {ok : α → Bool} [Zig.Enc α] {mk : Zig.Ptr → Tgt} {x 
       fun _ hr => ok_pure hr
   have all : Ok (M := ConcM Tgt) (σ := Unit) (fun r => okFuture ok r = true) (Zig.asyncWithPolicyC .available mk x) := by
     unfold Zig.asyncWithPolicyC Zig.asyncOutcomeC Zig.asyncC
-    refine ok_bind fun choice => ok_ite once (ok_bind fun slot => ok_bind fun r => ?_)
+    refine ok_bind fun (choice : Nat) => ok_ite once (ok_bind fun slot => ok_bind fun r => ?_)
     cases r with
     | ok tid => exact ok_bind fun _ => ok_pure rfl
     | error _ => exact ok_bind fun _ => once

@@ -6500,7 +6500,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
       else do
         pure ((← fieldFacts f (airName f)).push "", flatStep f (", ".intercalate (fieldLemmas f (airName f) ++ switchRules f ++ ["air_sem", s!"policy_{d}",
           s!"entry_{d}", s!"frame_{d}"] ++ factNames ++ lemmasOf f ++ s.hypRules)) explicitProofs (airName f) (conc := true)
-          (errCerts.filterMap fun (g, rule) => if (futureResults f).any (·.1 == g.name) then some rule else none)))
+          (errCerts.filterMap fun (g, rule) => if (futureResults f).any (·.1 == g.name) then some rule else none))
     out := out ++ facts ++ loops ++ stmt ++ proof ++ #["",
       s!"theorem {d}_fix (args : List Value)",
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
