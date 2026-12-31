@@ -572,7 +572,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
   | none =>
     have hno : envStep? c.prog.toProgramEnv c.func env ⟨x, tx, .elemPtr p idx⟩ = none := by
       simp only [envStep?]
-      rw [deviceStep?_plain fun t h => by rw [ht] at h; cases h, ite_self]
+      rw [deviceStep?_plain (fun t h => by rw [ht] at h; cases h), ite_self]
     simp only [execInst, evalStep, onEnv, hno,
       atomicOp, asmOp, Bool.false_eq_true, ↓reduceIte, elemPtr_untyped c.func x tx idx ht]
     exact Ub.of_le (stuck_le _ _)
@@ -598,7 +598,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
           simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.some.injEq] at h
           rw [← h]; exact volatileTy_of_ptrTy hp
       have hu : ∀ q, envStep? c.prog.toProgramEnv c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩ = none :=
-        fun q => hl q
+        fun q => by simp only [envStep?]; exact hl q
       simp only [execInst, evalStep, onEnv, hd, hu, atomicOp, asmOp, Bool.false_eq_true, execBody, evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), liftMem_bind,
         liftMem_pure, bind_assoc, pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
@@ -615,7 +615,8 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp false (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .ptrElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
-        have hi : envStep? c.prog.toProgramEnv c.func env ⟨u, tu, .ptrElemVal p idx⟩ = none := hplain
+        have hi : envStep? c.prog.toProgramEnv c.func env ⟨u, tu, .ptrElemVal p idx⟩ = none := by
+          simp only [envStep?]; exact hplain
         simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep, onEnv_withBody, atomicOp, asmOp, dctx,
           evalMem_withBody]
         simp only [onEnv, hi]
