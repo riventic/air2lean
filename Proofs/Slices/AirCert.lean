@@ -1,14 +1,18 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.CertEquations
+import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemArray
 import Proofs.Slices.Gen
 
 set_option linter.unusedSimpArgs false
+
+noncomputable section
 
 namespace Slices.AirCert
 
@@ -66,7 +70,7 @@ of no illegal behaviour must still treat these rewrites as trusted.
 * `slices.sumZ` ub-refined-Canon: itemReads
 -/
 
-def source_0 : _root_.Air2Lean.Func :=
+noncomputable def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -1246,7 +1250,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_1 : _root_.Air2Lean.Func :=
+noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -2252,7 +2256,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_2 : _root_.Air2Lean.Func :=
+noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -3933,7 +3937,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_3 : _root_.Air2Lean.Func :=
+noncomputable def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -4843,7 +4847,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_4 : _root_.Air2Lean.Func :=
+noncomputable def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -6249,7 +6253,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_5 : _root_.Air2Lean.Func :=
+noncomputable def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -8000,7 +8004,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_6 : _root_.Air2Lean.Func :=
+noncomputable def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -10168,7 +10172,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_7 : _root_.Air2Lean.Func :=
+noncomputable def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -11482,7 +11486,7 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_8 : _root_.Air2Lean.Func :=
+noncomputable def source_8 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -12856,7 +12860,7 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_9 : _root_.Air2Lean.Func :=
+noncomputable def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -13792,7 +13796,7 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_10 : _root_.Air2Lean.Func :=
+noncomputable def source_10 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -15960,7 +15964,7 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_11 : _root_.Air2Lean.Func :=
+noncomputable def source_11 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -17434,7 +17438,7 @@ def source_11 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_12 : _root_.Air2Lean.Func :=
+noncomputable def source_12 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -19236,7 +19240,7 @@ def source_12 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_13 : _root_.Air2Lean.Func :=
+noncomputable def source_13 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -20522,7 +20526,7 @@ def source_13 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_14 : _root_.Air2Lean.Func :=
+noncomputable def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -24138,7 +24142,7 @@ def source_14 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_15 : _root_.Air2Lean.Func :=
+noncomputable def source_15 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -25348,7 +25352,7 @@ def source_15 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_16 : _root_.Air2Lean.Func :=
+noncomputable def source_16 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -28133,7 +28137,7 @@ def source_16 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_17 : _root_.Air2Lean.Func :=
+noncomputable def source_17 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -30243,7 +30247,7 @@ def source_17 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_18 : _root_.Air2Lean.Func :=
+noncomputable def source_18 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -32342,7 +32346,7 @@ def source_18 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_19 : _root_.Air2Lean.Func :=
+noncomputable def source_19 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -34214,7 +34218,7 @@ def source_19 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_20 : _root_.Air2Lean.Func :=
+noncomputable def source_20 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -36456,7 +36460,7 @@ def source_20 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))))
 
-def source_21 : _root_.Air2Lean.Func :=
+noncomputable def source_21 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_17_1
@@ -37569,15 +37573,166 @@ def source_21 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))))
 
 /-- The complete original translation input, before certificate selection. -/
-def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, source_3, source_4, source_5, source_6, source_7, source_8, source_9, source_10, source_11, source_12, source_13, source_14, source_15, source_16, source_17, source_18, source_19, source_20, source_21], (@_root_.List.toArray
+def program : _root_.Air2Lean.Program := { funcs := #[source_0, source_1, source_2, source_3, source_4, source_5, source_6, source_7, source_8, source_9, source_10, source_11, source_12, source_13, source_14, source_15, source_16, source_17, source_18, source_19, source_20, source_21], models := (@_root_.List.toArray
 @_root_.Air2Lean.ModelBinding
 (@_root_.List.nil
-@_root_.Air2Lean.ModelBinding))⟩
+@_root_.Air2Lean.ModelBinding)) }
 
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
 
 instance : ModelsCongr program := .of_empty rfl
+
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [2233915002518015229071, 114872398552159672710679648, 114926199607554545022644075, 137546868562139334339239779, 142579940821649201336489072, 153907394371950933671370871, 35335772326732769042010979041, 37251392950198559719621561021, 37273974853000873959621912260, 8419646264839404230179591780397, 8421304183184939139659021232442, 9735133537288766137210414393127, 2186028125612837722931057558976443, 561467093459283312852915587944135173, 561679788263752010758178441563630813, 605379263000750926216908791622348812, 633070290498059564098006332209177584, 144351705585730138620553743080152987489, 154151026413876043717160214799347135862, 40352451763936300812266720264959087605744, 10746110521682587172233062424574706101442122, 709367179547126329495086167955576875661750549992, 6199331197749470612017795503007701918219069548272459952289830749683050369242178230850454957889609962310952223443965698856566012114, 6199957048817306120353294712975058044451404407761006981716159337152272210592062576905323022092485624645938320637927528064183367381, 24490128848725650999669596583062193465621392662408128341183599243667437462459934266464132652224880880578993581194349158913492460727711460465, 6118978058509705123672597648355757982780981282177252900109031620061379400135795343579335486612466673756435721230675760241138431770329385213915, 102825227257739535691367269608498166495152046957393292605082108071756808479127291791883085423720721722416881481457792916069225566971347510190732923135, 37166178481357169032934951998618970128272521738077898743377761789088907682587478636237734324538138535204894839802319105842603064589606333173255277062411519310901471597532626522730773164045]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨0, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨4, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨11, true, false, false, false, [], [], [23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_3
+    ⟨8, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_4
+    ⟨17, true, false, false, false, [], [], [25]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_5
+    ⟨5, true, false, false, false, [], [], [24, 22]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_6
+    ⟨19, true, false, false, false, [], [], [23, 23, 24]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_7
+    ⟨18, false, false, false, false, [], [], [23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_8
+    ⟨14, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_9
+    ⟨3, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_10
+    ⟨21, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_11
+    ⟨7, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_12 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_12
+    ⟨16, true, false, false, false, [], [], [23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_13 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_13
+    ⟨15, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_14 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_14
+    ⟨12, true, false, false, false, [], [], [23, 23, 23, 23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_15 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_15
+    ⟨10, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_16 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_16
+    ⟨20, true, false, false, false, [], [], [23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_17 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_17
+    ⟨1, true, false, false, false, [], [], [26, 23, 27]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_18 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_18
+    ⟨9, true, false, false, false, [13], [], [26, 23, 13]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_19 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_19
+    ⟨13, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_20 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_20
+    ⟨2, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_21 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_21
+    ⟨6, true, false, false, false, [13], [], [13]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨0, true, false, false, false, [], [], []⟩,
+    ⟨4, true, false, false, false, [], [], []⟩,
+    ⟨11, true, false, false, false, [], [], [23]⟩,
+    ⟨8, true, false, false, false, [], [], []⟩,
+    ⟨17, true, false, false, false, [], [], [25]⟩,
+    ⟨5, true, false, false, false, [], [], [24, 22]⟩,
+    ⟨19, true, false, false, false, [], [], [23, 23, 24]⟩,
+    ⟨18, false, false, false, false, [], [], [23]⟩,
+    ⟨14, true, false, false, false, [], [], []⟩,
+    ⟨3, true, false, false, false, [], [], []⟩,
+    ⟨21, true, false, false, false, [], [], []⟩,
+    ⟨7, true, false, false, false, [], [], []⟩,
+    ⟨16, true, false, false, false, [], [], [23]⟩,
+    ⟨15, true, false, false, false, [], [], []⟩,
+    ⟨12, true, false, false, false, [], [], [23, 23, 23, 23]⟩,
+    ⟨10, true, false, false, false, [], [], []⟩,
+    ⟨20, true, false, false, false, [], [], [23]⟩,
+    ⟨1, true, false, false, false, [], [], [26, 23, 27]⟩,
+    ⟨9, true, false, false, false, [13], [], [26, 23, 13]⟩,
+    ⟨13, false, false, false, false, [], [], []⟩,
+    ⟨2, true, false, false, false, [], [], []⟩,
+    ⟨6, true, false, false, false, [13], [], [13]⟩]
+
+set_option maxHeartbeats 400000 in
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, policies_row_12, policies_row_13, policies_row_14, policies_row_15, policies_row_16, policies_row_17, policies_row_18, policies_row_19, policies_row_20, policies_row_21, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
 set_option maxHeartbeats 400000 in
 theorem policies : program.tickPolicies =
@@ -37603,238 +37758,239 @@ theorem policies : program.tickPolicies =
       ("slices.sumSlice", { loop := false, entry := false, frame := false }),
       ("slices.sumZ", { loop := true, entry := false, frame := false }),
       ("slices.total", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `slices.at` in the original program. -/
 def air_at : _root_.Air2Lean.Func := source_0
 
-theorem lookup_at : program.lookup "slices.at" = some air_at := rfl
-theorem policy_at : program.ticked "slices.at" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_at : program.entryTicked "slices.at" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_at : program.framed "slices.at" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_at : program.lookup "slices.at" = some air_at :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_at : program.tickPolicy "slices.at" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_at : program.ticked "slices.at" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_at
+theorem entry_at : program.entryTicked "slices.at" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_at
+theorem frame_at : program.framed "slices.at" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_at
 
 /-- The decoded canonical AIR of `slices.bump` in the original program. -/
 def air_bump : _root_.Air2Lean.Func := source_1
 
-theorem lookup_bump : program.lookup "slices.bump" = some air_bump := rfl
-theorem policy_bump : program.ticked "slices.bump" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_bump : program.entryTicked "slices.bump" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_bump : program.framed "slices.bump" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_bump : program.lookup "slices.bump" = some air_bump :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_bump : program.tickPolicy "slices.bump" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_bump : program.ticked "slices.bump" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_bump
+theorem entry_bump : program.entryTicked "slices.bump" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_bump
+theorem frame_bump : program.framed "slices.bump" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_bump
 
 /-- The decoded canonical AIR of `slices.bumpAt` in the original program. -/
 def air_bumpAt : _root_.Air2Lean.Func := source_2
 
-theorem lookup_bumpAt : program.lookup "slices.bumpAt" = some air_bumpAt := rfl
-theorem policy_bumpAt : program.ticked "slices.bumpAt" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_bumpAt : program.entryTicked "slices.bumpAt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_bumpAt : program.framed "slices.bumpAt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_bumpAt : program.lookup "slices.bumpAt" = some air_bumpAt :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_bumpAt : program.tickPolicy "slices.bumpAt" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_bumpAt : program.ticked "slices.bumpAt" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_bumpAt
+theorem entry_bumpAt : program.entryTicked "slices.bumpAt" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_bumpAt
+theorem frame_bumpAt : program.framed "slices.bumpAt" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_bumpAt
 
 /-- The decoded canonical AIR of `slices.clear` in the original program. -/
 def air_clear : _root_.Air2Lean.Func := source_3
 
-theorem lookup_clear : program.lookup "slices.clear" = some air_clear := rfl
-theorem policy_clear : program.ticked "slices.clear" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem entry_clear : program.entryTicked "slices.clear" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem frame_clear : program.framed "slices.clear" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem lookup_clear : program.lookup "slices.clear" = some air_clear :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 3 rfl rfl
+theorem tick_clear : program.tickPolicy "slices.clear" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 rfl
+theorem policy_clear : program.ticked "slices.clear" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_clear
+theorem entry_clear : program.entryTicked "slices.clear" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_clear
+theorem frame_clear : program.framed "slices.clear" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_clear
 
 /-- The decoded canonical AIR of `slices.colorName` in the original program. -/
 def air_colorName : _root_.Air2Lean.Func := source_4
 
-theorem lookup_colorName : program.lookup "slices.colorName" = some air_colorName := rfl
-theorem policy_colorName : program.ticked "slices.colorName" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem entry_colorName : program.entryTicked "slices.colorName" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem frame_colorName : program.framed "slices.colorName" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem lookup_colorName : program.lookup "slices.colorName" = some air_colorName :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 4 rfl rfl
+theorem tick_colorName : program.tickPolicy "slices.colorName" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 rfl
+theorem policy_colorName : program.ticked "slices.colorName" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_colorName
+theorem entry_colorName : program.entryTicked "slices.colorName" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_colorName
+theorem frame_colorName : program.framed "slices.colorName" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_colorName
 
 /-- The decoded canonical AIR of `slices.copy` in the original program. -/
 def air_copy : _root_.Air2Lean.Func := source_5
 
-theorem lookup_copy : program.lookup "slices.copy" = some air_copy := rfl
-theorem policy_copy : program.ticked "slices.copy" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem entry_copy : program.entryTicked "slices.copy" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem frame_copy : program.framed "slices.copy" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem lookup_copy : program.lookup "slices.copy" = some air_copy :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 5 rfl rfl
+theorem tick_copy : program.tickPolicy "slices.copy" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 rfl
+theorem policy_copy : program.ticked "slices.copy" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_copy
+theorem entry_copy : program.entryTicked "slices.copy" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_copy
+theorem frame_copy : program.framed "slices.copy" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_copy
 
 /-- The decoded canonical AIR of `slices.copyWithin` in the original program. -/
 def air_copyWithin : _root_.Air2Lean.Func := source_6
 
-theorem lookup_copyWithin : program.lookup "slices.copyWithin" = some air_copyWithin := rfl
-theorem policy_copyWithin : program.ticked "slices.copyWithin" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem entry_copyWithin : program.entryTicked "slices.copyWithin" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem frame_copyWithin : program.framed "slices.copyWithin" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem lookup_copyWithin : program.lookup "slices.copyWithin" = some air_copyWithin :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 6 rfl rfl
+theorem tick_copyWithin : program.tickPolicy "slices.copyWithin" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 rfl
+theorem policy_copyWithin : program.ticked "slices.copyWithin" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_copyWithin
+theorem entry_copyWithin : program.entryTicked "slices.copyWithin" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_copyWithin
+theorem frame_copyWithin : program.framed "slices.copyWithin" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_copyWithin
 
 /-- The decoded canonical AIR of `slices.factorial` in the original program. -/
 def air_factorial : _root_.Air2Lean.Func := source_7
 
-theorem lookup_factorial : program.lookup "slices.factorial" = some air_factorial := rfl
-theorem policy_factorial : program.ticked "slices.factorial" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem entry_factorial : program.entryTicked "slices.factorial" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem frame_factorial : program.framed "slices.factorial" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem lookup_factorial : program.lookup "slices.factorial" = some air_factorial :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 7 rfl rfl
+theorem tick_factorial : program.tickPolicy "slices.factorial" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 rfl
+theorem policy_factorial : program.ticked "slices.factorial" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_factorial
+theorem entry_factorial : program.entryTicked "slices.factorial" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_factorial
+theorem frame_factorial : program.framed "slices.factorial" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_factorial
 
 /-- The decoded canonical AIR of `slices.failName` in the original program. -/
 def air_failName : _root_.Air2Lean.Func := source_8
 
-theorem lookup_failName : program.lookup "slices.failName" = some air_failName := rfl
-theorem policy_failName : program.ticked "slices.failName" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem entry_failName : program.entryTicked "slices.failName" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem frame_failName : program.framed "slices.failName" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem lookup_failName : program.lookup "slices.failName" = some air_failName :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 8 rfl rfl
+theorem tick_failName : program.tickPolicy "slices.failName" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 rfl
+theorem policy_failName : program.ticked "slices.failName" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_failName
+theorem entry_failName : program.entryTicked "slices.failName" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_failName
+theorem frame_failName : program.framed "slices.failName" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_failName
 
 /-- The decoded canonical AIR of `slices.fill` in the original program. -/
 def air_fill : _root_.Air2Lean.Func := source_9
 
-theorem lookup_fill : program.lookup "slices.fill" = some air_fill := rfl
-theorem policy_fill : program.ticked "slices.fill" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
-theorem entry_fill : program.entryTicked "slices.fill" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
-theorem frame_fill : program.framed "slices.fill" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem lookup_fill : program.lookup "slices.fill" = some air_fill :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 9 rfl rfl
+theorem tick_fill : program.tickPolicy "slices.fill" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 rfl
+theorem policy_fill : program.ticked "slices.fill" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_fill
+theorem entry_fill : program.entryTicked "slices.fill" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_fill
+theorem frame_fill : program.framed "slices.fill" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_fill
 
 /-- The decoded canonical AIR of `slices.indexOfScalar` in the original program. -/
 def air_indexOfScalar : _root_.Air2Lean.Func := source_10
 
-theorem lookup_indexOfScalar : program.lookup "slices.indexOfScalar" = some air_indexOfScalar := rfl
-theorem policy_indexOfScalar : program.ticked "slices.indexOfScalar" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem entry_indexOfScalar : program.entryTicked "slices.indexOfScalar" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem frame_indexOfScalar : program.framed "slices.indexOfScalar" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+theorem lookup_indexOfScalar : program.lookup "slices.indexOfScalar" = some air_indexOfScalar :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 10 rfl rfl
+theorem tick_indexOfScalar : program.tickPolicy "slices.indexOfScalar" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 rfl
+theorem policy_indexOfScalar : program.ticked "slices.indexOfScalar" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_indexOfScalar
+theorem entry_indexOfScalar : program.entryTicked "slices.indexOfScalar" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_indexOfScalar
+theorem frame_indexOfScalar : program.framed "slices.indexOfScalar" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_indexOfScalar
 
 /-- The decoded canonical AIR of `slices.lenOr` in the original program. -/
 def air_lenOr : _root_.Air2Lean.Func := source_11
 
-theorem lookup_lenOr : program.lookup "slices.lenOr" = some air_lenOr := rfl
-theorem policy_lenOr : program.ticked "slices.lenOr" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
-theorem entry_lenOr : program.entryTicked "slices.lenOr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
-theorem frame_lenOr : program.framed "slices.lenOr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
+theorem lookup_lenOr : program.lookup "slices.lenOr" = some air_lenOr :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 11 rfl rfl
+theorem tick_lenOr : program.tickPolicy "slices.lenOr" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 rfl
+theorem policy_lenOr : program.ticked "slices.lenOr" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_lenOr
+theorem entry_lenOr : program.entryTicked "slices.lenOr" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_lenOr
+theorem frame_lenOr : program.framed "slices.lenOr" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_lenOr
 
 /-- The decoded canonical AIR of `slices.localArr` in the original program. -/
 def air_localArr : _root_.Air2Lean.Func := source_12
 
-theorem lookup_localArr : program.lookup "slices.localArr" = some air_localArr := rfl
-theorem policy_localArr : program.ticked "slices.localArr" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 12 (by decide))
-theorem entry_localArr : program.entryTicked "slices.localArr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 12 (by decide))
-theorem frame_localArr : program.framed "slices.localArr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 12 (by decide))
+theorem lookup_localArr : program.lookup "slices.localArr" = some air_localArr :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 12 rfl rfl
+theorem tick_localArr : program.tickPolicy "slices.localArr" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 12 rfl
+theorem policy_localArr : program.ticked "slices.localArr" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_localArr
+theorem entry_localArr : program.entryTicked "slices.localArr" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_localArr
+theorem frame_localArr : program.framed "slices.localArr" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_localArr
 
 /-- The decoded canonical AIR of `slices.prevItem` in the original program. -/
 def air_prevItem : _root_.Air2Lean.Func := source_13
 
-theorem lookup_prevItem : program.lookup "slices.prevItem" = some air_prevItem := rfl
-theorem policy_prevItem : program.ticked "slices.prevItem" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
-theorem entry_prevItem : program.entryTicked "slices.prevItem" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
-theorem frame_prevItem : program.framed "slices.prevItem" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
+theorem lookup_prevItem : program.lookup "slices.prevItem" = some air_prevItem :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 13 rfl rfl
+theorem tick_prevItem : program.tickPolicy "slices.prevItem" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 rfl
+theorem policy_prevItem : program.ticked "slices.prevItem" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_prevItem
+theorem entry_prevItem : program.entryTicked "slices.prevItem" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_prevItem
+theorem frame_prevItem : program.framed "slices.prevItem" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_prevItem
 
 /-- The decoded canonical AIR of `slices.second` in the original program. -/
 def air_second : _root_.Air2Lean.Func := source_15
 
-theorem lookup_second : program.lookup "slices.second" = some air_second := rfl
-theorem policy_second : program.ticked "slices.second" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 15 (by decide))
-theorem entry_second : program.entryTicked "slices.second" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 15 (by decide))
-theorem frame_second : program.framed "slices.second" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 15 (by decide))
+theorem lookup_second : program.lookup "slices.second" = some air_second :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 15 rfl rfl
+theorem tick_second : program.tickPolicy "slices.second" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 15 rfl
+theorem policy_second : program.ticked "slices.second" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_second
+theorem entry_second : program.entryTicked "slices.second" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_second
+theorem frame_second : program.framed "slices.second" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_second
 
 /-- The decoded canonical AIR of `slices.sentinelArr` in the original program. -/
 def air_sentinelArr : _root_.Air2Lean.Func := source_16
 
-theorem lookup_sentinelArr : program.lookup "slices.sentinelArr" = some air_sentinelArr := rfl
-theorem policy_sentinelArr : program.ticked "slices.sentinelArr" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 16 (by decide))
-theorem entry_sentinelArr : program.entryTicked "slices.sentinelArr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 16 (by decide))
-theorem frame_sentinelArr : program.framed "slices.sentinelArr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 16 (by decide))
+theorem lookup_sentinelArr : program.lookup "slices.sentinelArr" = some air_sentinelArr :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 16 rfl rfl
+theorem tick_sentinelArr : program.tickPolicy "slices.sentinelArr" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 16 rfl
+theorem policy_sentinelArr : program.ticked "slices.sentinelArr" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_sentinelArr
+theorem entry_sentinelArr : program.entryTicked "slices.sentinelArr" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sentinelArr
+theorem frame_sentinelArr : program.framed "slices.sentinelArr" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sentinelArr
 
 /-- The decoded canonical AIR of `slices.subZ` in the original program. -/
 def air_subZ : _root_.Air2Lean.Func := source_17
 
-theorem lookup_subZ : program.lookup "slices.subZ" = some air_subZ := rfl
-theorem policy_subZ : program.ticked "slices.subZ" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 17 (by decide))
-theorem entry_subZ : program.entryTicked "slices.subZ" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 17 (by decide))
-theorem frame_subZ : program.framed "slices.subZ" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 17 (by decide))
+theorem lookup_subZ : program.lookup "slices.subZ" = some air_subZ :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 17 rfl rfl
+theorem tick_subZ : program.tickPolicy "slices.subZ" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 17 rfl
+theorem policy_subZ : program.ticked "slices.subZ" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_subZ
+theorem entry_subZ : program.entryTicked "slices.subZ" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_subZ
+theorem frame_subZ : program.framed "slices.subZ" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_subZ
 
 /-- The decoded canonical AIR of `slices.sumMid` in the original program. -/
 def air_sumMid : _root_.Air2Lean.Func := source_18
 
-theorem lookup_sumMid : program.lookup "slices.sumMid" = some air_sumMid := rfl
-theorem policy_sumMid : program.ticked "slices.sumMid" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 18 (by decide))
-theorem entry_sumMid : program.entryTicked "slices.sumMid" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 18 (by decide))
-theorem frame_sumMid : program.framed "slices.sumMid" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 18 (by decide))
+theorem lookup_sumMid : program.lookup "slices.sumMid" = some air_sumMid :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 18 rfl rfl
+theorem tick_sumMid : program.tickPolicy "slices.sumMid" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 18 rfl
+theorem policy_sumMid : program.ticked "slices.sumMid" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_sumMid
+theorem entry_sumMid : program.entryTicked "slices.sumMid" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sumMid
+theorem frame_sumMid : program.framed "slices.sumMid" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sumMid
 
 /-- The decoded canonical AIR of `slices.sumSlice` in the original program. -/
 def air_sumSlice : _root_.Air2Lean.Func := source_19
 
-theorem lookup_sumSlice : program.lookup "slices.sumSlice" = some air_sumSlice := rfl
-theorem policy_sumSlice : program.ticked "slices.sumSlice" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 19 (by decide))
-theorem entry_sumSlice : program.entryTicked "slices.sumSlice" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 19 (by decide))
-theorem frame_sumSlice : program.framed "slices.sumSlice" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 19 (by decide))
+theorem lookup_sumSlice : program.lookup "slices.sumSlice" = some air_sumSlice :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 19 rfl rfl
+theorem tick_sumSlice : program.tickPolicy "slices.sumSlice" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 19 rfl
+theorem policy_sumSlice : program.ticked "slices.sumSlice" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_sumSlice
+theorem entry_sumSlice : program.entryTicked "slices.sumSlice" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sumSlice
+theorem frame_sumSlice : program.framed "slices.sumSlice" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sumSlice
 
 /-- The decoded canonical AIR of `slices.sumZ` in the original program. -/
 def air_sumZ : _root_.Air2Lean.Func := source_20
 
-theorem lookup_sumZ : program.lookup "slices.sumZ" = some air_sumZ := rfl
-theorem policy_sumZ : program.ticked "slices.sumZ" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 20 (by decide))
-theorem entry_sumZ : program.entryTicked "slices.sumZ" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 20 (by decide))
-theorem frame_sumZ : program.framed "slices.sumZ" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 20 (by decide))
+theorem lookup_sumZ : program.lookup "slices.sumZ" = some air_sumZ :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 20 rfl rfl
+theorem tick_sumZ : program.tickPolicy "slices.sumZ" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 20 rfl
+theorem policy_sumZ : program.ticked "slices.sumZ" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_sumZ
+theorem entry_sumZ : program.entryTicked "slices.sumZ" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sumZ
+theorem frame_sumZ : program.framed "slices.sumZ" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sumZ
 
 /-- The decoded canonical AIR of `slices.total` in the original program. -/
 def air_total : _root_.Air2Lean.Func := source_21
 
-theorem lookup_total : program.lookup "slices.total" = some air_total := rfl
-theorem policy_total : program.ticked "slices.total" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 21 (by decide))
-theorem entry_total : program.entryTicked "slices.total" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 21 (by decide))
-theorem frame_total : program.framed "slices.total" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 21 (by decide))
+theorem lookup_total : program.lookup "slices.total" = some air_total :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 21 rfl rfl
+theorem tick_total : program.tickPolicy "slices.total" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 21 rfl
+theorem policy_total : program.ticked "slices.total" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_total
+theorem entry_total : program.entryTicked "slices.total" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_total
+theorem frame_total : program.framed "slices.total" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_total
 
 /-- The enum `slices.Color`: its tag, and the value with a tag. -/
 abbrev enum_slices'Color : Type := Slices.Color
@@ -38325,14 +38481,15 @@ theorem errorName (e : Zig.ErrName) :
   rfl
 attribute [local air_sem] errorName
 
+theorem plain_0 : plain .std ["slices.sumSlice"] = true := by decide +kernel
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).invalidEnumValue" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).copyLenMismatch" = some .panic := rfl
 theorem callee_3 : panicOf? "debug.FullPanic((function 'defaultPanic')).memcpyAlias" = some .panic := rfl
 theorem callee_4 : panicOf? "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd" = some .outOfBounds := rfl
 theorem callee_5 : panicOf? "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_1459dd027f9d" = some .panic := rfl
-theorem callee_6 : panicOf? "slices.sumSlice" = none := rfl
-theorem bound_6 : boundStdFn? "slices.sumSlice" .std = none := (rfl)
+theorem callee_6 : panicOf? "slices.sumSlice" = none := (plain_at plain_0 0 rfl).1
+theorem bound_6 : boundStdFn? "slices.sumSlice" .std = none := (plain_at plain_0 0 rfl).2
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -38355,45 +38512,104 @@ def table : Table := [
   "slices.subZ",
   "slices.sumZ"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("slices.at", fun args =>
+    (fun v => (Value.int false 32 v)) <$> Slices.«at» ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64)),
+  ("slices.bump", fun _ =>
+    (fun v => (Value.int false 32 v)) <$> Slices.bump ),
+  ("slices.bumpAt", fun args =>
+    (fun v => (Value.int false 8 v)) <$> Slices.bumpAt ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64)),
+  ("slices.clear", fun args =>
+    (fun _ => Value.void) <$> Slices.clear ((args.getD 0 .void).toSlice)),
+  ("slices.colorName", fun args =>
+    (fun v => (Value.slice v)) <$> Slices.colorName (enum_slices'Color.ofBits ((args.getD 0 .void).toBV 2))),
+  ("slices.copy", fun args =>
+    (fun _ => Value.void) <$> Slices.copy ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toSlice)),
+  ("slices.copyWithin", fun args =>
+    (fun _ => Value.void) <$> Slices.copyWithin ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) ((args.getD 3 .void).toBV 64)),
+  ("slices.factorial", fun args =>
+    StateT.lift ((fun v => (Value.int false 16 v)) <$> Slices.factorial ((args.getD 0 .void).toBV 64))),
+  ("slices.failName", fun args =>
+    (fun v => (Value.slice v)) <$> Slices.failName ((args.getD 0 .void).toBV 8)),
+  ("slices.fill", fun args =>
+    (fun _ => Value.void) <$> Slices.fill ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 8)),
+  ("slices.indexOfScalar", fun args =>
+    (fun v => (Value.ofOpt (fun x => (Value.int false 64 x)) v)) <$> Slices.indexOfScalar ((args.getD 0 .void).toBV 8)),
+  ("slices.lenOr", fun args =>
+    (fun v => (Value.int false 64 v)) <$> Slices.lenOr (Value.toOpt (fun x => (Value.toSlice x)) (args.getD 0 .void))),
+  ("slices.localArr", fun args =>
+    (fun v => (Value.int false 8 v)) <$> Slices.localArr ((args.getD 0 .void).toBV 64)),
+  ("slices.prevItem", fun args =>
+    (fun v => (Value.int false 32 v)) <$> Slices.prevItem ((args.getD 0 .void).toPtr)),
+  ("slices.second", fun args =>
+    (fun v => (Value.int false 32 v)) <$> Slices.second ((args.getD 0 .void).toPtr)),
+  ("slices.sentinelArr", fun args =>
+    (fun v => (Value.int false 8 v)) <$> Slices.sentinelArr ((args.getD 0 .void).toBV 64)),
+  ("slices.subZ", fun args =>
+    (fun v => (Value.slice v)) <$> Slices.subZ ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64)),
+  ("slices.sumZ", fun args =>
+    (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["slices.at", "slices.bump", "slices.bumpAt", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.indexOfScalar", "slices.lenOr", "slices.localArr", "slices.prevItem", "slices.second", "slices.sentinelArr", "slices.subZ", "slices.sumZ"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "slices.at", args =>
-    (fun v => (Value.int false 32 v)) <$> Slices.«at» ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64)
-  | "slices.bump", args =>
-    (fun v => (Value.int false 32 v)) <$> Slices.bump 
-  | "slices.bumpAt", args =>
-    (fun v => (Value.int false 8 v)) <$> Slices.bumpAt ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64)
-  | "slices.clear", args =>
-    (fun _ => Value.void) <$> Slices.clear ((args.getD 0 .void).toSlice)
-  | "slices.colorName", args =>
-    (fun v => (Value.slice v)) <$> Slices.colorName (enum_slices'Color.ofBits ((args.getD 0 .void).toBV 2))
-  | "slices.copy", args =>
-    (fun _ => Value.void) <$> Slices.copy ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toSlice)
-  | "slices.copyWithin", args =>
-    (fun _ => Value.void) <$> Slices.copyWithin ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) ((args.getD 3 .void).toBV 64)
-  | "slices.factorial", args =>
-    StateT.lift ((fun v => (Value.int false 16 v)) <$> Slices.factorial ((args.getD 0 .void).toBV 64))
-  | "slices.failName", args =>
-    (fun v => (Value.slice v)) <$> Slices.failName ((args.getD 0 .void).toBV 8)
-  | "slices.fill", args =>
-    (fun _ => Value.void) <$> Slices.fill ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 8)
-  | "slices.indexOfScalar", args =>
-    (fun v => (Value.ofOpt (fun x => (Value.int false 64 x)) v)) <$> Slices.indexOfScalar ((args.getD 0 .void).toBV 8)
-  | "slices.lenOr", args =>
-    (fun v => (Value.int false 64 v)) <$> Slices.lenOr (Value.toOpt (fun x => (Value.toSlice x)) (args.getD 0 .void))
-  | "slices.localArr", args =>
-    (fun v => (Value.int false 8 v)) <$> Slices.localArr ((args.getD 0 .void).toBV 64)
-  | "slices.prevItem", args =>
-    (fun v => (Value.int false 32 v)) <$> Slices.prevItem ((args.getD 0 .void).toPtr)
-  | "slices.second", args =>
-    (fun v => (Value.int false 32 v)) <$> Slices.second ((args.getD 0 .void).toPtr)
-  | "slices.sentinelArr", args =>
-    (fun v => (Value.int false 8 v)) <$> Slices.sentinelArr ((args.getD 0 .void).toBV 64)
-  | "slices.subZ", args =>
-    (fun v => (Value.slice v)) <$> Slices.subZ ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64)
-  | "slices.sumZ", args =>
-    (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr)
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "slices.at" args =
+    (fun v => (Value.int false 32 v)) <$> Slices.«at» ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "slices.bump" args =
+    (fun v => (Value.int false 32 v)) <$> Slices.bump  :=
+  answer_at gen_names 1 rfl args
+@[local air_sem] theorem gen_at_2 (args : List Value) : gen "slices.bumpAt" args =
+    (fun v => (Value.int false 8 v)) <$> Slices.bumpAt ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64) :=
+  answer_at gen_names 2 rfl args
+@[local air_sem] theorem gen_at_3 (args : List Value) : gen "slices.clear" args =
+    (fun _ => Value.void) <$> Slices.clear ((args.getD 0 .void).toSlice) :=
+  answer_at gen_names 3 rfl args
+@[local air_sem] theorem gen_at_4 (args : List Value) : gen "slices.colorName" args =
+    (fun v => (Value.slice v)) <$> Slices.colorName (enum_slices'Color.ofBits ((args.getD 0 .void).toBV 2)) :=
+  answer_at gen_names 4 rfl args
+@[local air_sem] theorem gen_at_5 (args : List Value) : gen "slices.copy" args =
+    (fun _ => Value.void) <$> Slices.copy ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toSlice) :=
+  answer_at gen_names 5 rfl args
+@[local air_sem] theorem gen_at_6 (args : List Value) : gen "slices.copyWithin" args =
+    (fun _ => Value.void) <$> Slices.copyWithin ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) ((args.getD 3 .void).toBV 64) :=
+  answer_at gen_names 6 rfl args
+@[local air_sem] theorem gen_at_7 (args : List Value) : gen "slices.factorial" args =
+    StateT.lift ((fun v => (Value.int false 16 v)) <$> Slices.factorial ((args.getD 0 .void).toBV 64)) :=
+  answer_at gen_names 7 rfl args
+@[local air_sem] theorem gen_at_8 (args : List Value) : gen "slices.failName" args =
+    (fun v => (Value.slice v)) <$> Slices.failName ((args.getD 0 .void).toBV 8) :=
+  answer_at gen_names 8 rfl args
+@[local air_sem] theorem gen_at_9 (args : List Value) : gen "slices.fill" args =
+    (fun _ => Value.void) <$> Slices.fill ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 8) :=
+  answer_at gen_names 9 rfl args
+@[local air_sem] theorem gen_at_10 (args : List Value) : gen "slices.indexOfScalar" args =
+    (fun v => (Value.ofOpt (fun x => (Value.int false 64 x)) v)) <$> Slices.indexOfScalar ((args.getD 0 .void).toBV 8) :=
+  answer_at gen_names 10 rfl args
+@[local air_sem] theorem gen_at_11 (args : List Value) : gen "slices.lenOr" args =
+    (fun v => (Value.int false 64 v)) <$> Slices.lenOr (Value.toOpt (fun x => (Value.toSlice x)) (args.getD 0 .void)) :=
+  answer_at gen_names 11 rfl args
+@[local air_sem] theorem gen_at_12 (args : List Value) : gen "slices.localArr" args =
+    (fun v => (Value.int false 8 v)) <$> Slices.localArr ((args.getD 0 .void).toBV 64) :=
+  answer_at gen_names 12 rfl args
+@[local air_sem] theorem gen_at_13 (args : List Value) : gen "slices.prevItem" args =
+    (fun v => (Value.int false 32 v)) <$> Slices.prevItem ((args.getD 0 .void).toPtr) :=
+  answer_at gen_names 13 rfl args
+@[local air_sem] theorem gen_at_14 (args : List Value) : gen "slices.second" args =
+    (fun v => (Value.int false 32 v)) <$> Slices.second ((args.getD 0 .void).toPtr) :=
+  answer_at gen_names 14 rfl args
+@[local air_sem] theorem gen_at_15 (args : List Value) : gen "slices.sentinelArr" args =
+    (fun v => (Value.int false 8 v)) <$> Slices.sentinelArr ((args.getD 0 .void).toBV 64) :=
+  answer_at gen_names 15 rfl args
+@[local air_sem] theorem gen_at_16 (args : List Value) : gen "slices.subZ" args =
+    (fun v => (Value.slice v)) <$> Slices.subZ ((args.getD 0 .void).toSlice) ((args.getD 1 .void).toBV 64) ((args.getD 2 .void).toBV 64) :=
+  answer_at gen_names 16 rfl args
+@[local air_sem] theorem gen_at_17 (args : List Value) : gen "slices.sumZ" args =
+    (fun v => (Value.int false 32 v)) <$> Slices.sumZ ((args.getD 0 .void).toPtr) :=
+  answer_at gen_names 17 rfl args
 
 /-- `slices.at`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem at_step (call : Oracle) (p0 : Zig.Ptr) (p1 : BitVec 64) (m : Zig.Mem) :
@@ -38415,7 +38631,7 @@ theorem at_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [at_step gen v0.toPtr (v1.toBV 64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `slices.bump`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem bump_step (call : Oracle)  (m : Zig.Mem) :
@@ -38431,7 +38647,7 @@ theorem bump_fix (args : List Value)
   obtain rfl := argsOk_nil h
   refine StateT.ext fun m => ?_
   rw [bump_step gen ]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 600000 in
 /-- `slices.bumpAt`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38454,7 +38670,7 @@ theorem bumpAt_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [bumpAt_step gen v0.toPtr (v1.toBV 64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `slices.clear`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem clear_step (call : Oracle) (p0 : Zig.Slice) (m : Zig.Mem) :
@@ -38473,7 +38689,7 @@ theorem clear_fix (args : List Value)
   rw [valOk_slice h0]
   refine StateT.ext fun m => ?_
   rw [clear_step gen v0.toSlice]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `slices.colorName`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38493,7 +38709,7 @@ theorem colorName_fix (args : List Value)
   rw [enum_slices'Color.inv h0]
   refine StateT.ext fun m => ?_
   rw [colorName_step gen (enum_slices'Color.ofBits (v0.toBV 2))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 800000 in
 /-- `slices.copy`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38526,7 +38742,7 @@ theorem copy_fix (args : List Value)
   rw [valOk_slice h1]
   refine StateT.ext fun m => ?_
   rw [copy_step gen v0.toSlice v1.toSlice]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 1200000 in
 /-- `slices.copyWithin`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38565,7 +38781,7 @@ theorem copyWithin_fix (args : List Value)
   rw [valOk_int h3]
   refine StateT.ext fun m => ?_
   rw [copyWithin_step gen v0.toSlice (v1.toBV 64) (v2.toBV 64) (v3.toBV 64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `slices.factorial`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38585,7 +38801,7 @@ theorem factorial_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [factorial_step gen (v0.toBV 64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `slices.failName`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38605,7 +38821,7 @@ theorem failName_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [failName_step gen (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `slices.fill`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem fill_step (call : Oracle) (p0 : Zig.Slice) (p1 : BitVec 8) (m : Zig.Mem) :
@@ -38627,7 +38843,7 @@ theorem fill_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [fill_step gen v0.toSlice (v1.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 
 /-- The generated exits of `slices.indexOfScalar` as AIR exits. -/
@@ -38756,7 +38972,7 @@ theorem indexOfScalar_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [indexOfScalar_step gen (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `slices.lenOr`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38776,7 +38992,7 @@ theorem lenOr_fix (args : List Value)
   rw [(air_lenOr_typed0 9).inv _ h0]
   refine StateT.ext fun m => ?_
   rw [lenOr_step gen (Value.toOpt (fun x => (Value.toSlice x)) v0)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 800000 in
 /-- `slices.localArr`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38796,7 +39012,7 @@ theorem localArr_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [localArr_step gen (v0.toBV 64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `slices.prevItem`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem prevItem_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
@@ -38815,7 +39031,7 @@ theorem prevItem_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   refine StateT.ext fun m => ?_
   rw [prevItem_step gen v0.toPtr]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `slices.second`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem second_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
@@ -38834,7 +39050,7 @@ theorem second_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   refine StateT.ext fun m => ?_
   rw [second_step gen v0.toPtr]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 1200000 in
 /-- `slices.sentinelArr`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38854,7 +39070,7 @@ theorem sentinelArr_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [sentinelArr_step gen (v0.toBV 64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 1000000 in
 /-- `slices.subZ`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -38890,7 +39106,7 @@ theorem subZ_fix (args : List Value)
   rw [valOk_int h2]
   refine StateT.ext fun m => ?_
   rw [subZ_step gen v0.toSlice (v1.toBV 64) (v2.toBV 64)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 
 /-- The generated exits of `slices.sumZ` as AIR exits. -/
@@ -39036,7 +39252,7 @@ theorem sumZ_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   refine StateT.ext fun m => ?_
   rw [sumZ_step gen v0.toPtr]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -39711,7 +39927,7 @@ def callers : Table := [
 -/
 
 /-- `slices.at` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
+noncomputable def raw_0 : Func :=
   { source_0 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -39726,7 +39942,7 @@ def raw_0 : Func :=
     ⟨10, 7, (.ret (.inst 8))⟩] }
 
 /-- `slices.bump` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
+noncomputable def raw_1 : Func :=
   { source_1 with body :=
     #[⟨0, 1, (.line 2)⟩,
     ⟨1, 0, (.load (.ptrConst 2 0 0))⟩,
@@ -39739,7 +39955,7 @@ def raw_1 : Func :=
     ⟨8, 3, (.ret (.inst 6))⟩] }
 
 /-- `slices.bumpAt` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
+noncomputable def raw_2 : Func :=
   { source_2 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -39763,7 +39979,7 @@ def raw_2 : Func :=
     ⟨22, 7, (.ret (.inst 20))⟩] }
 
 /-- `slices.clear` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
+noncomputable def raw_3 : Func :=
   { source_3 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.line 2)⟩,
@@ -39772,7 +39988,7 @@ def raw_3 : Func :=
     ⟨4, 4, (.ret .void)⟩] }
 
 /-- `slices.colorName` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
+noncomputable def raw_4 : Func :=
   { source_4 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -39785,7 +40001,7 @@ def raw_4 : Func :=
     ⟨11, 4, (.ret (.inst 10))⟩] }
 
 /-- `slices.copy` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
+noncomputable def raw_5 : Func :=
   { source_5 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -39808,7 +40024,7 @@ def raw_5 : Func :=
     ⟨24, 5, (.ret .void)⟩] }
 
 /-- `slices.copyWithin` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
+noncomputable def raw_6 : Func :=
   { source_6 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -39847,7 +40063,7 @@ def raw_6 : Func :=
     ⟨43, 7, (.ret .void)⟩] }
 
 /-- `slices.factorial` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_7 : Func :=
+noncomputable def raw_7 : Func :=
   { source_7 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -39859,7 +40075,7 @@ def raw_7 : Func :=
     ⟨10, 4, (.ret (.inst 8))⟩] }
 
 /-- `slices.failName` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_8 : Func :=
+noncomputable def raw_8 : Func :=
   { source_8 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -39875,7 +40091,7 @@ def raw_8 : Func :=
     ⟨14, 5, (.ret (.inst 13))⟩] }
 
 /-- `slices.fill` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_9 : Func :=
+noncomputable def raw_9 : Func :=
   { source_9 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -39885,7 +40101,7 @@ def raw_9 : Func :=
     ⟨5, 4, (.ret .void)⟩] }
 
 /-- `slices.indexOfScalar` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_10 : Func :=
+noncomputable def raw_10 : Func :=
   { source_10 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -39913,7 +40129,7 @@ def raw_10 : Func :=
     ⟨31, 5, (.ret (.optNull 1))⟩] }
 
 /-- `slices.lenOr` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_11 : Func :=
+noncomputable def raw_11 : Func :=
   { source_11 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -39931,7 +40147,7 @@ def raw_11 : Func :=
     ⟨16, 4, (.ret (.inst 2))⟩] }
 
 /-- `slices.localArr` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_12 : Func :=
+noncomputable def raw_12 : Func :=
   { source_12 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -39961,7 +40177,7 @@ def raw_12 : Func :=
     ⟨29, 6, (.ret (.inst 27))⟩] }
 
 /-- `slices.prevItem` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_13 : Func :=
+noncomputable def raw_13 : Func :=
   { source_13 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -39980,7 +40196,7 @@ def raw_13 : Func :=
     ⟨14, 7, (.ret (.inst 12))⟩] }
 
 /-- `slices.reverse` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_14 : Func :=
+noncomputable def raw_14 : Func :=
   { source_14 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -40072,7 +40288,7 @@ def raw_14 : Func :=
     ⟨110, 8, (.ret .void)⟩] }
 
 /-- `slices.second` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_15 : Func :=
+noncomputable def raw_15 : Func :=
   { source_15 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -40088,7 +40304,7 @@ def raw_15 : Func :=
     ⟨11, 7, (.ret (.inst 9))⟩] }
 
 /-- `slices.sentinelArr` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_16 : Func :=
+noncomputable def raw_16 : Func :=
   { source_16 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -40139,7 +40355,7 @@ def raw_16 : Func :=
     ⟨52, 11, (.ret (.inst 50))⟩] }
 
 /-- `slices.subZ` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_17 : Func :=
+noncomputable def raw_17 : Func :=
   { source_17 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -40169,7 +40385,7 @@ def raw_17 : Func :=
     ⟨36, 8, (.ret (.inst 25))⟩] }
 
 /-- `slices.sumMid` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_18 : Func :=
+noncomputable def raw_18 : Func :=
   { source_18 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -40200,7 +40416,7 @@ def raw_18 : Func :=
     ⟨32, 9, (.ret (.inst 30))⟩] }
 
 /-- `slices.sumSlice` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_19 : Func :=
+noncomputable def raw_19 : Func :=
   { source_19 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -40234,7 +40450,7 @@ def raw_19 : Func :=
     ⟨34, 6, (.ret (.inst 32))⟩] }
 
 /-- `slices.sumZ` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_20 : Func :=
+noncomputable def raw_20 : Func :=
   { source_20 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -40281,7 +40497,7 @@ def raw_20 : Func :=
     ⟨49, 8, (.ret (.inst 47))⟩] }
 
 /-- `slices.total` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_21 : Func :=
+noncomputable def raw_21 : Func :=
   { source_21 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -40535,7 +40751,152 @@ theorem raw_bound_20 : Bound .ub raw_20 source_20 :=
 theorem raw_bound_21 : Bound .eq raw_21 source_21 :=
   Step.bound_of_chain _ _ raw_steps_5.2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨0, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨4, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨11, true, false, false, false, [], [], [23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_3
+    ⟨8, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_4
+    ⟨17, true, false, false, false, [], [], [25]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_5
+    ⟨5, true, false, false, false, [], [], [24, 22]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_6
+    ⟨19, true, false, false, false, [], [], [23, 23, 24]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_7
+    ⟨18, false, false, false, false, [], [], [23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_8
+    ⟨14, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_9
+    ⟨3, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_10
+    ⟨21, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_11
+    ⟨7, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_12 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_12
+    ⟨16, true, false, false, false, [], [], [23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_13 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_13
+    ⟨15, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_14 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_14
+    ⟨12, true, false, false, false, [], [], [23, 23, 23, 23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_15 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_15
+    ⟨10, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_16 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_16
+    ⟨20, true, false, false, false, [], [], [23, 23]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_17 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_17
+    ⟨1, true, false, false, false, [], [], [26, 23, 27]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_18 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_18
+    ⟨9, true, false, false, false, [13], [], [26, 23, 13]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_19 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_19
+    ⟨13, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_20 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_20
+    ⟨2, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_21 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_21
+    ⟨6, true, false, false, false, [13], [], [13]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `rawProgram`. -/
+def rawPolicies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨0, true, false, false, false, [], [], []⟩,
+    ⟨4, true, false, false, false, [], [], []⟩,
+    ⟨11, true, false, false, false, [], [], [23]⟩,
+    ⟨8, true, false, false, false, [], [], []⟩,
+    ⟨17, true, false, false, false, [], [], [25]⟩,
+    ⟨5, true, false, false, false, [], [], [24, 22]⟩,
+    ⟨19, true, false, false, false, [], [], [23, 23, 24]⟩,
+    ⟨18, false, false, false, false, [], [], [23]⟩,
+    ⟨14, true, false, false, false, [], [], []⟩,
+    ⟨3, true, false, false, false, [], [], []⟩,
+    ⟨21, true, false, false, false, [], [], []⟩,
+    ⟨7, true, false, false, false, [], [], []⟩,
+    ⟨16, true, false, false, false, [], [], [23]⟩,
+    ⟨15, true, false, false, false, [], [], []⟩,
+    ⟨12, true, false, false, false, [], [], [23, 23, 23, 23]⟩,
+    ⟨10, true, false, false, false, [], [], []⟩,
+    ⟨20, true, false, false, false, [], [], [23, 23]⟩,
+    ⟨1, true, false, false, false, [], [], [26, 23, 27]⟩,
+    ⟨9, true, false, false, false, [13], [], [26, 23, 13]⟩,
+    ⟨13, false, false, false, false, [], [], []⟩,
+    ⟨2, true, false, false, false, [], [], []⟩,
+    ⟨6, true, false, false, false, [13], [], [13]⟩]
+
+set_option maxHeartbeats 400000 in
+theorem rawPolicies_table : _root_.Air2Lean.Eval.policies policies_codes.length rawPolicies_rows [] [] =
+    [⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList rawPolicies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, rawPolicies_row_12, rawPolicies_row_13, rawPolicies_row_14, rawPolicies_row_15, rawPolicies_row_16, rawPolicies_row_17, rawPolicies_row_18, rawPolicies_row_19, rawPolicies_row_20, rawPolicies_row_21, trivial⟩
+
 set_option maxHeartbeats 400000 in
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("slices.at", { loop := true, entry := false, frame := false }),
@@ -40560,7 +40921,95 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("slices.sumSlice", { loop := false, entry := false, frame := false }),
       ("slices.sumZ", { loop := true, entry := false, frame := false }),
       ("slices.total", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl rawPolicies_table
+
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "slices.at" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "slices.at" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "slices.bump" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "slices.bump" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "slices.bumpAt" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "slices.bumpAt" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "slices.clear" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "slices.clear" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+theorem rawLookup_4 : rawProgram.lookup "slices.colorName" = some raw_4 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 4 rfl rfl
+theorem rawTick_4 : rawProgram.tickPolicy "slices.colorName" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 4 rfl
+theorem rawLookup_5 : rawProgram.lookup "slices.copy" = some raw_5 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 5 rfl rfl
+theorem rawTick_5 : rawProgram.tickPolicy "slices.copy" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 5 rfl
+theorem rawLookup_6 : rawProgram.lookup "slices.copyWithin" = some raw_6 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 6 rfl rfl
+theorem rawTick_6 : rawProgram.tickPolicy "slices.copyWithin" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 6 rfl
+theorem rawLookup_7 : rawProgram.lookup "slices.factorial" = some raw_7 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 7 rfl rfl
+theorem rawTick_7 : rawProgram.tickPolicy "slices.factorial" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 7 rfl
+theorem rawLookup_8 : rawProgram.lookup "slices.failName" = some raw_8 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 8 rfl rfl
+theorem rawTick_8 : rawProgram.tickPolicy "slices.failName" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 8 rfl
+theorem rawLookup_9 : rawProgram.lookup "slices.fill" = some raw_9 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 9 rfl rfl
+theorem rawTick_9 : rawProgram.tickPolicy "slices.fill" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 9 rfl
+theorem rawLookup_10 : rawProgram.lookup "slices.indexOfScalar" = some raw_10 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 10 rfl rfl
+theorem rawTick_10 : rawProgram.tickPolicy "slices.indexOfScalar" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 10 rfl
+theorem rawLookup_11 : rawProgram.lookup "slices.lenOr" = some raw_11 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 11 rfl rfl
+theorem rawTick_11 : rawProgram.tickPolicy "slices.lenOr" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 11 rfl
+theorem rawLookup_12 : rawProgram.lookup "slices.localArr" = some raw_12 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 12 rfl rfl
+theorem rawTick_12 : rawProgram.tickPolicy "slices.localArr" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 12 rfl
+theorem rawLookup_13 : rawProgram.lookup "slices.prevItem" = some raw_13 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 13 rfl rfl
+theorem rawTick_13 : rawProgram.tickPolicy "slices.prevItem" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 13 rfl
+theorem rawLookup_15 : rawProgram.lookup "slices.second" = some raw_15 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 15 rfl rfl
+theorem rawTick_15 : rawProgram.tickPolicy "slices.second" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 15 rfl
+theorem rawLookup_16 : rawProgram.lookup "slices.sentinelArr" = some raw_16 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 16 rfl rfl
+theorem rawTick_16 : rawProgram.tickPolicy "slices.sentinelArr" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 16 rfl
+theorem rawLookup_17 : rawProgram.lookup "slices.subZ" = some raw_17 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 17 rfl rfl
+theorem rawTick_17 : rawProgram.tickPolicy "slices.subZ" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 17 rfl
+theorem rawLookup_18 : rawProgram.lookup "slices.sumMid" = some raw_18 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 18 rfl rfl
+theorem rawTick_18 : rawProgram.tickPolicy "slices.sumMid" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 18 rfl
+theorem rawLookup_19 : rawProgram.lookup "slices.sumSlice" = some raw_19 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 19 rfl rfl
+theorem rawTick_19 : rawProgram.tickPolicy "slices.sumSlice" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 19 rfl
+theorem rawLookup_20 : rawProgram.lookup "slices.sumZ" = some raw_20 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 20 rfl rfl
+theorem rawTick_20 : rawProgram.tickPolicy "slices.sumZ" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 20 rfl
+theorem rawLookup_21 : rawProgram.lookup "slices.total" = some raw_21 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 21 rfl rfl
+theorem rawTick_21 : rawProgram.tickPolicy "slices.total" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 21 rfl
 
 def rawNames_eq : Table := ["slices.bump", "slices.clear", "slices.colorName", "slices.copy", "slices.factorial", "slices.failName", "slices.fill", "slices.sumSlice", "slices.total"]
 
@@ -40568,10 +41017,10 @@ def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_19, source_19, rfl, rfl, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rfl, rfl, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rfl, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rfl, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, rfl, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, rfl, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_1.trans tick_bump.symm, ⟨rawTick_3.trans tick_clear.symm, ⟨rawTick_4.trans tick_colorName.symm, ⟨rawTick_5.trans tick_copy.symm, ⟨rawTick_7.trans tick_factorial.symm, ⟨rawTick_8.trans tick_failName.symm, ⟨rawTick_9.trans tick_fill.symm, ⟨rawTick_19.trans tick_sumSlice.symm, ⟨rawTick_21.trans tick_total.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rawLookup_21, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 def rawNames_le : Table := ["slices.bump", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.lenOr", "slices.subZ", "slices.sumMid", "slices.sumSlice", "slices.total"]
@@ -40580,10 +41029,10 @@ def rawCalled_le : Table := rawNames_le
 
 theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     RlM .le (run rawProgram n args) (run program n args) :=
-  have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_11, source_11, rfl, rfl, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_17, source_17, rfl, rfl, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rfl, rfl, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rfl, rfl, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rfl, rfl, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .le) (called := rawCalled_le) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rfl, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rfl, raw_steps_3.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rfl, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rfl, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rfl, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, rfl, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, rfl, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, rfl, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, rfl, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_copyWithin, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_lenOr, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_subZ, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_sumMid, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .le) (called := rawCalled_le) h rawAlike (samePolicy_of ⟨rawTick_1.trans tick_bump.symm, ⟨rawTick_3.trans tick_clear.symm, ⟨rawTick_4.trans tick_colorName.symm, ⟨rawTick_5.trans tick_copy.symm, ⟨rawTick_6.trans tick_copyWithin.symm, ⟨rawTick_7.trans tick_factorial.symm, ⟨rawTick_8.trans tick_failName.symm, ⟨rawTick_9.trans tick_fill.symm, ⟨rawTick_11.trans tick_lenOr.symm, ⟨rawTick_17.trans tick_subZ.symm, ⟨rawTick_18.trans tick_sumMid.symm, ⟨rawTick_19.trans tick_sumSlice.symm, ⟨rawTick_21.trans tick_total.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rawLookup_17, raw_steps_3.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rawLookup_18, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rawLookup_21, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_sumMid, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 def rawNames_ub : Table := ["slices.at", "slices.bump", "slices.bumpAt", "slices.clear", "slices.colorName", "slices.copy", "slices.copyWithin", "slices.factorial", "slices.failName", "slices.fill", "slices.indexOfScalar", "slices.lenOr", "slices.localArr", "slices.prevItem", "slices.second", "slices.sentinelArr", "slices.subZ", "slices.sumMid", "slices.sumSlice", "slices.sumZ", "slices.total"]
@@ -40592,14 +41041,14 @@ def rawCalled_ub : Table := rawNames_ub
 
 theorem raw_run_ub {n : String} (hn : n ∈ rawNames_ub) (args : List Value) :
     RlM .ub (run rawProgram n args) (run program n args) :=
-  have h : Linked .ub rawProgram program rawNames_ub := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rfl, rfl, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rfl, rfl, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rfl, rfl, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_15, source_15, rfl, rfl, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rfl, rfl, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rfl, rfl, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rfl, rfl, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rfl, rfl, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rfl, rfl, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_21, source_21, rfl, rfl, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .ub) (called := rawCalled_ub) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rfl, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rfl, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_12, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_13, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_15, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_16, false, _, rfl, raw_steps_3.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rfl, raw_steps_3.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rfl, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rfl, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_20, false, _, rfl, raw_steps_5.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rfl, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, rfl, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, rfl, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, rfl, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, rfl, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, rfl, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, rfl, raw_steps_5.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, rfl, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .ub rawProgram program rawNames_ub := ⟨⟨raw_0, source_0, rawLookup_0, lookup_at, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_bump, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_bumpAt, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_clear, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_colorName, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_copy, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_copyWithin, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_factorial, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_failName, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_fill, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_indexOfScalar, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_lenOr, raw_bound_11.mono (by decide)⟩, ⟨⟨raw_12, source_12, rawLookup_12, lookup_localArr, raw_bound_12.mono (by decide)⟩, ⟨⟨raw_13, source_13, rawLookup_13, lookup_prevItem, raw_bound_13.mono (by decide)⟩, ⟨⟨raw_15, source_15, rawLookup_15, lookup_second, raw_bound_15.mono (by decide)⟩, ⟨⟨raw_16, source_16, rawLookup_16, lookup_sentinelArr, raw_bound_16.mono (by decide)⟩, ⟨⟨raw_17, source_17, rawLookup_17, lookup_subZ, raw_bound_17.mono (by decide)⟩, ⟨⟨raw_18, source_18, rawLookup_18, lookup_sumMid, raw_bound_18.mono (by decide)⟩, ⟨⟨raw_19, source_19, rawLookup_19, lookup_sumSlice, raw_bound_19.mono (by decide)⟩, ⟨⟨raw_20, source_20, rawLookup_20, lookup_sumZ, raw_bound_20.mono (by decide)⟩, ⟨⟨raw_21, source_21, rawLookup_21, lookup_total, raw_bound_21.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .ub) (called := rawCalled_ub) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_at.symm, ⟨rawTick_1.trans tick_bump.symm, ⟨rawTick_2.trans tick_bumpAt.symm, ⟨rawTick_3.trans tick_clear.symm, ⟨rawTick_4.trans tick_colorName.symm, ⟨rawTick_5.trans tick_copy.symm, ⟨rawTick_6.trans tick_copyWithin.symm, ⟨rawTick_7.trans tick_factorial.symm, ⟨rawTick_8.trans tick_failName.symm, ⟨rawTick_9.trans tick_fill.symm, ⟨rawTick_10.trans tick_indexOfScalar.symm, ⟨rawTick_11.trans tick_lenOr.symm, ⟨rawTick_12.trans tick_localArr.symm, ⟨rawTick_13.trans tick_prevItem.symm, ⟨rawTick_15.trans tick_second.symm, ⟨rawTick_16.trans tick_sentinelArr.symm, ⟨rawTick_17.trans tick_subZ.symm, ⟨rawTick_18.trans tick_sumMid.symm, ⟨rawTick_19.trans tick_sumSlice.symm, ⟨rawTick_20.trans tick_sumZ.symm, ⟨rawTick_21.trans tick_total.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_12, false, _, rawLookup_12, raw_steps_2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_13, false, _, rawLookup_13, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_15, false, _, rawLookup_15, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_16, false, _, rawLookup_16, raw_steps_3.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_17, false, _, rawLookup_17, raw_steps_3.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_18, false, _, rawLookup_18, raw_steps_4.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_19, false, _, rawLookup_19, raw_steps_4.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_20, false, _, rawLookup_20, raw_steps_5.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_21, false, _, rawLookup_21, raw_steps_5.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_at, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpAt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_indexOfScalar, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_localArr, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_prevItem, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_second, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_sentinelArr, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_18, false, _, lookup_sumMid, raw_steps_4.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_19, false, _, lookup_sumSlice, raw_steps_4.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_sumZ, raw_steps_5.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_21, false, _, lookup_total, raw_steps_5.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, rfl, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, rfl, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, rfl, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, rfl, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, rfl, raw_steps_5.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_at, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_bump, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpAt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_clear, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_colorName, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_copy, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_copyWithin, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_factorial, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_failName, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_fill, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_indexOfScalar, raw_steps_2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_lenOr, raw_steps_2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_12, false, _, lookup_localArr, raw_steps_2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_13, false, _, lookup_prevItem, raw_steps_2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_15, false, _, lookup_second, raw_steps_2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_16, false, _, lookup_sentinelArr, raw_steps_3.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_17, false, _, lookup_subZ, raw_steps_3.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_20, false, _, lookup_sumZ, raw_steps_5.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 /-- `slices.at`, as exported. -/
 theorem at_raw (p0 : Zig.Ptr) (p1 : BitVec 64) (m : Zig.Mem) :
@@ -40808,7 +41257,7 @@ theorem sumSlice_raw (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
   have h : RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
       ((run program "slices.sumSlice" [Value.slice p0]).run m)
       ((fun v => ((Value.int false 32 v), m)) <$> Slices.sumSlice a0) := by
-    rw [run_of_lookup (show program.lookup "slices.sumSlice" = some source_19 from rfl)]
+    rw [run_of_lookup (show program.lookup "slices.sumSlice" = some source_19 from lookup_sumSlice)]
     exact sumSlice_step (run program) p0 m hwf a0 m0 r0
   rw [raw_run_eq (n := "slices.sumSlice") (by decide) [Value.slice p0]]
   exact h

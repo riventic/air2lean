@@ -66,27 +66,57 @@ theorem callValue_groupAsync [SpawnTargets Tgt] {c : Ctx (ConcM Tgt)} {name : St
   simp only [lift, bind_assoc]
   exact bind_congr fun p => bind_congr fun t => bind_congr fun i => key p i t
 
+/-- `Io.async` (`callValue`) is the operation of the generated code (`Zig.asyncWithPolicyC`), with the worker's call as
+the caller's execution: where the targets give the worker's result dictionary `e` and a target for every record. -/
+theorem callValue_futureAsync [SpawnTargets Tgt] {c : Ctx (ConcM Tgt)} {name : String}
+    (h : boundFn? c.func name = some (.thread .futureAsync)) (env : Env) (worker : Option String) (io capture : Val)
+    {n : String} {vs : List Value} {e : Zig.Enc Value} {mk : Zig.Ptr → Tgt}
+    (hi : (do (← operand c.func env io).asIo) = (pure ⟨⟩ : Result Zig.Io))
+    (hc : (do captured worker (← operand c.func env capture)) = (pure (n, vs) : Result _))
+    (he : (SpawnTargets.worker Tgt n).bind resultEnc? = some e) (hm : ∀ p, SpawnTargets.future? p n vs = some (mk p)) :
+    (callValue c env name worker #[io, capture] : StateT Frame (ConcM Tgt) Value) =
+      futureVal <$> @Zig.asyncWithPolicyC Tgt Frame Value e (SpawnTargets.policy Tgt) mk (c.call n vs) := by
+  have hp {α : Type} (a : α) : (Zig.callRC (pure a) : Zig.CM Tgt Frame α) = pure a := rfl
+  have lift {α : Type} (x : Zig.CM Tgt Frame α) : (liftC x : StateT Frame (ConcM Tgt) α) = x := rfl
+  have he' : ((BodyMonad.targets (ConcM Tgt) : SpawnTargets Tgt).worker n).bind resultEnc? = some e := he
+  have hm' : ∀ p, (BodyMonad.targets (ConcM Tgt) : SpawnTargets Tgt).future? p n vs = some (mk p) := hm
+  unfold callValue
+  rw [h]
+  simp only [hi, hc, pure_bind, lift, futureAsyncStep, he', hm', hp, Zig.asyncWithPolicyC, bind_assoc, map_eq_pure_bind]
+  refine bind_congr fun choice => ?_
+  by_cases h1 : choice = 1
+  · simp only [h1, ite_true, Zig.asyncOutcomeC, Zig.asyncEagerC, Zig.callC, bind_assoc, pure_bind]
+  · simp only [h1, ite_false, Zig.asyncOutcomeC, Zig.asyncC, bind_assoc]
+    refine bind_congr fun slot => bind_congr fun r => ?_
+    cases r with
+    | ok tid => simp only [bind_assoc, pure_bind]
+    | error e => simp only [Zig.asyncEagerC, Zig.callC, bind_assoc, pure_bind]
+
 /-- After a loop, two continuations need to agree only on the results that the loop has. -/
 theorem bind_congr_returns [SpawnTargets Tgt] {α β : Type} {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x)
     {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂ :=
   LoopMonad.returns_congr hx h
+
+/-- What the mapped results of a run satisfy, its results satisfy through the map. -/
+theorem returns_of_map [SpawnTargets Tgt] {α β : Type} {P : β → Prop} {f : α → β} {x : ConcM Tgt α}
+    (h : Returns P (f <$> x)) : Returns (fun a => P (f a)) x := by
+  intro n m
+  have := h n m
+  revert this
+  show AllLeaves _ (Zig.CoN.bind _ _) → _
+  generalize x n m = y
+  intro hy
+  induction y with
+  | leaf r => rcases r with _ | _ | a <;> exact hy
+  | sync op m₀ k ih => exact fun r m => ih r m (hy r m)
 
 /-- What every result of a loop of the semantics satisfies, the generated loop it commutes with
 satisfies for its encoded results. -/
 theorem returns_transfer [SpawnTargets Tgt] {σ₁ σ₂ ε₁ ε₂ : Type} {P : ε₁ → Prop} {x₁ : Zig.CM Tgt σ₁ ε₁}
     {x₂ : Zig.CM Tgt σ₂ ε₂} {enc : ε₂ → ε₁} {F : σ₂ → σ₁} {s : σ₂}
     (heq : x₁.run (F s) = mapRes enc F <$> x₂.run s) (hok : Ok P x₁) :
-    Returns (fun r => P (enc r.1)) (x₂.run s) := by
-  have h : Returns (fun r => P r.1) (mapRes enc F <$> x₂.run s) := heq ▸ hok (F s)
-  intro n m
-  have := h n m
-  revert this
-  show AllLeaves _ (Zig.CoN.bind _ _) → _
-  generalize x₂.run s n m = y
-  intro hy
-  induction y with
-  | leaf r => rcases r with _ | _ | a <;> exact hy
-  | sync op m₀ k ih => exact fun r m => ih r m (hy r m)
+    Returns (fun r => P (enc r.1)) (x₂.run s) :=
+  returns_of_map (P := fun r : ε₁ × σ₁ => P r.1) (heq ▸ hok (F s))
 
 /-! ## Normal form
 
@@ -122,6 +152,8 @@ theorem liftMem_lift_ite {c : Prop} [Decidable c] (x y : Result α) :
     (ConcM.liftMem (StateT.lift (if c then x else y)) : ConcM Tgt α) =
       if c then ConcM.liftMem (StateT.lift x) else ConcM.liftMem (StateT.lift y) := by
   split <;> rfl
+
+theorem map_throwC (f : α → β) (e : Zig.Error) : (f <$> throw e : ConcM Tgt β) = throw e := rfl
 
 theorem map_callMC (f : α → β) (x : MemM α) :
     (f <$> Zig.callMC x : Zig.CM Tgt σ β) = Zig.callMC (f <$> x) := by
@@ -291,7 +323,7 @@ attribute [air_sem] callValue_groupAsync discard_map futexWait_int intPacked_bit
 attribute [air_sem] liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
   Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure
   Zig.CNorm.liftMem_lift_throw Zig.CNorm.run_callC Zig.CNorm.run_callMC Zig.CNorm.run_callRC
-  Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc
+  Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc map_throwC
   -- The atomic arms, down to the picks and memory steps that the generated ops unfold to too.
   evalAtomic orderOf? writeOrder readOrder rmwOf atomicAt? Value.asPtr packedOperand Zig.trunc atomicLoadInt atomicStoreInt
   cmpxchgInt atomicLoadPtr atomicStorePtr cmpxchgPtr BitVec.setWidth_eq BitVec.signExtend_eq

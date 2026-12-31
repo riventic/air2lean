@@ -39,9 +39,9 @@ package.
 (`precompiled_deps`; docs/build-cache.md#precompiled-fsym).
 
 `--runtime-root check` reads `assurance/runtime-root.json`: the runtime root (the module generated
-code imports) and the theory floor. A module is proof-only when its import closure contains a floor
-module; the check fails, with the import chain, when the root's closure reaches one. The mutation
-script builds its differential runs from the root as it is (docs/ci.md#runtime-root).
+code imports) and the translator, each with its theory floor. A module is proof-only when its import
+closure contains a floor module; the check fails, with the import chain, when a root's closure
+reaches one. The mutation script builds the roots as they are (docs/ci.md#runtime-root).
 
 `--prune-orphans` deletes, in every tracked Lake package (`lakefile.toml`), the compiled outputs of
 modules that have no source there any more (`orphan_outputs`), and prints them;
@@ -369,13 +369,20 @@ def library_closure(f: str, memo: dict[str, ModuleInputs]) -> set[str]:
 
 
 def runtime_root_violations(declaration: dict) -> list[str]:
-    """One message per module of the runtime root's import closure that is proof-only (its own
-    closure holds a theory-floor module), with the import chain from the root; a malformed
-    declaration is a message too. Library modules only (`lib_roots`)."""
-    root, floor = declaration.get("root"), declaration.get("theory_floor")
+    """One message per floor module that the import closure of its declared root holds, with the
+    import chain from the root; a malformed declaration is a message too."""
+    entries = declaration.get("roots")
+    if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
+        return ["assurance/runtime-root.json: needs a non-empty `roots` list"]
+    return [error for entry in entries for error in root_violations(entry)]
+
+
+def root_violations(entry: dict) -> list[str]:
+    """`runtime_root_violations` of one root. Library modules only (`lib_roots`)."""
+    root, floor = entry.get("root"), entry.get("theory_floor")
     if not isinstance(root, str) or not isinstance(floor, list) or not floor \
             or not all(isinstance(m, str) for m in floor):
-        return ["assurance/runtime-root.json: needs a `root` module and a non-empty `theory_floor` list"]
+        return ["assurance/runtime-root.json: each root needs a `root` module and a non-empty `theory_floor` list"]
     roots = lib_roots()
     errors = [f"assurance/runtime-root.json: module {m} has no source file"
               for m in [root, *floor] if not module_file(m).is_file()]
@@ -398,7 +405,7 @@ def runtime_root_violations(declaration: dict) -> list[str]:
             while n is not None:
                 chain.append(n)
                 n = parent[n]
-            errors.append(f"proof-only module {m} is reachable from the runtime root: "
+            errors.append(f"proof-only module {m} is reachable from the root {root}: "
                           + " <- ".join(chain))
     return errors
 

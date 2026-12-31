@@ -84,6 +84,7 @@ OUTSIDE = {
     'tests/roadmap/asm-crc32/test_cli.py': ARGUMENT,
     'tests/roadmap/asm-effects/test_cli.py': ARGUMENT,
     'tests/roadmap/asm-effects/test_env_cli.py': ARGUMENT,
+    'tests/roadmap/asm-identity/test_cli.py': ARGUMENT,
     'tests/roadmap/big-endian/test_cli.py': ARGUMENT,
     'tests/roadmap/bitops-native/shift-panic/test_cli.py': ARGUMENT,
     'tests/roadmap/blocker-collection/test_cli.py': ARGUMENT,

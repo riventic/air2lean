@@ -1,4 +1,5 @@
 import Air2Lean.ModelRegistry
+import Air2Lean.SemAsm
 import Init.Data.Array.Find
 import Init.Data.Array.Lemmas
 
@@ -83,7 +84,7 @@ def reachableBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
 /-- Tarjan's walk over node positions (`sccVisit`). `index` holds the preorder number plus one
 (0: unvisited); `comp` the component of every finished member, `flags` the recursive flag of
 every component in completion order. -/
-private structure SccState where
+structure SccState where
   index : Array Nat
   low : Array Nat
   onStack : Array Bool
@@ -94,7 +95,7 @@ private structure SccState where
   counter : Nat
 
 /-- Pop the component of `root` off the Tarjan stack as component `id`. -/
-private def sccPop (root id : Nat) : Nat → SccState → SccState
+def sccPop (root id : Nat) : Nat → SccState → SccState
   | 0, s => s
   | fuel + 1, s =>
     match s.stack.back? with
@@ -107,7 +108,7 @@ private def sccPop (root id : Nat) : Nat → SccState → SccState
 /-- Tarjan's depth-first walk from position `v`, in successor order. A descent enters an
 unvisited position, so `positions + 1` fuel never runs out. A component completes at its root,
 the member where the walk entered it, which is its last member in DFS post-order. -/
-@[nospecialize] private def sccVisit (succ : Array (Array Nat)) :
+@[nospecialize] def sccVisit (succ : Array (Array Nat)) :
     Nat → Nat → SccState → SccState
   | 0, _, s => s
   | fuel + 1, v, s =>
@@ -134,7 +135,7 @@ the member where the walk entered it, which is its last member in DFS post-order
 successor outside the keys is dropped (`successorTable`); each key is resolved to its position
 once, and the walk then indexes arrays by position. A repeated successor is not removed: the
 walk finds it visited, and its lowpoint update is idempotent. -/
-private def sccCore {κ : Type} [BEq κ] (keys : Array κ) (succs : Array (Array κ)) :
+def sccCore {κ : Type} [BEq κ] (keys : Array κ) (succs : Array (Array κ)) :
     Array (Array Nat × Bool) :=
   let positions := keys.size
   let first (k : κ) : Option Nat := keys.findIdx? (· == k)
@@ -211,6 +212,8 @@ including functions outside an individual certificate's supported fragment. -/
 structure Program where
   funcs : Array Func
   models : Array ModelBinding := #[]
+  /-- What each assembly block computes (`Air2Lean/SemAsm.lean`); without an answer a block is stuck. -/
+  asm : AsmRun := .none
 
 /-- Lookup never invents a body for an absent source function. -/
 def Program.lookup (p : Program) (name : String) : Option Func :=
@@ -225,12 +228,29 @@ the program. -/
 def Program.isModel (p : Program) (name : String) : Bool :=
   p.modelNames.contains name && (p.lookup name).isNone
 
-/-- The type of a call of `name`, with the function whose type table it is of: the program's first
-direct call. The registry's validation gives every other call of a model the same type. -/
-def Program.callRet? (p : Program) (name : String) : Option (Func × TyId) :=
+/-- The type of the program's first direct call of `name`, with the function whose type table it is of. -/
+def Program.directRet? (p : Program) (name : String) : Option (Func × TyId) :=
   p.funcs.findSome? fun f => f.allInsts.findSome? fun i => match i.op with
     | .call (.func callee ..) _ => if callee == name then some (f, i.ty) else none
     | _ => none
+
+/-- The function types at which the program takes the address of `name`. -/
+def Program.takenTys (p : Program) (name : String) : List String :=
+  p.funcs.toList.flatMap fun f => f.globals.toList.filterMap fun g => match g.init, f.types[g.ty]? with
+    | some (.func n ..), some (.other tn) => if n == name then some tn else none
+    | _, _ => none
+
+/-- The result type of `name` from the exported signature of its address's type, with the first function whose
+type table has it (`Func.sigRet?`). -/
+def Program.takenRet? (p : Program) (name : String) : Option (Func × TyId) :=
+  let tns := p.takenTys name
+  p.funcs.findSome? fun f => (tns.findSome? f.sigRet?).map (f, ·)
+
+/-- The type of a call of `name`, with the function whose type table it is of: the program's first
+direct call, or for a function that is called through its address alone the result of its signature. The
+registry's validation (`ModelRegistry.check`) gives every other call of a model, and its signature, the same type. -/
+def Program.callRet? (p : Program) (name : String) : Option (Func × TyId) :=
+  p.directRet? name <|> p.takenRet? name
 
 def Program.memFuncs (p : Program) : Array String :=
   memoryFunctions p.funcs p.modelNames
@@ -308,12 +328,13 @@ def Program.tickPolicies (p : Program) : Array (String × TickPolicy) :=
     (f.name, TickPolicy.of (recursiveIn groups f.name) (mem.contains f.name) (conc.contains f.name))
 
 /-- Every entry of the table is the policy of its name (`Program.tickPolicy`), whatever the
-table was computed to be (`h`, by one kernel evaluation in a certificate). -/
+table was computed to be (`h`, in a certificate). -/
 theorem Program.tickPolicy_of_tickPolicies {p : Program} {xs : Array (String × TickPolicy)}
-    (h : p.tickPolicies = xs) (i : Nat) (hi : i < xs.size) :
-    p.tickPolicy xs[i].1 = xs[i].2 := by
+    (h : p.tickPolicies = xs) (i : Nat) {name : String} {policy : TickPolicy} (hi : xs.toList[i]? = some (name, policy)) :
+    p.tickPolicy name = policy := by
   subst h
-  simp only [tickPolicies, Array.getElem_map]
+  simp only [tickPolicies, Array.toList_map, List.getElem?_map, Option.map_eq_some_iff, Prod.mk.injEq] at hi
+  obtain ⟨f, -, rfl, rfl⟩ := hi
   rfl
 
 /-! ## Global blocks

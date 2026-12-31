@@ -1,4 +1,4 @@
-import ZigLean.Float.FastOps
+import ZigLean.Float.FastOpsLemmas
 import ZigLean.Sep.Alloc.Wrappers
 import ZigLean.Sep.Fsym.Lanes
 

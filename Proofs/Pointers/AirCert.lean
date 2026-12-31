@@ -1,13 +1,17 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.CertEquations
+import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Air2Lean.SemStruct
 import Air2Lean.SemPayloadPtr
 import Proofs.Pointers.Gen
 
 set_option linter.unusedSimpArgs false
+
+noncomputable section
 
 namespace Pointers.AirCert
 
@@ -41,7 +45,7 @@ stays trusted:
 * `pointers.swap` trusted-Canon: none
 -/
 
-def source_0 : _root_.Air2Lean.Func :=
+noncomputable def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -1200,7 +1204,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_1 : _root_.Air2Lean.Func :=
+noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -1961,7 +1965,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_2 : _root_.Air2Lean.Func :=
+noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -2999,7 +3003,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_3 : _root_.Air2Lean.Func :=
+noncomputable def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -3920,7 +3924,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_4 : _root_.Air2Lean.Func :=
+noncomputable def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -5073,7 +5077,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_5 : _root_.Air2Lean.Func :=
+noncomputable def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -6131,7 +6135,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_6 : _root_.Air2Lean.Func :=
+noncomputable def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -7462,7 +7466,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_7 : _root_.Air2Lean.Func :=
+noncomputable def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -8154,7 +8158,7 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_8 : _root_.Air2Lean.Func :=
+noncomputable def source_8 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -8826,7 +8830,7 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_9 : _root_.Air2Lean.Func :=
+noncomputable def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -10118,7 +10122,7 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_10 : _root_.Air2Lean.Func :=
+noncomputable def source_10 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -11636,7 +11640,7 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_11 : _root_.Air2Lean.Func :=
+noncomputable def source_11 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -12365,15 +12369,105 @@ def source_11 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 /-- The complete original translation input, before certificate selection. -/
-def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, source_3, source_4, source_5, source_6, source_7, source_8, source_9, source_10, source_11], (@_root_.List.toArray
+def program : _root_.Air2Lean.Program := { funcs := #[source_0, source_1, source_2, source_3, source_4, source_5, source_6, source_7, source_8, source_9, source_10, source_11], models := (@_root_.List.toArray
 @_root_.Air2Lean.ModelBinding
 (@_root_.List.nil
-@_root_.Air2Lean.ModelBinding))⟩
+@_root_.Air2Lean.ModelBinding)) }
 
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
 
 instance : ModelsCongr program := .of_empty rfl
+
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [8503986436411901161772489189461, 9413388556553393994524630320234, 2204371989223488258290531532489891, 2396818541195451580988986406938012, 2396821470066215217406879955473608, 2611269070495481966843833813024959, 633114213446357306129320483403508525, 643995930133535596502379397892192560, 140134349825873686005453300015810605704, 157090346398629013347888467325260298099, 165506953714814503848577685990179403161, 9255733644228608777839601193255967403520590]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨9, true, false, false, false, [9], [], [9]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨3, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨10, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_3
+    ⟨8, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_4
+    ⟨5, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_5
+    ⟨2, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_6
+    ⟨6, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_7
+    ⟨0, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_8
+    ⟨7, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_9
+    ⟨11, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_10
+    ⟨4, true, false, false, false, [3], [], [3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_11
+    ⟨1, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨9, true, false, false, false, [9], [], [9]⟩,
+    ⟨3, true, false, false, false, [], [], []⟩,
+    ⟨10, true, false, false, false, [], [], []⟩,
+    ⟨8, true, false, false, false, [], [], []⟩,
+    ⟨5, true, false, false, false, [], [], []⟩,
+    ⟨2, true, false, false, false, [], [], []⟩,
+    ⟨6, true, false, false, false, [], [], []⟩,
+    ⟨0, true, false, false, false, [], [], []⟩,
+    ⟨7, true, false, false, false, [], [], []⟩,
+    ⟨11, true, false, false, false, [], [], []⟩,
+    ⟨4, true, false, false, false, [3], [], [3]⟩,
+    ⟨1, true, false, false, false, [], [], []⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨true, true, true⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩,
+      ⟨true, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
 theorem policies : program.tickPolicies =
     #[("pointers.addDown", { loop := true, entry := true, frame := true }),
@@ -12388,139 +12482,140 @@ theorem policies : program.tickPolicies =
       ("pointers.setOptJob", { loop := true, entry := false, frame := false }),
       ("pointers.sumTo", { loop := true, entry := false, frame := false }),
       ("pointers.swap", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `pointers.addDown` in the original program. -/
 def air_addDown : _root_.Air2Lean.Func := source_0
 
-theorem lookup_addDown : program.lookup "pointers.addDown" = some air_addDown := rfl
-theorem policy_addDown : program.ticked "pointers.addDown" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_addDown : program.entryTicked "pointers.addDown" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_addDown : program.framed "pointers.addDown" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_addDown : program.lookup "pointers.addDown" = some air_addDown :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_addDown : program.tickPolicy "pointers.addDown" = ⟨true, true, true⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_addDown : program.ticked "pointers.addDown" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_addDown
+theorem entry_addDown : program.entryTicked "pointers.addDown" = true := congrArg _root_.Air2Lean.TickPolicy.entry tick_addDown
+theorem frame_addDown : program.framed "pointers.addDown" = true := congrArg _root_.Air2Lean.TickPolicy.frame tick_addDown
 
 /-- The decoded canonical AIR of `pointers.addTo` in the original program. -/
 def air_addTo : _root_.Air2Lean.Func := source_1
 
-theorem lookup_addTo : program.lookup "pointers.addTo" = some air_addTo := rfl
-theorem policy_addTo : program.ticked "pointers.addTo" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_addTo : program.entryTicked "pointers.addTo" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_addTo : program.framed "pointers.addTo" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_addTo : program.lookup "pointers.addTo" = some air_addTo :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_addTo : program.tickPolicy "pointers.addTo" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_addTo : program.ticked "pointers.addTo" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_addTo
+theorem entry_addTo : program.entryTicked "pointers.addTo" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_addTo
+theorem frame_addTo : program.framed "pointers.addTo" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_addTo
 
 /-- The decoded canonical AIR of `pointers.bumpOpt` in the original program. -/
 def air_bumpOpt : _root_.Air2Lean.Func := source_2
 
-theorem lookup_bumpOpt : program.lookup "pointers.bumpOpt" = some air_bumpOpt := rfl
-theorem policy_bumpOpt : program.ticked "pointers.bumpOpt" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_bumpOpt : program.entryTicked "pointers.bumpOpt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_bumpOpt : program.framed "pointers.bumpOpt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_bumpOpt : program.lookup "pointers.bumpOpt" = some air_bumpOpt :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_bumpOpt : program.tickPolicy "pointers.bumpOpt" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_bumpOpt : program.ticked "pointers.bumpOpt" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_bumpOpt
+theorem entry_bumpOpt : program.entryTicked "pointers.bumpOpt" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_bumpOpt
+theorem frame_bumpOpt : program.framed "pointers.bumpOpt" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_bumpOpt
 
 /-- The decoded canonical AIR of `pointers.copyJob` in the original program. -/
 def air_copyJob : _root_.Air2Lean.Func := source_3
 
-theorem lookup_copyJob : program.lookup "pointers.copyJob" = some air_copyJob := rfl
-theorem policy_copyJob : program.ticked "pointers.copyJob" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem entry_copyJob : program.entryTicked "pointers.copyJob" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem frame_copyJob : program.framed "pointers.copyJob" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem lookup_copyJob : program.lookup "pointers.copyJob" = some air_copyJob :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 3 rfl rfl
+theorem tick_copyJob : program.tickPolicy "pointers.copyJob" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 rfl
+theorem policy_copyJob : program.ticked "pointers.copyJob" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_copyJob
+theorem entry_copyJob : program.entryTicked "pointers.copyJob" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_copyJob
+theorem frame_copyJob : program.framed "pointers.copyJob" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_copyJob
 
 /-- The decoded canonical AIR of `pointers.delay` in the original program. -/
 def air_delay : _root_.Air2Lean.Func := source_4
 
-theorem lookup_delay : program.lookup "pointers.delay" = some air_delay := rfl
-theorem policy_delay : program.ticked "pointers.delay" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem entry_delay : program.entryTicked "pointers.delay" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem frame_delay : program.framed "pointers.delay" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem lookup_delay : program.lookup "pointers.delay" = some air_delay :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 4 rfl rfl
+theorem tick_delay : program.tickPolicy "pointers.delay" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 rfl
+theorem policy_delay : program.ticked "pointers.delay" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_delay
+theorem entry_delay : program.entryTicked "pointers.delay" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_delay
+theorem frame_delay : program.framed "pointers.delay" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_delay
 
 /-- The decoded canonical AIR of `pointers.dueOf` in the original program. -/
 def air_dueOf : _root_.Air2Lean.Func := source_5
 
-theorem lookup_dueOf : program.lookup "pointers.dueOf" = some air_dueOf := rfl
-theorem policy_dueOf : program.ticked "pointers.dueOf" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem entry_dueOf : program.entryTicked "pointers.dueOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem frame_dueOf : program.framed "pointers.dueOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem lookup_dueOf : program.lookup "pointers.dueOf" = some air_dueOf :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 5 rfl rfl
+theorem tick_dueOf : program.tickPolicy "pointers.dueOf" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 rfl
+theorem policy_dueOf : program.ticked "pointers.dueOf" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_dueOf
+theorem entry_dueOf : program.entryTicked "pointers.dueOf" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_dueOf
+theorem frame_dueOf : program.framed "pointers.dueOf" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_dueOf
 
 /-- The decoded canonical AIR of `pointers.maxPtr` in the original program. -/
 def air_maxPtr : _root_.Air2Lean.Func := source_6
 
-theorem lookup_maxPtr : program.lookup "pointers.maxPtr" = some air_maxPtr := rfl
-theorem policy_maxPtr : program.ticked "pointers.maxPtr" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem entry_maxPtr : program.entryTicked "pointers.maxPtr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem frame_maxPtr : program.framed "pointers.maxPtr" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem lookup_maxPtr : program.lookup "pointers.maxPtr" = some air_maxPtr :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 6 rfl rfl
+theorem tick_maxPtr : program.tickPolicy "pointers.maxPtr" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 rfl
+theorem policy_maxPtr : program.ticked "pointers.maxPtr" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_maxPtr
+theorem entry_maxPtr : program.entryTicked "pointers.maxPtr" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_maxPtr
+theorem frame_maxPtr : program.framed "pointers.maxPtr" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_maxPtr
 
 /-- The decoded canonical AIR of `pointers.same` in the original program. -/
 def air_same : _root_.Air2Lean.Func := source_7
 
-theorem lookup_same : program.lookup "pointers.same" = some air_same := rfl
-theorem policy_same : program.ticked "pointers.same" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem entry_same : program.entryTicked "pointers.same" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem frame_same : program.framed "pointers.same" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem lookup_same : program.lookup "pointers.same" = some air_same :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 7 rfl rfl
+theorem tick_same : program.tickPolicy "pointers.same" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 rfl
+theorem policy_same : program.ticked "pointers.same" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_same
+theorem entry_same : program.entryTicked "pointers.same" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_same
+theorem frame_same : program.framed "pointers.same" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_same
 
 /-- The decoded canonical AIR of `pointers.setOpt` in the original program. -/
 def air_setOpt : _root_.Air2Lean.Func := source_8
 
-theorem lookup_setOpt : program.lookup "pointers.setOpt" = some air_setOpt := rfl
-theorem policy_setOpt : program.ticked "pointers.setOpt" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem entry_setOpt : program.entryTicked "pointers.setOpt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem frame_setOpt : program.framed "pointers.setOpt" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem lookup_setOpt : program.lookup "pointers.setOpt" = some air_setOpt :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 8 rfl rfl
+theorem tick_setOpt : program.tickPolicy "pointers.setOpt" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 rfl
+theorem policy_setOpt : program.ticked "pointers.setOpt" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_setOpt
+theorem entry_setOpt : program.entryTicked "pointers.setOpt" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_setOpt
+theorem frame_setOpt : program.framed "pointers.setOpt" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_setOpt
 
 /-- The decoded canonical AIR of `pointers.setOptJob` in the original program. -/
 def air_setOptJob : _root_.Air2Lean.Func := source_9
 
-theorem lookup_setOptJob : program.lookup "pointers.setOptJob" = some air_setOptJob := rfl
-theorem policy_setOptJob : program.ticked "pointers.setOptJob" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
-theorem entry_setOptJob : program.entryTicked "pointers.setOptJob" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
-theorem frame_setOptJob : program.framed "pointers.setOptJob" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem lookup_setOptJob : program.lookup "pointers.setOptJob" = some air_setOptJob :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 9 rfl rfl
+theorem tick_setOptJob : program.tickPolicy "pointers.setOptJob" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 rfl
+theorem policy_setOptJob : program.ticked "pointers.setOptJob" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_setOptJob
+theorem entry_setOptJob : program.entryTicked "pointers.setOptJob" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_setOptJob
+theorem frame_setOptJob : program.framed "pointers.setOptJob" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_setOptJob
 
 /-- The decoded canonical AIR of `pointers.sumTo` in the original program. -/
 def air_sumTo : _root_.Air2Lean.Func := source_10
 
-theorem lookup_sumTo : program.lookup "pointers.sumTo" = some air_sumTo := rfl
-theorem policy_sumTo : program.ticked "pointers.sumTo" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem entry_sumTo : program.entryTicked "pointers.sumTo" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem frame_sumTo : program.framed "pointers.sumTo" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+theorem lookup_sumTo : program.lookup "pointers.sumTo" = some air_sumTo :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 10 rfl rfl
+theorem tick_sumTo : program.tickPolicy "pointers.sumTo" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 rfl
+theorem policy_sumTo : program.ticked "pointers.sumTo" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_sumTo
+theorem entry_sumTo : program.entryTicked "pointers.sumTo" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sumTo
+theorem frame_sumTo : program.framed "pointers.sumTo" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sumTo
 
 /-- The decoded canonical AIR of `pointers.swap` in the original program. -/
 def air_swap : _root_.Air2Lean.Func := source_11
 
-theorem lookup_swap : program.lookup "pointers.swap" = some air_swap := rfl
-theorem policy_swap : program.ticked "pointers.swap" = true :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
-theorem entry_swap : program.entryTicked "pointers.swap" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
-theorem frame_swap : program.framed "pointers.swap" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
+theorem lookup_swap : program.lookup "pointers.swap" = some air_swap :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 11 rfl rfl
+theorem tick_swap : program.tickPolicy "pointers.swap" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 rfl
+theorem policy_swap : program.ticked "pointers.swap" = true := congrArg _root_.Air2Lean.TickPolicy.loop tick_swap
+theorem entry_swap : program.entryTicked "pointers.swap" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_swap
+theorem frame_swap : program.framed "pointers.swap" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_swap
 
 theorem air_addDown_slots : slotsOf air_addDown = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_addDown_slots
@@ -12757,10 +12852,11 @@ attribute [local air_sem] air_sumTo_reg1 air_sumTo_copy1 air_sumTo_reg3
 theorem air_swap_slots : slotsOf air_swap = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_swap_slots
 
-theorem callee_0 : panicOf? "pointers.addDown" = none := rfl
-theorem bound_0 : boundStdFn? "pointers.addDown" .std = none := (rfl)
-theorem callee_1 : panicOf? "pointers.addTo" = none := rfl
-theorem bound_1 : boundStdFn? "pointers.addTo" .std = none := (rfl)
+theorem plain_0 : plain .std ["pointers.addDown", "pointers.addTo"] = true := by decide +kernel
+theorem callee_0 : panicOf? "pointers.addDown" = none := (plain_at plain_0 0 rfl).1
+theorem bound_0 : boundStdFn? "pointers.addDown" .std = none := (plain_at plain_0 0 rfl).2
+theorem callee_1 : panicOf? "pointers.addTo" = none := (plain_at plain_0 1 rfl).1
+theorem bound_1 : boundStdFn? "pointers.addTo" .std = none := (plain_at plain_0 1 rfl).2
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -12775,29 +12871,64 @@ def table : Table := [
   "pointers.setOptJob",
   "pointers.swap"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("pointers.addTo", fun args =>
+    (fun _ => Value.void) <$> Pointers.addTo ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)),
+  ("pointers.bumpOpt", fun args =>
+    (fun _ => Value.void) <$> Pointers.bumpOpt ((args.getD 0 .void).toPtr)),
+  ("pointers.copyJob", fun args =>
+    (fun _ => Value.void) <$> Pointers.copyJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)),
+  ("pointers.delay", fun args =>
+    (fun _ => Value.void) <$> Pointers.delay ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)),
+  ("pointers.dueOf", fun args =>
+    (fun v => (Value.ptr v)) <$> Pointers.dueOf ((args.getD 0 .void).toPtr)),
+  ("pointers.maxPtr", fun args =>
+    (fun v => (Value.ofOpt (fun x => (Value.ptr x)) v)) <$> Pointers.maxPtr (Value.toOpt (fun x => (Value.toPtr x)) (args.getD 0 .void)) (Value.toOpt (fun x => (Value.toPtr x)) (args.getD 1 .void))),
+  ("pointers.same", fun args =>
+    (fun v => (Value.bool v)) <$> Pointers.same ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)),
+  ("pointers.setOpt", fun args =>
+    (fun _ => Value.void) <$> Pointers.setOpt ((args.getD 0 .void).toPtr) (Value.toOpt (fun x => (Value.toBV 32 x)) (args.getD 1 .void))),
+  ("pointers.setOptJob", fun args =>
+    (fun _ => Value.void) <$> Pointers.setOptJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)),
+  ("pointers.swap", fun args =>
+    (fun _ => Value.void) <$> Pointers.swap ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["pointers.addTo", "pointers.bumpOpt", "pointers.copyJob", "pointers.delay", "pointers.dueOf", "pointers.maxPtr", "pointers.same", "pointers.setOpt", "pointers.setOptJob", "pointers.swap"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "pointers.addTo", args =>
-    (fun _ => Value.void) <$> Pointers.addTo ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)
-  | "pointers.bumpOpt", args =>
-    (fun _ => Value.void) <$> Pointers.bumpOpt ((args.getD 0 .void).toPtr)
-  | "pointers.copyJob", args =>
-    (fun _ => Value.void) <$> Pointers.copyJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)
-  | "pointers.delay", args =>
-    (fun _ => Value.void) <$> Pointers.delay ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)
-  | "pointers.dueOf", args =>
-    (fun v => (Value.ptr v)) <$> Pointers.dueOf ((args.getD 0 .void).toPtr)
-  | "pointers.maxPtr", args =>
-    (fun v => (Value.ofOpt (fun x => (Value.ptr x)) v)) <$> Pointers.maxPtr (Value.toOpt (fun x => (Value.toPtr x)) (args.getD 0 .void)) (Value.toOpt (fun x => (Value.toPtr x)) (args.getD 1 .void))
-  | "pointers.same", args =>
-    (fun v => (Value.bool v)) <$> Pointers.same ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)
-  | "pointers.setOpt", args =>
-    (fun _ => Value.void) <$> Pointers.setOpt ((args.getD 0 .void).toPtr) (Value.toOpt (fun x => (Value.toBV 32 x)) (args.getD 1 .void))
-  | "pointers.setOptJob", args =>
-    (fun _ => Value.void) <$> Pointers.setOptJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32)
-  | "pointers.swap", args =>
-    (fun _ => Value.void) <$> Pointers.swap ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr)
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "pointers.addTo" args =
+    (fun _ => Value.void) <$> Pointers.addTo ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "pointers.bumpOpt" args =
+    (fun _ => Value.void) <$> Pointers.bumpOpt ((args.getD 0 .void).toPtr) :=
+  answer_at gen_names 1 rfl args
+@[local air_sem] theorem gen_at_2 (args : List Value) : gen "pointers.copyJob" args =
+    (fun _ => Value.void) <$> Pointers.copyJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr) :=
+  answer_at gen_names 2 rfl args
+@[local air_sem] theorem gen_at_3 (args : List Value) : gen "pointers.delay" args =
+    (fun _ => Value.void) <$> Pointers.delay ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32) :=
+  answer_at gen_names 3 rfl args
+@[local air_sem] theorem gen_at_4 (args : List Value) : gen "pointers.dueOf" args =
+    (fun v => (Value.ptr v)) <$> Pointers.dueOf ((args.getD 0 .void).toPtr) :=
+  answer_at gen_names 4 rfl args
+@[local air_sem] theorem gen_at_5 (args : List Value) : gen "pointers.maxPtr" args =
+    (fun v => (Value.ofOpt (fun x => (Value.ptr x)) v)) <$> Pointers.maxPtr (Value.toOpt (fun x => (Value.toPtr x)) (args.getD 0 .void)) (Value.toOpt (fun x => (Value.toPtr x)) (args.getD 1 .void)) :=
+  answer_at gen_names 5 rfl args
+@[local air_sem] theorem gen_at_6 (args : List Value) : gen "pointers.same" args =
+    (fun v => (Value.bool v)) <$> Pointers.same ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr) :=
+  answer_at gen_names 6 rfl args
+@[local air_sem] theorem gen_at_7 (args : List Value) : gen "pointers.setOpt" args =
+    (fun _ => Value.void) <$> Pointers.setOpt ((args.getD 0 .void).toPtr) (Value.toOpt (fun x => (Value.toBV 32 x)) (args.getD 1 .void)) :=
+  answer_at gen_names 7 rfl args
+@[local air_sem] theorem gen_at_8 (args : List Value) : gen "pointers.setOptJob" args =
+    (fun _ => Value.void) <$> Pointers.setOptJob ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 32) :=
+  answer_at gen_names 8 rfl args
+@[local air_sem] theorem gen_at_9 (args : List Value) : gen "pointers.swap" args =
+    (fun _ => Value.void) <$> Pointers.swap ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toPtr) :=
+  answer_at gen_names 9 rfl args
 
 /-- `pointers.addTo`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem addTo_step (call : Oracle) (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
@@ -12819,7 +12950,7 @@ theorem addTo_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [addTo_step gen v0.toPtr (v1.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `pointers.bumpOpt`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -12839,7 +12970,7 @@ theorem bumpOpt_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   refine StateT.ext fun m => ?_
   rw [bumpOpt_step gen v0.toPtr]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `pointers.copyJob`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem copyJob_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
@@ -12861,7 +12992,7 @@ theorem copyJob_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h1]
   refine StateT.ext fun m => ?_
   rw [copyJob_step gen v0.toPtr v1.toPtr]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `pointers.delay`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem delay_step (call : Oracle) (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
@@ -12883,7 +13014,7 @@ theorem delay_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [delay_step gen v0.toPtr (v1.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `pointers.dueOf`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem dueOf_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
@@ -12902,7 +13033,7 @@ theorem dueOf_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h0]
   refine StateT.ext fun m => ?_
   rw [dueOf_step gen v0.toPtr]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 1200000 in
 /-- `pointers.maxPtr`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -12925,7 +13056,7 @@ theorem maxPtr_fix (args : List Value)
   rw [(air_maxPtr_typed0 5).inv _ h1]
   refine StateT.ext fun m => ?_
   rw [maxPtr_step gen (Value.toOpt (fun x => (Value.toPtr x)) v0) (Value.toOpt (fun x => (Value.toPtr x)) v1)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `pointers.same`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem same_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
@@ -12947,7 +13078,7 @@ theorem same_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h1]
   refine StateT.ext fun m => ?_
   rw [same_step gen v0.toPtr v1.toPtr]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `pointers.setOpt`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem setOpt_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Option (BitVec 32)) (m : Zig.Mem) :
@@ -12969,7 +13100,7 @@ theorem setOpt_fix (args : List Value)
   rw [(air_setOpt_typed1 4).inv _ h1]
   refine StateT.ext fun m => ?_
   rw [setOpt_step gen v0.toPtr (Value.toOpt (fun x => (Value.toBV 32 x)) v1)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `pointers.setOptJob`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem setOptJob_step (call : Oracle) (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
@@ -12991,7 +13122,7 @@ theorem setOptJob_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [setOptJob_step gen v0.toPtr (v1.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `pointers.swap`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem swap_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem) :
@@ -13013,7 +13144,7 @@ theorem swap_fix (args : List Value)
   rw [valOk_ptr (hs := by decide) h1]
   refine StateT.ext fun m => ?_
   rw [swap_step gen v0.toPtr v1.toPtr]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -13504,7 +13635,7 @@ def callers : Table := [
 -/
 
 /-- `pointers.addDown` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
+noncomputable def raw_0 : Func :=
   { source_0 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -13525,7 +13656,7 @@ def raw_0 : Func :=
     ⟨19, 4, (.ret .void)⟩] }
 
 /-- `pointers.addTo` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
+noncomputable def raw_1 : Func :=
   { source_1 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -13538,7 +13669,7 @@ def raw_1 : Func :=
     ⟨8, 4, (.ret .void)⟩] }
 
 /-- `pointers.bumpOpt` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
+noncomputable def raw_2 : Func :=
   { source_2 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.line 2)⟩,
@@ -13554,7 +13685,7 @@ def raw_2 : Func :=
     ⟨14, 3, (.ret .void)⟩] }
 
 /-- `pointers.copyJob` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
+noncomputable def raw_3 : Func :=
   { source_3 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -13564,7 +13695,7 @@ def raw_3 : Func :=
     ⟨5, 4, (.ret .void)⟩] }
 
 /-- `pointers.delay` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
+noncomputable def raw_4 : Func :=
   { source_4 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -13581,7 +13712,7 @@ def raw_4 : Func :=
     ⟨12, 6, (.ret .void)⟩] }
 
 /-- `pointers.dueOf` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
+noncomputable def raw_5 : Func :=
   { source_5 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, .alloc⟩,
@@ -13594,7 +13725,7 @@ def raw_5 : Func :=
     ⟨8, 5, (.ret (.inst 6))⟩] }
 
 /-- `pointers.maxPtr` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
+noncomputable def raw_6 : Func :=
   { source_6 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -13621,7 +13752,7 @@ def raw_6 : Func :=
     ⟨31, 4, (.ret (.inst 21))⟩] }
 
 /-- `pointers.same` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_7 : Func :=
+noncomputable def raw_7 : Func :=
   { source_7 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -13631,7 +13762,7 @@ def raw_7 : Func :=
     ⟨5, 3, (.ret (.inst 3))⟩] }
 
 /-- `pointers.setOpt` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_8 : Func :=
+noncomputable def raw_8 : Func :=
   { source_8 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -13640,7 +13771,7 @@ def raw_8 : Func :=
     ⟨4, 3, (.ret .void)⟩] }
 
 /-- `pointers.setOptJob` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_9 : Func :=
+noncomputable def raw_9 : Func :=
   { source_9 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -13655,7 +13786,7 @@ def raw_9 : Func :=
     ⟨10, 7, (.ret .void)⟩] }
 
 /-- `pointers.sumTo` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_10 : Func :=
+noncomputable def raw_10 : Func :=
   { source_10 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -13688,7 +13819,7 @@ def raw_10 : Func :=
     ⟨35, 5, (.ret (.inst 33))⟩] }
 
 /-- `pointers.swap` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_11 : Func :=
+noncomputable def raw_11 : Func :=
   { source_11 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -13835,7 +13966,61 @@ theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
 theorem raw_bound_11 : Bound .eq raw_11 source_11 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨9, true, false, false, false, [9], [], [9]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨3, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨10, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_3
+    ⟨8, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_4
+    ⟨5, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_5
+    ⟨2, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_6
+    ⟨6, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_7
+    ⟨0, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_8
+    ⟨7, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_9
+    ⟨11, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_10
+    ⟨4, true, false, false, false, [3], [], [3]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_11
+    ⟨1, true, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("pointers.addDown", { loop := true, entry := true, frame := true }),
       ("pointers.addTo", { loop := true, entry := false, frame := false }),
@@ -13849,7 +14034,59 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("pointers.setOptJob", { loop := true, entry := false, frame := false }),
       ("pointers.sumTo", { loop := true, entry := false, frame := false }),
       ("pointers.swap", { loop := true, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
+
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "pointers.addDown" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "pointers.addDown" = ⟨true, true, true⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "pointers.addTo" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "pointers.addTo" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "pointers.bumpOpt" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "pointers.bumpOpt" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "pointers.copyJob" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "pointers.copyJob" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+theorem rawLookup_4 : rawProgram.lookup "pointers.delay" = some raw_4 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 4 rfl rfl
+theorem rawTick_4 : rawProgram.tickPolicy "pointers.delay" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 4 rfl
+theorem rawLookup_5 : rawProgram.lookup "pointers.dueOf" = some raw_5 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 5 rfl rfl
+theorem rawTick_5 : rawProgram.tickPolicy "pointers.dueOf" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 5 rfl
+theorem rawLookup_6 : rawProgram.lookup "pointers.maxPtr" = some raw_6 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 6 rfl rfl
+theorem rawTick_6 : rawProgram.tickPolicy "pointers.maxPtr" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 6 rfl
+theorem rawLookup_7 : rawProgram.lookup "pointers.same" = some raw_7 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 7 rfl rfl
+theorem rawTick_7 : rawProgram.tickPolicy "pointers.same" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 7 rfl
+theorem rawLookup_8 : rawProgram.lookup "pointers.setOpt" = some raw_8 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 8 rfl rfl
+theorem rawTick_8 : rawProgram.tickPolicy "pointers.setOpt" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 8 rfl
+theorem rawLookup_9 : rawProgram.lookup "pointers.setOptJob" = some raw_9 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 9 rfl rfl
+theorem rawTick_9 : rawProgram.tickPolicy "pointers.setOptJob" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 9 rfl
+theorem rawLookup_10 : rawProgram.lookup "pointers.sumTo" = some raw_10 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 10 rfl rfl
+theorem rawTick_10 : rawProgram.tickPolicy "pointers.sumTo" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 10 rfl
+theorem rawLookup_11 : rawProgram.lookup "pointers.swap" = some raw_11 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 11 rfl rfl
+theorem rawTick_11 : rawProgram.tickPolicy "pointers.swap" = ⟨true, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 11 rfl
 
 def rawNames_eq : Table := ["pointers.addDown", "pointers.addTo", "pointers.bumpOpt", "pointers.copyJob", "pointers.maxPtr", "pointers.same", "pointers.setOpt", "pointers.setOptJob", "pointers.sumTo", "pointers.swap"]
 
@@ -13857,10 +14094,10 @@ def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rfl, rfl, raw_bound_11.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_addDown, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_addTo, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_bumpOpt, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_copyJob, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_maxPtr, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_same, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_setOpt, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_setOptJob, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_sumTo, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_swap, raw_bound_11.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_addDown.symm, ⟨rawTick_1.trans tick_addTo.symm, ⟨rawTick_2.trans tick_bumpOpt.symm, ⟨rawTick_3.trans tick_copyJob.symm, ⟨rawTick_6.trans tick_maxPtr.symm, ⟨rawTick_7.trans tick_same.symm, ⟨rawTick_8.trans tick_setOpt.symm, ⟨rawTick_9.trans tick_setOptJob.symm, ⟨rawTick_10.trans tick_sumTo.symm, ⟨rawTick_11.trans tick_swap.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_addDown, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_addTo, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpOpt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_copyJob, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_maxPtr, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_same, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_setOpt, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_setOptJob, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_sumTo, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_swap, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 def rawNames_le : Table := ["pointers.addDown", "pointers.addTo", "pointers.bumpOpt", "pointers.copyJob", "pointers.delay", "pointers.dueOf", "pointers.maxPtr", "pointers.same", "pointers.setOpt", "pointers.setOptJob", "pointers.sumTo", "pointers.swap"]
@@ -13869,14 +14106,14 @@ def rawCalled_le : Table := rawNames_le
 
 theorem raw_run_le {n : String} (hn : n ∈ rawNames_le) (args : List Value) :
     RlM .le (run rawProgram n args) (run program n args) :=
-  have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rfl, rfl, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rfl, rfl, raw_bound_11.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .le) (called := rawCalled_le) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .le rawProgram program rawNames_le := ⟨⟨raw_0, source_0, rawLookup_0, lookup_addDown, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_addTo, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_bumpOpt, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_copyJob, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_delay, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_dueOf, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_maxPtr, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_same, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_setOpt, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_9, source_9, rawLookup_9, lookup_setOptJob, raw_bound_9.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_sumTo, raw_bound_10.mono (by decide)⟩, ⟨⟨raw_11, source_11, rawLookup_11, lookup_swap, raw_bound_11.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .le) (called := rawCalled_le) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_addDown.symm, ⟨rawTick_1.trans tick_addTo.symm, ⟨rawTick_2.trans tick_bumpOpt.symm, ⟨rawTick_3.trans tick_copyJob.symm, ⟨rawTick_4.trans tick_delay.symm, ⟨rawTick_5.trans tick_dueOf.symm, ⟨rawTick_6.trans tick_maxPtr.symm, ⟨rawTick_7.trans tick_same.symm, ⟨rawTick_8.trans tick_setOpt.symm, ⟨rawTick_9.trans tick_setOptJob.symm, ⟨rawTick_10.trans tick_sumTo.symm, ⟨rawTick_11.trans tick_swap.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_9, false, _, rawLookup_9, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_11, false, _, rawLookup_11, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_addDown, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_addTo, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpOpt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_copyJob, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_delay, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_dueOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_maxPtr, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_same, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_setOpt, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_setOptJob, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_sumTo, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_swap, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_1, false, _, lookup_addTo, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_bumpOpt, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_copyJob, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_delay, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_dueOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_maxPtr, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_same, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_setOpt, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_9, false, _, lookup_setOptJob, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_11, false, _, lookup_swap, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 /-- `pointers.addDown`, as exported. -/
 theorem addDown_raw (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :

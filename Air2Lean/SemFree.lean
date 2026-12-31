@@ -280,6 +280,13 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
     simp only [evalMem, lanePtrAt_off h f hf (v := .void) rfl, evalPure, optPtrOperand, castPtr, ptrOperand,
       operand_off h f hf, operandTy_off h hf]
+  case fastBin op a b =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, evalFastBin, operand_off h f hf.1, operandTy_off h hf.1, operand_off h f hf.2,
+      operandTy_off h hf.2]
+  case fastUn op a =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
+    simp only [evalMem, evalFastUn, operand_off h f hf, operandTy_off h hf]
   case elemPtr p idx =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, lanePtrAt_off h f hf.1 hf.2, ptrOperand, sliceOperand, itemBase, indexOperand_off h f hf.2,
@@ -325,10 +332,48 @@ theorem evalAtomic_off {Tgt : Type} (i : Inst) (hf : freeOp x i.op = true) :
     simp only [evalAtomic, atomicAt?, ptrOperand, packedOperand, operand_off h f, operandTy_off h, hf]
   all_goals rfl
 
-theorem evalStep_off {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (i : Inst)
-    (hf : freeOp x i.op = true) : (evalStep f env i : StateT Frame M Value) = evalStep f env' i := by
+theorem asmCell?_off {o : AsmOperand} (ho : ∀ v, o.ref = some v → freeVal x v = true) :
+    asmCell? f env o = asmCell? f env' o := by
+  cases h' : o.ref with
+  | none => simp only [asmCell?, h', Option.bind_none]
+  | some r => simp only [asmCell?, h', Option.bind_some, operand_off h f (ho r h')]
+
+theorem asmCells_off (op : Op) (hf : freeOp x op = true) : asmCells f env op = asmCells f env' op := by
+  cases op
+  case asm source vol clobbers outs ins =>
+    exact List.map_congr_left fun o ho => asmCell?_off h f fun v hv =>
+      List.all_eq_true.mp hf v (List.mem_filterMap.2 ⟨o, List.mem_append_left _ ho, hv⟩)
+  all_goals rfl
+
+/-- An assembly block reads the environment only through its operands. -/
+theorem evalAsm_off (run : AsmRun) (cells : InstId → Option Value) (i : Inst) (hf : freeOp x i.op = true) :
+    evalAsm run f env cells i = evalAsm run f env' cells i := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op
+  case asm source vol clobbers outs ins =>
+    have hr : ∀ o ∈ outs.toList ++ ins.toList, ∀ v, o.ref = some v → freeVal x v = true := fun o ho v hv =>
+      List.all_eq_true.mp hf v (List.mem_filterMap.2 ⟨o, ho, hv⟩)
+    have ho : ∀ o ∈ outs.toList, asmOutput f env cells ty o = asmOutput f env' cells ty o := fun o ho => by
+      have hc := asmCell?_off h f (hr o (List.mem_append_left _ ho))
+      cases h' : o.ref with
+      | none => simp only [asmOutput, h']
+      | some r =>
+        have hv := hr o (List.mem_append_left _ ho) r h'
+        simp only [asmOutput, h', hc, ptrOperand, operand_off h f hv, operandTy_off h hv]
+    have hi : ∀ o ∈ ins.toList, asmInput f env o = asmInput f env' o := fun o ho => by
+      cases h' : o.ref with
+      | none => simp only [asmInput, h']
+      | some r =>
+        have hv := hr o (List.mem_append_right _ ho) r h'
+        simp only [asmInput, h', operand_off h f hv, operandTy_off h hv]
+    simp only [evalAsm, mapM_agree _ _ _ ho, mapM_agree _ _ _ hi]
+  all_goals rfl
+
+theorem evalStep_off {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (run : AsmRun) (i : Inst)
+    (hf : freeOp x i.op = true) : (evalStep run f env i : StateT Frame M Value) = evalStep run f env' i := by
   unfold evalStep
-  rw [evalAtomic_off h f i hf, evalMem_off h f i hf]
+  simp only [asmStep, asmCells_off h f i.op hf, evalAtomic_off h f i hf, fun cells => evalAsm_off h f run cells i hf,
+    evalMem_off h f i hf]
 
 end Off
 
@@ -625,7 +670,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
     rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
       Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h23 h15 h16 h17 h18 h19 h20 h21 h22,
-      evalStep_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
+      evalStep_off h c.func c.prog.asm ⟨id, ty, op⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
 
 end Body

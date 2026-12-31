@@ -1,11 +1,15 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.CertEquations
+import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
+
+noncomputable section
 
 namespace Errors.AirCert
 
@@ -30,7 +34,7 @@ stays trusted:
 * `errors.sumDigits` trusted-Canon: none
 -/
 
-def source_0 : _root_.Air2Lean.Func :=
+noncomputable def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -1028,7 +1032,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_1 : _root_.Air2Lean.Func :=
+noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -2077,7 +2081,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_2 : _root_.Air2Lean.Func :=
+noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -4278,52 +4282,89 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 /-- The complete original translation input, before certificate selection. -/
-def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2], (@_root_.List.toArray
+def program : _root_.Air2Lean.Program := { funcs := #[source_0, source_1, source_2], models := (@_root_.List.toArray
 @_root_.Air2Lean.ModelBinding
 (@_root_.List.nil
-@_root_.Air2Lean.ModelBinding))⟩
+@_root_.Air2Lean.ModelBinding)) }
 
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
+
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [164120163445062998966642459300918806420, 42525553607685557807558867328533443365352, 10466916835166939378847292117907156876061519]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨2, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨1, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨0, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨2, false, false, false, false, [1], [], [1]⟩,
+    ⟨1, false, false, false, false, [], [], []⟩,
+    ⟨0, false, false, false, false, [1], [], [1]⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
 theorem policies : program.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),
       ("errors.sumDigits", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `errors.digitOrZero` in the original program. -/
 def air_digitOrZero : _root_.Air2Lean.Func := source_0
 
-theorem lookup_digitOrZero : program.lookup "errors.digitOrZero" = some air_digitOrZero := rfl
-theorem policy_digitOrZero : program.ticked "errors.digitOrZero" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_digitOrZero : program.entryTicked "errors.digitOrZero" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_digitOrZero : program.framed "errors.digitOrZero" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_digitOrZero : program.lookup "errors.digitOrZero" = some air_digitOrZero :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_digitOrZero : program.tickPolicy "errors.digitOrZero" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_digitOrZero : program.ticked "errors.digitOrZero" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_digitOrZero
+theorem entry_digitOrZero : program.entryTicked "errors.digitOrZero" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_digitOrZero
+theorem frame_digitOrZero : program.framed "errors.digitOrZero" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_digitOrZero
 
 /-- The decoded canonical AIR of `errors.parseDigit` in the original program. -/
 def air_parseDigit : _root_.Air2Lean.Func := source_1
 
-theorem lookup_parseDigit : program.lookup "errors.parseDigit" = some air_parseDigit := rfl
-theorem policy_parseDigit : program.ticked "errors.parseDigit" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_parseDigit : program.entryTicked "errors.parseDigit" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_parseDigit : program.framed "errors.parseDigit" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_parseDigit : program.lookup "errors.parseDigit" = some air_parseDigit :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_parseDigit : program.tickPolicy "errors.parseDigit" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_parseDigit : program.ticked "errors.parseDigit" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_parseDigit
+theorem entry_parseDigit : program.entryTicked "errors.parseDigit" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_parseDigit
+theorem frame_parseDigit : program.framed "errors.parseDigit" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_parseDigit
 
 /-- The decoded canonical AIR of `errors.sumDigits` in the original program. -/
 def air_sumDigits : _root_.Air2Lean.Func := source_2
 
-theorem lookup_sumDigits : program.lookup "errors.sumDigits" = some air_sumDigits := rfl
-theorem policy_sumDigits : program.ticked "errors.sumDigits" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_sumDigits : program.entryTicked "errors.sumDigits" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_sumDigits : program.framed "errors.sumDigits" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_sumDigits : program.lookup "errors.sumDigits" = some air_sumDigits :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_sumDigits : program.tickPolicy "errors.sumDigits" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_sumDigits : program.ticked "errors.sumDigits" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_sumDigits
+theorem entry_sumDigits : program.entryTicked "errors.sumDigits" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_sumDigits
+theorem frame_sumDigits : program.framed "errors.sumDigits" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_sumDigits
 
 theorem air_digitOrZero_slots : slotsOf air_digitOrZero = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_digitOrZero_slots
@@ -4386,21 +4427,33 @@ theorem air_sumDigits_reg3 : regAlloc air_sumDigits 3 5 = true := regAlloc_flat 
 attribute [local air_sem ↓] air_sumDigits_slots air_sumDigits_reg1 air_sumDigits_reg3
 attribute [local air_sem] air_sumDigits_reg1 air_sumDigits_reg3
 
-theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
-theorem bound_0 : boundStdFn? "errors.parseDigit" .std = none := (rfl)
+theorem plain_0 : plain .std ["errors.parseDigit"] = true := by decide +kernel
+theorem callee_0 : panicOf? "errors.parseDigit" = none := (plain_at plain_0 0 rfl).1
+theorem bound_0 : boundStdFn? "errors.parseDigit" .std = none := (plain_at plain_0 0 rfl).2
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
   "errors.digitOrZero",
   "errors.parseDigit"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("errors.digitOrZero", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Errors.digitOrZero ((args.getD 0 .void).toBV 8))),
+  ("errors.parseDigit", fun args =>
+    StateT.lift ((fun v => (Value.ofExcept (fun x => (Value.int false 8 x)) v)) <$> Errors.parseDigit ((args.getD 0 .void).toBV 8)))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["errors.digitOrZero", "errors.parseDigit"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "errors.digitOrZero", args =>
-    StateT.lift ((fun v => (Value.int false 8 v)) <$> Errors.digitOrZero ((args.getD 0 .void).toBV 8))
-  | "errors.parseDigit", args =>
-    StateT.lift ((fun v => (Value.ofExcept (fun x => (Value.int false 8 x)) v)) <$> Errors.parseDigit ((args.getD 0 .void).toBV 8))
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "errors.digitOrZero" args =
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Errors.digitOrZero ((args.getD 0 .void).toBV 8)) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "errors.parseDigit" args =
+    StateT.lift ((fun v => (Value.ofExcept (fun x => (Value.int false 8 x)) v)) <$> Errors.parseDigit ((args.getD 0 .void).toBV 8)) :=
+  answer_at gen_names 1 rfl args
 
 set_option maxHeartbeats 400000 in
 /-- `errors.digitOrZero`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
@@ -4408,7 +4461,7 @@ theorem digitOrZero_step (p0 : BitVec 8) (m : Zig.Mem) :
     (execFunc program gen air_digitOrZero [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Errors.digitOrZero p0 := by
   conv => rhs; rw [Errors.digitOrZero]
-  simp (maxSteps := 2000000) only [air_digitOrZero, air_sem, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0, gen]
+  simp (maxSteps := 2000000) only [air_digitOrZero, air_sem, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0]
 
 theorem digitOrZero_fix (args : List Value)
     (h : argsOk air_digitOrZero air_digitOrZero.params.toList args = true) :
@@ -4420,7 +4473,7 @@ theorem digitOrZero_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [digitOrZero_step (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 800000 in
 /-- `errors.parseDigit`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -4440,7 +4493,7 @@ theorem parseDigit_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [parseDigit_step gen (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -4470,7 +4523,7 @@ theorem digitOrZero_sound (p0 : BitVec 8) (m : Zig.Mem) :
       ((fun v => ((Value.int false 8 v), m)) <$> Errors.digitOrZero p0) := by
   have h : Lean.Order.PartialOrder.rel ((runOn program table "errors.digitOrZero" [(Value.int false 8 p0)]).run m)
       ((gen "errors.digitOrZero" [(Value.int false 8 p0)]).run m) := run_le_gen "errors.digitOrZero" [(Value.int false 8 p0)] m
-  simp only [gen, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- `errors.digitOrZero`: the generated definition terminates only as the AIR does: it is below `run`. -/
@@ -4819,7 +4872,7 @@ def views : Table := [
 -/
 
 /-- `errors.digitOrZero` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
+noncomputable def raw_0 : Func :=
   { source_0 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.line 2)⟩,
@@ -4833,7 +4886,7 @@ def raw_0 : Func :=
     ⟨12, 5, (.ret (.inst 2))⟩] }
 
 /-- `errors.parseDigit` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
+noncomputable def raw_1 : Func :=
   { source_1 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -4849,7 +4902,7 @@ def raw_1 : Func :=
     ⟨17, 4, (.ret (.inst 16))⟩] }
 
 /-- `errors.sumDigits` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
+noncomputable def raw_2 : Func :=
   { source_2 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -4935,12 +4988,46 @@ theorem raw_bound_1 : Bound .eq raw_1 source_1 :=
 theorem raw_bound_2 : Bound .eq raw_2 source_2 :=
   Step.bound_of_chain _ _ raw_steps_0.2.2.2.2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨2, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨1, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨0, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("errors.digitOrZero", { loop := false, entry := false, frame := false }),
       ("errors.parseDigit", { loop := false, entry := false, frame := false }),
       ("errors.sumDigits", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
+
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "errors.digitOrZero" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "errors.digitOrZero" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "errors.parseDigit" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "errors.parseDigit" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "errors.sumDigits" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "errors.sumDigits" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
 
 def rawNames_eq : Table := ["errors.digitOrZero", "errors.parseDigit", "errors.sumDigits"]
 
@@ -4948,14 +5035,14 @@ def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_digitOrZero, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_parseDigit, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_sumDigits, raw_bound_2.mono (by decide)⟩, trivial⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_digitOrZero.symm, ⟨rawTick_1.trans tick_parseDigit.symm, ⟨rawTick_2.trans tick_sumDigits.symm, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_digitOrZero, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_parseDigit, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_sumDigits, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_digitOrZero, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_parseDigit, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩
 
 /-- `errors.digitOrZero`, as exported. -/
 theorem digitOrZero_raw (p0 : BitVec 8) (m : Zig.Mem) :

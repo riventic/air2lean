@@ -172,7 +172,7 @@ theorem Value.PtrsIn.of_noPtr {R : Zig.Ptr → Prop} : ∀ {v : Value}, v.noPtr 
   | .aggCons v t, h => by
     simp only [Value.noPtr, Bool.and_eq_true] at h
     exact ⟨Value.PtrsIn.of_noPtr h.1, Value.PtrsIn.of_noPtr h.2⟩
-  | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _ | .handle _, _
+  | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _ | .handle _, _ | .expr .., _
   | .cell .., _ | .undef, _ | .refNew, _ | .errName _, _ | .errErr _, _ => trivial
 
 /-! ### Pointer fragments in raw unions
@@ -302,7 +302,7 @@ theorem items_ptrsIn : ∀ {w : Value} {vs : List Value}, w.PtrsIn R → w.items
   | .int .., _, _, h | .float .., _, _, h | .bool _, _, _, h | .void, _, _, h | .ptr _, _, _, h
   | .slice _, _, _, h | .optNone, _, _, h | .optSome _, _, _, h | .errOk _, _, _, h
   | .errErr _, _, _, h | .errName _, _, _, h | .bytes _, _, _, h | .cell .., _, _, h | .undef, _, _, h
-  | .handle _, _, _, h => by cases h
+  | .handle _, _, _, h | .expr .., _, _, h => by cases h
 
 /-- Encoding preserves membership of pointers, including individual pointer fragments. -/
 def EncIn (R : Zig.Ptr → Prop) (e : Zig.Enc Value) : Prop := ∀ v, v.PtrsIn R → BytesIn R (e.encode v)
@@ -688,6 +688,22 @@ theorem encIn_encOf (f : Func) :
     · next ht =>
       simp only [ht] at hsf
       exact encIn_errUnionEncOf he fun e' he' => ih _ _ he' hsf
+    · next ht =>
+      simp only [ht] at hsf
+      unfold futureEncOf at he
+      split at he
+      · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 (Option.eq_some_of_filter_eq_some he)
+        refine encIn_via _ _ _ fun v a hv ha => ?_
+        have hbase : BytesIn R (Zig.writeBytes (Array.replicate (@Zig.Future.size Value e') .undef) 0
+            (Zig.Future.taskBytes a.task)) :=
+          BytesIn.writeBytes (BytesIn.of_noFrag (noFrag_replicate_undef _))
+            (BytesIn.of_noFrag (noFrag_handleBytes _ _)) _
+        have some {r : Value} (h : (Value.optSome r).PtrsIn R) : r.PtrsIn R := h
+        unfold futureOf? at ha
+        split at ha <;> cases ha
+        · exact hbase
+        · exact BytesIn.writeBytes hbase (ih _ _ he' hsf _ (some hv.2.1)) _
+      · cases he
     · cases he
 
 /-- An error's code in a representation cast holds no pointer. -/
@@ -1783,7 +1799,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   | .alloc => regAlloc f i.id i.ty
   | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
   | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ | .runtimeNavPtr _
-  | .retAddr | .libm .. => false
+  | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
@@ -2850,7 +2866,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     {env : Env} (hg : GlobalsRo m₀ f) (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
       | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ | .retAddr | .libm .. => False
+        | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => False
       | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (evalMem f env i) := by
@@ -3107,7 +3123,7 @@ theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : In
     {S : List ViewCall} {i : Inst} (h : roInst f V VT S i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
     | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ | .retAddr | .libm .. => False
+        | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => False
     | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
@@ -3654,7 +3670,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       | (exfalso; apply h21; rfl)
       | (exfalso; apply h22; rfl)
       | (exfalso; apply h23; rfl)
-      | (simp only [execInst, evalStep_memM]
+      | (simp only [execInst, evalStep_memM, asmOp, Bool.false_eq_true, ↓reduceIte]
          exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
 
@@ -3732,11 +3748,12 @@ A certificate states a function without memory for the program restricted to its
 The composition needs the answers of the program itself (`run`), which are the same when the
 names are closed under calls. -/
 
-/-- The instruction calls no function outside `names` (a panic handler is no call: it throws). A call through
+/-- The instruction calls no function outside `names` (a panic handler is no call: it throws; an OS row asks no
+oracle: `evalOs` answers it). A call through
 a pointer can run every function of `targets`, the `Program.fnTargets` of the instruction's function. -/
 def callsIn (targets names : List String) (i : Inst) : Bool :=
   match i.op with
-  | .call (.func n ..) _ => (panicOf? n).isSome || names.contains n
+  | .call (.func n ..) _ => (panicOf? n).isSome || names.contains n || (osFn? n).isSome
   | .call .. => targets.all names.contains
   | _ => true
 
@@ -3810,9 +3827,13 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     intro i rest env name nr sp as hop he ih hc hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hi := Walk.everyInst_self hc
-    simp only [callsIn, he, Option.isSome_none, Bool.false_or, List.contains_iff_mem] at hi
-    simp only [execInst, he, callValue_memM, callFn, h name hi]
-    exact bind_congr fun v => ih v hrest
+    simp only [callsIn, he, Option.isSome_none, Bool.false_or, Bool.or_eq_true, List.contains_iff_mem,
+      Option.isSome_iff_exists] at hi
+    rcases hi with hi | ⟨fn, hfn⟩
+    · simp only [execInst, he, callValue_memM, callFn, h name hi]
+      exact bind_congr fun v => ih v hrest
+    · simp only [execInst, he, callValue_memM, boundFn?, boundStdFn?_osFn hfn]
+      exact bind_congr fun v => ih v hrest
   case case30 =>
     intro i rest env callee vals hnf hop ih hc hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -4357,6 +4378,14 @@ theorem viewAgreeing_inner {p : Prog} [Models p] {ns : List String} {G : Oracle}
   · rename_i h; exact h hn m hm
   · exact .inl ⟨rfl, rfl⟩
 
+theorem viewAgreeing_le {p : Prog} [Models p] {ns : List String} {G : Oracle} {m₀ : Mem} : viewAgreeing p ns G m₀ ⊑ G :=
+  fun n args m => by
+    show viewAgreeing p ns G m₀ n args m ⊑ _
+    unfold viewAgreeing
+    split
+    · exact PartialOrder.rel_refl
+    · exact FlatOrder.rel.bot
+
 /-- **Recursive views, exactly.** The body of a function `f` of `ns`, run with its view, does not leave
 `viewAgreeing` when `G` is the body's value (`hview`, `hG`). The generated definitions are the least
 answers with this property, which a certificate proves by their fixpoint induction for every oracle, so
@@ -4374,12 +4403,7 @@ theorem viewAgreeing_closed {p : Prog} [Models p] {ns : List String} {G : Oracle
       RelLe false (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((run p c.name vs).run m) ((G c.name vs).run m₀)) :
     (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ ⊑ (viewAgreeing p ns G m₀ n args).run m₀ := by
-  have hle : viewAgreeing p ns G m₀ ⊑ G := fun n args m => by
-    show viewAgreeing p ns G m₀ n args m ⊑ _
-    unfold viewAgreeing
-    split
-    · exact PartialOrder.rel_refl
-    · exact FlatOrder.rel.bot
+  have hle : viewAgreeing p ns G m₀ ⊑ G := viewAgreeing_le
   rcases Result.stuck_or_eq (execFuncV_le hle p V f args m₀) with h | h
   · rw [show (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = stuck from h]
     exact FlatOrder.rel.bot

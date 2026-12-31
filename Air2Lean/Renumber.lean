@@ -285,7 +285,7 @@ theorem renV_of_noCell (ρ : InstId → InstId) : ∀ {v : Value}, v.noCell = tr
     simp only [renV, renV_of_noCell ρ h.1, renV_of_noCell ρ h.2]
   | .aggNil, _ => rfl
   | .int .., _ | .bool _, _ | .void, _ | .ptr _, _ | .slice _, _ | .optNone, _ | .errErr _, _
-  | .errName _, _ | .float .., _ | .bytes _, _ | .handle _, _ => rfl
+  | .errName _, _ | .float .., _ | .bytes _, _ | .handle _, _ | .expr .., _ => rfl
 
 /-- `v` is the address of a read-only copy (`copyAlloc`), whose value, if it has one, holds no
 such address and no register cell. -/
@@ -315,6 +315,9 @@ theorem noCell_of_valOk (t : Ty) (v : Value) (h : valOk t v = true) : v.noCell =
     · unfold valOk at h
       simp only [Bool.and_eq_true] at h
       exact h.2
+  case future =>
+    unfold valOk at h
+    split at h <;> first | rfl | contradiction | simpa [Value.noCell] using h
   all_goals cases v <;> first | rfl | exact h | simp [valOk] at h
 
 theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.noCell = true := by
@@ -352,6 +355,8 @@ theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.n
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
     -- A pointer or slice (`sliceFits`).
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
+    -- An `Io.Future`.
+    · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.1
     · exact noCell_of_valOk _ _ h
     -- A value carried as bytes.
     · rfl
@@ -579,10 +584,15 @@ theorem isUndef_ren (ρ : InstId → InstId) (v : Val) : (renVal ρ v).isUndef =
 theorem partUndef_ren (ρ : InstId → InstId) (v : Val) : partUndef (renVal ρ v) = partUndef v := by
   simp only [partUndef, isUndef_ren, undefIn_ren]
 
+theorem placeUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (v : Val) :
+    placeUse (ρ a) (renVal ρ v) = placeUse a v := by
+  have h := clearOf_ren hρ a v
+  cases v <;> first | rfl | exact h
+
 theorem regUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
     regUse (ρ a) (renInst ρ i).op = regUse a i.op := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp [renInst, renFlat, regUse, clearOf_ren hρ, partUndef_ren, renAsm, List.all_map, Option.all_map,
+  cases op <;> simp [renInst, renFlat, regUse, clearOf_ren hρ, placeUse_ren hρ, partUndef_ren, renAsm, List.all_map, Option.all_map,
     Function.comp_def]
   case shuffle x y mask =>
     have hl : ∀ l, (laneVals (renLane ρ l)).all (clearOf (ρ a)) = (laneVals l).all (clearOf a) := by
@@ -604,7 +614,10 @@ theorem readUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
   have hr := regUse_ren hρ a i
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [renInst, renFlat] at hr ⊢ <;>
-    first | exact hr | simp only [readUse, clearOf_ren hρ]
+    first
+      | exact hr
+      | (simp only [readUse, clearOf_ren hρ]; done)
+      | simp [readUse, clearOf_ren hρ, renAsm, List.all_map, Option.all_map, Function.comp_def]
 
 theorem sliceLenOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
     sliceLenOf (ρ a) (renInst ρ i).op = sliceLenOf a i.op := by
@@ -888,13 +901,15 @@ def topVals : Op → List Val
   | .shift _ a b | .withOverflow _ a b | .shlWithOverflow a b => [a, b]
   | .countBits _ a | .permuteBits _ a => [a]
   -- The vector arms, and the transcendental functions.
-  | .splat a | .reduce _ a | .arrayToVector a | .libm _ a => [a]
+  | .splat a | .reduce _ a | .arrayToVector a | .libm _ a | .fastUn _ a => [a]
+  | .fastBin _ a b => [a, b]
   | .select a b c => [a, b, c]
   | .shuffle a b mask => a :: b.toList ++ mask.toList.flatMap laneVals
   -- The atomic ops (`evalAtomic`).
   | .atomicLoad p _ => [p]
   | .atomicStore p v _ | .atomicRmw _ _ p v => [p, v]
   | .cmpxchg _ p e n _ _ | .vectorStoreElem p e n => [p, e, n]
+  | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).filterMap (·.ref)
   | _ => []
 
 /-- `E₁` holds at the renamed operand what `E₂` holds at the operand. -/
@@ -999,6 +1014,13 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
     simp only [renFlat, evalMem, ptrOperand, indexOperand, h.1.1, h.1.2, h.2.1.1, storePlace_congr h.2.2]
+  case fastBin op a b =>
+    have ha : Agree ρ f E₁ E₂ a := h a (by simp [topVals])
+    have hb : Agree ρ f E₁ E₂ b := h b (by simp [topVals])
+    simp only [renFlat, evalMem, evalFastBin, ha.1, ha.2, hb.1, hb.2]
+  case fastUn op a =>
+    have ha : Agree ρ f E₁ E₂ a := h a (by simp [topVals])
+    simp only [renFlat, evalMem, evalFastUn, ha.1, ha.2]
   case setUnionTag p tag =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
@@ -1051,13 +1073,76 @@ theorem evalAtomic_congr {Tgt : Type} (ρ : InstId → InstId) (f : Func) (E₁ 
     simp only [renFlat, evalAtomic, atomicAt?, ptrOperand, packedOperand, h]
   all_goals rfl
 
+/-- An assembly block's operands evaluate alike. -/
+theorem asmCell?_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} (o : AsmOperand)
+    (h : ∀ v, o.ref = some v → Agree ρ f E₁ E₂ v) : asmCell? f E₁ (renAsm ρ o) = asmCell? f E₂ o := by
+  obtain ⟨c, n, _ | r⟩ := o
+  · rfl
+  · simp only [asmCell?, renAsm, Option.map_some, Option.bind_some, (h r rfl).1]
+
+theorem asmOutput_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} (cells : InstId → Option Value) (rt : TyId)
+    (o : AsmOperand) (h : ∀ v, o.ref = some v → Agree ρ f E₁ E₂ v) :
+    asmOutput f E₁ cells rt (renAsm ρ o) = asmOutput f E₂ cells rt o := by
+  have hc := asmCell?_congr o h
+  obtain ⟨c, n, _ | r⟩ := o
+  · rfl
+  · have hr := h r rfl
+    simp only [Agree] at hr
+    simp only [renAsm, Option.map_some] at hc
+    simp only [asmOutput, renAsm, Option.map_some, ptrOperand, hr, hc]
+
+theorem asmInput_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} (o : AsmOperand)
+    (h : ∀ v, o.ref = some v → Agree ρ f E₁ E₂ v) : asmInput f E₁ (renAsm ρ o) = asmInput f E₂ o := by
+  obtain ⟨c, n, _ | r⟩ := o
+  · rfl
+  · have hr := h r rfl
+    simp only [Agree] at hr
+    simp only [asmInput, renAsm, Option.map_some, hr]
+
+/-- The allowlist entry of a block does not read the operands' references. -/
+theorem asmAllowEntry?_renFlat (ρ : InstId → InstId) (arch : String) (op : Op) :
+    (renFlat ρ op).asmAllowEntry? arch = op.asmAllowEntry? arch := by
+  cases op
+  case asm source vol clobbers outputs inputs =>
+    simp [renFlat, Op.asmAllowEntry?, asmConstraints, Array.map_map, Function.comp_def, renAsm]
+  all_goals rfl
+
+/-- An assembly block reads the environment only through its operands. -/
+theorem evalAsm_congr (ρ : InstId → InstId) (run : AsmRun) (f : Func) (E₁ E₂ : Env) (cells : InstId → Option Value)
+    (id₁ id₂ : InstId) (ty : TyId) (op : Op) (h : ∀ v ∈ topVals op, Agree ρ f E₁ E₂ v) :
+    evalAsm run f E₁ cells ⟨id₁, ty, renFlat ρ op⟩ = evalAsm run f E₂ cells ⟨id₂, ty, op⟩ := by
+  cases op
+  case asm source vol clobbers outs ins =>
+    have hent := asmAllowEntry?_renFlat ρ f.dialect.arch (.asm source vol clobbers outs ins)
+    simp only [renFlat] at hent
+    have hr : ∀ o ∈ outs.toList ++ ins.toList, ∀ v, o.ref = some v → Agree ρ f E₁ E₂ v := fun o ho v hv =>
+      h v (List.mem_filterMap.2 ⟨o, ho, hv⟩)
+    simp only [renFlat, evalAsm, Array.toList_map, hent,
+      mapM_map_congr (renAsm ρ) (asmOutput f E₁ cells ty) (asmOutput f E₂ cells ty) _ fun o ho =>
+        asmOutput_congr cells ty o (hr o (List.mem_append_left _ ho)),
+      mapM_map_congr (renAsm ρ) (asmInput f E₁) (asmInput f E₂) _ fun o ho =>
+        asmInput_congr o (hr o (List.mem_append_right _ ho))]
+  all_goals rfl
+
+/-- So do its outputs that are locals. -/
+theorem asmCells_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (op : Op)
+    (h : ∀ v ∈ topVals op, Agree ρ f E₁ E₂ v) : asmCells f E₁ (renFlat ρ op) = asmCells f E₂ op := by
+  cases op
+  case asm source vol clobbers outs ins =>
+    simp only [renFlat, asmCells, Array.toList_map, List.map_map]
+    exact List.map_congr_left fun o ho => asmCell?_congr o fun v hv =>
+      h v (List.mem_filterMap.2 ⟨o, List.mem_append_left _ ho, hv⟩)
+  all_goals rfl
+
 /-- `evalStep` reads the environment only through its operands. -/
 theorem evalStep_congr {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (ρ : InstId → InstId)
-    (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId) (ty : TyId) (op : Op)
+    (run : AsmRun) (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId) (ty : TyId) (op : Op)
     (h : ∀ v ∈ topVals op, Agree ρ f E₁ E₂ v) :
-    (evalStep f E₁ ⟨id₁, ty, renFlat ρ op⟩ : StateT Frame M Value) = evalStep f E₂ ⟨id₂, ty, op⟩ := by
+    (evalStep run f E₁ ⟨id₁, ty, renFlat ρ op⟩ : StateT Frame M Value) = evalStep run f E₂ ⟨id₂, ty, op⟩ := by
   have ha : atomicOp (renFlat ρ op) = atomicOp op := by cases op <;> rfl
-  simp only [evalStep, ha, evalAtomic_congr ρ f E₁ E₂ id₁ id₂ ty op h, evalMem_congr ρ f E₁ E₂ id₁ id₂ ty op h]
+  have hb : asmOp (renFlat ρ op) = asmOp op := by cases op <;> rfl
+  simp only [evalStep, ha, hb, evalAtomic_congr ρ f E₁ E₂ id₁ id₂ ty op h, asmStep, asmCells_congr ρ f E₁ E₂ op h,
+    fun cells => evalAsm_congr ρ run f E₁ E₂ cells id₁ id₂ ty op h, evalMem_congr ρ f E₁ E₂ id₁ id₂ ty op h]
 
 /-! ## Values without cell names -/
 
@@ -1370,6 +1455,63 @@ theorem mok_libmLanes (f : Func) (op : LibmOp) (c : TyId) (vs : List Value) :
     rfl
   · exact mok_lift rok_stuck
 
+theorem mok_mapM {α : Type} {k : α → MemM Value} (hk : ∀ a m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((k a).run m)) :
+    ∀ (l : List α) m, OkR ((fun ys : List Value => ∀ y ∈ ys, y.noCell = true) ∘ Prod.fst) ((l.mapM k).run m)
+  | [] => by rw [List.mapM_nil]; exact mok_pure (by simp)
+  | a :: l => by
+    rw [List.mapM_cons]
+    exact mok_bind' (hk a) fun y hy => mok_bind' (mok_mapM hk l) fun ys hys =>
+      mok_pure (List.forall_mem_cons.2 ⟨hy, hys⟩)
+
+/-- The arms of flagged floats give expressions, floats, integers and `bool`s. -/
+theorem mok_evalFastBin (f : Func) (env : Env) (t : TyId) (op : FastBin) (a b : Val) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((evalFastBin f env t op a b).run m) := by
+  have hk (fmt : FloatFmt) (v w : Value) :
+      ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((fastBinLane fmt op v w).run m) := by
+    refine mok_bind fun _ => mok_bind fun _ => mok_bind fun r => ?_
+    cases r <;> exact mok_pure rfl
+  unfold evalFastBin
+  split
+  · refine mok_bind fun _ => mok_bind fun _ => ?_
+    unfold onLanes₂
+    split
+    · exact hk _ _ _
+    · exact mok_bind fun _ => mok_bind fun _ => mok_bind' (mok_mapM (fun _ => hk _ _ _) _) fun ys hys =>
+        mok_pure ((noCell_partWise.ofList _).2 hys)
+  · exact mok_lift rok_stuck
+
+theorem mok_evalFastUn (f : Func) (env : Env) (t : TyId) (op : FastUn) (a : Val) :
+    ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((evalFastUn f env t op a).run m) := by
+  have hk (fmt : FloatFmt) (op : FastUn) (d : TyId) (v : Value) :
+      ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((fastUnLane f fmt op d v).run m) := by
+    unfold fastUnLane
+    split
+    · exact mok_bind fun _ => mok_bind fun _ => mok_pure rfl
+    · exact mok_bind fun _ => mok_pure rfl
+    · exact mok_bind fun _ => mok_bind fun _ => mok_pure rfl
+    · split
+      · refine mok_bind fun _ => ?_
+        dsimp only
+        split <;> exact mok_bind fun _ => mok_pure rfl
+      · exact mok_lift rok_stuck
+    · exact mok_lift rok_stuck
+  unfold evalFastUn
+  split
+  · refine mok_bind fun _ => ?_
+    split
+    · refine mok_bind fun _ => ?_
+      split
+      · exact mok_lift rok_stuck
+      · split
+        · exact mok_bind fun _ => mok_pure rfl
+        · exact mok_lift rok_stuck
+    · unfold onLanes
+      split
+      · exact hk _ _ _ _
+      · exact mok_bind fun _ => mok_bind' (mok_mapM (hk _ _ _) _) fun ys hys =>
+          mok_pure ((noCell_partWise.ofList _).2 hys)
+  · exact mok_lift rok_stuck
+
 theorem mok_castPtr {f : Func} {E : Env} {a : Val} (h : OkR (Value.noCell · = true) (operand f E a))
     (b : Nat) : ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((castPtr f E a b).run m) := by
   unfold castPtr
@@ -1522,6 +1664,8 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     split
     · exact mok_bind fun _ => mok_libmLanes _ _ _ _
     · exact mok_bind fun _ => mok_libmScalar _ _ _ _
+  case fastBin op a b => exact mok_evalFastBin _ _ _ _ _ _
+  case fastUn op a => exact mok_evalFastUn _ _ _ _ _
   all_goals simp only [evalMem, lanePtrAt, loadAs, withBoolEnc, withPtrEnc, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _
@@ -1700,6 +1844,62 @@ theorem evalAtomic_cf (f : Func) (E : Env) (i : Inst) :
     · exact ok_bind fun _ => ok_bind fun _ => ok_bind fun _ => ok_pure (hopt _ (fun o => hopt _ (fun _ => rfl) o) _)
   all_goals exact hstuck
 
+/-- The result of a future has no cell names: its dictionary makes none. -/
+theorem futureResult_cf {f : Func} {t : Option TyId} {e : Zig.Enc Value} (h : futureResult? f t = some e) :
+    ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true := by
+  unfold futureResult? at h
+  split at h
+  · split at h
+    · exact noCell_inBytes.decodes_itemEnc h
+    · cases h
+  · cases h
+
+/-- The consumed result of a future is what its dictionary decodes, from the record or from the future. -/
+theorem ok_consumeC {e : Zig.Enc Value}
+    (he : ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true)
+    (p slot : Zig.Ptr) (tid : Zig.ThreadId) :
+    Ok (Value.noCell · = true) (@Zig.consumeC Tgt Frame Value e p slot tid) := by
+  unfold Zig.consumeC Zig.Future.take
+  refine ok_bind fun _ => ok_bind' (Q := (Value.noCell · = true)) (ok_callMC ?_) fun r hr => ok_bind fun _ => ok_callMC ?_
+  · exact mok_bind' (Q := (Value.noCell · = true)) (fun m => load_decodes he _ _ m (BlockBytesIn.true _ _)) fun r hr =>
+      mok_bind fun _ => mok_pure hr
+  · unfold Zig.Os.errnoReturn
+    exact mok_bind fun _ => mok_bind fun _ => mok_pure hr
+
+/-- The result that a future at `p` holds. -/
+theorem ok_loadFuture {e : Zig.Enc Value}
+    (he : ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true) (a : Nat) (p : Zig.Ptr) :
+    Ok (fun x : Zig.Future Value => ∀ r, x.result = some r → r.noCell = true)
+      (Zig.callMC (@Zig.load (Zig.Future Value) (@Zig.Future.instEnc Value e) a p) : Zig.CM Tgt Frame _) :=
+  ok_callMC fun m => load_decodes (decodes_future he) _ _ m (BlockBytesIn.true _ _)
+
+theorem ok_settled {x : Zig.Future Value} (h : ∀ r, x.result = some r → r.noCell = true) :
+    Ok (Value.noCell · = true) (Zig.callRC x.settled : Zig.CM Tgt Frame Value) := by
+  refine ok_callMC (mok_lift ?_)
+  unfold Zig.Future.settled
+  split
+  · next r hr => exact rok_pure (h r hr)
+  · exact rok_throw
+
+theorem ok_awaitC {e : Zig.Enc Value}
+    (he : ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true) (io : Zig.Io) (p : Zig.Ptr) :
+    Ok (Value.noCell · = true) (@Zig.awaitC Tgt Frame Value e io p) := by
+  unfold Zig.awaitC
+  refine ok_bind' (ok_loadFuture he _ _) fun x hx => ?_
+  split
+  · exact ok_settled hx
+  · exact ok_bind fun _ => ok_consumeC he _ _ _
+
+theorem ok_cancelC {e : Zig.Enc Value}
+    (he : ∀ bs v, BytesIn (fun _ => True) bs → (e.decode bs).run = some (.ok v) → v.noCell = true) (io : Zig.Io) (p : Zig.Ptr) :
+    Ok (Value.noCell · = true) (@Zig.cancelC Tgt Frame Value e io p) := by
+  unfold Zig.cancelC
+  refine ok_bind' (ok_loadFuture he _ _) fun x hx => ?_
+  split
+  · exact ok_settled hx
+  · exact ok_bind fun _ => ok_bind fun _ => ok_bind fun _ => ok_bind' (ok_consumeC he _ _ _) fun _ hr =>
+      ok_bind fun _ => ok_pure hr
+
 /-- The value of a bound concurrent call has no cell names. -/
 theorem evalBound_cf (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : ThreadFn) (worker : Option String)
     (args : List Val) : Ok (Value.noCell · = true) (evalBound T f E fn worker args : Zig.CM Tgt Frame Value) := by
@@ -1710,6 +1910,8 @@ theorem evalBound_cf (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : ThreadFn)
     · exact h _
   unfold evalBound
   repeat' (first
+    | (with_reducible exact ok_awaitC (futureResult_cf (by assumption)) _ _)
+    | (with_reducible exact ok_cancelC (futureResult_cf (by assumption)) _ _)
     | exact ok_callMC (mok_lift rok_stuck)
     | exact ok_pure rfl
     | exact ok_pure (hexc _ (fun _ => rfl) _)
@@ -1720,20 +1922,30 @@ theorem evalBound_cf (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : ThreadFn)
     | dsimp only
     | split)
 
+/-- The items of an aggregate without cell names have none. -/
+theorem noCell_items : ∀ (v : Value) vs, v.noCell = true → v.items? = some vs → vs.all Value.noCell = true := by
+  intro v
+  induction v with
+  | aggNil => intro vs _ h; cases h; rfl
+  | aggCons v t _ ih =>
+    intro vs hc h
+    simp only [Value.noCell, Bool.and_eq_true] at hc
+    obtain ⟨ws, hw, rfl⟩ := Option.map_eq_some_iff.1 h
+    simp only [List.all_cons, Bool.and_eq_true]
+    exact ⟨hc.1, ih ws hc.2 hw⟩
+  | _ => intro _ _ h; cases h
+
+/-- So have the captured arguments of a task. -/
+theorem rok_captured (worker : Option String) {v : Value} (hv : v.noCell = true) :
+    OkR (fun a => a.2.all Value.noCell = true) (captured worker v) := by
+  unfold captured
+  split
+  · next hvs => exact rok_pure (noCell_items v _ hv hvs)
+  · exact rok_stuck
+
 /-- The captured arguments of a target that a spawn makes are the items of its tuple. -/
 theorem rok_spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Option String) {v : Value} (hv : v.noCell = true) :
     OkR (fun t => ∀ n vs, T.task t = some (n, vs) → vs.all Value.noCell = true) (spawnTarget T g worker v) := by
-  have hitems : ∀ (v : Value) vs, v.noCell = true → v.items? = some vs → vs.all Value.noCell = true := by
-    intro v
-    induction v with
-    | aggNil => intro vs _ h; cases h; rfl
-    | aggCons v t _ ih =>
-      intro vs hc h
-      simp only [Value.noCell, Bool.and_eq_true] at hc
-      obtain ⟨ws, hw, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp only [List.all_cons, Bool.and_eq_true]
-      exact ⟨hc.1, ih ws hc.2 hw⟩
-    | _ => intro _ _ h; cases h
   unfold spawnTarget
   split
   · rename_i vs hvs
@@ -1742,7 +1954,7 @@ theorem rok_spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Op
       refine rok_pure fun n ws h => ?_
       rw [(T.task_target ht).1] at h
       cases h
-      exact hitems v vs hv hvs
+      exact noCell_items v vs hv hvs
     · exact rok_stuck
   · exact rok_stuck
 
@@ -1754,6 +1966,20 @@ theorem ok_groupAsyncStep {P : Tgt → Prop} (g : Zig.Ptr) (io : Zig.Io) {t : Tg
     | exact ok_pure fun _ e => by cases e <;> exact h
     | (refine ok_bind fun _ => ?_)
     | split)
+
+/-- A pending future has no cell names. -/
+theorem ok_futureAsyncStep (T : SpawnTargets Tgt) (name : String) (vs : List Value) :
+    Ok (fun o => ∀ v, o = some v → v.noCell = true) (futureAsyncStep T name vs : Zig.CM Tgt Frame (Option Value)) := by
+  unfold futureAsyncStep
+  split
+  · exact ok_callMC (mok_lift rok_stuck)
+  · refine ok_bind fun _ => ?_
+    split
+    · exact ok_pure nofun
+    · refine ok_bind fun _ => ok_bind fun _ => ok_bind fun r => ?_
+      split
+      · exact ok_bind fun _ => ok_pure fun _ e => by cases e; rfl
+      · exact ok_bind fun _ => ok_pure nofun
 
 end Atomic
 
@@ -1789,6 +2015,8 @@ theorem evalBound_frameFree (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : Th
     Cert.futexWakeC_tree, Cert.groupConcurrentWithPolicyC_tree, Cert.groupAwaitC_tree, Cert.groupCancelC_tree,
     Cert.checkCancelC_tree]
   repeat' (first
+    | (with_reducible exact awaitC_same _ _)
+    | (with_reducible exact cancelC_same _ _)
     | exact .pure _
     | exact .lift _
     | (with_reducible refine .bind ?_ fun _ => ?_)
@@ -1799,6 +2027,15 @@ theorem evalBound_frameFree (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : Th
 theorem groupAsyncStep_frameFree (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) :
     FrameFree (groupAsyncStep g io t : Zig.CM Tgt Frame (Option Tgt)) := by
   simp only [groupAsyncStep, Zig.groupDeferC]
+  repeat' (first
+    | exact .pure _
+    | exact .lift _
+    | (with_reducible refine .bind ?_ fun _ => ?_)
+    | split)
+
+theorem futureAsyncStep_frameFree (T : SpawnTargets Tgt) (name : String) (vs : List Value) :
+    FrameFree (futureAsyncStep T name vs : Zig.CM Tgt Frame (Option Value)) := by
+  unfold futureAsyncStep
   repeat' (first
     | exact .pure _
     | exact .lift _
@@ -1829,11 +2066,15 @@ def Taken (f : Func) (a : InstId) : Prop := RegAt f a ∨ RefAt f a
 /-- What the slot `j` holds if it is no address in a register local. -/
 def Slot (f : Func) (j : InstId) (v : Value) : Prop := v.noCell = true ∨ (RefAt f j ∧ IsRef v)
 
+/-- `k` is a local of `f`: the body has its `alloc`, which every test that finds nothing in the body misses. -/
+def LocalAt (f : Func) (k : InstId) : Prop :=
+  ∃ t, ∀ P : Inst → Bool, cntBody P f.body.toList = 0 → P ⟨k, t, .alloc⟩ = false
+
 /-- What the slot `j` holds: the address of a register local or of a part of one, in the slot of the
 local or of a field pointer into it; that of a read-only copy, in the slot of the copy or of a cast of
 it; or a value without such addresses. -/
 def SlotOk (f : Func) (j : InstId) (v : Value) : Prop :=
-  Slot f j v ∨ (RegAt f j ∧ ∃ k pt path, v = .cell k pt path)
+  Slot f j v ∨ (RegAt f j ∧ ∃ k pt path, v = .cell k pt path ∧ LocalAt f k)
 
 /-- The SSA environment of a run. -/
 def InvEnv (f : Func) (env : Env) : Prop := ∀ j t v, env j = some (t, v) → SlotOk f j v
@@ -2025,11 +2266,11 @@ theorem RegAt.of_alloc {f : Func} {j : InstId} {t : TyId} (hr : regAlloc f j t =
   ⟨_, t, hr⟩
 
 theorem InvEnv.setReg {f : Func} {env : Env} (h : InvEnv f env) {j : InstId} {t : TyId}
-    (hr : regAlloc f j t = true) : InvEnv f (env.set j t (.cell j t [])) :=
-  h.setSlot j t (.inr ⟨.of_alloc hr, j, t, [], rfl⟩)
+    (hr : regAlloc f j t = true) (hi : InstOk f ⟨j, t, .alloc⟩) : InvEnv f (env.set j t (.cell j t [])) :=
+  h.setSlot j t (.inr ⟨.of_alloc hr, j, t, [], rfl, t, fun _ hP => hi.head hP⟩)
 
 theorem topVals_regUse {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀ p, op ≠ .load p)
-    (hs : ∀ p v, op ≠ .store p v) : ∀ v ∈ topVals op, clearOf a v = true := by
+    (hs : ∀ p v, op ≠ .store p v) (hm : asmOp op = false) : ∀ v ∈ topVals op, clearOf a v = true := by
   cases op
   case shuffle x y mask =>
     simp only [regUse, Bool.and_eq_true, List.all_eq_true] at h
@@ -2053,25 +2294,40 @@ theorem topVals_regUse {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀
   case aggregateInit elems =>
     simp only [regUse, List.all_eq_true] at h
     exact h
+  case asm => cases hm
   all_goals simp_all [regUse, topVals]
 
-/-- Only a `load`, a `store`, a cast, a pointer to a part and a `ret_load` name a slot that may hold an address
+/-- Only a `load`, a `store`, an assembly block, a cast, a pointer to a part and a `ret_load` name a slot that may hold an address
 without memory. -/
 theorem topVals_clear {f : Func} {a : InstId} {i : Inst} (h : InstOk f i) (ha : Taken f a)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hb : ∀ s v, i.op ≠ .bitcast s v)
-    (hf : ∀ v, partBase? i.op ≠ some v) : ∀ v ∈ topVals i.op, clearOf a v = true := by
+    (hf : ∀ v, partBase? i.op ≠ some v) (hm : asmOp i.op = false) : ∀ v ∈ topVals i.op, clearOf a v = true := by
   have hu := h.use ha
   obtain ⟨id, ty, op⟩ := i
-  simp only at hl hs hb hf hu ⊢
+  simp only at hl hs hb hf hm hu ⊢
   rcases hu with hu | hu | hu | ⟨hu, _⟩ | ⟨_, hu⟩
-  · exact topVals_regUse hu hl hs
+  · exact topVals_regUse hu hl hs hm
   · cases op <;> first
-      | exact topVals_regUse (op := _) hu hl hs
+      | exact topVals_regUse (op := _) hu hl hs hm
+      | (cases hm; done)
       | (simp only [readUse, List.all_eq_true] at hu; exact hu)
       | simp_all [readUse, topVals]
   · cases op <;> first | exact absurd rfl (hs _ _) | simp [copyStore] at hu
   · cases op <;> first | exact absurd rfl (hb _ _) | simp [copyCast] at hu
   · rcases hu with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact absurd rfl (hf _)
+
+/-- No input of an assembly block is an address without memory. -/
+theorem InstOk.asmInput {f : Func} {a : InstId} {id : InstId} {ty : TyId} {source : String} {vol : Bool}
+    {clobbers : Array String} {outs ins : Array AsmOperand} (h : InstOk f ⟨id, ty, .asm source vol clobbers outs ins⟩)
+    (ha : Taken f a) {o : AsmOperand} (ho : o ∈ ins.toList) {v : Val} (hv : o.ref = some v) : clearOf a v = true := by
+  have key : o.ref.all (clearOf a) = true := by
+    rcases h.use ha with hu | hu | hu | ⟨hu, _⟩ | ⟨_, hu⟩
+    · simp only [regUse, Bool.and_eq_true, List.all_eq_true] at hu; exact hu.2 o ho
+    · simp only [readUse, List.all_eq_true] at hu; exact hu o (List.mem_append_right _ ho)
+    · simp [copyStore] at hu
+    · simp [copyCast] at hu
+    · simp [IsPart] at hu
+  rw [hv] at key; exact key
 
 /-- No stored value is an address without memory. -/
 theorem InstOk.store {f : Func} {a : InstId} {id : InstId} {ty : TyId} {p v : Val}
@@ -2128,11 +2384,32 @@ theorem operand_inv {f : Func} {env : Env} (hinv : InvEnv f env) (v : Val) {w : 
       rw [hj] at hw
       have e : w = u := rok_pure (P := fun x => x = u) rfl w hw
       subst e
-      rcases hinv j t w hj with (h | ⟨ha, h⟩) | ⟨_, h⟩
+      rcases hinv j t w hj with (h | ⟨ha, h⟩) | ⟨_, k, pt, path, h, _⟩
       · exact .inl (.inl h)
       · exact .inl (.inr ⟨h, j, rfl, ha⟩)
-      · exact .inr h
+      · exact .inr ⟨k, pt, path, h⟩
   all_goals exact .inl (.inl <| rok_operand_const f env _ (by intro _ h; cases h) w hw)
+
+/-- An operand's cell is that of a local. -/
+theorem operand_local {f : Func} {env : Env} (hinv : InvEnv f env) (v : Val) {k : InstId} {pt : TyId}
+    {path : List Nat} (hw : (operand f env v).run = some (.ok (.cell k pt path))) : LocalAt f k := by
+  cases v
+  case inst j =>
+    simp only [operand] at hw
+    cases hj : env j with
+    | none => rw [hj] at hw; cases hw
+    | some p =>
+      obtain ⟨t, u⟩ := p
+      rw [hj] at hw
+      have e : Value.cell k pt path = u := rok_pure (P := fun x => x = u) rfl _ hw
+      subst e
+      rcases hinv j t _ hj with (h | ⟨_, h⟩) | ⟨_, _, _, _, h, hk⟩
+      · simp [Value.noCell] at h
+      · simp [IsRef] at h
+      · cases h; exact hk
+  all_goals
+    have h := rok_operand_const f env _ (by intro _ h; cases h) _ hw
+    simp [Value.noCell] at h
 
 /-- An operand in an environment whose values have no cell names has none. -/
 theorem rok_operand_env {f : Func} {E : Env} (hE : ∀ j t w, E j = some (t, w) → w.noCell = true)
@@ -2198,9 +2475,9 @@ theorem operand_noCell {f : Func} {env : Env} (hinv : InvEnv f env) (v : Val)
 
 theorem operands_noCell {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hb : ∀ s v, i.op ≠ .bitcast s v)
-    (hf : ∀ v, partBase? i.op ≠ some v) :
+    (hf : ∀ v, partBase? i.op ≠ some v) (hm : asmOp i.op = false) :
     ∀ v ∈ topVals i.op, OkR (Value.noCell · = true) (operand f env v) :=
-  fun v hv => operand_noCell hinv v fun _ ha => topVals_clear h ha hl hs hb hf v hv
+  fun v hv => operand_noCell hinv v fun _ ha => topVals_clear h ha hl hs hb hf hm v hv
 
 /-- A register local is cast nowhere. -/
 theorem cast_clear {f : Func} {id : InstId} {ty : TyId} {s : Bool} {x : Val}
@@ -2256,7 +2533,7 @@ theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
     | none => exact hplain (by simp only [operand, ha]; exact rok_stuck)
     | some p =>
       obtain ⟨u, w⟩ := p
-      rcases hinv a u w ha with (hw | ⟨hr, hw⟩) | ⟨hr, k, pt, path, rfl⟩
+      rcases hinv a u w ha with (hw | ⟨hr, hw⟩) | ⟨hr, k, pt, path, rfl, hk⟩
       · exact hplain (by simp only [operand, ha]; exact rok_pure hw)
       · refine fun m r hr' => .inl (.inr ⟨h.partRef hb hr, ?_⟩)
         cases op <;> cases hb
@@ -2266,7 +2543,7 @@ theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
       · obtain ⟨hr, idx, rfl⟩ := h.partReg hb hr
         rcases evalMem_field_cell f id ty idx ha with e | e <;> rw [e]
         · exact mok_lift rok_stuck
-        · exact mok_lift (rok_pure (.inr ⟨hr, _, _, _, rfl⟩))
+        · exact mok_lift (rok_pure (.inr ⟨hr, _, _, _, rfl, hk⟩))
   all_goals exact hplain (rok_operand_const f env _ fun _ h => by cases h)
 
 /-- What `evalMem` gives an instruction's slot. -/
@@ -2278,7 +2555,13 @@ theorem evalMem_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h 
     obtain ⟨id, ty, op⟩ := i; simp only at hb; subst hb
     exact cast_slot hinv h
   · have hb : ∀ s x, i.op ≠ .bitcast s x := fun s x e => hb ⟨s, x, e⟩
-    have ho := operands_noCell hinv h hl hs hb hf
+    cases hm : asmOp i.op with
+    | true =>
+      -- `evalMem` has no assembly block.
+      obtain ⟨id, ty, op⟩ := i
+      cases op <;> first | (cases hm; done) | exact mok_lift rok_stuck
+    | false =>
+    have ho := operands_noCell hinv h hl hs hb hf hm
     exact fun m r hr => .inl (evalMem_cf _ _ _ (evalPure_cf _ _ _ ho) (evalLanes_cf _ _ _ ho)
       (fun s a e => absurd e (hb s a)) (fun a e => absurd e (hf a)) m r hr)
 
@@ -2390,6 +2673,16 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
           exact ok_bind fun _ => ok_pure rfl
         · exact ok_stuck
       · exact ok_pure rfl
+  · rename_i io capture _ hargs
+    refine ok_bind' (Q := fun a : (String × List Value) × Option Value =>
+      a.1.2.all Value.noCell = true ∧ ∀ v, a.2 = some v → v.noCell = true)
+      (ok_liftC (ok_bind fun _ => ok_bind' (Q := fun a : String × List Value => a.2.all Value.noCell = true)
+        (ok_callMC (mok_lift (rok_bind fun v hv => rok_captured _ (ho capture (by simp [hargs]) v hv)))) fun _ ha =>
+        ok_bind' (ok_futureAsyncStep _ _ _) fun _ hq => ok_pure ⟨ha, hq⟩)) fun a ha => ?_
+    split
+    · next hv => exact ok_pure (ha.2 _ hv)
+    · exact ok_bind' (ok_call (hcf _ _ ha.1)) fun r hr => ok_pure (by
+        simp only [futureVal, Value.noCell, Bool.true_and, Bool.and_true]; exact hr)
   · exact ok_liftC (evalBound_cf _ _ _ _ _ _)
   · exact ok_evalOs _ _ _ _
 
@@ -2402,20 +2695,78 @@ theorem ok_callPtr (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (calle
     | fn name => exact ok_callFn c hcf _ _ hvs
     | env tn => exact ok_call (hcf tn _ (by simpa only [List.all_cons, Value.noCell, Bool.true_and] using hvs))
 
+/-- The new value of an assembly block's output is a pointer, or made of its bits. -/
+theorem rok_asmNew (f : Func) (o : AsmSlot Value) (old : Option Value) (x : BitVec 128) :
+    OkR (Value.noCell · = true) (asmNew (asmOps f) o old x) := by
+  unfold asmNew
+  split
+  · exact rok_pure rfl
+  · simp only [asmOps, asmDict?]
+    split
+    · rename_i d hd
+      split at hd
+      · cases hd
+      · exact rok_pure (noCell_partWise.ofBits_packedOf _ _ _ _ hd _)
+    · exact rok_stuck
+
+theorem rok_mapM_all {α : Type} {P : Value → Prop} {g : α → Result Value} (h : ∀ a, OkR P (g a)) :
+    ∀ l : List α, OkR (fun vs => ∀ v ∈ vs, P v) (l.mapM g)
+  | [] => rok_pure (by simp)
+  | a :: l => by
+    simp only [List.mapM_cons]
+    exact rok_bind fun v hv => rok_bind fun vs hvs => rok_pure
+      (List.forall_mem_cons.2 ⟨h a v hv, rok_mapM_all h l vs hvs⟩)
+
+/-- An assembly block's value has no cell name. -/
+theorem mok_evalAsm (run : AsmRun) (f : Func) (env : Env) (cells : InstId → Option Value) (i : Inst) :
+    ∀ m, OkR ((fun r : Value × List Value => r.1.noCell = true) ∘ Prod.fst) ((evalAsm run f env cells i).run m) := by
+  have hstuck : ∀ m, OkR ((fun r : Value × List Value => r.1.noCell = true) ∘ Prod.fst)
+      ((asmStuck : MemM (Value × List Value)).run m) := mok_lift rok_stuck
+  have hfin : ∀ outs olds writes r m,
+      OkR ((fun r : Value × List Value => r.1.noCell = true) ∘ Prod.fst) ((asmFinish (asmOps f) outs olds writes r).run m) := by
+    intro outs olds writes r
+    unfold asmFinish
+    split
+    · refine mok_bind fun _ => mok_bind_lift (rok_mapM_all (fun _ => rok_asmNew f _ _ _) _) fun news hn =>
+        mok_bind fun _ => mok_pure ?_
+      cases hr : (outs.zip news).find? (·.1.place.isResult) with
+      | none => rfl
+      | some p => exact hn p.2 (List.of_mem_zip (List.mem_of_find?_eq_some hr)).2
+    · exact hstuck
+  unfold evalAsm
+  split
+  · refine mok_bind fun _ => mok_bind fun _ => ?_
+    split
+    · exact mok_bind fun _ => mok_bind fun _ => mok_bind fun _ => mok_bind fun _ => mok_bind fun _ =>
+        mok_bind fun _ => mok_bind fun _ => hfin _ _ _ _
+    · exact hstuck
+  · exact hstuck
+
+/-- So has its step on the frame. -/
+theorem ok_asmStep (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
+    Ok (Value.noCell · = true) (asmStep run f env i : StateT Frame M Value) := by
+  unfold asmStep
+  split
+  · exact ok_bind fun fr => ok_bind' (Q := fun r : Value × List Value => r.1.noCell = true)
+      (ok_liftMem (mok_evalAsm run f env fr.cells i)) fun r hr => ok_bind fun _ => ok_pure hr
+  · exact ok_stuck
+
 /-- What `evalStep` gives an instruction's slot. -/
-theorem evalStep_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
+theorem evalStep_slot {run : AsmRun} {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) (hf : ∀ v, partBase? i.op ≠ some v) :
-    Ok (Slot f i.id) (evalStep f env i : StateT Frame M Value) := by
+    Ok (Slot f i.id) (evalStep run f env i : StateT Frame M Value) := by
   unfold evalStep
   split
   · letI : SpawnTargets Tgt := BodyMonad.targets M
     exact ok_liftC (ok_mono (evalAtomic_cf f env i) fun _ hv => Or.inl hv)
-  · exact ok_liftMem (evalMem_slot hinv h hl hs hf)
+  · split
+    · exact ok_mono (ok_asmStep run f env i) fun _ hv => Or.inl hv
+    · exact ok_liftMem (evalMem_slot hinv h hl hs hf)
 
 /-- `evalStep_slot` for every operation that has no arm of `execInst`, pointers to a part included. -/
-theorem evalStep_slotOk {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
+theorem evalStep_slotOk {run : AsmRun} {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) :
-    Ok (SlotOk f i.id) (evalStep f env i : StateT Frame M Value) := by
+    Ok (SlotOk f i.id) (evalStep run f env i : StateT Frame M Value) := by
   by_cases hf : ∃ x, partBase? i.op = some x
   · obtain ⟨x, hf⟩ := hf
     obtain ⟨id, ty, op⟩ := i
@@ -2457,7 +2808,7 @@ theorem execInst_default {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lea
     (h20 : ∀ p b, op ≠ .tryPtr p b) (h21 : ∀ v cs e, op ≠ .loopSwitchBr v cs e)
     (h22 : ∀ t v, op ≠ .switchDispatch t v) :
     execInst c ⟨id, ty, op⟩ rest env =
-      evalStep c.func env ⟨id, ty, op⟩ >>= fun v => execBody c rest (env.set id ty v) := by
+      evalStep c.prog.asm c.func env ⟨id, ty, op⟩ >>= fun v => execBody c rest (env.set id ty v) := by
   cases op
   case sliceElemVal sv idx =>
     cases sv <;> first | exact (h18 _ _ rfl).elim | (rw [execInst] <;> rfl)
@@ -2521,12 +2872,43 @@ theorem rok_refLoad {t ty : TyId} {v : Value} {P Q : Prop}
     · exact (hQ h).elim
   · exact rok_stuck
 
+/-- An item of a view without cell names has none. -/
+theorem rok_index {items : Array Value} (h : items.all Value.noCell = true) (j : BitVec 64) :
+    OkR (Value.noCell · = true) (Zig.index items j) := by
+  unfold Zig.index
+  split
+  · exact rok_pure (Array.all_eq_true'.mp h _ (Array.getElem_mem _))
+  · exact rok_throw
+
+/-- Does the instruction ask the oracle? A call of a panic handler throws. -/
+def asks (i : Inst) : Bool :=
+  match i.op with
+  | .call (.func name _ _) _ => (panicOf? name).isNone
+  | .call .. => true
+  | _ => false
+
+/-- No call of the run has a value with a cell's name: the oracle has none, or the function does not ask it. -/
+def CallsFree {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
+    [BodyMonad M Tgt] [LoopMonad M] (c : Ctx M) : Prop :=
+  Oracle.CellFree c.call ∨ cntBody asks c.func.body.toList = 0
+
+theorem CallsFree.oracle {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)]
+    [Lean.Order.MonoBind M] [BodyMonad M Tgt] [LoopMonad M] {c : Ctx M} (h : CallsFree c) {id : InstId} {ty : TyId}
+    {callee : Val} {args : Array Val} (hi : InstOk c.func ⟨id, ty, .call callee args⟩)
+    (ha : asks ⟨id, ty, .call callee args⟩ = true) : Oracle.CellFree c.call :=
+  h.elim _root_.id fun h => by rw [hi.head h] at ha; cases ha
+
+/-- A call through a pointer asks the oracle. -/
+theorem asks_ptr {id : InstId} {ty : TyId} {callee : Val} {args : Array Val} (h : ∀ n r s, callee ≠ .func n r s) :
+    asks ⟨id, ty, .call callee args⟩ = true := by
+  cases callee <;> first | rfl | exact absurd rfl (h _ _ _)
+
 section Flow
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
   [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M]
 
-variable {c : Ctx M} (hcf : Oracle.CellFree c.call) (hargs : c.args.all Value.noCell = true)
-  (hview : ∀ k, c.view k = none)
+variable {c : Ctx M} (hcf : CallsFree c) (hargs : c.args.all Value.noCell = true)
+  (hview : ∀ k items, c.view k = some items → items.all Value.noCell = true)
 include hcf hargs hview
 
 /-- A run never moves a register local's cell or a read-only copy's address out of its slots: every
@@ -2613,7 +2995,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
   case case7 =>
     intro i rest env t v hop hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp) rfl
     simp only [execInst]
     exact ok_bind' (ok_lift (ho v (by simp [topVals]))) fun x hx => ok_pure hx
   case case8 =>
@@ -2623,7 +3005,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
   case case9 =>
     intro i rest env v hop hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp) rfl
     simp only [execInst]
     exact ok_bind' (ok_lift (ho v (by simp [topVals]))) fun x hx => ok_pure hx
   case case10 =>
@@ -2650,7 +3032,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     intro i rest env hop hr ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [execInst, hr, ite_true]
-    exact ok_bind fun _ => ih (hinv.setReg hr) (BodyOk.cons hreg).2
+    exact ok_bind fun _ => ih (hinv.setReg hr (BodyOk.cons hreg).1) (BodyOk.cons hreg).2
   case case15 =>
     intro i rest env hop hr v hv ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -2684,16 +3066,16 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
   case case20 =>
     intro i rest env name nr sp args hop hn ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp) rfl
     simp only [execInst, hn]
-    exact ok_bind' (ok_callValue c hcf name _ fun v hv => ho v (List.mem_cons_of_mem _ hv))
+    exact ok_bind' (ok_callValue c (hcf.oracle (BodyOk.cons hreg).1 (by simp [asks, hn])) name _ fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
   case case30 =>
     intro i rest env callee args hnf hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp) rfl
     rw [execInst_call hnf]
-    exact ok_bind' (ok_callPtr c hcf callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
+    exact ok_bind' (ok_callPtr c (hcf.oracle (BodyOk.cons hreg).1 (asks_ptr hnf)) callee fun v hv => ho v (List.mem_cons_of_mem _ hv))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
   case case21 =>
     intro i rest env n hop ih hinv hreg
@@ -2707,7 +3089,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     intro i rest env v eb hop ihr ihe hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨h1, h2⟩ := BodyOk.cons hreg
-    have ho := operands_noCell hinv h1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv h1 (by simp) (by simp) (by simp) (by simp) rfl
     simp only [execInst]
     refine ok_bind' (Q := (Value.noCell · = true)) (ok_lift ?_) fun w hw => ?_
     · unfold errUnionOperand
@@ -2719,12 +3101,18 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
       · exact ihe hinv h1.try
       · exact ok_stuck
   case case24 =>
-    intro i rest env k idx hop items hv _ _ _
-    simp [hview] at hv
+    intro i rest env k idx hop items hv ih hinv hreg
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, hv]
+    refine ok_bind fun a => ok_bind fun j => ?_
+    split
+    · exact ok_bind' (ok_lift (rok_index (hview k items hv) j)) fun v hv =>
+        ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
+    · exact ok_stuck
   case case25 =>
     intro i rest env k idx hop hv ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp)
+    have ho := operands_noCell hinv (BodyOk.cons hreg).1 (by simp) (by simp) (by simp) (by simp) rfl
     simp only [execInst, hv]
     exact ok_bind' (ok_liftMem (evalMem_cf _ _ _ (evalPure_cf _ _ _ ho) (evalLanes_cf _ _ _ ho) nofun nofun))
       fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
@@ -3080,23 +3468,48 @@ theorem sim_liftMem_eq {α : Type} {x₁ x₂ : MemM α} (h : x₁ = x₂) :
 theorem sim_liftR_eq {α : Type} {x₁ x₂ : Result α} (h : x₁ = x₂) :
     Sim (M := M) ρ id (liftR x₁) (liftR x₂) := h ▸ sim_lift _
 
-/-- A step on the memory and the scheduler does not depend on the frame. -/
-theorem sim_liftC {α : Type} {x : Zig.CM Tgt Frame α} (h : FrameFree x) :
-    Sim (M := M) ρ id (liftC x) (liftC x) := by
-  obtain ⟨y, e, -⟩ := h
-  intro s
-  have hrun : ∀ s, x.run s = (·, s) <$> y := fun s => by rw [e, StateT.run_lift, map_eq_pure_bind]
-  simp only [run_liftC, hrun, LawfulBody.conc_map, Functor.map_map, mapRes, id]
+/-- `x` neither reads nor writes the frame: one computation, whatever the frame is. -/
+def OffFrame {α : Type} (x : StateT Frame M α) : Prop := ∃ y : M α, ∀ s, x.run s = (·, s) <$> y
 
-/-- An instruction's step on operands that agree: an atomic op does not depend on the frame either. -/
-theorem sim_evalStep {f f' : Func} {E E' : Env} {i i' : Inst}
-    (h : (evalStep f' E' i' : StateT Frame M Value) = evalStep f E i) :
-    Sim (M := M) ρ id (evalStep f' E' i') (evalStep f E i) := by
-  rw [h]
+theorem offFrame_lift {α : Type} (x : M α) : OffFrame (StateT.lift x) :=
+  ⟨x, fun s => by simp only [StateT.run_lift, map_eq_pure_bind]⟩
+
+theorem offFrame_pure {α : Type} (a : α) : OffFrame (M := M) (pure a) :=
+  ⟨pure a, fun s => by simp only [StateT.run_pure, map_pure]⟩
+
+theorem offFrame_bind {α β : Type} {x : StateT Frame M α} {k : α → StateT Frame M β} (hx : OffFrame x)
+    (hk : ∀ a, OffFrame (k a)) : OffFrame (x >>= k) := by
+  obtain ⟨y, hy⟩ := hx
+  obtain ⟨z, hz⟩ := Classical.axiomOfChoice hk
+  exact ⟨y >>= z, fun s => by simp only [StateT.run_bind, hy, hz, bind_map_left, map_bind]⟩
+
+/-- A step on the memory and the scheduler does not depend on the frame. -/
+theorem offFrame_liftC {α : Type} {x : Zig.CM Tgt Frame α} (h : FrameFree x) : OffFrame (M := M) (liftC x) := by
+  obtain ⟨y, e, -⟩ := h
+  have hrun : ∀ s, x.run s = (·, s) <$> y := fun s => by rw [e, StateT.run_lift, map_eq_pure_bind]
+  exact ⟨BodyMonad.conc y, fun s => by simp only [run_liftC, hrun, LawfulBody.conc_map]⟩
+
+theorem sim_offFrame {α : Type} {x : StateT Frame M α} (h : OffFrame x) : Sim ρ id x x := by
+  obtain ⟨y, h⟩ := h
+  intro s
+  simp only [h, Functor.map_map, mapRes, id]
+
+/-- The step of an instruction that is no assembly block neither reads nor writes the frame. -/
+theorem offFrame_evalStep (run : AsmRun) (f : Func) (E : Env) (i : Inst) (hm : asmOp i.op = false) :
+    OffFrame (evalStep run f E i : StateT Frame M Value) := by
   unfold evalStep
   split
-  · exact sim_liftC (evalAtomic_frameFree f E i)
-  · exact sim_lift _
+  · exact offFrame_liftC (evalAtomic_frameFree f E i)
+  · split
+    · rename_i h; rw [hm] at h; cases h
+    · exact offFrame_lift _
+
+/-- An instruction's step on operands that agree: an atomic op does not depend on the frame either. -/
+theorem sim_evalStep {run : AsmRun} {f f' : Func} {E E' : Env} {i i' : Inst} (hm : asmOp i.op = false)
+    (h : (evalStep run f' E' i' : StateT Frame M Value) = evalStep run f E i) :
+    Sim (M := M) ρ id (evalStep run f' E' i') (evalStep run f E i) := by
+  rw [h]
+  exact sim_offFrame (offFrame_evalStep run f E i hm)
 
 theorem sim_stuck {α β : Type} {g : β → α} : Sim (M := M) ρ g (liftR (stuck : Result α)) (liftR stuck) :=
   sim_liftR (x := stuck) g
@@ -3113,45 +3526,47 @@ theorem sim_ite {α β : Type} {g : β → α} {c : Prop} [Decidable c] {x₁ x�
   · simp only [if_neg hc]; exact h₂
 
 /-- A call of a function reads nothing of the frame. -/
-theorem sim_callFn (c : Ctx M) (via : Option String) (name : String) (vs : List Value) :
-    Sim (M := M) ρ id (callFn c via name vs) (callFn c via name vs) := by
+theorem offFrame_callFn (c : Ctx M) (via : Option String) (name : String) (vs : List Value) :
+    OffFrame (callFn c via name vs) := by
   unfold callFn
   split
-  · exact sim_lift _
-  · exact sim_bind (sim_liftMem_eq rfl) (ok_true _) fun _ _ => sim_bind (sim_lift _) (ok_true _) fun _ _ =>
-      sim_liftMem_eq rfl
+  · exact offFrame_lift _
+  · exact offFrame_bind (offFrame_lift _) fun _ => offFrame_bind (offFrame_lift _) fun _ => offFrame_lift _
 
 /-- A direct call reads its operands, and nothing of the frame. -/
-theorem sim_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
-    Sim (M := M) ρ id (callValue c env name worker args) (callValue c env name worker args) := by
+theorem offFrame_callValue (c : Ctx M) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
+    OffFrame (callValue c env name worker args) := by
   unfold callValue
   split
-  · exact sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_callFn c _ _ _
-  · refine sim_bind (sim_liftC ?_) (ok_true _) fun o _ => ?_
+  · exact offFrame_bind (offFrame_lift _) fun _ => offFrame_callFn c _ _ _
+  · refine offFrame_bind (offFrame_liftC ?_) fun o => ?_
     · exact .bind (.lift _) fun _ => .bind (.lift _) fun _ => .bind (.lift _) fun _ =>
         groupAsyncStep_frameFree _ _ _
-    · dsimp only [id]
-      split
+    · split
       · split
-        · exact sim_bind (sim_lift _) (ok_true _) fun _ _ => sim_pure rfl
-        · exact sim_stuck
-      · exact sim_pure rfl
-  · exact sim_liftC (evalBound_frameFree _ _ _ _ _ _)
+        · exact offFrame_bind (offFrame_lift _) fun _ => offFrame_pure _
+        · exact offFrame_lift _
+      · exact offFrame_pure _
+  · refine offFrame_bind (offFrame_liftC (.bind (.lift _) fun _ => .bind (.lift _) fun _ =>
+      .bind (futureAsyncStep_frameFree _ _ _) fun _ => .pure _)) fun o => ?_
+    split
+    · exact offFrame_pure _
+    · exact offFrame_bind (offFrame_lift _) fun _ => offFrame_pure _
+  · exact offFrame_liftC (evalBound_frameFree _ _ _ _ _ _)
   · unfold evalOs osRun
     dsimp only
     repeat' (first
-      | exact sim_stuck
-      | exact sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_lift _
+      | exact offFrame_lift _
+      | exact offFrame_bind (offFrame_lift _) fun _ => offFrame_lift _
       | split)
 
 /-- So does a call through a function pointer. -/
-theorem sim_callPtr (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
-    Sim (M := M) ρ id (callPtr c env callee args) (callPtr c env callee args) :=
-  sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ => sim_bind (sim_liftR_eq rfl) (ok_true _) fun _ _ =>
-    sim_bind (sim_liftR_eq rfl) (ok_true _) fun callee _ => by
-      cases callee with
-      | fn name => exact sim_callFn c _ _ _
-      | env tn => exact sim_lift _
+theorem offFrame_callPtr (c : Ctx M) (env : Env) (callee : Val) (args : Array Val) :
+    OffFrame (callPtr c env callee args) :=
+  offFrame_bind (offFrame_lift _) fun _ => offFrame_bind (offFrame_lift _) fun _ => offFrame_bind (offFrame_lift _) fun callee => by
+    cases callee with
+    | fn name => exact offFrame_callFn c _ _ _
+    | env tn => exact offFrame_lift _
 
 theorem sim_iteration {α β : Type} {g : β → α} (c : Ctx M) {x : StateT Frame M α} {y : StateT Frame M β}
     (h : Sim ρ g x y) :
@@ -3179,6 +3594,93 @@ theorem sim_cellWrite (hρ : Inj ρ) (f : Func) (t : TyId) (k : InstId) (x : Opt
   intro s
   simp only [StateT.run_bind, StateT.run_get, pure_bind, renFrame_cells hρ]
   exact sim_liftR_eq rfl s
+
+/-- The part of a local that `ρ` renames. -/
+def renCell (ρ : InstId → InstId) (c : AsmCell) : AsmCell := (ρ c.1, c.2)
+
+theorem cellOf?_renV (ρ : InstId → InstId) (r : Result Value) :
+    cellOf? (renV ρ <$> r) = (cellOf? r).map (renCell ρ) := by
+  rcases result_split r with h | ⟨_, h⟩ | ⟨w, h⟩ <;> rw [h]
+  · rfl
+  · rfl
+  · cases w <;> rfl
+
+theorem asmCell?_ren (hρ : Inj ρ) (f : Func) (env : Env) (o : AsmOperand) :
+    asmCell? f (renEnv ρ env) (renAsm ρ o) = (asmCell? f env o).map (renCell ρ) := by
+  obtain ⟨c, n, _ | r⟩ := o
+  · rfl
+  · simp only [asmCell?, renAsm, Option.map_some, Option.bind_some, operand_ren hρ, operand_renVals, cellOf?_renV]
+
+/-- An output that is a local has the value of the renamed local in the renamed frame. -/
+theorem asmOutput_ren (hρ : Inj ρ) (f : Func) (env : Env) (fr : Frame) (rt : TyId) (o : AsmOperand) :
+    asmOutput f (renEnv ρ env) (renFrame ρ fr).cells rt (renAsm ρ o) = asmOutput f env fr.cells rt o := by
+  have hc := asmCell?_ren hρ f env o
+  obtain ⟨c, n, _ | r⟩ := o
+  · rfl
+  · simp only [renAsm, Option.map_some] at hc
+    simp only [asmOutput, renAsm, Option.map_some, operandTy_ren hρ, ptrOperand_ren hρ, hc]
+    split
+    · cases asmCell? f env ⟨c, n, some r⟩ with
+      | none => rfl
+      | some d => simp only [Option.map_some, renCell, renFrame_cells hρ]
+    · rfl
+
+theorem asmApart_ren (hρ : Inj ρ) : ∀ l : List AsmCell, asmApart (l.map (renCell ρ)) = asmApart l
+  | [] => rfl
+  | c :: l => by
+    simp only [List.map_cons, asmApart, List.all_map, Function.comp_def, renCell, bne, beq_ren hρ, asmApart_ren hρ l]
+
+theorem filterMap_ren : ∀ l : List (Option AsmCell),
+    (l.map (Option.map (renCell ρ))).filterMap _root_.id = (l.filterMap _root_.id).map (renCell ρ)
+  | [] => rfl
+  | none :: l => by simpa using filterMap_ren l
+  | some c :: l => by simpa using filterMap_ren l
+
+theorem sim_asmWrites (hρ : Inj ρ) (f : Func) : ∀ (cs : List (Option AsmCell)) (vs : List Value),
+    Sim (M := M) ρ _root_.id (asmWrites f ((cs.map (Option.map (renCell ρ))).zip vs)) (asmWrites f (cs.zip vs))
+  | [], _ => by simpa only [List.map_nil, List.zip_nil_left, asmWrites] using sim_pure rfl
+  | _ :: _, [] => by simpa only [List.zip_nil_right, asmWrites] using sim_pure rfl
+  | none :: cs, v :: vs => by
+    simp only [List.map_cons, Option.map_none, List.zip_cons_cons, asmWrites]
+    exact sim_asmWrites hρ f cs vs
+  | some (k, pt, path) :: cs, v :: vs => by
+    simp only [List.map_cons, Option.map_some, renCell, List.zip_cons_cons, asmWrites]
+    exact sim_bind (sim_cellWrite hρ f pt k (some v) path) (ok_true _) fun w _ =>
+      sim_bind (sim_modify_setCell hρ k w) (ok_true _) fun _ _ => sim_asmWrites hρ f cs vs
+
+/-- **An assembly block of the renamed function**: it reads and writes the renamed locals. -/
+theorem sim_asmStep (hρ : Inj ρ) {run : AsmRun} {f : Func} {env : Env} (hinv : InvEnv f env) (id : InstId) (ty : TyId)
+    {source : String} {vol : Bool} {clobbers : Array String} {outs ins : Array AsmOperand}
+    (hi : InstOk f ⟨id, ty, .asm source vol clobbers outs ins⟩) :
+    Sim (M := M) ρ _root_.id
+      (asmStep run f (renEnv ρ env) ⟨ρ id, ty, renFlat ρ (.asm source vol clobbers outs ins)⟩)
+      (asmStep run f env ⟨id, ty, .asm source vol clobbers outs ins⟩) := by
+  have hcells : asmCells f (renEnv ρ env) (renFlat ρ (.asm source vol clobbers outs ins)) =
+      (asmCells f env (.asm source vol clobbers outs ins)).map (Option.map (renCell ρ)) := by
+    simp only [renFlat, asmCells, Array.toList_map, List.map_map]
+    exact List.map_congr_left fun o _ => asmCell?_ren hρ f env o
+  have hent := asmAllowEntry?_renFlat ρ f.dialect.arch (.asm source vol clobbers outs ins)
+  simp only [renFlat] at hent
+  have hev : ∀ fr : Frame, evalAsm run f (renEnv ρ env) (renFrame ρ fr).cells
+      ⟨ρ id, ty, renFlat ρ (.asm source vol clobbers outs ins)⟩ =
+        evalAsm run f env fr.cells ⟨id, ty, .asm source vol clobbers outs ins⟩ := fun fr => by
+    simp only [renFlat, evalAsm, Array.toList_map, hent,
+      mapM_map_congr (renAsm ρ) (asmOutput f (renEnv ρ env) (renFrame ρ fr).cells ty) (asmOutput f env fr.cells ty) _
+        fun o _ => asmOutput_ren hρ f env fr ty o,
+      mapM_map_congr (renAsm ρ) (asmInput f (renEnv ρ env)) (asmInput f env) _ fun o ho =>
+        asmInput_congr o fun v hv => agree_of_clear hρ hinv v fun _ ha => hi.asmInput ha ho hv]
+  simp only [asmStep, hcells, filterMap_ren, asmApart_ren hρ]
+  split
+  · intro s
+    simp only [StateT.run_bind, StateT.run_get, pure_bind, hev]
+    have h := sim_bind (M := M) (ρ := ρ) (g := _root_.id)
+      (k₁ := fun r : Value × List Value =>
+        asmWrites f (((asmCells f env (.asm source vol clobbers outs ins)).map (Option.map (renCell ρ))).zip r.2) >>=
+          fun _ => pure r.1)
+      (sim_liftMem_eq (x₁ := evalAsm run f env s.cells ⟨id, ty, .asm source vol clobbers outs ins⟩) rfl)
+      (ok_true _) (fun r _ => sim_bind (sim_asmWrites hρ f _ r.2) (ok_true _) fun _ _ => sim_pure (g := _root_.id) rfl) s
+    simpa only [StateT.run_bind, id_eq] using h
+  · exact sim_stuck
 
 /-- Two runs with the same values, none the address of a register local, agree up to renaming. -/
 theorem sim_renV {x y : StateT Frame M Value} (h : Sim ρ id x y) (hy : Ok (fun v => renV ρ v = v) y) :
@@ -3227,7 +3729,7 @@ include hρ hcf hargs hview
 /-- The renamed body runs as the original, with every cell name renamed. -/
 theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     Sim ρ (renExit ρ) (execBody (renCtx ρ c) (renBody ρ l) (renEnv ρ env)) (execBody c l env) := by
-  have flow := execBody_flow hcf hargs hview
+  have flow := execBody_flow (.inl hcf) hargs fun k _ h => by rw [hview k] at h; cases h
   apply execBody.induct c
     (motive2 := fun i rest env => InvEnv c.func env → BodyOk c.func (i :: rest) →
       Sim ρ (renExit ρ) (execInst (renCtx ρ c) (renInst ρ i) (renBody ρ rest) (renEnv ρ env))
@@ -3290,7 +3792,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     intro i rest env t v hop hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hc : ∀ a, Taken c.func a → clearOf a v = true := fun a ha =>
-      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) v (by simp [topVals])
+      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) rfl v (by simp [topVals])
     simp only [renInst, renFlat, execInst, renCtx, selectorOf_withBody]
     exact sim_bind (sim_liftR_eq (selectorOf_congr (agree_of_clear hρ hinv v hc))) (ok_true _) fun x _ =>
       sim_bind (sim_modify_setCell hρ t _) (ok_true _) fun _ _ => sim_pure rfl
@@ -3331,7 +3833,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     intro i rest env t v hop hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hc : ∀ a, Taken c.func a → clearOf a v = true := fun a ha =>
-      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) v (by simp [topVals])
+      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) rfl v (by simp [topVals])
     simp only [renInst, renFlat, execInst, renCtx, operand_withBody]
     exact sim_bind (sim_liftR_eq (agree_of_clear hρ hinv v hc).1) (ok_lift (operand_noCell hinv v hc))
       fun w hw => sim_pure (by simp only [renExit, id_eq, renV_of_noCell ρ hw])
@@ -3343,7 +3845,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     intro i rest env v hop hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hc : ∀ a, Taken c.func a → clearOf a v = true := fun a ha =>
-      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) v (by simp [topVals])
+      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) rfl v (by simp [topVals])
     simp only [renInst, renFlat, execInst, renCtx, operand_withBody]
     exact sim_bind (sim_liftR_eq (agree_of_clear hρ hinv v hc).1) (ok_lift (operand_noCell hinv v hc))
       fun w hw => sim_pure (by simp only [renExit, id_eq, renV_of_noCell ρ hw])
@@ -3359,7 +3861,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     intro i rest env cv th el hop iht ihe hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hc : ∀ a, Taken c.func a → clearOf a cv = true := fun a ha =>
-      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) cv (by simp [topVals])
+      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) rfl cv (by simp [topVals])
     obtain ⟨h1, _⟩ := BodyOk.cons hreg
     simp only [renInst, execInst, renCtx, operand_withBody]
     exact sim_bind (sim_liftR_eq (agree_of_clear hρ hinv cv hc).1) (ok_true _) fun w _ =>
@@ -3381,7 +3883,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     have hr' : regAlloc (renFunc ρ c.func) (ρ id) ty = true := by rw [regAlloc_ren hρ]; exact hr
     simp only [renInst, renFlat, execInst, renCtx, hr, hr', ↓reduceIte]
     exact sim_bind (sim_modify_setCell hρ id none) (ok_true _) fun _ _ =>
-      sim_env (by simp only [renEnv_set hρ, renV]) (ih (hinv.setReg hr) (BodyOk.cons hreg).2)
+      sim_env (by simp only [renEnv_set hρ, renV]) (ih (hinv.setReg hr (BodyOk.cons hreg).1) (BodyOk.cons hreg).2)
   case case15 =>
     intro i rest env hop hr v hv ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -3474,7 +3976,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
   case case20 =>
     intro i rest env name nr sp args hop hn ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have hc := fun a ha => topVals_clear (a := a) (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp)
+    have hc := fun a ha => topVals_clear (a := a) (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) rfl
     have hcall : (callValue (renCtx ρ c) (renEnv ρ env) name sp (args.map (renVal ρ)) : StateT Frame M Value) =
         callValue c env name sp args := by
       show callValue { c with func := c.func.withBody _ (renRaw ρ c.func.raw) } _ _ _ _ = _
@@ -3482,14 +3984,14 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       exact callValue_congr c name sp (renVal ρ) args fun v hv =>
         agree_of_clear hρ hinv v fun b hb => hc b hb v (List.mem_cons_of_mem _ hv)
     simp only [renInst, renFlat, renVal, execInst, hn, hcall]
-    exact sim_bind (sim_callValue c env name sp args)
+    exact sim_bind (sim_offFrame (offFrame_callValue c env name sp args))
       (ok_callValue c hcf name sp fun v hv => operand_noCell hinv v fun b hb =>
         hc b hb v (List.mem_cons_of_mem _ hv)) fun v hv =>
       sim_env (renEnv_set_cf hρ hv) (ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2)
   case case30 =>
     intro i rest env callee args hnf hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have hc := fun a ha => topVals_clear (a := a) (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp)
+    have hc := fun a ha => topVals_clear (a := a) (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) rfl
     have hv := fun v hv => agree_of_clear hρ hinv v fun b hb => hc b hb v hv
     have hcall : (callPtr (renCtx ρ c) (renEnv ρ env) (renVal ρ callee) (args.map (renVal ρ)) :
         StateT Frame M Value) = callPtr c env callee args := by
@@ -3499,7 +4001,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         hv v (List.mem_cons_of_mem _ h)
     simp only [renInst, renFlat]
     rw [execInst_call hnf, execInst_call (renVal_not_func hnf), hcall]
-    exact sim_bind (sim_callPtr c env callee args)
+    exact sim_bind (sim_offFrame (offFrame_callPtr c env callee args))
       (ok_callPtr c hcf callee fun v hv => operand_noCell hinv v fun b hb =>
         hc b hb v (List.mem_cons_of_mem _ hv)) fun v hv =>
       sim_env (renEnv_set_cf hρ hv) (ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2)
@@ -3515,7 +4017,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     intro i rest env v eb hop ihr ihe hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hc : ∀ a, Taken c.func a → clearOf a v = true := fun a ha =>
-      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) v (by simp [topVals])
+      topVals_clear (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp) rfl v (by simp [topVals])
     obtain ⟨h1, h2⟩ := BodyOk.cons hreg
     have he : errUnionOperand c.func (renEnv ρ env) (renVal ρ v) = errUnionOperand c.func env v := by
       simp only [errUnionOperand, operandTy_ren hρ, (agree_of_clear hρ hinv v hc).1]
@@ -3543,7 +4045,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     exact sim_default hρ
       (sim_renV (sim_liftMem_eq (evalMem_congr ρ c.func _ _ (ρ id) id ty (.sliceElemVal (.inst k) idx) fun u hu =>
         agree_of_clear hρ hinv u fun a ha =>
-          topVals_clear h1 ha (by simp) (by simp) (by simp) (by simp) u hu)) (ok_mono hok fun _ => renV_of_slot ρ))
+          topVals_clear h1 ha (by simp) (by simp) (by simp) (by simp) rfl u hu)) (ok_mono hok fun _ => renV_of_slot ρ))
       (ok_mono hok fun _ hv => .inl hv)
       fun v hv => ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2
   case case26 =>
@@ -3597,7 +4099,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         evalMem c.func env ⟨id, ty, .tryPtr p eb⟩ := by
       have h := evalMem_congr ρ c.func (renEnv ρ env) env (ρ id) id ty (.tryPtr p eb) fun u hu =>
         agree_of_clear hρ hinv u fun a ha =>
-          topVals_clear h1 ha (by simp) (by simp) (by simp) (by simp) u hu
+          topVals_clear h1 ha (by simp) (by simp) (by simp) (by simp) rfl u hu
       simpa only [renFlat, evalMem] using h
     simp only [renInst, execInst, renCtx, evalMem_withBody]
     refine sim_bind (sim_liftMem_eq hev) (Q := (Value.noCell · = true))
@@ -3613,7 +4115,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       hreg
     obtain ⟨id, ty, op⟩ := i
     have hi := (BodyOk.cons hreg).1
-    have hok := evalStep_slotOk (M := M) hinv hi (fun p e => h12 p e) (fun p v e => h13 p v e)
+    have hok := evalStep_slotOk (M := M) (run := c.prog.asm) hinv hi (fun p e => h12 p e) (fun p v e => h13 p v e)
     have ih' : ∀ v, SlotOk c.func id v → Sim ρ (renExit ρ)
         (execBody (renCtx ρ c) (renBody ρ rest) (renEnv ρ (env.set id ty v)))
         (execBody c rest (env.set id ty v)) :=
@@ -3631,18 +4133,25 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         rw [evalMem_len_ren hρ]
         exact sim_liftMem _ _
     have hf : ∀ x, partBase? op ≠ some x := fun x e => hfp ⟨x, e⟩
-    have hid : Ok (fun v => renV ρ v = v) (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) :=
+    have hid : Ok (fun v => renV ρ v = v) (evalStep c.prog.asm c.func env ⟨id, ty, op⟩ : StateT Frame M Value) :=
       ok_mono (evalStep_slot hinv hi (fun p e => h12 p e) (fun p v e => h13 p v e) hf)
         fun _ => renV_of_slot ρ
-    have hev : (evalStep c.func (renEnv ρ env) ⟨ρ id, ty, renFlat ρ op⟩ : StateT Frame M Value) =
-        evalStep c.func env ⟨id, ty, op⟩ :=
-      evalStep_congr ρ c.func _ _ (ρ id) id ty op fun u hu => by
+    cases hm : asmOp op with
+    | true =>
+      cases op <;> first
+        | (cases hm; done)
+        | (simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody]
+           exact sim_default hρ (sim_renV (sim_asmStep hρ hinv id ty hi) hid) hok ih')
+    | false =>
+    have hev : (evalStep c.prog.asm c.func (renEnv ρ env) ⟨ρ id, ty, renFlat ρ op⟩ : StateT Frame M Value) =
+        evalStep c.prog.asm c.func env ⟨id, ty, op⟩ :=
+      evalStep_congr ρ c.prog.asm c.func _ _ (ρ id) id ty op fun u hu => by
         by_cases hb : ∃ s x, op = .bitcast s x
         · obtain ⟨s, x, rfl⟩ := hb
           simp only [topVals, List.mem_singleton] at hu; subst hu
           exact agree_of_reg hρ hinv u (cast_clear hi)
         · exact agree_of_clear hρ hinv u fun a ha => topVals_clear hi ha (fun p e => h12 p e)
-            (fun p v e => h13 p v e) (fun s x e => hb ⟨s, x, e⟩) hf u hu
+            (fun p v e => h13 p v e) (fun s x e => hb ⟨s, x, e⟩) hf hm u hu
     clear hi hfp
     clear ih hreg hinv
     cases op
@@ -3651,7 +4160,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       cases sv <;> first
         | exact (h18 _ _ rfl).elim
         | (simp only [renInst, renFlat, renVal, execInst, renCtx, evalStep_withBody]
-           exact sim_default hρ (sim_renV (sim_evalStep hev) hid) hok ih')
+           exact sim_default hρ (sim_renV (sim_evalStep hm hev) hid) hok ih')
     all_goals first
       | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
       | exact (h4 _ _ rfl).elim | exact (h5 _ rfl).elim | exact (h6 _ rfl).elim | exact (h7 rfl).elim
@@ -3661,7 +4170,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       | exact (hf _ _ rfl).elim | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
       | exact (h21 _ _ _ rfl).elim | exact (h22 _ _ rfl).elim
       | (simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody]
-         exact sim_default hρ (sim_renV (sim_evalStep hev) hid) hok ih')
+         exact sim_default hρ (sim_renV (sim_evalStep hm hev) hid) hok ih')
 
 end Sim
 
@@ -3693,8 +4202,8 @@ oracle that keeps the contract. -/
 theorem execFunc_cellFree (prog : Prog) {o : Oracle M} (ho : Oracle.CellFree o) (f : Func)
     (args : List Value) : Returns (Value.noCell · = true) (execFunc prog o f args) := by
   by_cases h : argsOk f f.params.toList args = true
-  · have hflow := fun slots => execBody_flow (c := ⟨prog, f, args, o, fun _ => none, slots⟩) ho
-      (noCell_of_argsOk f _ _ h) (fun _ => rfl) f.body.toList (fun _ => none)
+  · have hflow := fun slots => execBody_flow (c := ⟨prog, f, args, o, fun _ => none, slots⟩) (.inl ho)
+      (noCell_of_argsOk f _ _ h) (fun _ _ h => by cases h) f.body.toList (fun _ => none)
       (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
     -- The entry tick and frame, the frees and the frame's release are unit steps around the body.
     by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
@@ -3732,8 +4241,8 @@ theorem execFunc_rename {ρ : InstId → InstId} (hρ : Inj ρ) (prog : Prog) {o
       intro slots
       have hs := execBody_sim hρ (c := ⟨prog, f, args, o, fun _ => none, slots⟩) ho hargs (fun _ => rfl)
         f.body.toList (fun _ => none) (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
-      have hflow := execBody_flow (c := ⟨prog, f, args, o, fun _ => none, slots⟩) ho hargs (fun _ => rfl)
-        f.body.toList (fun _ => none) (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
+      have hflow := execBody_flow (c := ⟨prog, f, args, o, fun _ => none, slots⟩) (.inl ho) hargs
+        (fun _ _ h => by cases h) f.body.toList (fun _ => none) (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
       rw [renEnv_empty, renFrame_empty] at hs
       rw [hs, bind_map_left]
       refine LoopMonad.returns_congr hflow fun ⟨e, fr⟩ he => ?_

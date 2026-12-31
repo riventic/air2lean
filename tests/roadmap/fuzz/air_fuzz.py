@@ -64,7 +64,7 @@ CODES = {"CLI_ARGUMENTS", "INPUT_READ", "INPUT_LIMIT", "JSON_SYNTAX", "AIR_DECOD
          "PREREQUISITE_SKIPPED",
          "VOLATILE_ACCESS", "PACKED_LAYOUT", "PADDED_ATOMIC", "SEQ_CST_LOWERING",
          "OUTLINE_ATOMIC","ASM_VOLATILE_EFFECT", "EMITTER_PLACEHOLDER", "RECURSIVE_GROUP_LIMIT",
-         "NAN_SENTINEL"}
+         "NAN_SENTINEL", "ASM_NAME_COLLISION"}
 
 
 # --- corpus ------------------------------------------------------------------------------

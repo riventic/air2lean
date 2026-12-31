@@ -99,7 +99,7 @@ The seeded mutants of the generated loop invariants (`tests/roadmap/loop-tactics
 P09) follow the same rule in `tests/roadmap/loop-tactics/invgen_mutants.py`: the mutated `Inv.lean`
 must elaborate and the proof must fail inside the mutant's named theorems.
 
-Four more runners report kills of mutants that are not edits of a retained translation:
+These runners also report kills of mutants that are not edits of a retained translation:
 
 - `tests/roadmap/packed-casts/check.sh` (L07): each line of `expected/wrong.txt` is the result of a
   wrong model of a cast. Put in place of the model's line of that name, it must fail the comparison
@@ -123,6 +123,15 @@ Four more runners report kills of mutants that are not edits of a retained trans
   at program start (`Air2Lean/SemGlobals.lean`): one per rule about the bytes of an initial value,
   the blocks, `extern` and `threadlocal` globals. Each must fail the `init.*`, `global.*` or
   `bound.tls.*` checks of `SemArms.lean` that it names.
+- `tests/roadmap/air-semantics/future_mutations.py` (V01): mutants of `Io.async`, of `await` and `cancel`, of the
+  value of an `Io.Future`, and of its task in the interpreter's dispatcher (`Air2Lean/SemTree.lean`). Each must fail
+  the `bound.future.*`, `bound.arg.future.*` or `handle.mem.future.*` checks of `SemArms.lean` that it names.
+- `tests/roadmap/air-semantics/weak_cas_mutations.py` (V01): a weak compare-exchange that never fails spuriously, in
+  the interpreter. It must fail `atomic.cas.weak.spurious` of `SemArms.lean` and `push_loop12_body` of
+  `Proofs/Atomics/AirCert.lean`.
+- `tests/roadmap/air-semantics/asm_mutations.py` (V01): mutants of the interpreter's assembly blocks
+  (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`). Each must fail the `asm.*` checks of `SemArms.lean` that it
+  names.
 - `tests/roadmap/air-semantics/carry_mutations.py` (V01): mutants of the values carried as bytes, in the
   interpreter's arms and in the pass that writes the translator's decision out (`Air2Lean/SemCarry.lean`), and of the
   words that `undefined` pointers read (`Air2Lean/SemUndefPtr.lean`). Each must fail the `carried.*`, `carry.*`,
@@ -138,11 +147,21 @@ Four more runners report kills of mutants that are not edits of a retained trans
   dropped, another sentinel, a null result admitted; and of the calls that the environment answers
   (`tests/roadmap/interfaces`): no call, two calls, another pointer, other arguments. The
   certificate must fail, first at the step theorem of the changed function.
+- `tests/roadmap/air-semantics/os_certificates.py` (V02): changes of the generated calls of the OS rows
+  (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
+  another error numbering. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/chain_mutations.py` (V02): mutants of the chain from the exported function to the
-  canonical one (`Air2Lean/CanonChain.lean`): a link without its condition. The module's own proof must fail.
+  canonical one (`Air2Lean/CanonStep.lean`, `Air2Lean/CanonChain.lean`): a link without its condition. A proof of
+  `CanonChain.lean` must fail.
 - `tests/roadmap/air-semantics/loop_certificates.py` (V02): changes of generated loops (another item of an
-  array, another end in a bound check that the AIR does not have, another term of a sum after a `try`) and of a
-  call through a pointer that no function fits. The certificate must fail, first at the theorem that is named.
+  array, another end in a bound check that the AIR does not have, another term of a sum after a `try`), of a
+  call through a pointer that no function fits, and of labelled switches (another selector at the entry, at a dispatch
+  or at an exit to the outer switch, a selector not written, a dispatch that repeats the wrong switch, another range).
+  The certificate must fail, first at the theorem that is named.
+- `tests/roadmap/air-semantics/asm_certificates.py` (V02): changes of generated assembly blocks (another block's
+  definition, exchanged arguments, no fault, no aliasing guard, another store, one environment read for two) and of the
+  certificate's table of answers (`Program.asm`: no row, or another definition). The certificate must fail, first at
+  the theorem named.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make
   the `unordered` load or store of `ZigLean/Mem/Unordered.lean` stronger or weaker (`MODEL_MUTANTS`:

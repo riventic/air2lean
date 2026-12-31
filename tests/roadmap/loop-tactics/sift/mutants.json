@@ -56,8 +56,8 @@
  {
   "name": "sift-smaller-bound",
   "def": "downLeast.loop*.inv",
-  "old": "2 * h0.length < 2 ^ 64",
-  "new": "2 * h0.length < 2 ^ 32",
+  "old": "2 * w0.length < 2 ^ 64",
+  "new": "2 * w0.length < 2 ^ 32",
   "in": [
    "downLeast_total"
   ]

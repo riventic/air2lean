@@ -24,6 +24,7 @@ premise, checker or test, or a check whose test CI does not run.
 | Debug definition-ID mapping of reified normalized AIR | `kernel-checked` | TRU-01, SEM-06, SEM-01, SEM-02, SEM-03, TRU-04 | `scripts/assumptions.sh` / `tests/roadmap/gen-integrity/test_certification.py` |
 | Instruction-ID renumbering of reified normalized AIR | `kernel-checked` | TRU-01, SEM-06, SEM-01, SEM-02, SEM-03, TRU-04 | `Air2Lean/CanonCertificate.lean` / `tests/roadmap/air-semantics/test_cli.py`<br>`scripts/assumptions.sh` / `tests/roadmap/gen-integrity/test_certification.py`<br>`Air2Lean/CanonCertificate.lean` / `tests/roadmap/air-semantics/CanonBinding.lean` |
 | Values with undefined parts carried as bytes (input of an AIR certificate) | `unverified-assumption` | TRU-02 | — |
+| Regions of flagged float operations | `unverified-assumption` | TRU-02, SEM-06, MTH-09 | — |
 | Per-version tag normalization | `unverified-assumption` | TRU-02 | — |
 | Whole-program checker | `unverified-assumption` | TRU-02, PRF-01, PRF-02 | — |
 | Lean emitter (Gen.lean) | `unverified-assumption` | TRU-02 | — |
@@ -110,7 +111,7 @@ Decoding is unproved Lean code. Its rejection policy (V05) is regression-tested;
 
 The Raw pipeline's connection to normalized snapshots, reference validation, copy forwarding and the other rewrites remain unproved (V02 research). The separate debug-ID and renumbering stages certify only their stated maps of reified Func values. Complete structural native comparisons bind actual before/after snapshots to those maps as evidence, not a kernel proof of Raw, decoding, normalization or serialization; where the renumbering comparison fails, `renumber` stays trusted. For a certified function with a theorem `<f>_raw` the kernel checks every rewrite from the decoded exported function to the canonical one (Step.bound_of_chain, run_linked, runConc_linked in CanonChain.lean), so Canon.lean and these native comparisons are not trusted for that theorem; the decoding, and the emitted definition of an uncertified function, still are.
 
-- Components: `Air2Lean/Air/Canon.lean`, `Air2Lean/CanonCertificate.lean`, `Air2Lean/CanonChain.lean`, `Air2Lean/RawCertificate.lean`
+- Components: `Air2Lean/Air/Canon.lean`, `Air2Lean/CanonCertificate.lean`, `Air2Lean/CanonStep.lean`, `Air2Lean/CanonChain.lean`, `Air2Lean/RawCertificate.lean`
 - Premises: [TRU-02](premises.md#tru-02)
 - Further evidence (not a check of this stage): `scripts/check.sh`, `scripts/mutate.sh`, `scripts/gen-integrity.py`, `Air2Lean/CanonCertificate.lean`, `Air2Lean/CanonChain.lean`, `tests/roadmap/air-semantics/CanonBinding.lean`, `tests/roadmap/air-semantics/RawReasons.lean`, `tests/roadmap/air-semantics/RoundTrip.lean`
 
@@ -121,6 +122,14 @@ For a function with a value that the translator carries as bytes, an AIR certifi
 - Components: `Air2Lean/SemCarry.lean`
 - Premises: [TRU-02](premises.md#tru-02)
 - Further evidence (not a check of this stage): `tests/roadmap/air-semantics/SemArms.lean`, `tests/roadmap/air-semantics/carry_mutations.py`, `tests/roadmap/air-semantics/conformance.py`, `docs/air-semantics.md`
+
+### Regions of flagged float operations
+
+FastMath.lower gives each region of @setFloatMode(.optimized) operations the expression that MTH-09 speaks of, and rejects what MTH-09 does not cover. The generated code and the AIR semantics (Air2Lean/Sem.lean) both run the lowered program, so the pass is a part of the trusted semantics of a program with a flagged operation: no other definition states what that program means, and no certificate checks the pass. A program without one is unchanged. Evidence is the fixture of the pass with its mutation tests and the membership of native observations in the model's set.
+
+- Components: `Air2Lean/FastMath.lean`
+- Premises: [TRU-02](premises.md#tru-02), [SEM-06](premises.md#sem-06), [MTH-09](premises.md#mth-09)
+- Further evidence (not a check of this stage): `tests/roadmap/fast-math/check.sh`, `tests/roadmap/fast-math/Membership.lean`, `docs/air-semantics.md`, `docs/research/F03.md`
 
 ### Per-version tag normalization
 

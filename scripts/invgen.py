@@ -56,12 +56,12 @@ ROOT = Path(__file__).resolve().parent.parent
 # closed forms of the item-move and the item-swap family and their updates, the families of allocators
 # over nodes, over one child and of slots, the rules of the keeping and the consuming walks, the fold of a
 # local, an array written by index, the prefix and the sums of a branching iteration, the sifts of a heap, and
-# what a machine still has to compute.
+# what a machine, or a program with a structure's contents, still has to compute.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove', 'ZigLean.Sep.Inv.ArrFlip',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
            'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Fill',
            'ZigLean.Sep.Inv.Prefix', 'ZigLean.Sep.Inv.TSum', 'ZigLean.Sep.Inv.Sift',
-           'ZigLean.Sep.Inv.Switch']
+           'ZigLean.Sep.Inv.Switch', 'ZigLean.Sep.Inv.Contents']
 BUILD_COMMAND = ['lake', 'build', '-q', 'Air2Lean.InvGenMain', *LIBRARY]
 
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
@@ -75,6 +75,9 @@ ENV_THREADED = tuple(f'EnvThr{conc}{target}' for conc in ('', 'Conc') for target
 WASM = 'tests/roadmap/wasm-correspondence'
 WASM_QUEUES = tuple(f'WasmCorrespondence.{version}.{target}' for version in ('V0_17_1', 'V0_16_0')
                     for target in ('X64', 'A64', 'Wasm32', 'Wasi'))
+
+# The flagged dot product of tests/roadmap/fast-math, at every Zig version.
+FAST_DOT = ('V0_17_1', 'V0_16_0', 'V0_15_2', 'V0_14_1')
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -98,11 +101,14 @@ FIRST = [
     ('tests/roadmap/loop-tactics/sift/Sift/Inv.lean', 'tests/roadmap/loop-tactics/sift', 'Sift.Gen', 'Sift'),
     ('tests/roadmap/loop-tactics/switch/Switch/Inv.lean', 'tests/roadmap/loop-tactics/switch',
      'Switch.Gen', 'Switch'),
+    ('tests/roadmap/loop-tactics/moves/Moves/Inv.lean', 'tests/roadmap/loop-tactics/moves', 'Moves.Gen', 'Moves'),
     ('tests/roadmap/dispatch-templates/Tok/Inv.lean', 'tests/roadmap/dispatch-templates', 'Tok.Gen', 'Tok'),
     ('tests/roadmap/loop-tactics/digest/Digest/Inv.lean', 'tests/roadmap/loop-tactics/digest',
      'Digest.Gen', 'Digest'),
     ('tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean', 'tests/roadmap/loop-tactics/blocks',
      'Blocks.Gen', 'Blocks'),
+    ('tests/roadmap/loop-tactics/partial/Partial/Inv.lean', 'tests/roadmap/loop-tactics/partial',
+     'Partial.Gen', 'Partial'),
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
@@ -111,6 +117,10 @@ FIRST = [
     ('tests/roadmap/loop-tactics/branch/Branch/Inv.lean', 'tests/roadmap/loop-tactics/branch',
      'Branch.Gen', 'Branch'),
     ('tests/roadmap/loop-tactics/swap/Swap/Inv.lean', 'tests/roadmap/loop-tactics/swap', 'Swap.Gen', 'Swap'),
+    ('tests/roadmap/loop-tactics/protocol/Waits/Inv.lean', 'tests/roadmap/loop-tactics/protocol', 'Waits.Forms',
+     'Waits'),
+    ('tests/roadmap/loop-tactics/places/Counts/Inv.lean', 'tests/roadmap/loop-tactics/places', 'Counts.Forms',
+     'Counts'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -137,6 +147,8 @@ FIRST = [
       for part in ['WalkInv', 'HeadsInv', 'RetainInv']),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
+    *((f'tests/roadmap/fast-math/FastMath/{v}/Inv.lean', 'tests/roadmap/fast-math', f'FastMath.{v}.Gen', f'FastMath.{v}')
+      for v in FAST_DOT),
     ('tests/roadmap/asm-crc32/Crc32/Inv.lean', 'tests/roadmap/asm-crc32', 'Crc32.Gen', 'Crc32'),
     *((f'tests/roadmap/std-sha2/StdSha2/{inv}.lean', 'tests/roadmap/std-sha2', 'StdSha2.Gen', 'StdSha2')
       for inv in ('Inv', 'CallsInv', 'BlocksInv')),
@@ -146,8 +158,29 @@ FIRST = [
       for ns in ENV_READ),
     *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
       for ns in ENV_THREADED),
+    ('Proofs/Shared/Handoff/ThreadInv.lean', '.', 'Proofs.Shared.Handoff.ThreadForms', 'Zig.Handoff'),
+    ('Proofs/Shared/Handoff/IoInv.lean', '.', 'Proofs.Shared.Handoff.IoForms', 'Zig.Handoff'),
+    ('Proofs/Shared/Late/Inv.lean', '.', 'Proofs.Shared.Late.Forms', 'Zig.Late'),
+    ('Proofs/Sync/Gate/IoInv.lean', '.', 'Proofs.Sync.Gate.IoForms', 'Zig.Gate'),
+    ('Proofs/Shared/MutexCounter/ThreadInv.lean', '.', 'Proofs.Shared.MutexCounter.ThreadForms', 'Zig.MutexCounter'),
+    ('Proofs/Threads/CounterInv.lean', '.', 'Proofs.Threads.CounterForms', 'Threads.Counter'),
     *((f'{WASM}/{ns.replace(".", "/")}/Inv.lean', WASM, f'{ns}.Gen', ns) for ns in WASM_QUEUES),
 ]
+
+# The modules of `FIRST` that are no translation: their loops are fields of a code structure, which stands for
+# the generated code of several translations (Air2Lean/InvGenProtocol.lean). No export is behind one, so the
+# generator gets no source map, and the fingerprint of a loop's code is the hash of the module.
+STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms', 'Proofs.Shared.Late.Forms',
+              'Proofs.Sync.Gate.IoForms', 'Proofs.Shared.MutexCounter.ThreadForms', 'Proofs.Threads.CounterForms', 'Waits.Forms',
+              'Counts.Forms'}
+
+# The steps of `work` in the protocol of `mutexCounter`.
+COUNTER_STEPS = [f'Zig.MutexCounter.{step}' for step in ('wp_lock', 'wp_incr', 'wp_unlock')]
+
+# The value of each flagged float operation that a loop may fold with, and the load of an item of a region of bytes:
+# with it the arrays that a loop only reads are owned as such regions (Air2Lean/InvGenDigest.lean).
+FAST_STEPS = [f'Zig.Float.fast{op}_ok' for op in ('Add', 'Sub', 'Mul', 'Neg', 'Div')]
+REGION_ITEMS = 'Zig.FTotalTriple.regionLoadFirst'
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
 # specification module that states them (of the fixture root, or of the repository's own Lake
@@ -155,6 +188,21 @@ FIRST = [
 # module's other loops are in its target without contracts.
 FIRST_CONTRACTS = {
     'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.node', 'Lists.Alloc.destroy_fields']),
+    **{f'Proofs/Shared/Handoff/{unit}Inv.lean':
+           ('Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait']) for unit in ('Thread', 'Io')},
+    'Proofs/Shared/Late/Inv.lean': ('Proofs.Shared.Late.Ops', ['Zig.Late.wp_lockM', 'Zig.Late.wp_cwait']),
+    'Proofs/Iogroup/CounterInv.lean': ('Proofs.Iogroup.CounterSteps', ['Iogroup.GroupCounter.async_spec']),
+    'Proofs/Shared/MutexCounter/ThreadInv.lean': ('Proofs.Shared.MutexCounter.Protocol', COUNTER_STEPS),
+    'Proofs/Threads/CounterInv.lean': (
+        'Proofs.Threads.CounterForms', [f'Threads.Counter.{step}' for step in ('wp_inc', 'wp_spawn', 'wp_handle', 'wp_join')]),
+    'Proofs/Sync/Gate/IoInv.lean': ('Proofs.Sync.Gate.Ops', ['Zig.Gate.wp_lockK', 'Zig.Gate.wp_cwait']),
+    'tests/roadmap/loop-tactics/protocol/Waits/Inv.lean': (
+        'Proofs.Shared.Handoff.Ops', ['Zig.Handoff.wp_lockM', 'Zig.Handoff.wp_cwait', 'Zig.Handoff.wp_unlockRun',
+                                      'Waits.SwapStep']),
+    'tests/roadmap/loop-tactics/places/Counts/Inv.lean': (
+        'Proofs.Shared.MutexCounter.Protocol', [*COUNTER_STEPS, 'Counts.ResetStep']),
+    **{f'tests/roadmap/fast-math/FastMath/{v}/Inv.lean': ('ZigLean.Sep.Inv.FastFold', [*FAST_STEPS, REGION_ITEMS])
+       for v in FAST_DOT},
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (
@@ -165,11 +213,15 @@ FIRST_CONTRACTS = {
         'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
     'tests/roadmap/loop-tactics/blocks/Blocks/Inv.lean': (
         'BlocksSpec', ['Blocks.absorb_spec', 'Blocks.mix_spec']),
+    'tests/roadmap/loop-tactics/partial/Partial/Inv.lean': (
+        'ZigLean.Sep.Inv.FastFold', ['Zig.mul_unsigned_of_lt', *FAST_STEPS, REGION_ITEMS]),
     'tests/roadmap/loop-tactics/items/Items/Inv.lean': (
         'ItemsSpec', [f'Items.{f}_spec' for f in ('add', 'halve', 'put', 'need', 'within', 'clear')]),
     'tests/roadmap/loop-tactics/switch/Switch/Inv.lean': (
         'SwitchSpec', [f'Switch.{f}' for f in ('wordsLeft', 'accepted', 'sumFrom', 'stringsLeft', 'stringLeft',
                                               'doubleLeft')]),
+    'tests/roadmap/loop-tactics/moves/Moves/Inv.lean': (
+        'MovesSpec', [f'Moves.{f}' for f in ('popSum', 'pushSum', 'closes', 'rankSum', 'fillRank')]),
     'tests/roadmap/dispatch-templates/Tok/Inv.lean': (
         'TokenizerSpec', ['Tok.Proof.tokens', 'Tok.Proof.isAlpha_eq', 'Tok.Proof.isDigit_eq']),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
@@ -191,7 +243,8 @@ FIRST_CONTRACTS = {
        for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
     **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
            (f'{ns}.CloseSpec', [f'{ns}.Proofs.closeFd_{"spec" if "Conc" in ns else "thread"}']) for ns in ENV_THREADED},
-    **{f'{WASM}/{ns.replace(".", "/")}/Inv.lean': (f'{ns}.Order', [f'{ns}.before_eq']) for ns in WASM_QUEUES},
+    **{f'{WASM}/{ns.replace(".", "/")}/Inv.lean': (f'{ns}.Order', [f'{ns}.{c}' for c in ('before_eq', 'filled', 'drained')])
+       for ns in WASM_QUEUES},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
@@ -231,11 +284,14 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/indexed': ('tests/roadmap/loop-tactics/indexed/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/sift': ('tests/roadmap/loop-tactics/sift/variants', ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/switch': ('tests/roadmap/loop-tactics/switch/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/moves': ('tests/roadmap/loop-tactics/moves/variants', ['0.16.0']),
     'tests/roadmap/dispatch-templates': ('tests/roadmap/dispatch-templates/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/digest': ('tests/roadmap/loop-tactics/digest/variants',
                                           ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/blocks': ('tests/roadmap/loop-tactics/blocks/variants',
                                           ['0.16.0', '0.15.2', '0.14.1']),
+    'tests/roadmap/loop-tactics/partial': ('tests/roadmap/loop-tactics/partial/variants',
+                                           ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',
@@ -245,10 +301,10 @@ VARIANTS = {
 
 def variants():
     """`(variant root, path of the first translation's target, the variant's target)` for each
-    target of `FIRST` and each variant of its root."""
+    target of `FIRST` that is a translation and each variant of its root."""
     return [(f'{directory}/{name}', path,
              (f'{directory}/{name}/{Path(path).relative_to(root).as_posix()}', f'{directory}/{name}', module, namespace))
-            for path, root, module, namespace in FIRST
+            for path, root, module, namespace in FIRST if module not in STRUCTURES
             for directory, names in [VARIANTS.get(root, ('', []))] for name in names]
 
 
@@ -309,6 +365,7 @@ GOLDEN = {
     'Proofs/Basic/Inv.lean': ('Proofs.Basic.Gen', 'Basic', 'Proofs/Basic/Inv', []),
     'Proofs/Errors/Inv.lean': ('Proofs.Errors.Gen', 'Errors', 'Proofs/Errors/Inv', []),
     'Proofs/Floats/Inv.lean': ('Proofs.Floats.Gen', 'Floats', 'Proofs/Floats/Inv', []),
+    'Proofs/Iogroup/CounterInv.lean': ('Proofs.Iogroup.Gen', 'Iogroup', 'Proofs/Iogroup/CounterInv', []),
     'Proofs/Options/Inv.lean': ('Proofs.Options.Gen', 'Options', 'Proofs/Options/Inv', []),
     'Proofs/Slices/Inv.lean': ('Proofs.Slices.Gen', 'Slices', 'Proofs/Slices/Inv', ['0.15.2']),
     'Proofs/Variants/Inv.lean': ('Proofs.Variants.Gen', 'Variants', 'Proofs/Variants/Inv', ['0.14.1']),
@@ -523,13 +580,13 @@ def prepare(root, module, namespace, work, spec, contracts, over=None, air=None)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import lean_overlay
     src = source(root, module)
-    doc, text = sidecar(src, work, air)
+    doc, text = ({'functions': []}, None) if module in STRUCTURES else sidecar(src, work, air)
     if air:
         (over / module_path(module)).parent.mkdir(parents=True, exist_ok=True)
         (over / module_path(module)).write_bytes(text)
     if over:  # (recorded: the program the invariants are generated from)
         src = str(over / module_path(module))
-    (work / 'fingerprints.json').write_text(json.dumps(fingerprints(doc)))
+    (work / 'fingerprints.json').write_text(json.dumps([] if module in STRUCTURES else fingerprints(doc)))
     (work / 'headers.json').write_text(json.dumps(pointees(doc)))
     # The modules the generator imports, as the fixture root gives them: the root's own modules
     # and, for a variant of a program of the Lake package, the package's modules that import them

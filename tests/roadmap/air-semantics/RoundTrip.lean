@@ -1,5 +1,6 @@
 import Air2Lean.Main
 import Air2Lean.Certificate
+import Proofs.Asm.AirCert
 import Proofs.Atomics.AirCert
 import Proofs.Basic.AirCert
 import Proofs.Errors.AirCert
@@ -24,9 +25,29 @@ decoded without a Canon rewrite. Run from the repository root:
 `lake env lean tests/roadmap/air-semantics/RoundTrip.lean`.
 -/
 
-open Air2Lean
+open Air2Lean Lean Meta
 
-def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) : IO Unit := do
+set_option maxRecDepth 8000
+
+/-- `e` over compiled copies of the certificate's definitions (namespace `ns`). A certificate compiles none of its
+quoted functions, so each is compiled here, as a definition of its own. -/
+partial def compiled (ns : Name) (e : Expr) : MetaM Expr := do
+  for c in e.getUsedConstants do
+    if c.getPrefix == ns && !(← getEnv).contains (`RoundTrip ++ c) then
+      let info ← getConstInfoDefn c
+      let value ← compiled ns info.value
+      addAndCompile <| .defnDecl { info with name := `RoundTrip ++ c, value, all := [`RoundTrip ++ c] }
+  return e.replace fun
+    | .const c us => if c.getPrefix == ns then some (.const (`RoundTrip ++ c) us) else none
+    | _ => none
+
+unsafe def evalProgramUnsafe (name : Name) : MetaM Program := do
+  evalExpr Program (.const ``Program []) (← compiled name.getPrefix (.const name []))
+
+/-- The program that a certificate defines as `name`. -/
+@[implemented_by evalProgramUnsafe] opaque evalProgram (name : Name) : MetaM Program
+
+def bindTable (dir : System.FilePath) (table : Sem.Table) (program : Program) : IO Unit := do
   let entries ← dir.readDir
   let texts ← (entries.filter (·.fileName.endsWith ".json")).mapM (IO.FS.readFile ·.path)
   let (_, texts) := Anon.renumberAllWithNames texts
@@ -42,7 +63,7 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
   -- The certificate's program has the blocks of the memory at program start.
   -- Its values with undefined parts are carried as bytes (`Certificate.carriedInput`): that pass is trusted, and
   -- leaves a function without such a value as it is.
-  let source ← match Sem.withGlobals ⟨source, program.models⟩ with
+  let source ← match Sem.withGlobals { funcs := source, models := program.models } with
     | .ok s => pure (Certificate.carriedInput s.prog #[]).1.funcs
     | .error e => throw (IO.userError s!"{dir}: {e}")
   for f in program.funcs, g in source do
@@ -55,7 +76,7 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
 
 /-- `raw` is the program of the AIR files, each decoded as exported (`normalizeCanonical`, no rewrite). A function
 whose certificate is over values carried as bytes (another type table) has them here too, and no `_raw` theorem. -/
-def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
+def bindRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
   let entries ← dir.readDir
   let texts ← (entries.filter (·.fileName.endsWith ".json")).mapM (IO.FS.readFile ·.path)
   let (_, texts) := Anon.renumberAllWithNames texts
@@ -65,7 +86,7 @@ def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
   let source ← raw.funcs.mapM fun f => match decoded.find? (·.name == f.name) with
     | some g => pure g
     | none => throw (IO.userError s!"{f.name}: no golden AIR file")
-  let source ← match Sem.withGlobals ⟨source, raw.models⟩ with
+  let source ← match Sem.withGlobals { funcs := source, models := raw.models } with
     | .ok s =>
       let carried := (Certificate.carriedInput s.prog #[]).1.funcs
       pure <| ((s.prog.funcs.zip carried).zip raw.funcs).map fun ((g, c), f) =>
@@ -76,37 +97,45 @@ def checkRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
       throw (IO.userError s!"{f.name}: the exported program's AIR is not the golden AIR before the rewrites")
   IO.println s!"{dir}: {raw.funcs.size} exported AIR terms bound"
 
-#eval checkTable "tests/golden/atomics/air" Atomics.AirCert.table Atomics.AirCert.program
-#eval checkTable "tests/golden/atomics/air" Atomics.AirCert.concTable Atomics.AirCert.program
-#eval checkTable "tests/golden/basic/air" Basic.AirCert.table Basic.AirCert.program
-#eval checkTable "tests/golden/basic/air" Basic.AirCert.views Basic.AirCert.program
-#eval checkTable "tests/golden/errors/air" Errors.AirCert.table Errors.AirCert.program
-#eval checkTable "tests/golden/errors/air" Errors.AirCert.views Errors.AirCert.program
-#eval checkTable "tests/golden/floatconv/air" Floatconv.AirCert.table Floatconv.AirCert.program
-#eval checkTable "tests/golden/floats/air" Floats.AirCert.table Floats.AirCert.program
-#eval checkTable "tests/golden/floats/air" Floats.AirCert.views Floats.AirCert.program
-#eval checkTable "tests/golden/iogroup/air" Iogroup.AirCert.table Iogroup.AirCert.program
-#eval checkTable "tests/golden/iogroup/air" Iogroup.AirCert.concTable Iogroup.AirCert.program
-#eval checkTable "tests/golden/options/air" Options.AirCert.views Options.AirCert.program
-#eval checkTable "tests/golden/pointers/air" Pointers.AirCert.table Pointers.AirCert.program
-#eval checkTable "tests/golden/recursion/air" Recursion.AirCert.table Recursion.AirCert.program
-#eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.table Slices.AirCert.program
-#eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.views Slices.AirCert.program
-#eval checkTable "tests/golden/threads/air" Threads.AirCert.table Threads.AirCert.program
-#eval checkTable "tests/golden/threads/air" Threads.AirCert.concTable Threads.AirCert.program
-#eval checkTable "tests/golden/variants/air" Variants.AirCert.table Variants.AirCert.program
-#eval checkTable "tests/golden/vectors/air" Vectors.AirCert.table Vectors.AirCert.program
+def checkTable (dir : System.FilePath) (table : Sem.Table) (name : Name) : MetaM Unit := do
+  bindTable dir table (← evalProgram name)
 
-#eval checkRaw "tests/golden/atomics/air" Atomics.AirCert.rawProgram
-#eval checkRaw "tests/golden/basic/air" Basic.AirCert.rawProgram
-#eval checkRaw "tests/golden/errors/air" Errors.AirCert.rawProgram
-#eval checkRaw "tests/golden/floatconv/air" Floatconv.AirCert.rawProgram
-#eval checkRaw "tests/golden/floats/air" Floats.AirCert.rawProgram
-#eval checkRaw "tests/golden/iogroup/air" Iogroup.AirCert.rawProgram
-#eval checkRaw "tests/golden/options/air" Options.AirCert.rawProgram
-#eval checkRaw "tests/golden/pointers/air" Pointers.AirCert.rawProgram
-#eval checkRaw "tests/golden/recursion/air" Recursion.AirCert.rawProgram
-#eval checkRaw "tests/golden/0.17.1/slices/air" Slices.AirCert.rawProgram
-#eval checkRaw "tests/golden/threads/air" Threads.AirCert.rawProgram
-#eval checkRaw "tests/golden/variants/air" Variants.AirCert.rawProgram
-#eval checkRaw "tests/golden/vectors/air" Vectors.AirCert.rawProgram
+def checkRaw (dir : System.FilePath) (name : Name) : MetaM Unit := do
+  bindRaw dir (← evalProgram name)
+
+#eval checkTable "tests/golden/asm/air" Asm.AirCert.table ``Asm.AirCert.program
+#eval checkTable "tests/golden/atomics/air" Atomics.AirCert.table ``Atomics.AirCert.program
+#eval checkTable "tests/golden/atomics/air" Atomics.AirCert.concTable ``Atomics.AirCert.program
+#eval checkTable "tests/golden/basic/air" Basic.AirCert.table ``Basic.AirCert.program
+#eval checkTable "tests/golden/basic/air" Basic.AirCert.views ``Basic.AirCert.program
+#eval checkTable "tests/golden/errors/air" Errors.AirCert.table ``Errors.AirCert.program
+#eval checkTable "tests/golden/errors/air" Errors.AirCert.views ``Errors.AirCert.program
+#eval checkTable "tests/golden/floatconv/air" Floatconv.AirCert.table ``Floatconv.AirCert.program
+#eval checkTable "tests/golden/floats/air" Floats.AirCert.table ``Floats.AirCert.program
+#eval checkTable "tests/golden/floats/air" Floats.AirCert.views ``Floats.AirCert.program
+#eval checkTable "tests/golden/iogroup/air" Iogroup.AirCert.table ``Iogroup.AirCert.program
+#eval checkTable "tests/golden/iogroup/air" Iogroup.AirCert.concTable ``Iogroup.AirCert.program
+#eval checkTable "tests/golden/options/air" Options.AirCert.views ``Options.AirCert.program
+#eval checkTable "tests/golden/pointers/air" Pointers.AirCert.table ``Pointers.AirCert.program
+#eval checkTable "tests/golden/recursion/air" Recursion.AirCert.table ``Recursion.AirCert.program
+#eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.table ``Slices.AirCert.program
+#eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.views ``Slices.AirCert.program
+#eval checkTable "tests/golden/threads/air" Threads.AirCert.table ``Threads.AirCert.program
+#eval checkTable "tests/golden/threads/air" Threads.AirCert.concTable ``Threads.AirCert.program
+#eval checkTable "tests/golden/variants/air" Variants.AirCert.table ``Variants.AirCert.program
+#eval checkTable "tests/golden/vectors/air" Vectors.AirCert.table ``Vectors.AirCert.program
+
+#eval checkRaw "tests/golden/asm/air" ``Asm.AirCert.rawProgram
+#eval checkRaw "tests/golden/atomics/air" ``Atomics.AirCert.rawProgram
+#eval checkRaw "tests/golden/basic/air" ``Basic.AirCert.rawProgram
+#eval checkRaw "tests/golden/errors/air" ``Errors.AirCert.rawProgram
+#eval checkRaw "tests/golden/floatconv/air" ``Floatconv.AirCert.rawProgram
+#eval checkRaw "tests/golden/floats/air" ``Floats.AirCert.rawProgram
+#eval checkRaw "tests/golden/iogroup/air" ``Iogroup.AirCert.rawProgram
+#eval checkRaw "tests/golden/options/air" ``Options.AirCert.rawProgram
+#eval checkRaw "tests/golden/pointers/air" ``Pointers.AirCert.rawProgram
+#eval checkRaw "tests/golden/recursion/air" ``Recursion.AirCert.rawProgram
+#eval checkRaw "tests/golden/0.17.1/slices/air" ``Slices.AirCert.rawProgram
+#eval checkRaw "tests/golden/threads/air" ``Threads.AirCert.rawProgram
+#eval checkRaw "tests/golden/variants/air" ``Variants.AirCert.rawProgram
+#eval checkRaw "tests/golden/vectors/air" ``Vectors.AirCert.rawProgram

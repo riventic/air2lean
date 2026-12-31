@@ -157,6 +157,20 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "moves/air",
+      "source": "moves/moves.zig",
+      "filter": "moves.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "moves/variants/{version}/air",
+      "source": "moves/moves.zig",
+      "filter": "moves.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "digest/air",
       "source": "digest/digest.zig",
       "filter": "digest.",
@@ -181,6 +195,20 @@
       "out": "blocks/variants/{version}/air",
       "source": "blocks/blocks.zig",
       "filter": "blocks.",
+      "versions": ["0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "partial/air",
+      "source": "partial/partial.zig",
+      "filter": "partial.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "partial/variants/{version}/air",
+      "source": "partial/partial.zig",
+      "filter": "partial.",
       "versions": ["0.16.0", "0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },

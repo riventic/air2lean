@@ -114,6 +114,16 @@ theorem Folded.foldl {β : Type} [Inhabited β] {f : Nat → α → α} {g : α 
   subst hlo hn h
   rw [foldUp_congr fun u x _ _ => hf u x, foldUp_take g xs a (Nat.le_refl _), List.take_length]
 
+/-- **The exit of a loop that computes a recursive function `F` of the number of iterations**: the step takes `F u` to
+`F (u + 1)`. -/
+theorem Folded.eq_rec {f : Nat → α → α} {F : Nat → α} {lo n : Nat} {a b : α} (h : Folded f lo a n b) (hlo : lo = 0)
+    (h0 : a = F 0) (hs : ∀ u, F (u + 1) = f u (F u)) : b = F n := by
+  rw [folded_iff] at h
+  subst hlo h0 h
+  induction n with
+  | zero => exact foldUp_of_le (Nat.le_refl 0)
+  | succ n ih => rw [foldUp_succ (Nat.zero_le n), ih, hs]
+
 /-- `foldUp_take` over all items of an array. -/
 theorem foldUp_items {β : Type} [Inhabited β] (g : α → β → α) (xs : Array β) (a : α) :
     foldUp (fun u y => g y xs[u]!) 0 xs.size a = xs.foldl g a := by

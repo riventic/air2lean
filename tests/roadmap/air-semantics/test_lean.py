@@ -93,6 +93,7 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 # This file and the fixture of the rejected bindings, as the kill ledger names them (Q02).
 SELF = 'tests/roadmap/air-semantics/test_lean.py'
 DEPS = certificate_check.census.load('lean-deps')
+QUERY = certificate_check.census.load('certificate-query')
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
@@ -106,6 +107,17 @@ MUTATIONS = {
     # The step policy table (`Eval.tickPolicies_of`): a function that is said to loop.
     'policy-loop-flag': ('Errors', 'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := false, entry := false, frame := false })',
                          'theorem policies : program.tickPolicies =\n    #[("errors.digitOrZero", { loop := true, entry := false, frame := false })', 'policies', 'once'),
+    # What it is composed of: a row without a callee, a row that says that the function uses memory, a table with a
+    # recursive function, a function looked up at another one's place.
+    'policy-row-callee': ('Errors', ' source_0\n    ⟨2, false, false, false, false, [1], [], [1]⟩',
+                          ' source_0\n    ⟨2, false, false, false, false, [], [], [1]⟩', 'policies_row_0', 'once'),
+    'policy-row-memory': ('Errors', ' source_2\n    ⟨0, false,', ' source_2\n    ⟨0, true,', 'policies_row_2', 'once'),
+    'policy-table-recursive': ('Errors', ' policies_rows [] [] =\n    [⟨false,', ' policies_rows [] [] =\n    [⟨true,',
+                               'policies_table', 'once'),
+    'policy-lookup-place': ('Errors', 'lookup_of_place policies_names 0 rfl rfl', 'lookup_of_place policies_names 1 rfl rfl',
+                            'lookup_digitOrZero', 'once'),
+    # The equation of a call's answer (`Sem.answer_at`) at another name's place.
+    'gen-equation-place': ('Errors', 'answer_at gen_names 0 rfl args', 'answer_at gen_names 1 rfl args', 'gen_at_0', 'once'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
     'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
     'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
@@ -297,10 +309,12 @@ BUILT, BUILD_LOCK = set(), threading.Lock()
 
 def build_imports(path):
     """Lake builds the library modules that `path` imports: a generated module or certificate imports some that
-    nothing else of a checkout has built (the OS rows, the rules of one kind of value)."""
+    nothing else of a checkout has built (the OS rows, the rules of one kind of value). Not while a translation beside it
+    queries the compiler over the same library (scripts/certificate-query.py)."""
     with BUILD_LOCK:  # Lake has no lock of its own
         if missing := sorted(m for m in DEPS.imports(path) - BUILT if m.split('.')[0] in DEPS.lib_roots()):
-            subprocess.run(['lake', 'build', *missing], cwd=ROOT, check=True)
+            with QUERY.library_lock(ROOT, exclusive=True):
+                subprocess.run(['lake', 'build', *missing], cwd=ROOT, check=True)
             BUILT.update(missing)
 
 
@@ -404,7 +418,7 @@ def reject_first(name, mutated, theorem, tmp):
     output = result.stdout + result.stderr
     assert result.returncode != 0, f'mutant {name} ({theorem}) still checks'
     lines = mutated.splitlines()
-    start = next(i for i, l in enumerate(lines) if l.startswith(f'theorem {theorem} '))
+    start = next(i for i, l in enumerate(lines) if l.removeprefix('@[local air_sem] ').startswith(f'theorem {theorem} '))
     end = next(i for i in range(start + 1, len(lines)) if lines[i] == '')
     errors = [int(l.split(':')[1]) for l in output.splitlines()
               if l.startswith(str(mutant)) and ': error' in l]
@@ -1344,6 +1358,9 @@ DISPATCH_MUTANTS = {
         [('  if p.isModel name then ConcM.shared (modelCall p name args)\n',
           '  if p.isModel name then ConcM.liftMem (modelCall p name args)\n'),
          ('G name args = ConcM.shared (H name args)', 'G name args = ConcM.liftMem (H name args)'),
+         ('  if p.isModel name then ConcM.shared (H name args)', '  if p.isModel name then ConcM.liftMem (H name args)'),
+         ('    ConcM.shared x = others', '    ConcM.liftMem x = others'),
+         ('    (if p.isModel name then ConcM.shared (H name args)', '    (if p.isModel name then ConcM.liftMem (H name args)'),
          ('show (if p.isModel name then ConcM.shared (', 'show (if p.isModel name then ConcM.liftMem ('),
          ('exact shared_mono (hH name args)',
           'exact ConcM.monotone_liftMem (fun x : MemM Value => x) monotone_id _ _ (hH name args)'),
@@ -1429,7 +1446,8 @@ def check_registry(binary, tmp):
     print(f'model registries: {len(expected)} certified functions beside models and {len(certified)} '
           'beside an open interface check')
     # The program of the certificate without its models: a call of one is no step on memory any more.
-    dropped, count = re.subn(r'(?s)(\ndef program : _root_\.Air2Lean\.Program := ⟨#\[[^\]]*\], ).*?⟩\n\n', r'\1#[]⟩\n\n', source)
+    dropped, count = re.subn(r'(?s)(\ndef program : _root_\.Air2Lean\.Program := \{ funcs := #\[[^\]]*\], models := ).*? \}\n\n',
+                             r'\1#[] }\n\n', source)
     assert count == 1, source[:2000]
     target, count = re.subn(r'(\ntheorem policies_targets_0 :\n.*\n      \[)(\] :=\n)', r'\1"pair.swap"\2', open_cert.read_text())
     assert count == 1, open_cert
@@ -1501,6 +1519,36 @@ def check_regressions():
         assert result.returncode == 0, result.stdout + result.stderr
 
 
+# The options of a deep quotation of an exported function after its comment, which is no Lean syntax.
+COMMENT_FIRST = re.compile(r'^(set_option maxRecDepth \d+ in\n)(/-- .* -/\n)(?=noncomputable def raw_)', re.M)
+
+
+def check_long_quotation(binary, tmp):
+    """A certificate reduces its quoted functions and never runs them (`noncomputable`): Lean's compiler does not
+    get through the quotation of a long function, here the compression functions of SHA-2."""
+    _, cert, _ = certify(binary, ROOT / 'tests/roadmap/std-sha2/air/linux/0.15.2', tmp, 'LongQuotation', 'sha2.')
+    source = re.sub(r'^import LongQuotationGen\n', '', cert.read_text(), flags=re.M)
+    program = source.index('\n\n', source.index('\ndef program : '))
+    exported = re.findall(r'^(?:set_option maxRecDepth \d+ in\n)?/-- [^\n]* -/\nnoncomputable def raw_\d+ : .*?\n\n', source, re.M | re.S)
+    assert len(exported) == len(re.findall(r'def raw_\d+ : ', source)), 'every exported function'
+    text = '\n\n'.join((source[:program], *exported, 'end LongQuotation.AirCert\n'))
+    quotations = tmp / 'Quotations.lean'
+    quotations.write_text(text)
+    check_certificate(quotations, tmp)
+    print(f'long quotations: std-sha2 elaborates, with {len(exported)} exported functions')
+    after_comment, count = COMMENT_FIRST.subn(r'\2\1', text)
+    assert count, 'no deep quotation of an exported function'
+    for name, mutated, error in (
+            ('quotation-compiled', text.replace('noncomputable ', ''), 'maximum recursion depth has been reached'),
+            ('quotation-option-after-comment', after_comment, "unexpected token 'set_option'")):
+        mutant = tmp / f'Mutant-{name}.lean'
+        mutant.write_text(mutated)
+        result = run_certificate(mutant, tmp)
+        assert result.returncode != 0 and error in result.stdout, (name, result.stdout[-2000:], result.stderr[-2000:])
+        log_kill(SELF, name, SELF)
+        print(f'mutant {name}: rejected')
+
+
 def check_round_trip():
     fixture = ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean'
     result = lean(fixture)
@@ -1538,7 +1586,7 @@ def main():
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_carried, check_struct_values, check_union_values, check_array_values, check_bit_operations,
                      check_globals, check_atomic_arms, check_spawns, check_sync, check_modeled_panic_cycle,
-                     check_places, check_registry, check_casts, check_compares, check_parts)])
+                     check_places, check_registry, check_casts, check_compares, check_parts, check_long_quotation)])
     print('AIR semantics Lean checks passed')
 
 

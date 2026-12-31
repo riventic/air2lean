@@ -114,7 +114,7 @@
       }
     ]
   },
-  "waiting_proof_modules": 60,
+  "waiting_proof_modules": 21,
   "workloads": [
     {
       "id": "basic",
@@ -845,8 +845,12 @@
         "Proofs.Shared.Handoff.Start",
         "Proofs.Shared.Handoff.Steps",
         "Proofs.Shared.Handoff.ThreadCode",
+        "Proofs.Shared.Handoff.ThreadForms",
+        "Proofs.Shared.Handoff.ThreadInv",
         "Proofs.Shared.MutexCounter.Protocol",
         "Proofs.Shared.MutexCounter.ThreadCode",
+        "Proofs.Shared.MutexCounter.ThreadForms",
+        "Proofs.Shared.MutexCounter.ThreadInv",
         "Proofs.Threadsync.Cond",
         "Proofs.Threadsync.CondCode",
         "Proofs.Threadsync.Deadline",
@@ -871,130 +875,113 @@
       ],
       "budget": {
         "recorded": {
-          "revision": "446c159cf85bfe6666fae5e35d97c9955bea2745",
-          "recorded_at": "2026-11-25T07:42:56+00:00",
-          "translator_sha256": "3f134368ed4a9aaf4757aed32c81896170b70794fe16ba372c586862c2c1eaea"
+          "revision": "28f2779d311d07498e03ce51f83b5762812813ee",
+          "recorded_at": "2026-12-30T19:27:58+00:00",
+          "translator_sha256": "d0eb0496a5bff447b031bd02ee9c7412a42406f3f410149d0e8526dbdbfdd72f"
         },
         "output": {
-          "bytes": 91752,
-          "sha256": "d0a37e15b281a3384ef2f5e50adefa38f0e0959deac4e8789f0219ebec304a4b",
+          "bytes": 109208,
+          "sha256": "e0027c51d7f32d40a9f16bcd69175f333f3596ab7651229d4cfb9651d1e041da",
           "matches_reference": true,
-          "functions": 43,
-          "input_bytes": 498365
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"none\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"apple_m1\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm\",\"zcz\",\"zcz_gp\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"aarch64-macos.13.0...15.6-none\",\"zig_version\":\"0.15.2\"}}",
+          "functions": 52,
+          "input_bytes": 610890
         },
         "phases": {
           "check": {
-            "baseline_seconds": 0.013441,
-            "max_seconds": 0.263,
-            "portable_max_seconds": 1.013
+            "baseline_seconds": 0.035004,
+            "max_seconds": 0.285,
+            "portable_max_seconds": 1.035
           },
           "elaborate": {
-            "baseline_seconds": 4.4891,
-            "max_seconds": 14.489,
-            "portable_max_seconds": 34.489,
-            "baseline_peak_rss_kib": 985416,
-            "max_peak_rss_kib": 1281040,
-            "portable_max_peak_rss_kib": 1970832,
-            "baseline_ratio": 0.601,
-            "max_ratio": 2.601
+            "baseline_seconds": 4.8665,
+            "max_seconds": 14.867,
+            "portable_max_seconds": 34.867,
+            "baseline_peak_rss_kib": 1037888,
+            "max_peak_rss_kib": 1349254,
+            "portable_max_peak_rss_kib": 2075776,
+            "baseline_ratio": 0.65,
+            "max_ratio": 2.65
           },
           "emit": {
-            "baseline_seconds": 0.047617,
-            "max_seconds": 0.298,
-            "portable_max_seconds": 1.048
+            "baseline_seconds": 0.072171,
+            "max_seconds": 0.322,
+            "portable_max_seconds": 1.072
           },
           "normalize": {
-            "baseline_seconds": 0.005423,
-            "max_seconds": 0.255,
-            "portable_max_seconds": 1.005
+            "baseline_seconds": 0.00893,
+            "max_seconds": 0.259,
+            "portable_max_seconds": 1.009
           },
           "parse": {
-            "baseline_seconds": 0.018132,
-            "max_seconds": 0.268,
-            "portable_max_seconds": 1.018
+            "baseline_seconds": 0.023143,
+            "max_seconds": 0.273,
+            "portable_max_seconds": 1.023
           },
           "proof.cold": {
-            "baseline_seconds": 79.1839,
-            "max_seconds": 118.776,
-            "portable_max_seconds": 475.103,
-            "baseline_peak_rss_kib": 2832544,
-            "max_peak_rss_kib": 3682307,
-            "portable_max_peak_rss_kib": 5665088,
-            "baseline_ratio": 10.595,
-            "max_ratio": 21.189
+            "baseline_seconds": 91.0974,
+            "max_seconds": 136.646,
+            "portable_max_seconds": 546.584,
+            "baseline_peak_rss_kib": 3209932,
+            "max_peak_rss_kib": 4172911,
+            "portable_max_peak_rss_kib": 6419864,
+            "baseline_ratio": 12.173,
+            "max_ratio": 24.346
           },
           "proof.warm": {
-            "baseline_seconds": 0.1368,
-            "max_seconds": 10.137,
-            "portable_max_seconds": 30.137,
-            "baseline_peak_rss_kib": 126780,
-            "max_peak_rss_kib": 388924,
-            "portable_max_peak_rss_kib": 651068,
+            "baseline_seconds": 0.1352,
+            "max_seconds": 10.135,
+            "portable_max_seconds": 30.135,
+            "baseline_peak_rss_kib": 127060,
+            "max_peak_rss_kib": 389204,
+            "portable_max_peak_rss_kib": 651348,
             "baseline_ratio": 0.018,
             "max_ratio": 2.018
           },
           "translate.cold": {
-            "baseline_seconds": 0.1265,
-            "max_seconds": 0.377,
-            "portable_max_seconds": 1.265,
-            "baseline_peak_rss_kib": 83512,
-            "max_peak_rss_kib": 149048,
-            "portable_max_peak_rss_kib": 250536
+            "baseline_seconds": 0.192,
+            "max_seconds": 0.442,
+            "portable_max_seconds": 1.92,
+            "baseline_peak_rss_kib": 91160,
+            "max_peak_rss_kib": 156696,
+            "portable_max_peak_rss_kib": 273480
           },
           "translate.warm": {
-            "baseline_seconds": 0.1334,
-            "max_seconds": 0.383,
-            "portable_max_seconds": 1.334,
-            "baseline_peak_rss_kib": 83512,
-            "max_peak_rss_kib": 149048,
-            "portable_max_peak_rss_kib": 250536
-          }
-        },
-        "modules": {
-          "Proofs.Threadsync.Gen": {
-            "baseline_seconds": 5.7476,
-            "baseline_ratio": 0.769,
-            "max_ratio": 1.769
-          },
-          "Proofs.Threadsync.Handoff": {
-            "baseline_seconds": 9.9553,
-            "baseline_ratio": 1.332,
-            "max_ratio": 2.664
-          },
-          "Proofs.Threadsync.Mutex": {
-            "baseline_seconds": 4.1424,
-            "baseline_ratio": 0.554,
-            "max_ratio": 1.554
-          },
-          "Proofs.Threadsync.WaitGroup": {
-            "baseline_seconds": 12.1574,
-            "baseline_ratio": 1.627,
-            "max_ratio": 3.253
-          },
-          "Proofs.Threadsync.WaitGroup.Main": {
-            "baseline_seconds": 2.6441,
-            "baseline_ratio": 0.354,
-            "max_ratio": 1.354
-          },
-          "Proofs.Threadsync.WaitGroup.Task": {
-            "baseline_seconds": 9.6521,
-            "baseline_ratio": 1.291,
-            "max_ratio": 2.583
-          },
-          "Proofs.Threadsync.WaitGroup.Wait": {
-            "baseline_seconds": 28.1849,
-            "baseline_ratio": 3.771,
-            "max_ratio": 7.542
+            "baseline_seconds": 0.1965,
+            "max_seconds": 0.447,
+            "portable_max_seconds": 1.965,
+            "baseline_peak_rss_kib": 89984,
+            "max_peak_rss_kib": 155520,
+            "portable_max_peak_rss_kib": 269952
           }
         },
         "proof_modules": [
+          "Proofs.Shared.Handoff.Layout",
+          "Proofs.Shared.Handoff.Ops",
+          "Proofs.Shared.Handoff.Protocol",
+          "Proofs.Shared.Handoff.Start",
+          "Proofs.Shared.Handoff.Steps",
+          "Proofs.Shared.Handoff.ThreadCode",
+          "Proofs.Shared.Handoff.ThreadForms",
+          "Proofs.Shared.Handoff.ThreadInv",
+          "Proofs.Shared.MutexCounter.Protocol",
           "Proofs.Shared.MutexCounter.ThreadCode",
+          "Proofs.Shared.MutexCounter.ThreadForms",
+          "Proofs.Shared.MutexCounter.ThreadInv",
+          "Proofs.Threadsync.Cond",
+          "Proofs.Threadsync.CondCode",
           "Proofs.Threadsync.Deadline",
+          "Proofs.Threadsync.DeadlineInit",
+          "Proofs.Threadsync.Event",
+          "Proofs.Threadsync.EventCode",
+          "Proofs.Threadsync.Futex",
           "Proofs.Threadsync.Gen",
           "Proofs.Threadsync.Handoff",
           "Proofs.Threadsync.Mutex",
+          "Proofs.Threadsync.ThreadMutex",
           "Proofs.Threadsync.WaitGroup",
           "Proofs.Threadsync.WaitGroup.Code",
+          "Proofs.Threadsync.WaitGroup.Group",
           "Proofs.Threadsync.WaitGroup.Join",
           "Proofs.Threadsync.WaitGroup.Main",
           "Proofs.Threadsync.WaitGroup.Protocol",
@@ -1003,12 +990,62 @@
           "Proofs.Threadsync.WaitGroup.Task",
           "Proofs.Threadsync.WaitGroup.Wait"
         ],
-        "accepted_output": {
-          "bytes": 109208,
-          "sha256": "e0027c51d7f32d40a9f16bcd69175f333f3596ab7651229d4cfb9651d1e041da",
-          "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"none\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"apple_m1\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm\",\"zcz\",\"zcz_gp\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"aarch64-macos.13.0...15.6-none\",\"zig_version\":\"0.15.2\"}}"
+        "modules": {
+          "Proofs.Shared.Handoff.Protocol": {
+            "baseline_seconds": 2.2443,
+            "baseline_ratio": 0.3,
+            "max_ratio": 1.3
+          },
+          "Proofs.Shared.Handoff.ThreadCode": {
+            "baseline_seconds": 5.9451,
+            "baseline_ratio": 0.794,
+            "max_ratio": 1.794
+          },
+          "Proofs.Shared.MutexCounter.ThreadCode": {
+            "baseline_seconds": 3.7423,
+            "baseline_ratio": 0.5,
+            "max_ratio": 1.5
+          },
+          "Proofs.Threadsync.CondCode": {
+            "baseline_seconds": 4.4466,
+            "baseline_ratio": 0.594,
+            "max_ratio": 1.594
+          },
+          "Proofs.Threadsync.EventCode": {
+            "baseline_seconds": 2.6428,
+            "baseline_ratio": 0.353,
+            "max_ratio": 1.353
+          },
+          "Proofs.Threadsync.Gen": {
+            "baseline_seconds": 5.647,
+            "baseline_ratio": 0.755,
+            "max_ratio": 1.755
+          },
+          "Proofs.Threadsync.Handoff": {
+            "baseline_seconds": 15.9629,
+            "baseline_ratio": 2.133,
+            "max_ratio": 4.266
+          },
+          "Proofs.Threadsync.Mutex": {
+            "baseline_seconds": 3.2428,
+            "baseline_ratio": 0.433,
+            "max_ratio": 1.433
+          },
+          "Proofs.Threadsync.WaitGroup": {
+            "baseline_seconds": 5.9454,
+            "baseline_ratio": 0.794,
+            "max_ratio": 1.794
+          },
+          "Proofs.Threadsync.WaitGroup.Code": {
+            "baseline_seconds": 16.1639,
+            "baseline_ratio": 2.16,
+            "max_ratio": 4.32
+          },
+          "Proofs.Threadsync.WaitGroup.Task": {
+            "baseline_seconds": 2.7408,
+            "baseline_ratio": 0.366,
+            "max_ratio": 1.366
+          }
         }
       }
     },
@@ -1119,11 +1156,11 @@
           "Proofs.Asm.Proofs"
         ],
         "accepted_output": {
-          "bytes": 4928,
-          "sha256": "eab97180a9d9379d58fcdd15d6403440921d3bca71216c37b9d16d280dad042b",
+          "bytes": 4920,
+          "sha256": "0786baa3bc73013c9c4814e98acc43559d5f94af537e3d105c5c32c6a6aa42ec",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}"
+          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}",
+          "revision": "83ac09ad3414d5e3e06d9660ff8d5d3dd40ff21a"
         }
       }
     },
@@ -1618,107 +1655,111 @@
       "reference_gen": "Proofs/Iogroup/Gen.lean",
       "proof_modules": [
         "Proofs.Iogroup.Counter",
+        "Proofs.Iogroup.CounterInv",
+        "Proofs.Iogroup.CounterSteps",
         "Proofs.Iogroup.Gen",
         "Proofs.Iogroup.Lock"
       ],
       "budget": {
         "recorded": {
-          "revision": "446c159cf85bfe6666fae5e35d97c9955bea2745",
-          "recorded_at": "2026-11-25T07:42:56+00:00",
-          "translator_sha256": "3f134368ed4a9aaf4757aed32c81896170b70794fe16ba372c586862c2c1eaea"
+          "revision": "28f2779d311d07498e03ce51f83b5762812813ee",
+          "recorded_at": "2026-12-30T19:43:47+00:00",
+          "translator_sha256": "d0eb0496a5bff447b031bd02ee9c7412a42406f3f410149d0e8526dbdbfdd72f"
         },
         "output": {
-          "bytes": 19153,
-          "sha256": "b978641e6c4fd14771966d6296a0657fcf3ccb19323ed5960e50aea4e47dfe48",
+          "bytes": 19179,
+          "sha256": "6c61f3df5fcb3da218738900fcda174650389c2337778d7079516783d174794c",
           "matches_reference": true,
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}",
           "functions": 8,
-          "input_bytes": 415948
+          "input_bytes": 448813
         },
         "phases": {
           "check": {
-            "baseline_seconds": 0.002843,
-            "max_seconds": 0.253,
-            "portable_max_seconds": 1.003
+            "baseline_seconds": 0.004488,
+            "max_seconds": 0.254,
+            "portable_max_seconds": 1.004
           },
           "elaborate": {
-            "baseline_seconds": 1.1138,
-            "max_seconds": 11.114,
-            "portable_max_seconds": 31.114,
-            "baseline_peak_rss_kib": 863224,
-            "max_peak_rss_kib": 1125368,
-            "portable_max_peak_rss_kib": 1726448,
-            "baseline_ratio": 0.149,
-            "max_ratio": 2.149
+            "baseline_seconds": 1.6957,
+            "max_seconds": 11.696,
+            "portable_max_seconds": 31.696,
+            "baseline_peak_rss_kib": 885240,
+            "max_peak_rss_kib": 1150812,
+            "portable_max_peak_rss_kib": 1770480,
+            "baseline_ratio": 0.226,
+            "max_ratio": 2.226
           },
           "emit": {
-            "baseline_seconds": 0.007554,
-            "max_seconds": 0.258,
-            "portable_max_seconds": 1.008
+            "baseline_seconds": 0.010013,
+            "max_seconds": 0.26,
+            "portable_max_seconds": 1.01
           },
           "normalize": {
-            "baseline_seconds": 0.001245,
-            "max_seconds": 0.251,
-            "portable_max_seconds": 1.001
+            "baseline_seconds": 0.001689,
+            "max_seconds": 0.252,
+            "portable_max_seconds": 1.002
           },
           "parse": {
-            "baseline_seconds": 0.006789,
-            "max_seconds": 0.257,
-            "portable_max_seconds": 1.007
+            "baseline_seconds": 0.010467,
+            "max_seconds": 0.26,
+            "portable_max_seconds": 1.01
           },
           "proof.cold": {
-            "baseline_seconds": 7.7601,
-            "max_seconds": 17.76,
-            "portable_max_seconds": 46.561,
-            "baseline_peak_rss_kib": 2468784,
-            "max_peak_rss_kib": 3209419,
-            "portable_max_peak_rss_kib": 4937568,
-            "baseline_ratio": 1.038,
-            "max_ratio": 3.038
+            "baseline_seconds": 19.374,
+            "max_seconds": 29.374,
+            "portable_max_seconds": 116.244,
+            "baseline_peak_rss_kib": 3239456,
+            "max_peak_rss_kib": 4211292,
+            "portable_max_peak_rss_kib": 6478912,
+            "baseline_ratio": 2.581,
+            "max_ratio": 5.163
           },
           "proof.warm": {
-            "baseline_seconds": 0.1359,
-            "max_seconds": 10.136,
-            "portable_max_seconds": 30.136,
-            "baseline_peak_rss_kib": 126776,
-            "max_peak_rss_kib": 388920,
-            "portable_max_peak_rss_kib": 651064,
+            "baseline_seconds": 0.1354,
+            "max_seconds": 10.135,
+            "portable_max_seconds": 30.135,
+            "baseline_peak_rss_kib": 127024,
+            "max_peak_rss_kib": 389168,
+            "portable_max_peak_rss_kib": 651312,
             "baseline_ratio": 0.018,
             "max_ratio": 2.018
           },
           "translate.cold": {
-            "baseline_seconds": 0.0701,
-            "max_seconds": 0.32,
-            "portable_max_seconds": 1.07,
-            "baseline_peak_rss_kib": 80048,
-            "max_peak_rss_kib": 145584,
-            "portable_max_peak_rss_kib": 240144
+            "baseline_seconds": 0.0785,
+            "max_seconds": 0.329,
+            "portable_max_seconds": 1.079,
+            "baseline_peak_rss_kib": 83220,
+            "max_peak_rss_kib": 148756,
+            "portable_max_peak_rss_kib": 249660
           },
           "translate.warm": {
-            "baseline_seconds": 0.0707,
-            "max_seconds": 0.321,
-            "portable_max_seconds": 1.071,
-            "baseline_peak_rss_kib": 79412,
-            "max_peak_rss_kib": 144948,
-            "portable_max_peak_rss_kib": 238236
-          }
-        },
-        "modules": {
-          "Proofs.Iogroup.Counter": {
-            "baseline_seconds": 6.4505,
-            "baseline_ratio": 0.863,
-            "max_ratio": 1.863
+            "baseline_seconds": 0.0826,
+            "max_seconds": 0.333,
+            "portable_max_seconds": 1.083,
+            "baseline_peak_rss_kib": 84628,
+            "max_peak_rss_kib": 150164,
+            "portable_max_peak_rss_kib": 253884
           }
         },
         "proof_modules": [
           "Proofs.Iogroup.Counter",
-          "Proofs.Iogroup.Gen"
+          "Proofs.Iogroup.CounterInv",
+          "Proofs.Iogroup.CounterSteps",
+          "Proofs.Iogroup.Gen",
+          "Proofs.Iogroup.Lock"
         ],
-        "accepted_output": {
-          "bytes": 19179,
-          "sha256": "6c61f3df5fcb3da218738900fcda174650389c2337778d7079516783d174794c",
-          "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}"
+        "modules": {
+          "Proofs.Iogroup.Counter": {
+            "baseline_seconds": 8.5513,
+            "baseline_ratio": 1.139,
+            "max_ratio": 2.279
+          },
+          "Proofs.Iogroup.CounterSteps": {
+            "baseline_seconds": 5.9489,
+            "baseline_ratio": 0.793,
+            "max_ratio": 1.793
+          }
         }
       }
     },
@@ -2076,6 +2117,8 @@
         "Proofs.Shared.Counted.Loop",
         "Proofs.Shared.Counted.Site",
         "Proofs.Shared.Handoff.IoCode",
+        "Proofs.Shared.Handoff.IoForms",
+        "Proofs.Shared.Handoff.IoInv",
         "Proofs.Shared.MutexCounter.IoCode",
         "Proofs.Sync.Cond",
         "Proofs.Sync.Event",
@@ -2104,132 +2147,169 @@
       ],
       "budget": {
         "recorded": {
-          "revision": "446c159cf85bfe6666fae5e35d97c9955bea2745",
-          "recorded_at": "2026-11-25T07:42:56+00:00",
-          "translator_sha256": "3f134368ed4a9aaf4757aed32c81896170b70794fe16ba372c586862c2c1eaea"
+          "revision": "28f2779d311d07498e03ce51f83b5762812813ee",
+          "recorded_at": "2026-12-30T19:15:40+00:00",
+          "translator_sha256": "d0eb0496a5bff447b031bd02ee9c7412a42406f3f410149d0e8526dbdbfdd72f"
         },
         "output": {
-          "bytes": 58959,
-          "sha256": "041d31e092e77b7e17196540f3a2854b4879d3021aa124073ff72171dadaa858",
-          "matches_reference": null,
-          "functions": 26,
-          "input_bytes": 1597117
+          "bytes": 79023,
+          "sha256": "bc6297b0d984c2a8d38ffb98b86eb2b3f6358ced0a20e74b1b90dea81d78a709",
+          "matches_reference": true,
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}",
+          "functions": 33,
+          "input_bytes": 2324451
         },
         "phases": {
           "check": {
-            "baseline_seconds": 0.011388,
-            "max_seconds": 0.261,
-            "portable_max_seconds": 1.011
+            "baseline_seconds": 0.022703,
+            "max_seconds": 0.273,
+            "portable_max_seconds": 1.023
           },
           "elaborate": {
-            "baseline_seconds": 3.1015,
-            "max_seconds": 13.101,
-            "portable_max_seconds": 33.102,
-            "baseline_peak_rss_kib": 931040,
-            "max_peak_rss_kib": 1210352,
-            "portable_max_peak_rss_kib": 1862080,
-            "baseline_ratio": 0.415,
-            "max_ratio": 2.415
+            "baseline_seconds": 4.3175,
+            "max_seconds": 14.317,
+            "portable_max_seconds": 34.318,
+            "baseline_peak_rss_kib": 987144,
+            "max_peak_rss_kib": 1283287,
+            "portable_max_peak_rss_kib": 1974288,
+            "baseline_ratio": 0.56,
+            "max_ratio": 2.56
           },
           "emit": {
-            "baseline_seconds": 0.03143,
-            "max_seconds": 0.281,
-            "portable_max_seconds": 1.031
+            "baseline_seconds": 0.05628,
+            "max_seconds": 0.306,
+            "portable_max_seconds": 1.056
           },
           "normalize": {
-            "baseline_seconds": 0.004435,
-            "max_seconds": 0.254,
-            "portable_max_seconds": 1.004
+            "baseline_seconds": 0.007742,
+            "max_seconds": 0.258,
+            "portable_max_seconds": 1.008
           },
           "parse": {
-            "baseline_seconds": 0.027414,
-            "max_seconds": 0.277,
-            "portable_max_seconds": 1.027
+            "baseline_seconds": 0.052289,
+            "max_seconds": 0.302,
+            "portable_max_seconds": 1.052
           },
           "proof.cold": {
-            "baseline_seconds": 64.8634,
-            "max_seconds": 97.295,
-            "portable_max_seconds": 389.18,
-            "baseline_peak_rss_kib": 5532136,
-            "max_peak_rss_kib": 7191776,
-            "portable_max_peak_rss_kib": 11064272,
-            "baseline_ratio": 8.679,
-            "max_ratio": 17.357
+            "baseline_seconds": 173.9686,
+            "max_seconds": 260.953,
+            "portable_max_seconds": 1043.812,
+            "baseline_peak_rss_kib": 5643052,
+            "max_peak_rss_kib": 7335967,
+            "portable_max_peak_rss_kib": 11286104,
+            "baseline_ratio": 22.548,
+            "max_ratio": 45.096
           },
           "proof.warm": {
-            "baseline_seconds": 0.1364,
-            "max_seconds": 10.136,
-            "portable_max_seconds": 30.136,
-            "baseline_peak_rss_kib": 126776,
-            "max_peak_rss_kib": 388920,
-            "portable_max_peak_rss_kib": 651064,
+            "baseline_seconds": 0.1374,
+            "max_seconds": 10.137,
+            "portable_max_seconds": 30.137,
+            "baseline_peak_rss_kib": 124984,
+            "max_peak_rss_kib": 387128,
+            "portable_max_peak_rss_kib": 649272,
             "baseline_ratio": 0.018,
             "max_ratio": 2.018
           },
           "translate.cold": {
-            "baseline_seconds": 0.1942,
-            "max_seconds": 0.444,
-            "portable_max_seconds": 1.942,
-            "baseline_peak_rss_kib": 88888,
-            "max_peak_rss_kib": 154424,
-            "portable_max_peak_rss_kib": 266664
+            "baseline_seconds": 0.3142,
+            "max_seconds": 0.628,
+            "portable_max_seconds": 3.142,
+            "baseline_peak_rss_kib": 108168,
+            "max_peak_rss_kib": 173704,
+            "portable_max_peak_rss_kib": 324504
           },
           "translate.warm": {
-            "baseline_seconds": 0.2053,
-            "max_seconds": 0.455,
-            "portable_max_seconds": 2.053,
-            "baseline_peak_rss_kib": 90300,
-            "max_peak_rss_kib": 155836,
-            "portable_max_peak_rss_kib": 270900
-          }
-        },
-        "modules": {
-          "Proofs.Sync.Gen": {
-            "baseline_seconds": 3.8457,
-            "baseline_ratio": 0.515,
-            "max_ratio": 1.515
-          },
-          "Proofs.Sync.Handoff": {
-            "baseline_seconds": 17.7701,
-            "baseline_ratio": 2.378,
-            "max_ratio": 4.755
-          },
-          "Proofs.Sync.Mailbox": {
-            "baseline_seconds": 2.7422,
-            "baseline_ratio": 0.367,
-            "max_ratio": 1.367
-          },
-          "Proofs.Sync.Mutex": {
-            "baseline_seconds": 9.9561,
-            "baseline_ratio": 1.332,
-            "max_ratio": 2.664
-          },
-          "Proofs.Sync.SemCounter": {
-            "baseline_seconds": 23.0809,
-            "baseline_ratio": 3.088,
-            "max_ratio": 6.176
-          },
-          "Proofs.Sync.SnapshotCache": {
-            "baseline_seconds": 8.8491,
-            "baseline_ratio": 1.184,
-            "max_ratio": 2.368
+            "baseline_seconds": 0.3195,
+            "max_seconds": 0.639,
+            "portable_max_seconds": 3.195,
+            "baseline_peak_rss_kib": 108416,
+            "max_peak_rss_kib": 173952,
+            "portable_max_peak_rss_kib": 325248
           }
         },
         "proof_modules": [
+          "Proofs.Shared.Counted.Loop",
+          "Proofs.Shared.Counted.Site",
+          "Proofs.Shared.Handoff.IoCode",
+          "Proofs.Shared.Handoff.IoForms",
+          "Proofs.Shared.Handoff.IoInv",
+          "Proofs.Shared.MutexCounter.IoCode",
+          "Proofs.Sync.Cond",
+          "Proofs.Sync.Event",
           "Proofs.Sync.Gen",
           "Proofs.Sync.Handoff",
+          "Proofs.Sync.IoMutex",
+          "Proofs.Sync.IoSemaphore",
           "Proofs.Sync.Mailbox",
+          "Proofs.Sync.Mailbox.Code",
+          "Proofs.Sync.Mailbox.Main",
+          "Proofs.Sync.Mailbox.Protocol",
+          "Proofs.Sync.Mailbox.Start",
+          "Proofs.Sync.Mailbox.Steps",
           "Proofs.Sync.Mutex",
           "Proofs.Sync.Proofs",
+          "Proofs.Sync.Runs",
           "Proofs.Sync.SemCounter",
-          "Proofs.Sync.SnapshotCache"
+          "Proofs.Sync.SemCounter.Code",
+          "Proofs.Sync.SemCounter.Mem",
+          "Proofs.Sync.SemCounter.Ops",
+          "Proofs.Sync.SemCounter.Protocol",
+          "Proofs.Sync.SemCounter.Start",
+          "Proofs.Sync.SemCounter.Steps",
+          "Proofs.Sync.SnapshotCache",
+          "Proofs.Sync.SnapshotCache.Client"
         ],
-        "accepted_output": {
-          "bytes": 79023,
-          "sha256": "bc6297b0d984c2a8d38ffb98b86eb2b3f6358ced0a20e74b1b90dea81d78a709",
-          "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}"
+        "modules": {
+          "Proofs.Shared.Handoff.IoCode": {
+            "baseline_seconds": 20.0757,
+            "baseline_ratio": 2.602,
+            "max_ratio": 5.204
+          },
+          "Proofs.Shared.MutexCounter.IoCode": {
+            "baseline_seconds": 37.3031,
+            "baseline_ratio": 4.835,
+            "max_ratio": 9.67
+          },
+          "Proofs.Sync.Gen": {
+            "baseline_seconds": 4.8434,
+            "baseline_ratio": 0.628,
+            "max_ratio": 1.628
+          },
+          "Proofs.Sync.Handoff": {
+            "baseline_seconds": 23.0799,
+            "baseline_ratio": 2.991,
+            "max_ratio": 5.983
+          },
+          "Proofs.Sync.Mailbox.Main": {
+            "baseline_seconds": 3.0416,
+            "baseline_ratio": 0.394,
+            "max_ratio": 1.394
+          },
+          "Proofs.Sync.Mutex": {
+            "baseline_seconds": 9.1505,
+            "baseline_ratio": 1.186,
+            "max_ratio": 2.372
+          },
+          "Proofs.Sync.SemCounter": {
+            "baseline_seconds": 25.0793,
+            "baseline_ratio": 3.251,
+            "max_ratio": 6.501
+          },
+          "Proofs.Sync.SemCounter.Code": {
+            "baseline_seconds": 25.3797,
+            "baseline_ratio": 3.289,
+            "max_ratio": 6.579
+          },
+          "Proofs.Sync.SemCounter.Start": {
+            "baseline_seconds": 2.6425,
+            "baseline_ratio": 0.342,
+            "max_ratio": 1.342
+          },
+          "Proofs.Sync.SnapshotCache.Client": {
+            "baseline_seconds": 6.2436,
+            "baseline_ratio": 0.809,
+            "max_ratio": 1.809
+          }
         }
       }
     },
@@ -2247,6 +2327,8 @@
       "proof_modules": [
         "Proofs.Threads.Counter",
         "Proofs.Threads.CounterCode",
+        "Proofs.Threads.CounterForms",
+        "Proofs.Threads.CounterInv",
         "Proofs.Threads.Disjoint",
         "Proofs.Threads.DisjointCode",
         "Proofs.Threads.Gen",
@@ -2254,114 +2336,127 @@
       ],
       "budget": {
         "recorded": {
-          "revision": "446c159cf85bfe6666fae5e35d97c9955bea2745",
-          "recorded_at": "2026-11-25T07:42:56+00:00",
-          "translator_sha256": "3f134368ed4a9aaf4757aed32c81896170b70794fe16ba372c586862c2c1eaea"
+          "revision": "28f2779d311d07498e03ce51f83b5762812813ee",
+          "recorded_at": "2026-12-30T19:36:36+00:00",
+          "translator_sha256": "d0eb0496a5bff447b031bd02ee9c7412a42406f3f410149d0e8526dbdbfdd72f"
         },
         "output": {
-          "bytes": 26255,
-          "sha256": "125af24faa184755c6a03a669f68bcc283f2d96989f4175d2b9b4f0adabfd8e3",
-          "matches_reference": true,
-          "functions": 11,
-          "input_bytes": 139049
-        },
-        "phases": {
-          "check": {
-            "baseline_seconds": 0.00407,
-            "max_seconds": 0.254,
-            "portable_max_seconds": 1.004
-          },
-          "elaborate": {
-            "baseline_seconds": 1.8455,
-            "max_seconds": 11.845,
-            "portable_max_seconds": 31.846,
-            "baseline_peak_rss_kib": 883816,
-            "max_peak_rss_kib": 1148960,
-            "portable_max_peak_rss_kib": 1767632,
-            "baseline_ratio": 0.247,
-            "max_ratio": 2.247
-          },
-          "emit": {
-            "baseline_seconds": 0.006858,
-            "max_seconds": 0.257,
-            "portable_max_seconds": 1.007
-          },
-          "normalize": {
-            "baseline_seconds": 0.001882,
-            "max_seconds": 0.252,
-            "portable_max_seconds": 1.002
-          },
-          "parse": {
-            "baseline_seconds": 0.004002,
-            "max_seconds": 0.254,
-            "portable_max_seconds": 1.004
-          },
-          "proof.cold": {
-            "baseline_seconds": 22.3855,
-            "max_seconds": 33.578,
-            "portable_max_seconds": 134.313,
-            "baseline_peak_rss_kib": 2523516,
-            "max_peak_rss_kib": 3280570,
-            "portable_max_peak_rss_kib": 5047032,
-            "baseline_ratio": 2.995,
-            "max_ratio": 5.99
-          },
-          "proof.warm": {
-            "baseline_seconds": 0.1418,
-            "max_seconds": 10.142,
-            "portable_max_seconds": 30.142,
-            "baseline_peak_rss_kib": 126776,
-            "max_peak_rss_kib": 388920,
-            "portable_max_peak_rss_kib": 651064,
-            "baseline_ratio": 0.019,
-            "max_ratio": 2.019
-          },
-          "translate.cold": {
-            "baseline_seconds": 0.0515,
-            "max_seconds": 0.301,
-            "portable_max_seconds": 1.052,
-            "baseline_peak_rss_kib": 77236,
-            "max_peak_rss_kib": 142772,
-            "portable_max_peak_rss_kib": 231708
-          },
-          "translate.warm": {
-            "baseline_seconds": 0.0512,
-            "max_seconds": 0.301,
-            "portable_max_seconds": 1.051,
-            "baseline_peak_rss_kib": 78000,
-            "max_peak_rss_kib": 143536,
-            "portable_max_peak_rss_kib": 234000
-          }
-        },
-        "modules": {
-          "Proofs.Threads.Counter": {
-            "baseline_seconds": 12.5591,
-            "baseline_ratio": 1.68,
-            "max_ratio": 3.361
-          },
-          "Proofs.Threads.Disjoint": {
-            "baseline_seconds": 6.9536,
-            "baseline_ratio": 0.93,
-            "max_ratio": 1.93
-          },
-          "Proofs.Threads.Gen": {
-            "baseline_seconds": 2.0398,
-            "baseline_ratio": 0.273,
-            "max_ratio": 1.273
-          }
-        },
-        "proof_modules": [
-          "Proofs.Threads.Counter",
-          "Proofs.Threads.Disjoint",
-          "Proofs.Threads.Gen",
-          "Proofs.Threads.Proofs"
-        ],
-        "accepted_output": {
           "bytes": 28636,
           "sha256": "00173d09bac0536e99ea5b644a6947e6bc35e3e53007cf4ba930ea582556fea1",
           "matches_reference": true,
           "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"none\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"apple_m1\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"aarch64-macos.13.0...15.6-none\",\"zig_version\":\"0.16.0\"}}",
-          "revision": "48a8edd0378e7a188321c4d6475138cea4a9ac22"
+          "functions": 11,
+          "input_bytes": 167335
+        },
+        "phases": {
+          "check": {
+            "baseline_seconds": 0.008516,
+            "max_seconds": 0.259,
+            "portable_max_seconds": 1.009
+          },
+          "elaborate": {
+            "baseline_seconds": 2.5312,
+            "max_seconds": 12.531,
+            "portable_max_seconds": 32.531,
+            "baseline_peak_rss_kib": 910156,
+            "max_peak_rss_kib": 1183202,
+            "portable_max_peak_rss_kib": 1820312,
+            "baseline_ratio": 0.336,
+            "max_ratio": 2.336
+          },
+          "emit": {
+            "baseline_seconds": 0.010585,
+            "max_seconds": 0.261,
+            "portable_max_seconds": 1.011
+          },
+          "normalize": {
+            "baseline_seconds": 0.00259,
+            "max_seconds": 0.253,
+            "portable_max_seconds": 1.003
+          },
+          "parse": {
+            "baseline_seconds": 0.00666,
+            "max_seconds": 0.257,
+            "portable_max_seconds": 1.007
+          },
+          "proof.cold": {
+            "baseline_seconds": 51.8227,
+            "max_seconds": 77.734,
+            "portable_max_seconds": 310.936,
+            "baseline_peak_rss_kib": 2377952,
+            "max_peak_rss_kib": 3091337,
+            "portable_max_peak_rss_kib": 4755904,
+            "baseline_ratio": 6.877,
+            "max_ratio": 13.755
+          },
+          "proof.warm": {
+            "baseline_seconds": 0.1339,
+            "max_seconds": 10.134,
+            "portable_max_seconds": 30.134,
+            "baseline_peak_rss_kib": 124912,
+            "max_peak_rss_kib": 387056,
+            "portable_max_peak_rss_kib": 649200,
+            "baseline_ratio": 0.018,
+            "max_ratio": 2.018
+          },
+          "translate.cold": {
+            "baseline_seconds": 0.06,
+            "max_seconds": 0.31,
+            "portable_max_seconds": 1.06,
+            "baseline_peak_rss_kib": 83892,
+            "max_peak_rss_kib": 149428,
+            "portable_max_peak_rss_kib": 251676
+          },
+          "translate.warm": {
+            "baseline_seconds": 0.0626,
+            "max_seconds": 0.313,
+            "portable_max_seconds": 1.063,
+            "baseline_peak_rss_kib": 83800,
+            "max_peak_rss_kib": 149336,
+            "portable_max_peak_rss_kib": 251400
+          }
+        },
+        "proof_modules": [
+          "Proofs.Threads.Counter",
+          "Proofs.Threads.CounterCode",
+          "Proofs.Threads.CounterForms",
+          "Proofs.Threads.CounterInv",
+          "Proofs.Threads.Disjoint",
+          "Proofs.Threads.DisjointCode",
+          "Proofs.Threads.Gen",
+          "Proofs.Threads.Proofs"
+        ],
+        "modules": {
+          "Proofs.Threads.Counter": {
+            "baseline_seconds": 3.9399,
+            "baseline_ratio": 0.523,
+            "max_ratio": 1.523
+          },
+          "Proofs.Threads.CounterCode": {
+            "baseline_seconds": 5.8464,
+            "baseline_ratio": 0.776,
+            "max_ratio": 1.776
+          },
+          "Proofs.Threads.CounterForms": {
+            "baseline_seconds": 5.8427,
+            "baseline_ratio": 0.775,
+            "max_ratio": 1.775
+          },
+          "Proofs.Threads.Disjoint": {
+            "baseline_seconds": 28.5881,
+            "baseline_ratio": 3.794,
+            "max_ratio": 7.588
+          },
+          "Proofs.Threads.DisjointCode": {
+            "baseline_seconds": 2.4387,
+            "baseline_ratio": 0.324,
+            "max_ratio": 1.324
+          },
+          "Proofs.Threads.Gen": {
+            "baseline_seconds": 2.0359,
+            "baseline_ratio": 0.27,
+            "max_ratio": 1.27
+          }
         }
       }
     },
@@ -2442,11 +2537,11 @@
           }
         },
         "accepted_output": {
-          "bytes": 4924,
-          "sha256": "4e02538d0c648805f2caac643dd77e46d89f56c3a884500cc232053506746956",
+          "bytes": 4916,
+          "sha256": "fe0bcfd871c19432c0231ada6ef70288aa22f9e5484463e6efa8c7ffe4b6ffd0",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
-          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
+          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}",
+          "revision": "83ac09ad3414d5e3e06d9660ff8d5d3dd40ff21a"
         }
       }
     },
@@ -4629,6 +4724,18 @@
       "workloads": [
         "threads",
         "threads-0.17.1"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "ef7f91ffda",
+      "effect": "the numbers in the names of the assembly definitions (`airIsa_<n>`) are hashes of the whole identity of the block, which has the operand names and the clobbers; nothing else differs",
+      "commits": [
+        "ef7f91ffda9ed554fbd96a67651abdc1d0e96651"
+      ],
+      "workloads": [
+        "asm",
+        "asm-0.17.1"
       ]
     }
   ]

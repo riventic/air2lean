@@ -1105,13 +1105,22 @@ build. Run it after merging `main` and before checks that elaborate Lean files w
 
 `assurance/runtime-root.json` declares the Lean runtime root, the one module that generated code
 and executables import (`import ZigLean`), and the theory floor: the modules that carry the proofs
-about the runtime's own definitions (`ZigLean.Mem.Lemmas`, `ZigLean.Conc.Lemmas`). A module is
+about the runtime's own definitions (`ZigLean.Mem.Lemmas`, `ZigLean.Conc.Lemmas`,
+`ZigLean.Float.Lemmas`) or about its schedules (`ZigLean.Conc.Fair`, `ZigLean.Conc.Total`). A module is
 proof-only when its import closure contains a floor module. `scripts/lean-deps.py --runtime-root
 check` (preflight) fails, with the import chain, when the root's closure reaches one. This is what
 lets `scripts/mutate.sh` run its differential windows on the root as committed: Lean-runtime
-mutants (f, k, n) correctly break those lemmas, so a proof-only module reachable from the root
+mutants (d, f, k, n) correctly break those lemmas, so a proof-only module reachable from the root
 would stop `scripts/diff.sh` before its `TOTAL` line. A proof imports the proof-only module it
 needs (`import ZigLean.Conc.WeakCas`); the root does not.
+
+The translator (`Air2Lean.Main`) is a second root in the same file, with a floor of its own: the
+modules that prove what a certificate evaluates (`Air2Lean.PolicyEval`, `Air2Lean.PolicyTable`) and
+that Canon's rewrites compose (`Air2Lean.RenumberProgram`, `Air2Lean.CanonChain`). A translator
+mutant of `Air2Lean/Memory.lean` (bd) breaks such a proof, and must still give a translator whose
+output its check rejects. What the translator needs of them is in `Air2Lean/PolicyNames.lean`,
+`Air2Lean/PolicyCalls.lean` and `Air2Lean/CanonStep.lean`. The passes' own soundness proofs
+(`Renumber`, `SemDrop`, ...) are in the files of the passes, so the translator still reaches those.
 
 ### Unit tests
 

@@ -1159,9 +1159,9 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       rw [hR] at ha
       obtain ⟨u, t, v, h1, h2, h3⟩ := ha
       have hev := evalMem_proj (id := id) hop h1 h2 h3 hct
-      have hat : atomicOp op = false := by rcases hop with ⟨_, rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
-      have hst : (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) = liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
-        simp only [evalStep, hat, Bool.false_eq_true, ↓reduceIte]
+      have hst : (evalStep c.prog.asm c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
+          liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
+        rcases hop with ⟨_, rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
       rw [hst]
       rcases hev with he | ⟨w, hw, he, he'⟩
       · rw [he]; exact Rl.stuck (by decide) _ _
@@ -1181,7 +1181,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
           (execBody (Drop.dctx c b) (fwdBody S c.func R rest) (env'.set id ty v)) :=
         fun v => ih v _ _ (h.set hf _ _) hrest
       rw [fwdBody_kept hs hp]
-      have hm := evalStep_congr (M := M) (ren R) c.func env' env id id ty op
+      have hm := evalStep_congr (M := M) (ren R) c.prog.asm c.func env' env id id ty op
       clear ih hok hs hrest
       cases op
       case call cv args => exact (h23 _ _ rfl).elim

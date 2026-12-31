@@ -7,7 +7,7 @@ constructor of an `Op`, with an effect class and an emitter route; every `Op` co
 be reachable from a tag; an unknown tag (also an unlisted `call*` variant) must be rejected,
 not decoded or skipped; and the classifier and the analyses that read it keep no wildcard arm.
 V01 coverage lint: `Sem.outside?` (exported as `sem_outside_reason`) is `none` for exactly the
-constructors with a top-level arm in `evalPure`/`evalMem`/`execInst` that is not only `stuck`
+constructors with a top-level arm in `evalPure`/`evalMem`/`evalAsm`/`execInst` that is not only `stuck`
 (comments ignored, each alternative of an arm counted).
 
 usage: test_op_table.py [--self-test] <air2lean binary>
@@ -96,7 +96,7 @@ def op_constructors(text):
 
 
 # V01: the interpreter definitions whose top-level arms interpret an `Op` constructor.
-SEM_INTERPRETERS = ('evalPure', 'evalVec', 'evalMem', 'evalAtomic', 'execInst')
+SEM_INTERPRETERS = ('evalPure', 'evalVec', 'evalMem', 'evalAtomic', 'evalAsm', 'execInst')
 STUCK = re.compile(r'(?:StateT\.lift |liftR |Zig\.callRC )?\(?stuck\)?')
 
 
@@ -167,7 +167,7 @@ class SourceTests(unittest.TestCase):
         sem = ('def evalPure (f : Func) : Result Value :=\n  match i.op with\n  | .arith op => x\n'
                '  | .bit op => match t with\n    | .bool => y\n  -- | .shift a b => z\n'
                '  /- removed:\n  | .not a => z\n  -/\n  | .isNull a | .isNonNull a => w\n  | .neg a => stuck\n  | _ => stuck\n'
-               'def evalVec := 0\ndef evalMem := 0\ndef evalAtomic := 0\ndef execInst :=\n  match _h : i.op with\n  | .«try» v b => z\n'
+               'def evalVec := 0\ndef evalMem := 0\ndef evalAtomic := 0\ndef evalAsm := 0\ndef execInst :=\n  match _h : i.op with\n  | .«try» v b => z\n'
                'abbrev later := match op with\n  | .load p => x\n')
         self.assertEqual(set(sem_arms(sem)), {'arith', 'bit', 'isNull', 'isNonNull', 'neg', 'try'})
         self.assertEqual(sem_problems(sem, {'arith', 'bit', 'try', 'isNull', 'shift', 'not', 'load'}), [

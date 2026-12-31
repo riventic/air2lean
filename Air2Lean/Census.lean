@@ -24,8 +24,10 @@ open Lean (Json toJson)
 
 /-- Why `Sem` does not cover `f` (a function of `p`): its parameter and result types
 (`Sem.kindReason` with the fuel of `Sem.argsOk`), then its instructions, nested bodies included
-(`Sem.unsupported`), each as `<constructor>: <reason>`. One entry per occurrence. -/
-def semReasons (p : Program) (f : Func) : List String :=
+(`Sem.unsupported`), each as `<constructor>: <reason>`. One entry per occurrence. An assembly block that the
+device contract `device` declares is a device event in the emitted code, also where `Sem` reads the
+environment. -/
+def semReasons (p : Program) (device : Option DeviceContract) (f : Func) : List String :=
   let all := Certificate.allInsts f.body
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
   let byId : Std.HashMap InstId Inst := all.foldl (fun m i => m.insert i.id i) {}
@@ -33,8 +35,9 @@ def semReasons (p : Program) (f : Func) : List String :=
     (Sem.kindReason f (f.types.size + 1) t).map (s!"{what}: {·}")
   f.params.toList.filterMap (kind "parameter") ++ (kind "result" f.ret).toList ++
     all.toList.flatMap fun i =>
-      (Sem.unsupported f (Sem.cellPtr f (byId[·]?) (all.size + 1)) (types[·]?) (Sem.callOk p)
-        (p.fnTypeReason f) i).map
+      (if i.op.isDeclaredAsm device then [Sem.deviceAsmReason] else
+        Sem.unsupported f (Sem.cellPtr f (byId[·]?) (all.size + 1)) (types[·]?) (Sem.callOk p)
+          (p.fnTypeReason f) i).map
         (s!"{i.op.ctorName}: {·}")
 
 /-- How far the certificate generator went for a translation: `built` (the whole file, not
@@ -45,7 +48,7 @@ def certificates (program : Program) (ns : String) (parts : EmitParts)
     (canonFired : Array (String × Array String × Array String)) : String × Array (String × String) :=
   let all (reason : String) := program.funcs.map fun f => (f.name, reason)
   let (p, shapes) := Certificate.carriedInput (Certificate.withBlocks program parts.globalIds) parts.shapes
-  let out := (Certificate.fragment p { ns, structNames := parts.structNames } parts.spawn shapes canonFired).2
+  let out := (Certificate.fragment p { ns, structNames := parts.structNames } parts.spawn parts.device shapes canonFired).2
   if parts.declGroups.any (·.recursive) then ("selected", out)
   else match Certificate.emit program ns parts "Census"
       (Json.mkObj [("fixpoint_groups", .arr #[])]) canonFired with
@@ -53,8 +56,8 @@ def certificates (program : Program) (ns : String) (parts : EmitParts)
     | .error e => ("failed", all s!"the certificate generator fails: {e}")
 
 /-- The report of one accepted translation. `files`: each function's AIR file. `canonFired`: as in
-`Certificate.emit`. -/
-def report (program : Program) (files : Array (String × String)) (ns : String) (parts : EmitParts)
+`Certificate.emit`. `device`: as in `semReasons`. -/
+def report (program : Program) (device : Option DeviceContract) (files : Array (String × String)) (ns : String) (parts : EmitParts)
     (canonFired : Array (String × Array String × Array String)) : Json :=
   -- The interpreter's program: with its global blocks, else each pointer to a global has a reason.
   -- An `undefined` pointer reads a word (`Sem.undefPtrProgram`), and its values with undefined parts are carried as
@@ -69,7 +72,7 @@ def report (program : Program) (files : Array (String × String)) (ns : String) 
   Json.mkObj [("format", .str "air2lean-semantics-census-v1"), ("certificates", .str stage),
     ("functions", .arr (p.funcs.map fun f => Json.mkObj [
       ("name", .str f.name), ("file", toJson fileOf[f.name]?),
-      ("outside", toJson (semReasons p f).eraseDups),
+      ("outside", toJson (semReasons p device f).eraseDups),
       ("certificate", (reasonOf[f.name]?.map Json.str).getD .null),
       ("trusted_canon", toJson ((firedOf[f.name]?.map (·.1)).getD #[]))]))]
 

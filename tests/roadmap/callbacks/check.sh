@@ -32,6 +32,24 @@ python3 -B scripts/fixtures.py build Callbacks
 for version in 0.16.0 0.15.2 0.14.1; do
   python3 -B scripts/fixtures.py workspace "callbacks-${version//./_}" --src "$work/$version"
 done
+# The AIR interpreter calls the model behind the pointer as the generated code does (Interp.lean), with a
+# model that runs.
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  src=$work/interp-$version
+  mkdir -p "$src/Callbacks"
+  sed 's/"CallbackModel\.visit"/"VisitModel.visit"/; s/"import": "CallbackModel"/"import": "VisitModel"/' \
+    "$here/registry-$version.json" > "$work/interp-$version.json"
+  "$translator" "$here/air/$version" -o "$src/Callbacks/Gen.lean" --namespace Callbacks \
+    --prefix callbacks. --profile abi64-le-v1 --model-registry "$work/interp-$version.json"
+  grep -q ':= _root_\.VisitModel\.visit ' "$src/Callbacks/Gen.lean"
+  cp "$here/CallbackModel.lean" "$here/VisitModel.lean" "$src/"
+  cp "$here/Interp.lean" "$src/Callbacks/Interp.lean"
+  python3 -B scripts/fixtures.py workspace "callbacks-interp-${version//./_}" --src "$src"
+  CALLBACKS_AIR=$repo_root/$here/air/$version CALLBACKS_REGISTRY=$work/interp-$version.json \
+    python3 -B scripts/fixtures.py run --workspace "callbacks-interp-${version//./_}" "$work/interp-out-$version" \
+    Callbacks.Interp:Callbacks.Interp.main
+  cat "$work/interp-out-$version"/*.txt
+done
 # The assumed foreign callback is the only reported assumption.
 LEAN_PATH="$repo_root/tests/roadmap/.lake/build/lib/lean:$repo_root/.lake/build/lib/lean" \
   python3 -B scripts/external-contracts.py --check --expect-assumptions=extern:ext_visit \

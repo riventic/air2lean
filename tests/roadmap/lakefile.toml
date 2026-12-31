@@ -89,6 +89,12 @@ moreLinkObjs = ["libm"]
 # corpus (air-semantics/Conformance.lean, built and run by air-semantics/conformance.py). It
 # imports the translator's decoder and the interpreter only, as the `air2lean` executable does, and
 # runs transcendental functions, so it links the float archive (conformance.py puts it there).
+# Its root is a library too: the shared build of the fixture checks builds libraries, so without one
+# each unit that runs conformance.py would build the module while others read the outputs.
+[[lean_lib]]
+name = "Conformance"
+srcDir = "air-semantics"
+
 [[lean_exe]]
 name = "air-semantics-conformance"
 srcDir = "air-semantics"
@@ -132,7 +138,7 @@ globs = ["Interfaces.Callbacks", "Interfaces.CallbacksSpec", "Interfaces.Closure
 [[lean_lib]]
 name = "Callbacks"
 srcDir = "callbacks"
-globs = ["CallbackModel", "Callbacks.+"]
+globs = ["CallbackModel", "Callbacks.+", "VisitModel"]
 
 # The environment of an open translation that runs beside its native harness (tests/diff/TestAllocator.lean):
 # the harnesses' TestAllocator, translated. One environment for the lists differential and the

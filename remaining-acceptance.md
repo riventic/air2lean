@@ -69,7 +69,7 @@ Completed (PR #1379, 2026-12-24), each scope item and acceptance criterion check
   mentions the pointer width `w` only in `usize_bits`, `pw_byte_count` and `pw_succ`. `meets` proves it for the four
   translations of each version, one proof text for all. The event queue `des_queue_drain` is one `FTotalTriple`: from stack room for its
   array the call returns the hash of its events in event order and gives the room back, so it terminates and never panics;
-  each target's proof is the loops' invariants and `fsym`. `des_queue_drain_run` states the run from program start.
+  each target's proof is `fsym` with the loops' generated invariants. `des_queue_drain_run` states the run from program start.
 * *Tolerances for numerical code:* `FloatKernels.Meets k p` (`Floats.lean`). `+ * /`, `@sqrt` and the checked `@intFromFloat` are the same
   function on every target, with a NaN's bits unspecified. `@mulAdd` on `f32` is fused on aarch64 and compiler_rt's `fmaf` on
   baseline x86_64 and wasm32, where a build may also fold the call: for all operands the results of any two builds are equal
@@ -950,10 +950,10 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   `ArenaSpecFixed.lean` hold statements only (36, 36 and 38 lines), each proved by one `fsym` with the contracts of its
   calls. Every loop invariant of `deinit`, `reset` and `countListCapacity` is generated from the specification
   (`ArenaSpec*/{WalkInv,HeadsInv,RetainInv}.lean`). `creation` with its witness is in `ArenaSpec*/Entries.lean`.
-  The largest of these walks is `loop66_ct`, 3.36M heartbeats in the build. Not met: "no proof above the 4M heartbeat
-  gate" (docs/invariant-synthesis.md, "Acceptance") for the step of the patched arena's `alloc`
-  (`ArenaSpecFixed/Alloc.lean`, limit 12M), whose states between the parts of the body are also hand-written
-  (ledger `join-state-from-paths`).
+  The largest of these walks is `loop66_ct`, 3.02M heartbeats (2026-12-31). The step of the patched arena's `alloc`
+  (`ArenaSpecFixed/Alloc.lean`) builds within the 4M heartbeat gate (docs/invariant-synthesis.md, "Acceptance"):
+  its 12 walks take 3.38M together. Not met: the states between the parts of its body are hand-written
+  (ledger `join-state-from-paths`); without them the step is one walk, which 4M do not suffice for.
 - **FixedBufferAllocator.** `AllocFba/Full.lean` has 53 lines; its four entries, `freset_spec` and
   `creation` are bare `fsym`, `fits` is `rfl`, it has no lemma of its own, and there is no hints file.
   `AllocFba/Admission.lean` is the `FAdmit` companion (`creation_start`).
@@ -993,7 +993,19 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
   (`ZigLean/Sep/Inv/Sift.lean`), used by `des_queue_drain` in 8 translations.
 - **Loops of a labelled `switch`** (2026-12-29). Generated since [PR1662](https://github.com/riventic/air2lean/pull/1662): the rank of the states, the measure and the
   invariant, from a function of the specification that says what a state has still to compute (`Air2Lean/InvGenSwitch.lean`), used
-  by the tokenizer of `dispatch-templates`. 44 hand-written loop invariants remain.
+  by the tokenizer of `dispatch-templates`.
+- **The contents of a structure** (2026-12-30). Generated since [PR1668](https://github.com/riventic/air2lean/pull/1668): loops that push items on or
+  pop items of a stack or a binary heap, from a function of the specification that says what is still computed from the
+  contents (`ZigLean/Sep/Inv/Contents.lean`, `Air2Lean/InvGenContents.lean`), used by the two outer loops of
+  `des_queue_drain` in 8 translations.
+- **Loops over a protocol's shared state** (2026-12-29). Generated from the protocol's steps where each iteration ends at the
+  place at which it started (`Air2Lean/InvGenProtocol.lean`): the waits of the hand-off (`std.Thread` and `Io`), of `late` and of
+  the gate. Since 2026-12-30 also where a local counts the iterations (fixture loop-tactics/places): the rounds of
+  `mutexCounter`, the spawns of `groupCounter`, and the increments, spawns and joins of `parallelCounter`.
+- **Values folded by operations that may fail** (2026-12-30). Generated since this change: a checked product, a flagged float
+  sum. The step comes from equations with premises (`ZigLean/Sep/Inv/FastFold.lean`), and the client's walk shows the
+  premises (`Air2Lean/InvGenDigest.lean`, fixture loop-tactics/partial). Used by the dot product of `fast-math` at four Zig
+  versions. 15 hand-written loop invariants remain, 9 of them over a protocol.
 
 ## I01 — Zig build integration and root selection
 
@@ -1115,10 +1127,20 @@ meaning, and an `unreachable` without a safety check is illegal behaviour ([PR16
 the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637); open: `sched_getaffinity`). A call
 of an open interface asks the environment, for every environment (`Sem.Environment`), and a call with C-ABI conversions converts
 its pointers as the generated code does (`Sem.callFn`, [PR1649](https://github.com/riventic/air2lean/pull/1649)). The
-interpreter covers 21,556 of 21,858 accepted functions (2026-12-29). An `undefined` pointer in an operand reads the oracle word that
+interpreter covers 21,728 of 21,886 accepted functions (2026-12-30). An `undefined` pointer in an operand reads the oracle word that
 the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet.
-`Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Open by function count: inline assembly, flagged float operations, futures, and a registry model behind a pointer
-(ledger `sem-model-behind-pointer`).
+`Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Inline assembly ([PR1667](https://github.com/riventic/air2lean/pull/1667)): `Sem.evalAsm` runs an allowlisted
+block (x86_64 and aarch64) through the wrapper of `ZigLean/Asm.lean` and the translator's decoded block; 102 of the 105
+functions with a block are covered, a spin hint and two device blocks stay outside with a reason. Certificates
+over assembly are open (V02).
+`std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureAsync`),
+and the dispatcher writes the task's result into its record; no certificate rule yet (V02).
+A call through a pointer runs a registry model at its address, with the result type of a direct call or of the exported
+signature ([PR1676](https://github.com/riventic/air2lean/pull/1676)); refused with a reason: ledger
+`sem-model-auto-result`, `sem-model-beside-bytes`, `sem-translated-model-cut`.
+Flagged float operations ([PR1686](https://github.com/riventic/air2lean/pull/1686)): the interpreter runs the program that
+`FastMath.lower` makes, on expressions (`Sem.Value.expr`), so that pass is a part of the trusted semantics of a program with
+them ([§Flagged floats](docs/air-semantics.md#flagged-floats)). Certificates over them are open (V02).
 
 ## V02 — Normalization and emission preservation
 
@@ -1149,8 +1171,14 @@ elaborate every certificate that the census counts and pins the rejected ones ([
 are values of a certificate, also in memory, behind bit-pointers and in atomic ops ([PR1647](https://github.com/riventic/air2lean/pull/1647)). Certificates also
 cover `@bitCast` between a packed struct and an integer, `bool`, float, enum or packed struct ([PR1650](https://github.com/riventic/air2lean/pull/1650)), calls with C-ABI
 conversions and calls of an open interface ([PR1649](https://github.com/riventic/air2lean/pull/1649)), and registers set late in a function without a loop
-([PR1656](https://github.com/riventic/air2lean/pull/1656)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), and the step
-policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). Open: casts between a packed struct and an array or a vector, calls of OS rows, stores of errors of a declared set, untagged unions, tuples, and a complete run of
+([PR1656](https://github.com/riventic/air2lean/pull/1656)). `==`, `!=` and `switch` of packed structs are covered too ([PR1658](https://github.com/riventic/air2lean/pull/1658)), labelled switches
+have one library rule (`loop_comm_exit`, `Renumber.execFunc_selectors`, [PR1666](https://github.com/riventic/air2lean/pull/1666); not a loop over a tagged union), and the step
+policies are evaluated on reduced terms, so that 865 of the 970 certificates pinned as rejected check ([PR1645](https://github.com/riventic/air2lean/pull/1645)). A call of an OS row has one certificate rule for the whole
+family, `Cert.osRun_pure`: the call is the row's definition at the operands' values, and nothing of `ZigLean/Os/` is unfolded
+([PR1673](https://github.com/riventic/air2lean/pull/1673)); `sched_getaffinity` is refused by name. A function with allowlisted
+assembly blocks (integer operands, read-write and memory outputs, faults, environment reads) has a certificate whose program
+names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). Open: assembly outputs into a local kept in `Locals`, vector
+operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
 ## V03 — Exporter and compiler correspondence

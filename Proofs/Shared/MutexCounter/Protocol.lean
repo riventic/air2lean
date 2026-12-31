@@ -447,6 +447,60 @@ theorem U_hold {G : ThreadId → Gh} {t : ThreadId} {k₀ k₁ : Nat} {rp rL r r
     U Lo (upd (upd G t (gHold ids rp k₀ rL)) t (gHold ids rp k₁ r)) rX m' :=
   U_step hu hs.restX (by rw [upd_snd, upd_upd]; exact hsh)
 
+/-! ## The steps of `work`
+
+One iteration of `work` in terms of its places: `lock`, the store of the counter's next value, `unlock`. The protocol counts no
+turns here (`hn`), as for the `std.Thread` program. -/
+
+section WorkSteps
+
+variable {ι : Type} (mi : MutexImpl Tgt ι)
+
+/-- **`lock`** in `work` after `k` increments. -/
+theorem wp_lock (hn : (proto Lo workOf).cost = none) (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : ι)
+    (hgv : (proto Lo workOf).Gives (mi.env io)) {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} {k : Nat}
+    (hpl : rp.Plain) (hi : (proto Lo workOf).inv (upd G t (gOut ids rp k)) m) :
+    (proto Lo workOf).WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+      ∃ rL, (proto Lo workOf).inv (upd G' t (gHold ids rp k rL)) m') G m d :=
+  mi.lock_wp fits hn hp hLc t (gOut ids rp k) rfl trivial trivial hpl io hgv G m d hi
+
+/-- **The holder's store of the counter's next value**: its increment `k + 1`. -/
+theorem wp_incr (hn : (proto Lo workOf).cost = none) {p : Ptr} (hp : p = Lo.st.ptr.add (Lo.mo + 4)) {v : BitVec 32} {t : ThreadId} {G : ThreadId → Gh}
+    {m : Mem} {d : Nat} {rp rL : Res} {k : Nat} (hk : k < 2)
+    (hv : v = BitVec.ofNat 32 (sum (upd (fun u => (G u).2) t (.work ids k)) + 1))
+    (hi : (proto Lo workOf).inv (upd G t (gHold ids rp k rL)) m) (hc : m.current = t) :
+    (proto Lo workOf).WP t (ConcM.liftMem (store 4 p v)) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
+      ∃ rL', (proto Lo workOf).inv (upd G' t (gHold ids rp (k + 1) rL')) m') G m d := by
+  subst hp hv
+  have hX : ∀ g : Gh, (fun u => (upd G t g u).2) = upd (fun u => (G u).2) t g.2 := fun g => upd_snd _ _ _
+  obtain ⟨_, -, hu₀⟩ := id hi
+  have hsh := hu₀.shape
+  rw [hX] at hsh
+  refine fits.wp_hold (g' := gHold ids rp (k + 1)) hi hc (by rw [upd_self]; rfl)
+    (Pa := up (pts (Lo.st.ptr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 (sum (upd (fun u => (G u).2) t (.work ids k))))))
+    (Qa := fun _ => up (pts (Lo.st.ptr.add (Lo.mo + 4)) 4
+      (BitVec.ofNat 32 (sum (upd (fun u => (G u).2) t (.work ids k)) + 1))))
+    (by fsym) (fun r hr => ?_) (fun _ r hr => ?_) (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩)
+    (fun rX m' r _ hu _ hs _ _ => U_hold (shape_next hsh hk) hu hs)
+    (fun _ m' r hc' _ _ hi' => ⟨Nat.le_refl _, hc', r, by rwa [upd_upd] at hi'⟩) (.inr hn)
+  · have hr' : R Lo (fun u => (upd G t (gHold ids rp k rL) u).2) r := hr
+    rw [hX] at hr'; exact hr'
+  · show R Lo (fun u => (upd (upd G t (gHold ids rp k rL)) t (gHold ids rp (k + 1) r) u).2) r
+    rw [upd_upd, hX]
+    show up (pts _ 4 (BitVec.ofNat 32 (sum (upd (fun u => (G u).2) t (.work ids (k + 1)))))) r
+    rw [sum_next hsh]; exact hr
+
+/-- **`unlock`** in `work` after `k` increments. -/
+theorem wp_unlock (hn : (proto Lo workOf).cost = none) (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : ι)
+    (hgv : (proto Lo workOf).Gives (mi.env io)) {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res}
+    {k : Nat} (hpl : rp.Plain) (hi : (proto Lo workOf).inv (upd G t (gHold ids rp k rL)) m) (hc : m.current = t) :
+    (proto Lo workOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
+      (proto Lo workOf).inv (upd G' t (gOut ids rp k)) m') G m d :=
+  mi.unlock_wp fits hn hp hLc t (gHold ids rp k rL) rfl trivial (mi.unlock_unmetered_pre _ _ hpl.unmetered) io hgv G m d
+    hi hc
+
+end WorkSteps
+
 /-! ## `main`'s start -/
 
 /-- The start: no thread. -/

@@ -1,0 +1,67 @@
+[
+ {
+  "name": "tokenizer-rank-flat",
+  "def": "countTokens.loop10.rank",
+  "old": "  | State.ident => 2",
+  "new": "  | State.ident => 1",
+  "in": [
+   "countTokens_total"
+  ]
+ },
+ {
+  "name": "tokenizer-index-unbounded",
+  "def": "countTokens.loop10.inv",
+  "old": "s.i.toNat ≤ i4.len.toNat",
+  "new": "True",
+  "in": [
+   "countTokens_total"
+  ]
+ },
+ {
+  "name": "tokenizer-other-state",
+  "def": "countTokens.loop10.inv",
+  "old": "Proof.tokens s.dispatchValue10 l",
+  "new": "Proof.tokens s0.dispatchValue10 l",
+  "in": [
+   "countTokens_total"
+  ]
+ },
+ {
+  "name": "tokenizer-exit-off-by-one",
+  "def": "countTokens.loop10.post",
+  "old": "r.snd.count.toNat",
+  "new": "r.snd.count.toNat + 1",
+  "in": [
+   "countTokens_total"
+  ]
+ },
+ {
+  "name": "tokenizer-measure-without-state",
+  "def": "countTokens.loop10.meas",
+  "old": " + countTokens.loop10.rank s.dispatchValue10",
+  "new": "",
+  "in": [
+   "countTokens_total"
+  ]
+ },
+ {
+  "name": "tokenizer-program-next-state",
+  "inv": "Tok/Gen.lean",
+  "def": "countTokens.loop10",
+  "old": "count := i38 })\n              pure (.dispatch10 State.ident)",
+  "new": "count := i38 })\n              pure (.dispatch10 State.number)",
+  "in": [
+   "countTokens_total"
+  ]
+ },
+ {
+  "name": "tokenizer-program-count",
+  "inv": "Tok/Gen.lean",
+  "def": "countTokens.loop10",
+  "old": "(Zig.addWrap i37 (1 : BitVec 32))",
+  "new": "(Zig.addWrap i37 (2 : BitVec 32))",
+  "in": [
+   "countTokens_total"
+  ]
+ }
+]

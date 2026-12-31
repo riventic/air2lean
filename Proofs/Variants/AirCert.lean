@@ -1,14 +1,18 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
 import Air2Lean.SemLocals
-import Air2Lean.CanonChain
-import Air2Lean.PolicyEval
+import Air2Lean.CertEquations
+import Air2Lean.PolicyTable
+import Air2Lean.CertCallees
+import Air2Lean.CertAnswers
 import Air2Lean.SemNames
 import Air2Lean.SemStruct
 import Air2Lean.SemUnion
 import Proofs.Variants.Gen
 
 set_option linter.unusedSimpArgs false
+
+noncomputable section
 
 namespace Variants.AirCert
 
@@ -43,7 +47,7 @@ stays trusted:
 * `variants.totalArea` trusted-Canon: none
 -/
 
-def source_0 : _root_.Air2Lean.Func :=
+noncomputable def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -1732,7 +1736,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_1 : _root_.Air2Lean.Func :=
+noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -3772,7 +3776,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_2 : _root_.Air2Lean.Func :=
+noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -4403,7 +4407,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_3 : _root_.Air2Lean.Func :=
+noncomputable def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -5508,7 +5512,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_4 : _root_.Air2Lean.Func :=
+noncomputable def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -6234,7 +6238,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_5 : _root_.Air2Lean.Func :=
+noncomputable def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -6878,7 +6882,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_6 : _root_.Air2Lean.Func :=
+noncomputable def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -7858,7 +7862,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_7 : _root_.Air2Lean.Func :=
+noncomputable def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -8505,7 +8509,7 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_8 : _root_.Air2Lean.Func :=
+noncomputable def source_8 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -9829,7 +9833,7 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_9 : _root_.Air2Lean.Func :=
+noncomputable def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -14318,7 +14322,7 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_10 : _root_.Air2Lean.Func :=
+noncomputable def source_10 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -15128,7 +15132,7 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_11 : _root_.Air2Lean.Func :=
+noncomputable def source_11 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -17371,13 +17375,103 @@ def source_11 : _root_.Air2Lean.Func :=
 @_root_.Nat)))))
 
 /-- The complete original translation input, before certificate selection. -/
-def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, source_3, source_4, source_5, source_6, source_7, source_8, source_9, source_10, source_11], (@_root_.List.toArray
+def program : _root_.Air2Lean.Program := { funcs := #[source_0, source_1, source_2, source_3, source_4, source_5, source_6, source_7, source_8, source_9, source_10, source_11], models := (@_root_.List.toArray
 @_root_.Air2Lean.ModelBinding
 (@_root_.List.nil
-@_root_.Air2Lean.ModelBinding))⟩
+@_root_.Air2Lean.ModelBinding)) }
 
 /-- The program has no registry model (`Sem.Models`). -/
 instance : Models program := .empty rfl
+
+/-- A number for each name that the step policies of `program` read (`Eval.nameCode`). -/
+def policies_codes : List Nat :=
+  [8169332069860644347008539265596, 9752887243497481823282176537186, 2185441471562366857434410480442540, 566523595752739406341327386513659381, 638621193648621197194259362440160557, 142948340050086238653959534018691968906, 144297148801403492012117376681394032504, 145596884490939286407564611612799817843, 42532588994560185728114608479757289563896, 44351989804867079274004045177836129989922, 9159086448978747072957713022476884943077957, 9537198884640171299071067042517668772067167, 370787278516979288390272718282222913133503597541752613271845253869931210466975343294797850572406785155231723300474086841979505035458784, 1362958428247334026147968905560511427002051202310264729066131136333476930427438300046567479964487604545440607332420876188009386814641686620979851310493598024397582822335411763218302709852115899]
+
+theorem policies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_0
+    ⟨6, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_1
+    ⟨0, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_2
+    ⟨3, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_3
+    ⟨5, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_4
+    ⟨8, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_5
+    ⟨7, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_6
+    ⟨1, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_7
+    ⟨11, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_8
+    ⟨4, false, false, false, false, [], [], [13]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_9
+    ⟨2, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_10
+    ⟨9, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem policies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) source_11
+    ⟨10, false, false, false, false, [0], [], [0]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+/-- The rows of the functions of `program`. -/
+def policies_rows : List _root_.Air2Lean.Eval.Fn :=
+  [⟨6, false, false, false, false, [1], [], [1]⟩,
+    ⟨0, false, false, false, false, [], [], [12]⟩,
+    ⟨3, false, false, false, false, [], [], []⟩,
+    ⟨5, false, false, false, false, [], [], []⟩,
+    ⟨8, false, false, false, false, [], [], []⟩,
+    ⟨7, false, false, false, false, [], [], []⟩,
+    ⟨1, false, false, false, false, [], [], [12]⟩,
+    ⟨11, false, false, false, false, [], [], []⟩,
+    ⟨4, false, false, false, false, [], [], [13]⟩,
+    ⟨2, false, false, false, false, [], [], [12]⟩,
+    ⟨9, false, false, false, false, [], [], []⟩,
+    ⟨10, false, false, false, false, [0], [], [0]⟩]
+
+theorem policies_table : _root_.Air2Lean.Eval.policies policies_codes.length policies_rows [] [] =
+    [⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩,
+      ⟨false, false, false⟩] :=
+  _root_.Air2Lean.Eval.policies_of (by decide +kernel)
+
+theorem policies_order : _root_.Air2Lean.Eval.increasing policies_codes = true := by decide +kernel
+
+theorem policies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) program.funcs.toList policies_rows :=
+  ⟨policies_row_0, policies_row_1, policies_row_2, policies_row_3, policies_row_4, policies_row_5, policies_row_6, policies_row_7, policies_row_8, policies_row_9, policies_row_10, policies_row_11, trivial⟩
+
+theorem policies_names : (program.funcs.toList.map (·.name)).Nodup :=
+  _root_.Air2Lean.Eval.names_nodup policies_order policies_all (by decide +kernel)
 
 theorem policies : program.tickPolicies =
     #[("variants.advance", { loop := false, entry := false, frame := false }),
@@ -17392,117 +17486,118 @@ theorem policies : program.tickPolicies =
       ("variants.scale", { loop := false, entry := false, frame := false }),
       ("variants.severity", { loop := false, entry := false, frame := false }),
       ("variants.totalArea", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rfl policies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
 
 /-- The decoded canonical AIR of `variants.advance` in the original program. -/
 def air_advance : _root_.Air2Lean.Func := source_0
 
-theorem lookup_advance : program.lookup "variants.advance" = some air_advance := rfl
-theorem policy_advance : program.ticked "variants.advance" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem entry_advance : program.entryTicked "variants.advance" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
-theorem frame_advance : program.framed "variants.advance" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem lookup_advance : program.lookup "variants.advance" = some air_advance :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 0 rfl rfl
+theorem tick_advance : program.tickPolicy "variants.advance" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 rfl
+theorem policy_advance : program.ticked "variants.advance" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_advance
+theorem entry_advance : program.entryTicked "variants.advance" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_advance
+theorem frame_advance : program.framed "variants.advance" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_advance
 
 /-- The decoded canonical AIR of `variants.area` in the original program. -/
 def air_area : _root_.Air2Lean.Func := source_1
 
-theorem lookup_area : program.lookup "variants.area" = some air_area := rfl
-theorem policy_area : program.ticked "variants.area" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem entry_area : program.entryTicked "variants.area" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
-theorem frame_area : program.framed "variants.area" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem lookup_area : program.lookup "variants.area" = some air_area :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 1 rfl rfl
+theorem tick_area : program.tickPolicy "variants.area" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 rfl
+theorem policy_area : program.ticked "variants.area" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_area
+theorem entry_area : program.entryTicked "variants.area" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_area
+theorem frame_area : program.framed "variants.area" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_area
 
 /-- The decoded canonical AIR of `variants.codeOf` in the original program. -/
 def air_codeOf : _root_.Air2Lean.Func := source_2
 
-theorem lookup_codeOf : program.lookup "variants.codeOf" = some air_codeOf := rfl
-theorem policy_codeOf : program.ticked "variants.codeOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem entry_codeOf : program.entryTicked "variants.codeOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
-theorem frame_codeOf : program.framed "variants.codeOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem lookup_codeOf : program.lookup "variants.codeOf" = some air_codeOf :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 2 rfl rfl
+theorem tick_codeOf : program.tickPolicy "variants.codeOf" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 rfl
+theorem policy_codeOf : program.ticked "variants.codeOf" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_codeOf
+theorem entry_codeOf : program.entryTicked "variants.codeOf" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_codeOf
+theorem frame_codeOf : program.framed "variants.codeOf" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_codeOf
 
 /-- The decoded canonical AIR of `variants.isRound` in the original program. -/
 def air_isRound : _root_.Air2Lean.Func := source_3
 
-theorem lookup_isRound : program.lookup "variants.isRound" = some air_isRound := rfl
-theorem policy_isRound : program.ticked "variants.isRound" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem entry_isRound : program.entryTicked "variants.isRound" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
-theorem frame_isRound : program.framed "variants.isRound" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem lookup_isRound : program.lookup "variants.isRound" = some air_isRound :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 3 rfl rfl
+theorem tick_isRound : program.tickPolicy "variants.isRound" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 rfl
+theorem policy_isRound : program.ticked "variants.isRound" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_isRound
+theorem entry_isRound : program.entryTicked "variants.isRound" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_isRound
+theorem frame_isRound : program.framed "variants.isRound" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_isRound
 
 /-- The decoded canonical AIR of `variants.isUrgent` in the original program. -/
 def air_isUrgent : _root_.Air2Lean.Func := source_4
 
-theorem lookup_isUrgent : program.lookup "variants.isUrgent" = some air_isUrgent := rfl
-theorem policy_isUrgent : program.ticked "variants.isUrgent" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem entry_isUrgent : program.entryTicked "variants.isUrgent" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
-theorem frame_isUrgent : program.framed "variants.isUrgent" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+theorem lookup_isUrgent : program.lookup "variants.isUrgent" = some air_isUrgent :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 4 rfl rfl
+theorem tick_isUrgent : program.tickPolicy "variants.isUrgent" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 rfl
+theorem policy_isUrgent : program.ticked "variants.isUrgent" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_isUrgent
+theorem entry_isUrgent : program.entryTicked "variants.isUrgent" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_isUrgent
+theorem frame_isUrgent : program.framed "variants.isUrgent" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_isUrgent
 
 /-- The decoded canonical AIR of `variants.lightOf` in the original program. -/
 def air_lightOf : _root_.Air2Lean.Func := source_5
 
-theorem lookup_lightOf : program.lookup "variants.lightOf" = some air_lightOf := rfl
-theorem policy_lightOf : program.ticked "variants.lightOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem entry_lightOf : program.entryTicked "variants.lightOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
-theorem frame_lightOf : program.framed "variants.lightOf" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem lookup_lightOf : program.lookup "variants.lightOf" = some air_lightOf :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 5 rfl rfl
+theorem tick_lightOf : program.tickPolicy "variants.lightOf" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 rfl
+theorem policy_lightOf : program.ticked "variants.lightOf" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_lightOf
+theorem entry_lightOf : program.entryTicked "variants.lightOf" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_lightOf
+theorem frame_lightOf : program.framed "variants.lightOf" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_lightOf
 
 /-- The decoded canonical AIR of `variants.next` in the original program. -/
 def air_next : _root_.Air2Lean.Func := source_6
 
-theorem lookup_next : program.lookup "variants.next" = some air_next := rfl
-theorem policy_next : program.ticked "variants.next" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem entry_next : program.entryTicked "variants.next" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
-theorem frame_next : program.framed "variants.next" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem lookup_next : program.lookup "variants.next" = some air_next :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 6 rfl rfl
+theorem tick_next : program.tickPolicy "variants.next" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 rfl
+theorem policy_next : program.ticked "variants.next" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_next
+theorem entry_next : program.entryTicked "variants.next" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_next
+theorem frame_next : program.framed "variants.next" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_next
 
 /-- The decoded canonical AIR of `variants.prioValue` in the original program. -/
 def air_prioValue : _root_.Air2Lean.Func := source_7
 
-theorem lookup_prioValue : program.lookup "variants.prioValue" = some air_prioValue := rfl
-theorem policy_prioValue : program.ticked "variants.prioValue" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem entry_prioValue : program.entryTicked "variants.prioValue" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
-theorem frame_prioValue : program.framed "variants.prioValue" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem lookup_prioValue : program.lookup "variants.prioValue" = some air_prioValue :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 7 rfl rfl
+theorem tick_prioValue : program.tickPolicy "variants.prioValue" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 rfl
+theorem policy_prioValue : program.ticked "variants.prioValue" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_prioValue
+theorem entry_prioValue : program.entryTicked "variants.prioValue" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_prioValue
+theorem frame_prioValue : program.framed "variants.prioValue" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_prioValue
 
 /-- The decoded canonical AIR of `variants.radius` in the original program. -/
 def air_radius : _root_.Air2Lean.Func := source_8
 
-theorem lookup_radius : program.lookup "variants.radius" = some air_radius := rfl
-theorem policy_radius : program.ticked "variants.radius" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem entry_radius : program.entryTicked "variants.radius" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
-theorem frame_radius : program.framed "variants.radius" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem lookup_radius : program.lookup "variants.radius" = some air_radius :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 8 rfl rfl
+theorem tick_radius : program.tickPolicy "variants.radius" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 rfl
+theorem policy_radius : program.ticked "variants.radius" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_radius
+theorem entry_radius : program.entryTicked "variants.radius" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_radius
+theorem frame_radius : program.framed "variants.radius" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_radius
 
 /-- The decoded canonical AIR of `variants.severity` in the original program. -/
 def air_severity : _root_.Air2Lean.Func := source_10
 
-theorem lookup_severity : program.lookup "variants.severity" = some air_severity := rfl
-theorem policy_severity : program.ticked "variants.severity" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem entry_severity : program.entryTicked "variants.severity" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
-theorem frame_severity : program.framed "variants.severity" = false :=
-  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+theorem lookup_severity : program.lookup "variants.severity" = some air_severity :=
+  _root_.Air2Lean.Eval.lookup_of_place policies_names 10 rfl rfl
+theorem tick_severity : program.tickPolicy "variants.severity" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 rfl
+theorem policy_severity : program.ticked "variants.severity" = false := congrArg _root_.Air2Lean.TickPolicy.loop tick_severity
+theorem entry_severity : program.entryTicked "variants.severity" = false := congrArg _root_.Air2Lean.TickPolicy.entry tick_severity
+theorem frame_severity : program.framed "variants.severity" = false := congrArg _root_.Air2Lean.TickPolicy.frame tick_severity
 
 /-- The enum `variants.Light`: its tag, and the value with a tag. -/
 abbrev enum_variants'Light : Type := Variants.Light
@@ -17942,8 +18037,9 @@ attribute [local air_sem ↓] air_radius_slots
 theorem air_severity_slots : slotsOf air_severity = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_severity_slots
 
-theorem callee_0 : panicOf? "variants.next" = none := rfl
-theorem bound_0 : boundStdFn? "variants.next" .std = none := (rfl)
+theorem plain_0 : plain .std ["variants.next"] = true := by decide +kernel
+theorem callee_0 : panicOf? "variants.next" = none := (plain_at plain_0 0 rfl).1
+theorem bound_0 : boundStdFn? "variants.next" .std = none := (plain_at plain_0 0 rfl).2
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).corruptSwitch" = some .panic := rfl
 theorem callee_2 : panicOf? "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_7d91c977aa37" = some .panic := rfl
 
@@ -17960,29 +18056,64 @@ def table : Table := [
   "variants.radius",
   "variants.severity"]
 
+def genArms : List (String × (List Value → Zig.MemM Value)) := [
+  ("variants.advance", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.advance (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)) ((args.getD 1 .void).toBV 32))),
+  ("variants.area", fun args =>
+    StateT.lift ((fun v => (Value.int false 64 v)) <$> Variants.area (union_variants'Shape.dec (args.getD 0 .void)))),
+  ("variants.codeOf", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Code.bits v))) <$> Variants.codeOf ((args.getD 0 .void).toBV 8))),
+  ("variants.isRound", fun args =>
+    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isRound (union_variants'Shape.dec (args.getD 0 .void)))),
+  ("variants.isUrgent", fun args =>
+    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isUrgent (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8)))),
+  ("variants.lightOf", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.lightOf ((args.getD 0 .void).toBV 8))),
+  ("variants.next", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.next (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)))),
+  ("variants.prioValue", fun args =>
+    StateT.lift ((fun v => (Value.int true 8 v)) <$> Variants.prioValue (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8)))),
+  ("variants.radius", fun args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Variants.radius (union_variants'Shape.dec (args.getD 0 .void)))),
+  ("variants.severity", fun args =>
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Variants.severity (enum_variants'Code.ofBits ((args.getD 0 .void).toBV 8))))]
+
+theorem gen_names : (genArms.map (·.1)).Nodup :=
+  names_of (names := ["variants.advance", "variants.area", "variants.codeOf", "variants.isRound", "variants.isUrgent", "variants.lightOf", "variants.next", "variants.prioValue", "variants.radius", "variants.severity"]) rfl (by decide +kernel)
+
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
-def gen : Oracle
-  | "variants.advance", args =>
-    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.advance (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)) ((args.getD 1 .void).toBV 32))
-  | "variants.area", args =>
-    StateT.lift ((fun v => (Value.int false 64 v)) <$> Variants.area (union_variants'Shape.dec (args.getD 0 .void)))
-  | "variants.codeOf", args =>
-    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Code.bits v))) <$> Variants.codeOf ((args.getD 0 .void).toBV 8))
-  | "variants.isRound", args =>
-    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isRound (union_variants'Shape.dec (args.getD 0 .void)))
-  | "variants.isUrgent", args =>
-    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isUrgent (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8)))
-  | "variants.lightOf", args =>
-    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.lightOf ((args.getD 0 .void).toBV 8))
-  | "variants.next", args =>
-    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.next (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)))
-  | "variants.prioValue", args =>
-    StateT.lift ((fun v => (Value.int true 8 v)) <$> Variants.prioValue (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8)))
-  | "variants.radius", args =>
-    StateT.lift ((fun v => (Value.int false 32 v)) <$> Variants.radius (union_variants'Shape.dec (args.getD 0 .void)))
-  | "variants.severity", args =>
-    StateT.lift ((fun v => (Value.int false 8 v)) <$> Variants.severity (enum_variants'Code.ofBits ((args.getD 0 .void).toBV 8)))
-  | _, _ => StateT.lift stuck
+def gen : Oracle := answer (fun _ _ => StateT.lift stuck) genArms
+
+@[local air_sem] theorem gen_at_0 (args : List Value) : gen "variants.advance" args =
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.advance (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8)) ((args.getD 1 .void).toBV 32)) :=
+  answer_at gen_names 0 rfl args
+@[local air_sem] theorem gen_at_1 (args : List Value) : gen "variants.area" args =
+    StateT.lift ((fun v => (Value.int false 64 v)) <$> Variants.area (union_variants'Shape.dec (args.getD 0 .void))) :=
+  answer_at gen_names 1 rfl args
+@[local air_sem] theorem gen_at_2 (args : List Value) : gen "variants.codeOf" args =
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Code.bits v))) <$> Variants.codeOf ((args.getD 0 .void).toBV 8)) :=
+  answer_at gen_names 2 rfl args
+@[local air_sem] theorem gen_at_3 (args : List Value) : gen "variants.isRound" args =
+    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isRound (union_variants'Shape.dec (args.getD 0 .void))) :=
+  answer_at gen_names 3 rfl args
+@[local air_sem] theorem gen_at_4 (args : List Value) : gen "variants.isUrgent" args =
+    StateT.lift ((fun v => (Value.bool v)) <$> Variants.isUrgent (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8))) :=
+  answer_at gen_names 4 rfl args
+@[local air_sem] theorem gen_at_5 (args : List Value) : gen "variants.lightOf" args =
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.lightOf ((args.getD 0 .void).toBV 8)) :=
+  answer_at gen_names 5 rfl args
+@[local air_sem] theorem gen_at_6 (args : List Value) : gen "variants.next" args =
+    StateT.lift ((fun v => (Value.int false 8 (enum_variants'Light.bits v))) <$> Variants.next (enum_variants'Light.ofBits ((args.getD 0 .void).toBV 8))) :=
+  answer_at gen_names 6 rfl args
+@[local air_sem] theorem gen_at_7 (args : List Value) : gen "variants.prioValue" args =
+    StateT.lift ((fun v => (Value.int true 8 v)) <$> Variants.prioValue (enum_variants'Prio.ofBits ((args.getD 0 .void).toBV 8))) :=
+  answer_at gen_names 7 rfl args
+@[local air_sem] theorem gen_at_8 (args : List Value) : gen "variants.radius" args =
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Variants.radius (union_variants'Shape.dec (args.getD 0 .void))) :=
+  answer_at gen_names 8 rfl args
+@[local air_sem] theorem gen_at_9 (args : List Value) : gen "variants.severity" args =
+    StateT.lift ((fun v => (Value.int false 8 v)) <$> Variants.severity (enum_variants'Code.ofBits ((args.getD 0 .void).toBV 8))) :=
+  answer_at gen_names 9 rfl args
 
 
 /-- The generated exits of `variants.advance` as AIR exits. -/
@@ -18014,7 +18145,7 @@ theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)
     ⟨20, 5, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))).run m =
       (fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Variants.advance.loop7 x1).run s := by
   conv => rhs; rw [Variants.advance.loop7]
-  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, h1, h2, h4, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, h1, h2, h4, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
@@ -18092,12 +18223,12 @@ theorem advance_step (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_advance [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1 := by
   conv => rhs; rw [Variants.advance]
-  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, advance_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => advance_loop7_exits _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, gen, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_advance_name, air_advance_dialect, air_advance_body, air_advance_types, air_advance_layouts, air_advance_params, air_advance_abiCalls, air_advance_ioModel, air_sem, enc_advance, policy_advance, entry_advance, frame_advance, source_0, callee_0, bound_0, advance_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -18115,7 +18246,7 @@ theorem advance_fix (args : List Value)
   rw [valOk_int h1]
   refine StateT.ext fun m => ?_
   rw [advance_step (enum_variants'Light.ofBits (v0.toBV 8)) (v1.toBV 32)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 800000 in
 /-- `variants.area`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -18144,7 +18275,7 @@ theorem area_fix (args : List Value)
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   refine StateT.ext fun m => ?_
   rw [area_step gen p0 u0]
-  simp only [gen, ↓u0, air_sem]
+  simp only [↓u0, air_sem]
 
 /-- `variants.codeOf`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem codeOf_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
@@ -18163,7 +18294,7 @@ theorem codeOf_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [codeOf_step gen (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `variants.isRound`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem isRound_step (call : Oracle) (p0 : union_variants'Shape) (u0 : (union_variants'Shape.dec (union_variants'Shape.enc p0)) = p0) (m : Zig.Mem) :
@@ -18184,7 +18315,7 @@ theorem isRound_fix (args : List Value)
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   refine StateT.ext fun m => ?_
   rw [isRound_step gen p0 u0]
-  simp only [gen, ↓u0, air_sem]
+  simp only [↓u0, air_sem]
 
 /-- `variants.isUrgent`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem isUrgent_step (call : Oracle) (p0 : enum_variants'Prio) (m : Zig.Mem) :
@@ -18203,7 +18334,7 @@ theorem isUrgent_fix (args : List Value)
   rw [enum_variants'Prio.inv h0]
   refine StateT.ext fun m => ?_
   rw [isUrgent_step gen (enum_variants'Prio.ofBits (v0.toBV 8))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `variants.lightOf`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem lightOf_step (call : Oracle) (p0 : BitVec 8) (m : Zig.Mem) :
@@ -18222,7 +18353,7 @@ theorem lightOf_fix (args : List Value)
   rw [valOk_int h0]
   refine StateT.ext fun m => ?_
   rw [lightOf_step gen (v0.toBV 8)]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `variants.next`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -18249,7 +18380,7 @@ theorem next_fix (args : List Value)
   rw [enum_variants'Light.inv h0]
   refine StateT.ext fun m => ?_
   rw [next_step gen (enum_variants'Light.ofBits (v0.toBV 8))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- `variants.prioValue`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem prioValue_step (call : Oracle) (p0 : enum_variants'Prio) (m : Zig.Mem) :
@@ -18268,7 +18399,7 @@ theorem prioValue_fix (args : List Value)
   rw [enum_variants'Prio.inv h0]
   refine StateT.ext fun m => ?_
   rw [prioValue_step gen (enum_variants'Prio.ofBits (v0.toBV 8))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `variants.radius`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -18290,7 +18421,7 @@ theorem radius_fix (args : List Value)
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   refine StateT.ext fun m => ?_
   rw [radius_step gen p0 u0]
-  simp only [gen, ↓u0, air_sem]
+  simp only [↓u0, air_sem]
 
 set_option maxHeartbeats 400000 in
 /-- `variants.severity`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -18310,7 +18441,7 @@ theorem severity_fix (args : List Value)
   rw [enum_variants'Code.inv h0]
   refine StateT.ext fun m => ?_
   rw [severity_step gen (enum_variants'Code.ofBits (v0.toBV 8))]
-  simp only [gen, air_sem]
+  simp only [air_sem]
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
@@ -18436,7 +18567,7 @@ theorem advance_sound (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) 
       ((fun v => ((Value.int false 8 (enum_variants'Light.bits v)), m)) <$> Variants.advance p0 p1) := by
   have h : Lean.Order.PartialOrder.rel ((runOn program table "variants.advance" [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m)
       ((gen "variants.advance" [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)]).run m) := run_le_gen "variants.advance" [(Value.int false 8 (enum_variants'Light.bits p0)), (Value.int false 32 p1)] m
-  simp only [gen, air_sem] at h
+  simp only [air_sem] at h
   exact h
 
 /-- One generated helper iteration is below its canonical AIR iteration. -/
@@ -18603,7 +18734,7 @@ theorem advance_eq (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :
 -/
 
 /-- `variants.advance` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
+noncomputable def raw_0 : Func :=
   { source_0 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -18638,7 +18769,7 @@ def raw_0 : Func :=
     ⟨38, 5, (.ret (.inst 36))⟩] }
 
 /-- `variants.area` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
+noncomputable def raw_1 : Func :=
   { source_1 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -18674,7 +18805,7 @@ def raw_1 : Func :=
     ⟨37, 4, (.ret (.inst 3))⟩] }
 
 /-- `variants.codeOf` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
+noncomputable def raw_2 : Func :=
   { source_2 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -18683,7 +18814,7 @@ def raw_2 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `variants.isRound` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
+noncomputable def raw_3 : Func :=
   { source_3 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -18693,7 +18824,7 @@ def raw_3 : Func :=
     ⟨5, 4, (.ret (.inst 3))⟩] }
 
 /-- `variants.isUrgent` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
+noncomputable def raw_4 : Func :=
   { source_4 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -18702,7 +18833,7 @@ def raw_4 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `variants.lightOf` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
+noncomputable def raw_5 : Func :=
   { source_5 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -18711,7 +18842,7 @@ def raw_5 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `variants.next` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
+noncomputable def raw_6 : Func :=
   { source_6 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.line 2)⟩,
@@ -18722,7 +18853,7 @@ def raw_6 : Func :=
     ⟨11, 2, (.ret (.inst 2))⟩] }
 
 /-- `variants.prioValue` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_7 : Func :=
+noncomputable def raw_7 : Func :=
   { source_7 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -18731,7 +18862,7 @@ def raw_7 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `variants.radius` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_8 : Func :=
+noncomputable def raw_8 : Func :=
   { source_8 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -18744,7 +18875,7 @@ def raw_8 : Func :=
     ⟨13, 5, (.ret (.inst 11))⟩] }
 
 /-- `variants.scale` as exported, decoded (`normalizeCanonical`), before every rewrite, with its values with undefined parts carried as bytes (`Sem.carryProgram`). -/
-def raw_9 : Func :=
+noncomputable def raw_9 : Func :=
   { source_9 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 1, (.arg 1)⟩,
@@ -18792,7 +18923,7 @@ def raw_9 : Func :=
     ⟨48, 5, (.retLoad (.inst 3))⟩] }
 
 /-- `variants.severity` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_10 : Func :=
+noncomputable def raw_10 : Func :=
   { source_10 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -18801,7 +18932,7 @@ def raw_10 : Func :=
     ⟨8, 3, (.ret (.inst 2))⟩] }
 
 /-- `variants.totalArea` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_11 : Func :=
+noncomputable def raw_11 : Func :=
   { source_11 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -18953,7 +19084,61 @@ theorem raw_bound_8 : Bound .eq raw_8 source_8 :=
 theorem raw_bound_10 : Bound .eq raw_10 source_10 :=
   Step.bound_of_chain _ _ raw_steps_1.2.2.2.2.2.2.2.2.2.2.1 rfl
 
+theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=
+  refs_of_shells rawShells
+
 -- The exported program's step policy.
+theorem rawPolicies_row_0 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_0
+    ⟨6, false, false, false, false, [1], [], [1]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_1 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_1
+    ⟨0, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_2 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_2
+    ⟨3, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_3 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_3
+    ⟨5, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_4 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_4
+    ⟨8, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_5 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_5
+    ⟨7, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_6 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_6
+    ⟨1, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_7 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_7
+    ⟨11, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_8 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_8
+    ⟨4, false, false, false, false, [], [], [13]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_9 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_9
+    ⟨2, false, false, false, false, [], [], [12]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_10 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_10
+    ⟨9, false, false, false, false, [], [], []⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_row_11 : _root_.Air2Lean.Eval.Row policies_codes (_root_.Air2Lean.Eval.refs program.funcs) raw_11
+    ⟨10, false, false, false, false, [0], [], [0]⟩ :=
+  _root_.Air2Lean.Eval.row_of .nil (by decide +kernel)
+
+theorem rawPolicies_all : _root_.Air2Lean.Eval.Rows policies_codes (_root_.Air2Lean.Eval.refs program.funcs) rawProgram.funcs.toList policies_rows :=
+  ⟨rawPolicies_row_0, rawPolicies_row_1, rawPolicies_row_2, rawPolicies_row_3, rawPolicies_row_4, rawPolicies_row_5, rawPolicies_row_6, rawPolicies_row_7, rawPolicies_row_8, rawPolicies_row_9, rawPolicies_row_10, rawPolicies_row_11, trivial⟩
+
 theorem rawPolicies : rawProgram.tickPolicies =
     #[("variants.advance", { loop := false, entry := false, frame := false }),
       ("variants.area", { loop := false, entry := false, frame := false }),
@@ -18967,7 +19152,51 @@ theorem rawPolicies : rawProgram.tickPolicies =
       ("variants.scale", { loop := false, entry := false, frame := false }),
       ("variants.severity", { loop := false, entry := false, frame := false }),
       ("variants.totalArea", { loop := false, entry := false, frame := false })] :=
-  _root_.Air2Lean.Eval.tickPolicies_of .nil (by decide +kernel)
+  _root_.Air2Lean.Eval.tickPolicies_of policies_order rawRefs rawPolicies_all
+    (by decide +kernel) (by decide +kernel) rfl policies_table
+
+theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names
+
+theorem rawLookup_0 : rawProgram.lookup "variants.advance" = some raw_0 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 0 rfl rfl
+theorem rawTick_0 : rawProgram.tickPolicy "variants.advance" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 0 rfl
+theorem rawLookup_1 : rawProgram.lookup "variants.area" = some raw_1 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 1 rfl rfl
+theorem rawTick_1 : rawProgram.tickPolicy "variants.area" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 1 rfl
+theorem rawLookup_2 : rawProgram.lookup "variants.codeOf" = some raw_2 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 2 rfl rfl
+theorem rawTick_2 : rawProgram.tickPolicy "variants.codeOf" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 2 rfl
+theorem rawLookup_3 : rawProgram.lookup "variants.isRound" = some raw_3 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 3 rfl rfl
+theorem rawTick_3 : rawProgram.tickPolicy "variants.isRound" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 3 rfl
+theorem rawLookup_4 : rawProgram.lookup "variants.isUrgent" = some raw_4 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 4 rfl rfl
+theorem rawTick_4 : rawProgram.tickPolicy "variants.isUrgent" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 4 rfl
+theorem rawLookup_5 : rawProgram.lookup "variants.lightOf" = some raw_5 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 5 rfl rfl
+theorem rawTick_5 : rawProgram.tickPolicy "variants.lightOf" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 5 rfl
+theorem rawLookup_6 : rawProgram.lookup "variants.next" = some raw_6 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 6 rfl rfl
+theorem rawTick_6 : rawProgram.tickPolicy "variants.next" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 6 rfl
+theorem rawLookup_7 : rawProgram.lookup "variants.prioValue" = some raw_7 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 7 rfl rfl
+theorem rawTick_7 : rawProgram.tickPolicy "variants.prioValue" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 7 rfl
+theorem rawLookup_8 : rawProgram.lookup "variants.radius" = some raw_8 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 8 rfl rfl
+theorem rawTick_8 : rawProgram.tickPolicy "variants.radius" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 8 rfl
+theorem rawLookup_10 : rawProgram.lookup "variants.severity" = some raw_10 :=
+  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names 10 rfl rfl
+theorem rawTick_10 : rawProgram.tickPolicy "variants.severity" = ⟨false, false, false⟩ :=
+  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies 10 rfl
 
 def rawNames_eq : Table := ["variants.advance", "variants.area", "variants.codeOf", "variants.isRound", "variants.isUrgent", "variants.lightOf", "variants.next", "variants.prioValue", "variants.radius", "variants.severity"]
 
@@ -18975,14 +19204,14 @@ def rawCalled_eq : Table := rawNames_eq
 
 theorem raw_run_eq {n : String} (hn : n ∈ rawNames_eq) (args : List Value) :
     (run rawProgram n args) = (run program n args) :=
-  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rfl, rfl, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rfl, rfl, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rfl, rfl, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rfl, rfl, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rfl, rfl, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rfl, rfl, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rfl, rfl, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rfl, rfl, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rfl, rfl, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rfl, rfl, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
-  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))
-    (closed_of_calls ⟨⟨raw_0, false, _, rfl, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rfl, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rfl, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rfl, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
-    (closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+  have h : Linked .eq rawProgram program rawNames_eq := ⟨⟨raw_0, source_0, rawLookup_0, lookup_advance, raw_bound_0.mono (by decide)⟩, ⟨⟨raw_1, source_1, rawLookup_1, lookup_area, raw_bound_1.mono (by decide)⟩, ⟨⟨raw_2, source_2, rawLookup_2, lookup_codeOf, raw_bound_2.mono (by decide)⟩, ⟨⟨raw_3, source_3, rawLookup_3, lookup_isRound, raw_bound_3.mono (by decide)⟩, ⟨⟨raw_4, source_4, rawLookup_4, lookup_isUrgent, raw_bound_4.mono (by decide)⟩, ⟨⟨raw_5, source_5, rawLookup_5, lookup_lightOf, raw_bound_5.mono (by decide)⟩, ⟨⟨raw_6, source_6, rawLookup_6, lookup_next, raw_bound_6.mono (by decide)⟩, ⟨⟨raw_7, source_7, rawLookup_7, lookup_prioValue, raw_bound_7.mono (by decide)⟩, ⟨⟨raw_8, source_8, rawLookup_8, lookup_radius, raw_bound_8.mono (by decide)⟩, ⟨⟨raw_10, source_10, rawLookup_10, lookup_severity, raw_bound_10.mono (by decide)⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  run_linked (r := .eq) (called := rawCalled_eq) h rawAlike (samePolicy_of ⟨rawTick_0.trans tick_advance.symm, ⟨rawTick_1.trans tick_area.symm, ⟨rawTick_2.trans tick_codeOf.symm, ⟨rawTick_3.trans tick_isRound.symm, ⟨rawTick_4.trans tick_isUrgent.symm, ⟨rawTick_5.trans tick_lightOf.symm, ⟨rawTick_6.trans tick_next.symm, ⟨rawTick_7.trans tick_prioValue.symm, ⟨rawTick_8.trans tick_radius.symm, ⟨rawTick_10.trans tick_severity.symm, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨raw_0, false, _, rawLookup_0, raw_steps_0.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_1, false, _, rawLookup_1, raw_steps_0.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_2, false, _, rawLookup_2, raw_steps_0.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_3, false, _, rawLookup_3, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_4, false, _, rawLookup_4, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_5, false, _, rawLookup_5, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, ⟨⟨raw_6, false, _, rawLookup_6, raw_steps_1.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_7, false, _, rawLookup_7, raw_steps_1.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_8, false, _, rawLookup_8, raw_steps_1.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨raw_10, false, _, rawLookup_10, raw_steps_1.2.2.2.2.2.2.2.2.2.2.2, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
+    (closed_of_calls ⟨⟨source_0, false, _, lookup_advance, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_area, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_codeOf, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_isRound, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_isUrgent, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_lightOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_next, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_prioValue, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_radius, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_severity, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩)
     (fun _ h => .inl h) hn args
 
 theorem rawClosedTable : Closed program table (table ++ []) = true :=
-  closed_of_calls ⟨⟨source_0, false, _, rfl, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, rfl, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, rfl, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, rfl, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, rfl, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, rfl, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, rfl, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, rfl, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  closed_of_calls ⟨⟨source_0, false, _, lookup_advance, raw_steps_0.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_1, false, _, lookup_area, raw_steps_0.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_2, false, _, lookup_codeOf, raw_steps_0.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_3, false, _, lookup_isRound, raw_steps_0.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_4, false, _, lookup_isUrgent, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_5, false, _, lookup_lightOf, raw_steps_0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_6, false, _, lookup_next, raw_steps_1.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_7, false, _, lookup_prioValue, raw_steps_1.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_8, false, _, lookup_radius, raw_steps_1.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, ⟨⟨source_10, false, _, lookup_severity, raw_steps_1.2.2.2.2.2.2.2.2.2.1, .inl rfl, by decide +kernel⟩, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 /-- `variants.advance`, as exported. -/
 theorem advance_raw (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) :

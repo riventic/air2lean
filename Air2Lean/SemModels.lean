@@ -1,3 +1,4 @@
+import Air2Lean.CertAnswers
 import Air2Lean.SemConc
 /-!
 # Registry models in a certificate
@@ -63,8 +64,8 @@ theorem firstRet_of {ty? : Func → Option TyId} {fs : List Func} {i : Nat} {f :
 theorem callRet?_of {p : Prog} {name : String} {i : Nat} {f : Func} {t : TyId}
     (hi : (p.funcs.toList.map (callTy? · name)).findIdx? (·.isSome) = some i)
     (hf : p.funcs.toList[i]? = some f) (ht : callTy? f name = some t) : p.callRet? name = some (f, t) := by
-  have hp : p.callRet? name = p.funcs.toList.findSome? fun f => (callTy? f name).map (f, ·) := by
-    rw [Program.callRet?, ← Array.findSome?_toList]
+  have hp : p.directRet? name = p.funcs.toList.findSome? fun f => (callTy? f name).map (f, ·) := by
+    rw [Program.directRet?, ← Array.findSome?_toList]
     congr 1
     funext f
     rw [callTy?, ← Array.findSome?_toList, ← Array.findSome?_toList, List.map_findSome?]
@@ -77,8 +78,8 @@ theorem callRet?_of {p : Prog} {name : String} {i : Nat} {f : Func} {t : TyId}
       | func n _ _ => dsimp only; split <;> rfl
       | _ => rfl
     | _ => rfl
-  rw [hp]
-  exact firstRet_of (ty? := (callTy? · name)) hi hf ht
+  rw [Program.callRet?, hp, firstRet_of (ty? := (callTy? · name)) hi hf ht]
+  rfl
 
 /-- **The equation of a model**: where the oracle's answer is an encoded run whose every value has the type of
 the calls, a call is that run. No part of it is lost to a value of a wrong type. -/
@@ -101,6 +102,16 @@ theorem modelCall_of_stuck {p : Prog} [Models p] {name : String} {args : List Va
 theorem ModelsBelow.of_ext {p : Prog} [Models p] {G : Oracle}
     (h : ∀ name args, p.isModel name = true → G name args = Models.ext p name args) : ModelsBelow p G :=
   fun name args hm => by rw [h name args hm]; exact modelCall_le_ext name args
+
+/-- `of_ext` for the oracle of a certificate (`answer`), a proof for each of its names. -/
+theorem ModelsBelow.of_answers {p : Prog} [Models p] {arms : List (String × (List Value → MemM Value))}
+    (h : Arms (fun name x => p.isModel name = true → ∀ args, x args = Models.ext p name args) arms) :
+    ModelsBelow p (answer (Models.ext p) arms) :=
+  .of_ext fun name args hm => answer_of (P := fun name x => p.isModel name = true → ∀ args, x args = Models.ext p name args)
+    name (fun _ _ => rfl) h hm args
+
+theorem not_model {p : Prog} {name : String} {f : Func} {Q : Prop} (h : p.lookup name = some f) (hm : p.isModel name = true) : Q :=
+  (Bool.false_ne_true ((isModel_of_lookup h).symm.trans hm)).elim
 
 /-- The generated concurrent definitions answer a model's call before which another thread can run. -/
 @[air_sem] theorem shared_map {Tgt α β : Type} (g : α → β) (x : MemM α) :

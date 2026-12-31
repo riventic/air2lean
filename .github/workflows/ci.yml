@@ -1176,10 +1176,12 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/indirect_certificates.py "$PWD/.lake/build/bin/air2lean"
           python3 -I -B tests/roadmap/air-semantics/loop_certificates.py "$PWD/.lake/build/bin/air2lean"
+          python3 -I -B tests/roadmap/air-semantics/asm_certificates.py "$PWD/.lake/build/bin/air2lean"
+          python3 -I -B tests/roadmap/air-semantics/os_certificates.py "$PWD/.lake/build/bin/air2lean"
           # The drop, sink, true-check, tag and copy theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
-          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopies CanonCopyCast CanonConc CanonItemReads RawReasons; do
+          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopies CanonCopyCast CanonConc CanonItemReads RawReasons LocalReasons; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -1193,7 +1195,8 @@ jobs:
 
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
-      # by SemArms.lean (the memory at program start too: start_mutations.py) or CanonRewrites.lean
+      # by SemArms.lean (the memory at program start too: start_mutations.py;
+      # assembly blocks: asm_mutations.py), SemFastArms.lean (flagged floats: fast_mutations.py) or CanonRewrites.lean
       # and, for an arm a committed certificate exercises, by that certificate's theorems; a weakened
       # hypothesis of the view theorem (Air2Lean/SemView.lean) is killed by SemView.lean's own proof,
       # ViewGlobals.lean its counterexample, and one of the congruence of a run (Air2Lean/SemReads.lean)
@@ -1206,9 +1209,13 @@ jobs:
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/start_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/future_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/weak_cas_mutations.py
           python3 -I -B tests/roadmap/air-semantics/carry_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/indirect_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/chain_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/asm_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/fast_mutations.py --jobs 2
 
       - name: Stable scalar proof API regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.15.2' || !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
@@ -1597,10 +1604,14 @@ jobs:
           bash tests/roadmap/loop-tactics/sift/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Sift.log"
           # Loops of a labelled `switch`: state machines, by what each state has still to compute (P09).
           bash tests/roadmap/loop-tactics/switch/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Switch.log"
+          # Loops that move items in and out of a structure, a stack or a heap, by its contents (P09).
+          bash tests/roadmap/loop-tactics/moves/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Moves.log"
           # Loops that fold a value over the items they pass: checksums, hashes, digests (P09).
           bash tests/roadmap/loop-tactics/digest/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Digest.log"
           # Loops that fold a value by a call with a contract, block by block (P09).
           bash tests/roadmap/loop-tactics/blocks/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Blocks.log"
+          # Loops that fold a value by operations that may fail: checked and flagged ones (P09).
+          bash tests/roadmap/loop-tactics/partial/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Partial.log"
           # Loops that try a compare-exchange until it succeeds, the retry loop (P09).
           bash tests/roadmap/loop-tactics/retry/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Retry.log"
           # List walks that give each node away by a call, the consuming walk (P09).
@@ -1611,6 +1622,9 @@ jobs:
           bash tests/roadmap/loop-tactics/branch/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Branch.log"
           # Loops that reverse a range of a slice in place, from both ends (P09).
           bash tests/roadmap/loop-tactics/swap/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Swap.log"
+          # The loops over a protocol's shared state (P09).
+          bash tests/roadmap/loop-tactics/protocol/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Protocol.log"
+          bash tests/roadmap/loop-tactics/places/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Places.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
@@ -3076,7 +3090,7 @@ jobs:
           set -euo pipefail
           python3 -I -B tests/roadmap/air-semantics/test_conformance.py
           # The atomic checks of SemArms.lean: their values are what native code gives.
-          python3 -I -B tests/roadmap/air-semantics/test_native_atomics.py "$PWD/host-zig/zig"
+          python3 -I -B tests/roadmap/air-semantics/test_native_atomics.py "$GITHUB_WORKSPACE/host-zig/zig"
           # The committed exports of other targets on the cases observed natively there.
           python3 -I -B tests/roadmap/air-semantics/conformance.py --targets \
             --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out"
@@ -3101,6 +3115,8 @@ jobs:
       # T06: the same differential examples in another optimize mode on LLVM (one row per mode),
       # checked against the committed x86_64-linux run records (docs/build-modes.md). ReleaseFast
       # and ReleaseSmall exclude the inputs on which the model throws (illegal behaviour there).
+      # The models are this version's translations (scripts/check-tree.py --host-goldens): a
+      # `tests/golden/<version>/<ex>/Gen.lean` differs from the public Proofs/<Ex>/Gen.lean.
       - name: Native build-mode differential run (Debug, ReleaseFast or ReleaseSmall on LLVM)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'Debug' || !env.AIR2LEAN_REUSED && matrix.part == 'ReleaseFast' || !env.AIR2LEAN_REUSED && matrix.part == 'ReleaseSmall' }}
         env:
@@ -3111,6 +3127,9 @@ jobs:
           mode='${{ matrix.part }}'
           mkdir -p "$RUNNER_TEMP/build-modes"
           summary="$RUNNER_TEMP/build-modes/$mode.json"
+          tree="$RUNNER_TEMP/check-tree"
+          python3 scripts/check-tree.py create "$tree" --host-goldens '${{ matrix.zig }}'
+          cd "$tree"
           # ReleaseFast and ReleaseSmall mismatch on the inputs of the open layout finding BM-1.
           # `record --verify` decides: it requires exactly the committed record's cases and
           # mismatching inputs, and accepts a failed diff.sh only when those triaged mismatches
@@ -3331,6 +3350,14 @@ jobs:
           set -euo pipefail
           bash tests/roadmap/asm-a64/check.sh
           bash tests/roadmap/asm-crc32/check.sh
+
+      # A02: blocks that differ only in their operands' names, and two blocks of one generated name.
+      - name: Identity of an asm definition (A02)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/asm-identity/check.sh
+          python3 -B tests/roadmap/asm-identity/mutations.py
 
       - name: Assurance environment regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
@@ -3801,12 +3828,20 @@ jobs:
       # whole translated blocks, with their designated mutants (docs/research/A02.md).
       - name: aarch64 instruction model native differential (A02)
         if: ${{ !env.AIR2LEAN_REUSED }}
+        env:
+          AIR2LEAN_MUTATION_KILL_LOG: ${{ runner.temp }}/mutation-kills-a64.log
         run: |
           set -euo pipefail
           lake build Air2Lean.AsmBackends
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-crc32/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          # Each mutant was killed by the check that assurance/mutation-kills.json names (Q02). A local run on
+          # another CPU skips the native rows (check-a64.sh), and with them the mutants.
+          case "$(uname -m)" in aarch64|arm64)
+            cat "$AIR2LEAN_MUTATION_KILL_LOG"
+            python3 -B scripts/mutation-map.py kills verify --log "$AIR2LEAN_MUTATION_KILL_LOG" ;;
+          esac
 
       # T04 weak ordering (docs/weak-ordering.md): the litmus tests natively for every version;
       # each observed outcome, and each committed observation, must be an outcome of the model's

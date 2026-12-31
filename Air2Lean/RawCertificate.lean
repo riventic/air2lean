@@ -144,7 +144,7 @@ private def final (f : Func) (d gen source : String) (has : String → Bool) (is
     let rhs := s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {vs.genArgs}"
     let name := if direct then s!"{d}_step (run program)" else if has s!"{d}_run" then s!"{d}_run" else s!"{d}_sound"
     return { binders := s!"{vs.params} {mem} (hwf : m.ClockWf)\n    {vs.reads}", encArgs := vs.encArgs, rhs,
-             bridge := if direct then some s!"run_of_lookup (show program.lookup {str f.name} = some {source} from rfl)" else none,
+             bridge := if direct then some s!"run_of_lookup (show program.lookup {str f.name} = some {source} from lookup_{d})" else none,
              proof := s!"{name} {names} m hwf {reads}", form := .view (!direct && !has s!"{d}_run") }
   let rhs := Certificate.genResult f s.argNames gen isMem
   let bridge := if caller then none else some "← runOn_eq_run rawClosedTable (by decide) _ (by decide +kernel)"
@@ -161,15 +161,15 @@ private def final (f : Func) (d gen source : String) (has : String → Bool) (is
            form := .below, proof := s!"{d}_sound {s.argNames}{if caller then s.hypArgs else unions} m" }
 
 /-- A list of functions as a proof of `Linked`. -/
-private def linked (indices : Array Nat) : String :=
+private def linked (lookup : String → Nat → String) (indices : Array Nat) : String :=
   indices.foldr (init := "trivial") fun i t =>
-    s!"⟨⟨raw_{i}, source_{i}, rfl, rfl, raw_bound_{i}.mono (by decide)⟩, {t}⟩"
+    s!"⟨⟨raw_{i}, source_{i}, {lookup "raw" i}, {lookup "source" i}, raw_bound_{i}.mono (by decide)⟩, {t}⟩"
 
 /-- A list of functions as a proof of `Calls`, each with whether it calls through a pointer. `side`: `raw` or
 `source`. `fact`: the proof of a fact by name. -/
-private def called (fact : String → String) (side : String) (functions : Array (Nat × Bool)) : String :=
+private def called (lookup : String → Nat → String) (fact : String → String) (side : String) (functions : Array (Nat × Bool)) : String :=
   functions.foldr (init := "trivial") fun (i, ptrs) t =>
-    s!"⟨⟨{side}_{i}, {bool ptrs}, _, rfl, {fact s!"{side}_calls_{i}"}, {if ptrs then ".inr (by decide +kernel)" else ".inl rfl"}, by decide +kernel⟩, {t}⟩"
+    s!"⟨⟨{side}_{i}, {bool ptrs}, _, {lookup side i}, {fact s!"{side}_calls_{i}"}, {if ptrs then ".inr (by decide +kernel)" else ".inl rfl"}, by decide +kernel⟩, {t}⟩"
 
 /-- The section's report, a line per function. -/
 private def note (lines : Array String) : String := "\n".intercalate
@@ -193,10 +193,12 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   for f in program.funcs, g in raw.funcs do
     unless CanonCertificate.sameFunction (Sem.shell f) (Sem.shell g) do
       throw s!"the exported `{g.name}` differs from the canonical one outside its body"
-  if registry && !Sem.sameCalls (Sem.modelKeyK program.modelNames.toList) raw.funcs.toList program.funcs.toList then
+  let sameCalls (key : Func → Val → Option String) : Bool :=
+    raw.funcs.map (Sem.callTys key) == program.funcs.map (Sem.callTys key)
+  if registry && !sameCalls (Sem.modelKey program.modelNames) then
     throw "other calls of the registry's models before the rewrites"
   let opens := Certificate.openTypes program
-  let sameOpens := Sem.sameCalls (Sem.openKeyK (Sem.openTys program)) raw.funcs.toList program.funcs.toList
+  let sameOpens := sameCalls (Sem.openKey (Sem.openTys program))
   let callsIn := Certificate.calleesIn program
   let (rawPolicies, policies) := (raw.tickPolicies, program.tickPolicies)
   let index (n : String) : Nat := (program.funcs.findIdx? (·.name == n)).getD 0
@@ -255,7 +257,12 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let has? (f : Func) : Bool := bound? (fun _ => true) (relOf f)
   let within (r : Rel) (fs : Array Func) := fs.filter fun f => bound? (·.within r) (relOf f)
   let names (fs : Array Func) := list (str ·.name) fs
-  let links (fs : Array Func) := linked (fs.map (index ·.name))
+  -- The theorem that the program of a side has the function at place `i` under its name.
+  let lookup (side : String) (i : Nat) : String :=
+    if side == "raw" then s!"rawLookup_{i}" else s!"lookup_{declOf ((program.funcs[i]?.map (·.name)).getD "")}"
+  let links (fs : Array Func) := linked lookup (fs.map (index ·.name))
+  let ticks (fs : Array Func) := fs.foldr (init := "trivial") fun f t =>
+    s!"⟨rawTick_{index f.name}.trans tick_{declOf f.name}.symm, {t}⟩"
   let used (r : Rel) (fs : Array Func) := fs.any fun f => bound? (· == r) (relOf f)
   -- A concurrent function of a program with other relations runs over smaller tables: only `⊑` then.
   let whole := (within .ub (plain ++ conc)).size == (plain ++ conc).size
@@ -274,13 +281,13 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let depth := Certificate.nesting quoted
     let deep := if depth ≤ 200 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
     let after := if carried i then ", with its values with undefined parts carried as bytes (`Sem.carryProgram`)" else ""
-    lines := lines ++ #[s!"/-- `{g.name}` as exported, decoded (`normalizeCanonical`), before every rewrite{after}. -/",
-      s!"{deep}def raw_{i} : Func :=\n  {quoted}", ""]
+    lines := lines ++ #[s!"{deep}/-- `{g.name}` as exported, decoded (`normalizeCanonical`), before every rewrite{after}. -/",
+      s!"noncomputable def raw_{i} : Func :=\n  {quoted}", ""]
   let sources := (Array.range raw.funcs.size).map fun i => s!"raw_{i}"
   lines := lines ++ #["/-- The exported program. -/",
     s!"def rawProgram : Program := \{ program with funcs := {Certificate.arr id sources} }", "",
     s!"instance : Models rawProgram := {if registry then "⟨models⟩" else ".empty rfl"}", "",
-    "/-- The two programs differ in the bodies of their functions only. -/",
+    s!"{PolicyCert.depth raw.funcs.size}/-- The two programs differ in the bodies of their functions only. -/",
     "theorem rawShells : program.funcs.toList.map shell = rawProgram.funcs.toList.map shell := rfl", "",
     s!"theorem rawAlike : Alike rawProgram program :=\n  .of_shells rawShells rfl {if registry then "(.inr ⟨by decide +kernel, rfl⟩)" else "(.inl rfl)"}", ""]
   -- The facts that `cbv` evaluates, with the size of their functions. It prepares its equations again for each
@@ -330,7 +337,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       proofs := proofs.insert name
         (s!"raw_steps_{k}" ++ String.join (List.replicate n ".2") ++ if n + 1 == facts.size then "" else ".1")
   let fact (name : String) : String := proofs.getD name s!"no fact {name}"
-  let calls (side : String) (fs : Array Func) := called fact side <| fs.map fun f =>
+  let calls (side : String) (fs : Array Func) := called lookup fact side <| fs.map fun f =>
     let i := index f.name
     (i, ((if side == "raw" then raw else program).funcs[i]?).any Certificate.callsIndirect)
   -- The registry models that the functions call.
@@ -338,7 +345,16 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   for (i, rel, whole) in bounds do
     lines := lines ++ #[s!"theorem raw_bound_{i} : Bound .{relName rel} raw_{i} source_{i} :=",
       s!"  Step.bound_of_chain _ _ {fact s!"raw_chain_{i}"} {if whole then "rfl" else fact s!"raw_end_{i}"}", ""]
-  lines := lines.push "-- The exported program's step policy." ++ Certificate.policiesCert "rawPolicies" "rawProgram" raw
+  let same (i : Nat) : Bool := match raw.funcs[i]?, program.funcs[i]? with
+    | some g, some f => CanonCertificate.sameFunction g f | _, _ => false
+  lines := lines ++ #["theorem rawRefs : _root_.Air2Lean.Eval.refs program.funcs = _root_.Air2Lean.Eval.refs rawProgram.funcs :=",
+      "  refs_of_shells rawShells", "", "-- The exported program's step policy."] ++
+    (PolicyCert.write "rawPolicies" "rawProgram" "raw" raw (some {
+      written := (PolicyCert.write "policies" "program" "source" program).2, same, refs := "rawRefs" })).1
+  lines := lines ++ #["theorem rawFuncs_names : (rawProgram.funcs.toList.map (·.name)).Nodup := names_of_shells rawShells policies_names", ""] ++
+    (frag.filter has?).map (fun f =>
+      s!"theorem rawLookup_{index f.name} : rawProgram.lookup {str f.name} = some raw_{index f.name} :=\n  _root_.Air2Lean.Eval.lookup_of_place rawFuncs_names {index f.name} rfl rfl\n" ++
+      s!"theorem rawTick_{index f.name} : rawProgram.tickPolicy {str f.name} = {Certificate.tickValue rawPolicies[index f.name]!.2} :=\n  _root_.Air2Lean.Program.tickPolicy_of_tickPolicies rawPolicies {index f.name} rfl") ++ #[""]
   let run := "run rawProgram"
   for r in [Rel.eq, .le, .ub] do
     unless used r mems do continue
@@ -348,16 +364,16 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
     let ms := modelsOf fs
     lines := lines ++ #[s!"def rawNames_{n} : Table := {names fs}", "",
       s!"def rawCalled_{n} : Table := rawNames_{n}{if ms.isEmpty then "" else s!" ++ {list str ms.toArray}"}", "",
-      s!"theorem raw_run_{n} \{n : String} (hn : n ∈ rawNames_{n}) (args : List Value) :",
+      s!"{PolicyCert.depth raw.funcs.size}theorem raw_run_{n} \{n : String} (hn : n ∈ rawNames_{n}) (args : List Value) :",
       s!"    {if r == .eq then s!"{stmt "rawProgram"} = {stmt "program"}" else s!"RlM .{n} {stmt "rawProgram"} {stmt "program"}"} :=",
       s!"  have h : Linked .{n} rawProgram program rawNames_{n} := {links fs}",
-      s!"  run_linked (r := .{n}) (called := rawCalled_{n}) h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel))",
+      s!"  run_linked (r := .{n}) (called := rawCalled_{n}) h rawAlike (samePolicy_of {ticks fs})",
       s!"    (closed_of_calls {calls "raw" fs})", s!"    (closed_of_calls {calls "source" fs})",
       s!"    {if ms.isEmpty then "(fun _ h => .inl h)" else "(by decide +kernel)"} hn args", ""]
   -- The canonical program answers the names of `table` as `table` does, where these are closed under calls.
   if plain.any fun f => has? f then
     let ms := modelsOf plain
-    lines := lines ++ #[s!"theorem rawClosedTable : Closed program table (table ++ {list str ms.toArray}) = true :=",
+    lines := lines ++ #[s!"{PolicyCert.depth raw.funcs.size}theorem rawClosedTable : Closed program table (table ++ {list str ms.toArray}) = true :=",
       s!"  closed_of_calls {calls "source" plain}", ""]
   for f in mems do
     let .ok r := relOf f | continue
@@ -381,7 +397,8 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let T := s!"{ns}.Tgt"
   if conc.any has? then
     let empty := (Sem.openTys program).isEmpty
-    lines := lines ++ (if empty then #[] else #[s!"variable [{ns}.Ext]", ""]) ++ #[
+    lines := lines ++ (if empty then #[] else #[s!"variable [{ns}.Ext]", ""]) ++
+      (if (envFunctions program.funcs).isEmpty then #[] else #["variable [Zig.Os.HasEnv]", ""]) ++ #[
       s!"instance : Environment {T} rawProgram := {if empty then ".empty (by decide +kernel)" else "⟨environment⟩"}", "",
       s!"theorem rawOpen : openCall {T} program = openCall {T} rawProgram :=",
       s!"  openCall_of_shells rawShells rfl {if empty then "(.inl (by decide +kernel))" else "(.inr ⟨by decide +kernel, rfl⟩)"}", ""]
@@ -395,12 +412,12 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
       lines := lines ++ #[s!"def {table} : Table := {names ps}", "", s!"def {concTable} : Table := {names cs}", ""]
     let stmt (p t c : String) := s!"runConc {T} {p} {t} {c} n args"
     lines := lines ++ #[
-      s!"theorem raw_conc_{n} (n : String) (args : List Value) :",
+      s!"{PolicyCert.depth raw.funcs.size}theorem raw_conc_{n} (n : String) (args : List Value) :",
       s!"    RlM .{n} ({stmt "rawProgram" table concTable}) ({stmt "program" "table" "concTable"}) :="] ++
       #[s!"  have h : Linked .{n} rawProgram program {table} := {links ps}",
         s!"  have hc : Linked .{n} rawProgram program {concTable} := {links cs}",
-        s!"  have hr := runConc_linked (r := .{n}) {T} h rawAlike (samePolicy_of_tables rawPolicies policies h (by decide +kernel)) rawOpen",
-        "    hc (samePolicy_of_tables rawPolicies policies hc (by decide +kernel)) n args"] ++
+        s!"  have hr := runConc_linked (r := .{n}) {T} h rawAlike (samePolicy_of {ticks ps}) rawOpen",
+        s!"    hc (samePolicy_of {ticks cs}) n args"] ++
       (if full then #["  hr", ""] else
         #["  RlM.trans hr (RlM.of_le (by decide) (runConc_names_le (by decide) (by decide) (by decide) n args))", ""])
   for f in conc do
@@ -433,7 +450,7 @@ private def withSection (text : String) (canonical program : Program) (frag : Ar
   let some (head, rest) := (match body.splitOn import_ with
     | head :: rest@(_ :: _) => some (head, import_.intercalate rest)
     | _ => none) | throw "the certificate has other imports"
-  return head ++ import_ ++ "\nimport Air2Lean.CanonChain" ++ rest ++ "\n".intercalate lines.toList ++ "\n" ++ tail
+  return head ++ import_ ++ "\nimport Air2Lean.CertEquations" ++ rest ++ "\n".intercalate lines.toList ++ "\n" ++ tail
 
 /-- `text`, the certificate of `program` (`Certificate.emit`), with its theorems about the exported functions
 `exported` (`exported[i]` is `program.funcs[i]` before its rewrites). Nothing here costs the certificate: a function
@@ -443,7 +460,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
     (parts : EmitParts) (canonFired : Array (String × Array String × Array String)) : String :=
   let canonical := Certificate.withBlocks program parts.globalIds
   let (program, shapes) := Certificate.carriedInput canonical parts.shapes
-  let frag := (Certificate.fragment program { ns, structNames := parts.structNames } parts.spawn shapes canonFired).1
+  let frag := (Certificate.fragment program { ns, structNames := parts.structNames } parts.spawn parts.device shapes canonFired).1
   if frag.isEmpty then text else
   match exported >>= (withSection text canonical program frag · ns parts) with
   | .ok text => text

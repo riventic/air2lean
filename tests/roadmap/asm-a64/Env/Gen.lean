@@ -4,19 +4,19 @@ import ZigLean
 
 namespace Env
 
-def airIsa_398664613_block : Zig.Isa.A64.Block where
+def airIsa_2800103002_block : Zig.Isa.A64.Block where
   instrs := [{ op := .hint, sz := .x, dst := none, srcs := [] }]
   inputs := []
   outputs := []
   early := []
   clobbers := []
 
-theorem airIsa_398664613_wf : airIsa_398664613_block.check = none := by decide
+theorem airIsa_2800103002_wf : airIsa_2800103002_block.check = none := by decide
 
-def airIsa_398664613 : Unit :=
+def airIsa_2800103002 : Unit :=
   ()
 
-attribute [zig_unfold] airIsa_398664613_block airIsa_398664613
+attribute [zig_unfold] airIsa_2800103002_block airIsa_2800103002
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
@@ -79,7 +79,7 @@ inductive pauseThenExit where
 
 def pauseThen (p0 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    let _i1 ← pure (airIsa_398664613)
+    let _i1 ← pure (airIsa_2800103002)
     pure (.ret p0)) : Zig.M pauseThenLocals pauseThenExit).run' (default : pauseThenLocals)
   match e with
   | .ret v => pure v
