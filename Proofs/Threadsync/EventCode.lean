@@ -165,10 +165,10 @@ theorem wus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     FEvent.wp_cas hE (g := gD L E g .w0 _),
     (WP.liftMem_liftR (P := P) (t := t)
       (hnone := fun _ => (show P.Partial from Or.inr hcost))),
-    (fun (q : Ptr) => WP.loop_within _ _ (ThreadEventCode.body.inv P t L E g DR q)),
+    WP.loop_within _ _ (ThreadEventCode.body.inv P t L E g DR _),
     hE.wp_tick_unmetered (g := gD L E g .w1 _) (t := t), DPart.unmetered hu,
-    (fun (q : Ptr) => X.dwait_wp hE hcost hgo hlive (hnest q bsD)),
-    FEvent.wp_load hE (g := gD L E g .w1 _), hb, wusBodyOf, hkd, X.again_rep, X.again_stop,
+    X.dwait_wp hE hcost hgo hlive (hnest _ bsD),
+    FEvent.wp_load hE (g := gD L E g .w1 _) (.inr (gD_ph hE)), hb, wusBodyOf, hkd, X.again_rep, X.again_stop,
     wusTailOf, wusFinOf, hkl, hfin, X.st_setSt, X.fd_setSt, X.fd_setFd, X.dinit_eq, bsD_size,
     gD_ph hE, gD_lph hE, gD_set hE, gD_part, gD_setPart, gD_self hE, hE.lph, hE.lpart,
     FEvent.set_of, E.IsSet_of_hist_eq, FEvent.Synced.of_clocks, ThreadEventCode.body.inv]
