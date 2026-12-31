@@ -41,7 +41,7 @@ ARMS = {
     'fast-lanes-swapped': one('(xs.zip ys).mapM fun p => k p.1 p.2', '(xs.zip ys).mapM fun p => k p.2 p.1',
                               'fast.lanes.rem fast.lanes.cmp'),
     'fast-bin-any-result': one('          | _ => exprTy? f d == some fmt)\n', '          | _ => true)\n',
-                               'fast.stuck.result.float fast.stuck.result.format'),
+                               'fast.stuck.result.float fast.stuck.result.format.coverage'),
     'fast-bin-any-lanes': one('exprTy? f c\' == some fmt && m == n &&', 'exprTy? f c\' == some fmt &&',
                               'fast.stuck.result.lanes.coverage'),
     'fast-neg-any-format': one('  | .neg => ok (exprTy? f c) fun fmt => m == n && exprTy? f d == some fmt\n',
