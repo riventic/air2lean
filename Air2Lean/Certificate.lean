@@ -1780,7 +1780,7 @@ def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
     let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ (selectorTys f).map (·.2) ++ storedTys f ++
-      bitsTys f ++ atomicTys f ++ (osFlagVals f).filterMap (·.constTy?) ++ payloadTys f
+      bitsTys f ++ atomicTys f ++ (allInsts f.body).flatMap (·.op.effects.values.filterMap (·.constTy?)) ++ payloadTys f
     for t in ts.map (payloadTy f) ++ (structTys f ++ arrayTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
         if isEnumTy f t && !out.any (·.1 == n) then out := out.push (n, f, t)
