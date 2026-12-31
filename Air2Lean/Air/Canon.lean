@@ -416,9 +416,10 @@ def itemAligned (f : RawFunc) (tyOf : Val → Option TyId) (i : RawInst) : Bool 
 
 /-- `f` with its read-only copies forwarded, but for those in `keep`, and the copies that it dropped, each with
 the value that it held. A copy is forwarded only if every use of every pointer derived from it is a `load`,
-another such projection, or a debug instruction; otherwise the function keeps its pointers, and `Check.lean`
-decides. -/
-def forwardCopies (keep : Std.HashSet InstId) (f : RawFunc) : RawFunc × Array (InstId × Val) := Id.run do
+another such projection (`part?`), or a debug instruction; otherwise the function keeps its pointers, and
+`Check.lean` decides. -/
+def forwardCopies (keep : Std.HashSet InstId) (f : RawFunc)
+    (part? : RawInst → Option (String × Option Nat) := projection?) : RawFunc × Array (InstId × Val) := Id.run do
   let all := flatten f.body
   let mut users : Std.HashMap InstId (Array RawInst) := {}
   for i in all do
@@ -461,7 +462,7 @@ def forwardCopies (keep : Std.HashSet InstId) (f : RawFunc) : RawFunc × Array (
     match i.tag, (i.args[0]? : Option Val) with
     | "bitcast", some (.inst a) => if copyVal.contains a then ptrs := ptrs.insert i.id
     | _, some (.inst p) =>
-      if (projection? i).isSome && ptrs.contains p then ptrs := ptrs.insert i.id
+      if (part? i).isSome && ptrs.contains p then ptrs := ptrs.insert i.id
     | _, _ => pure ()
   -- Keep only pointers read by `load`, by a kept projection, or by a debug instruction, and
   -- projections of a kept pointer.
@@ -476,7 +477,7 @@ def forwardCopies (keep : Std.HashSet InstId) (f : RawFunc) : RawFunc × Array (
         | none => false
       let ok := baseOk && (users.getD p #[]).all fun u =>
         isDbgTag u.tag || (u.tag == "load" && u.args[0]? == some (.inst p)) ||
-          ((projection? u).isSome && u.args[0]? == some (.inst p) && ptrs.contains u.id)
+          ((part? u).isSome && u.args[0]? == some (.inst p) && ptrs.contains u.id)
       if !ok then ptrs := ptrs.erase p; changed := true
   -- A copy is dropped only if every `bitcast` of it is kept.
   let copies := copyVal.toArray.filterMap fun (a, _) =>
@@ -504,7 +505,7 @@ def forwardCopies (keep : Std.HashSet InstId) (f : RawFunc) : RawFunc × Array (
     if dropped i then none
     else
       let i := i.mapVals (sv subst)
-      match projection? i with
+      match part? i with
       | some (tag, index) =>
         if ptrs.contains i.id then
           let child := match i.ty.bind (f.types[·]?) with | some (.ptr _ _ c) => some c | _ => i.ty
@@ -512,6 +513,11 @@ def forwardCopies (keep : Std.HashSet InstId) (f : RawFunc) : RawFunc × Array (
         else some i
       | none => some i
   return ({ f with body }, copyVal.toArray.filter (copies.contains ·.1))
+
+/-- The pointers to a part of a read-only copy in the semantics (`Sem.copyAlloc`): those that the rewrite folds
+(`projection?`), and the pointer to a slice's item pointer, which stays in the function. -/
+def copyPart? (i : RawInst) : Option (String × Option Nat) :=
+  if i.tag == "ptr_slice_ptr_ptr" then some ("slice_ptr", none) else projection? i
 
 /-- `forwardReadOnlyCopies` (module doc). A copy that holds the address of another local (`const p = &x; p[0]`,
 where the address of `p` is taken too) stays if that local would be a read-only copy without it. Such a local is
@@ -523,14 +529,14 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
   let rec root (fuel : Nat) (v : Val) : Option InstId := match fuel, v with
     | fuel + 1, .inst id => byId[id]?.bind fun i =>
       if i.tag == "alloc" then some id
-      else if i.tag == "bitcast" || (projection? i).isSome then i.args[0]?.bind (root fuel) else none
+      else if i.tag == "bitcast" || (copyPart? i).isSome then i.args[0]?.bind (root fuel) else none
     | _, _ => none
   let mut keep : Std.HashSet InstId := {}
   let mut (g, copies) := forwardCopies keep f
   repeat
     let addrs := copies.filterMap fun (a, v) => (root byId.size v).map (a, ·)
     if addrs.isEmpty then break
-    let made := (forwardCopies {} g).2.map (·.1)
+    let made := (forwardCopies {} g copyPart?).2.map (·.1)
     let holds := addrs.filter (made.contains ·.2)
     if holds.isEmpty then break
     keep := holds.foldl (fun s (a, _) => s.insert a) keep

@@ -1,0 +1,31 @@
+import Air2Lean.Emit
+import Air2Lean.Sem
+
+/-!
+# Constants in certificates
+
+A constant operand is in the certificate fragment when its type is and the interpreter has a value for it
+(`constOk`): one rule for the constants with parts (an optional, an error union), the pointers into globals or to a
+comptime address, and the slices of both, at any depth and in every position of an operand. The interpreter evaluates
+all of them by `Sem.constAgg`, whose equations are in the certificates' simp set, and the generated code writes the
+same term (`FCtx.resolveVal`; `ptrTerm?` for the pointers and slices).
+
+Without a value, so outside: a constant with an `undefined` part, a pointer into a global without a block, and a
+pointer that the exporter does not describe (`Val.ptrOther`).
+-/
+
+namespace Air2Lean.Certificate
+
+/-- Is `v` a constant of the fragment? `valueTy`: the types with a rule for their values (`scalar?`). -/
+def constOk (f : Func) (valueTy : TyId → Bool) (v : Val) : Bool :=
+  v.constTy?.any valueTy && (Sem.constAgg f.noBody v).run matches some (.ok _)
+
+/-- The generated code's term of a pointer or slice constant that has a value (`FCtx.resolveVal`). -/
+def ptrTerm? (f : Func) : Val → Option String
+  | .ptrConst _ g off => ((f.globals[g]?).bind Global.block).map fun b => s!"(⟨some {b}, {off}⟩ : Zig.Ptr)"
+  | .ptrNull _ => some "Zig.Ptr.null"
+  | .ptrInt _ addr => some s!"(⟨none, {addr}⟩ : Zig.Ptr)"
+  | .sliceConst _ p (.int _ n) => (ptrTerm? f p).map fun q => s!"(⟨{q}, {tagLit 64 n}⟩ : Zig.Slice)"
+  | _ => none
+
+end Air2Lean.Certificate

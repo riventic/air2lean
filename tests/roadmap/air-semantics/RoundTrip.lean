@@ -29,23 +29,25 @@ open Air2Lean Lean Meta
 
 set_option maxRecDepth 8000
 
-/-- `e` over compiled copies of the certificate's definitions (namespace `ns`). A certificate compiles none of its
-quoted functions, so each is compiled here, as a definition of its own. -/
-partial def compiled (ns : Name) (e : Expr) : MetaM Expr := do
-  for c in e.getUsedConstants do
-    if c.getPrefix == ns && !(← getEnv).contains (`RoundTrip ++ c) then
+/-- `e` over compiled copies, below `pre`, of the certificate's definitions (namespace `ns`), each reference to a
+definition `c` being one to `swap c`. A certificate compiles none of its quoted functions, so each is compiled here,
+as a definition of its own. -/
+partial def compiled (ns pre : Name) (swap : Name → Name) (e : Expr) : MetaM Expr := do
+  for c in e.getUsedConstants.map swap do
+    if c.getPrefix == ns && !(← getEnv).contains (pre ++ c) then
       let info ← getConstInfoDefn c
-      let value ← compiled ns info.value
-      addAndCompile <| .defnDecl { info with name := `RoundTrip ++ c, value, all := [`RoundTrip ++ c] }
+      let value ← compiled ns pre swap info.value
+      addAndCompile <| .defnDecl { info with name := pre ++ c, value, all := [pre ++ c] }
   return e.replace fun
-    | .const c us => if c.getPrefix == ns then some (.const (`RoundTrip ++ c) us) else none
+    | .const c us => if c.getPrefix == ns then some (.const (pre ++ swap c) us) else none
     | _ => none
 
-unsafe def evalProgramUnsafe (name : Name) : MetaM Program := do
-  evalExpr Program (.const ``Program []) (← compiled name.getPrefix (.const name []))
+unsafe def evalProgramUnsafe (name : Name) (pre : Name := `RoundTrip) (swap : Name → Name := id) : MetaM Program := do
+  evalExpr Program (.const ``Program []) (← compiled name.getPrefix pre swap (.const name []))
 
 /-- The program that a certificate defines as `name`. -/
-@[implemented_by evalProgramUnsafe] opaque evalProgram (name : Name) : MetaM Program
+@[implemented_by evalProgramUnsafe]
+opaque evalProgram (name : Name) (pre : Name := `RoundTrip) (swap : Name → Name := id) : MetaM Program
 
 def bindTable (dir : System.FilePath) (table : Sem.Table) (program : Program) : IO Unit := do
   let entries ← dir.readDir
@@ -103,6 +105,19 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (name : Name) : MetaM
 def checkRaw (dir : System.FilePath) (name : Name) : MetaM Unit := do
   bindRaw dir (← evalProgram name)
 
+/-- The functions of a certificate name the definitions of their equal types and layouts (`Reify.quote`): `bindTable`
+sees through them, so it rejects the program in which one layout stands for another. -/
+def rejectOtherLayout (dir : System.FilePath) (name : Name) : MetaM Unit := do
+  let env ← getEnv
+  let shared := (Array.range 1000).map fun k => name.getPrefix ++ .mkSimple s!"shared_{k}"
+  let layouts := shared.filter fun c => (env.find? c).any (·.type.isConstOf ``Layout)
+  let #[a, b] := layouts.extract 0 2 | throwError "{name}: no two shared layouts"
+  let program ← evalProgram name `OtherLayout fun c => if c == a then b else c
+  let rejected ← try bindTable dir [] program; pure "" catch e => e.toMessageData.toString
+  unless rejected.endsWith "the original program's AIR is not the decoded golden AIR" do
+    throwError "{name}: with another shared layout: {rejected}"
+  IO.println s!"{dir}: another shared layout rejected"
+
 #eval checkTable "tests/golden/asm/air" Asm.AirCert.table ``Asm.AirCert.program
 #eval checkTable "tests/golden/atomics/air" Atomics.AirCert.table ``Atomics.AirCert.program
 #eval checkTable "tests/golden/atomics/air" Atomics.AirCert.concTable ``Atomics.AirCert.program
@@ -139,3 +154,4 @@ def checkRaw (dir : System.FilePath) (name : Name) : MetaM Unit := do
 #eval checkRaw "tests/golden/threads/air" ``Threads.AirCert.rawProgram
 #eval checkRaw "tests/golden/variants/air" ``Variants.AirCert.rawProgram
 #eval checkRaw "tests/golden/vectors/air" ``Vectors.AirCert.rawProgram
+#eval rejectOtherLayout "tests/golden/basic/air" ``Basic.AirCert.program

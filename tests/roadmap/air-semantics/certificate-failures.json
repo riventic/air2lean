@@ -75,6 +75,4 @@
    "tests/roadmap/std-sha2/air/linux/0.16.0": ["math.rotr__anon_25937.json", "math.rotr__anon_26592.json", "mem.asBytes__anon_26584.json"],
    "tests/roadmap/std-sha2/air/linux/0.17.1": ["math.rotr__func_662.json", "math.rotr__func_668.json", "mem.asBytes__func_667.json"]},
   "step of a loop body: heartbeat timeout": {
-   "tests/roadmap/loop-tactics/swap/air": ["swap.flip.json", "swap.mirror.json"]},
-  "the big-endian encoding of an integer with excess alignment stays an unreduced `if`": {
-   "tests/roadmap/big-endian/air/0.17.1/wide_align/s390x-linux": ["wide_align.arrayAt.json", "wide_align.structAt.json"]}}}
+   "tests/roadmap/loop-tactics/swap/air": ["swap.flip.json", "swap.mirror.json"]}}}

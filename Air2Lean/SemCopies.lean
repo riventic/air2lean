@@ -546,7 +546,7 @@ theorem evalMem_len {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : Ty
   have hty' : operandTy env' (.inst y) = some t := by simp only [operandTy, hy, Option.map_some]
   have e : ∀ g : Value → MemM Value, (StateT.lift (pure (.ref t v) : Result Value) >>= g) = g (.ref t v) :=
     fun _ => rfl
-  simp only [evalMem, ho, hty, e, Option.bind_some, Bool.true_and]
+  simp only [evalMem, ho, hty, e, Option.bind_some, slicePart?, Value.slicePart, ↓reduceIte]
   split
   · rename_i c' hs
     split at hs

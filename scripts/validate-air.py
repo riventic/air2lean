@@ -338,16 +338,23 @@ def validate_text(text, coverage_dir=ROOT / 'coverage', cache=None):
         return [f'malformed AIR shape: {type(error).__name__}: {error}']
 
 
+def is_air(rel):
+    """Is the committed JSON file `rel` AIR? AIR is below a directory `air*`, in a fixture whose own name starts with
+    `air` (tests/roadmap/air-semantics) below `fixtures`: its other files are manifests, registries and records. A
+    provenance record may sit beside AIR."""
+    path = Path(rel)
+    below = path.parts[:-1]
+    if below[:2] == ('tests', 'roadmap'):
+        if below[2:3] and below[2].startswith('air') and 'fixtures' in below[3:]:
+            return path.name != 'provenance.json'
+        below = below[3:]
+    return path.name != 'provenance.json' and any(part.startswith('air') for part in below)
+
+
 def committed_air(root=ROOT):
     listed = subprocess.run(['git', '-C', str(root), 'ls-files', '-z', '--', *GIT_SCOPES],
                             check=True, capture_output=True).stdout.decode('utf-8').split('\0')
-    # A fixture's provenance record may sit beside its AIR (`air/provenance.json`), and an export
-    # manifest and its lock, or a census of functions or its list of failures, in a fixture whose
-    # own name starts with `air`; none of them is AIR.
-    return sorted(root / rel for rel in listed if rel.endswith('.json')
-                  and Path(rel).name not in ('provenance.json', 'exports.json', 'exports.lock.json', 'census.json',
-                                             'certificate-failures.json')
-                  and any(part.startswith('air') for part in Path(rel).parts[:-1]))
+    return sorted(root / rel for rel in listed if rel.endswith('.json') and is_air(rel))
 
 
 def expand(paths):
