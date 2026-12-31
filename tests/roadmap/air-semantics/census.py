@@ -92,6 +92,7 @@ TSC = ('--device-contract', 'tests/roadmap/volatile-effects/tsc.json')
 OPTIONS = [
     ('aggregate-casts/air-fast/*', [UNQUALIFIED]),
     ('air-semantics/fixtures/opencalls/*', [('--model-registry', '@tests/roadmap/air-semantics/opencalls/registry.json')]),
+    ('air-semantics/fixtures/takencalls/*', [('--model-registry', '@tests/roadmap/air-semantics/takencalls/bindings.json')]),
     ('build-modes/*', [UNQUALIFIED]),
     ('const-bases/air-*', [UNQUALIFIED]),
     ('extern-abi/air-*', [WEAK]),

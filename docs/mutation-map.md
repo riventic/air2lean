@@ -164,6 +164,10 @@ These runners also report kills of mutants that are not edits of a retained tran
   every kind of value (`tests/roadmap/air-semantics/opencalls`): a field, a tag, a payload, an item or a result
   changed or dropped. The certificate must fail at the step theorem of the changed function. An environment without
   an answer, or with its operands in another order, must fail at the theorem that states its answer.
+- `tests/roadmap/air-semantics/taken_certificates.py` (V02): changes of the generated calls of a registry model
+  behind a pointer (`tests/roadmap/callbacks`: another argument, the model behind another address, the call dropped);
+  each must fail the step theorem of the changed function. A certificate whose models have no answer, or whose
+  model has another function type than the program's, must fail at the theorem that states it.
 - `tests/roadmap/air-semantics/chain_mutations.py` (V02): mutants of the chain from the exported function to the
   canonical one (`Air2Lean/CanonStep.lean`, `Air2Lean/CanonChain.lean`): a link without its condition. A proof of
   `CanonChain.lean` must fail.
