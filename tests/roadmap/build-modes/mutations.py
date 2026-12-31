@@ -88,6 +88,10 @@ MUTANTS = {
         'translator', 'Air2Lean/Check.lean',
         '  | some (.union _ "packed" _ fields) => padded id || fields.any (padded ·.2)\n  | _ => false',
         '  | _ => false && padded id', ('Stage2Rules.test_padding_and_shl_sat_rejected',)),
+    'padded-union-tag-accepted': (
+        'translator', 'Air2Lean/Check.lean', 'layout != "packed" && (tag.any go || fields.any (go ·.2))',
+        '(let _ := tag; layout != "packed") && fields.any (go ·.2)',
+        ('Stage2Rules.test_padded_union_tag_rejected',)),
     'mul-sat-0141-any-width': (
         'translator', 'Air2Lean/Air/Dialect.lean',
         'd.version != .v0_14_1 || [8, 16, 32, 64].contains bits', 'd.version != .v0_14_1 || bits ≤ 64',

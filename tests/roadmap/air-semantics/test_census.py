@@ -69,6 +69,14 @@ class Options(unittest.TestCase):
                             ('map-adt', ()), ('futures', census.FALLIBLE), ('examples/slices', ())):
             self.assertIn((group, args), found)
 
+    def test_a_mixed_overlay_is_split_by_profile(self):
+        """An overlay of several exports has no profile of its own: it is one translation only where a
+        call goes from one export to another (`atomic.Value(u32).init`)."""
+        mixed = {t.label for t in census.translations(AIR)
+                 if t.group.startswith('examples/') and len(census.by_profile(t.files)) > 1}
+        self.assertEqual(mixed, {f'tests/golden/{version}/{name}/air+tests/golden/{name}/air' for version, name in (
+            ('0.15.2', 'atomics'), ('0.17.1', 'atomics'), ('0.15.2', 'threads'), ('0.17.1', 'threads'))})
+
     def test_a_version_takes_its_own_files(self):
         registry = 'tests/roadmap/callbacks/registry-0.17.1.json'
         args = ('--model-registry', registry)

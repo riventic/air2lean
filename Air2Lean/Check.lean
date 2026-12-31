@@ -779,9 +779,9 @@ def packedScalarCast (types : Array Ty) (src dst : TyId) : Bool :=
     (packedBits types src).isSome && packedBits types src == packedBits types dst
 
 /-- The storage type `id` holds an integer with padding bits (`fillsAbiSize` fails) that its
-`Zig.Enc` encoding stores as an integer: itself, an enum's tag, or such an item, payload or
-field (not behind a pointer; packed types are bit-packed, not stored per item), or a vector
-lane (an element-stride vector stores each lane as the integer).
+`Zig.Enc` encoding stores as an integer: itself, an enum's tag, a tagged union's stored tag, or such
+an item, payload or field (not behind a pointer; packed types are bit-packed, not stored per item),
+or a vector lane (an element-stride vector stores each lane as the integer).
 `fuel` bounds the walk (`validateTypeGraph` rejects cycles that are not behind a pointer). -/
 partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : TyId)
     (fuel : Nat := types.size) : Bool :=
@@ -798,7 +798,7 @@ partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : Ty
   | some (.vector _ c) => (layouts[id]?.any (·.stridedLanes)) && go c
   | some (.errorUnion _ p) => go p
   | some (.struct _ layout fields) => layout != "packed" && fields.any (go ·.2)
-  | some (.union _ layout _ fields) => layout != "packed" && fields.any (go ·.2)
+  | some (.union _ layout tag fields) => layout != "packed" && (tag.any go || fields.any (go ·.2))
   | some (.tuple fields) => fields.any go
   | _ => false
 
@@ -4196,9 +4196,9 @@ def checkPaddedStorage (f : Func) : Except String Unit := do
     if let .ptr _ _ c := t then
       if (f.layouts[id]?.getD {}).hostSize == 0 && storesPaddedInt f.types f.layouts c then
         throw s!"{f.name}: an integer with padding bits in memory (type {c}: a `uN`/`iN` whose \
-          width is not 8 * its ABI size, or an enum, array, vector, optional, error union, struct \
-          or union holding one) is outside the subset for backend '{f.dialect.backend}': how a store \
-          writes and a load reads its padding bits depends on the backend (LLVM, the self-hosted \
+          width is not 8 * its ABI size, or an enum, a union with such a tag, an array, vector, \
+          optional, error union, struct or union holding one) is outside the subset for backend \
+          '{f.dialect.backend}': how a store writes and a load reads its padding bits depends on the backend (LLVM, the self-hosted \
           x86_64 backend), and this profile does not name one of those; export with a schema-12 \
           profile of the LLVM or self-hosted x86_64 backend, or use a power-of-two-byte integer"
 
