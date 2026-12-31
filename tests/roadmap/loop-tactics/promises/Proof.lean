@@ -33,5 +33,6 @@ theorem main_wp (Ready : Nat → Mem → Prop)
   rw [K.main_eq, runOf]
   fsym [WP.loop_meas _ _ (Promises.fill.inv K Ready (K.h default)) (Promises.fill.meas K), hprep, K.fill_eq, countOf,
     K.i_setI, K.h_setI, K.again_rep, K.again_stop, Promises.fill.inv, Promises.fill.meas, after]
+  omega
 
 end Promises

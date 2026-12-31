@@ -160,7 +160,7 @@ theorem loop_body (hT : cn = true → K.M.Turns 2 2) (rp : Res) (hp : rp.Plain) 
       if K.W.again r.1 then Counted.Code.body.inv K.W t (AtWork (K.lo b io cn) K.workOf ids rp t) r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
       else K.W.Post t (AtWork (K.lo b io cn) K.workOf ids rp t) r G' m' d') G m d := by
-  obtain ⟨hc, k, ⟨hi, ht⟩, hk, hle⟩ := h
+  obtain ⟨hc, k, hk, hle, hi, ht⟩ := h
   have hpk : (rp.addTurns ((K.lo b io cn).left k)).Plain := Res.addTurns_plain.mpr hp
   rw [K.W.body_eq, Counted.bodyOf]
   fsym [(fits (Lo := K.lo b io cn) (workOf := K.workOf)).wp_tick_plain,

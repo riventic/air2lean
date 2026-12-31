@@ -121,7 +121,7 @@ theorem At.loop_body (hS : K.At) (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : 
       if K.W.again r.1 then Counted.Code.body.inv K.W t (workAt (K := K) rp t) r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
       else K.W.Post t (workAt (K := K) rp t) r G' m' d') G m d := by
-  obtain ⟨hc, k, (hi : (proto K.semOf).inv (upd G t (gW rp k false 0)) m), hk, hle⟩ := h
+  obtain ⟨hc, k, hk, hle, (hi : (proto K.semOf).inv (upd G t (gW rp k false 0)) m)⟩ := h
   rw [K.W.body_eq_at (no' := ((Site.so + 24 : Nat) : Int)) hS.so_eq.symm (by rw [hS.so_eq]),
     Counted.bodyOf]
   fsym [(fits (semOf := K.semOf)).wp_tick_plain,
