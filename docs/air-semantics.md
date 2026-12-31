@@ -565,6 +565,16 @@ Excluded, each with its reason:
   `sentinelMismatch__anon_<n>`;
 * a `@memset` to a constant that is no number or `bool` (`@memset(s, .red)`).
 
+### Pointer width
+
+The interpreter has every `usize` index and count in 64 bits (`indexOperand`: a 32-bit target's is widened); the
+generated code has them in the target's width (`Ptr.elemOf`, `Ptr.elemSigned`, `Zig.vindexOf`, `Zig.memsetOf`,
+`Zig.memcpyOf` of `ZigLean/Mem/Width.lean`, and `Zig.checkIndex` at that width). `Air2Lean/SemWidth.lean` proves for
+every width `w ≤ 64` that an operation on an index of `w` bits is the 64-bit one on the widened index, signed or not
+(`elemOf_wide`, `elemSigned_wide`, …). At 64 bits each law is the identity, so the certificate of a 64-bit function does not import the
+module; that of a 32-bit one has the instances at 32 bits in its simp set. The laws read no byte, so they hold for
+both byte orders; pointers in memory still have no dictionary at a 32-bit big-endian target (`hasDicts`).
+
 ### Values with undefined parts
 
 The certificate of a function with a value that is carried as bytes (`Func.raw`) is over the AIR that
@@ -2402,6 +2412,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   with another definition in it.
 * `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `sliceContainsSlice` of
   `FixedBufferAllocator`, which reads its slices through copies (§Locals), and two mutants of its generated code.
+* `tests/roadmap/air-semantics/width_certificates.py`: the certificates of pointer arithmetic, item loads and bounds
+  checks at 32-bit pointers (§Pointer width), at every version; each mutant of a generated index fails the step
+  theorem of its function.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.
