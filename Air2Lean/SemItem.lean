@@ -55,6 +55,19 @@ theorem ptrOperand_run (f : Func) (env : Env) (v : Val) :
       cases f.ptrTy t <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
+/-- The pointer operand of a cast never panics. -/
+theorem castOperand_run (f : Func) (env : Env) (v : Val) :
+    (castOperand f env v).run = none ∨ ∃ r, (castOperand f env v).run = some (.ok r) := by
+  simp only [castOperand]
+  cases operandTy env v with
+  | none => exact .inl rfl
+  | some t =>
+    simp only
+    rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
+    · left; rw [h, stuck_bind]; rfl
+    · rw [h, pure_bind]
+      cases (f.ptrTy t || f.placeTy t) <;> cases w <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
 /-- The field of a read-only copy's value never panics. -/
 theorem copyPart_run (f : Func) (t : TyId) (idx : Nat) (v : Value) :
     (copyPart f t idx v).run = none ∨ ∃ r, (copyPart f t idx v).run = some (.ok r) := by
@@ -473,7 +486,7 @@ theorem castPtr_silent (f : Func) (env : Env) {a : Val} (h : a.isUndef = false) 
   refine Silent.bind (Silent.lift (operand_run f env a)) fun w => ?_
   split
   · exact Silent.pure _
-  · exact Silent.bind (Silent.lift (ptrOperand_run f env a)) fun _ => alignTo_silent _ _ _
+  · exact Silent.bind (Silent.lift (castOperand_run f env a)) fun _ => alignTo_silent _ _ _
 
 theorem tlsPtr_silent (key : Zig.BlockId) : Silent (Zig.tlsPtr key) := fun m => by
   unfold Zig.tlsPtr
@@ -580,7 +593,7 @@ theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) 
   case bitcast safe a =>
     simp only [ptrCast, Bool.and_eq_true, Bool.not_eq_true'] at h
     obtain ⟨hu, h⟩ := h
-    simp only [evalMem, laneTy_of_ptrTy h, h, Bool.false_eq_true, ↓reduceIte]
+    simp only [evalMem, laneTy_of_ptrTy h, h, Bool.true_or, Bool.false_eq_true, ↓reduceIte]
     split
     · rename_i hc
       obtain ⟨s, _, hs⟩ := Option.bind_eq_some_iff.mp hc

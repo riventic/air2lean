@@ -87,7 +87,7 @@ every supported version; each rule then examines only the condition.
 | Rule | Condition | With the check | Without it |
 | --- | --- | --- | --- |
 | Shift count (row 14, `FCtx.shiftCountGuarded`) | `count < width`, the check before the shift or right after it | the shift is total | the shift checks its count, `.illegal` |
-| Float `@divExact` (row 11, `exactFloatDivs`) | `r == floor(r)` of a `div_trunc` `r` (through `reduce(And)` for a vector) | `Zig.Float.divExactTrunc`: an inexact quotient is `.illegal` | a check that compares integers (an integer `@divExact`: `rem == 0`) is all of its translation. Anything else is *rejected* (`CheckCtx.checkExactDivisionCall`): a call of `exactDivisionRemainder` that is not a check's, and a check that compares floats in another way, so no float `@divExact` is translated as an ordinary `div_trunc` |
+| Float `@divExact` (row 11, `markExactDivs`) | `r == floor(r)` of a `div_trunc` `r` (through `reduce(And)` for a vector) | `Zig.Float.divExactTrunc`: an inexact quotient is `.illegal` | a check that compares integers (an integer `@divExact`: `rem == 0`) is all of its translation. Anything else is *rejected* (`CheckCtx.checkExactDivisionCall`): a call of `exactDivisionRemainder` that is not a check's, and a check that compares floats in another way, so no float `@divExact` is translated as an ordinary `div_trunc` |
 | Sentinel slicing (row 24, `sentinelCheckedSlices`) | `item == sentinel` of an item of the slice | no `Zig.checkSentinelByte` of the model's own; a sentinel without an exported value is accepted | the model's own check, or *rejected* without an exported value |
 
 `tests/roadmap/illegal-behavior/SafetyCheck.lean` checks the shape and each shape near it (a

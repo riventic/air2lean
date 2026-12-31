@@ -1299,9 +1299,6 @@ structure FCtx where
   /-- The device contract (L13): an asm it declares is a device event even when the allowlist
   makes it an environment read (A01). -/
   deviceAsms : Option DeviceContract := none
-  /-- The float `div_trunc`s that are the safety-checked lowering of `@divExact`
-  (`exactFloatDivs`). -/
-  exactFloatDivs : Array InstId := #[]
   /-- The sentinel slicings that a Sema check compares (`sentinelCheckedSlices`). -/
   sentinelChecked : Array InstId := #[]
   /-- The instruction list of the body and of each nested body (`bodyLists`). -/
@@ -3236,6 +3233,7 @@ def FCtx.fastBinExpr (fc : FCtx) (op : FastBin) (a b : Val) (ra rb : String) : R
   | .div .divExact => mem "Zig.Float.fastDivExact"
   | .div .rem => mem "Zig.Float.fastRem"
   | .div .mod => mem "Zig.Float.fastMod"
+  | .div .divExactSafe => .val (placeholder "a flagged `divExactSafe`")
   | .cmp op =>
     let f := match op with
       | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge" | .eq => "eq" | .ne => "ne"
@@ -3335,10 +3333,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           if several then .act s!"Zig.Float.divExactRoutes Zig.Float.{f} Zig.Float.div{suffix} {rv a} {rv b}"
           else .act s!"Zig.Float.{f} {rv a} {rv b} (Zig.Float.div{suffix} {rv a} {rv b})"
         match op with
-        | .divTrunc =>
-          -- `@divExact` with safety: an inexact non-NaN quotient is `.illegal`.
-          if fc.exactFloatDivs.contains inst.id then exact "divExactTrunc"
-          else rounded "divTrunc" "Zig.Float.trunc"
+        | .divTrunc => rounded "divTrunc" "Zig.Float.trunc"
+        -- `@divExact` with safety: an inexact non-NaN quotient is `.illegal`.
+        | .divExactSafe => exact "divExactTrunc"
         | .divFloor => rounded "divFloor" "Zig.Float.floor"
         | .divCeil => rounded "divCeil" "Zig.Float.ceil"
         -- `div_exact` (no safety): every inexact quotient, NaN included, is `.illegal`.
@@ -3357,6 +3354,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           | .divTrunc => "Zig.divTrunc" | .divFloor => "Zig.divFloor" | .divExact => "Zig.divExact"
           | .divCeil => "Zig.divCeil"
           | .rem => "Zig.rem" | .mod => "Zig.mod"
+          | .divExactSafe => placeholder "an integer `divExactSafe`"
         .act s!"{f} {sgn} {rv a} {rv b}"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .divFloat a b =>
@@ -5147,7 +5145,7 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,
       conc := concFuncs.contains f.name, concFuncs, openFnTys := f.openFnTys,
       abiCalls := f.abiCalls, escaping := escapingAllocs f, globalIds, byteLocals := byteLocals f, raw := f.raw,
-      exactFloatDivs := exactFloatDivs allInsts, sentinelChecked := sentinelCheckedSlices allInsts,
+      sentinelChecked := sentinelCheckedSlices allInsts,
       bodies := bodyLists f.body }
   { fc with places := fc.computePlaces, bytePlaces := fc.computeBytePlaces }
 
