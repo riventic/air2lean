@@ -122,6 +122,8 @@ FIRST = [
      'Waits'),
     ('tests/roadmap/loop-tactics/places/Counts/Inv.lean', 'tests/roadmap/loop-tactics/places', 'Counts.Forms',
      'Counts'),
+    ('tests/roadmap/loop-tactics/outcomes/Reads/Inv.lean', 'tests/roadmap/loop-tactics/outcomes', 'Reads.Forms',
+     'Reads'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -178,7 +180,7 @@ FIRST = [
 STRUCTURES = {'Proofs.Shared.Handoff.ThreadForms', 'Proofs.Shared.Handoff.IoForms',
               'Proofs.Shared.Handoff.CancelForms', 'Proofs.Shared.Late.Forms',
               'Proofs.Sync.Gate.IoForms', 'Proofs.Shared.MutexCounter.ThreadForms', 'Proofs.Threads.CounterForms', 'Waits.Forms',
-              'Counts.Forms', 'Proofs.Atomics.StackForms', 'ZigLean.Sep.Std.ThreadEvent', 'ZigLean.Sep.Std.ThreadCond'}
+              'Counts.Forms', 'Reads.Forms', 'Proofs.Atomics.StackForms', 'ZigLean.Sep.Std.ThreadEvent', 'ZigLean.Sep.Std.ThreadCond'}
 
 # The steps of `work` in the protocol of `mutexCounter`.
 COUNTER_STEPS = [f'Zig.MutexCounter.{step}' for step in ('wp_lock', 'wp_incr', 'wp_unlock')]
@@ -219,6 +221,8 @@ FIRST_CONTRACTS = {
                                               'Waits.SwapStep', 'Zig.Handoff.wp_wait']),
     'tests/roadmap/loop-tactics/places/Counts/Inv.lean': (
         'Proofs.Shared.MutexCounter.Protocol', [*COUNTER_STEPS, 'Counts.ResetStep']),
+    'tests/roadmap/loop-tactics/outcomes/Reads/Inv.lean': (
+        'ZigLean.Sep.Sync.Event', ['Zig.FEvent.wp_load', 'Zig.FEvent.wp_cas', 'Reads.StayStep', 'Reads.LeaveStep', PLACE_SET]),
     **{f'tests/roadmap/fast-math/FastMath/{v}/Inv.lean': ('ZigLean.Sep.Inv.FastFold', [*FAST_STEPS, REGION_ITEMS])
        for v in FAST_DOT},
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (

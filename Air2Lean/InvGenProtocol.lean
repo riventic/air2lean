@@ -214,6 +214,15 @@ def rivals (code : Code) (x : Expr) : MetaM (Array Expr) := do
     if y == x then return false
     withoutModifyingState <| withReducible <| isDefEq (← inferType y) ty
 
+/-- The variables `xs` of a step that stand for a code of this structure are this code: the step is about an operation of its
+own. -/
+def aboutCode (code : Code) (xs : Array Expr) : MetaM Unit := do
+  if code.struct.isAnonymous then return
+  for x in xs do
+    if (← instantiateMVars (← inferType x)).getAppFn.isConstOf code.struct then
+      let ctor := getStructureCtor (← getEnv) code.struct
+      discard <| isDefEq x (mkAppN (← mkConstWithFreshMVarLevels ctor.name) (code.params ++ code.fields))
+
 /-- The step among `rules` that is about the command `c`: of the same operation, or of an implementation's operation
 that `c` is. Two of them that are is an error. The command can also run an **operation that is a part of the code** (a
 parameter of its structure, as the wait of a receiver): then the step is one for every operation that meets an
@@ -226,9 +235,10 @@ def stepFor? (code : Code) (rules : Array Name) (c : Expr) : MetaM (Option Name)
   let mut found := #[]
   for r in rules do
     let ok ← withoutModifyingState do
-      let (_, _, concl) ← forallMetaTelescope (← statementOf r)
+      let (xs, _, concl) ← forallMetaTelescope (← statementOf r)
       let some (cmd, _) := stepOf? concl | return false
-      let mut e := command cmd
+      aboutCode code xs
+      let mut e := command (← instantiateMVars cmd)
       let sameArgs (e : Expr) : MetaM Bool := do
         -- (the arguments in turn: two different stores are not unfolded)
         let (as, bs) := (e.getAppArgs, (← openValues code c).getAppArgs)
@@ -486,12 +496,7 @@ where
     let lose (why : String) := k { w with trail := { w.trail with lost? := w.trail.lost? <|> some why } }
     let (xs, _, concl) ← forallMetaTelescope (← statementOf rule)
     let some (cmd, Q) := stepOf? concl | throwError "not a step `{rule}`"
-    -- a step of the code's own operation is about this code
-    unless r.code.struct.isAnonymous do
-      let ctor := getStructureCtor (← getEnv) r.code.struct
-      for x in xs do
-        if (← instantiateMVars (← inferType x)).getAppFn.isConstOf r.code.struct then
-          discard <| isDefEq x (mkAppN (← mkConstWithFreshMVarLevels ctor.name) (r.code.params ++ r.code.fields))
+    aboutCode r.code xs
     let some (proto, thread, before) ← placeBefore? (← xs.mapM fun x => instantiateMVars x) (concl.getArg! 8)
       | return ← lose s!"no premise of the step `{rule}` says where the thread is before it"
     if let some Tgt := r.Tgt? then

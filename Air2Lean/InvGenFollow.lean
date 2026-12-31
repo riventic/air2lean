@@ -128,9 +128,9 @@ def isAt (r : Reading) (s : Expr) (last? : Option Expr) (body : Expr) (now : Aft
 
 /-- The places of both `a` and `b`, whose protocol and thread are the same. -/
 def Places.and (a b : Places) : MetaM Places := do
+  let (x, y) := (← openMeta a.body a.params, ← openMeta b.body b.params)
   withLocalDeclD `m (mkConst `Zig.Mem) fun m => do
-    let x := (← openMeta a.body a.params).beta #[m]
-    let y := (← openMeta b.body b.params).beta #[m]
+    let (x, y) := (x.beta #[m], y.beta #[m])
     unless (← isDefEq (x.getArg! 0) (y.getArg! 0)) && (← isDefEq (x.getArg! 1) (y.getArg! 1)) do
       throwError "the ways to the loop and through it are in two protocols, or of two threads"
     Places.close (← mkLambdaFVars #[m] (mkAppN x (y.getAppArgs.extract 2 y.getAppNumArgs)))
@@ -199,7 +199,7 @@ def defineFollowed (ns : Name) (name : String) (r : Reading) (s : Expr) (runner 
               `{← show' ns (← instantiateMVars now.place)}`, which is no place of the loop"
     -- the definition's text
     let write (after : After) : MetaM String := do
-      let locals := (#[after.place] ++ after.facts).any (·.containsFVar s.fvarId!)
+      let locals := (#[after.place] ++ after.facts).any fun e => (#[s] ++ code.fields).any (e.containsFVar ·.fvarId!)
       let doc := s!"The invariant of `{name}`, a loop whose thread is where the value that it read last says: the places\n\
         after the outcomes of the protocol's steps{if all.size > repeated then ", and the one at which the loop is entered" else ""}."
       withNames (xs ++ after.vars) do
