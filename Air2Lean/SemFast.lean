@@ -39,7 +39,7 @@ def fastBin {fmt : FloatFmt} (cmp : CmpOp → Zig.Float fmt → Zig.Float fmt �
   | .div .rem => do pure (.expr (← Zig.Float.fastRem a b))
   | .div .mod => do pure (.expr (← Zig.Float.fastMod a b))
   -- A program with one is rejected (`CheckCtx.checkExactDivisionCall`).
-  | .div .divExactSafe => fun _ => stuck
+  | .div .divExactSafe => StateT.lift (ExceptT.mk none)
   | .cmp op => do pure (.bool (← Zig.Float.fastCmp (cmp op) a b))
 
 /-- A flagged `@reduce` of the lanes `e :: es`; `none` for a bitwise one, which no float has. -/

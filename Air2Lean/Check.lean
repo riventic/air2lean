@@ -5,6 +5,7 @@ import Air2Lean.Noalias
 import Air2Lean.BitCast
 import Air2Lean.Diagnostic
 import Air2Lean.Air.Compat
+import Air2Lean.Air.ExactDiv
 import Air2Lean.ModelRegistry
 import Air2Lean.AsmContract
 import ZigLean.Mem.Enc
@@ -4410,14 +4411,6 @@ function block: only null can break the target type's assertions. Where the two 
 differ (`qsort`'s comparator), the conversion of the values they pass is due at each call through
 the converted pointer (`convertCallbacks`). Both types must have the C calling convention and a
 fixed parameter list (`Func.fnTyNotC?`, from the exported signatures). -/
-
-/-- The alignment that every function's address has on `arch` (the compiler's
-`minFunctionAlignment`): what a function pointer type without `align` asserts. -/
-private def minFnAlign (arch : String) : Nat :=
-  match arch with
-  | "aarch64" | "mips64" => 4
-  | "s390x" => 2
-  | _ => 1
 
 /-- One side of a C-ABI pointer conversion. -/
 private structure AbiPtrSide where
