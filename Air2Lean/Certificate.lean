@@ -2362,7 +2362,9 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     if isArray f t then
       out := out ++ #[
         s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  toArr_ofArr (fun _ => by first | rfl | simp only [air_sem]) v",
-        s!"attribute [local air_sem ↓] {air}_dec{t}"]
+        -- Also after its argument: the value of a slot is a projection until then, and the general law's hypothesis
+        -- about a nested type is beyond the depth to which `simp` discharges a loop lemma's hypotheses.
+        s!"attribute [local air_sem ↓] {air}_dec{t}", s!"attribute [local air_sem] {air}_dec{t}"]
     -- A store of a type with an error of a declared set is one of a value that passes the test of the names.
     let test := if hasDeclaredErr f t then some (typedOnTerm c f air d t) else none
     if let some (term, ok) := test then
