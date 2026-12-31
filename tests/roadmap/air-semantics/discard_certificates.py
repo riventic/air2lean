@@ -23,12 +23,13 @@ EXPORTS = 12  # 4 Zig versions, 3 targets
 # without its value: it checks the pointer, its alignment and every byte of the place, and it is a read in a race.
 MUTATED = '0.17.1/x86_64-linux'
 MUTANTS = {
-    'discard-dropped': ('word', 'Zig.loadDiscardBytes 4 4 p0', 'pure ()'),
-    'discard-other-size': ('items', 'Zig.loadDiscardBytes 10 2 p0', 'Zig.loadDiscardBytes 8 2 p0'),
+    'discard-dropped': ('between', '_i3 ← Zig.loadDiscardBytes 16 8 p1', '_i3 ← pure ()'),
+    'discard-other-size': ('items_air2lean1', 'Zig.loadDiscardBytes 10 2 p0', 'Zig.loadDiscardBytes 8 2 p0'),
     'discard-other-align': ('unaligned', 'Zig.loadDiscardBytes 8 1 p0', 'Zig.loadDiscardBytes 8 8 p0'),
-    'discard-other-pointer': ('between', 'Zig.loadDiscardBytes 16 8 p1', 'Zig.loadDiscardBytes 16 8 p0'),
-    'discard-decoded': ('mode', 'Zig.loadDiscardBytes 1 1 p0', 'Zig.load (BitVec 8) 1 p0'),
-    'discard-dropped-concurrent': ('published', 'Zig.loadDiscardBytes 16 8 p0', 'pure ()'),
+    'discard-other-pointer': ('branch', '_i5 ← Zig.loadDiscardBytes 16 8 p1', '_i5 ← Zig.loadDiscardBytes 16 8 p0'),
+    # Its bytes are undefined, so a load of the value is illegal.
+    'discard-decoded': ('cleared', '_i2 ← Zig.loadDiscardBytes 4 4 p0', '_i2 ← Zig.load (BitVec 32) 4 p0'),
+    'discard-dropped-concurrent': ('published', '_i2 ← Zig.loadDiscardBytes 16 8 p0', '_i2 ← pure ()'),
 }
 
 test_lean.SELF = 'tests/roadmap/air-semantics/discard_certificates.py'
