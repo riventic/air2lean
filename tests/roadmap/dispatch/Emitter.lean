@@ -16,7 +16,8 @@ private def baseTypes : Array Json :=
     obj [("k", toJson "noreturn")], intTy 16]
 private def inst (id : Nat) (tag : String) (ty : Nat) (args : Array Json := #[])
     (extra : List (String × Json) := []) : Json :=
-  obj ([("id", num id), ("tag", toJson tag), ("ty", num ty), ("args", .arr args)] ++ extra)
+  obj ([("id", num id), ("tag", toJson tag), ("ty", num ty)] ++
+    (if args.isEmpty then [] else [("args", .arr args)]) ++ extra)
 private def case_ (items body : Array Json) (ranges : Array Json := #[]) : Json :=
   obj [("items", .arr items), ("ranges", .arr ranges), ("body", .arr body)]
 private def switch_ (id : Nat) (v : Json) (cases elseBody : Array Json) : Json :=
@@ -148,9 +149,28 @@ private def innerValue : Json := file "innerValue" #[0, 0]
         dispatch 70 20 (ref 30)],
       case_ #[lit 5] #[ret 80 (ref 11)]] #[ret 90 (lit 99)]]
 
+/-- `j` as a schema-12 file, the form of every committed AIR file: its module, its profile and the layouts of
+its types, `u8` and the pointer to it of `ptrTypes` among them. -/
+private def current (j : Json) : Json :=
+  let sized (n : Nat) (t : Json) := (t.setObjVal! "abi_size" (num n)).setObjVal! "abi_align" (num (max n 1))
+  let types : Array Json := #[sized 1 (intTy 8), sized 1 (obj [("k", toJson "bool")]), sized 0 (obj [("k", toJson "void")]),
+    obj [("k", toJson "noreturn")], sized 2 (intTy 16),
+    sized 8 (obj [("k", toJson "ptr"), ("size", toJson "one"), ("const", toJson false), ("child", num 0),
+      ("ptr_align", num 1), ("volatile", toJson false), ("allowzero", toJson false),
+      ("address_space", toJson "generic"), ("sentinel", toJson false), ("host_size", num 0)])]
+  let profile := obj [("name", toJson "abi64-le-v1"), ("target_triple", toJson "x86_64-linux-musl"),
+    ("pointer_bits", num 64), ("endian", toJson "little"), ("abi", toJson "musl"), ("zig_version", toJson "0.16.0"),
+    ("backend", toJson "stage2_x86_64"), ("cpu", toJson "x86_64"),
+    ("features", toJson #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl",
+      "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"]),
+    ("build_mode", toJson "ReleaseSafe"), ("float_mode", toJson "per-instruction"), ("error_set_bits", num 16),
+    ("error_layout", toJson "type-table"), ("error_tracing", toJson false), ("export_stage", toJson "analyzed-air")]
+  [("schema", num 12), ("module", toJson "root"), ("noalias", .arr #[]), ("types", .arr types), ("profile", profile)]
+    |>.foldl (fun j (k, v) => j.setObjVal! k v) j
+
 /-- A terminating two-level state machine with Sema-style memory captures: the inner loop-switch
 counts `remaining` down, adding two to `acc` per step, then continues the outer `done` state. -/
-private def countdown : Json := (file "countdown" #[0]
+private def countdown : Json := current <| file "countdown" #[0]
   #[arg 10 0, inst 11 "alloc" 5, inst 12 "store" 2 #[ref 11, ref 10],
     inst 13 "alloc" 5, inst 14 "store" 2 #[ref 13, lit 0],
     switch_ 20 (lit 0)
@@ -161,8 +181,7 @@ private def countdown : Json := (file "countdown" #[0]
             inst 64 "add_wrap" 0 #[ref 63, lit 2], inst 65 "store" 2 #[ref 13, ref 64],
             dispatch 66 40 (ref 61)]],
         case_ #[lit 1] #[inst 70 "load" 0 #[ref 13], ret 80 (ref 70)]]
-      #[ret 90 (lit 99)]])
-  |>.setObjVal! "types" ptrTypes
+      #[ret 90 (lit 99)]]
 
 private def malformed (target : Nat) : Json := file "badTarget" #[0]
   #[arg 10 0, inst 11 "block" 2 #[] [("body", .arr #[switch_ 20 (ref 10)
