@@ -14,9 +14,8 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import lean_mutant  # noqa: E402
 import mutations  # noqa: E402
-from mutations import one  # noqa: E402
+from mutations import lean_mutant, one  # noqa: E402
 
 STEP_SOURCE = 'Air2Lean/CanonStep.lean'
 CHAIN_SOURCE = 'Air2Lean/CanonChain.lean'
