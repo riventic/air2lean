@@ -45,7 +45,7 @@ In the order in which it should be finished.
 
 | ID | What is missing for acceptance | Where it stands |
 |---|---|---|
-| [E03](#e03-environment-operations) | one pass of the complete theorem audit at one commit | passed at ceede42c5b (45 of 45 parts and `combine`, 2026-12-30); open: two decisions of the maintainer |
+| [E03](#e03-environment-operations) | the closing audit after the last decision | audit passed at ceede42c5b (45 of 45 parts and `combine`, 2026-12-30); open: one decision of the maintainer |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
 | [P09](#p09-generated-invariants) | loop families without a generator (15 loops); join states of the patched arena's `alloc` | next families below |
 | [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | all but 138 functions of the census; steps 8 and 9 |
@@ -57,9 +57,10 @@ In the order in which it should be finished.
   compiled theorems with the index. All 45 parts passed at d2f285b7fc and again at ceede42c5b on 2026-12-30
   ([premise-index-committed-fixtures](docs/engine-ledger.md#row-premise-index-committed-fixtures), #1613, #1638).
 - **Done:** a translation made at check time is compared by its gate (#1600). A thread's start, `await` and `cancel` may change the caller's `errno` (#1588, #1609).
-- **Review of the acceptance text (2026-12-30):** no claim without a boundary was found. Two points are the maintainer's: a contract for
-  the WASM import `boxhub_rule_decide`, or its exclusion, and one sentence in ENV-03 (the model's `close` never fails).
-- **Next:** those two points; the audit is complete.
+- **Review of the acceptance text (2026-12-30):** no claim without a boundary was found. One point is the maintainer's:
+  the WASM import `boxhub_rule_decide` stays rejected, or gets a contract. That the model's `close` never fails is now a sentence of
+  ENV-03 (approved 2026-12-31).
+- **Next:** that point, then the audit once more at the commit that settles it.
 - **Beside it:** `Io.Threaded.operate`, for which a thread's `threadlocal` instances are now a resource
   ([threaded-status-word](docs/engine-ledger.md#row-threaded-status-word),
   [fork-join-tls](docs/engine-ledger.md#row-fork-join-tls)); a turn budget for the event contract and charged
@@ -299,9 +300,9 @@ recorded in the file named.
 
 ### Open for the maintainer
 
-1. **`boxhub_rule_decide`:** the third import of the WASM host in E03 has no contract and is rejected. Give one, or keep it out.
-   Recommended: a contract under ENV-04 that assumes only which memory the host reads and writes, and any answer. With it goes
-   one sentence in ENV-03: `close` of an open descriptor returns 0, a kernel that answers with an error is outside.
+1. **`boxhub_rule_decide`:** the third import of the WASM host in E03 has no contract and is rejected. Recommended: keep it out, as a call of it
+   fails closed. The two other imports belong to an application outside this repository; recommended: neutral names for them in
+   the library, the fixture and ENV-04, with the same meaning.
 2. **EINTR:** a retry after an interrupted call ends only under a premise on the environment. Without it such calls stay
    excluded (ENV-03).
 3. **Upstream bugs:** 23 drafts in `docs/upstream/` have no row in
