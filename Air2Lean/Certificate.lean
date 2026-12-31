@@ -3962,9 +3962,10 @@ def noCoercion (f : Func) (air : String) (s t : TyId) : Array String :=
 bytes. `simp` opens the tests of a `bitcast` (`Sem.reprApplies`, `Sem.packedCast?`) before their arguments are known, and
 this is what is left of them. -/
 def castMeaning (f : Func) (air : String) : Array String :=
-  if (reprCasts f).isEmpty && !(packedCasts f).any fun (s, t) => lanedTy f s || lanedTy f t then #[] else
+  let bits := (packedCasts f).any fun (s, t) => lanedTy f s || lanedTy f t
+  if (reprCasts f).isEmpty && !bits then #[] else
     #[s!"theorem {air}_castMeaning : Sem.logicalCast {air} = {bool (Sem.logicalCast f)} := rfl",
-      s!"attribute [local air_sem high] {air}_castMeaning", ""]
+      s!"attribute [local air_sem high] {air}_castMeaning{if bits then " Cert.run_lift" else ""}", ""]
 
 /-- What a step of `f` rewrites its `@bitCast`s through the bytes in memory by (`Air2Lean/CertReprCast.lean`):
 `Zig.reprCast` at the generated dictionaries of the two types. -/

@@ -297,6 +297,11 @@ theorem bits_float {fmt : Zig.FloatFmt} (x : Zig.Float fmt) : Packed.toBits? x =
   simp only [Packed.toBits?, Packed.defBits?, Packed.mask, Packed.toBits, Zig.Float.detMask, Zig.Float.toBits?]
   by_cases h : x.isNaN = true <;> simp [h, hw]
 
+/-- `StateT.run_lift`, but with a proof term. By `rfl` the kernel compares the two sides by evaluating `x`, and the bits
+of a constant lane beside an unknown one are a number that it counts up to. -/
+theorem run_lift {σ α : Type} (x : Result α) (s : σ) : (StateT.lift x : StateT σ Result α).run s = (fun a => (a, s)) <$> x := by
+  rw [StateT.run_lift, bind_pure_comp]
+
 /-- A cast by the text of its two sides. -/
 theorem cast_both {A B : Type} [Packed A n] [Packed B n] {G : A → Result (BitVec n)} {F : BitVec n → Result B}
     (hG : ∀ a : A, Packed.toBits? a = G a) (hF : ∀ b, Packed.ofBits? (α := B) b = F b) (h : n = n) (a : A) :
