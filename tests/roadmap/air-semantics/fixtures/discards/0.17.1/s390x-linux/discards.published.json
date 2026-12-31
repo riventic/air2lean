@@ -56,7 +56,7 @@
  "src": {
   "file": "discards.zig",
   "module": "discards",
-  "decl_line": 88
+  "decl_line": 108
  },
  "params": [
   0,
@@ -90,7 +90,7 @@
    "ty": 3,
    "args": [
     {
-     "inst": 0
+     "inst": 1
     }
    ]
   },
@@ -107,7 +107,7 @@
    "ty": 2,
    "args": [
     {
-     "inst": 1
+     "inst": 0
     },
     {
      "ty": 4,
@@ -131,9 +131,9 @@
   {
    "k": "ptr",
    "size": "one",
-   "const": true,
-   "child": 3,
-   "ptr_align": 8,
+   "const": false,
+   "child": 4,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -145,9 +145,9 @@
   {
    "k": "ptr",
    "size": "one",
-   "const": false,
-   "child": 4,
-   "ptr_align": 4,
+   "const": true,
+   "child": 3,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
