@@ -2371,9 +2371,11 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     let undefOp := if (namedDict? c.structNames f t).isSome then access "storeUndef" else s!"Zig.storeUndef {x}"
     let setOp := if (namedDict? c.structNames f t).isSome then access "memset" else s!"Zig.memset (α := {x})"
     let loadOp := if (namedDict? c.structNames f t).isSome then access "load" else s!"Zig.load {x}"
-    if isArray f t then
+    -- Without this fact `simp` proves it from the parts at each use, and stops at its depth of side conditions.
+    let undo := if isArray f t then some "toArr_ofArr" else if f.types[t]? matches some (.future _) then some "toFuture_ofFuture" else none
+    if let some rule := undo then
       out := out ++ #[
-        s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  toArr_ofArr (fun _ => by first | rfl | simp only [air_sem]) v",
+        s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  {rule} (fun _ => by first | rfl | simp only [air_sem]) v",
         s!"attribute [local air_sem ↓] {air}_dec{t}"]
     -- A store of a type with an error of a declared set is one of a value that passes the test of the names.
     let test := if hasDeclaredErr f t then some (typedOnTerm c f air d t) else none
