@@ -2912,32 +2912,34 @@ def constStoreReason (f : Func) (sh : CertShape) : Except String Unit := do
     throw "a store of a constant that the translator and the semantics write differently"
 
 /-- What a step of `f` rewrites its stores of constants by (`storesConst`): the store of the bytes, as the translator
-writes it, and that a constant has a NaN (`Sem.storeAs` asks). -/
+writes it. A step opens a `@memset`, so its facts are of the item's dictionary, its bytes and the `Zig.memset`. -/
 def constStoreFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
   let stores := ((c.constStores.find? (·.1 == f.name)).map (·.2)).getD #[]
   let tys := instTys f
-  let mut names := []
-  let mut out := #[]
+  let mut facts : Array (String × String × String) := #[]
   for i in allInsts f.body do
     let some (_, text) := stores.find? (·.1 == i.id) | continue
     let bytes := s!"({text} : Zig.MemM Unit)"
-    let some (args, stmt, proof) := (match i.op with
-      | .store _ v => v.constTy?.map fun t =>
-        ("(p : Zig.Ptr) (al : Nat)", s!"storeConst {air} (some {t}) p al {printVal v} = {bytes}",
-          "Cert.storeConst_bytes (by decide +kernel) p al")
-      | .memset dst v => ((valTy? tys dst).bind (Sem.itemsTy? f)).map fun t =>
-        ("(env : Env) (t : TyId) (p : Zig.Ptr) (n : BitVec 64) (al : Nat)",
-          s!"memsetOp {air} env t p n al {printVal v} =\n      if t = {t} then {bytes} else Cert.memsetElse {air} env t p n al {printVal v}",
-          "Cert.memsetOp_bytes (by decide +kernel) (by decide +kernel) (by decide +kernel) env t p n al")
-      | _ => none) | continue
-    names := names ++ [s!"{air}_constStore{i.id}"]
-    if let .store _ v := i.op then if Sem.nanIn f.noBody v then
-      names := names ++ [s!"{air}_nanIn{i.id}"]
-      out := out.push s!"theorem {air}_nanIn{i.id} : nanIn {air}.noBody {printVal v} = true := by decide +kernel"
-    out := out.push s!"theorem {air}_constStore{i.id} {args} :\n    {stmt} :=\n  {proof}"
-  if names.isEmpty then return #[]
-  let all := " ".intercalate names
-  return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
+    match i.op with
+    | .store _ v =>
+      let some t := v.constTy? | continue
+      facts := facts.push (s!"constStore{i.id} (p : Zig.Ptr) (al : Nat)",
+        s!"storeConst {air} (some {t}) p al {printVal v} = {bytes}", "Cert.storeConst_bytes (by decide +kernel) p al")
+    | .memset dst v =>
+      let some t := (valTy? tys dst).bind (Sem.itemsTy? f) | continue
+      let item := s!"Cert.itemBytes {air} {t} {printVal v}"
+      facts := facts ++ #[(s!"itemDict{i.id}", s!"itemEnc? {air} {t} = some (Cert.itemDict {air} {t})",
+          "Cert.itemEnc_dict (by decide +kernel)"),
+        (s!"itemBytes{i.id}", s!"constBytes {air}.noBody (globalBlock {air}) true {t} {printVal v} = some ({item})",
+          "Cert.constBytes_item (by decide +kernel)"),
+        (s!"constStore{i.id} (p : Zig.Ptr) (n : BitVec 64) (al : Nat)",
+          s!"@Zig.memset Value \{ Cert.itemDict {air} {t} with encode := fun _ => {item} } al p n (some .void) =\n      {bytes}",
+          "Cert.memset_bytes (by decide +kernel) (by decide +kernel) p n al")]
+    | _ => continue
+  if facts.isEmpty then return #[]
+  let all := " ".intercalate (facts.map fun (n, _) => s!"{air}_{(n.splitOn " ").head!}").toList
+  return facts.map (fun (n, stmt, proof) => s!"theorem {air}_{n} :\n    {stmt} :=\n  {proof}") ++
+    #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
 
 /-- The bits of the constant `v` as the flags of an OS row (`osBitsTerm`). -/
 def osConstBits (c : StructCtx) (f : Func) (v : Val) : Option String := do
@@ -6428,7 +6430,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => !(packedCasts f).isEmpty then "\nimport Air2Lean.CertPackedCast" else "") ++
       (if frag.any fun f => !(packedEqTys f).isEmpty then "\nimport Air2Lean.CertPackedEq" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
-      (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
+      (if frag.any fun f => hasAggregates f || (allInsts f.body).any (storesConst f) then "\nimport Air2Lean.SemStruct" else "") ++
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
