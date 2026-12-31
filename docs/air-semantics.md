@@ -455,6 +455,16 @@ optional can be any value, also a pointer into a global, a comptime address (wha
 allocation without bytes) or a slice of either, in a return, a call, a block's value, a store, a field or an item.
 Outside is a constant without a value: one with an `undefined` part, and a pointer into a global without a block.
 
+A store to memory of a constant with an `undefined` part or a NaN needs no value: both sides store its bytes, the
+interpreter those of `Sem.constBytes` (`storeConst`), the generated code an encoding with the undefined bytes and bits
+and the NaNs' bits written over it (`FCtx.constStore?`). Both are closed terms, so one rule holds for every type,
+nesting and target (`Certificate.constStored`, `Sem.Cert.storeConst_bytes` in `Air2Lean/CertConstStore.lean`): the kernel
+evaluates the interpreter's bytes to the array that the generated code writes. A function has no certificate if the
+emitter and the semantics disagree on which of its stores these are (`constStoreReason`). A `@memset` to a NaN constant has the
+same rule for its item (`memset_bytes`) at 64-bit pointers. A constant that is
+`undefined` as a whole, and a store to a place that is carried as bytes, have their own rules
+([§Values with undefined parts](#values-with-undefined-parts)).
+
 ### Stores of declared errors
 
 The interpreter's store is stuck at a value that is none of its type, an error outside the declared set for one, and
@@ -592,9 +602,17 @@ Excluded, each with its reason:
 * a load of a type with one of these in it: a slice, a vector, a tagged union, a struct without fields, a declared
   error set that is no error union's;
 * a local that the generated code holds as bytes in a register (`Func.raw.locals`);
-* a call through a pointer of functions of which only some take or return bytes;
-* an `undefined` pointer in an operand: the interpreter reads its word (`Sem.undefPtrProgram`), but no certificate is
-  over that AIR yet.
+* a call through a pointer of functions of which only some take or return bytes.
+
+An `undefined` single- or many-item pointer in an operand (`page_allocator.ptr`) is an arbitrary pointer on both sides:
+the generated code reads a word for it (`(← Zig.undefPtr)`), in operand order, and the certificate is over the AIR in
+which `Sem.undefPtrProgram` writes that read as an instruction, the cast of the `undefined` pointer to its own type. The
+constant around the pointer is made of its parts there, so the rules of `aggregate_init`, `wrap_optional`,
+`wrap_errunion_payload` and `union_init` hold for a constant of any depth, and the cast needs one fact, that it is
+such a read (`Func.admitsUndefPtr`, `Certificate.pointerFacts`). The certificate's report lists these functions too: the pass is
+trusted for them. An argument that no function reads (`Zig.undefArg`) has no certificate, nor has a call through a
+pointer with such a word in an argument: the generated code reads it in the arm of each function
+(`Certificate.indirectReason`).
 
 ### Floats
 
@@ -1184,7 +1202,8 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
 
 A function has no `_raw` theorem, and the section says why, where a rewrite of it or of a callee has no
 binding (its `trusted-Canon` line), or where the rewrites changed a step policy. Neither has one whose values with
-undefined parts are carried as bytes: `Sem.carryProgram` has no theorem, so `rawProgram` holds that function after the
+undefined parts are carried as bytes, or which reads a word for an `undefined` pointer: `Sem.carryProgram` and
+`Sem.undefPtrProgram` have no theorem, so `rawProgram` holds that function after the
 pass. Nor has a function outside `Zig.ConcM` that can call the environment through a pointer. A program where
 `rawAlike` does not hold has that reason for each function. The section never costs a certificate its other theorems
 (`tests/roadmap/air-semantics/RawReasons.lean`, `lake env lean --run`). The theorems over all schedules
@@ -2406,6 +2425,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   with another definition in it.
 * `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `sliceContainsSlice` of
   `FixedBufferAllocator`, which reads its slices through copies (§Locals), and two mutants of its generated code.
+* `tests/roadmap/air-semantics/const_certificates.py`: the certificates of `undefined` pointers in operands and of the
+  stores of constants by their bytes (§Constant operands) at every exported version, with mutants of the generated code.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.
@@ -2461,7 +2482,8 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
   (SEM-06, and the premises of `docs/premises.md` for the primitives);
 * `Sem.panicOf?`, the literal panic-handler table (the translator's `panicErrorFor?` for the
   same names);
-* `Sem.carryProgram`, for the functions that the report lists as carrying a value with undefined parts
+* `Sem.carryProgram`, for the functions that the report lists as carrying a value with undefined parts, and
+  `Sem.undefPtrProgram`, for those it lists as reading a word for an `undefined` pointer
   ([§Values with undefined parts](#values-with-undefined-parts));
 * `FastMath.lower`, for a program with flagged float operations ([§Flagged floats](#flagged-floats)).
 
