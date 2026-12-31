@@ -434,6 +434,15 @@ def failed_question_once : MetaM Unit := do
       run do
         let (_, cost) ← ask hs
         unless 2 * cost > (← first.get) do throwError "failed_question_once: a failure outlived its run"
+      -- a fact whose proof has an undeclared unknown is refused, and the same fact with a good proof is not
+      run do
+        let lt ← inferType small
+        let s ← saveState
+        let gone ← mkFreshExprMVar lt
+        s.restore
+        let bad ← mkExpectedTypeHint gone lt
+        if (← ask #[bad]).1 then throwError "failed_question_once: a proof with an undeclared unknown"
+        unless (← ask #[small]).1 do throwError "failed_question_once: the refusal was kept for the question"
 
 run_meta failed_question_once
 
