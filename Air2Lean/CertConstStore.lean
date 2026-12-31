@@ -39,13 +39,22 @@ theorem memsetOp_item {β : Type} {E : Zig.Enc β} {x : β} {f : Func} {t : TyId
   rw [memsetOp, hi]
   exact memset_congr hs hb al p n
 
-/-- A `@memset` to a NaN constant is one to a value `x` with the constant's bytes in a dictionary `E` of the same size. -/
+/-- `Sem.memsetOp`, which a step does not open. -/
+def memsetElse : Func → Env → TyId → Zig.Ptr → BitVec 64 → Nat → Val → Zig.MemM Unit := memsetOp
+
+/-- A `@memset` to a NaN constant is one to a value `x` with the constant's bytes in a dictionary `E` of the same size.
+A step opens `memsetOp` before it knows the item type `u`, so the rule is for every `u`. -/
 theorem memsetOp_bytes {β : Type} {E : Zig.Enc β} {x : β} {f : Func} {t t' : TyId} {bits : Nat}
     (hn : nanIn f.noBody (.float t' bits) = true) (hs : (itemEnc? f t).map (·.size) = some E.size)
     (hb : constBytes f.noBody (globalBlock f) true t (.float t' bits) = some (E.encode x))
-    (env : Env) (p : Zig.Ptr) (n : BitVec 64) (al : Nat) :
-    memsetOp f env t p n al (.float t' bits) = @Zig.memset β E al p n (some x) := by
-  obtain ⟨e, he, hs⟩ := Option.map_eq_some_iff.1 hs
-  exact memsetOp_item (nanItem_float hn he hb) hs rfl env p n al
+    (env : Env) (u : TyId) (p : Zig.Ptr) (n : BitVec 64) (al : Nat) :
+    memsetOp f env u p n al (.float t' bits) =
+      if u = t then @Zig.memset β E al p n (some x) else memsetElse f env u p n al (.float t' bits) := by
+  split
+  · next h =>
+    subst h
+    obtain ⟨e, he, hs⟩ := Option.map_eq_some_iff.1 hs
+    exact memsetOp_item (nanItem_float hn he hb) hs rfl env p n al
+  · rfl
 
 end Air2Lean.Sem.Cert

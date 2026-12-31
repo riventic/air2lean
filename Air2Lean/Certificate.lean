@@ -2920,15 +2920,18 @@ def constStoreFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
   let mut out := #[]
   for i in allInsts f.body do
     let some (_, text) := stores.find? (·.1 == i.id) | continue
-    let some (args, term, proof) := (match i.op with
+    let bytes := s!"({text} : Zig.MemM Unit)"
+    let some (args, stmt, proof) := (match i.op with
       | .store _ v => v.constTy?.map fun t =>
-        ("(p : Zig.Ptr) (al : Nat)", s!"storeConst {air} (some {t}) p al {printVal v}", "Cert.storeConst_bytes (by decide +kernel) p al")
-      | .memset dst v => (((valTy? tys dst).bind (Sem.itemsTy? f))).map fun t =>
-        ("(env : Env) (p : Zig.Ptr) (n : BitVec 64) (al : Nat)", s!"memsetOp {air} env {t} p n al {printVal v}",
-          "Cert.memsetOp_bytes (by decide +kernel) (by decide +kernel) (by decide +kernel) env p n al")
+        ("(p : Zig.Ptr) (al : Nat)", s!"storeConst {air} (some {t}) p al {printVal v} = {bytes}",
+          "Cert.storeConst_bytes (by decide +kernel) p al")
+      | .memset dst v => ((valTy? tys dst).bind (Sem.itemsTy? f)).map fun t =>
+        ("(env : Env) (t : TyId) (p : Zig.Ptr) (n : BitVec 64) (al : Nat)",
+          s!"memsetOp {air} env t p n al {printVal v} =\n      if t = {t} then {bytes} else Cert.memsetElse {air} env t p n al {printVal v}",
+          "Cert.memsetOp_bytes (by decide +kernel) (by decide +kernel) (by decide +kernel) env t p n al")
       | _ => none) | continue
     names := names ++ [s!"{air}_constStore{i.id}"]
-    out := out.push s!"theorem {air}_constStore{i.id} {args} :\n    {term} = ({text} : Zig.MemM Unit) :=\n  {proof}"
+    out := out.push s!"theorem {air}_constStore{i.id} {args} :\n    {stmt} :=\n  {proof}"
   if names.isEmpty then return #[]
   let all := " ".intercalate names
   return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
