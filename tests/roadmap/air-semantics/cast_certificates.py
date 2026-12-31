@@ -20,7 +20,8 @@ import test_lean  # noqa: E402
 MEMORY = ['0.14.1', '0.15.2', '0.16.0']  # `@bitCast` through the bytes in memory
 VERSIONS = [*MEMORY, '0.17.1']
 TARGETS = ['x86_64-linux', 's390x-linux', 'wasm32-freestanding']
-AGGREGATES = ['bytesToPadded', 'bytesToU32', 'paddedToBytes', 'pairToU64', 'u24x2ToU56', 'u32ToBytes', 'u56ToU24x2', 'u64ToPair']
+AGGREGATES = ['bytesToPadded', 'bytesToU32', 'paddedToBytes', 'pairToU64', 'u24x2ToU56', 'u32ToBytes', 'u56ToU24x2',
+              'u64ToPair']
 WORDS = ['bytesToU32', 'f32ToBytes', 'u32ToBytes', 'u64ToHalves']
 # (fixture, exports, name prefix, functions) and name -> (function, text of the generated module, its replacement).
 CHECKED = [
@@ -38,7 +39,8 @@ CHECKED = [
     (('big-endian', [f'air/0.17.1/{t}' for t in ('mips64-linux', 's390x-linux')], 'big_endian', WORDS), {
         'logical-cast-reversed': ('bytesToU32', 'Zig.BitCast.ofLanes (p0)', 'Zig.BitCast.ofLanes (p0.reverse)'),
         'logical-cast-nan-bits': (
-            'f32ToBytes', '(Zig.Float.toBits? (p0) : Zig.Result (BitVec 32))', '(pure (0 : BitVec 32) : Zig.Result (BitVec 32))')}),
+            'f32ToBytes', '(Zig.Float.toBits? (p0) : Zig.Result (BitVec 32))',
+            '(pure (0 : BitVec 32) : Zig.Result (BitVec 32))')}),
     *((('air-semantics', [f'fixtures/casts/{v}/{t}' for v in versions for t in TARGETS], 'casts', ['toBytes']), {})
       for versions in (MEMORY, ['0.17.1'])),
     (('illegal-behavior', [f'align-air/{v}' for v in VERSIONS], 'aligncast', ['sliceAlign']), {
