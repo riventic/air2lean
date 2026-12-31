@@ -4,10 +4,11 @@
 # say what is left from each state (SwitchSpec.lean, air2lean-invgen `--contract`), kernel-check
 # Proof.lean, whose `fsym` walks apply each loop's generated invariant, and run the seeded mutants
 # (mutants.json): of the invariants (another state's function, a state's test, the bound or the value at the first
-# item left dropped, the outer state forgotten, a measure that orders no states) and of the translation (another next
-# state, another count or factor). Each must fail the function's theorem.
-# The two loops outside the family have no invariant: Switch/Inv.lean's record, which is regenerated,
-# states why.
+# item left dropped, the outer state forgotten, a local that no longer holds the state, a measure that orders no states)
+# and of the translation (another next state, another count or factor, a counting state that misses its end). Each must
+# fail the function's theorem.
+# The three loops outside the family (spin, halve, bounce) have no invariant: Switch/Inv.lean's record, which is
+# regenerated, states why.
 # Needs the built translator (lake build air2lean); no Zig compiler.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)

@@ -42,9 +42,10 @@ range over all locals, including the selector. `Zig.loop_dispatch_spec` provides
 rule when a target-specific `Exit → Option Selector` function recognizes repeating exits.
 It is derived from `loop_spec`; it adds no runtime primitive or logical assumption. The
 kernel proof fixture maintains a fixed capture and decreases the selector on each own-target
-dispatch. `tests/roadmap/dispatch/CountdownProof.lean` applies `Zig.loop_spec` twice to the
-*generated* nested `countdown` machine: the inner loop's measure is its selector, with
-`acc + 2 * remaining` invariant; the outer loop's measure is its remaining state transitions.
+dispatch. `tests/roadmap/dispatch/CountdownProof.lean` proves the nested `countdown` machine by one
+`fsym` walk with the loop invariants and measures that `air2lean-invgen` writes
+(`Countdown/Inv.lean`, [invariant-synthesis.md](invariant-synthesis.md)): the inner loop's measure is its
+selector, the outer one's is the rank of its state.
 `countdown_spec` proves that every input terminates with `2 * n`. Memory and concurrency
 translations reuse the existing generic loop semantics;
 the existing memory/concurrency loop proof rules remain applicable.

@@ -91,6 +91,7 @@ TSC = ('--device-contract', 'tests/roadmap/volatile-effects/tsc.json')
 # `@BINDINGS` as a registry is the translator's registry template filled by FILL from BINDINGS.
 OPTIONS = [
     ('aggregate-casts/air-fast/*', [UNQUALIFIED]),
+    ('air-semantics/fixtures/opencalls/*', [('--model-registry', '@tests/roadmap/air-semantics/opencalls/registry.json')]),
     ('build-modes/*', [UNQUALIFIED]),
     ('const-bases/air-*', [UNQUALIFIED]),
     ('extern-abi/air-*', [WEAK]),

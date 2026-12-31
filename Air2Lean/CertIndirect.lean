@@ -58,56 +58,92 @@ theorem fnPtrAlign?_table {types : Array Ty} {ts : List TyId} (h : fnPtrsAre typ
       rw [out]; simp [fnPtrTyName?, none']
   simp only [fnPtrAlign?, alignIn_eq, same]
 
-/-- Function types with their tables. -/
-abbrev FnTables (p : Program) :=
-  { tables : List (String × Option (List (Nat × Option String))) // ∀ x ∈ tables, p.fnTable x.1 = x.2 }
+/-- What a call through a pointer to the type `tn` can run: nothing if `tn` is no function type. `opens`: the program's
+open types (`Func.openFnTys`). -/
+def reachOf (p : Program) (opens : Array String) (tn : String) : List String :=
+  if isFnTy (.other tn) then
+    ((p.fnTable tn).getD []).filterMap (·.2) ++ if opens.contains tn then [tn] else []
+  else []
 
-def FnTables.nil {p : Program} : FnTables p := ⟨[], nofun⟩
+theorem reachOf_fn {p : Program} {opens : Array String} {tn : String} {table : Option (List (Nat × Option String))}
+    (hf : Eval.startsWith (Eval.bytes "fn (") (Eval.bytes tn) = true) (ht : p.fnTable tn = table) {b : Bool}
+    (ho : opens.any (Eval.sameText tn ·) = b) :
+    reachOf p opens tn = (table.getD []).filterMap (·.2) ++ if b then [tn] else [] := by
+  have hc : opens.contains tn = b := by
+    rw [← ho, ← Array.any_beq]
+    congr 1; funext y; exact Eval.text_eq ..
+  rw [reachOf, isFnTy, Eval.startsWith_eq, ite_eq_left hf, ht, hc]
 
-/-- `tables` with one more type. -/
-def FnTables.cons {p : Program} {tn : String} {table : Option (List (Nat × Option String))} (h : p.fnTable tn = table)
-    (tables : FnTables p) : FnTables p :=
-  ⟨(tn, table) :: tables.1, fun
+theorem reachOf_other {p : Program} {opens : Array String} {tn : String}
+    (hf : Eval.startsWith (Eval.bytes "fn (") (Eval.bytes tn) = false) : reachOf p opens tn = [] := by
+  rw [reachOf, isFnTy, Eval.startsWith_eq, hf]; rfl
+
+/-- Types with what they reach. -/
+abbrev Reaches (p : Program) (opens : Array String) :=
+  { rows : List (String × List String) // ∀ x ∈ rows, reachOf p opens x.1 = x.2 }
+
+def Reaches.nil {p : Program} {opens : Array String} : Reaches p opens := ⟨[], nofun⟩
+
+/-- `rows` after one more type. -/
+def Reaches.cons {p : Program} {opens : Array String} {tn : String} {names : List String} (h : reachOf p opens tn = names)
+    (rows : Reaches p opens) : Reaches p opens :=
+  ⟨(tn, names) :: rows.1, fun
     | _, .head _ => h
-    | x, .tail _ hx => tables.2 x hx⟩
+    | x, .tail _ hx => rows.2 x hx⟩
 
-/-- `Program.fnTargets` from the tables; `none` if a type of `f` is not in them. -/
-def targetsBy (tables : List (String × Option (List (Nat × Option String)))) (f : Func) : Option (List String) :=
-  (((List.range f.types.size).filterMap (fnPtrTyName? f.types)).mapM fun tn =>
-    (tables.find? fun x => Eval.sameText x.1 tn).map fun x =>
-      (x.2.getD []).filterMap (·.2) ++ if f.openFnTys.contains tn then [tn] else []).map fun l => l.flatten.eraseDups
+/-- The names of the types behind the pointers of a type table that are written as `other`, the function types among
+them. -/
+def pointeeNames (types : Array Ty) : List String :=
+  (List.range types.size).filterMap fun (t : Nat) => match types[t]? with
+    | some (.ptr _ _ c) => match types[c]? with
+      | some (.other tn) => some tn
+      | _ => none
+    | _ => none
 
-theorem Program.fnTargets_of {p : Program} (tables : FnTables p) {f : Func} {names : List String}
-    (h : targetsBy tables.1 f = some names) : p.fnTargets f = names := by
-  obtain ⟨l, hl, rfl⟩ := Option.map_eq_some_iff.mp h
-  have flat : ∀ (types : List TyId) {l : List (List String)},
-      ((types.filterMap (fnPtrTyName? f.types)).mapM fun tn => (tables.1.find? fun x => Eval.sameText x.1 tn).map fun x =>
-        (x.2.getD []).filterMap (·.2) ++ if f.openFnTys.contains tn then [tn] else []) = some l →
-      (types.flatMap fun t => match fnPtrTyName? f.types t with
+/-- `Program.fnTargets` from the types' own facts. The kernel compares the names of `hn` as literals: it needs about
+100 KB for each character of a literal that it reads as bytes, and a type table has the 20,000 characters of
+`std.Io.VTable`. -/
+theorem Program.fnTargets_of {p : Program} {opens : Array String} (rows : Reaches p opens) {f : Func} {names : List String}
+    (ho : f.openFnTys = opens) (hn : pointeeNames f.types = rows.1.map (·.1))
+    (h : (rows.1.flatMap (·.2)).eraseDups = names) : p.fnTargets f = names := by
+  have flat : ∀ types : List TyId, (types.flatMap fun t => match fnPtrTyName? f.types t with
         | some tn => ((p.fnTable tn).getD []).filterMap (·.2) ++ if f.openFnTys.contains tn then [tn] else []
-        | none => []) = l.flatten := by
+        | none => []) =
+      (types.filterMap fun (t : Nat) => match f.types[t]? with
+        | some (.ptr _ _ c) => match f.types[c]? with
+          | some (.other tn) => some tn
+          | _ => none
+        | _ => none).flatMap (reachOf p opens) := by
     intro types
     induction types with
-    | nil => intro l h; cases h; rfl
+    | nil => rfl
     | cons t types ih =>
-      intro l h
-      rw [List.flatMap_cons]
-      cases ht : fnPtrTyName? f.types t with
-      | none => rw [List.filterMap_cons_none ht] at h; exact ih h
-      | some tn =>
-        rw [List.filterMap_cons_some ht, List.mapM_cons] at h
-        cases hx : tables.1.find? fun x => Eval.sameText x.1 tn with
-        | none => simp [hx] at h
-        | some x =>
-          have he := List.find?_some hx
-          rw [← Eval.text_eq, beq_iff_eq] at he
-          have htn := tables.2 x (List.mem_of_find?_eq_some hx)
-          rw [he] at htn
-          simp only [hx, Option.map_some, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff, Option.pure_def,
-            Option.some.injEq] at h
-          obtain ⟨l', hl', rfl⟩ := h
-          rw [List.flatten_cons, ← ih hl', ← htn]
-  exact congrArg List.eraseDups (flat _ hl)
+      rw [List.flatMap_cons, ih, List.filterMap_cons]
+      unfold fnPtrTyName?
+      generalize f.types[t]? = t
+      rcases t with _ | t
+      · rfl
+      cases t with
+      | ptr _ _ c =>
+        dsimp only [Option.bind_eq_bind, Option.bind_some]
+        generalize f.types[c]? = t
+        rcases t with _ | t
+        · rfl
+        cases t with
+        | other tn =>
+          rw [List.flatMap_cons, reachOf, ← ho]
+          by_cases hf : isFnTy (.other tn) <;> simp [hf]
+        | _ => rfl
+      | _ => rfl
+  have rowsOf : ∀ l : List (String × List String), (∀ x ∈ l, reachOf p opens x.1 = x.2) →
+      (l.map (·.1)).flatMap (reachOf p opens) = l.flatMap (·.2) := by
+    intro l hl
+    induction l with
+    | nil => rfl
+    | cons x l ih =>
+      rw [List.map_cons, List.flatMap_cons, List.flatMap_cons, hl x (.head _), ih fun y hy => hl y (.tail _ hy)]
+  rw [← h, ← rowsOf rows.1 rows.2, ← hn]
+  exact congrArg List.eraseDups (flat _)
 
 /-- The rows of a call through a pointer of the type `tn`. -/
 theorem Program.fnRowsAt_of {p : Program} {f : Func} {ty : TyId} {tn : String} {rows : List (Nat × Option String)}
@@ -159,26 +195,33 @@ def indirectReason (program : Program) (f : Func) : Except String Unit :=
     if sigs.any (· != sigs.headD #[]) || (last.isSome && sigs.any (·.contains true)) then
       throw s!"inst {id}: a call through a pointer of functions of which only some carry a value as bytes"
 
-/-- The function types of the pointers in `funcs` that call through one. -/
+/-- The names of `pointeeNames` in the functions of `funcs` that call through a pointer, each once. -/
 private def pointerTys (funcs : Array Func) : List String :=
-  ((funcs.filter callsIndirect).toList.flatMap fun f => (List.range f.types.size).filterMap (fnPtrTyName? f.types)).eraseDups
+  ((funcs.filter callsIndirect).toList.flatMap fun f => pointeeNames f.types).eraseDups
 
 private def printRows (rows : List (Nat × Option String)) : String :=
   let row (r : Nat × Option String) := s!"({r.1}, {match r.2 with | some n => s!"some {n.quote}" | none => "none"})"
   s!"[{", ".intercalate (rows.map row)}]"
 
-/-- What the calls through a pointer in `funcs` read of the whole program: the table of each type, and that the
-environment has functions of it. -/
+/-- What the calls through a pointer in `funcs` read of the whole program: the table of each function type, that the
+environment has functions of it, and what a call through a pointer of each type can run. A theorem for each: the memory
+that the kernel needs for the characters of a name ends with it. -/
 def tableFacts (program : Program) (funcs : Array Func) : Array String := Id.run do
   let tys := pointerTys funcs
   if tys.isEmpty then return #[]
-  let mut out := #[]
+  let opens := ((program.funcs[0]?).map (·.openFnTys)).getD #[]
+  let mut out := #["/-- The open types of the program. -/",
+    s!"def fnOpens : Array String := #[{", ".intercalate (opens.toList.map String.quote)}]"]
   for (tn, k) in tys.zipIdx do
-    out := out.push s!"theorem fnTable_{k} : program.fnTable {tn.quote} = {match program.fnTable tn with
-      | some rows => s!"some {printRows rows}" | none => "none"} := by decide +kernel"
-    if program.isOpen tn then out := out.push s!"theorem fnOpen_{k} : program.isOpen {tn.quote} = true := by decide +kernel"
-  let tables := (List.range tys.length).foldr (fun k t => s!"(.cons fnTable_{k} {t})") ".nil"
-  return out ++ #[s!"/-- The tables of the function types. -/", s!"def fnTables : FnTables program := {tables}", ""]
+    let proof ← if isFnTy (.other tn) then do
+        out := out.push s!"theorem fnTable_{k} : program.fnTable {tn.quote} = {match program.fnTable tn with
+          | some rows => s!"some {printRows rows}" | none => "none"} := by decide +kernel"
+        if program.isOpen tn then out := out.push s!"theorem fnOpen_{k} : program.isOpen {tn.quote} = true := by decide +kernel"
+        pure s!"reachOf_fn (by decide +kernel) fnTable_{k} (b := {opens.contains tn}) (by decide +kernel)"
+      else pure "reachOf_other (by decide +kernel)"
+    out := out.push s!"theorem fnReach_{k} : _root_.Air2Lean.reachOf program fnOpens {tn.quote} = [{", ".intercalate
+      ((reachOf program opens tn).map String.quote)}] :=\n  _root_.Air2Lean.{proof}"
+  return out.push ""
 
 /-- Per type of a called pointer, the lookup as the chain that the generated code is; and the functions that
 the calls can run, by the facts of `tableFacts program funcs`. `air`: the AIR of `f` in the certificate. -/
@@ -203,9 +246,10 @@ def indirectFacts (program : Program) (funcs : Array Func) (f : Func) (air : Str
         then s!"(_root_.Air2Lean.Program.fnLast_open (by decide +kernel) fnOpen_{k})"
         else "(_root_.Air2Lean.Program.fnLast_closed (by decide +kernel))"}) q"]
   let targets := (program.fnTargets f).map String.quote
+  let rows := (pointeeNames f.types).foldr (fun tn rest => s!"(.cons fnReach_{(tys.findIdx? (· == tn)).getD 0} {rest})") ".nil"
   -- `↓`: before `simp` opens the function (`Certificate.localFacts`).
-  return out ++ #[s!"theorem {air}_targets : program.fnTargets {air} = [{", ".intercalate targets}] :=",
-    "  _root_.Air2Lean.Program.fnTargets_of fnTables (by decide +kernel)",
+  return out ++ #[s!"set_option maxRecDepth 100000 in\ntheorem {air}_targets : program.fnTargets {air} = [{", ".intercalate targets}] :=",
+    s!"  _root_.Air2Lean.Program.fnTargets_of (opens := fnOpens) {rows} rfl rfl (by decide +kernel)",
     s!"attribute [local air_sem ↓] {air}_targets", s!"attribute [local air_sem] {" ".intercalate names}", ""]
 
 /-- Does a cast in `f` make or take a pointer to a function without `align`? -/

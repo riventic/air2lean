@@ -157,7 +157,7 @@ Classification: complete.
 
 preserve their control-flow meaning, target scope and captured values. Add loop invariants and termination measures where applicable. Acceptance: nested dispatch loops and legal exits translate; malformed control-flow targets are rejected.
 
-Completed (2026-11-24, 0.17.1 qualification). [PR124](https://github.com/riventic/air2lean/pull/124): nested legal exits (two-level break, outer continue, inner return, inner loop result as outer selector, memory captures) translate; nested dispatches to an enclosing ordinary loop, a sibling loop-switch, itself, a non-control instruction or an absent ID, and wrong-kind/missing br/repeat targets are rejected; a loop invariant and termination measure are proved for the generated nested countdown machine (`Zig.loop_spec`). [PR129](https://github.com/riventic/air2lean/pull/129), [PR222](https://github.com/riventic/air2lean/pull/222): a generated labeled-switch dispatch loop is proved by the full-state loop rule `FTotalTriple.loop_dispatch` (ZigLean/Sep/Core/Loop.lean) with a state-indexed invariant and a measure combining the data measure with a rank of the state, one `fsym` walk per state; a real export of a tokenizer state machine is proved total and correct against a Lean reference this way; negative controls reject wrong invariants and flat measures. Zig 0.17.1 (the `loop_switch_br`/`switch_dispatch` contract of `src/Air.zig` is unchanged): `tests/roadmap/dispatch/check.sh` accepts 0.17.1 (the default) besides 0.16.0, 0.15.2 and 0.14.1 and passes on it (stock native run, fresh patched export with nested dispatch targets, translation, generated value checks, synthetic machines and mutants); `tests/roadmap/dispatch-templates/check.sh` passes on 0.17.1 and 0.16.0 (the tokenizer proof over the fresh translation, whose renumbered loop is the same, and the real-AIR dispatches to a block, an absent ID and itself rejected as "not an enclosing loop-switch"). Follow-up: per-client invariants and measures (P09); C `goto` state machines (X01; translate-c demotes them); unrestricted control flow stays rejected.
+Completed (2026-11-24, 0.17.1 qualification). [PR124](https://github.com/riventic/air2lean/pull/124): nested legal exits (two-level break, outer continue, inner return, inner loop result as outer selector, memory captures) translate; nested dispatches to an enclosing ordinary loop, a sibling loop-switch, itself, a non-control instruction or an absent ID, and wrong-kind/missing br/repeat targets are rejected; the generated nested countdown machine is proved with generated loop invariants and measures (P09). [PR129](https://github.com/riventic/air2lean/pull/129), [PR222](https://github.com/riventic/air2lean/pull/222): a generated labeled-switch dispatch loop is proved by the full-state loop rule `FTotalTriple.loop_dispatch` (ZigLean/Sep/Core/Loop.lean) with a state-indexed invariant and a measure combining the data measure with a rank of the state, one `fsym` walk per state; a real export of a tokenizer state machine is proved total and correct against a Lean reference this way; negative controls reject wrong invariants and flat measures. Zig 0.17.1 (the `loop_switch_br`/`switch_dispatch` contract of `src/Air.zig` is unchanged): `tests/roadmap/dispatch/check.sh` accepts 0.17.1 (the default) besides 0.16.0, 0.15.2 and 0.14.1 and passes on it (stock native run, fresh patched export with nested dispatch targets, translation, generated value checks, synthetic machines and mutants); `tests/roadmap/dispatch-templates/check.sh` passes on 0.17.1 and 0.16.0 (the tokenizer proof over the fresh translation, whose renumbered loop is the same, and the real-AIR dispatches to a block, an absent ID and itself rejected as "not an enclosing loop-switch"). Follow-up: per-client invariants and measures (P09); C `goto` state machines (X01; translate-c demotes them); unrestricted control flow stays rejected.
 
 ## L04 — Pointer-form try
 
@@ -1006,7 +1006,11 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
 - **Values folded by operations that may fail** (2026-12-30). Generated since this change: a checked product, a flagged float
   sum. The step comes from equations with premises (`ZigLean/Sep/Inv/FastFold.lean`), and the client's walk shows the
   premises (`Air2Lean/InvGenDigest.lean`, fixture loop-tactics/partial). Used by the dot product of `fast-math` at four Zig
-  versions. 12 hand-written loop invariants remain, 6 of them over a protocol.
+  versions.
+- **A `switch` whose next state is computed** (2026-12-31). Generated since this change: a selector that counts down or up
+  (also with a local that holds it), and a next state read from the input (`Air2Lean/InvGenSwitch.lean`, fixture
+  loop-tactics/switch). Used by the two nested loops of `countdown` (tests/roadmap/dispatch). 10 hand-written loop
+  invariants remain, 6 of them over a protocol.
 
 ## I01 — Zig build integration and root selection
 
@@ -1179,7 +1183,7 @@ family, `Cert.osRun_pure`: the call is the row's definition at the operands' val
 ([PR1673](https://github.com/riventic/air2lean/pull/1673)); `sched_getaffinity` is refused by name. A function with allowlisted
 assembly blocks (integer operands, read-write and memory outputs, faults, environment reads) has a certificate whose program
 names the definition that answers each block ([PR1680](https://github.com/riventic/air2lean/pull/1680)). Open: assembly outputs into a local kept in `Locals`, vector
-operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set, untagged unions, tuples, and a complete run of
+operands and memory regions of assembly blocks, casts between a packed struct and an array or a vector, stores of errors of a declared set that a call, a load or a loop gives, untagged unions, tuples, and a complete run of
 `certificate_check.py` with these rules.
 
 ## V03 — Exporter and compiler correspondence

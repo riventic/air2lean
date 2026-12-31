@@ -676,9 +676,9 @@ SEM = {
                             '.slice x y | .memcpy _ x y | .fastBin _ x y =>\n    clearOf a x && clearOf a y\n  | .memset .. => true\n',
                             'reg.class.use.memset'),
     # The pointer to the length of a copied slice (`lenPart?`): which ones the class has, then its value.
-    'copy-len-block': one('(copyStep f a t i || lenStep f a t i)', '(copyStep f a t i)', 'copy.len copy.len.32'),
+    'copy-len-block': one('(copyStep f a t i || sliceStep f a t i)', '(copyStep f a t i)', 'copy.len copy.len.32 copy.items'),
     'reg-len-in-class': one('def regUses : Uses := ⟨regUse, false⟩', 'def regUses : Uses := ⟨regUse, true⟩', 'reg.class.len'),
-    'copy-len-item-pointer': one('  | .sliceFieldPtr true (.inst b) => b == a\n', '  | .sliceFieldPtr _ (.inst b) => b == a\n',
+    'copy-len-item-pointer': one('if b == a then some len else none', 'if b == a then some true else none',
                                  'copy.class.len.items.length'),
     'copy-len-width-any': one('filter fun c => intTy? f c == some (false, 8 * f.dialect.ptrBytes)', 'filter fun _ => true',
                               'copy.class.len.narrow copy.class.len.wide.32 copy.class.len.signed'),
@@ -686,8 +686,16 @@ SEM = {
                                      'copy.class.len.align.offset'),
     'copy-len-of-any': one('(fun s => f.sliceTy s && (ptrAlignOf f s).isSome)', '(fun _ => true)', 'copy.class.len.struct'),
     'copy-len-reads-one': one('then pure (.int false 32 (s.len.setWidth 32))', 'then pure (.int false 32 1)', 'copy.len.32'),
+    # The pointer to its item pointer (`itemsPart?`): which ones the class has, then its value.
+    'copy-items-offset-unchecked': one('if f.ptrTy t && f.ptrTy rt && alignedAt f t rt 0 then', 'if f.ptrTy t && f.ptrTy rt then',
+                                       'copy.class.len.items.stricter'),
+    'copy-items-any-pointee': one('pointee? f c == pointee? f s &&', 'true &&', 'copy.class.len.items.other'),
+    'copy-items-any-align': one('ptrAlignOf f c == ptrAlignOf f s &&', 'true &&', 'copy.class.len.items.align'),
+    'copy-items-any-null': one(' && f.nullable c == f.nullable s\n', '\n', 'copy.class.len.items.zero'),
+    'copy-items-any-type': one('f.sliceTy s && f.ptrTy c &&', 'f.sliceTy s &&', 'copy.class.len.items.volatile'),
+    'copy-items-null': one('    | .slice s => pure (.ptr s.ptr)\n', '    | .slice _ => pure (.ptr ⟨none, 0⟩)\n', 'copy.items copy.items.32'),
     # The pointer to a field of a copied union or `packed` struct (`copyField?`): which ones, then the value.
-    'copy-field-block': one('(copyStep f a t i || lenStep f a t i)', '(lenStep f a t i)',
+    'copy-field-block': one('(copyStep f a t i || sliceStep f a t i)', '(sliceStep f a t i)',
                             'copy.field.union copy.field.extern copy.field.packed.byte copy.field.packed.bits'),
     'reg-field-in-class': one('  cellStep f a t i || (u.copy &&', '  cellStep f a t i || copyStep f a t i || (u.copy &&',
                               'reg.class.field.union'),
@@ -1769,6 +1777,11 @@ CANON = {
     # forwardReadOnlyCopies: a copy of a local's address goes, and with it the local's memory block.
     'copy-local-address-forwarded': one('    if holds.isEmpty then break\n', '    if true then break\n',
                                         'forwardReadOnlyCopies.local.address'),
+    # forwardReadOnlyCopies: the same for a copied slice whose item pointer is read, and for the address of that item pointer.
+    'copy-local-items-forwarded': one('(forwardCopies {} g copyPart?)', '(forwardCopies {} g)',
+                                      'forwardReadOnlyCopies.local.items'),
+    'copy-local-items-address-forwarded': one('(copyPart? i).isSome then i.args', '(projection? i).isSome then i.args',
+                                              'forwardReadOnlyCopies.local.items.address'),
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
