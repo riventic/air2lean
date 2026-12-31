@@ -7029,6 +7029,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       let s := sig target.source
       let targetArgs := if target.loop.isSome then target.values else s.ps.map (fun (i, _) => s!"p{i}")
       if group.recursive then lines := lines ++ inductionBudget members
+      -- A callee that makes a constant's bytes is a closed term: unification would evaluate them.
+      let closed := complete.filter fun (decl, _, _) => externals.contains decl.emitted.id && !(madeConsts decl.source).isEmpty
+      unless closed.isEmpty do lines := lines.push s!"seal {" ".intercalate (closed.map (·.2.1)).toList} in"
       if target.loop.isSome then
         lines := lines ++ #[
           s!"/-- One generated helper iteration is below its canonical AIR iteration. -/",
