@@ -1183,11 +1183,16 @@ theorem decodes_optEncOf {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
       | none => exact h.optNone
       | some n => exact h.optSome _ (h.errName n)
   obtain he | he := ite_eq_or he
-  · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
-    exact decodes_encVia (decodes_optionWith (he0 _ he')) _ _ fun o ho => by
-      cases o with
-      | none => exact h.optNone
-      | some a => exact h.optSome a (ho a rfl)
+  · split at he
+    · cases he
+      exact decodes_encVia (decodes_optionWith (he0 _ rfl)) _ _ fun o ho => by
+        cases o with
+        | none => exact h.optNone
+        | some a => exact h.optSome a (ho a rfl)
+    · split at he
+      · cases he
+        exact decodes_encVia_of _ _ _ fun _ => h.optNone
+      · cases he
   · cases he
 
 /-- An error union's dictionary (`errUnionEncOf`) decodes an error or what the payload's
@@ -1198,7 +1203,9 @@ theorem decodes_errUnionEncOf {R : Zig.Ptr → Prop} {f : Func} {t s : TyId}
     ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold errUnionEncOf at he
   split at he
-  · next b d e' _ =>
+  · next b d e' _ hpe =>
+    have he0 : ∀ bs v, BytesIn R bs → (e'.decode bs).run = some (.ok v) → P v :=
+      (payloadOrNever_some hpe).elim (he0 _) fun h => h ▸ decodes_encVia_of _ _ _ fun a => a.elim
     split at he
     · cases he
       unfold errUnionEnc
@@ -1206,7 +1213,7 @@ theorem decodes_errUnionEncOf {R : Zig.Ptr → Prop} {f : Func} {t s : TyId}
         cases r with
         | ok v => exact h.errOk v (hr v rfl)
         | error n => exact h.errErr n
-      have hbase := decodes_errorUnionWithW (R := R) (he0 _ rfl) b
+      have hbase := decodes_errorUnionWithW (R := R) he0 b
       cases d with
       | none => exact hbase
       | some d => exact decodes_errorUnionEncW hbase
@@ -1629,7 +1636,8 @@ theorem decodes_shell {f : Func} {t : TyId} {e : Zig.Enc Value} (he : shell? f t
     exact decodes_encVia (decodes_vectorWith (hpart he') _) _ _ fun v hv => (h.ofList _).2 hv
   · obtain he | he := ite_eq_or he
     · cases he
-    · exact h.decodes_optEncOf h.ptr h.slice he fun e' he' => hpart he'
+    · obtain ⟨_, hp, he⟩ := Option.bind_eq_some_iff.1 he
+      exact h.decodes_optEncOf h.ptr h.slice he fun e' he' => hpart (hp.trans he')
   · exact h.decodes_errUnionEncOf he fun e' he' => hpart he'
   · split at he
     · exact h.decodes_unionEncOf he (fun _ hte => h.decodes_itemEnc hte) fun ps hps part hp => by

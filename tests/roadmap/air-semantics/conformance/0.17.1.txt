@@ -29,6 +29,7 @@ floatconv.toByte
 floatconv.toI32
 floatconv.toU64
 floatops.cmp64
+floatops.divExact64
 floatops.op128
 floatops.op16
 floatops.op32
@@ -47,6 +48,7 @@ layout.addrEq
 layout.align4
 layout.applyOp
 layout.asConst
+layout.asVolatile
 layout.bitsToFloat
 layout.bumpDigit
 layout.bumpInner
@@ -56,6 +58,7 @@ layout.byteToFlags
 layout.ctlMode
 layout.ctlSum
 layout.dropConst
+layout.failedSet
 layout.flagsToByte
 layout.floatBits
 layout.growCircle
@@ -65,6 +68,7 @@ layout.isOk
 layout.laneSet
 layout.maskCount
 layout.maskStore
+layout.nestSet
 layout.nibArg
 layout.numInt
 layout.numRoundTrip
@@ -83,6 +87,7 @@ layout.setRegFlags
 layout.shapeArea
 layout.twice
 layout.useRec
+layout.waiterCopy
 layout.waiterInit
 layout.wordArg
 layout.wordByte

@@ -518,6 +518,14 @@ structure Dialect where
   floatSemantics : FloatSemantics := .ieee
   deriving Repr, Inhabited, BEq
 
+/-- The alignment that every function's address has on `arch` (the compiler's
+`minFunctionAlignment`): what a function pointer type without `align` asserts. -/
+def minFnAlign (arch : String) : Nat :=
+  match arch with
+  | "aarch64" | "mips64" => 4
+  | "s390x" => 2
+  | _ => 1
+
 namespace Dialect
 
 /-- The dialect of a hand-built function: `version` with the legacy profile's facts. -/
