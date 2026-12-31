@@ -2079,10 +2079,11 @@ def FCtx.opOf? (fc : FCtx) (v : Val) : Option Op :=
   | .inst id => (fc.allInsts.find? (·.id == id)).map (·.op)
   | _ => none
 
-/-- The alignment of the pointer type `tid`, or of an optional pointer's child. -/
+/-- The alignment of the pointer type `tid`, or of an optional pointer's child (`ptrAlign?`; the
+checker rejects a cast to a pointer to a function whose alignment is not known). -/
 def FCtx.ptrAlignOf (fc : FCtx) (tid : TyId) : Nat :=
   let t := match fc.tyOfId tid with | .optional c => c | _ => tid
-  (fc.layouts[t]?.bind (·.ptrAlign)).getD 1
+  (ptrAlign? fc.types fc.layouts fc.dialect.arch t).getD 1
 
 /-- `Zig.checkAddr … >>= fun _ => ` for `@ptrFromInt` of `n` to the pointer type `tid` (empty
 if no address can be illegal): the prefix of the conversion it guards. -/

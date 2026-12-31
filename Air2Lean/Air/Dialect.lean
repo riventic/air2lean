@@ -518,13 +518,24 @@ structure Dialect where
   floatSemantics : FloatSemantics := .ieee
   deriving Repr, Inhabited, BEq
 
-/-- The alignment that every function's address has on `arch` (the compiler's
-`minFunctionAlignment`): what a function pointer type without `align` asserts. -/
-def minFnAlign (arch : String) : Nat :=
+/-- The alignment of every function's address on `arch` (the compiler's `minFunctionAlignment`, one
+table from Zig 0.14.1 to 0.17.1), which a pointer to a function without `align` asserts
+(`ptrAlign?`). `none` for an architecture without a row, also a legacy profile's (`Dialect.arch`
+empty): nothing is known there, and the checker rejects a cast to such a pointer.
+On mips64 Sema's own test ignores bit 0 of the address (`functionPointerMask`: MIPS16 and microMIPS
+code); the model asserts all 8, so there it calls the cast of an address 1 past a multiple
+of 8 illegal where Zig's test passes. A target of 32-bit Arm, whose bit 0 marks Thumb code, would
+need that mask. -/
+def fnAlign? (arch : String) : Option Nat :=
   match arch with
-  | "aarch64" | "mips64" => 4
-  | "s390x" => 2
-  | _ => 1
+  | "x86_64" | "wasm32" => some 1
+  | "aarch64" => some 4
+  | "mips64" => some 8
+  | "s390x" => some 2
+  | _ => none
+
+-- Every qualified target has a row.
+#guard Target.qualified.all fun t => (fnAlign? t.arch).isSome
 
 namespace Dialect
 

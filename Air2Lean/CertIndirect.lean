@@ -214,6 +214,25 @@ def indirectFacts (program : Program) (funcs : Array Func) (f : Func) (air : Str
     s!"  _root_.Air2Lean.Program.fnTargets_of (opens := fnOpens) {rows} rfl rfl (by decide +kernel)",
     s!"attribute [local air_sem ↓] {air}_targets", s!"attribute [local air_sem] {" ".intercalate names}", ""]
 
+/-- The types of the pointers to a function without `align` that a cast in `f` makes or takes, each once: `simp`
+does not evaluate the name test (`isFnTy`) by which `ptrAlign?` gives them the target's function alignment. -/
+def fnAlignTys (f : Func) : List TyId :=
+  let insts := f.allInsts.toList
+  let tyOf (r : InstId) : Option TyId := (insts.find? (·.id == r)).map (·.ty)
+  ((insts.flatMap fun i => match i.op with
+    | .bitcast _ a => i.ty :: (Sem.valTy tyOf a).toList
+    | _ => []).filter fun t => (fnPtrTyName? f.types t).isSome && (Sem.ptrAlignOf f t).isNone).eraseDups
+
+/-- The alignment of each type of `fnAlignTys f`. `air`: the AIR of `f` in the certificate. -/
+def fnAlignFacts (f : Func) (air : String) : Array String :=
+  let facts := (fnAlignTys f).map fun t => (s!"{air}_ptrAlign{t}", t)
+  if facts.isEmpty then #[] else
+    -- `↓`: before `simp` opens the function (`Certificate.localFacts`).
+    (facts.map fun (name, t) =>
+      s!"theorem {name} : ptrAlign? {air}.types {air}.layouts {air}.dialect.arch {t} = {match
+        ptrAlign? f.types f.layouts f.dialect.arch t with | some a => s!"some {a}" | none => "none"} := by decide +kernel").toArray ++
+      #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.map (·.1))}", ""]
+
 end Air2Lean.Certificate
 
 /-! The step of a call through a pointer, for the certificates' simp set. -/

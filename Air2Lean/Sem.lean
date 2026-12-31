@@ -3707,13 +3707,13 @@ def ptrVal (f : Func) (env : Env) (v : Val) : Result Zig.Ptr := do
   | none => stuck
 
 /-- The pointer operand `v` of a cast or of `@intFromPtr`, which use the address only, with the alignment of its
-type: any pointer value (`Func.ptrTy`, `Func.placeTy`). A pointer to a function has no alignment in the export; it
-promises none (1), as in the generated code (`FCtx.ptrAlignOf`). -/
+type (`ptrAlign?`): any pointer value (`Func.ptrTy`, `Func.placeTy`). An unknown one promises none (1), as in the
+generated code (`FCtx.ptrAlignOf`). -/
 def castOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
   match operandTy env v with
   | some t =>
     match f.ptrTy t || f.placeTy t, ← operand f env v with
-    | true, .ptr p => pure (p, (ptrAlignOf f t).getD 1)
+    | true, .ptr p => pure (p, (ptrAlign? f.types f.layouts f.dialect.arch t).getD 1)
     | _, _ => stuck
   | none => stuck
 
@@ -4894,18 +4894,12 @@ def undefCast (f : Func) (a : Val) (b : Nat) : Bool :=
   | .undef t => f.admitsUndefPtr t && (ptrAlignOf f t).any (b ≤ ·)
   | _ => false
 
-/-- The alignment that a cast from the type `src` to the pointer type `t` must check. A pointer to a function has
-none in the export: its type promises the target's function alignment (`minFnAlign`), which the generated code does
-not check (it takes 1), so there is a meaning only where nothing is left to check: at a target without one, or from
-another pointer to a function. Any other pointer type without an alignment in the export has none, nor has a cast of a
-nullable pointer to a `volatile` one, which no rule tests for null. -/
+/-- The alignment that a cast from the type `src` to the pointer type `t` must check (`ptrAlign?`: a pointer to a
+function without `align` asserts the target's function alignment). A pointer type of unknown alignment has none, nor
+has a cast of a nullable pointer to a `volatile` one, which no rule tests for null. -/
 def castAlign? (f : Func) (src : Option TyId) (t : TyId) : Option Nat :=
   if f.volatileTy t && src.any f.nullable then none
-  else match ptrAlignOf f t with
-    | some b => some b
-    | none =>
-      let toFn (t : TyId) : Bool := (fnPtrTyName? f.types t).isSome
-      if toFn t && (minFnAlign f.dialect.arch == 1 || src.any toFn) then some 1 else none
+  else ptrAlign? f.types f.layouts f.dialect.arch t
 
 /-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
 stays the address of that copy. An `undefined` pointer is the next word of the oracle (`Zig.undefPtr`): the one
@@ -7339,9 +7333,7 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
           "between the bytes of values (`reprCast`) (stage 4)") ++
       (if !target then []
         else if (castAlign? f (valTy tyOf a) i.ty).isNone then
-          ["a cast to a pointer to a function at a target that aligns functions, whose alignment the generated code " ++
-            "does not check, to another pointer without an alignment in the export, or of a nullable pointer to a " ++
-            "`volatile` one (not staged)"]
+          ["a cast to a pointer whose alignment is not known, or of a nullable pointer to a `volatile` one (not staged)"]
         else match a with
           | .inst _ => []
           | _ => if (valTy tyOf a).any usize
@@ -9062,7 +9054,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr castOperand castAlign? minFnAlign undefCast Env.hold_none
+  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr castOperand castAlign? ptrAlign? fnAlign? undefCast Env.hold_none
   onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? fieldVal copyPart sliceStep slicePartOf slicePart? lenPart? itemsPart? Value.slicePart Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?

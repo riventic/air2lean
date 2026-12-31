@@ -1748,223 +1748,223 @@ def errorTable : Array Zig.ErrName := #["ConcurrencyUnavailable", "Canceled", "I
   -- 0: std_thrfile.vtable
   (Zig.Enc.encode (({ crashHandler := (⟨some 1, 0⟩ : Zig.Ptr), async := (⟨some 2, 0⟩ : Zig.Ptr), concurrent := (⟨some 3, 0⟩ : Zig.Ptr), await := (⟨some 4, 0⟩ : Zig.Ptr), cancel := (⟨some 5, 0⟩ : Zig.Ptr), groupAsync := (⟨some 6, 0⟩ : Zig.Ptr), groupConcurrent := (⟨some 7, 0⟩ : Zig.Ptr), groupAwait := (⟨some 8, 0⟩ : Zig.Ptr), groupCancel := (⟨some 9, 0⟩ : Zig.Ptr), recancel := (⟨some 10, 0⟩ : Zig.Ptr), swapCancelProtection := (⟨some 11, 0⟩ : Zig.Ptr), checkCancel := (⟨some 12, 0⟩ : Zig.Ptr), futexWait := (⟨some 13, 0⟩ : Zig.Ptr), futexWaitUncancelable := (⟨some 14, 0⟩ : Zig.Ptr), futexWake := (⟨some 15, 0⟩ : Zig.Ptr), operate := (⟨some 16, 0⟩ : Zig.Ptr), batchAwaitAsync := (⟨some 17, 0⟩ : Zig.Ptr), batchAwaitConcurrent := (⟨some 18, 0⟩ : Zig.Ptr), batchCancel := (⟨some 19, 0⟩ : Zig.Ptr), dirCreateDir := (⟨some 20, 0⟩ : Zig.Ptr), dirCreateDirPath := (⟨some 21, 0⟩ : Zig.Ptr), dirCreateDirPathOpen := (⟨some 22, 0⟩ : Zig.Ptr), dirOpenDir := (⟨some 23, 0⟩ : Zig.Ptr), dirStat := (⟨some 24, 0⟩ : Zig.Ptr), dirStatFile := (⟨some 25, 0⟩ : Zig.Ptr), dirAccess := (⟨some 26, 0⟩ : Zig.Ptr), dirCreateFile := (⟨some 27, 0⟩ : Zig.Ptr), dirCreateFileAtomic := (⟨some 28, 0⟩ : Zig.Ptr), dirOpenFile := (⟨some 29, 0⟩ : Zig.Ptr), dirClose := (⟨some 30, 0⟩ : Zig.Ptr), dirRead := (⟨some 31, 0⟩ : Zig.Ptr), dirRealPath := (⟨some 32, 0⟩ : Zig.Ptr), dirRealPathFile := (⟨some 33, 0⟩ : Zig.Ptr), dirDeleteFile := (⟨some 34, 0⟩ : Zig.Ptr), dirDeleteDir := (⟨some 35, 0⟩ : Zig.Ptr), dirRename := (⟨some 36, 0⟩ : Zig.Ptr), dirRenamePreserve := (⟨some 37, 0⟩ : Zig.Ptr), dirSymLink := (⟨some 38, 0⟩ : Zig.Ptr), dirReadLink := (⟨some 39, 0⟩ : Zig.Ptr), dirSetOwner := (⟨some 40, 0⟩ : Zig.Ptr), dirSetFileOwner := (⟨some 41, 0⟩ : Zig.Ptr), dirSetPermissions := (⟨some 42, 0⟩ : Zig.Ptr), dirSetFilePermissions := (⟨some 43, 0⟩ : Zig.Ptr), dirSetTimestamps := (⟨some 44, 0⟩ : Zig.Ptr), dirHardLink := (⟨some 45, 0⟩ : Zig.Ptr), fileStat := (⟨some 46, 0⟩ : Zig.Ptr), fileLength := (⟨some 47, 0⟩ : Zig.Ptr), fileClose := (⟨some 48, 0⟩ : Zig.Ptr), fileWritePositional := (⟨some 49, 0⟩ : Zig.Ptr), fileWriteFileStreaming := (⟨some 50, 0⟩ : Zig.Ptr), fileWriteFilePositional := (⟨some 51, 0⟩ : Zig.Ptr), fileReadPositional := (⟨some 52, 0⟩ : Zig.Ptr), fileSeekBy := (⟨some 53, 0⟩ : Zig.Ptr), fileSeekTo := (⟨some 54, 0⟩ : Zig.Ptr), fileSync := (⟨some 55, 0⟩ : Zig.Ptr), fileIsTty := (⟨some 56, 0⟩ : Zig.Ptr), fileEnableAnsiEscapeCodes := (⟨some 57, 0⟩ : Zig.Ptr), fileSupportsAnsiEscapeCodes := (⟨some 58, 0⟩ : Zig.Ptr), fileSetLength := (⟨some 59, 0⟩ : Zig.Ptr), fileSetOwner := (⟨some 60, 0⟩ : Zig.Ptr), fileSetPermissions := (⟨some 61, 0⟩ : Zig.Ptr), fileSetTimestamps := (⟨some 62, 0⟩ : Zig.Ptr), fileLock := (⟨some 63, 0⟩ : Zig.Ptr), fileTryLock := (⟨some 64, 0⟩ : Zig.Ptr), fileUnlock := (⟨some 65, 0⟩ : Zig.Ptr), fileDowngradeLock := (⟨some 66, 0⟩ : Zig.Ptr), fileRealPath := (⟨some 67, 0⟩ : Zig.Ptr), fileHardLink := (⟨some 68, 0⟩ : Zig.Ptr), fileMemoryMapCreate := (⟨some 69, 0⟩ : Zig.Ptr), fileMemoryMapDestroy := (⟨some 70, 0⟩ : Zig.Ptr), fileMemoryMapSetLength := (⟨some 71, 0⟩ : Zig.Ptr), fileMemoryMapRead := (⟨some 72, 0⟩ : Zig.Ptr), fileMemoryMapWrite := (⟨some 73, 0⟩ : Zig.Ptr), processExecutableOpen := (⟨some 74, 0⟩ : Zig.Ptr), processExecutablePath := (⟨some 75, 0⟩ : Zig.Ptr), lockStderr := (⟨some 76, 0⟩ : Zig.Ptr), tryLockStderr := (⟨some 77, 0⟩ : Zig.Ptr), unlockStderr := (⟨some 78, 0⟩ : Zig.Ptr), processCurrentPath := (⟨some 79, 0⟩ : Zig.Ptr), processSetCurrentDir := (⟨some 80, 0⟩ : Zig.Ptr), processSetCurrentPath := (⟨some 81, 0⟩ : Zig.Ptr), processReplace := (⟨some 82, 0⟩ : Zig.Ptr), processReplacePath := (⟨some 83, 0⟩ : Zig.Ptr), processSpawn := (⟨some 84, 0⟩ : Zig.Ptr), processSpawnPath := (⟨some 85, 0⟩ : Zig.Ptr), childWait := (⟨some 86, 0⟩ : Zig.Ptr), childKill := (⟨some 87, 0⟩ : Zig.Ptr), progressParentFile := (⟨some 88, 0⟩ : Zig.Ptr), now := (⟨some 89, 0⟩ : Zig.Ptr), clockResolution := (⟨some 90, 0⟩ : Zig.Ptr), sleep := (⟨some 91, 0⟩ : Zig.Ptr), random := (⟨some 92, 0⟩ : Zig.Ptr), randomSecure := (⟨some 93, 0⟩ : Zig.Ptr), netListenIp := (⟨some 94, 0⟩ : Zig.Ptr), netAccept := (⟨some 95, 0⟩ : Zig.Ptr), netBindIp := (⟨some 96, 0⟩ : Zig.Ptr), netConnectIp := (⟨some 97, 0⟩ : Zig.Ptr), netListenUnix := (⟨some 98, 0⟩ : Zig.Ptr), netConnectUnix := (⟨some 99, 0⟩ : Zig.Ptr), netSocketCreatePair := (⟨some 100, 0⟩ : Zig.Ptr), netSend := (⟨some 101, 0⟩ : Zig.Ptr), netRead := (⟨some 102, 0⟩ : Zig.Ptr), netWrite := (⟨some 103, 0⟩ : Zig.Ptr), netWriteFile := (⟨some 104, 0⟩ : Zig.Ptr), netClose := (⟨some 105, 0⟩ : Zig.Ptr), netShutdown := (⟨some 106, 0⟩ : Zig.Ptr), netInterfaceNameResolve := (⟨some 107, 0⟩ : Zig.Ptr), netInterfaceName := (⟨some 108, 0⟩ : Zig.Ptr), netLookup := (⟨some 109, 0⟩ : Zig.Ptr) } : Io_VTable) : Io_VTable), 8, .constGlobal),
   -- 1: Io.noCrashHandler
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 2: Io.noAsync
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 3: Io.failingConcurrent
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 4: Io.unreachableAwait
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 5: Io.unreachableCancel
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 6: Io.noGroupAsync
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 7: Io.failingGroupConcurrent
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 8: Io.unreachableGroupAwait
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 9: Io.unreachableGroupCancel
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 10: Io.unreachableRecancel
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 11: Io.unreachableSwapCancelProtection
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 12: Io.unreachableCheckCancel
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 13: Io.noFutexWait
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 14: Io.noFutexWaitUncancelable
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 15: Io.noFutexWake
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 16: Io.failingOperate
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 17: Io.unreachableBatchAwaitAsync
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 18: Io.unreachableBatchAwaitConcurrent
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 19: Io.unreachableBatchCancel
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 20: Io.failingDirCreateDir
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 21: Io.failingDirCreateDirPath
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 22: Io.failingDirCreateDirPathOpen
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 23: Io.failingDirOpenDir
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 24: Io.failingDirStat
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 25: Io.failingDirStatFile
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 26: Io.failingDirAccess
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 27: Io.failingDirCreateFile
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 28: Io.failingDirCreateFileAtomic
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 29: Io.failingDirOpenFile
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 30: Io.unreachableDirClose
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 31: Io.noDirRead
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 32: Io.failingDirRealPath
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 33: Io.failingDirRealPathFile
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 34: Io.failingDirDeleteFile
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 35: Io.failingDirDeleteDir
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 36: Io.failingDirRename
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 37: Io.failingDirRenamePreserve
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 38: Io.failingDirSymLink
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 39: Io.failingDirReadLink
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 40: Io.failingDirSetOwner
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 41: Io.failingDirSetFileOwner
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 42: Io.failingDirSetPermissions
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 43: Io.failingDirSetFilePermissions
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 44: Io.noDirSetTimestamps
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 45: Io.failingDirHardLink
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 46: Io.failingFileStat
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 47: Io.failingFileLength
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 48: Io.Threaded.fileClose
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 49: Io.failingFileWritePositional
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 50: Io.noFileWriteFileStreaming
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 51: Io.noFileWriteFilePositional
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 52: Io.failingFileReadPositional
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 53: Io.failingFileSeekBy
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 54: Io.failingFileSeekTo
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 55: Io.failingFileSync
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 56: Io.unreachableFileIsTty
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 57: Io.unreachableFileEnableAnsiEscapeCodes
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 58: Io.unreachableFileSupportsAnsiEscapeCodes
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 59: Io.failingFileSetLength
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 60: Io.failingFileSetOwner
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 61: Io.failingFileSetPermissions
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 62: Io.noFileSetTimestamps
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 63: Io.failingFileLock
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 64: Io.failingFileTryLock
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 65: Io.unreachableFileUnlock
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 66: Io.failingFileDowngradeLock
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 67: Io.failingFileRealPath
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 68: Io.failingFileHardLink
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 69: Io.failingFileMemoryMapCreate
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 70: Io.unreachableFileMemoryMapDestroy
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 71: Io.unreachableFileMemoryMapSetLength
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 72: Io.unreachableFileMemoryMapRead
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 73: Io.unreachableFileMemoryMapWrite
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 74: Io.failingProcessExecutableOpen
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 75: Io.failingProcessExecutablePath
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 76: Io.unreachableLockStderr
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 77: Io.noTryLockStderr
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 78: Io.unreachableUnlockStderr
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 79: Io.failingProcessCurrentPath
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 80: Io.failingProcessSetCurrentDir
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 81: Io.failingProcessSetCurrentPath
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 82: Io.failingProcessReplace
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 83: Io.failingProcessReplacePath
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 84: Io.failingProcessSpawn
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 85: Io.failingProcessSpawnPath
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 86: Io.unreachableChildWait
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 87: Io.unreachableChildKill
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 88: Io.failingProgressParentFile
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 89: Io.noNow
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 90: Io.failingClockResolution
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 91: Io.noSleep
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 92: Io.noRandom
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 93: Io.failingRandomSecure
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 94: Io.failingNetListenIp
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 95: Io.failingNetAccept
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 96: Io.failingNetBindIp
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 97: Io.failingNetConnectIp
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 98: Io.failingNetListenUnix
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 99: Io.failingNetConnectUnix
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 100: Io.failingNetSocketCreatePair
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 101: Io.failingNetSend
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 102: Io.failingNetRead
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 103: Io.failingNetWrite
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 104: Io.failingNetWriteFile
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 105: Io.unreachableNetClose
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 106: Io.failingNetShutdown
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 107: Io.failingNetInterfaceNameResolve
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 108: Io.unreachableNetInterfaceName
-  (#[.undef], 1, .constGlobal),
+  (#[.undef], 4, .constGlobal),
   -- 109: Io.failingNetLookup
-  (#[.undef], 1, .constGlobal)]
+  (#[.undef], 4, .constGlobal)]
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
