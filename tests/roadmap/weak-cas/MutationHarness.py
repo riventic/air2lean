@@ -134,6 +134,18 @@ if ! grep -qx baseline "$MOCK_EVENTS" 2>/dev/null; then  # the first run is the 
   exit 0
 fi
 echo differential >> "$MOCK_EVENTS"
+# The gate of check-tree.py check-models: a mutated Proofs/<Ex>/Gen.lean is declared with its
+# original, and nothing else is. A mutation tree holds a fresh translation, with its own record.
+if [ "$MOCK_MODE" = detected ] && [ "$PWD" -ef "$MOCK_BASELINE/../repo" ]; then
+  first=$(printf '%s' "${AIR2LEAN_EXAMPLES:0:1}" | tr '[:lower:]' '[:upper:]')
+  module="Proofs/$first${AIR2LEAN_EXAMPLES:1}/Gen.lean" declared=${AIR2LEAN_DIFF_MUTANT:-}
+  if cmp -s "$MOCK_BASELINE/$module" "$module"; then
+    [ -z "$declared" ] || { echo "undue mutant: $declared"; exit 1; }
+  else
+    [ "${declared%%=*}" = "$module" ] && cmp "$MOCK_BASELINE/$module" "${declared#*=}" ||
+      { echo "undeclared mutant: $module"; exit 1; }
+  fi
+fi
 case "$MOCK_MODE" in
   missing-total) echo 'error: Fixture.lean:1:1: mock build failure'; exit 1 ;;
   signal) kill -TERM "$PPID"; exit 143 ;;
