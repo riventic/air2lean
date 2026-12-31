@@ -10,6 +10,8 @@ Up to Zig 0.16 such a `@bitCast` reads the value's bytes in memory (`Sem.reprCas
 function's step theorem. The runner is test_lean.py's.
 """
 from pathlib import Path
+import re
+import shutil
 import sys
 import tempfile
 
@@ -47,10 +49,34 @@ CHECKED = [
         'slice-align-unchecked': ('sliceAlign', 'Zig.checkAlign 8', 'Zig.checkAlign 1')}),
 ]
 
+# Casts without a rule, and the types of the reason: the dictionary of an error or an optional is another one in a cast.
+REFUSED = {
+    'highIsFirst': 'an integer to an array (an error)',
+    'highNull': 'an integer to an array (an optional (an error))',
+    'unionHigh': 'an array (an error) to an integer',
+}
+
 test_lean.SELF = 'tests/roadmap/air-semantics/cast_certificates.py'
 
 
+def check_refused(binary, tmp):
+    """The functions of `REFUSED` have no certificate, next to one that has."""
+    air = test_lean.ROOT / 'tests/roadmap/big-endian/air/0.15.2'
+    (tmp / 'air').mkdir()
+    shutil.copy(air / 's390x-linux/big_endian.u32ToBytes.json', tmp / 'air')
+    for name in REFUSED:
+        shutil.copy(air / f'err_casts/s390x-linux/err_casts.{name}.json', tmp / 'air')
+    _, cert, certified = test_lean.certify(binary, tmp / 'air', tmp, 'Refused', '')
+    assert certified == ['big_endian.u32ToBytes'], certified
+    for name, types in REFUSED.items():
+        reason = rf'^\* `err_casts\.{name}`: .*a bitcast of {re.escape(types)}'
+        assert re.search(reason, cert.read_text(), re.M), (name, types)
+    print(f'casts of errors: {len(REFUSED)} functions refused')
+
+
 if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as directory:
+        check_refused(Path(sys.argv[1]).resolve(), Path(directory))
     for row, mutants in CHECKED:
         with tempfile.TemporaryDirectory() as directory:
             test_lean.check_functions(Path(sys.argv[1]).resolve(), Path(directory), [row], 'casts', mutants)

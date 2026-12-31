@@ -91,15 +91,18 @@ section
 variable {E : Type} {d : PackedDict} {i : Packed E d.bits} {enc : E → Value} {dec : Value → E} {n : Nat}
 
 /-- The instance of an array, at the interpreter's way to write the number of its bits. -/
-@[instance_reducible] def arrInst (n : Nat) (i : Packed E d.bits) : Packed (Vector E n) (structPacked (List.replicate n d)).bits :=
+@[instance_reducible] def arrInst (n : Nat) (i : Packed E d.bits) :
+    Packed (Vector E n) (structPacked (List.replicate n d)).bits :=
   (bits_replicate d n).symm ▸ (inferInstance : Packed (Vector E n) (n * d.bits))
 
 /-- The same for a vector. -/
-@[instance_reducible] def vecInst (n : Nat) (i : Packed E d.bits) : Packed (Vec E n) (structPacked (List.replicate n d)).bits :=
+@[instance_reducible] def vecInst (n : Nat) (i : Packed E d.bits) :
+    Packed (Vec E n) (structPacked (List.replicate n d)).bits :=
   (bits_replicate d n).symm ▸ (inferInstance : Packed (Vec E n) (n * d.bits))
 
 private theorem inst_cast {A : Type} {N M : Nat} (h : M = N) (j : Packed A M) :
-    (∀ a, (h ▸ j : Packed A N).toBits a = (j.toBits a).cast h) ∧ (∀ a, (h ▸ j : Packed A N).mask a = (j.mask a).cast h) ∧
+    (∀ a, (h ▸ j : Packed A N).toBits a = (j.toBits a).cast h) ∧
+      (∀ a, (h ▸ j : Packed A N).mask a = (j.mask a).cast h) ∧
       (∀ b, (h ▸ j : Packed A N).valid b = j.valid (b.cast h.symm)) ∧
       ∀ b, (h ▸ j : Packed A N).ofBits b = j.ofBits (b.cast h.symm) := by
   subst h
@@ -162,7 +165,8 @@ theorem PackedLaw.arr (h : PackedLaw d i enc dec) (hd : d.det = true → ∀ a, 
       simp only [BitVec.toNat_allOnes, BitVec.toNat_cast, bits_replicate]
     · exact hl
   · refine pure_or_illegal (hvalid b) fun hvb => ?_
-    show Value.ofList ((packedOffsets (List.replicate n d) 0).map fun (d, o) => @Packed.get Value d.bits _ d.inst b o) = _
+    show Value.ofList ((packedOffsets (List.replicate n d) 0).map fun (d, o) =>
+      @Packed.get Value d.bits _ d.inst b o) = _
     replace hvb : (toLanes (n := n) (b.cast (bits_replicate d n))).all i.valid = true :=
       (hv b).symm.trans ((hvalid b).symm.trans hvb)
     rw [show (arrInst n i).ofBits b = (toLanes (n := n) (b.cast (bits_replicate d n))).map i.ofBits from ho b]
@@ -290,7 +294,8 @@ theorem make_bools (b : BitVec n) :
 
 theorem make_vbools (b : BitVec n) :
     Packed.ofBits? (α := Vec Bool n) (b.cast (Nat.mul_one n).symm) = pure ⟨toBools b⟩ :=
-  (ofBits?_valid (E := Vec Bool n) (valid_arr (E := Bool) fun _ => rfl) _).trans (congrArg (pure <| Vec.mk ·) (toLanes_bools b))
+  (ofBits?_valid (E := Vec Bool n) (valid_arr (E := Bool) fun _ => rfl) _).trans
+    (congrArg (pure <| Vec.mk ·) (toLanes_bools b))
 
 theorem bits_float {fmt : Zig.FloatFmt} (x : Zig.Float fmt) : Packed.toBits? x = Zig.Float.toBits? x := by
   have hw : fmt.width ≠ 0 := by cases fmt <;> decide
@@ -299,7 +304,8 @@ theorem bits_float {fmt : Zig.FloatFmt} (x : Zig.Float fmt) : Packed.toBits? x =
 
 /-- `StateT.run_lift`, but with a proof term. By `rfl` the kernel compares the two sides by evaluating `x`, and the bits
 of a constant lane beside an unknown one are a number that it counts up to. -/
-theorem run_lift {σ α : Type} (x : Result α) (s : σ) : (StateT.lift x : StateT σ Result α).run s = (fun a => (a, s)) <$> x := by
+theorem run_lift {σ α : Type} (x : Result α) (s : σ) :
+    (StateT.lift x : StateT σ Result α).run s = (fun a => (a, s)) <$> x := by
   rw [StateT.run_lift, bind_pure_comp]
 
 /-- A cast by the text of its two sides. -/

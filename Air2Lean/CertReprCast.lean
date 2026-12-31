@@ -22,17 +22,20 @@ def reprSame (f : Func) : Nat → TyId → Bool
   | 0, _ => true
   | n + 1, t =>
     match f.types[t]? with
-    | some (.ptr ..) | some (.errorSet _) | some (.optional _) | some (.errorUnion ..) | some (.union _ _ (some _) _) => false
+    | some (.ptr ..) | some (.errorSet _) | some (.optional _) | some (.errorUnion ..)
+    | some (.union _ _ (some _) _) => false
     | some (.array _ c _) => reprSame f n c
     | some (.struct _ layout fields) =>
       if layout == "auto" then fields.toList.all fun ft => reprSame f n ft.2 else sliceFree f (n + 1) t
     | some (.tuple fields) => fields.toList.all (reprSame f n)
     | _ => sliceFree f (n + 1) t
 
-private theorem mapM_congr {A B : Type} {g h : A → Option B} : ∀ {l : List A}, (∀ a ∈ l, g a = h a) → l.mapM g = l.mapM h
+private theorem mapM_congr {A B : Type} {g h : A → Option B} :
+    ∀ {l : List A}, (∀ a ∈ l, g a = h a) → l.mapM g = l.mapM h
   | [], _ => rfl
   | a :: l, H => by
-    rw [List.mapM_cons, List.mapM_cons, H a (List.mem_cons_self ..), mapM_congr fun b hb => H b (List.mem_cons_of_mem _ hb)]
+    rw [List.mapM_cons, List.mapM_cons, H a (List.mem_cons_self ..),
+      mapM_congr fun b hb => H b (List.mem_cons_of_mem _ hb)]
 
 theorem reprEncOf_same {f : Func} : ∀ (n : Nat) (t : TyId), reprSame f n t = true → reprEncOf f n t = encOf f n t
   | 0, _, _ => rfl
