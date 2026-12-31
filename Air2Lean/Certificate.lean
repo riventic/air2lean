@@ -2557,7 +2557,7 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   openReason f (regs.toList.filterMap fun a => (tys[a]?.bind (Sem.pointee? f)).map (a, ·)) insts
   -- The step of such a loop (two items swapped, `slices.reverse`) takes `simp` time exponential in the number
   -- of the steps after its first store through a pointer (ledger `cert-late-register`).
-  let early : Array InstId := (match firstLoop with | some l => top.extract 0 l | none => top).map (·.id)
+  let early : Array InstId := (top.extract 0 (firstLoop.getD top.size)).map fun (i : Inst) => i.id
   let parts := insts.foldl (init := regs) fun ps i => match i.op with
     | .fieldPtr (.inst b) _ => if ps.contains b then ps.push i.id else ps
     | _ => ps
