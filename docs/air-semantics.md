@@ -466,7 +466,7 @@ the error of a constant, that of a parameter by the hypothesis `e<i>`, and those
 blocks that are made of these.
 
 `Certificate.errStores` (`Air2Lean/CertErrStore.lean`) finds the stores where it does not, which stay outside the
-fragment with their reason: the error comes from a call or a load, was a parameter before the round of a loop, or is
+fragment with their reason: the error comes from a call (but the task of an `Io.async`, `errs_<fn>`) or a load, was a parameter before the round of a loop, or is
 in a tagged union. The interpreter does not test the result of a function (`Sem.execFunc` tests the arguments only),
 so nothing in a caller's step says which errors a callee returns.
 
@@ -1013,10 +1013,17 @@ theorem: the two runs are the same tree if the two dictionaries of the result ty
 (`result_<fn>` for a task), and `dispatch_<fn>_future` says that the generated child is the interpreter's, with
 its last step, the store of the result in the record.
 
-Outside, with the reason in the certificate: an `Io.async` whose result has an error of a declared set (a task that
-the caller runs itself has its result stored in the future, and `Sem` does not say that an error that a call
-returns is one of the declared set) or a tagged union, a futex wait on a word that is no 32-bit
+Outside, with the reason in the certificate: an `Io.async` whose result has a tagged union, or an error of a
+declared set without a theorem `errs_<fn>` (below), a futex wait on a word that is no 32-bit
 integer or enum (a packed struct), and a worker outside the fragment.
+
+A task that the caller runs itself has its result stored in the future, and the interpreter's store is stuck at an error
+outside the declared set. `Sem` does not say that a call returns only errors of the set, so the certificate proves it of
+the generated function of the task: `errs_<fn>`, every result has an error of the set (`Sem.Returns`, over any
+arguments). The proof walks the generated definition: an error is a constant, or one of a call with such a theorem or of
+`Io.checkCancel` (`returns_checkCancel`). `returns_async` takes the fact through `Io.async` to the store.
+`errResults` (`Air2Lean/CertErrStore.lean`) says for which functions the theorem is made: none with a loop, or with
+an error from memory or from a parameter. The spawner has no loop either.
 
 A spawn may capture a value with parts: a struct at any nesting, with pointers and slices, an optional, an error
 union, an array or a tagged union. The program can pass it as a whole or make it at the spawn, so `target_<fn>` is over any
@@ -2435,7 +2442,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   threads); a signature without a type is refused. Mutants of the certificate and of the generated calls fail.
 * `tests/roadmap/air-semantics/future_certificates.py`: the certificates of `Io.async` and `Io.Future` (the futures of
   `tests/roadmap/futures` at both spawn policies and of `tests/roadmap/opaque-pointers`, 0.16.0 and 0.17.1), and the
-  refusal of a result with an error of a declared set or a tagged union (`futureresults/`). Mutants of the certificate, of the generated calls and of the
+  errors of a declared set that a task gives (`futureerrors/`), with the refusal of those that nothing names and of the
+  results without a rule in memory (`futureresults/`). Mutants of the certificate, of the generated calls and of the
   generated dispatcher fail.
 * `tests/roadmap/air-semantics/spawn_certificates.py`: the certificates of spawns that capture values with parts
   (`spawnargs/`: a function per shape, by `Thread.spawn`, `Io.Group` and `Io.async`), at every exported version and both

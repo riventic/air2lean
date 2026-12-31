@@ -145,16 +145,18 @@ def errResults (funcs : Array Func) : Array Func := Id.run do
   return known
 
 /-- The stores of `f` of a value with an error of a declared set that have no rule: the value has a type without a
-test, or an error whose name the step does not know. A store of `undefined` writes no error. `tasks`: `errResults`. -/
-def errStores (f : Func) (tasks : Array Func := #[]) : Array InstId :=
+test, or an error whose name the step does not know. A store of `undefined` writes no error. `tasks`: `errResults`;
+a function with a loop does not use them, as the lemmas of its parts have no such rule. -/
+def errStores (f : Func) (tasks : Array Func) : Array InstId :=
   let regions := loopRegions f.body
   let types : Std.HashMap InstId TyId := regions.foldl (fun m r => r.foldl (fun m i => m.insert i.id i.ty) m) {}
   let brs := brValues regions
+  let src : ErrSource := { funcs := if regions.size == 1 then tasks else #[] }
   regions.flatMap fun region =>
     let byId : Std.HashMap InstId Inst := region.foldl (fun m i => m.insert i.id i) {}
     region.filterMap fun i => match i.op with
       | .store _ v => match (match v with | .inst x => types[x]? | _ => v.constTy?) with
-        | some t => if !hasDeclaredErr f t || (hasErrTest f t && (v matches .undef _ || errKnown { funcs := if regions.size == 1 then tasks else #[] } f byId brs t v)) then none
+        | some t => if !hasDeclaredErr f t || (hasErrTest f t && (v matches .undef _ || errKnown src f byId brs t v)) then none
           else some i.id
         | none => none
       | _ => none
