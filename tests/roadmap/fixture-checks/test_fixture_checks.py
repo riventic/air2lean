@@ -236,6 +236,18 @@ class FocusedLibraries(unittest.TestCase):
         self.assertIn("BigEndian", fc.focused_libraries([unit]))
 
 
+class Executables(unittest.TestCase):
+    def test_the_root_of_every_executable_is_a_librarys(self):
+        """The shared build builds libraries: a root in none is built by the units themselves."""
+        package = fc.ROOT / "tests/roadmap"
+        config = fc.tomllib.loads((package / "lakefile.toml").read_text())
+        modules = {(lib.get("srcDir", "."), glob.split(".")[0]) for lib in config["lean_lib"]
+                   for glob in lib.get("globs", [lib["name"]])}
+        self.assertTrue(config["lean_exe"])
+        for exe in config["lean_exe"]:
+            self.assertIn((exe.get("srcDir", "."), exe["root"].split(".")[0]), modules, exe["name"])
+
+
 class RootModules(unittest.TestCase):
     """The shared build makes every root module a unit names, so that no unit's `lake build` adds
     one while another unit's kernel replay reads the package."""
