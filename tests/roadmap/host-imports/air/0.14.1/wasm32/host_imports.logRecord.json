@@ -355,7 +355,7 @@
        "tag": "dbg_stmt",
        "ty": 3,
        "line": 4,
-       "column": 19
+       "column": 17
       },
       {
        "id": 32,
@@ -1715,7 +1715,7 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 9,
-   "column": 15
+   "column": 13
   },
   {
    "id": 151,
@@ -1732,7 +1732,7 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 9,
-   "column": 39
+   "column": 37
   },
   {
    "id": 153,
@@ -1752,7 +1752,7 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 9,
-   "column": 15
+   "column": 13
   },
   {
    "id": 155,

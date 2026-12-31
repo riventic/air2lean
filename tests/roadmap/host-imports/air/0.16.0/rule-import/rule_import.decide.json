@@ -78,7 +78,7 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 2,
-   "column": 15
+   "column": 13
   },
   {
    "id": 4,
@@ -112,7 +112,7 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 3,
-   "column": 30
+   "column": 28
   },
   {
    "id": 6,

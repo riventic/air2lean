@@ -155,7 +155,7 @@
        "tag": "dbg_stmt",
        "ty": 2,
        "line": 4,
-       "column": 21
+       "column": 19
       },
       {
        "id": 11,
@@ -215,7 +215,7 @@
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 7,
-   "column": 15
+   "column": 13
   },
   {
    "id": 17,
