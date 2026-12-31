@@ -21,6 +21,7 @@ partial def hasDeclaredErr (f : Func) (t : TyId) : Bool :=
     | some (.optional c) | some (.array _ c _) | some (.vector _ c) => hasDeclaredErr f c
     | some (.errorUnion s c) => isSet s || hasDeclaredErr f c
     | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun (_, c) => hasDeclaredErr f c
+    | some (.tuple fields) => fields.any (hasDeclaredErr f)
     | _ => false
 
 /-- Has the type `t` a test of its errors (`Sem.TypedOn`)? A tagged union with a declared error in it has none. -/
@@ -29,6 +30,7 @@ partial def hasErrTest (f : Func) (t : TyId) : Bool :=
     | some (.errorSet _) => true
     | some (.optional c) | some (.array _ c _) | some (.errorUnion _ c) => hasErrTest f c
     | some (.struct _ _ fields) => fields.all fun (_, c) => hasErrTest f c
+    | some (.tuple fields) => fields.all (hasErrTest f)
     | _ => false
 
 /-- The instructions of `body` up to its loops: nested bodies are part of it, the body of a loop is not. -/
@@ -69,6 +71,7 @@ partial def errKnown (f : Func) (region : Std.HashMap InstId Inst) (brs : Std.Ha
     | some (.aggregateInit elems) => match f.types[t]? with
       | some (.array _ c _) => elems.all (known c)
       | some (.struct _ _ fields) => elems.size == fields.size && (fields.zip elems).all fun ((_, c), a) => known c a
+      | some (.tuple fields) => elems.size == fields.size && (fields.zip elems).all fun (c, a) => known c a
       | _ => false
     -- The value of a `br` out of a loop is a variable after the loop.
     | some (.block _) => (brs.getD x #[]).all fun (i, a) => region.contains i && known t a
