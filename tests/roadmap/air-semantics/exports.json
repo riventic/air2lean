@@ -257,7 +257,7 @@
       "source": "spawnargs/spawnargs.zig",
       "filter": "spawnargs.",
       "versions": ["0.17.1"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux"]
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu"]
     },
     {
       "out": "fixtures/futureresults/{version}/x86_64-linux",
