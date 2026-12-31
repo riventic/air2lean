@@ -1888,14 +1888,15 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
 
 /-- `t % M = c` from a fact `u % M = c` with `t = u` (by `omega`): `omega` treats a remainder by
 a symbolic `M` as an atom. The facts whose `u` has the atoms of `t` come first: that `t` is another term is
-a question that the facts rarely decide, and the search for it is long. -/
-def modCongr (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Option Expr) := do
+a question that the facts rarely decide, and the search for it is long. With `own`, only those, each from the
+facts about its atoms (`ownFacts`): another spelling of `u`. -/
+def modCongr (facts : Array Expr) (tgt : Expr) (cases := true) (own := false) : MetaM (Option Expr) := do
   let some (_, l, c) := tgt.eq? | return none
   unless l.isAppOfArity ``HMod.hMod 6 && (l.getArg! 0).isConstOf ``Nat do return none
   let M := l.appArg!
   let tt := l.appFn!.appArg!
   let atoms (e : Expr) : Std.HashSet Expr := .ofArray ((arithAtoms e).toArray.map eraseReadProofs)
-  let own := atoms tt
+  let ats := atoms tt
   let mut same := #[]
   let mut others := #[]
   for f in facts do
@@ -1904,10 +1905,14 @@ def modCongr (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Option E
     unless l2.isAppOfArity ``HMod.hMod 6 && l2.appArg! == M && c2 == c do continue
     let u := l2.appFn!.appArg!
     let as := atoms u
-    if as.size == own.size && as.all own.contains then same := same.push (f, l2, u)
+    if as.size == ats.size && as.all ats.contains then same := same.push (f, l2, u)
     else others := others.push (f, l2, u)
-  for (f, l2, u) in same ++ others do
-    let some e ← omegaFacts facts (← mkEq tt u) cases | continue
+  let arith ← if !own || same.isEmpty then pure #[] else facts.filterMapM fun f => do
+    let ty ← instantiateMVars (← inferType f)
+    return if (← isArithProp ty) && !isCaseFact ty then some (f, ty) else none
+  for (f, l2, u) in if own then same else same ++ others do
+    let eq ← mkEq tt u
+    let some e ← if own then omegaFactsOn (ownFacts arith eq) eq else omegaFacts facts eq cases | continue
     let fn ← withLocalDeclD `x (mkConst ``Nat) fun x => do mkLambdaFVars #[x] (← mkAppM ``HMod.hMod #[x, M])
     let e1 ← mkExpectedTypeHint (← mkCongrArg fn e) (← mkEq l l2)
     return some (← mkEqTrans e1 f)
@@ -2471,6 +2476,8 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
     unless r.expr.hasExprMVar do
       for f in facts do
         if ← withReducible (isDefEq (← inferType f) r.expr) then close f; return true
+    unless quick do
+      if let some pf ← modCongr facts r.expr cases (own := true) then close pf; return true
     let h0 ← IO.getNumHeartbeats
     let extra ← extraFacts facts r.expr cases
     let all := facts ++ extra
@@ -6754,6 +6761,38 @@ def proveBytes (x y : Expr) : TacticM (Option Expr) := do
 def mkLambdaFVarsBytes (_x : Expr) (r : Array Expr) : MetaM Expr := do
   withLocalDeclD `bs (← inferType r[5]!) fun v => do mkLambdaFVars #[v] (← mkRegion r[0]! r[1]! r[2]! r[3]! r[4]! v)
 
+/-- The offset of the pointer `p` in the arithmetic's normal form: its literal part, and the other terms of the
+sum. -/
+def offsetTerms (p : Expr) : MetaM (Int × List Expr) := do
+  let (ctx, procs) ← arithSimpCtx
+  let (r, _) ← fsimp (← mkAppM ``Zig.Ptr.off #[p]) ctx procs
+  return go r.expr (0, [])
+where
+  go (e : Expr) (acc : Int × List Expr) : Int × List Expr :=
+    if e.isAppOfArity ``HAdd.hAdd 6 then go e.appArg! (go (e.getArg! 4) acc)
+    else match e.int? with
+      | some c => (acc.1 + c, acc.2)
+      | none => (acc.1, e :: acc.2)
+
+/-- The atoms of the state in the order in which `carve` tries them for a part that starts at `qp`: the regions
+whose start is a part of `qp`'s offset, the longest first (`p + 24` before `p + 16` for `p + 24 + i`), then the
+others. Only an order: that a region which starts before `qp` ends before it too is a question that fails, after
+a search through every fact. -/
+def carveOrder (ats : Array Expr) (qp : Expr) : MetaM (Array Nat) := do
+  let (lit, terms) ← offsetTerms qp
+  let mut near : Array (Nat × Int × Nat) := #[]
+  let mut others := #[]
+  for i in [0:ats.size] do
+    let some r := regionArgs? ats[i]! | continue
+    let (l, ts) ← offsetTerms r[0]!
+    if (ts.foldl (fun rest? t => rest?.bind fun rest => if rest.contains t then some (rest.erase t) else none)
+        (some terms)).isSome && l ≤ lit then
+      near := near.push (ts.length, l, i)
+    else others := others.push i
+  -- (the state's order between equals)
+  let before := fun (n, l, i) (m, k, j) => m < n || (n == m && (k < l || (l == k && i < j)))
+  return (near.qsort before).map (·.2.2) ++ others
+
 /-- Carve the region atom `q` of the postcondition (bytes possibly unknown; `n?` its size from a
 fact) out of a region of the state: split at its start (with its alignment) and at its end.
 With `whole` (`n?` is a size a rule demands, matching data only) the end is never split off: the
@@ -6763,7 +6802,7 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
     (whole : Bool := false) : TacticM (Option (St × Expr)) := do
   let (qp, qA, qS, qK, qa, qbs) := (q[0]!, q[1]!, q[2]!, q[3]!, q[4]!, q[5]!)
   let some (qb, _) ← blockOf qp | return none
-  for i in [0:st.ats.size] do
+  for i in ← carveOrder st.ats qp do
     if claimed.contains st.ats[i]! then continue
     let some r := regionArgs? st.ats[i]! | continue
     let s0 ← saveState
