@@ -26,12 +26,12 @@ HERE = Path(__file__).resolve().parent
 ROADMAP = test_lean.ROOT / 'tests/roadmap'
 ALL = ['0.14.1', '0.15.2', '0.16.0', '0.17.1']
 FALLIBLE = ['--spawn-policy', 'fallible']
-# name -> (exports, prefix, flags of the translator, the functions that must have a certificate, or `None`: every one).
+# name -> (exports, prefix, flags of the translator).
 FIXTURES = {
-    **{f'spawnargs {v}': (HERE / f'fixtures/spawnargs/{v}/x86_64-linux', 'spawnargs.', [], None) for v in ALL},
-    'spawnargs 0.17.1 fallible': (HERE / 'fixtures/spawnargs/0.17.1/x86_64-linux', 'spawnargs.', FALLIBLE, None),
-    **{f'spawntls {v}': (HERE / f'fixtures/spawntls/{v}/x86_64-linux', 'spawntls.', [], None) for v in ALL[1:]},
-    'spawnargs 0.17.1 aarch64': (HERE / 'fixtures/spawnargs/0.17.1/aarch64-linux', 'spawnargs.', [], None),
+    **{f'spawnargs {v}': (HERE / f'fixtures/spawnargs/{v}/x86_64-linux', 'spawnargs.', []) for v in ALL},
+    'spawnargs 0.17.1 fallible': (HERE / 'fixtures/spawnargs/0.17.1/x86_64-linux', 'spawnargs.', FALLIBLE),
+    **{f'spawntls {v}': (HERE / f'fixtures/spawntls/{v}/x86_64-linux', 'spawntls.', []) for v in ALL[1:]},
+    'spawnargs 0.17.1 aarch64': (HERE / 'fixtures/spawnargs/0.17.1/aarch64-linux', 'spawnargs.', []),
 }
 MUTATED = 'spawnargs 0.17.1'
 SHAPE = "union_spawnargs'Shape"
@@ -80,14 +80,13 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         checks = []
         for index, name in enumerate(args.only):
-            air, prefix, flags, wanted = FIXTURES[name]
+            air, prefix, flags = FIXTURES[name]
             here = Path(tmp) / str(index)
             here.mkdir()
             gen, cert, certified = test_lean.certify(args.binary, air, here, 'Captured', prefix, *flags)
             names = {json.loads(p.read_text())['name'] for p in air.glob('*.json')}
-            assert names if wanted is None else wanted <= set(certified), (name, certified)
             # The translator renames a function of std, so all of them by their number.
-            assert wanted is not None or len(certified) == len(names), (name, names - set(certified))
+            assert names and len(certified) == len(names), (name, names - set(certified))
             # The statement about whole runs, children included.
             assert cert.read_text().count('theorem whole_sound ') == 1, name
             print(f'{name}: {len(certified)} of {len(names)} functions have a certificate')
