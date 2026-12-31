@@ -832,7 +832,7 @@ def packedCast (f : Func) (s t : TyId) : Bool :=
 that has a rule (`reprCastFacts`)? The dictionaries of an optional and of an error are others in such a cast. -/
 def reprCastOk (f : Func) (s t : TyId) : Bool :=
   let ok (u : TyId) : Bool := storable f u && (scalar? f u).isSome && !hasUnion f u &&
-    !hasKind f (· matches .optional _ | .errorSet _ | .errorUnion ..) u
+    !hasKind f (· matches .optional _ | .errorSet _ | .errorUnion .. | .ptr ..) u
   Sem.hasDicts f && Sem.reprApplies f s t && !Sem.coerces f s t && ok s && ok t &&
     -- Of one Lean type the generated cast has one dictionary for both sides.
     ((scalar? f s).map (·.lean) != (scalar? f t).map (·.lean) || namedDict? #[] f s == namedDict? #[] f t)
@@ -3958,6 +3958,14 @@ def noCoercion (f : Func) (air : String) (s t : TyId) : Array String :=
     #[s!"theorem {air}_noCoercion{s}_{t} : Sem.coercesIn {air}.noBody {f.types.size + 1} {s} {t} = false := by decide +kernel",
       s!"attribute [local air_sem high] {air}_noCoercion{s}_{t}"]
 
+/-- The meaning of a `@bitCast` of an array, a vector or an `extern` struct at the version of `f`: by the bits or the
+bytes. `simp` opens the tests of a `bitcast` (`Sem.reprApplies`, `Sem.packedCast?`) before their arguments are known, and
+this is what is left of them. -/
+def castMeaning (f : Func) (air : String) : Array String :=
+  if (reprCasts f).isEmpty && !(packedCasts f).any fun (s, t) => lanedTy f s || lanedTy f t then #[] else
+    #[s!"theorem {air}_castMeaning : Sem.logicalCast {air} = {bool (Sem.logicalCast f)} := rfl",
+      s!"attribute [local air_sem high] {air}_castMeaning", ""]
+
 /-- What a step of `f` rewrites its `@bitCast`s through the bytes in memory by (`Air2Lean/CertReprCast.lean`):
 `Zig.reprCast` at the generated dictionaries of the two types. -/
 def reprCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
@@ -3969,12 +3977,13 @@ def reprCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id
     let named (u : TyId) (e : String) := withStorageEnc c.structNames f.types f.errorSetBits u e f.layouts
       (ptrBits := f.dialect.ptrBytes * 8) (intExt := f.dialect.intExtOrder?) (order := f.dialect.orderTerm)
     let cast := named s (named t s!"Zig.reprCast ({b.lean}) ({a.decF} w : {a.lean})")
-    names := names ++ [s!"{air}_reprApplies{s}_{t}", s!"{air}_reprCast{s}_{t}"]
+    let same (u : TyId) := s!"(Cert.reprEncOf_same _ {u} (by decide +kernel))"
+    names := names ++ [s!"{air}_noLaneCast{s}_{t}", s!"{air}_reprCast{s}_{t}"]
     out := out ++ noCoercion f air s t ++ #[
-      s!"theorem {air}_reprApplies{s}_{t} : Sem.reprApplies {air} {s} {t} = true := rfl",
+      s!"theorem {air}_noLaneCast{s}_{t} : Sem.laneCastTys {air} {s} {t} = false := rfl",
       s!"theorem {air}_reprCast{s}_{t} (w : Value) (hw : Encodes {a.encF} {a.decF} w) :",
       s!"    Sem.reprCast {air} {s} {t} w = {b.encF} <$> {cast} :=",
-      s!"  Cert.reprCast_via rfl {stored s} {stored t} rfl rfl ((fun n : Nat => {typedTerm c f air (typeDepth f s) s}) {argFuel f s}) hw"]
+      s!"  Cert.reprCast_via rfl {stored s} {stored t} {same s} {same t} ((fun n : Nat => {typedTerm c f air (typeDepth f s) s}) {argFuel f s}) hw"]
   if names.isEmpty then return #[]
   return out ++ #[s!"attribute [local air_sem high] {" ".intercalate names}", ""]
 
@@ -4025,7 +4034,7 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
         | some (.int ..), _ | some (.enum ..), _ =>
           (s!"Zig.Packed.ofBits? (α := {b.lean}) {bits}", "Cert.cast_ofDet (fun _ => rfl) rfl")
         | _, _ => (s!"Zig.Packed.bitCast ({b.lean}) x", "fun _ => rfl")
-      out := out.push s!"theorem {air}_cast{s}_{t} {args} :\n    packedBitCast {D} {D'} w = {b.encF} <$> {at_ g} :=\n  Cert.packedBitCast_via {law} {law'} rfl ({proof}) hw"
+      out := out.push s!"theorem {air}_cast{s}_{t} {args} :\n    packedBitCast {D} {D'} w = {b.encF} <$> {at_ g} :=\n  Cert.packedBitCast_via (g := fun x : {a.lean} => {g}) {law} {law'} rfl ({proof}) hw"
   if names.isEmpty then return #[]
   -- After the arguments, as the operand's type and value are known then.
   return out ++ #[s!"attribute [local air_sem high] {" ".intercalate names}"] ++
@@ -4201,7 +4210,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   unless folded f do return packed
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air ++
-    bitPlaceFacts c f air ++ packedCastFacts c f air ++ reprCastFacts c f air ++ laneDecFacts f air ++ packedEqFacts f air ++
+    bitPlaceFacts c f air ++ castMeaning f air ++ packedCastFacts c f air ++ reprCastFacts c f air ++ laneDecFacts f air ++ packedEqFacts f air ++
     osFacts c f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,

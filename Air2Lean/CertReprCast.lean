@@ -16,6 +16,59 @@ namespace Cert
 variable {f : Func} {s t : TyId} {α β : Type} {enc₁ : α → Value} {dec : Value → α} {enc₂ : β → Value}
   {e₁ : Zig.Enc α} {e₂ : Zig.Enc β}
 
+/-- Is the dictionary of `t` in a representation cast the one in memory? Not that of a pointer, an optional, an error or
+a tagged union, at any depth. -/
+def reprSame (f : Func) : Nat → TyId → Bool
+  | 0, _ => true
+  | n + 1, t =>
+    match f.types[t]? with
+    | some (.ptr ..) | some (.errorSet _) | some (.optional _) | some (.errorUnion ..) | some (.union _ _ (some _) _) => false
+    | some (.array _ c _) => reprSame f n c
+    | some (.struct _ layout fields) =>
+      if layout == "auto" then fields.toList.all fun ft => reprSame f n ft.2 else sliceFree f (n + 1) t
+    | some (.tuple fields) => fields.toList.all (reprSame f n)
+    | _ => sliceFree f (n + 1) t
+
+private theorem mapM_congr {A B : Type} {g h : A → Option B} : ∀ {l : List A}, (∀ a ∈ l, g a = h a) → l.mapM g = l.mapM h
+  | [], _ => rfl
+  | a :: l, H => by
+    rw [List.mapM_cons, List.mapM_cons, H a (List.mem_cons_self ..), mapM_congr fun b hb => H b (List.mem_cons_of_mem _ hb)]
+
+theorem reprEncOf_same {f : Func} : ∀ (n : Nat) (t : TyId), reprSame f n t = true → reprEncOf f n t = encOf f n t
+  | 0, _, _ => rfl
+  | n + 1, t, h => by
+    have ih := reprEncOf_same (f := f) n
+    rw [reprSame] at h
+    rw [reprEncOf]
+    split at h
+    · cases h
+    · cases h
+    · cases h
+    · cases h
+    · cases h
+    · next c _ hT => simp only [hT, encOf, ih c h]
+    · next layout fields hT =>
+      split at h
+      · next hl =>
+        have hp : (layout == "packed") = false := by rw [eq_of_beq hl]; decide
+        simp only [hT, encOf, hl, hp, ↓reduceIte, Bool.false_eq_true]
+        rw [mapM_congr fun a ha => ih a.2 (List.all_eq_true.1 h a ha)]
+      · next hl => simp only [hT, hl, h, ↓reduceIte, Bool.false_eq_true]
+    · next fields hT =>
+      simp only [hT, encOf]
+      rw [mapM_congr fun a ha => ih a (List.all_eq_true.1 h a ha)]
+    · next h1 h2 h3 h4 h5 h6 h7 h8 =>
+      split
+      · next hT => exact absurd hT (h1 ..)
+      · next hT => exact absurd hT (h2 _)
+      · next hT => exact absurd hT (h3 _)
+      · next hT => exact absurd hT (h4 ..)
+      · next hT => exact absurd hT (h6 ..)
+      · next hT => exact absurd hT (h7 ..)
+      · next hT => exact absurd hT (h8 _)
+      · next hT => exact absurd hT (h5 ..)
+      · rw [if_pos h]
+
 /-- `hs`, `ht`: the dictionaries of the two types in a cast are those in memory (a type without an optional or an error
 in it, `Sem.reprEncOf`). -/
 theorem reprCast_via (hd : hasDicts f = true) (h₁ : Stored f.noBody (f.types.size + 1) s enc₁ e₁)
