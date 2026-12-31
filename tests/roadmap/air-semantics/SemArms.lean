@@ -6231,12 +6231,15 @@ def asmLocalChecks : List Check := [
     mulTo 2 (.inst 0) (.inst 1) (cIdx (2 ^ 63)) (cIdx 7), load 3 tU64 1, ret 4 (.inst 3)] (.val (u64 3)) a64,
   asmMem "asm.local.memory.low" [0, 0, 0, 0, 0, 0, 0, 0] #[tPU64] (fun p => [.ptr p]) #[⟨1, tPU64, .alloc⟩,
     mulTo 2 (.inst 0) (.inst 1) (cIdx (2 ^ 63)) (cIdx 7), load 3 tU64 0, ret 4 (.inst 3)] (.val (u64 (2 ^ 63))) a64,
-  -- `do x -= 4 while (x >= 4)`: each turn reads what the one before wrote.
+  -- `x -= 4` three times: each turn reads what the one before wrote. The count does not depend on the block, so the
+  -- loop ends whatever a mutant makes of it.
   asmBlocks "asm.local.loop" (withDialect a64 (fn #[tU64, tU64] #[⟨2, tPU64, .alloc⟩, store 3 2 (.inst 0),
-    ⟨4, tNoret, .loop #[
-      asmI 5 tVoid "sub %[x], %[x], %[v]" #[] #[opd "+r" "x" (Val.inst 2)] #[opd "r" "v" (Val.inst 1)],
-      load 6 tU64 2, ⟨7, tBool, .cmp .lt (.inst 6) (.inst 1)⟩,
-      ⟨8, tNoret, .condBr (.inst 7) #[ret 9 (.inst 6)] #[⟨10, tNoret, .«repeat» 4⟩]⟩]⟩])) [u64 10, u64 4] (u64 2) 0] ++
+    ⟨4, tPU64, .alloc⟩, store 5 4 (cIdx 0), ⟨6, tNoret, .loop #[
+      asmI 7 tVoid "sub %[x], %[x], %[v]" #[] #[opd "+r" "x" (Val.inst 2)] #[opd "r" "v" (Val.inst 1)],
+      load 8 tU64 4, ⟨9, tU64, .arith .add .wrap (.inst 8) (cIdx 1)⟩, store 10 4 (.inst 9),
+      ⟨11, tBool, .cmp .lt (.inst 9) (cIdx 3)⟩,
+      ⟨12, tNoret, .condBr (.inst 11) #[⟨13, tNoret, .«repeat» 6⟩] #[load 14 tU64 2, ret 15 (.inst 14)]⟩]⟩]))
+    [u64 20, u64 4] (u64 8) 0] ++
   [(ZigVersion.v0_14_1, "0.14.1"), (.v0_15_2, "0.15.2"), (.v0_16_0, "0.16.0")].map fun (v, n) =>
     asmBlocks s!"asm.local.fields.{n}" (wfn { a64 with version := v } #[mulTo 7 (.inst 4) (.inst 5) (.inst 0) (.inst 1),
       load 8 tW 2, ret 9 (.inst 8)]) [u64 (2 ^ 63), u64 6] (.ofList [u64 0, u64 3]) 0
