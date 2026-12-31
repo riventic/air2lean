@@ -86,16 +86,19 @@ theorem pushRoom_le (C : Nat) :
     simp only [List.append_assoc, List.singleton_append] at ih
     exact Nat.le_trans ih (Nat.le_max_right ..)
 
+/-- `k` bytes are room for the `push` of `v` onto `xs`. -/
+def PushFits (C : Nat) (xs : List α) (v : α) (k : Nat) : Prop := S.pushRoom C xs v ≤ k
+
 /-- Room for `pushAll` is room for its push of `ys[i]`. -/
-@[fsym] theorem pushRoom_fits {C i k : Nat} {xs ys : List α} (hk : pushAllRoom S C xs ys ≤ k) (hi : i < ys.length)
-    (hc : i ≤ C - xs.length) : S.pushRoom C (xs ++ ys.take i) ys[i] ≤ k :=
+@[fsym] theorem PushFits.at {C i k : Nat} {xs ys : List α} (hk : pushAllRoom S C xs ys ≤ k) (hi : i < ys.length)
+    (hc : i ≤ C - xs.length) : PushFits S C (xs ++ ys.take i) ys[i] k :=
   Nat.le_trans (pushRoom_le S C xs ys i hi (by omega)) hk
 
 end Steps
 
 /-- The contract of the `push` that `pushAll`'s loop calls: the one of the queue implementation. -/
 theorem ring_push (S : QueueImpl Ptr (BitVec 32) Ring_push Ring_pop Ring_count) (L : FLogic) (κ : StackPos)
-    [L.Pushes κ] (k : Nat) (q : Ptr) (C : Nat) (xs : List (BitVec 32)) (v : BitVec 32) (hk : S.pushRoom C xs v ≤ k) :
+    [L.Pushes κ] (k : Nat) (q : Ptr) (C : Nat) (xs : List (BitVec 32)) (v : BitVec 32) (hk : PushFits S C xs v k) :
     L.T ((S.Rep q C xs ⋆ room κ k) ⋆ credits (S.pushSteps C xs v)) (Ring_push q v)
       (fun r => (QueueImpl.Pushed S.Rep q C xs v r ⋆ room κ k) ⋆ spent (S.pushSteps C xs v)) :=
   S.push_spec L κ k q C xs v hk
