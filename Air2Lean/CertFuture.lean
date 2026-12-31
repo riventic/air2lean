@@ -58,7 +58,8 @@ theorem noCell_of_valOk {ty : Ty} {v : Value} (h : valOk ty v = true) : v.noCell
     | rfl
     | exact h
     | exact (Bool.and_eq_true_iff.1 h).2
-    | (simp only [Value.noCell, h, Bool.true_and, Bool.and_true]; done)
+    | cases h
+    | (simp only [Value.noCell, h, Bool.and_true]; done)
 
 theorem noCell_of_zip {ι : Type} {p : ι → Value → Bool} (hp : ∀ i x, p i x = true → x.noCell = true) {is : List ι}
     {v : Value} (hn : v.hasCount is.length = true) (h : ((is.zip (v.items?.getD [])).all fun a => p a.1 a.2) = true) :
