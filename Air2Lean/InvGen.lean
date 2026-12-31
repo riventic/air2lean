@@ -421,13 +421,19 @@ structure Ctx where
 def ppLine (e : Expr) : MetaM String :=
   return (← withOptions (pp.structureInstanceTypes.set · true) (ppExpr e)).pretty (width := 1000000)
 
-/-- The precondition, the command and the postcondition of a triple of the full-state logic. -/
+/-- The precondition, the command and the postcondition of a triple of the full-state logic, `L.T P c Q` of a
+logic `L : FLogic` (a variable of the statement) too. -/
 def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
-  if concl.isAppOfArity `Zig.CTriple 5 then
+  if concl.isAppOfArity `Zig.CTriple 5 || concl.isAppOfArity `Zig.FLogic.T 5 then
     some (concl.getArg! 2, concl.getArg! 3, concl.getArg! 4)
   else [`Zig.FTotalTriple, `Zig.FTriple, `Zig.FTTotalTriple, `Zig.FTTriple].findSome?
     fun k => if concl.isAppOfArity k 4 then some (concl.getArg! 1, concl.getArg! 2, concl.getArg! 3)
       else none
+
+/-- The triple `concl` without its precondition, command and postcondition, as text. -/
+def tripleHead (text : Expr → MetaM String) (concl : Expr) : MetaM String := do
+  if concl.isAppOf `Zig.FLogic.T then return s!"({← text (concl.getArg! 0)}).T"
+  return concl.getAppFn.constName!.toString
 
 /-- The function call under the lifts between the monads. -/
 partial def unlift (e : Expr) : Expr :=
@@ -446,7 +452,7 @@ def enumeration? (ty : Expr) : MetaM (Option (Array Expr)) := do
 that the command runs (`(Zig.loop (B …) again).run s`). A definition of a
 proposition, an assertion, a number or an item's specification (a node, a condition on a loop's parameters, a
 list's sum `params → List V → Nat`, what is left to compute from a `switch`'s state `state → … → V` or from a structure's contents `… → List T → V`), or an
-equation or a load's rule, is about no function: it stands for itself, for the families that take it. A number of no list and of no state is refused:
+equation, an update of the ghost state or a load's rule, is about no function: it stands for itself, for the families that take it. A number of no list and of no state is refused:
 no family takes it. -/
 def contractOf (rule : Name) : MetaM Name := do
   let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
@@ -463,7 +469,7 @@ def contractOf (rule : Name) : MetaM Name := do
     if info.isDefinition then
       if let some x := xs.back? then if (← inferType x).isAppOf ``List then return rule
     if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isAppOf `Zig.ItemSpec) then return rule
-    if info.isTheorem && concl.isAppOf ``Eq then return rule
+    if info.isTheorem && (concl.isAppOf ``Eq || concl.isAppOf `Zig.EUpd) then return rule
     -- (a step of a protocol: `Air2Lean/InvGenProtocol.lean` finds the calls that make it)
     if info.isTheorem && concl.isAppOf `Zig.Conc.Proto.WP then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"

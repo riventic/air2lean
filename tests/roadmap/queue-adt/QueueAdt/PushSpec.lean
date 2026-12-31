@@ -5,7 +5,7 @@ import QueueAdt.Clients
 
 The input of `air2lean-invgen` for the loop of `pushAll` (`QueueAdt/PushInv.lean`, `--contract`): the statement of the
 function (`PushAllStmt`), the contract of the `push` that the loop calls (`ring_push`) and the update that adds a
-pushed item to the first items (`pushed_take`). `QueueAdt/Bounds.lean` proves the statement by the generated invariant.
+pushed item to the first items (`pushed_take_upd`, `QueueAdt/Clients.lean`). `QueueAdt/Bounds.lean` proves the statement by the generated invariant.
 
 * `pushAllSteps S C xs ys`: the steps of `pushAll` of `ys` onto the queue `xs` of capacity `C`.
   Each item costs one run of the loop's body and the declared count of its `push`
@@ -99,12 +99,6 @@ theorem ring_push (S : QueueImpl Ptr (BitVec 32) Ring_push Ring_pop Ring_count) 
     L.T ((S.Rep q C xs ⋆ room κ k) ⋆ credits (S.pushSteps C xs v)) (Ring_push q v)
       (fun r => (QueueImpl.Pushed S.Rep q C xs v r ⋆ room κ k) ⋆ spent (S.pushSteps C xs v)) :=
   S.push_spec L κ k q C xs v hk
-
-/-- The pushed item `ys[i]` is one more of the first items of `ys`. -/
-theorem pushed_take (S : QueueImpl Ptr (BitVec 32) Ring_push Ring_pop Ring_count) (q : Ptr) (C : Nat)
-    (xs ys : List (BitVec 32)) {i j : Nat} (hi : i < ys.length) (hj : j = i + 1) :
-    EUpd (S.Rep q C (xs ++ ys.take i ++ [ys[i]])) (S.Rep q C (xs ++ ys.take j)) :=
-  atom_eq (by rw [hj, List.append_assoc, List.take_append_getElem hi])
 
 /-- **`pushAll` with its step count, for every queue implementation, in both stack modes and on
 every outcome**: it pushes the first `min ys.length (C - xs.length)` items of the slice and returns
