@@ -3320,10 +3320,12 @@ def boundsStep (f : Func) : Array String :=
   let at_ := s!"simp (config := \{ failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, {nums}] at h"
   -- The bound is a goal of its own: only the rewrite knows its numbers.
   let drop (rule : String) :=
-    s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [StateT.run_pure, pure_bind])"
+    s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [StateT.run_pure, pure_bind, liftMem_pure_bind])"
+  let result (rule : String) :=
+    s!"    | (refine {rule} fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))"
   #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
     "    | (refine (memcpy_count (by omega) ..).trans ?_)",
-    s!"    | (refine bind_congr_result fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))",
+    result "bind_congr_result", result "bind_congr_liftMem",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
