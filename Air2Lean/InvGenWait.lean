@@ -4,14 +4,15 @@ import Air2Lean.InvGenRetry
 # The wait of the invariant generator (P09, docs/invariant-synthesis.md)
 
 A loop of the family asks until the answer is the one that it waits for: `while (status.* & 1 == 0) {}` on a device's
-register, `while (!poll(q)) {}`. Its body is one call, or one load that a rule describes, and a test of the answer; it
+register, `while (!move(q)) {}`. Its body is one call, or one load that a rule describes, and a test of the answer; it
 changes no local. The rule (`--contract`) says what **one** question does, by cases on the answer. In the case that goes round
 again:
 
 * what the rule asks for holds again, of other values: the assertion of the precondition and the premises about it (a
   device whose trace has one read more, with the answers that are left);
 * a **count** has gone down by one: a fact `count = count' + 1`;
-* some terms over these values are the same as before: facts `kept' = kept` (the trace when the wait is over).
+* some terms over these values are the same as before: facts `kept' = kept` (the sum of the items at the two
+  ends of a move).
 
 The invariant at the count `n` is what the rule asks for, of values whose count is `n` and at which each kept term has the
 value that it has at the loop's entry, a parameter of the invariant. The exit post is the rule's other case, with the kept
@@ -52,12 +53,12 @@ where
           else enumeration? (← inferType v)
         if let some vals := vals then
           return ← go ((← vals.mapM fun c => return (some c, ← whnfR (e.replaceFVar v c))).toList ++ todo) out
-    Retry.openConn taken e #[] #[] #[] fun facts atoms vars => go todo (out.push { ans?, facts := facts.flatMap conjuncts, atoms, vars })
+    Retry.openConn taken e #[] #[] #[] fun facts atoms vars =>
+      go todo (out.push { ans?, facts := facts.flatMap conjuncts, atoms, vars })
 
-/-- What an iteration that goes round again does: the values that it changes with the new ones, and the terms that it
-keeps. -/
+/-- What an iteration that goes round again does: the values that it changes, and the terms that it keeps. -/
 structure Again where
-  changed : Array (Expr × Expr)
+  changed : Array Expr
   kept : Array Expr
 
 /-- The case `c` as the one that goes round again: the precondition's `atoms` and the premises `hyps` hold again of
@@ -77,7 +78,7 @@ def again? (vs hyps atoms : Array Expr) (c : Case) : MetaM (Option (Again × Opt
   for m in ms, v in vs do
     unless ← m.mvarId!.isAssigned do discard <| isDefEq m v
   let new ← ms.mapM instantiateMVars
-  let changed := (vs.zip new).filter fun (v, n) => v != n
+  let changed := (vs.zip new).filterMap fun (v, n) => if v != n then some v else none
   if changed.isEmpty then return none
   let after (e : Expr) : Expr := e.replaceFVars vs new
   let mut count? := none
@@ -146,7 +147,6 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   let exits ← runs.filterM fun r => return !(← repeats r)
   if exits.isEmpty then throwError "a loop that never ends"
   -- The kept terms' values at the entry are parameters.
-  let changed := go.changed.map (·.1)
   let keptNames := (Array.range go.kept.size).map fun i => Id.run do
     let mut n := Name.mkSimple s!"u{i}"
     while names.contains n do n := n.appendAfter "'"
@@ -154,7 +154,7 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   let keptDecls ← (keptNames.zip go.kept).mapM fun (n, e) => return (n, ← inferType e)
   withLocalDeclsDND keptDecls fun us => do
   let atEntry (e : Expr) : Expr := e.replace fun x => (go.kept.idxOf? x).map (us[·]!)
-  let params := vs.filter fun v => !changed.contains v
+  let params := vs.filter fun v => !go.changed.contains v
   let mut binders := ""
   for v in xs ++ params ++ us do
     binders := binders ++ s!"({← v.fvarId!.getUserName} : {← text (← inferType v)}) "
@@ -166,7 +166,7 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   let conj (fs : Array String) (ind : String) := if fs.isEmpty then #[] else #[s!"⟪{s!" ∧\n{ind}    ".intercalate fs.toList}⟫"]
   let facts ← (hyps.mapM text : MetaM (Array String))
   let keeps ← (go.kept.zip us).mapM fun (e, u) => return s!"{← text e} = {← text u}"
-  let inv := (← ex changed "  ") ++ " ⋆\n    ".intercalate
+  let inv := (← ex go.changed "  ") ++ " ⋆\n    ".intercalate
     (conj (#[s!"n = {← text count}"] ++ facts ++ keeps ++ still "s") "  " ++ (← atoms.mapM text)).toList
   -- The exits: the rule's other case.
   let mut arms : Array String := #[]
@@ -189,7 +189,7 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
         else pure (s!"{ctor} v", #[s!"v = {← text x}"], #[])
       | _ => throwError "an exit with two values"
     if used v && !ys.contains v && pays.size == 1 && pays[0]! != q.res then throwError "an exit that drops the answer"
-    let arm := s!"| {pat} =>\n    {← ex (changed.filter used ++ out.vars ++ ys) "    "}" ++ " ⋆\n      ".intercalate
+    let arm := s!"| {pat} =>\n    {← ex (go.changed.filter used ++ out.vars ++ ys) "    "}" ++ " ⋆\n      ".intercalate
       (conj (more ++ (← facts.mapM text) ++ still "r.2") "    " ++ (← atoms.mapM text)).toList
     unless arms.contains arm do arms := arms.push arm
   let heads := arms.map fun a => (a.splitOn " =>").head!

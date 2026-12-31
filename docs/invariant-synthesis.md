@@ -1577,7 +1577,7 @@ that says of no count that it goes down.
 
 Clients: `putc` (`tests/roadmap/volatile-effects`, rule `status_poll` in `DeviceEffects/Spec.lean`), whose hand-written
 invariant is deleted together with the relation behind it (the trace after some of the polls): one read of the status
-register under the polling contract `Answers`; and `tests/roadmap/loop-tactics/wait` (`wait.zig`: units moved one at a time, an answer that is
+register under the polling contract `Answers`, whose premise `Ends` names the state in which the wait ends; and `tests/roadmap/loop-tactics/wait` (`wait.zig`: units moved one at a time, an answer that is
 returned, and three loops outside the family; mutants of the invariants and of the program).
 
 ### Implemented: the credit mode (a second invariant per loop body)
