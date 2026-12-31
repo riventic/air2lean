@@ -47,8 +47,7 @@ unsafe def evalProgramUnsafe (name : Name) : MetaM Program := do
 /-- The program that a certificate defines as `name`. -/
 @[implemented_by evalProgramUnsafe] opaque evalProgram (name : Name) : MetaM Program
 
-def checkTable (dir : System.FilePath) (table : Sem.Table) (name : Name) : MetaM Unit := do
-  let program ← evalProgram name
+def bindTable (dir : System.FilePath) (table : Sem.Table) (program : Program) : IO Unit := do
   let entries ← dir.readDir
   let texts ← (entries.filter (·.fileName.endsWith ".json")).mapM (IO.FS.readFile ·.path)
   let (_, texts) := Anon.renumberAllWithNames texts
@@ -77,8 +76,7 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (name : Name) : MetaM
 
 /-- `raw` is the program of the AIR files, each decoded as exported (`normalizeCanonical`, no rewrite). A function
 whose certificate is over values carried as bytes (another type table) has them here too, and no `_raw` theorem. -/
-def checkRaw (dir : System.FilePath) (name : Name) : MetaM Unit := do
-  let raw ← evalProgram name
+def bindRaw (dir : System.FilePath) (raw : Program) : IO Unit := do
   let entries ← dir.readDir
   let texts ← (entries.filter (·.fileName.endsWith ".json")).mapM (IO.FS.readFile ·.path)
   let (_, texts) := Anon.renumberAllWithNames texts
@@ -98,6 +96,12 @@ def checkRaw (dir : System.FilePath) (name : Name) : MetaM Unit := do
     unless Certificate.printFunc f == Certificate.printFunc g && (Certificate.printFunc g).isSome do
       throw (IO.userError s!"{f.name}: the exported program's AIR is not the golden AIR before the rewrites")
   IO.println s!"{dir}: {raw.funcs.size} exported AIR terms bound"
+
+def checkTable (dir : System.FilePath) (table : Sem.Table) (name : Name) : MetaM Unit := do
+  bindTable dir table (← evalProgram name)
+
+def checkRaw (dir : System.FilePath) (name : Name) : MetaM Unit := do
+  bindRaw dir (← evalProgram name)
 
 #eval checkTable "tests/golden/asm/air" Asm.AirCert.table ``Asm.AirCert.program
 #eval checkTable "tests/golden/atomics/air" Atomics.AirCert.table ``Atomics.AirCert.program

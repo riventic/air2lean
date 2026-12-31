@@ -1529,7 +1529,7 @@ def check_long_quotation(binary, tmp):
     _, cert, _ = certify(binary, ROOT / 'tests/roadmap/std-sha2/air/linux/0.15.2', tmp, 'LongQuotation', 'sha2.')
     source = re.sub(r'^import LongQuotationGen\n', '', cert.read_text(), flags=re.M)
     program = source.index('\n\n', source.index('\ndef program : '))
-    exported = re.findall(r'^(?:set_option maxRecDepth \d+ in\n)?/-- .* -/\nnoncomputable def raw_\d+ : .*?\n\n', source, re.M | re.S)
+    exported = re.findall(r'^(?:set_option maxRecDepth \d+ in\n)?/-- [^\n]* -/\nnoncomputable def raw_\d+ : .*?\n\n', source, re.M | re.S)
     assert len(exported) == len(re.findall(r'def raw_\d+ : ', source)), 'every exported function'
     text = '\n\n'.join((source[:program], *exported, 'end LongQuotation.AirCert\n'))
     quotations = tmp / 'Quotations.lean'
