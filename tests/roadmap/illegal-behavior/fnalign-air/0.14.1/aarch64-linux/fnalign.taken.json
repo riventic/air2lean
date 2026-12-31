@@ -11,10 +11,10 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "aarch64-linux.4.19...6.13.4-musl",
+  "target_triple": "aarch64-linux.4.19...6.13.4-gnu.2.28",
   "pointer_bits": 64,
   "endian": "little",
-  "abi": "musl",
+  "abi": "gnu",
   "zig_version": "0.14.1",
   "backend": "stage2_llvm",
   "cpu": "generic",
