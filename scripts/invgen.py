@@ -126,6 +126,8 @@ FIRST = [
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
      'QueueAdt'),
+    ('tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean', 'tests/roadmap/deadline-budget', 'DeadlineBudget.Gen',
+     'DeadlineBudget'),
     ('tests/roadmap/c-libc/CLibc/Inv.lean', 'tests/roadmap/c-libc', 'CLibc.Gen', 'CLibc'),
     ('tests/roadmap/alloc-fba/AllocFba/Inv.lean', 'tests/roadmap/alloc-fba', 'AllocFba.Gen',
      'AllocFba.Gen'),
@@ -235,6 +237,9 @@ FIRST_CONTRACTS = {
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
         'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
                       'Retry.EmptyStmt']),
+    # (the statement of the function with the loop, and the calls through the two pointers)
+    'tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean': (
+        'DeadlineBudget.Spec', [f'DeadlineBudget.Client.{c}' for c in ('SolveStmt', 'now_call', 'step_call')]),
     'tests/roadmap/loop-tactics/consume/Consume/Inv.lean': (
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/std-sha2/StdSha2/CallsInv.lean': (
