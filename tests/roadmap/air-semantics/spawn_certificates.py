@@ -29,6 +29,7 @@ FALLIBLE = ['--spawn-policy', 'fallible']
 FIXTURES = {
     **{f'spawnargs {v}': (HERE / f'fixtures/spawnargs/{v}/x86_64-linux', 'spawnargs.', [], None) for v in ALL},
     'spawnargs 0.17.1 fallible': (HERE / 'fixtures/spawnargs/0.17.1/x86_64-linux', 'spawnargs.', FALLIBLE, None),
+    **{f'spawntls {v}': (HERE / f'fixtures/spawntls/{v}/x86_64-linux', 'spawntls.', [], None) for v in ALL},
     'spawnargs 0.17.1 aarch64': (HERE / 'fixtures/spawnargs/0.17.1/aarch64-linux', 'spawnargs.', [], None),
 }
 MUTATED = 'spawnargs 0.17.1'

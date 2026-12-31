@@ -1,5 +1,5 @@
 //! Futures whose result has no certificate rule (`Certificate.awaitable`, `Certificate.sameResult`): a tagged union, and
-//! an error of a declared set inside a struct or an optional. future_certificates.py checks the reasons.
+//! an error of a declared set inside a struct or an optional, a volatile pointer. future_certificates.py checks the reasons.
 const Io = @import("std").Io;
 
 const Shape = union(enum) { none, size: u32 };
@@ -37,9 +37,13 @@ pub fn cancelUnion(io: Io, x: u32) u32 {
     return sizeOf(f.cancel(io));
 }
 
+fn portOf(p: *volatile u32) *volatile u32 {
+    return p;
+}
+
 /// Nothing reads the result: the spawn alone is refused.
-pub fn dropUnion(io: Io, x: u32) void {
-    _ = io.async(shapeOf, .{x});
+pub fn dropPort(io: Io, p: *volatile u32) void {
+    _ = io.async(portOf, .{p});
 }
 
 pub fn awaitRow(io: Io, x: u32) u32 {
@@ -55,7 +59,7 @@ pub fn cancelMaybe(io: Io, x: u32) bool {
 comptime {
     _ = &awaitUnion;
     _ = &cancelUnion;
-    _ = &dropUnion;
+    _ = &dropPort;
     _ = &awaitRow;
     _ = &cancelMaybe;
 }

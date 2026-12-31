@@ -7,7 +7,9 @@ The futures of tests/roadmap/futures (both spawn policies, and one whose task re
 tests/roadmap/opaque-pointers, at every version with `Io.async`: each function has a certificate that Lean checks, with
 the child of each task, except those of `REFUSED`: `Io.async` stores the result of a task that the caller ran itself,
 and nothing says that an error in it is one of the declared set. The model has futures at 64-bit pointers only
-(docs/futures.md). Each mutant of a certificate or of the generated module must fail first at the theorem named with
+(docs/futures.md). fixtures/futureresults has the other refusals: a result with a tagged union, and one with an error of a
+declared set inside a struct or an optional. A worker whose result type is not the future's does not translate
+(`Check.checkThreadSpawn`), so no export has it. Each mutant of a certificate or of the generated module must fail first at the theorem named with
 it. The runner is test_lean.py's.
 """
 import argparse
@@ -35,6 +37,9 @@ FIXTURES = {
 }
 REFUSED = {'futures.awaitError', 'futures.cancelValue', 'futures_env.awaitRead'}
 REASON = 'a store of a type outside the fragment: an error of a declared set'
+# The functions of futureresults, each with why it has no certificate.
+AWAIT = 'calls `{}` on a future whose result has no rule in memory'
+RESULTS = {}
 MUTATED = ('available', '0.17.1')
 # name -> (text of the certificate of `MUTATED`, its replacement, the theorem that must break first).
 CERT_MUTANTS = {
@@ -95,6 +100,15 @@ def main():
                 assert text.count('theorem whole_sound ') == 1, (name, version)
                 print(f'futures {name} {version}: {len(certified)} of {len(names)} functions have a certificate')
                 checks.append((check_mutated if (name, version) == MUTATED else check, gen, cert, here, f'{name} {version}'))
+        for version in VERSIONS:
+            here = Path(tmp) / f'results-{version}'
+            here.mkdir()
+            air = ROADMAP / f'air-semantics/fixtures/futureresults/{version}/x86_64-linux'
+            _, cert, certified = test_lean.certify(args.binary, air, here, 'FutureResults', 'futureresults.')
+            for name, reason in RESULTS.items():
+                assert f'futureresults.{name}' not in certified, (version, name)
+                assert re.search(rf'^\* `futureresults\.{name}`: {reason}$', cert.read_text(), re.M), (version, name)
+            print(f'futures {version}: {len(RESULTS)} refusals by the type of the result')
         test_lean.together(checks)
     print('certificates of Io.async and Io.Future: passed')
 
