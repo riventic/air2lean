@@ -2367,7 +2367,7 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     -- The access through the generated dictionary: `Zig.<op>` at the registered instance, or at the named one.
     let access (op : String) := if (namedDict? c.structNames f t).isSome then s!"@Zig.{op} {x} {dict}"
       else s!"Zig.{op}"
-    let encFor := "(encFor_dict rfl rfl rfl)"
+    let encFor := if f.types[t]? matches some (.future _) then "(encFor_future rfl rfl rfl)" else "(encFor_dict rfl rfl rfl)"
     let undefOp := if (namedDict? c.structNames f t).isSome then access "storeUndef" else s!"Zig.storeUndef {x}"
     let setOp := if (namedDict? c.structNames f t).isSome then access "memset" else s!"Zig.memset (α := {x})"
     let loadOp := if (namedDict? c.structNames f t).isSome then access "load" else s!"Zig.load {x}"

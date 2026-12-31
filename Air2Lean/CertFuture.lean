@@ -230,6 +230,16 @@ theorem Stored.future (h : f.types[t]? = some (.future c)) (h8 : (f.dialect.ptrB
       simp only [valOkIn, h, Bool.and_eq_true] at hx
       exact hx.2
 
+theorem encFor_future (hu : untaggedUnion f t = false) (hd : hasDicts f = true) (h : f.types[t]? = some (.future c)) :
+    encFor f t = encOf f.noBody (f.types.size + 1) t := by
+  simp only [encFor, hu, hd, handleTy, h, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ite_self]
+
+/-- The arms of `storeAs` at a future: its dictionary. -/
+theorem storeAs_ofFuture {motive : Type} (x : Zig.Future α) (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive)
+    (bool : Bool → motive) (ptr : Zig.Ptr → motive) (other : Value → motive) :
+    storeAs.match_1 (motive := fun _ => motive) (Value.ofFuture enc x) int bool ptr other =
+      other (Value.ofFuture enc x) := rfl
+
 /-! `Future.await` writes back what it read, for which nothing says that it is a value of the type. -/
 
 /-- As `Stored`, on every encoding. -/
@@ -563,6 +573,7 @@ theorem futureChild_le {x : ConcM Tgt α} {slot : Zig.Ptr} {w : Option ResultTy}
 
 namespace Cert
 attribute [air_sem] callValue_futureTask asyncC_tree awaitC_tree cancelC_tree toFuture_ofFuture noCell_ofFuture
+  storeAs_ofFuture
 end Cert
 
 end Air2Lean.Sem
