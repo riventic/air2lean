@@ -2167,8 +2167,8 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 On 2026-12-31: 23313 functions in 1581 translations, 716 of them rejected and 22597 accepted. `Sem` covers
 22579 of the accepted ones. The generator writes a certificate for 15140. That is an upper bound, not the number that
 Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
-since which the rules have grown. Four fixtures have been checked whole
-with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 662 of the
+since which the rules have grown. The count of the certificates that are not pinned is the generator's, not Lean's
+verdict. Parts were elaborated: four whole fixtures, and a selection of units ([below](#checked-certificates)). 662 of the
 15140 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
@@ -2270,6 +2270,11 @@ heartbeats of a step grow with every 4 instructions. The same ten certificates b
 
 The strided lanes failed on heartbeats and recursion depth, not on memory; the proof that now finishes is their peak.
 What is left of `io-threaded` is the kernel evaluation of `policies` (ledger `kernel-long-type-names`).
+
+On 2026-12-31, at 9ab6ecce8e (PR #1699, before #1702 and the merge of main 313e3c522d), a selection of 257 different
+certificates, from the fixtures whose certificates the pull request changes: 214 check, 1 fails (`wide_align.u192Lanes`,
+ledger `certificate-literal-lane-cast`), 1 is undecided (`vector-layouts/air-strided-lanes/0.15.2`, stopped after 1800 s
+on a loaded host) and 41 were not run. This is no complete run, and it says nothing about certificates outside it.
 
 Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
 
