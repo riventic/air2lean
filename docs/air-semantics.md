@@ -2322,6 +2322,10 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   `Air2Lean/Sem.lean`); every mutant must fail its checks in `SemArms.lean`. `future_mutations.py`: the same for
   `Io.async`, `Io.Future` and a future's task in the dispatcher. `weak_cas_mutations.py`: the weak
   compare-exchange as a strong one, with `Air2Lean/Renumber.lean` built again.
+* `tests/roadmap/air-semantics/fast_mutations.py`: the same for flagged floats (`Air2Lean/SemFast.lean` and their arms
+  in `Sem.lean`), with checks of their own in `SemFastArms.lean`: literals for given words of the oracle, the refusals,
+  and the coverage of each. `tests/roadmap/fast-math/check.sh` compares the interpreter with the generated code on
+  the exports of the compiler (`interp/`): the result, the memory and the number of words read.
 * `tests/roadmap/air-semantics/asm_mutations.py`: the same for assembly blocks (`Air2Lean/SemAsm.lean`,
   `Air2Lean/SemAsmIsa.lean`): the operands' order, an output, a memory operand, a region, a clobber, a fault.
 * `tests/roadmap/air-semantics/carry_mutations.py`: the same for the values carried as bytes (row *Values with
