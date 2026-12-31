@@ -5170,23 +5170,26 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
 
 /-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
 for a vector, nor for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
-unfolds the encoding). -/
-def byDecode (f : Func) (hyps : List String) (defs : List String) : String :=
+unfolds the encoding), after the tactics `first`. -/
+def byDecode (f : Func) (hyps : List String) (defs : List String) (first : String := "") : String :=
   if (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains then "rfl"
-  else s!"by\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
+  else s!"by{first}\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
 /-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` is any value `w<i>`
-that is an encoding (`h<i>`): a call passes an aggregate of values, not `enc` of a structure. -/
+that is an encoding (`h<i>`, as `Encodes`, whose reason for a definition is a pointer in the argument): a call passes
+an aggregate of values, not `enc` of a structure. -/
 def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
   let s := sig f
   let val (i : Nat) := (f.params[i]?).any (lawTys f).contains
+  let encodes (i : Nat) (sc : Scalar) := s!"{sc.enc (sc.decT s!"w{i}")} = w{i}"
   let params := if !f.params.any (lawTys f).contains then vs.params else
     " ".intercalate (s.ps.toList.map fun (i, sc) =>
-      if val i then s!"(w{i} : Value) (h{i} : {sc.enc (sc.decT s!"w{i}")} = w{i})" else s!"(p{i} : {sc.lean})") ++ s.errBinders
+      if val i then s!"(w{i} : Value) (h{i} : Encodes {sc.encF} {sc.decF} w{i})" else s!"(p{i} : {sc.lean})") ++ s.errBinders
   let args := ", ".intercalate (s.ps.toList.map fun (i, sc) => if val i then s!"w{i}" else sc.enc s!"p{i}")
-  let hyps := s.ps.toList.filterMap fun (i, _) => if val i then some s!"h{i}" else none
+  let hyps := s.ps.toList.filter fun (i, _) => val i
+  let asEqs := String.join (hyps.map fun (i, sc) => s!"\n  replace h{i} : {encodes i sc} := h{i}")
   #[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
-    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {byDecode f hyps [s!"typed_{d}"]}", ""]
+    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {byDecode f (hyps.map fun (i, _) => s!"h{i}") [s!"typed_{d}"] asEqs}", ""]
 
 /-- `closed`: the functions of `table` call only each other. -/
 def closedCert (table : Array Func) (models : Array CertModel) (air stem : Func → String)
