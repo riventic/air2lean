@@ -4007,12 +4007,12 @@
   {
    "id": "sift-down-list-cost",
    "title": "The walk of a sift down over a list takes minutes",
-   "status": "open",
+   "status": "closed",
    "requester": "P09, #1668 (2026-12-30)",
-   "progress": "Not started.",
+   "progress": "DONE (claude/fsym-walk-cost): the four walks of `tests/roadmap/loop-tactics/sift` take 217,000 heartbeats, before 1,106,000 (`trace.fsym.total`; 83 s, before 269 s, on p2 under load). The cause was not the premises of the list rules but the congruence of atoms (`atomCongr`): it checked the type of each rewritten term, which compares the bound proofs of two item reads by unfolding both. It now decides from the function's argument types where a side can be replaced (`occurs`), and the type check is the last resort. The list rules are unchanged. Regression: `sifted_down` and `sift_right` in tests/roadmap/sep-auto/SepAuto/AtomCongr.lean, under a heartbeat limit.",
    "request": "In a function that pops a heap in a slice, the goals `SiftDown …` and `SiftedDown …` of the inner loop (`list_*` in `ZigLean/Sep/Inv/Sift.lean`) take 2.5 of the 2.6 million heartbeats that the walk spends in arithmetic (about 7 minutes on neo, under load), one goal up to 510,000 (`trace.fsym.prof`); `omega` has less than 2% of it. With the same loop over a region, all proofs of the fixture take 85 seconds together. The likely cause: the list rules write a child's place as `2 * i + 1` in their premises, so each rule that fails normalizes them against all facts, while the region rules take the place from a `HasItem` hypothesis. Wanted: list rules whose premises fix the places the same way.",
    "workaround_sites": [],
-   "deletion_plan": ""
+   "deletion_plan": "None: nothing works around it."
   },
   {
    "id": "runtime-root-conc-logic",

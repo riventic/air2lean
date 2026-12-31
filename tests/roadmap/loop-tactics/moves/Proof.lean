@@ -49,8 +49,8 @@ theorem ranked_total (κ : StackPos) [κ.Budgeted] (p : Ptr) (len : BitVec 64) (
         up (arr p xs) ⋆ unmetered) := by
   fsym [ranked]
 
-/-- A pop from a heap in a slice, by the library's rules for a list. (The walk of a sift down over a list takes minutes, so
-no program of the fixture runs one: `../sift` has it.) -/
+/-- A pop from a heap in a slice, by the library's rules for a list. (The walks of a sift down over a list are in
+`../sift`.) -/
 example {xs ys : List (BitVec 32)} {n : Nat} {sum r : BitVec 32} (hn : n < xs.length) (hx : listAt xs 0 ≠ 0#32)
     (h : Contents List.Perm (rankSum sum) (listAt xs) (n + 1) r) (ho : HeapOrder (Zig.gt false) (listAt xs) (n + 1))
     (hu : SiftedDown (Zig.gt false) n (listAt (xs.set 0 (listAt xs n))) 0 (listAt ys)) :

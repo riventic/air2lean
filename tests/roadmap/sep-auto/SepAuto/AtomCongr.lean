@@ -205,4 +205,38 @@ example (xs : List (BitVec 16)) (n k : Nat) (h : n < xs.length) (hk : k = n + 2)
   fail_if_success have : xs[n] = xs[k - 3]! := by fsym_arith
   trivial
 
+/-! ## The cost of reads at computed places (ledger #sift-down-list-cost)
+
+The exit and one iteration of a sift down over a list: the children's places are computed, `r = l + 1` and
+`l = 2 * i + 1`, and the rules name them by the item's. They take 2700 and 3000 heartbeats; with a comparison of the
+reads' bound proofs by unfolding them it was 7500 and 5300, over the limit here. -/
+
+set_option maxHeartbeats 4500 in
+theorem sifted_down (xs ys : List (BitVec 32)) (n i l r : BitVec 64) (hn : ys.length = n.toNat)
+    (hb : 2 * n.toNat < 2 ^ 64) (h : SiftDown (Zig.lt false) n.toNat (listAt xs) 0 (listAt ys) i.toNat)
+    (hl : l.toNat = 2 * i.toNat + 1) (hr : r.toNat = l.toNat + 1) (hi : i.toNat < ys.length)
+    (hln : l.toNat < ys.length) (hrn : r.toNat < ys.length) (h1 : Zig.lt false ys[l.toNat] ys[i.toNat] = false)
+    (h2 : Zig.lt false ys[r.toNat] ys[i.toNat] = false) :
+    SiftedDown (Zig.lt false) n.toNat (listAt xs) 0 (listAt ys) := by
+  fsym_arith
+
+set_option maxHeartbeats 4500 in
+theorem sift_right (xs ys : List (BitVec 32)) (n i l r : BitVec 64) (hn : ys.length = n.toNat)
+    (hb : 2 * n.toNat < 2 ^ 64) (h : SiftDown (Zig.lt false) n.toNat (listAt xs) 0 (listAt ys) i.toNat)
+    (hl : l.toNat = 2 * i.toNat + 1) (hr : r.toNat = l.toNat + 1) (hi : i.toNat < ys.length)
+    (hln : l.toNat < ys.length) (hrn : r.toNat < ys.length) (h1 : Zig.lt false ys[r.toNat] ys[i.toNat] = true)
+    (h2 : Zig.lt false ys[r.toNat] ys[l.toNat] = true) :
+    SiftDown (Zig.lt false) n.toNat (listAt xs) 0
+      (listAt ((ys.set i.toNat ys[r.toNat]).set r.toNat ys[i.toNat])) r.toNat := by
+  fsym_arith
+
+set_option linter.unusedVariables false in
+/-- With the right child unread, a sift down is not known to be done. -/
+example (xs ys : List (BitVec 32)) (n i l : BitVec 64) (hn : ys.length = n.toNat) (hb : 2 * n.toNat < 2 ^ 64)
+    (h : SiftDown (Zig.lt false) n.toNat (listAt xs) 0 (listAt ys) i.toNat) (hl : l.toNat = 2 * i.toNat + 1)
+    (hi : i.toNat < ys.length) (hln : l.toNat < ys.length) (h1 : Zig.lt false ys[l.toNat] ys[i.toNat] = false) :
+    True := by
+  fail_if_success have : SiftedDown (Zig.lt false) n.toNat (listAt xs) 0 (listAt ys) := by fsym_arith
+  trivial
+
 end SepAuto.AtomCongr
