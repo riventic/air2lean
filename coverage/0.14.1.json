@@ -64992,7 +64992,7 @@
       "ZigLean/Sep/Core/Turns.lean": "5f5f3eef0d70ab547a9621e71c1933bd9bad0d8f8cc6240ae9743b5918cbc7dc",
       "ZigLean/Sep/Core/Witness.lean": "f130650783bedb103b891c9cd2a6635e0c0956c65e8b796e4ebc1e7afa30c500",
       "ZigLean/Sep/Core/WitnessStart.lean": "1e11963491bd91f2b97707b1daf6ad8c62f6daa2d2c32d41fa7e0b6194a2bfe9",
-      "ZigLean/Sep/Fsym/Auto.lean": "1d47f3b692dfaf32bd31d860a39774a4b762fbfd8c1d6184252b6670098d5f87",
+      "ZigLean/Sep/Fsym/Auto.lean": "1c6f22a7868ea4f1b47b81ff882a55da85eab3c045062a9396b8fe266c4f684a",
       "ZigLean/Sep/Fsym/AutoAll.lean": "3bc54efbae04b91c7bae0c60bfa39418e42a8933afbbe7e64e3bf65bb97757fb",
       "ZigLean/Sep/Fsym/AutoArith.lean": "2c6a1196198852cb3c651b1aac999a2d69ace2930b81f5cf035fa34513a046c0",
       "ZigLean/Sep/Fsym/AutoAttr.lean": "fc6996be8a396117be607b55b8e5e3ce219d2b1fcb31ab148e908b0699cd8a72",
