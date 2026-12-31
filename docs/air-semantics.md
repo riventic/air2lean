@@ -1010,8 +1010,8 @@ certificates like any other:
   theorems about concurrent functions are for every environment. The certificate defines `Sem.Environment` from
   `Ext` and proves for each open type that a certified function calls the equation `air2lean_open_<i>_call`:
   `Sem.openCall` of the encoded pointer and arguments is the encoded run of `Ext.call<i>`. Parameters and result
-  have every type that a program function can have in a certificate; a result with a tagged union is still a
-  reason of its callers, as for any call.
+  have every type that a program function can have in a certificate, but a parameter that is carried as bytes; a
+  result with a tagged union is still a reason of its callers, as for any call.
 * An environment can return an `Ext` result that no value of the Zig type has: `Zig.ErrName` has every error name, a
   declared error set does not. `openCall` is stuck there. For such a type (and one whose result reads as a value only
   under a test) the equation has that test, `valOkIn` of the encoded result, on its right side. The step theorem of
