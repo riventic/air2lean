@@ -1319,7 +1319,10 @@ The caches belong to one run (theorems are elaborated in
 parallel; a run is identified by the option `fsym.run`). What the arithmetic reads off a proposition (`arithTerms`: its
 powers, masks and remainders) and the rewrites of the context's equations (`localRewrites`) depend on the propositions
 alone and are kept through backtracking: each failed side condition of a rewrite asks for the former of every fact, and
-each fact of a stop is normalized with the latter.
+each fact of a stop is normalized with the latter. A question that `omega` did not prove is not searched again in the
+run (`omegaRaw`, `RunCaches.omegaFail`): the key is all that the answer depends on, the transparency, the statement and the
+propositions of the facts in their order, so it is kept through backtracking too. Questions with unknowns (in a fact's proof
+too) and failures under a limit are not recorded. Regression: `SepAuto/Arith.lean`, `failed_question_once`.
 
 **`omega`'s certificates are shared** (`omegaRaw`). Core `omega` builds a tree: every step
 serializes its coefficient lists again, a constraint used twice is proved twice, and every call
