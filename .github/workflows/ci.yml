@@ -3835,9 +3835,12 @@ jobs:
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-crc32/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
-          # Each mutant was killed by the check that assurance/mutation-kills.json names (Q02).
-          cat "$AIR2LEAN_MUTATION_KILL_LOG"
-          python3 -B scripts/mutation-map.py kills verify --log "$AIR2LEAN_MUTATION_KILL_LOG"
+          # Each mutant was killed by the check that assurance/mutation-kills.json names (Q02). A local run on
+          # another CPU skips the native rows (check-a64.sh), and with them the mutants.
+          case "$(uname -m)" in aarch64|arm64)
+            cat "$AIR2LEAN_MUTATION_KILL_LOG"
+            python3 -B scripts/mutation-map.py kills verify --log "$AIR2LEAN_MUTATION_KILL_LOG" ;;
+          esac
 
       # T04 weak ordering (docs/weak-ordering.md): the litmus tests natively for every version;
       # each observed outcome, and each committed observation, must be an outcome of the model's
