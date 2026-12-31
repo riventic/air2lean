@@ -53,12 +53,12 @@ def openMeta (e : Expr) (n : Nat) : MetaM Expr := do
 structure Places where
   params : Nat
   body : Expr
-  deriving BEq
+  deriving BEq, Inhabited
 
 /-- The metavariables of `body`, a function of the memory, become the parameters. -/
 def Places.close (body : Expr) : MetaM Places := do
   let r ← abstractMVars (← instantiateMVars body)
-  return { params := r.numMVars, body := r.expr.instantiateLevelParamsArray r.paramNames (r.paramNames.map fun _ => levelOne) }
+  return { params := r.numMVars, body := r.expr.instantiateLevelParamsArray r.paramNames (r.paramNames.map fun _ => Level.one) }
 
 /-- The terms of the code that read a local from the locals `s`. -/
 def readers (code : Code) (s : Expr) : MetaM (Array Expr) := do

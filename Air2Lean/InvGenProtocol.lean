@@ -63,6 +63,7 @@ structure After where
   vars : Array Expr
   /-- The conjuncts on these variables that name neither the call's value nor the state. -/
   facts : Array Expr
+  deriving Inhabited
 
 /-- The place of the thread `t` in the assertion `P.inv (upd G t place) m`: `P`, `t`, the place, `m`. -/
 def placeOf? (e : Expr) : Option (Expr × Expr × Expr × Expr) := do
