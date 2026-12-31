@@ -105,7 +105,11 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   let (σ, ε) := (ty.getArg! 0, ty.getArg! 1)
   let some structName := σ.constName? | return none
   withLocalDeclD `s σ fun s => do
-  let runs ← Offer.steps #[(f, rule)] code { locals := s, anyCmd := true, loops := true }
+  let runs ← try Offer.steps #[(f, rule)] code { locals := s, anyCmd := true, loops := true } catch _ => return none
+  let repeats (r : Run) : MetaM Bool := return (← whnf (mkApp (.const again []) r.res)).isConstOf ``Bool.true
+  -- (a loop that goes on by a local is another family's)
+  for r in ← runs.filterM repeats do
+    unless (← norm r.locals) == s do return none
   let some call := runs.findSome? (·.call?) | return none
   let (ms, _, concl) ← forallMetaTelescope (← getConstInfo rule).type
   let some (P, cmd, Q) := tripleParts? concl | return none
@@ -136,8 +140,8 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   for r in runs do
     unless r.call?.isSome && r.cmds.isEmpty && r.stores.isEmpty && r.ops.isEmpty && r.tick do
       throwError "an iteration that does more than ask by the rule `{rule}`"
-    unless (← norm r.locals) == s do throwError "an iteration that changes a local"
-  let exits ← runs.filterM fun r => return !(← whnf (mkApp (.const again []) r.res)).isConstOf ``Bool.true
+    unless (← norm r.locals) == s do throwError "an exit that changes a local"
+  let exits ← runs.filterM fun r => return !(← repeats r)
   if exits.isEmpty then throwError "a loop that never ends"
   -- The kept terms' values at the entry are parameters.
   let changed := go.changed.map (·.1)
