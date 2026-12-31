@@ -3966,6 +3966,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Basic/AirCert.lean",
           "Proofs/Errors/AirCert.lean",
@@ -10125,6 +10126,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/Gen.lean",
           "Proofs/Atomics/Gen/V0_15_2/H_6c696e7578/Gen.lean",
@@ -10424,6 +10426,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/Gen.lean",
           "Proofs/Atomics/Gen/V0_15_2/H_6c696e7578/Gen.lean",
@@ -10869,6 +10872,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Proofs.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Basic/ClampCases.lean",
@@ -11068,6 +11072,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Proofs.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Basic/ClampCases.lean",
@@ -11208,6 +11213,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Vectors/AirCert.lean"
         ]
@@ -11268,6 +11274,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Vectors/AirCert.lean"
         ]
@@ -11488,6 +11495,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Vectors/AirCert.lean"
         ]
@@ -11548,6 +11556,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Vectors/AirCert.lean"
         ]
@@ -11610,6 +11619,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Vectors/AirCert.lean"
         ]
@@ -11745,6 +11755,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Proofs.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Basic/ClampCases.lean",
@@ -16175,6 +16186,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Effects.lean",
           "Proofs/Asm/Proofs.lean",
           "Proofs/Atomics/AirCert.lean",
@@ -16598,6 +16610,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/Gen.lean",
           "Proofs/Atomics/Gen/V0_15_2/H_6c696e7578/Gen.lean",
@@ -21545,6 +21558,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/MessagePassingInv.lean",
           "Proofs/Atomics/RelaxedInv.lean",
@@ -21755,6 +21769,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/MessagePassingInv.lean",
           "Proofs/Atomics/RelaxedInv.lean",
@@ -21965,6 +21980,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/MessagePassingInv.lean",
           "Proofs/Atomics/RelaxedInv.lean",
@@ -22177,6 +22193,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/MessagePassingInv.lean",
           "Proofs/Atomics/RelaxedInv.lean",
@@ -33428,6 +33445,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Basic/AirCert.lean",
           "Proofs/Errors/AirCert.lean",
@@ -33711,6 +33729,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Basic/AirCert.lean",
           "Proofs/Errors/AirCert.lean",
@@ -34303,6 +34322,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Effects.lean",
           "Proofs/Asm/Proofs.lean",
           "Proofs/Atomics/AirCert.lean",
@@ -35427,6 +35447,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Basic/AirCert.lean",
           "Proofs/Errors/AirCert.lean",
@@ -37146,6 +37167,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Basic/AirCert.lean",
           "Proofs/Errors/AirCert.lean",
@@ -37665,6 +37687,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Basic/AirCert.lean",
           "Proofs/Errors/AirCert.lean",
@@ -41454,6 +41477,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Effects.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/Gen.lean",
@@ -41658,6 +41682,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Gen.lean",
           "Proofs/Asm/Gen/V0_15_2/H_6c696e7578/Gen.lean",
           "Proofs/Asm/Gen/V0_16_0/H_6c696e7578/Gen.lean",
@@ -45952,6 +45977,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Gen.lean",
           "Proofs/Asm/Gen/V0_15_2/H_6c696e7578/Gen.lean",
           "Proofs/Asm/Gen/V0_16_0/H_6c696e7578/Gen.lean",
@@ -46669,6 +46695,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Effects.lean",
           "Proofs/Asm/Proofs.lean",
           "Proofs/Atomics/AirCert.lean",
@@ -48872,6 +48899,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Effects.lean",
           "Proofs/Asm/Proofs.lean",
           "Proofs/Atomics/AirCert.lean",
@@ -50861,6 +50889,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Gen.lean",
           "Proofs/Asm/Gen/V0_15_2/H_6c696e7578/Gen.lean",
           "Proofs/Asm/Gen/V0_16_0/H_6c696e7578/Gen.lean",
@@ -51126,6 +51155,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Gen.lean",
           "Proofs/Asm/Gen/V0_15_2/H_6c696e7578/Gen.lean",
           "Proofs/Asm/Gen/V0_16_0/H_6c696e7578/Gen.lean",
@@ -62512,6 +62542,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Effects.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/Gen.lean",
@@ -62702,6 +62733,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Effects.lean",
           "Proofs/Asm/Proofs.lean",
           "Proofs/Atomics/AirCert.lean",
@@ -62951,6 +62983,7 @@
       "proofs": {
         "status": "symbol-index-only-not-proof-coverage",
         "paths": [
+          "Proofs/Asm/AirCert.lean",
           "Proofs/Asm/Effects.lean",
           "Proofs/Atomics/AirCert.lean",
           "Proofs/Atomics/Gen.lean",
@@ -64332,13 +64365,14 @@
       "Air2Lean/Air/StrictJson.lean": "07d2196f6e0896e9b21ba7786bcbff3e3d92b393b27546bcc4a4e3c013673616",
       "Air2Lean/AsmAllowlist.lean": "17ee0329d4391057ebcb3720679e4a789985748778e4c88f4ddf843bc6854bf5",
       "Air2Lean/AsmBackends.lean": "bffddc18c822158ec33d4536cb646ca027df7e61c1dc99137c40591488bafe47",
+      "Air2Lean/AsmCert.lean": "77d3eb971e8d5b5e20661b292aa31fc12431a0da4ce36dfb8a9fd4bf910f754e",
       "Air2Lean/AsmContract.lean": "0550e89fbfb6d23a3af1aeaa4cc8f3d42db708104418774cc4903202d3e57b99",
-      "Air2Lean/AsmFeatures.lean": "749fa3c6a8a900817802380f0c92e03b7600ef0e02de899c5cf2c34b91d7dd6e",
+      "Air2Lean/AsmFeatures.lean": "272700ec5906312704058509464ebd310806311c340709c5281d838fe795f52a",
       "Air2Lean/AsmIdentity.lean": "70344ee1223125b1de6c3fc3fe7b57bb324dfdf71caa0eb91b4005e5685c816a",
-      "Air2Lean/AsmIsa.lean": "45ac76cd63ed27117213273f38be948a04568b6eab378e197deeef0a32eee13f",
-      "Air2Lean/AsmIsaA64.lean": "c11709e9c057c1da5102d19c044d1ec8d6e57f9e2067ffe080d97dc6fade0b2d",
+      "Air2Lean/AsmIsa.lean": "cb7ee365139dfd46dffa32e2704a989f17bddf3d33bd26e8d04e534a581cc351",
+      "Air2Lean/AsmIsaA64.lean": "5366ea8359e483b6bb1cf635071dc4852a24215a4d889164a62256c8677a9717",
       "Air2Lean/AsmIsaBlock.lean": "d17d6bb80fca2eb32d9ad393b8bcda8ae05d65b189903784201b82631f673747",
-      "Air2Lean/AsmIsaCore.lean": "cf6d66ea43346b4b780991c18d3af20bd43417552ee9b4cffb5ed52e87ba0478",
+      "Air2Lean/AsmIsaCore.lean": "5ffde32a63f0dbe20fce65944f38f1303b6f5b67c01297ca9e0f7a6f7beac3d4",
       "Air2Lean/BitCast.lean": "25afef05300c7134f86cbf8fbe5bf510d952432d470cf3bfc262d1a64f0f80c7",
       "Air2Lean/CanonBoolOps.lean": "39ca781912ad83b55bb5f29e1fb863d8b943642a228c084aec423743250d7d8c",
       "Air2Lean/CanonCertificate.lean": "2dc2f2c587e9d47ee952120edd0833d864113161779f59261a0b5ca299ce159b",
@@ -64347,9 +64381,10 @@
       "Air2Lean/CanonDupCheck.lean": "88082ebd6797a3b939f30198f623326c2f56ad08fd63531a6d55678a6930e0af",
       "Air2Lean/CanonLanes.lean": "707fcfd97e48cedfc324f06e0dbe64a421b088f5e4a66b6cfb42eadf32b7d676",
       "Air2Lean/CanonSem.lean": "3974ce609951ede9009c9fdf8cb0c63158a2140c4730e02e6d0b8ce06aa32092",
-      "Air2Lean/Census.lean": "644dd51f4860d27dd99207a5bebb0bf263b534acb6eab8cffc7ff5ab4f8a38a3",
+      "Air2Lean/Census.lean": "95db018bbc11b9c1fa5e6230421271d5f12e28a8db6edb6ca38debf560590cd8",
       "Air2Lean/CertAbi.lean": "a034bdc27e72e9210b9af22983c15304b4c205fc1066f7ced209a8d20504314d",
       "Air2Lean/CertAnswers.lean": "9318662adf1c65b85b6ce56b4aff76de731ccd5376482d48ef49090b7ae7b4f8",
+      "Air2Lean/CertAsm.lean": "1b8cab91acbdbe961867833dcd187e4f4a599d5145f2a11fb4a4882799c6adfa",
       "Air2Lean/CertBounds.lean": "b2a5b308db33773a5ccb28785e5cf49c775b4db7fade2874d83894d91cba7614",
       "Air2Lean/CertCallees.lean": "15878d7f5effbea5c232171244507ddb402a0347f97226ed6c665211c1b07a0c",
       "Air2Lean/CertEquations.lean": "4cd5954f1863e36edbfa942d498325277dcdc73a78b61e3ee0c812935bf55829",
@@ -64359,12 +64394,12 @@
       "Air2Lean/CertPackedCast.lean": "59c4d74ea42dbbaa8d9c2bd7308a3d4d480ac52ab1dc53bca0a719c7c5c98ef2",
       "Air2Lean/CertPackedEq.lean": "0baebf35b3eec445771bcfbaf21f47e34b0b996609def8650d386d56bd455565",
       "Air2Lean/CertPlace.lean": "8f1c2c2c1da6216424cf8e023fd100e529baa066aad7ed2b1c19f5ec9b78b184",
-      "Air2Lean/Certificate.lean": "58153521ef68c89b2278782d9c63c53181a82e336a09b323acde2cf444bab739",
+      "Air2Lean/Certificate.lean": "2151080abfc3eb64eee4d155a86aac15c86c8dc76a4c3ec96052ef4a67186fa3",
       "Air2Lean/Check.lean": "1e3c24a98a73fc17f4ca4613ed0ea7f0ec9d2304862a5c007d9fd6495e11aba7",
       "Air2Lean/Device.lean": "7e48f76d70f8f4b86b105fafa2fef56f6af37651ece3954c31deb7bb5f870aca",
       "Air2Lean/Diagnose.lean": "8fadcae75fadd9e7c02f963c27a898245db55fde07f6b65d7c2c6472f417af50",
       "Air2Lean/Diagnostic.lean": "3d6dd95b82722bd0a11baa179196eab366897b7fbc79b8019671a5005e77ceaf",
-      "Air2Lean/Emit.lean": "99f5e08d191d79ddaac8e1c49879dc4b34167883e83753c40ccedc4e58f0c83f",
+      "Air2Lean/Emit.lean": "bef0ab7376e01cc3d92f4550a83969ff57777bdbbb02b52fb99c87fd89171c97",
       "Air2Lean/FastMath.lean": "59efe46e59837c42cac438bbc840577c9b669db3cc73fe97095550abfbce3aca",
       "Air2Lean/InvGen.lean": "6d15c07abbf4eed7cc0d992ea4f6951daeb4638f5b798274a3b9f3281c09c0f0",
       "Air2Lean/InvGenBranch.lean": "d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f",
@@ -64396,7 +64431,7 @@
       "Air2Lean/PolicyTable.lean": "bfa2b06a874e16e38a82e8e186b1e7ff2daa033857085f705fcf37916e924f85",
       "Air2Lean/Program.lean": "522c6f00137faf9a496ce6041cb203b9890085094b421c376f83c907d1721ca2",
       "Air2Lean/ProofApi.lean": "2931e739cd23e8931bcfe4f7ab5f3c946b5ec3555cf2a7d8777e29f9c1efdb6d",
-      "Air2Lean/RawCertificate.lean": "dd9cf166c732035488807ec40862e733bfb9890887b3d80a19db07d97bc56535",
+      "Air2Lean/RawCertificate.lean": "29c80d4167c306a330216f12a1bd6e72b2fac593f5a8f99a4c37cd4657e429e3",
       "Air2Lean/Reify.lean": "79c3a3bead4c8f2cd9e52e26cef254c7e4fe53b4bc0468afa7d3639396b1816f",
       "Air2Lean/Renumber.lean": "69c00df95e3e5a7d806a390a9a9c15de9e1f4c6965aaeab147441c6ac63841f2",
       "Air2Lean/RenumberProgram.lean": "81a0f9ea53ed98ebe0782e2c7d5cc67b3a84c8ad17d19cce9f4d90785c49606c",
@@ -64555,7 +64590,7 @@
       "ZigLean/Isa/A64.lean": "49957e3413f4b57f2b058df3962923e0df0701d4520220fa28d70a48c83a593c",
       "ZigLean/Isa/A64Syntax.lean": "24fedefac96a1297ea42d3dfb5b1f79ab529cbd328d628d6a63192f815bb6568",
       "ZigLean/Isa/A64Vectors.lean": "b77dc3bd4cc2d3928982bbf2d08a567860ecc52c9ed7b8be31b5add2411bcb21",
-      "ZigLean/Isa/Core.lean": "59e9ba5d0e99330f2ec7ca12f5ed3207ae694ce53b8868734cedf15d6bffc585",
+      "ZigLean/Isa/Core.lean": "13da05f8373facef5106723d706a0113b89b3b3bc0e0b663a099243671b0e8f8",
       "ZigLean/Isa/Lanes.lean": "731afc385b038b98404085d7b10a19bcc80252812fd0b9b641177c779e22e796",
       "ZigLean/Isa/Placement.lean": "40c10542a4dbd1f4d3e5100004dfec4620ed1686c4a1dee82ddffa392057d942",
       "ZigLean/Isa/Syntax.lean": "b53273757745f9f8683b5cc1fc0c801f776142a6b8d7f1cebc75b3606ff440b3",
@@ -64886,7 +64921,7 @@
       "ZigLean/Witnesses/Mem.lean": "8d985a3c80b2615e2bd5592e7ac7a7f8f99f3df93a15525cc1a4b7b65c2646b9"
     },
     "proof-sources": {
-      "Proofs/Asm/AirCert.lean": "6d6c429534dcf54f51463c594191976aaddb99c69522b28c52e8ee01ba88c99e",
+      "Proofs/Asm/AirCert.lean": "365d2947abb117864b6ec8d1aba7c7fc8cffc6a05de08e6d084c63a13d8ac3ff",
       "Proofs/Asm/Cases.lean": "4fe0e4060b6cda9b54c3dd3e0863bdb7fb0edde71a68648eb15446347278d209",
       "Proofs/Asm/Effects.lean": "908f8474c2d0c302456535a7f5e02da4d44dc9b4ef7f1f8c1395631800ce8e16",
       "Proofs/Asm/Gen/V0_15_2/H_6c696e7578/Gen.lean": "af9b51a86ac26def0bd65b7eddf4d932209e25dfcb91c01a09cdf90e6be63d4d",
