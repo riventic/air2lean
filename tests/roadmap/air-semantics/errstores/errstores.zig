@@ -69,6 +69,19 @@ pub fn itemsConstant(p: *[2]E!u32) void {
     p.* = .{ error.Other, 7 };
 }
 
+/// The compiler stores a struct or an array field by field and item by item; as a payload it is one value.
+pub fn rowPayload(p: *anyerror!Row, e: E, x: u32) void {
+    p.* = Row{ .id = x, .result = e, .last = error.Other };
+}
+
+pub fn itemsPayload(p: *anyerror![2]E!u32, e: E, x: u32) void {
+    p.* = [2]E!u32{ e, x };
+}
+
+pub fn itemsPayloadConstant(p: *anyerror![2]E!u32) void {
+    p.* = [2]E!u32{ error.Other, 7 };
+}
+
 pub fn reset(p: *E) void {
     p.* = undefined;
 }
@@ -126,6 +139,9 @@ comptime {
     _ = &rowConstant;
     _ = &items;
     _ = &itemsConstant;
+    _ = &rowPayload;
+    _ = &itemsPayload;
+    _ = &itemsPayloadConstant;
     _ = &reset;
     _ = &repeated;
     _ = &publish;

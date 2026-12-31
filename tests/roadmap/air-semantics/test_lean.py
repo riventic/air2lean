@@ -1269,6 +1269,14 @@ ERR_STORE_EXCLUDED = {'errstores': dict.fromkeys(('inLoop', 'called', 'copied'),
 # Mutants as in `CAST_MUTANTS`: another error, another place, and a store that is left out.
 ERR_STORE_MUTANTS = {
     'errstores': {
+        'err-store-other-error': ('constant', '2 p0 "Bad")', '2 p0 "Other")'),
+        'err-store-other-field-error': ('row', '(some "Other"))', '(some "Bad"))'),
+        'err-store-block-error': ('choose', 'let i12 ← pure ((.error p2)', 'let i12 ← pure ((.error "Bad")'),
+        'err-store-other-payload': ('itemsConstant', '4 i3 (.ok (7 ', '4 i3 (.ok (8 '),
+        'err-store-other-place': ('rowConstant', '2 i5 none)', '2 i3 none)'),
+        'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),
+        'err-store-dropped-concurrent': (
+            'publish', 'Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i3', 'pure ()'),
     },
 }
 
