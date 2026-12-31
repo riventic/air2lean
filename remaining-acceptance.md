@@ -1166,7 +1166,7 @@ examples have it, and 12020 of the 12213 for which the census generates a certif
 
 Certificates cover loads and stores of every type with a dictionary, at 64-bit and 32-bit little endian and 64-bit big endian
 ([PR1639](https://github.com/riventic/air2lean/pull/1639)), accesses through bit-pointers and lane pointers ([PR1642](https://github.com/riventic/air2lean/pull/1642)), programs with a model registry, with one
-equation per model ([PR1630](https://github.com/riventic/air2lean/pull/1630)), and calls through a function pointer ([PR1644](https://github.com/riventic/air2lean/pull/1644)). `certificate_check.py` lets Lean
+equation per model ([PR1630](https://github.com/riventic/air2lean/pull/1630)) (also for a model that is called through its address alone, by its exported signature, [PR1706](https://github.com/riventic/air2lean/pull/1706)), and calls through a function pointer ([PR1644](https://github.com/riventic/air2lean/pull/1644)). `certificate_check.py` lets Lean
 elaborate every certificate that the census counts and pins the rejected ones ([PR1618](https://github.com/riventic/air2lean/pull/1618)); no scheduled job runs it yet
 (ledger `certificates-not-elaborated`). Packed structs of integers, `bool`s, floats, enums and such structs
 are values of a certificate, also in memory, behind bit-pointers and in atomic ops ([PR1647](https://github.com/riventic/air2lean/pull/1647)). Certificates also
