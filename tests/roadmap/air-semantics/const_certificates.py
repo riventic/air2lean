@@ -34,7 +34,8 @@ PROGRAMS = [
      }),
     ([*(f'global-init/air-parts/{v}/x86_64-linux' for v in VERSIONS), 'global-init/air-parts/0.17.1/wasm32-freestanding',
       'global-init/air-parts/0.17.1/s390x-linux'], 'parts.',
-     ['storeChoice', 'storeChoiceBytes', 'storeMaybe', 'storeResult', 'storeResultBytes', 'storeWords', 'uStoreMaybe'], [], {
+     ['choiceA', 'choiceBytes', 'maybeA', 'resultB', 'storeChoice', 'storeChoiceBytes', 'storeMaybe', 'storeResult',
+      'storeResultBytes', 'storeWords', 'uStoreMaybe', 'wordsLane'], [], {
          'const-store-defined-part': (
              'storeMaybe', '(30 : BitVec 32), b := (0#8) } : Pair)) : Option (Pair))) 4 (Array.replicate 1 .undef)',
              '(30 : BitVec 32), b := (0#8) } : Pair)) : Option (Pair))) 4 (Array.replicate 1 (.int 0))'),
