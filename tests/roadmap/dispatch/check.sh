@@ -47,12 +47,10 @@ CHECK
   mkdir -p "$work/countdown/Countdown"
   LEAN_PATH="$work/countdown:$PWD/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
   export LEAN_PATH
-  for module in Countdown/Gen CountdownSpec Countdown/Inv; do
+  # (its modules are all committed, so the theorem universe audits CountdownProof.lean itself, F2)
+  for module in Countdown/Gen CountdownSpec Countdown/Inv CountdownProof; do
     python3 -B scripts/lean-deps.py --lean -R "$here" -o "$work/countdown/$module.olean" "$here/$module.lean"
   done
-  # Compiled and audited (axioms, sorry, kernel replay), not only elaborated: it is indexed (F2).
-  python3 -B scripts/theorem_universe.py gate tests/roadmap/dispatch/CountdownProof.lean \
-    --root tests/roadmap/dispatch --lean-path "$work/countdown" --output-dir "$work/universe"
   python3 tests/roadmap/dispatch/mutations.py "$work/generated" "$work/mutants"
 fi
 if [ "$native" = 0 ]; then echo 'dispatch synthetic and kernel-proof regressions passed'; exit 0; fi

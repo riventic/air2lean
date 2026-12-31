@@ -243,6 +243,8 @@ printf '// mocked translation\n' > "$2"
                     ("0.17.1", ["--synthetic-only"], True, False)]:
                 log = Path(env["DISPATCH_MOCK_LOG"])
                 log.write_text("")
+                lean_deps = Path(env["DISPATCH_MOCK_LOG"] + ".lean-deps")
+                lean_deps.write_text("")
                 result = subprocess.run(["bash", str(script), *args],
                     env=dict(env, AIR2LEAN_DISPATCH_ZIG_VERSION=version),
                     capture_output=True, text=True, timeout=10)
@@ -253,9 +255,7 @@ printf '// mocked translation\n' > "$2"
                 self.assertEqual(any("Emitter.lean" in line for line in lines), synthetic)
                 self.assertEqual(any("mutations.py" in line for line in lines), synthetic)
                 self.assertEqual(sum("/generated/" in line and line.startswith("lake env lean -R") for line in lines), 13 if synthetic else 0)
-                # Compiled and audited through the theorem universe gate (F2), not only elaborated.
-                self.assertEqual(any(line.startswith("python3 -B scripts/theorem_universe.py gate tests/roadmap/dispatch/CountdownProof.lean")
-                                     for line in lines), synthetic)
+                self.assertEqual("CountdownProof.lean" in lean_deps.read_text(), synthetic)
                 # Its translation and its generated loop invariants are the committed ones.
                 self.assertEqual(any(line.startswith("translator tests/roadmap/dispatch/air ") for line in lines), synthetic)
                 self.assertIs("python3 -B scripts/invgen.py check --offline tests/roadmap/dispatch/Countdown/Inv.lean"

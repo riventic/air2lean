@@ -230,7 +230,7 @@
     "ZigLean.Env.Linux": ["ENV-01", "ENV-03"],
     "ZigLean.Env.Bytes": ["SEM-02"],
     "ZigLean.Env.Import": ["SEM-02"],
-    "ZigLean.Env.Boxhub": ["ENV-04"],
+    "ZigLean.Env.HostLog": ["ENV-04"],
     "ZigLean.Env.OsClock": ["ENV-01", "ENV-02", "OSK-01"],
     "ZigLean.Mem.Basic": ["SEM-02"],
     "ZigLean.Mem.Run": ["SEM-02", "SEM-03"],

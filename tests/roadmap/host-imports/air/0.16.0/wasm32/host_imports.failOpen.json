@@ -71,7 +71,7 @@
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
-   "column": 17
+   "column": 15
   },
   {
    "id": 3,
@@ -79,7 +79,7 @@
    "ty": 2,
    "callee": {
     "ty": 3,
-    "extern": "boxhub_panic",
+    "extern": "host_panic",
     "noreturn": false
    },
    "args": [
@@ -105,7 +105,7 @@
  ],
  "externs": [
   {
-   "name": "boxhub_panic",
+   "name": "host_panic",
    "library": "env",
    "cc": "wasm_mvp",
    "params": [
