@@ -795,8 +795,8 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
       | throw "a slice parameter without its `arg`"
     let some pa := Sem.ptrAlignOf f p | throw "a slice parameter without an alignment"
     let some (_, ia) := Sem.layoutOf f item | throw "a slice item without a layout"
-    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia,
-      narrow := narrowPtr f }
+    let narrow := narrowPtr f
+    out := out.push { idx, arg := arg.id, sliceTy := p, item, sc, ptrAlign := pa, align := Nat.min pa ia, narrow }
   pure out
 
 /-- An enum of the fragment (`scalar?`). -/
