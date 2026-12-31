@@ -2300,6 +2300,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   blocks that differ in their operands' names only, a fault (`blocks/blocks.zig`), memory operands and environment
   reads. Each mutant of a generated module fails its certificate, and so does a table of answers without a site's row or
   with another definition in it.
+* `tests/roadmap/air-semantics/copy_certificates.py`: the certificates of `mem.absorbSentinel`, which reads a slice
+  through a copy (§Locals), and two mutants of its generated code.
 * `tests/roadmap/air-semantics/os_certificates.py`: the certificates of calls of the OS rows, a function per row, on
   Linux, macOS and with libc (`osrows/`); each mutant of a generated call (its operands, its flags, its row, its result,
   its target) fails the step theorem of its function.
