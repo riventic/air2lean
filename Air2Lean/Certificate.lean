@@ -6218,8 +6218,10 @@ private def certTargets (spawn : CertSpawn) (certified : Array Func) : Array Cer
   for ((w, ctor, g, fields), kind) in spawn.targets.map (·, TaskKind.thread) ++ spawn.groups.map (·, .group) ++
       spawn.futures.map fun (w, ctor, g, fields, _) => ((w, ctor, g, fields), .future) do
     match certified.find? (·.name == w), fields.mapM (scalar? g), spawn.outside with
-    | some f, some scalars, none => covered := covered.push
+    | some f, some scalars, none =>
+      let t : CertTarget :=
         { f, ctor, fields := scalars, kind, wrapped := fields.map (isWrapped g), unions := fields.map (hasUnion g) }
+      covered := covered.push t
     | _, _, _ => others := others.push ctor
   return (covered, others)
 

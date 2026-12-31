@@ -244,6 +244,27 @@
       "filter": "takencalls.",
       "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-freestanding"]
+    },
+    {
+      "out": "fixtures/spawnargs/{version}/x86_64-linux",
+      "source": "spawnargs/spawnargs.zig",
+      "filter": "spawnargs.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fixtures/spawnargs/{version}/aarch64-linux",
+      "source": "spawnargs/spawnargs.zig",
+      "filter": "spawnargs.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux"]
+    },
+    {
+      "out": "fixtures/futureresults/{version}/x86_64-linux",
+      "source": "futureresults/futureresults.zig",
+      "filter": "futureresults.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     }
   ]
 }

@@ -920,8 +920,8 @@ is the scheduler's part, outside the function's meaning.
   and the wake of `std.Io`, `Io.Group`, `Io.checkCancel`, `Io.async`, and `await` and `cancel` of an `Io.Future`.
   An `Io.Future` is ZigLean's `Zig.Future` of a result value (`Sem.futureVal`): the runtime record of its task, and its
   result once the task has been consumed or ran in the caller. In memory it has ZigLean's dictionary
-  (`Zig.Future.instEnc`), at 64-bit pointers only. `callValue_futureAsync` (`Air2Lean/SemConc.lean`) states that
-  `Io.async` is `Zig.asyncWithPolicyC`. A thread's handle, `std.Io` and `Io.Group.init` are
+  (`Zig.Future.instEnc`), at 64-bit pointers only. `callValue_futureTask` and `futureTask_via` (`Air2Lean/CertFuture.lean`)
+  state that `Io.async` is `Zig.asyncWithPolicyC`. A thread's handle, `std.Io` and `Io.Group.init` are
   opaque values (`Value.handle`); in memory their bytes are the model handle's (row *Values in memory*), which only a
   load of the same type reads. A group with tasks is no value: its bytes name the task added last, and a load of it is
   `.unspecified`, as in the generated code (`Zig.IoGroup`). `Io.Group.init` is the type's one constant (`Sem.groupInit`).

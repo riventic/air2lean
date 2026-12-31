@@ -1134,7 +1134,7 @@ the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riv
 block (x86_64 and aarch64) through the wrapper of `ZigLean/Asm.lean` and the translator's decoded block; 102 of the 105
 functions with a block are covered, a spin hint and two device blocks stay outside with a reason. Certificates
 over assembly are open (V02).
-`std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureAsync`),
+`std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureTask`),
 and the dispatcher writes the task's result into its record; no certificate rule yet (V02).
 A call through a pointer runs a registry model at its address, with the result type of a direct call or of the exported
 signature ([PR1676](https://github.com/riventic/air2lean/pull/1676)); refused with a reason: ledger

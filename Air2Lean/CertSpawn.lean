@@ -1,4 +1,5 @@
 import Air2Lean.SemConc
+import Air2Lean.SemStruct
 
 /-!
 # Certificates of spawns: the captured values
