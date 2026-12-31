@@ -6763,7 +6763,7 @@ def mkLambdaFVarsBytes (_x : Expr) (r : Array Expr) : MetaM Expr := do
 
 /-- The offset of the pointer `p` in the arithmetic's normal form: its literal part, and the other terms of the
 sum. -/
-def offsetTerms (p : Expr) : MetaM (Int × List Expr) := do
+partial def offsetTerms (p : Expr) : MetaM (Int × List Expr) := do
   let (ctx, procs) ← arithSimpCtx
   let (r, _) ← fsimp (← mkAppM ``Zig.Ptr.off #[p]) ctx procs
   return go r.expr (0, [])
