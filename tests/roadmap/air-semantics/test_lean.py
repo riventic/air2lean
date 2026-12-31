@@ -1208,10 +1208,28 @@ def check_compares(binary, tmp):
 
 # The functions of constants/ without a certificate, and why: a word of the reason.
 CONSTANT_EXCLUDED = {'constants': {'storeDeclared': 'an error of a declared set'}, 'slices': {'partly': 'an error constant'}}
-# Mutants as in `CAST_MUTANTS`.
+# Mutants as in `CAST_MUTANTS`: another address, offset, block or length in a constant, at each position of an operand.
 CONSTANT_MUTANTS = {
-    'constants': {},
-    'slices': {},
+    'constants': {
+        'constant-address': ('noBytes', '(.ok (⟨none, 16⟩ : Zig.Ptr)', '(.ok (⟨none, 8⟩ : Zig.Ptr)'),
+        'constant-argument-offset': ('pass', 'constants_use (.ok (⟨some 0, 4⟩', 'constants_use (.ok (⟨some 0, 0⟩'),
+        'constant-stored-offset': (
+            'store', '_i1 ← Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 p0 (.ok (⟨some 0, 8⟩',
+            '_i1 ← Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 p0 (.ok (⟨some 0, 4⟩'),
+        'constant-returned-block': ('inferred', '.ret (.ok (⟨some 0, 0⟩', '.ret (.ok (⟨some 1, 0⟩'),
+        'constant-optional-null': ('storeOptional', '8 p0 (some (⟨some 0, 8⟩ : Zig.Ptr))', '8 p0 none'),
+        'constant-field-error': (
+            'row', 'result := (.ok (⟨some 1, 0⟩ : Zig.Ptr)', 'result := (.error "Bad"'),
+    },
+    'slices': {
+        'constant-empty-length': (
+            'none', '(⟨none, 16⟩ : Zig.Ptr), (0 : BitVec 64)', '(⟨none, 16⟩ : Zig.Ptr), (1 : BitVec 64)'),
+        'constant-slice-length': (
+            'name', '.ret (.ok (⟨(⟨some 2, 0⟩ : Zig.Ptr), (4 ', '.ret (.ok (⟨(⟨some 2, 0⟩ : Zig.Ptr), (3 '),
+        'constant-slice-block': ('storeUnion', '8 p0 (.ok (⟨(⟨some 5, 0⟩', '8 p0 (.ok (⟨(⟨some 4, 0⟩'),
+        'constant-slice-argument': (
+            'pass', 'slices_size (.ok (⟨(⟨some 4, 0⟩ : Zig.Ptr), (4 ', 'slices_size (.ok (⟨(⟨some 4, 0⟩ : Zig.Ptr), (5 '),
+    },
 }
 
 
