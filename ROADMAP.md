@@ -94,12 +94,12 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-Of the 22,185 functions of the committed exports that the translator accepts, the semantics covers 22,106
-(2026-12-31), and the generator writes a certificate for 13,496 (11,977 not pinned as rejected, 950 pinned, and 569
+Of the 22,906 functions of the committed exports that the translator accepts, the semantics covers 22,894
+(2026-12-31), and the generator writes a certificate for 15,495 (13,885 not pinned as rejected, 948 pinned, and 662
 need compiler metadata that the check lacks). Lean does not accept all of those
 ([certificates-not-elaborated](docs/engine-ledger.md#row-certificates-not-elaborated)): of the 970 functions pinned as rejected
-at da969df82f, 865 are accepted since #1645; all 473 of `interfaces/air` are accepted since #1677. A complete run is owed. The largest group without semantics is float
-`@divExact` with safety (18).
+at da969df82f, 865 are accepted since #1645; all 473 of `interfaces/air` are accepted since #1677. A complete run is owed. The largest groups without semantics are
+`sched_getaffinity` (4) and accesses through a `volatile` pointer (4).
 | Step | What is left | Branch |
 |---|---|---|
 | 1 | Census of what is missing on both sides | done |
