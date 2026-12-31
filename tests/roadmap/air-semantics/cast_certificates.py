@@ -5,8 +5,8 @@
     python3 -B tests/roadmap/air-semantics/cast_certificates.py BINARY
 
 Up to Zig 0.16 such a `@bitCast` reads the value's bytes in memory (`Sem.reprCast`), from Zig 0.17 on its logical bits
-(`Sem.packedBitCast`). `CHECKED` has the functions of the exports of every version, little- and big-endian. Lean checks
-their certificates, and each mutant of the generated module must fail at its function's step theorem. The runner is
+(`Sem.packedBitCast`). `CHECKED` has the functions of the exports of every version, little- and big-endian and 32-bit. Lean checks the
+certificates of the last export of a row, and each mutant of the generated module must fail at its function's step theorem. The runner is
 test_lean.py's.
 """
 from pathlib import Path
@@ -38,6 +38,8 @@ CHECKED = [
         'logical-cast-reversed': ('bytesToU32', 'Zig.BitCast.ofLanes (p0)', 'Zig.BitCast.ofLanes (p0.reverse)'),
         'logical-cast-nan-bits': (
             'f32ToBytes', '(Zig.Float.toBits? (p0) : Zig.Result (BitVec 32))', '(pure (0 : BitVec 32) : Zig.Result (BitVec 32))')}),
+    (('air-semantics', [f'fixtures/casts/{v}/{t}' for v in VERSIONS for t in ('s390x-linux', 'wasm32-freestanding', 'x86_64-linux')],
+      'casts', ['toBytes']), {}),
     (('illegal-behavior', [f'align-air/{v}' for v in VERSIONS], 'aligncast', ['sliceAlign']), {
         'slice-align-unchecked': ('sliceAlign', 'Zig.checkAlign 8', 'Zig.checkAlign 1')}),
 ]
