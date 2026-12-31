@@ -2140,7 +2140,7 @@ python3 -B tests/roadmap/air-semantics/census.py exports                       #
 ```
 
 On 2026-12-31: 22901 functions in 1549 translations, 716 of them rejected and 22185 accepted. `Sem` covers
-22167 of the accepted ones. The generator writes a certificate for 13522. That is an upper bound, not the number that
+22177 of the accepted ones. The generator writes a certificate for 13522. That is an upper bound, not the number that
 Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
 with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 569 of the
@@ -2420,9 +2420,7 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-31 (a function counts
 under each of its reasons; in parentheses: by this reason only): a union in memory whose tag has padding bits, at a
-backend whose padding rule is unknown, 6 (6), `sched_getaffinity` 4 (4), an access through a `volatile` pointer, which is
-a device's (`Zig.vload`, `Zig.vstore`), 4 (4), the assembly of a device contract 2 (2), a union without a stored tag
-1 (1) and a spin hint 1 (1).
+backend whose padding rule is unknown, 6 (6), a union without a stored tag 1 (1) and a spin hint 1 (1).
 
 Missing certificates, by the first reason of each function: a callee outside the fragment 2443, an operand outside it 1264,
 a certificate that Lean rejects 950 (`certificate-failures.json`), an access through a pointer outside it 984, a local that

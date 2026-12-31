@@ -3,20 +3,14 @@
  "semantics": {
   "`set_union_tag` of a tagged union whose layout is not the compiler's rule (stage 4)":
    {"noreturn-variants": 1},
-  "`volatile` pointers: an access is a device's (`Zig.vload`, `Zig.vstore`; not staged)":
-   {"volatile-effects": 4},
   "a spin hint: a scheduling point of the thread model (`Zig.spinLoopHintC`, not staged)":
    {"idle-loops": 1},
   "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)":
    {"examples/variants": 6, "noreturn-variants": 1},
   "an enum in memory whose tag has no memory encoding at this target (not staged)":
    {"examples/variants": 3},
-  "assembly outside the allowlist: a device event of a device contract, whose meaning is its trace (not staged)":
-   {"volatile-effects": 2},
   "fields of packed structs and unions (stage 4)":
-   {"noreturn-variants": 1},
-  "the CPU mask (`sched_getaffinity`): a sequential function gets no OS environment (not staged)":
-   {"air-semantics": 4}},
+   {"noreturn-variants": 1}},
  "certificates": {
   "`aggregateInit` of a value carried as bytes":
    {"std-sha2": 8, "undef-operands": 32, "undef-values": 23},
@@ -208,7 +202,7 @@
    {"address-reuse": 4, "alloc-arena": 94, "alloc-budget": 26, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 18, "alloc-translated": 168, "alloc-wrappers": 6, "allocation-policy": 62, "big-endian": 78, "byte-sentinel": 24, "c-libc": 12, "callbacks": 23, "cond-cancel": 12, "cond-late": 9, "cond-timed": 51, "cond-timeout": 8, "deadline-budget": 2, "detached-threads": 4, "emit-large": 18, "env-boundaries": 16, "event-reuse": 32, "event-timed": 31, "examples/lists": 51, "examples/sync": 26, "examples/threadsync": 66, "extern-abi": 27, "global-init": 50, "interfaces": 528, "io-clock": 42, "io-open": 31, "io-threaded": 92, "lang-long-tail": 96, "loop-tactics": 29, "noalias": 6, "perf-budgets": 19, "pointer-atomics": 27, "pointer-bytes": 4, "pointer-width": 38, "std-sha2": 40, "thread-rwlock": 128, "try-pointers": 15, "tuple-memory": 12, "two-locks": 5, "undef-locals": 2, "undef-operands": 4, "undef-values": 78, "union-field-write": 2, "volatile-effects": 1},
   "calls `…`: `Io.async` and `Io.Future` have no certificate rule (V02)":
    {"futures": 26, "opaque-pointers": 16},
-  "calls `…`: the CPU mask (`sched_getaffinity`): a sequential function gets no OS environment (not staged)":
+  "calls `…`: the CPU mask in a sequential function, whose certificate gets no OS environment (not staged)":
    {"air-semantics": 4},
   "can call `…` through a pointer, a registry model without a direct call":
    {"callbacks": 19},
