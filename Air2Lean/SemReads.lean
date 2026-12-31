@@ -1004,8 +1004,7 @@ theorem sched_getaffinity (os : Os.Env) (pid : BitVec 32) (size : BitVec 64) (se
   unfold Os.Linux.sched_getaffinity
   split
   · exact throw_bind ..
-  · rw [pure_bind]
-    exact (storeBytes ..).bind fun _ => .pure _
+  · exact (storeBytes ..).bind fun _ => .pure _
 
 /-! An event of the declared device reads and extends the trace, which is no footprint and no clock. -/
 

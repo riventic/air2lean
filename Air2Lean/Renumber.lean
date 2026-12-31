@@ -1147,8 +1147,10 @@ theorem isAsmEvent_renFlat (ρ : InstId → InstId) (d : Option DeviceContract) 
     have hs : (Op.asm source vol clobbers (outputs.map (renAsm ρ)) (inputs.map (renAsm ρ))).isSpinHint =
         (Op.asm source vol clobbers outputs inputs).isSpinHint := by
       cases vol <;> simp [Op.isSpinHint, Array.isEmpty]
+    have ho' : (outputs.map (renAsm ρ)).all (·.ref.isNone) 0 outputs.size = outputs.all (·.ref.isNone) := by
+      rw [← ho, Array.size_map]
     simp only [renFlat] at he ⊢
-    simp only [Op.isAsmEvent, Op.isDeclaredAsm, Op.isDeviceAsm, Op.isEnvReadAsm, he, hc, ho, hs, Array.size_map]
+    simp only [Op.isAsmEvent, Op.isDeclaredAsm, Op.isDeviceAsm, Op.isEnvReadAsm, he, hc, ho', hs, Array.size_map]
   all_goals rfl
 
 theorem asmWord_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} (o : AsmOperand)
@@ -1157,18 +1159,26 @@ theorem asmWord_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} (o :
   · rfl
   · simp only [asmWord, renAsm, Option.map_some, (h r rfl).1]
 
+/-- The step of a declared block reads only the inputs. -/
+theorem envStep?_asm_congr (ρ : InstId → InstId) (w : ProgramEnv) (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId) (ty : TyId)
+    (source : String) (vol : Bool) (clobbers : Array String) (outs ins : Array AsmOperand)
+    (h : ∀ o ∈ ins.toList, ∀ v, o.ref = some v → Agree ρ f E₁ E₂ v) :
+    envStep? w f E₁ ⟨id₁, ty, renFlat ρ (.asm source vol clobbers outs ins)⟩ =
+      envStep? w f E₂ ⟨id₂, ty, .asm source vol clobbers outs ins⟩ := by
+  have he := isAsmEvent_renFlat ρ w.device f.dialect.arch (.asm source vol clobbers outs ins)
+  have ho : (outs.map (renAsm ρ)).isEmpty = outs.isEmpty := by simp [Array.isEmpty]
+  have hw := mapM_map_congr (renAsm ρ) (asmWord f E₁) (asmWord f E₂) ins.toList fun o ho => asmWord_congr o (h o ho)
+  simp only [renFlat] at he
+  simp only [renFlat, envStep?, he, deviceAsm, ho, Array.toList_map, hw]
+
 /-- A step on the program's device reads the environment only through its operands. -/
 theorem envStep?_congr (ρ : InstId → InstId) (w : ProgramEnv) (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId)
     (ty : TyId) (op : Op) (h : ∀ v ∈ topVals op, Agree ρ f E₁ E₂ v) :
     envStep? w f E₁ ⟨id₁, ty, renFlat ρ op⟩ = envStep? w f E₂ ⟨id₂, ty, op⟩ := by
   cases op
   case asm source vol clobbers outs ins =>
-    have he := isAsmEvent_renFlat ρ w.device f.dialect.arch (.asm source vol clobbers outs ins)
-    have ho : (outs.map (renAsm ρ)).isEmpty = outs.isEmpty := by simp [Array.isEmpty]
-    have hw := mapM_map_congr (renAsm ρ) (asmWord f E₁) (asmWord f E₂) ins.toList fun o ho => asmWord_congr o
-      fun v hv => h v (List.mem_filterMap.2 ⟨o, List.mem_append_right _ ho, hv⟩)
-    simp only [renFlat] at he
-    simp only [renFlat, envStep?, he, deviceAsm, ho, Array.toList_map, hw]
+    exact envStep?_asm_congr ρ w f E₁ E₂ id₁ id₂ ty source vol clobbers outs ins fun o ho v hv =>
+      h v (List.mem_filterMap.2 ⟨o, List.mem_append_right _ ho, hv⟩)
   case load | store | ptrElemVal | fieldPtr | ptrAdd | elemPtr =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
@@ -4318,8 +4328,11 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     | true =>
       cases op <;> first
         | (cases hm; done)
-        | (simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody]
-           exact sim_default hρ (sim_renV (sim_asmStep hρ hinv id ty hi) hid) hok ih')
+        | (simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody, evalStep, atomicOp, asmOp,
+             Bool.false_eq_true, reduceIte] at hok ⊢
+           exact sim_default hρ (sim_onEnv (envStep?_asm_congr ρ _ _ _ _ _ _ _ _ _ _ _ _ fun o ho v hv =>
+             agree_of_clear hρ hinv v fun _ ha => hi.asmInput ha ho hv) (sim_renV (sim_asmStep hρ hinv id ty hi)
+               (ok_mono (ok_asmStep ..) fun _ => renV_of_noCell ρ))) hok ih')
     | false =>
     have hev : (evalStep c.prog.toProgramEnv c.func (renEnv ρ env) ⟨ρ id, ty, renFlat ρ op⟩ : StateT Frame M Value) =
         evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ :=
