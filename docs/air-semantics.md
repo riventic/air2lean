@@ -608,7 +608,7 @@ the generated code reads a word for it (`(← Zig.undefPtr)`), in operand order,
 which `Sem.undefPtrProgram` writes that read as an instruction, the cast of the `undefined` pointer to its own type. The
 constant around the pointer is made of its parts there, so the rules of `aggregate_init`, `wrap_optional`,
 `wrap_errunion_payload` and `union_init` hold for a constant of any depth, and the cast needs one fact, that it is
-such a read (`undefCast`, `Certificate.pointerFacts`). The certificate's report lists these functions too: the pass is
+such a read (`Func.admitsUndefPtr`, `Certificate.pointerFacts`). The certificate's report lists these functions too: the pass is
 trusted for them. An argument that no function reads (`Zig.undefArg`) has no certificate.
 
 ### Floats

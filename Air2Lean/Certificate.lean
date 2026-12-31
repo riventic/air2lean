@@ -1717,11 +1717,9 @@ def pointerFacts (f : Func) : Array (String × String × String) :=
         | some (some (n, a)) => #[(s!"parent{c}", s!"Sem.parentCheck? · {c}", s!"some (some ({n}, {a}))")]
         | none => #[]
       | none => #[]
-    -- The cast that reads the word of an `undefined` pointer (`Sem.castPtr`).
-    | .bitcast _ (.undef t) => match Sem.castAlign? f (some t) i.ty with
-      | some b => if !Sem.readsUndefPtr f i then #[] else
-        #[(s!"undefCast{t}_{b}", s!"Sem.undefCast · (.undef {t}) {b}", "true")]
-      | none => #[]
+    -- The cast that reads the word of an `undefined` pointer (`Sem.undefCast`).
+    | .bitcast _ (.undef t) =>
+      if Sem.readsUndefPtr f i then #[(s!"undefPtr{t}", s!"(·).admitsUndefPtr {t}", "true")] else #[]
     | .runtimeNavPtr g => match Sem.navKey? f g i.ty with
       | some k => #[(s!"nav{g}_{i.ty}", s!"Sem.navKey? · {g} {i.ty}", s!"some {k}")]
       | none => #[]
