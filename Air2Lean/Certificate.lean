@@ -2766,9 +2766,10 @@ def certModel (program : Program) (name : String) : Except String CertModel := d
   let some (f, ret) := program.callRet? name | throw "a registry model without a direct call and without a signature"
   let some source := program.funcs.findIdx? (·.name == f.name) | throw "a registry model whose caller the program does not have"
   let insts := allInsts f.body
-  let params ← match insts.findSome? fun i => match i.op with
-      | .call (.func n ..) as => if n == name then some as else none
-      | _ => none with
+  let direct := insts.findSome? fun i => match i.op with
+    | .call (.func n ..) as => if n == name then some as else none
+    | _ => none
+  let params ← match direct with
     | some args => ModelRegistry.argumentTypeIds (ModelRegistry.valueTypeIndex f.types insts) args
     | none => takenParams program f name
   let func := { f with name, params, ret, body := #[] }
