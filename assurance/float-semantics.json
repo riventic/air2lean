@@ -83,6 +83,8 @@
     "Interfaces.ScalarsSpec::Interfaces.ScalarsSpec.appendExt80_grant": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "Interfaces.ScalarsSpec::Interfaces.ScalarsSpec.makeExt80_spec": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "Interfaces.ScalarsSpec::Interfaces.ScalarsSpec.resizeExt80_grant": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "Proof::Partial.dot_total": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "Proof::Partial.horner_total": {"semantics": "fast-envelope", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "Proof::Fold.Proof.horner_total": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "RtFloats::RtFloats.mul_f128_0_0_14_1": {"semantics": "compiler-rt", "zig_versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
     "RtFloats::RtFloats.mul_f128_1_0_14_1": {"semantics": "compiler-rt", "zig_versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
