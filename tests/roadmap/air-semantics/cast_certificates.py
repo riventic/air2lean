@@ -64,8 +64,8 @@ def check_refused(binary, tmp):
     air = test_lean.ROOT / 'tests/roadmap/big-endian/air/0.15.2'
     (tmp / 'air').mkdir()
     shutil.copy(air / 's390x-linux/big_endian.u32ToBytes.json', tmp / 'air')
-    for name in REFUSED:
-        shutil.copy(air / f'err_casts/s390x-linux/err_casts.{name}.json', tmp / 'air')
+    for file in ('error-table.air2lean', *(f'err_casts.{name}.json' for name in REFUSED)):
+        shutil.copy(air / 'err_casts/s390x-linux' / file, tmp / 'air')
     _, cert, certified = test_lean.certify(binary, tmp / 'air', tmp, 'Refused', '')
     assert certified == ['big_endian.u32ToBytes'], certified
     for name, types in REFUSED.items():
