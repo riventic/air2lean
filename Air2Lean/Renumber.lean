@@ -1598,9 +1598,6 @@ theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe 
       evalMem f env ⟨id, ty, .bitcast safe (.inst a)⟩ = StateT.lift (pure v) := by
   have ho : operand f env (.inst a) = pure v := by simp only [operand, ha]
   have hty : operandTy env (.inst a) = some u := by simp only [operandTy, ha, Option.map_some]
-  have hpo : ptrOperand f env (.inst a) = stuck := by
-    simp only [ptrOperand, hty, ho, pure_bind]
-    rcases hv with rfl | ⟨_, _, rfl⟩ <;> split <;> first | rfl | (rename_i h; cases h)
   have hco : castOperand f env (.inst a) = stuck := by
     simp only [castOperand, hty, ho, pure_bind]
     rcases hv with rfl | ⟨_, _, rfl⟩ <;> split <;> first | rfl | (rename_i h; cases h)
