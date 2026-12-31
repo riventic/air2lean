@@ -534,6 +534,7 @@
     "ZigLean.Sep.Inv.TSum": [],
     "ZigLean.Sep.Inv.Fill": [],
     "ZigLean.Sep.Inv.Fold": [],
+    "ZigLean.Sep.Inv.FastFold": ["MTH-01"],
     "ZigLean.Sep.Sync.CondInv": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Sync.Cond": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Std.IoCond": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],

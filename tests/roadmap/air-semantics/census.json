@@ -24,11 +24,11 @@
   "casts other than integer to integer, between an integer and a float, between pointers, between a pointer and its address, between slices, between error sets, in memory (`coerces`) and between the bytes of values (`reprCast`) (stage 4)":
    {"lang-long-tail": 3, "vector-layouts": 4},
   "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)":
-   {"fast-math": 12},
+   {"fast-math": 12, "loop-tactics": 8},
   "fields of packed structs and unions (stage 4)":
    {"noreturn-variants": 1},
   "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)":
-   {"fast-math": 63},
+   {"fast-math": 63, "loop-tactics": 8},
   "float `@divExact` with safety: the generated code makes an inexact quotient illegal behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)":
    {"examples/floatops": 16, "illegal-behavior": 1, "perf-budgets": 1},
   "optionals in memory (stage 4)":
@@ -85,7 +85,7 @@
   "a local that an assembly block writes: `Locals` in the generated code, a stack block in the semantics":
    {"asm-a64": 12, "asm-effects": 11, "asm-identity": 6, "examples/asm": 4, "perf-budgets": 1},
   "a local that the translator and the semantics place differently":
-   {"address-reuse": 1, "alloc-arena": 45, "alloc-budget": 6, "alloc-fba": 12, "alloc-pools": 4, "alloc-slots": 4, "alloc-translated": 64, "alloc-wrappers": 4, "allocation-policy": 13, "architecture-audit": 2, "big-endian": 28, "build-modes": 2, "byte-sentinel": 4, "cond-broadcast": 2, "cond-cancel": 10, "cond-late": 6, "cond-timed": 2, "cond-timeout": 5, "deadline-budget": 2, "emit-large": 9, "enc-exactness": 1, "env-boundaries": 12, "event-reuse": 1, "event-timed": 2, "examples/layout": 10, "examples/lists": 7, "examples/sync": 14, "examples/threadsync": 1, "examples/variants": 5, "global-init": 2, "interfaces": 224, "io-open": 6, "io-threaded": 22, "lang-long-tail": 19, "loop-tactics": 14, "nan-bits": 2, "noalias": 1, "packed-casts": 17, "perf-budgets": 11, "pointer-atomics": 9, "pointer-bytes": 2, "pointer-width": 2, "union-values": 4},
+   {"address-reuse": 1, "alloc-arena": 45, "alloc-budget": 6, "alloc-fba": 12, "alloc-pools": 4, "alloc-slots": 4, "alloc-translated": 64, "alloc-wrappers": 4, "allocation-policy": 13, "architecture-audit": 2, "big-endian": 28, "build-modes": 2, "byte-sentinel": 4, "cond-broadcast": 2, "cond-cancel": 10, "cond-late": 6, "cond-timed": 2, "cond-timeout": 5, "deadline-budget": 2, "emit-large": 9, "enc-exactness": 1, "env-boundaries": 12, "event-reuse": 1, "event-timed": 2, "examples/layout": 10, "examples/lists": 7, "examples/sync": 14, "examples/threadsync": 1, "examples/variants": 5, "global-init": 2, "interfaces": 224, "io-open": 6, "io-threaded": 22, "lang-long-tail": 19, "loop-tactics": 16, "nan-bits": 2, "noalias": 1, "packed-casts": 17, "perf-budgets": 11, "pointer-atomics": 9, "pointer-bytes": 2, "pointer-width": 2, "union-values": 4},
   "a loop in a function with a parameter of a tagged union":
    {"cond-timeout": 1, "io-threaded": 2},
   "a loop over a tagged union":
@@ -117,11 +117,11 @@
   "a read-only copy, a value in the semantics and a local of the translator":
    {"big-endian": 24, "pointer-width": 4},
   "a register local inside a nested body":
-   {"alloc-arena": 5, "alloc-translated": 8, "c-libc": 1, "c-ptr-arith": 90, "emit-large": 1, "extern-abi": 2, "loop-tactics": 20},
+   {"alloc-arena": 5, "alloc-translated": 8, "c-libc": 1, "c-ptr-arith": 90, "emit-large": 1, "extern-abi": 2, "loop-tactics": 24},
   "a register local set after a loop":
-   {"allocation-policy": 3, "c-libc": 1, "examples/lists": 3, "extern-abi": 1, "perf-budgets": 1},
+   {"allocation-policy": 3, "c-libc": 1, "examples/lists": 3, "extern-abi": 1, "loop-tactics": 2, "perf-budgets": 1},
   "a register local set late in a function with a loop":
-   {"env-boundaries": 2, "examples/slices": 4, "extern-abi": 8, "lang-long-tail": 4, "loop-tactics": 12, "perf-budgets": 1, "wasm-correspondence": 4},
+   {"env-boundaries": 2, "examples/slices": 4, "extern-abi": 8, "lang-long-tail": 4, "loop-tactics": 14, "perf-budgets": 1, "wasm-correspondence": 4},
   "a result of the packed struct `…`":
    {"air-semantics": 12, "packed-casts": 4},
   "a return type that is not an integer, float, bool, vector, enum, error, plain pointer, slice, void, or a struct or tagged union of these, or an optional or error union of one":
@@ -197,7 +197,7 @@
   "an escaping local allocated in or after a loop":
    {"array-values": 2, "cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/threadsync": 5, "extern-abi": 2, "loop-tactics": 2},
   "an instruction outside the fragment: `fastUn`":
-   {"fast-math": 55},
+   {"fast-math": 55, "loop-tactics": 8},
   "an instruction outside the fragment: `vectorStoreElem`":
    {"lang-long-tail": 8, "pointer-width": 2, "vector-layouts": 3},
   "an item load outside the fragment":

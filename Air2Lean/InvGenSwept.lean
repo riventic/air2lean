@@ -288,6 +288,8 @@ structure Parts where
   frameText : Array String
   /-- The step's hypotheses, its first tactics and the rules it is walked with. -/
   hyps : String
+  /-- What the caller shows at the locals `s` of an iteration: hypotheses of the step, named `hp0`, `hp1`, …. -/
+  owed : Array String := #[]
   first : String := ""
   uses : Array String
   /-- The recursion depth that the definitions need, if more than usual (a table written out). -/
@@ -329,8 +331,10 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
     o.exitPlace ++ o.kept)] ++ o.swept ++ frameText)
   let unsaid := if changed.isEmpty then "" else
     s!"\nNothing is said of {", ".intercalate (changed.map (s!"`{·}`")).toList}, which an iteration changes."
+  let owes := if o.owed.isEmpty then "" else
+    s!"\nThe caller's walk of an iteration shows: {", and ".intercalate (o.owed.map (s!"`{·}`")).toList}."
   let deep := if o.depth ≤ 512 then "" else s!"set_option maxRecDepth {o.depth} in\n"
-  let out := s!"{o.items}{deep}/-- The invariant of `{name}`, {o.says}. `s0` holds the locals at loop entry.{unsaid} -/\n\
+  let out := s!"{o.items}{deep}/-- The invariant of `{name}`, {o.says}. `s0` holds the locals at loop entry.{unsaid}{owes} -/\n\
     @[fsym_inv] def {name}.inv {o.binders}(s0 s : {loc}) : FAssn :=\n  {inv}\n\n\
     {deep}/-- The exit of `{name}`: {o.exitSays}. -/\n\
     @[fsym_inv] def {name}.post {o.binders}(s0 : {loc}) (r : {← text o.ε} × {loc}) : FAssn :=\n  {post}\n"
@@ -341,13 +345,15 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
   let out := if !o.total then out else s!"{out}\n/-- The measure of `{name}`: {o.measSays}. -/\n\
     @[fsym_inv] def {name}.meas {bodyBinders}(s : {loc}) : Nat :=\n  {o.meas}\n"
   let less := if o.total then s!"⟪{q name}.meas {bodyArgs}r.2 < {q name}.meas {bodyArgs}s⟫ ⋆ " else ""
+  let hps := (Array.range o.owed.size).map (s!"hp{·}")
+  let owed := String.join ((hps.zip o.owed).map fun (h, φ) => s!"({h} : {φ}) ").toList
   let residuals ← stepResiduals ns s!"{out}\n\
     set_option fsym.report true in\n\
     set_option maxHeartbeats {stepHeartbeats} in\n{deep}\
-    theorem {name}.step {o.tbinders}{o.hyps}(s0 s : {loc}) :\n    \
+    theorem {name}.step {o.tbinders}{o.hyps}(s0 s : {loc}) {owed}:\n    \
       {triple} ({q name}.inv {o.args}s0 s) (({run}).run s)\n      \
       (fun r => if {q (relName ns again)} r.1 then {less}{q name}.inv {o.args}s0 r.2 else {q name}.post {o.args}s0 r) := by\n  \
-      {o.first}unfold {q name} {q name}.inv {q name}.post{if o.total then s!" {q name}.meas" else ""}\n  fsym [{", ".intercalate o.uses.toList}]\n"
+      {o.first}unfold {q name} {q name}.inv {q name}.post{if o.total then s!" {q name}.meas" else ""}\n  fsym [{", ".intercalate (o.uses ++ hps).toList}]\n"
   if let some r := residuals[0]? then
     let part (k f : String) := ((r.getObjValD k).getObjValAs? String f).toOption.getD ""
     let goal := part "goal" "text"

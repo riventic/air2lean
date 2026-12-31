@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 380 rows, 98 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 380 rows, 97 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -120,7 +120,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-model-auto-result](#row-sem-model-auto-result) | The interpreter refuses a registry model of a Zig function that is reached through its address alone | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [sem-model-beside-bytes](#row-sem-model-beside-bytes) | The interpreter refuses a pointer call that can reach a registry model and a function that carries a value as bytes | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
 | [sem-translated-model-cut](#row-sem-translated-model-cut) | Under `--io-model translated` the interpreter takes a registry model behind a pointer for a cut function | V01, claude/v01-model-pointer (2026-12-30) | - | None: nothing works around it. |
-| [sift-down-list-cost](#row-sift-down-list-cost) | The walk of a sift down over a list takes minutes | P09, #1668 (2026-12-30) | - | - |
 | [runtime-root-conc-logic](#row-runtime-root-conc-logic) | The runtime root still reaches the proofs of the schedule logic | coordinator, #1675 (2026-12-30) | - | - |
 
 ## Closed rows
@@ -409,6 +408,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-open-interface-call](#row-sem-open-interface-call) | The interpreter has no meaning for a call through a pointer of an open interface |
 | [sem-converted-indirect-call](#row-sem-converted-indirect-call) | The interpreter refuses a call through a pointer whose type an extern call converts |
 | [sem-model-behind-pointer](#row-sem-model-behind-pointer) | The interpreter refuses a call through a pointer that can reach a registry model |
+| [sift-down-list-cost](#row-sift-down-list-cost) | The walk of a sift down over a list takes minutes |
 
 ## Shared mechanisms
 
@@ -3548,7 +3548,7 @@ Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). 
 
 Status: **open**. Requester: P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25).
 
-Progress: Open. `air2lean-invgen` refuses `Callbacks.forEach.loop7` (tests/roadmap/callbacks, `for (xs) |*x| if (!cb(ctx, x)) return false`) with "a call": its body calls `Zig.callM`, an `if` over the program's functions whose address is taken, `.illegal` else. Two things are missing, and the loop needs both. (1) The generator: the families that call (consume, keep, offer, sweep) take the contract of a named function (`--spec`, `--contract`); none takes a contract of what a function pointer points to (`Zig.FnSpec` under `Table.callOr`, as tests/roadmap/interfaces/Interfaces/CallbacksSpec.lean states one). (2) The statement: `forEach_spec` speaks of every returning run from every memory, where `ctx` may be dead or alias the items, over `CallbackContract.Holds` (what a call leaves unchanged block by block, `Kept`). A triple owns `ctx` apart from the items, so a generated `FTriple` invariant proves a weaker statement and cannot replace the hand-written `Kept ctx before m`. `FTriple.of_contract` turns an `External.Contract` into a triple; `CallbackContract.Holds` has no such rule.
+Progress: Open. `air2lean-invgen` refuses `Callbacks.forEach.loop7` (tests/roadmap/callbacks, `for (xs) |*x| if (!cb(ctx, x)) return false`) with "a call": its body calls `Zig.callM`, an `if` over the program's functions whose address is taken, `.illegal` else. Two things are missing, and the loop needs both. (1) The generator: the families that call (consume, keep, offer, sweep) take the contract of a named function (`--spec`, `--contract`); none takes a contract of what a function pointer points to (`Zig.FnSpec` under `Table.callOr`, as tests/roadmap/interfaces/Interfaces/CallbacksSpec.lean states one). (2) The statement: `forEach_spec` speaks of every returning run from every memory, where `ctx` may be dead or alias the items, over `CallbackContract.Holds` (what a call leaves unchanged block by block, `Kept`). A triple owns `ctx` apart from the items, so a generated `FTriple` invariant proves a weaker statement and cannot replace the hand-written `Kept ctx before m`. `FTriple.of_contract` turns an `External.Contract` into a triple; `CallbackContract.Holds` has no such rule. 2026-12-30 (claude/p09-callback-loop): still open. The lane took the dot products of `fast-math` first (4 loops, no statement changes); this loop needs the decision on the statement, and `solveUntil` of `deadline-budget` calls through a pointer too.
 
 Request: An observer family: a counted loop over the items of a slice that calls a function pointer with a contract at each item and leaves at its answer. The invariant is the contract's state after the items so far (a fold over them, or the state unchanged for an observer), with the exit at the first item that is refused. Its `fsym` part is a rule from a callback contract over owned memory to the triple of `Zig.callM`, for every pointer that has the contract. Whether `forEach_spec` may be restated over owned memory is a decision about the public statement.
 
@@ -4425,11 +4425,13 @@ Deletion plan: None: nothing works around it.
 <a id="row-sift-down-list-cost"></a>
 ### #sift-down-list-cost The walk of a sift down over a list takes minutes
 
-Status: **open**. Requester: P09, #1668 (2026-12-30).
+Status: **closed**. Requester: P09, #1668 (2026-12-30).
 
-Progress: Not started.
+Historical note: DONE (claude/fsym-walk-cost): the four walks of `tests/roadmap/loop-tactics/sift` take 217,000 heartbeats, before 1,106,000 (`trace.fsym.total`; 83 s, before 269 s, on p2 under load). The cause was not the premises of the list rules but the congruence of atoms (`atomCongr`): it checked the type of each rewritten term, which compares the bound proofs of two item reads by unfolding both. It now decides from the function's argument types where a side can be replaced (`occurs`), and the type check is the last resort. The list rules are unchanged. Regression: `sifted_down` and `sift_right` in tests/roadmap/sep-auto/SepAuto/AtomCongr.lean, under a heartbeat limit.
 
 Request: In a function that pops a heap in a slice, the goals `SiftDown …` and `SiftedDown …` of the inner loop (`list_*` in `ZigLean/Sep/Inv/Sift.lean`) take 2.5 of the 2.6 million heartbeats that the walk spends in arithmetic (about 7 minutes on neo, under load), one goal up to 510,000 (`trace.fsym.prof`); `omega` has less than 2% of it. With the same loop over a region, all proofs of the fixture take 85 seconds together. The likely cause: the list rules write a child's place as `2 * i + 1` in their premises, so each rule that fails normalizes them against all facts, while the region rules take the place from a `HasItem` hypothesis. Wanted: list rules whose premises fix the places the same way.
+
+Deletion plan: None: nothing works around it.
 
 <a id="row-runtime-root-conc-logic"></a>
 ### #runtime-root-conc-logic The runtime root still reaches the proofs of the schedule logic
