@@ -22,19 +22,13 @@ namespace Air2Lean
 
 /-! ### The alignment of a pointer to a function
 
-`ptrAlign?` tells a pointer to a function by the name of its type (`isFnTy`), a test on a string that `simp` does not
+`fnPtrAlign?` tells a pointer to a function by the name of its type (`isFnTy`), a test on a string that `simp` does not
 evaluate. A certificate gives the function pointers of a type table as numbers, which the kernel checks once. -/
 
 /-- `a` for a type in `ts`. -/
 def alignIn (a : Option Nat) : List TyId → TyId → Option Nat
   | [], _ => none
   | x :: ts, t => if t = x then a else alignIn a ts t
-
-/-- `ptrAlign?` where `ts` are the pointers to functions. -/
-def ptrAlignIn (layouts : Array Layout) (arch : String) (ts : List TyId) (t : TyId) : Option Nat :=
-  match (layouts[t]?).bind (·.ptrAlign) with
-  | some a => some a
-  | none => alignIn (fnAlign? arch) ts t
 
 /-- `ts` are the pointers to functions of `types`. -/
 def fnPtrsAre (types : Array Ty) (ts : List TyId) : Bool :=
@@ -50,9 +44,8 @@ theorem alignIn_eq (a : Option Nat) (ts : List TyId) (t : TyId) :
     · subst h; simp
     · simp [h, ih]
 
-theorem ptrAlign?_table {types : Array Ty} {layouts : Array Layout} {arch : String} {ts : List TyId}
-    (h : fnPtrsAre types ts = true) (t : TyId) :
-    ptrAlign? types layouts arch t = ptrAlignIn layouts arch ts t := by
+theorem fnPtrAlign?_table {types : Array Ty} {ts : List TyId} (h : fnPtrsAre types ts = true) (arch : String)
+    (t : TyId) : fnPtrAlign? types arch t = alignIn (fnAlign? arch) ts t := by
   have ⟨hs, ht⟩ := (Bool.and_eq_true _ _).mp h
   have same : (fnPtrTyName? types t).isSome = ts.contains t := by
     by_cases lt : t < types.size
@@ -63,10 +56,7 @@ theorem ptrAlign?_table {types : Array Ty} {layouts : Array Layout} {arch : Stri
         | false => rfl
         | true => exact absurd (of_decide_eq_true (List.all_eq_true.mp hs t (List.contains_iff_mem.mp hc))) lt
       rw [out]; simp [fnPtrTyName?, none']
-  unfold ptrAlign? ptrAlignIn
-  cases (layouts[t]?).bind (·.ptrAlign) with
-  | some a => rfl
-  | none => simp only [alignIn_eq, same]
+  simp only [fnPtrAlign?, alignIn_eq, same]
 
 /-- What a call through a pointer to the type `tn` can run: nothing if `tn` is no function type. `opens`: the program's
 open types (`Func.openFnTys`). -/
@@ -271,17 +261,7 @@ def castsFnPtr (f : Func) : Bool :=
     | .bitcast _ a => bare i.ty || (Sem.valTy tyOf a).any bare
     | _ => false
 
-/-- The alignments that the pointer types of `f` assert (`ptrAlign?_table`), if a cast in it reads one of a
-function. `air`: the AIR of `f` in the certificate. -/
-def fnAlignFacts (f : Func) (air : String) : Array String :=
-  if !castsFnPtr f then #[] else
-    let ts := (List.range f.types.size).filter fun t => (fnPtrTyName? f.types t).isSome
-    #[s!"theorem {air}_ptrAlign (t : Nat) : ptrAlign? {air}.types {air}.layouts {air}.dialect.arch t =",
-      s!"    ptrAlignIn {air}.layouts {air}.dialect.arch {ts} t := ptrAlign?_table (by decide +kernel) t",
-      -- `↓`: before `simp` opens the function (`Certificate.localFacts`).
-      s!"attribute [local air_sem ↓] {air}_ptrAlign", ""]
-
 end Air2Lean.Certificate
 
 /-! The step of a call through a pointer and of a cast to one, for the certificates' simp set. -/
-attribute [air_sem] Air2Lean.Sem.callPtr Air2Lean.Sem.Value.asPtr Air2Lean.ptrAlignIn Air2Lean.alignIn
+attribute [air_sem] Air2Lean.Sem.callPtr Air2Lean.Sem.Value.asPtr Air2Lean.alignIn
