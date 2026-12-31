@@ -1196,6 +1196,29 @@ down with the index, a distance that the loop changes, two stores into one array
 Clients: the length's bytes that `final` of SHA-2 stores from the buffer's end (SHA-256 and SHA-512, the two hand-written
 invariants are deleted), `digits` and `reversed` of `loop-tactics/digest`, and `powers` of `loop-tactics/indexed`.
 
+**Values folded by operations that may fail.** A checked product (`p *= x`) or a flagged float operation (`s += x * y`
+under `@setFloatMode(.optimized)`) has a value only under a premise: that the product does not overflow, that the
+expression `Fits`. The family takes the value from an equation with premises (`--contract Zig.mul_unsigned_of_lt`, or the
+equations of `ZigLean/Sep/Inv/FastFold.lean`), so the step of the fold is a term as before. The invariant does not state
+the premises, because the generator cannot know why they hold. The check of the step assumes them at the locals of the
+iteration, and the invariant's doc comment lists them. A client owes them: its walk goes through the iteration, stops at
+each operation with the premise as a goal, and the client closes it from the premise of its own statement. If it cannot,
+its theorem fails. The generated file adds no assumption to any proof.
+
+A client's premise speaks of its specification function, the goal of the value so far. `Folded.eq_rec` says that a fold
+whose step is the function's recursion is the function; `Folded.dot` is the instance for `FExpr.dot`.
+
+The items may be owned as a region of bytes with known first items (`regionIn` and `FirstItems`, the form of a statement that
+says nothing of the bytes behind the items). The family owns every array that the loop only reads like this if the load rule
+`Zig.FTotalTriple.regionLoadFirst` is given as a contract, and as `arr` otherwise. Refused with it: the front of a slice
+that gets shorter, and several items loaded at once.
+
+Clients: `run` of `tests/roadmap/fast-math` at four Zig versions (a running dot product; the 12 hand-written definitions are
+deleted, the statements are unchanged), and `tests/roadmap/loop-tactics/partial` (`partial.zig`, Zig 0.17.1 to 0.14.1): a
+checked product, one in memory with a hash beside it, a float dot product and Horner's rule. Outside, each with its reason in
+the record: the front of a slice (`front`), an exit before the last item (`until`), two ways through an item (`either`), an
+operation without an equation (`quotients`), and two values computed from each other (`crossed`).
+
 ### Implemented: values folded by a call (ledger #invgen-fold-by-call)
 
 The loop goes through an array in blocks of `c` items, and a call with a contract (`--contract`) computes the new value
@@ -2064,17 +2087,17 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/dispatch` `countdown` | 2 | none | a labelled `switch` whose next state is computed: the inner selector is the counter, and the invariant relates it to two locals, which no function of a state says |
-| `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 19 loops keep a hand-written invariant: 9 concurrent and 10 sequential.
+So 15 loops keep a hand-written invariant: 9 concurrent and 6 sequential.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
 themselves. Without them it was 45, and the tokenizer's loop makes it 44. Two entries of the concurrent row changed and
 its sum did not: `cond-timeout` instantiates the invariants of `Proofs/Shared`, which had 6, and `event-reuse` has 1. The
 waits of the hand-off (2), of `late` and of the gate are generated since, which makes it 40, and so are the 2 outer loops of
-`des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19.
+`des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19. The dot products of `fast-math`
+(4) make it 15.
 
 ### Engine ledger rows
 

@@ -16,6 +16,11 @@ steps `lo ≤ u < n`. A step that reads another changed value has that one's fol
 is, a client says of the function: `foldUp_items`, `foldUp_vectorFrom`. The generator knows no specification function,
 and `fsym` checks the step.
 
+The value of an operation that may fail (a checked product, a flagged float operation) comes from a given equation, whose
+premises the generator cannot show: its check of the step assumes them at the locals of the iteration, the invariant's doc
+comment lists them, and the walk of a client has to show them. With the rule of a load from a region of bytes given
+(`Value.isRegionLoad`), the arrays that the loop only reads are owned as regions with known first items.
+
 The family is asked after the counted loops (`Air2Lean/InvGen.lean`), whose invariants are sums.
 -/
 
@@ -125,8 +130,9 @@ def tableLength (e : Expr) : Nat :=
   ((e.find? (·.isAppOfArity ``List.cons 3)).map (items · 0)).getD 0
 
 /-- The definitions of the loop `body` (its parameters `xs`, its code `code`) with the exit test `again`, checked;
-`none` if it folds no value over the items that it passes. `eqs`: the given equations. -/
-def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array Name) (given : Bool) :
+`none` if it folds no value over the items that it passes. `eqs`: the given equations. `regions`: a rule of a load from a
+region of bytes is given (`Value.isRegionLoad`). -/
+def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array Name) (given regions : Bool) :
     MetaM (Option LoopOut) := do
   let ty ← inferType code
   let (σ, ε, conc) ←
@@ -144,8 +150,9 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let index? ← Swept.indexOf? structName s r
   let front? ← if index?.isSome then pure none else front? structName s r
   let some position := index?.map (·.1) <|> front?.map (·.field) | return none
-  let (r, used) ← evaluate ns eqs r
-  if given && used.isEmpty then return none
+  let (r, used, premises) ← evaluateGiven ns eqs r
+  let regions := regions && (loadsOf r).any fun (_, _, _, _, q) => (access? q).isSome
+  if given && used.isEmpty && !regions then return none
   let fixed (e : Expr) : Bool := !e.hasExprMVar && !e.containsFVar s.fvarId!
   let fields := getStructureFields (← getEnv) structName
   let field (e : Expr) (f : Name) : MetaM Expr := norm (mkApp (.const (structName ++ f) []) e)
@@ -212,13 +219,16 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     unless c.isAppOfArity `Zig.load 4 do return true
     return (cell? (c.getArg! 3)).isNone && (← passed? (c.getArg! 3)).isNone
   let r' := { r with cmds := others }
-  let sources ← sourcesOf text r' fixed written (arrayTypeOf r)
+  if regions && front?.isSome then throwError "the items of a slice that gets shorter, owned as a region of bytes"
+  let sources ← sourcesOf text r' fixed written (arrayTypeOf r) regions
   if front?.isSome then
     if let some q := sources.find? (!·.cell) then
       throwError "an item of `{← text q.base}`, which is not the slice that gets shorter"
   -- the names
   let ghosts := (List.range folds.size).toArray.flatMap (fun j => #[s!"A{j}", s!"S{j}", s!"K{j}", s!"h{j}", s!"w{j}"]) ++
-    (List.range (sources.size + 1)).toArray.flatMap (fun j => #[s!"b{j}", s!"v{j}"])
+    (List.range (sources.size + 1)).toArray.flatMap (fun j => #[s!"b{j}", s!"v{j}"]) ++
+    (if regions then (List.range sources.size).toArray.flatMap (fun j => #[s!"B{j}", s!"Z{j}", s!"L{j}", s!"c{j}"]) else #[]) ++
+    (Array.range premises.size).map (s!"hp{·}")
   for x in xs do
     let n := (← x.fvarId!.getDecl).userName
     if n.hasMacroScopes || reserved n || n == `x || ghosts.contains n.toString then throwError "a parameter named {n}"
@@ -285,6 +295,13 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
   let typedText (e : Expr) : MetaM String :=
     withOptions (fun o => pp.maxSteps.set (pp.deepTerms.set (pp.numericTypes.set o true) true) 1000000) (text e)
   let stepTexts ← steps.mapM fun st => typedText st.get!
+  -- the premises of the equations, at every iteration (a closed one is the walk's)
+  let premises ← (premises.filter fun φ => φ.hasExprMVar || φ.hasFVar).mapM fun φ => do
+    Core.transform (← valueAt rd 64 φ) (post := fun e => do
+      -- (the number of the iteration, as a word: it is below the bound, a word)
+      if e.isAppOfArity ``BitVec.toNat 2 && e.appArg!.isAppOfArity ``BitVec.ofNat 2 && e.appArg!.appArg! == u then
+        return .done u
+      return .continue)
   -- the text of the definitions
   let mut binders := ""
   let mut args := ""
@@ -380,6 +397,22 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
       | .loc f => (s!"s0.{f}", s!"{l}.{f}")
       | _ => (s!"h{j}", s!"w{j}")
     s!"Folded ({stepTexts[j]!}) {loT} {old} {n} {new}"
+  -- the premises at the locals `s` of an iteration; a cell that one names has any value that is the fold up to there
+  let at_ ← match front?, index? with
+    | some w, _ =>
+      let len (l : Expr) := mkAppM ``BitVec.toNat #[mkApp (.const `Zig.Slice.len []) (mkApp (.const (structName ++ w.field) []) l)]
+      let gone ← mkAppM ``HSub.hSub #[← len s0, ← len s]
+      if w.items == 1 then pure gone else mkAppM ``HDiv.hDiv #[gone, mkNatLit w.items]
+    | _, some (index, _, _) => mkAppM ``BitVec.toNat #[mkApp (.const (structName ++ index) []) s]
+    | _, _ => pure u
+  let owed ← withLocalDeclsD (named "w" (folds.map (·.ty))) fun cells => premises.mapM fun φ => do
+    let hidden := (List.range folds.size).toArray.filter fun j => folds[j]!.place.loc?.isNone && mentions news[j]! φ
+    let vals := (folds.zip cells).map fun (f, w) => match f.place with
+      | .loc f => mkApp (.const (structName ++ f) []) s
+      | _ => w
+    let folded := (state "s" (count "s")).zipIdx.filterMap fun (t, j) => if hidden.contains j then some s!"{t} → " else none
+    let any ← hidden.mapM fun j => return s!"∀ w{j} : {← text folds[j]!.ty}, "
+    return s!"{String.join any.toList}{String.join folded.toList}{← typedText ((φ.replaceFVar u at_).replaceFVars news vals)}"
   let exitPlace := match front? with
     | some w => #[s!"r.2.{position}.len.toNat < {w.least}"] ++ place "r.2"
     | none => #[s!"r.2.{position}.toNat = {len}"]
@@ -392,8 +425,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     says := s!"a loop that folds {says} over the items that `{position}` passes", hidden, given := facts,
     place := place "s" ++ state "s" (count "s"), sweep := atoms,
     left := hidden, kept := facts ++ state "r.2" (if index?.isSome then paren len else count "r.2"), swept := atoms,
-    exitSays := "the items passed are folded", frameText := #[], hyps := "",
-    uses := used.map fun n => s!"_root_.{n}", depth := 32 * (steps.map fun st => tableLength st.get!).foldl max 0,
+    exitSays := "the items passed are folded", frameText := #[], hyps := "", owed,
+    uses := used.map (s!"_root_.{·}"), depth := 32 * (steps.map fun st => tableLength st.get!).foldl max 0,
     fails := "an iteration does not fold the step", imports := #[`ZigLean.Sep.Inv.Fill] }
 
 end Digest
@@ -402,6 +435,7 @@ end Digest
 def digestFamily : Family := fun ns body again contracts => do
   let some (.defnInfo d) := (← getEnv).find? body | return none
   lambdaTelescope (nameInsts 0 d.value) fun xs code => do
-    Digest.define ns body again xs code (← Value.equations contracts) (!contracts.isEmpty)
+    let regions ← contracts.anyM fun (f, rule) => if f == rule then Value.isRegionLoad rule else return false
+    Digest.define ns body again xs code (← Value.equations contracts) (!contracts.isEmpty) regions
 
 end Air2Lean.InvGen

@@ -446,7 +446,7 @@ def enumeration? (ty : Expr) : MetaM (Option (Array Expr)) := do
 that the command runs (`(Zig.loop (B …) again).run s`). A definition of a
 proposition, an assertion, a number or an item's specification (a node, a condition on a loop's parameters, a
 list's sum `params → List V → Nat`, what is left to compute from a `switch`'s state `state → … → V` or from a structure's contents `… → List T → V`), or an
-equation, is about no function: it stands for itself, for the families that take it. A number of no list and of no state is refused:
+equation or a load's rule, is about no function: it stands for itself, for the families that take it. A number of no list and of no state is refused:
 no family takes it. -/
 def contractOf (rule : Name) : MetaM Name := do
   let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
@@ -473,7 +473,8 @@ def contractOf (rule : Name) : MetaM Name := do
       if let some l := cmd.getAppArgs.find? (·.isAppOfArity `Zig.loop 7) then
         if let some body := (l.getArg! 5).getAppFn.constName? then return body
     let some f := cmd.getAppFn.constName? | throwError "a contract `{rule}` whose command is not a call"
-    return f
+    -- (a rule of a load is no call's contract: it says how the arrays that a loop reads are owned)
+    return if f == `Zig.load then rule else f
 
 /-- `rule` read as a **statement**, a definition `params → Prop` that says a triple: `k params vars triple`, or
 `none` if it is none. It is no proof of the triple, so the families that call by a contract do not use it
