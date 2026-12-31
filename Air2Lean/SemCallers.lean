@@ -140,7 +140,7 @@ theorem optIsSomeAt (f : Func) (o : TyId) (q : Ptr) (a : Nat) : ReadCongr (Sem.o
   · split
     · split
       · exact optIsSome ..
-      · exact .stuck
+      · exact .ite ((loadEnc ..).bind fun _ => .lift _) .stuck
     · exact .ite ((loadEnc ..).bind fun _ => .lift _) .stuck
 
 theorem optSetSomeAt (f : Func) (o : TyId) (q : Ptr) {same : MemM Ptr} (h : ReadCongr same) :
@@ -151,7 +151,7 @@ theorem optSetSomeAt (f : Func) (o : TyId) (q : Ptr) {same : MemM Ptr} (h : Read
   · split
     · split
       · exact optSetSome ..
-      · exact .stuck
+      · exact .ite h .stuck
     · exact .ite h .stuck
 
 theorem projectTo (f : Func) (t rt : TyId) (q : Ptr) (project : Ptr → Ptr) :

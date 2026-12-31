@@ -1,4 +1,5 @@
 import Air2Lean.Air.Canon
+import Air2Lean.Air.ExactDiv
 
 /-!
 # Per-version normalizer
@@ -592,6 +593,8 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   -- checked by the instructions right after it (`Dialect.enumFromIntExpanded`).
   let body := if dialect.enumFromIntExpanded then checkExpandedEnumCasts raw.types body else body
   let body := unreachNoreturnPayloads raw.types body
+  -- The quotient of a float `@divExact` with safety on is an operation of its own.
+  let body := markExactDivs body
   -- A lane pointer into a bit-packed vector (`tests/roadmap/vector-layouts/lanes.zig`) becomes
   -- a bit-pointer into the vector's integer, as LLVM lays it out (`Dialect.lanePtrBitPtrs`).
   let packedLanes := dialect.packedVectorLanes

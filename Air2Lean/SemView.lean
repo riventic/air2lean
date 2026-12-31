@@ -372,6 +372,11 @@ theorem encIn_opt {e : Zig.Enc Value} (hn : EncIn R e) : EncIn R (optEnc e) := b
     cases ha
     exact BytesIn.append (hn _ hv) (BytesIn.of_noFrag (noFrag_single rfl))
 
+theorem encIn_never : EncIn R neverEnc := encIn_via _ _ _ fun _ a _ _ => a.elim
+
+theorem encIn_optNever : EncIn R optNeverEnc :=
+  encIn_via _ _ _ fun _ _ _ _ => BytesIn.of_noFrag (noFrag_replicate_undef 0)
+
 theorem encIn_optEncOf {f : Func} {t c : TyId}
     {e0 : Option (Zig.Enc Value)} {e : Zig.Enc Value} (he : optEncOf f t c e0 = some e)
     (hsf : f.plainSlice c = false)
@@ -384,8 +389,8 @@ theorem encIn_optEncOf {f : Func} {t c : TyId}
     · repeat' split at he
       all_goals first
         | (cases he; done)
-        | (obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
-           exact encIn_opt (he0 _ he'))
+        | (cases he; exact encIn_opt (he0 _ rfl))
+        | (cases he; exact encIn_optNever)
         | (obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
            exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_optionalErrorEncW b d a))
 
@@ -393,7 +398,8 @@ theorem encIn_errUnionEncOf {f : Func} {t s : TyId} {e0 : Option (Zig.Enc Value)
     (he : errUnionEncOf f t s e0 = some e) (he0 : ∀ e', e0 = some e' → EncIn R e') : EncIn R e := by
   unfold errUnionEncOf at he
   split at he
-  · next b d e' _ =>
+  · next b d e' _ hpe =>
+    have he0 : EncIn R e' := (payloadOrNever_some hpe).elim (he0 _) fun h => h ▸ encIn_never
     split at he
     · cases he
       have hcode : ∀ n, BytesIn R (Zig.errBytesW b n) := fun n =>
@@ -407,7 +413,7 @@ theorem encIn_errUnionEncOf {f : Func} {t s : TyId} {e0 : Option (Zig.Enc Value)
         cases r with
         | ok v =>
           exact BytesIn.writeBytes (BytesIn.writeBytes (hundef _) (hcode none) _)
-            (he0 _ rfl v (hr v rfl)) _
+            (he0 v (hr v rfl)) _
         | error n => exact BytesIn.writeBytes (hundef _) (hcode (some n)) _
       unfold errUnionEnc
       refine encIn_via _ _ _ fun v a hv ha => ?_
@@ -821,7 +827,8 @@ theorem encIn_shell {f : Func} {t : TyId} {e : Zig.Enc Value} (he : shell? f t =
     · obtain he | he := ite_eq_or he
       · cases he
       · simp only [ptrOpt, ht, Bool.or_eq_true, not_or, Bool.not_eq_true] at hp
-        exact encIn_optEncOf he hp.2 fun e' he' => hpart he'
+        obtain ⟨_, hpe, he⟩ := Option.bind_eq_some_iff.1 he
+        exact encIn_optEncOf he hp.2 fun e' he' => hpart (hpe.trans he')
   · exact encIn_errUnionEncOf he fun e' he' => hpart he'
   · split at he
     · next hu =>
@@ -1805,7 +1812,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
     | none, _ => true) &&
   match i.op with
   | .alloc => regAlloc f i.id i.ty
-  | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
+  | .bitcast .. => !f.ptrTy i.ty && !f.volatileTy i.ty && !plainOptPtr f i.ty
   | .elemPtr .. | .slicePtr _ | .sliceFieldPtr false _ | .memset .. | .memcpy .. | .tagName _ | .errorName _
   | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => false
   | .sliceElemVal (.inst k) _ =>
@@ -2025,6 +2032,19 @@ theorem ptrOperand_in {f : Func} {V : InstId → Option (Array Value)} {args : L
     OkR (fun qa : Zig.Ptr × Nat => InGlobals f qa.1) (ptrOperand f env v) := by
   intro p hp
   unfold ptrOperand at hp
+  split at hp
+  · obtain ⟨w, hw, hm⟩ := Result.bind_ok hp
+    have := operand_ptrsIn h v w hw
+    revert hm; split <;> intro hm
+    · cases hm; exact this
+    · cases hm
+  · cases hp
+
+theorem castOperand_in {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
+    (h : EnvOk f V args env) (v : Val) :
+    OkR (fun qa : Zig.Ptr × Nat => InGlobals f qa.1) (castOperand f env v) := by
+  intro p hp
+  unfold castOperand at hp
   split at hp
   · obtain ⟨w, hw, hm⟩ := Result.bind_ok hp
     have := operand_ptrsIn h v w hw
@@ -2577,7 +2597,9 @@ theorem memFree_optIsSomeAt (o : TyId) (a : Nat) :
   · split
     · split
       · exact memFree_optIsSome (hg.roPtr hq)
-      · exact memFree_lift okR_stuck
+      · split
+        · exact memFree_bind (memFree_loadEnc hg hq _ _) fun w _ => memFree_lift fun _ _ => trivial
+        · exact memFree_lift okR_stuck
     · split
       · refine memFree_bind (memFree_loadEnc hg hq _ _) fun w _ => ?_
         exact memFree_lift fun _ _ => trivial
@@ -2593,7 +2615,9 @@ theorem memFree_optSetSomeAt (o : TyId) {same : MemM Zig.Ptr} (hs : MemFree m₀
       · unfold Zig.optSetSome
         exact memFree_bind (memFree_storeBytes ((hg.roPtr hq).add _) _ _ _ (P := fun _ => False))
           fun _ h => h.elim
-      · exact memFree_lift okR_stuck
+      · split
+        · exact hs
+        · exact memFree_lift okR_stuck
     · split
       · exact hs
       · exact memFree_lift okR_stuck
@@ -2875,7 +2899,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     (hop : match i.op with
       | .elemPtr .. | .slicePtr _ | .sliceFieldPtr false _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
         | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => False
-      | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
+      | .bitcast .. => f.ptrTy i.ty = false ∧ f.volatileTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (evalMem f env i) := by
   obtain ⟨id, ty, op⟩ := i
@@ -2967,15 +2991,15 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     · next c b hc =>
       refine memFree_liftBind (optPtrOperand_in h _) fun ⟨q, a⟩ hq => ?_
       exact memFree_nullCast hq _ _ _
-    · rw [if_neg (by simp [hop.1])]
+    · rw [if_neg (by simp [hop.1, hop.2.1])]
       split
       · split
         · split
-          · exact memFree_liftBind (ptrOperand_in h _) fun _ _ => memFree_addrOf _ _
+          · exact memFree_liftBind (castOperand_in h _) fun _ _ => memFree_addrOf _ _
           · exact memFree_lift hpure
         · split
           · exact memFree_liftBind (operand_ptrsIn h _) fun _ hv => memFree_sliceCast _ _ _ hv
-          · rw [if_neg (by simp [hop.2])]
+          · rw [if_neg (by simp [hop.2.2])]
             exact memFree_lift hpure
       · exact memFree_lift hpure
   case ptrAdd sub p n =>
@@ -3135,7 +3159,7 @@ theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : In
     match i.op with
     | .elemPtr .. | .slicePtr _ | .sliceFieldPtr false _ | .sliceElemVal .. | .memset .. | .memcpy ..
         | .tagName _ | .errorName _ | .runtimeNavPtr _ | .retAddr | .libm .. | .fastBin .. | .fastUn .. | .asm .. => False
-    | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
+    | .bitcast .. => f.ptrTy i.ty = false ∧ f.volatileTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
   unfold roInst at h

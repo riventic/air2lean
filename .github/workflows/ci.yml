@@ -1211,6 +1211,7 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/start_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/future_mutations.py --jobs 2
+          python3 -I -B tests/roadmap/air-semantics/exact_mutations.py
           python3 -I -B tests/roadmap/air-semantics/weak_cas_mutations.py
           python3 -I -B tests/roadmap/air-semantics/carry_mutations.py --jobs 2
           python3 -I -B tests/roadmap/air-semantics/indirect_mutations.py --jobs 2

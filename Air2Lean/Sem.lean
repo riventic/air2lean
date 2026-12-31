@@ -1524,10 +1524,36 @@ def errSetEncOf (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   | some (b, some d) => if d.names.isEmpty then none else some (errSetEnc b d)
   | _ => none
 
+/-- `noreturn` as a part of a value in memory (`Zig.Enc Empty`): no bytes, no value, and a decode is illegal. -/
+@[instance_reducible] def neverEnc : Zig.Enc Value :=
+  encVia (inferInstance : Zig.Enc Empty) Empty.elim fun _ => none
+
+/-- The payload's dictionary `e` of the error union type `t`. The payload of an `E!noreturn` is no value in memory,
+so `noreturn` has none on its own (`encOf`), and it is `neverEnc` here. -/
+def payloadOrNever (f : Func) (t : TyId) (e : Option (Zig.Enc Value)) : Option (Zig.Enc Value) :=
+  match e with
+  | some e => some e
+  | none => match f.types[t]? with
+    | some (.errorUnion _ p) => if uninhabitedTy f.types p then some neverEnc else none
+    | _ => none
+
+theorem payloadOrNever_some {f : Func} {t : TyId} {e : Option (Zig.Enc Value)} {d : Zig.Enc Value}
+    (h : payloadOrNever f t e = some d) : e = some d ∨ d = neverEnc := by
+  cases e with
+  | some e => exact .inl h
+  | none =>
+    unfold payloadOrNever at h
+    dsimp only at h
+    split at h
+    · split at h
+      · cases h; exact .inr rfl
+      · cases h
+    · cases h
+
 /-- The dictionary of the error union type `t` of the set `s`, from its payload's (`e`); `none` when
 its size or alignment is not the export's (fail closed). -/
 def errUnionEncOf (f : Func) (t s : TyId) (e : Option (Zig.Enc Value)) : Option (Zig.Enc Value) :=
-  match errCodes? f s, e with
+  match errCodes? f s, payloadOrNever f t e with
   | some (b, d), some e =>
     if (e.size != 0 || errIntRepr f) &&
         layoutOf f t == some ((errUnionEnc b d e).size, (errUnionEnc b d e).align)
@@ -1544,15 +1570,28 @@ def optErr? (f : Func) (t : TyId) : Option (Nat × Zig.ErrorDomain) :=
     | _ => none
   | _ => none
 
+/-- `?noreturn` in memory (`Zig.Enc (Option Empty)`): always `null`, and no bytes, not even a flag. -/
+@[instance_reducible] def optNeverEnc : Zig.Enc Value :=
+  encVia (inferInstance : Zig.Enc (Option Empty)) (fun _ => .optNone) fun | .optNone => some none | _ => none
+
+/-- Is `o` the type `?noreturn`? -/
+def optNever (f : Func) (o : TyId) : Bool :=
+  match f.types[o]? with
+  | some (.optional c) => uninhabitedTy f.types c
+  | _ => false
+
 /-- The memory dictionary of the optional type `t` of the payload `c`, from the payload's (`e`):
 `Option T` (`optEnc`) for a payload that is no pointer and no error set, the error's code for an
 error set (`optErrEnc`), `Option Zig.Ptr` or `Option Zig.Slice` for a plain pointer or slice
-(`ptrOpt`). -/
+(`ptrOpt`). The payload `noreturn` has none (`encOf`): `optNeverEnc`. -/
 def optEncOf (f : Func) (t c : TyId) (e : Option (Zig.Enc Value)) : Option (Zig.Enc Value) :=
   if f.plainPtr c then optPtrEnc f
   else if f.plainSlice c then optSliceEnc f
   else if f.types[c]? matches some (.errorSet _) then (optErr? f t).map fun (b, d) => optErrEnc b d
-  else if plainOpt f t then e.map optEnc
+  else if plainOpt f t then
+    match e with
+    | some e => some (optEnc e)
+    | none => if uninhabitedTy f.types c then some optNeverEnc else none
   else none
 
 /-- A dictionary of vectors of `n` lanes from a ZigLean dictionary of `Zig.Vec α n`, the Lean type
@@ -1635,12 +1674,21 @@ closed. (Of a vector with float lanes there is a dictionary, and no `Value` yet:
 def vecEncOf (f : Func) (t : TyId) (n : Nat) (c : TyId) : Option (Zig.Enc Value) :=
   (vecLaneEnc f (f.layouts[t]?.getD {}) n c).filter fun e => layoutOf f t == some (e.size, e.align)
 
-/-- The type `t` is a single pointer whose type names the bits or bytes behind it, counted from its address: a
-bit-pointer into a packed struct (an export that does not tell it from a lane pointer has none), or a
-pointer to a comptime-known lane of a vector (`lanePtrTy`). Not `volatile` or `allowzero`. Its value is the
-address of the host or the vector. -/
-def _root_.Air2Lean.Func.placeTy (f : Func) (t : TyId) : Bool :=
+/-- The type `t` is a single or many `volatile` pointer, not `allowzero`, no bit-pointer and no pointer to a lane of a
+vector. Its value is an address; an access through it is a device's, no memory access. -/
+def _root_.Air2Lean.Func.volatileTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]?, f.layouts[t]? with
+  | some (.ptr size _ _), some l =>
+    (size == "one" || size == "many") && l.isVolatile && !l.allowzero && l.hostSize == 0 && !l.isLanePtr
+  | _, _ => false
+
+/-- The type `t` is a pointer whose value is an address that is not the one of its pointee in memory: a single
+pointer whose type names the bits or bytes behind it, counted from its address, or a `volatile` one
+(`Func.volatileTy`). The first is a bit-pointer into a packed struct (an export that does not tell it from a lane
+pointer has none), or a pointer to a comptime-known lane of a vector (`lanePtrTy`), not `volatile` or `allowzero`:
+the address of the host or the vector. -/
+def _root_.Air2Lean.Func.placeTy (f : Func) (t : TyId) : Bool :=
+  f.volatileTy t || match f.types[t]?, f.layouts[t]? with
   | some (.ptr size _ _), some l =>
     size == "one" && !l.isVolatile && !l.allowzero &&
       if l.isLanePtr then l.laneBitPtr || l.laneStridePtr else l.hostSize != 0 && l.vectorIndexExported
@@ -1876,7 +1924,9 @@ def shell? (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   | some (.tuple fields) => structEncOf f.layouts[t]? fields.size (fields.toList.mapM part)
   | some (.array len c sentinel) => (part c).map (arrayEnc (len + if sentinel then 1 else 0))
   | some (.optional c) =>
-    if ptrOpt f t || (f.types[c]? matches some (.errorSet _)) then none else optEncOf f t c (part c)
+    -- A `?noreturn` has no part to hold.
+    if ptrOpt f t || (f.types[c]? matches some (.errorSet _)) then none
+    else (part c).bind fun e => optEncOf f t c (some e)
   | some (.errorUnion s p) => errUnionEncOf f t s (part p)
   | some (.union _ _ (some tag) fields) =>
     -- A tag has no slice; the condition says so for a type table that Zig does not make.
@@ -2250,8 +2300,8 @@ where
 exact, with group C's guard; `div_exact` (`@divExact` without safety) is illegal behaviour unless
 the quotient is exact. A division or remainder that the build computes in several ways has a value
 only where they agree (`floatSeveral`). No operation checks its divisor: a zero divisor gives an
-infinity or a NaN. Each is the meaning of the instruction alone: `@divExact` with safety is a
-`div_trunc` under a check (`exactDivChecked`), which this states as native code runs it. -/
+infinity or a NaN. `divExactSafe`, the `div_trunc` of a `@divExact` with safety (`markExactDivs`), is illegal
+behaviour for an inexact quotient too, but for a NaN one, on which Sema's check after it panics. -/
 def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
     Result (Zig.Float fmt) :=
   match op with
@@ -2261,6 +2311,9 @@ def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
   | .divExact =>
     if floatSeveral f .div fmt then Zig.Float.divExactRoutes Zig.Float.divExactChk (floatQuot f) a b
     else Zig.Float.divExactChk a b (floatQuot f a b)
+  | .divExactSafe =>
+    if floatSeveral f .div fmt then Zig.Float.divExactRoutes Zig.Float.divExactTrunc (floatQuot f) a b
+    else Zig.Float.divExactTrunc a b (floatQuot f a b)
   | .rem =>
     if floatSeveral f .rem fmt then Zig.Float.remRoutes a b
     else if floatRt f then Zig.Float.remRtChk a b else Zig.Float.remChk a b
@@ -2416,6 +2469,8 @@ def divFn (op : DivOp) (s : Bool) {w : Nat} (a b : BitVec w) : Result (BitVec w)
   | .rem => Zig.rem s a b
   | .mod => Zig.mod s a b
   | .divCeil => Zig.divCeil s a b
+  -- Of floats only (`markExactDivs`).
+  | .divExactSafe => stuck
 
 def bitFn (op : BitOp) {w : Nat} (a b : BitVec w) : BitVec w :=
   match op with
@@ -3651,6 +3706,17 @@ def ptrVal (f : Func) (env : Env) (v : Val) : Result Zig.Ptr := do
     | _, _ => stuck
   | none => stuck
 
+/-- The pointer operand `v` of a cast or of `@intFromPtr`, which use the address only, with the alignment of its
+type: any pointer value (`Func.ptrTy`, `Func.placeTy`). A pointer to a function has no alignment in the export; it
+promises none (1), as in the generated code (`FCtx.ptrAlignOf`). -/
+def castOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
+  match operandTy env v with
+  | some t =>
+    match f.ptrTy t || f.placeTy t, ← operand f env v with
+    | true, .ptr p => pure (p, (ptrAlignOf f t).getD 1)
+    | _, _ => stuck
+  | none => stuck
+
 /-- The slice operand `v`, with the alignment of its type (`Func.sliceTy`). -/
 def sliceOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Slice × Nat) := do
   match operandTy env v with
@@ -3675,7 +3741,7 @@ order (`loadPlace`, `storePlace`), as the generated code's do (`Emit.lean`'s `lo
 (`Func.placeTy`, no lane pointer). `none` for every other type. -/
 def bitPtr? (f : Func) (t : TyId) : Option (Nat × Nat) :=
   match f.layouts[t]? with
-  | some l => if f.placeTy t && !l.isLanePtr then some (l.hostSize, l.bitOffset) else none
+  | some l => if f.placeTy t && !f.volatileTy t && !l.isLanePtr then some (l.hostSize, l.bitOffset) else none
   | none => none
 
 /-- What an access through a pointer whose type names it (`Func.placeTy`) reads or writes. -/
@@ -3698,7 +3764,7 @@ def bitRule (f : Func) (t : TyId) (l : Layout) : BitRule :=
 pointee's bits when they lie inside the host (Sema checks only that a field's offset does:
 `*align(1:6:1) u3` is a type, through which no access is modelled here). -/
 def place? (f : Func) (t : TyId) : Option Place :=
-  match f.placeTy t, f.layouts[t]?, pointee? f t with
+  match f.placeTy t && !f.volatileTy t, f.layouts[t]?, pointee? f t with
   | true, some l, some c =>
     if l.isLanePtr && !l.laneBitPtr then
       match l.vectorIndex, layoutOf f c with
@@ -3715,9 +3781,11 @@ def place? (f : Func) (t : TyId) : Option Place :=
 /-- A pointer to a value at its address names no place. -/
 theorem placeTy_ptrTy {f : Func} {t : TyId} (hp : f.ptrTy t = true) : f.placeTy t = false := by
   unfold Func.ptrTy Func.plainPtr plainPtrOf Func.nullPtr at hp
-  unfold Func.placeTy
+  unfold Func.placeTy Func.volatileTy
   cases hl : f.layouts[t]? with
-  | none => split <;> first | rfl | (rename_i h; cases h)
+  | none => cases f.types[t]? with
+    | none => rfl
+    | some u => cases u <;> rfl
   | some l =>
     cases ht : f.types[t]? with
     | none => rfl
@@ -3725,10 +3793,10 @@ theorem placeTy_ptrTy {f : Func} {t : TyId} (hp : f.ptrTy t = true) : f.placeTy 
       rw [hl, ht] at hp
       cases u <;> try rfl
       cases hi : l.isLanePtr <;> cases hh : l.hostSize == 0 <;> cases ha : l.allowzero <;>
-        simp_all
+        cases hv : l.isVolatile <;> simp_all
 
 theorem place?_ptrTy {f : Func} {t : TyId} (hp : f.ptrTy t = true) : place? f t = none := by
-  simp only [place?, placeTy_ptrTy hp]
+  simp only [place?, placeTy_ptrTy hp, Bool.false_and]
 
 /-- The bits of a place are those of a packable type. -/
 theorem place?_packable {f : Func} {t : TyId} {r : BitRule} {host off : Nat} {d : PackedDict}
@@ -4449,7 +4517,8 @@ the payload's memory dictionary); an optional plain pointer or slice (`ptrOpt`) 
 item pointer is, so it is loaded whole (`loadEnc`), and the store of its payload makes it
 non-null; an optional error set is null when its error code is 0 (`Zig.optionalErrorIsSomeW`), and
 the store of its payload makes it non-null too. An optional C or `allowzero` pointer has the flag
-byte. -/
+byte. A `?noreturn` has no bytes and is always null (`optNever`): it is loaded whole, and no payload can be
+stored. -/
 
 /-- The memory dictionary of the payload of the optional type `o` with a flag byte, when `o` has one
 (`encFor`); an optional error set has no flag byte (`optErrIn?`). -/
@@ -4472,7 +4541,10 @@ def optIsSomeAt (f : Func) (o : TyId) (q : Zig.Ptr) (a : Nat) : MemM Bool :=
     if plainOpt f o then
       match payloadEnc? f o with
       | some e => @Zig.optIsSome Value e q
-      | none => StateT.lift stuck
+      | none => if optNever f o then do
+          let v ← loadEnc f o q a
+          StateT.lift (v.optIsSome false)
+        else StateT.lift stuck
     else if ptrOpt f o then do
       let v ← loadEnc f o q a
       StateT.lift (v.optIsSome true)
@@ -4487,7 +4559,7 @@ def optSetSomeAt (f : Func) (o : TyId) (q : Zig.Ptr) (same : MemM Zig.Ptr) : Mem
   else if plainOpt f o then
     match payloadEnc? f o with
     | some e => @Zig.optSetSome Value e q
-    | none => StateT.lift stuck
+    | none => if optNever f o then same else StateT.lift stuck
   else if ptrOpt f o then same
   else StateT.lift stuck
 
@@ -4505,7 +4577,7 @@ any) and the payload's dictionary; `none` when `u` has no memory dictionary here
 def errUnionAt? (f : Func) (u : TyId) : Option (Nat × Option Zig.ErrorDomain × Zig.Enc Value) :=
   match encFor f u, f.types[u]? with
   | some _, some (.errorUnion s p) =>
-    match errCodes? f s, encOf f.noBody (f.types.size + 1) p with
+    match errCodes? f s, payloadOrNever f u (encOf f.noBody (f.types.size + 1) p) with
     | some (b, d), some e => some (b, d, e)
     | _, _ => none
   | _, _ => none
@@ -4822,6 +4894,19 @@ def undefCast (f : Func) (a : Val) (b : Nat) : Bool :=
   | .undef t => f.admitsUndefPtr t && (ptrAlignOf f t).any (b ≤ ·)
   | _ => false
 
+/-- The alignment that a cast from the type `src` to the pointer type `t` must check. A pointer to a function has
+none in the export: its type promises the target's function alignment (`minFnAlign`), which the generated code does
+not check (it takes 1), so there is a meaning only where nothing is left to check: at a target without one, or from
+another pointer to a function. Any other pointer type without an alignment in the export has none, nor has a cast of a
+nullable pointer to a `volatile` one, which no rule tests for null. -/
+def castAlign? (f : Func) (src : Option TyId) (t : TyId) : Option Nat :=
+  if f.volatileTy t && src.any f.nullable then none
+  else match ptrAlignOf f t with
+    | some b => some b
+    | none =>
+      let toFn (t : TyId) : Bool := (fnPtrTyName? f.types t).isSome
+      if toFn t && (minFnAlign f.dialect.arch == 1 || src.any toFn) then some 1 else none
+
 /-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
 stays the address of that copy. An `undefined` pointer is the next word of the oracle (`Zig.undefPtr`): the one
 operand that an instruction reads it for, as `undefPtrProgram` gives every other one this cast. -/
@@ -4831,7 +4916,7 @@ def castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : MemM Value :=
     match ← StateT.lift (operand f env a) with
     | .ref t v => pure (.ref t v)
     | _ => do
-      let (q, al) ← StateT.lift (ptrOperand f env a)
+      let (q, al) ← StateT.lift (castOperand f env a)
       alignTo al b q
 
 /-- The key of the `threadlocal` global `g` (`Global.tlsKey`), for a `runtime_nav_ptr` of the type `rt`, a
@@ -4968,8 +5053,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       let (q, al) ← StateT.lift (optPtrOperand f env a)
       nullCast c al b q
     | none =>
-    if f.ptrTy i.ty then
-      match ptrAlignOf f i.ty with
+    if f.ptrTy i.ty || f.volatileTy i.ty then
+      match castAlign? f (operandTy env a) i.ty with
       | none => StateT.lift stuck
       | some b =>
         -- A `usize` that no constant gives (a typed constant has `constTy?`): an instruction.
@@ -4982,9 +5067,9 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       -- `@intFromPtr` of a pointer.
       match operandTy env a with
       | some t =>
-        if f.ptrTy t then
+        if f.ptrTy t || f.placeTy t then
           match usizeOf? f i.ty with
-          | some w => do addrOf (← StateT.lift (ptrOperand f env a)).1 w
+          | some w => do addrOf (← StateT.lift (castOperand f env a)).1 w
           | none => StateT.lift (evalPure f env i)
         else match sliceCast? f t i.ty with
         -- A slice or optional slice to one of a stricter alignment.
@@ -5495,6 +5580,16 @@ def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
   let l := f.body.toList
   f.plainPtr pt &&
   cntBody (givesCopy a) l == 1 && cntBody (notCopy f a pt) l == 0 && cntBody (castUsed f a) l == 0
+
+/-- Is `a` an address outside the memory: of a register local or of a part of one (`cellPtr`), or of a read-only
+copy, its casts and parts included (`Value.refNew`, `Value.ref`)? No access through it needs a memory dictionary.
+`inst` and the fuel: as in `cellPtr`. -/
+def noMemPtr (f : Func) (inst : InstId → Option Inst) : Nat → InstId → Bool
+  | 0, _ => false
+  | n + 1, a => (inst a).any fun i => match i.op with
+    | .alloc => regAlloc f a i.ty || copyAlloc f a i.ty
+    | .bitcast _ (.inst b) | .fieldPtr (.inst b) _ => noMemPtr f inst n b
+    | _ => false
 
 /-! ### Addressable locals
 
@@ -6684,9 +6779,9 @@ def kindReason (f : Func) : Nat → TyId → Option String
       | none => some "a type id outside the type table"
     | some (.int ..) | some .bool | some .void | some .noreturn | some (.errorSet _) => none
     | some (.ptr ..) =>
-      if f.ptrTy t || f.sliceTy t || (place? f t).isSome then none
+      if f.ptrTy t || f.sliceTy t || f.volatileTy t || (place? f t).isSome then none
       else if (f.layouts[t]?).any (·.isVolatile) then
-        some "`volatile` pointers: an access is a device's (`Zig.vload`, `Zig.vstore`; not staged)"
+        some "`volatile` slices, and `volatile` pointers that are nullable or name a place of bits (not staged)"
       else if f.laneTy t then some "pointers to a lane of a vector that the type does not place (no meaning)"
       else some "bit-pointers that the export does not tell from lane pointers, or whose bits end past the host (no meaning)"
     | some (.optional c) =>
@@ -6887,25 +6982,6 @@ def memReason (f : Func) (t : TyId) : Option String :=
   | some (.floatExpr _) => some "an expression of a flagged float region in memory: it has no bytes (not staged)"
   | _ => some "`void` in memory (not staged)"
 
-/-- Is `r` the `div_trunc` of a float `@divExact` with safety on? Sema lowers `@divExact(a, b)`
-on floats to `r = div_trunc(a, b)` and an `exactDivisionRemainder` safety check (`safetyChecks`)
-of `r == @floor(r)`, which fails only for a NaN quotient: native code returns the truncated
-quotient of every other inexact division, which the language makes illegal behaviour
-(langref §`@divExact`). The instruction alone (`floatDivFn`) cannot say so, and the generated
-code does (`Zig.Float.divExactTrunc`, through the translator's `exactFloatDivs`), so such a
-function is outside the conformance run. Read from the AIR itself, not from the translator. -/
-def exactDivChecked (f : Func) (r : InstId) : Bool :=
-  let insts := f.allInsts
-  let opOf (v : Val) : Option Op := match v with
-    | .inst k => (insts.find? (·.id == k)).map (·.op)
-    | _ => none
-  (safetyChecks "exactDivisionRemainder" insts).any fun c =>
-    match opOf c.ok with
-    | some (.cmp .eq (.inst r') fl) => r' == r && (match opOf fl with
-      | some (.floatRound .floor (.inst r'')) => r'' == r
-      | _ => false)
-    | _ => false
-
 /-- Why a field of an `extern` or `packed` union has no dictionary (`rawField?`): a field type without one,
 or a profile without memory dictionaries (`hasDicts`). -/
 def rawFieldReason : String :=
@@ -6919,7 +6995,7 @@ def nameReason : String :=
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
 that is not an integer, `bool` or pointer (a register local holds any value), a comparison, a
 switch selector, a cast, a field pointer. A type with a `kindReason` is reported by that.
-`isCell`: the instruction of this id is the address of a register local or of a part of one (`cellPtr`);
+`isCell`: the instruction of this id is an address outside the memory (`noMemPtr`);
 `tyOf`: the type of each instruction. -/
 def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option TyId) (i : Inst) :
     List String :=
@@ -6951,7 +7027,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
         isInt (lane t) && isInt (lane i.ty)) reason
   -- Optionals in memory: a flag byte after a payload with a dictionary, or an optional pointer.
   -- An optional error set has the error's code and no flag byte (`optErrIn?`).
-  let flagged (o : TyId) : Bool := (plainOpt f o && (payloadEnc? f o).isSome) || (optErrIn? f o).isSome
+  let flagged (o : TyId) : Bool := (plainOpt f o && ((payloadEnc? f o).isSome || optNever f o)) ||
+    (optErrIn? f o).isSome
   let optInMem (p : Val) (ok : TyId → Bool) : List String :=
     operand p (fun t => f.ptrTy t && (pointee? f t).any ok)
       "optionals in memory of a payload without a memory encoding (stage 4)"
@@ -6971,7 +7048,11 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
     else ["names at a target whose pointer width has no model (not staged)"]
   let byteLane (p : Val) : List String :=
     operand p (byteLanes f) "an item, through its pointer, of a vector whose lanes have no byte of their own (stage 5)"
-  match i.op with
+  -- Only a cast, `@intFromPtr` and a use as a value take a `volatile` pointer.
+  let device (v : Val) : Bool := !(i.op matches .bitcast ..) && (valTy tyOf v).any f.volatileTy
+  if i.op.effects.places.any device || i.op.effects.derives.any device || i.op.effects.access.any (device ·.1) then
+    ["`volatile` pointers: an access is a device's (`Zig.vload`, `Zig.vstore`; not staged)"]
+  else match i.op with
   | .load p => if cell p || bitsVal p then [] else mem (some i.ty)
   -- The loaded type is `retLoadTy?` of the return pointer's type, as in `retLoadVal`.
   | .retLoad p =>
@@ -6997,9 +7078,8 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       ((op == .eq || op == .ne) && ((packedVal? f (lane t)).isSome || optPtrTy f (lane t) ||
         plainEqTy f (f.types.size + 1) t))))
       "comparisons of slices, and of optionals with a payload that is a float, a packed value or a C pointer (stage 4)"
-  | .div .divTrunc _ _ => if isFloat i.ty && exactDivChecked f i.id then
-      ["float `@divExact` with safety: the generated code makes an inexact quotient illegal " ++
-        "behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)"] else []
+  | .div .divExactSafe _ _ => if isFloat (lane i.ty) then [] else
+      ["the quotient of a float `@divExact` whose type is no float (no such translation)"]
   | .neg _ => if isFloat i.ty then [] else ["integer negation, which Sema writes as `0 - x` (no meaning)"]
   | .abs a => if isFloat i.ty then [] else intLanes a "`@abs` of a value that is no integer"
   | .shift _ a b => intLanes a "a shift of a value that is no integer" ++
@@ -7014,6 +7094,9 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
       "a switch on a value that is no integer, enum, `bool`, error, packed struct or union, or pointer (no such Zig)"
   | .bitcast _ a => if !valued i.ty then [] else
       let usize (t : TyId) : Bool := (usizeOf? f t).isSome
+      -- A pointer (`castOperand`), and a type that a cast makes one of.
+      let address (t : TyId) : Bool := f.ptrTy t || f.placeTy t
+      let target : Bool := f.ptrTy i.ty || f.volatileTy i.ty
       -- `optCast` and `laneCast`: of an instruction (`evalPure`'s `bitcast` arm); `optCast` to an
       -- alignment that is no stricter, of the same kind.
       -- The order of `evalPure`'s arm: a representation cast is no other cast.
@@ -7023,17 +7106,18 @@ def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option
           (packedCast? f t i.ty).isSome || (errCast? f t i.ty).isSome ||
           (nullCast? f t i.ty).isSome || (sliceCast? f t i.ty).isSome ||
           (isBool f t && isInt i.ty) || (isInt t && isBool f i.ty) ||
-          ((f.ptrTy t || usize t) && f.ptrTy i.ty) || (f.ptrTy t && usize i.ty) ||
+          ((address t || usize t) && target) || (address t && usize i.ty) ||
           (a matches .inst _ && usize t && plainOptPtr f i.ty && (optAlignOf f i.ty).isSome) ||
           (a matches .inst _ && optCastOk f i.ty t) ||
           (a matches .inst _ && laneCastTys f t i.ty))
         ("casts other than integer to integer, between an integer and a float, between pointers, " ++
           "between a pointer and its address, between slices, between error sets, in memory (`coerces`) and " ++
           "between the bytes of values (`reprCast`) (stage 4)") ++
-      operand a (fun t => !(f.ptrTy t && usize i.ty) || (ptrAlignOf f t).isSome)
-        "the address of a pointer to a function, whose type has no alignment in the export (not staged)" ++
-      (if !f.ptrTy i.ty then []
-        else if (ptrAlignOf f i.ty).isNone then ["a pointer cast to a type without an alignment in the export (not staged)"]
+      (if !target then []
+        else if (castAlign? f (valTy tyOf a) i.ty).isNone then
+          ["a cast to a pointer to a function at a target that aligns functions, whose alignment the generated code " ++
+            "does not check, to another pointer without an alignment in the export, or of a nullable pointer to a " ++
+            "`volatile` one (not staged)"]
         else match a with
           | .inst _ => []
           | _ => if (valTy tyOf a).any usize
@@ -8748,7 +8832,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr undefCast Env.hold_none
+  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr castOperand castAlign? minFnAlign undefCast Env.hold_none
   onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? fieldVal copyPart sliceStep slicePartOf slicePart? lenPart? itemsPart? Value.slicePart Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
@@ -8760,7 +8844,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp asmOp
   callValue_call callFn_plain abiCall_empty callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
-  place? laneAt? bitRule Func.placeTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedStruct? Option.isSome_none
+  place? laneAt? bitRule Func.placeTy Func.volatileTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
