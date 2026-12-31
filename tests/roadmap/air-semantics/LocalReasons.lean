@@ -23,6 +23,8 @@ def layouts : Array Layout :=
 
 def store (id p : InstId) (v : Val) : Inst := ⟨id, 2, .store (.inst p) v⟩
 def undef (id p : InstId) (t : TyId := 0) : Inst := store id p (.undef t)
+/-- A store through a pointer that is no local's. -/
+def toPtr (id : InstId) : Inst := ⟨id, 2, .store (.undef 1) (.bool true)⟩
 def load (id p : InstId) : Inst := ⟨id, 0, .load (.inst p)⟩
 
 /-- A block with the outputs `outs`, each a constraint and its place, and the inputs `ins`. -/
@@ -106,12 +108,12 @@ def checks : List (String × Option String × Option String) := [
   ("loop.leaves", reason false [store 10 1 (.inst 0), loop [alloc 32] [store 33 32 (.inst 0)]], leaves 32),
   ("loop.block", reason false [store 10 1 (.inst 0), loop [block 32 [alloc 33, br 34 32]] []], leaves 33),
   -- `simp` cannot afford two stores after one through a pointer in a loop, for a local that is allocated there or later.
-  ("loop.late", reason false [store 10 1 (.inst 0), loop [store 32 0 (.inst 0), store 33 1 (.inst 0), store 34 1 (.inst 0)] [],
+  ("loop.late", reason false [store 10 1 (.inst 0), loop [toPtr 32, store 33 1 (.bool true), store 34 1 (.bool true)] [],
     alloc 40, store 41 40 (.inst 0)], some "inst 40: a register local set late in a function with a loop"),
-  ("loop.late.one", reason false [store 10 1 (.inst 0), loop [store 32 0 (.inst 0), store 33 1 (.inst 0)] [],
+  ("loop.late.one", reason false [store 10 1 (.inst 0), loop [toPtr 32, store 33 1 (.bool true)] [],
     alloc 40, store 41 40 (.inst 0)], none),
   ("loop.late.before", reason false [store 10 1 (.inst 0),
-    loop [store 32 0 (.inst 0), store 33 1 (.inst 0), store 34 1 (.inst 0)] []], none),
+    loop [toPtr 32, store 33 1 (.bool true), store 34 1 (.bool true)] []], none),
   ("loop.undef", reason false [store 10 1 (.inst 0), loop [undef 32 1] []], late 32)]
 
 def main : IO UInt32 := do
