@@ -2164,12 +2164,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-31: 23313 functions in 1581 translations, 716 of them rejected and 22597 accepted. `Sem` covers
-22579 of the accepted ones. The generator writes a certificate for 15140. That is an upper bound, not the number that
-Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
+On 2026-12-31: 23640 functions in 1597 translations, 734 of them rejected and 22906 accepted. `Sem` covers
+22894 of the accepted ones. The generator writes a certificate for 15495. That is an upper bound, not the number that
+Lean accepts: 948 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. The count of the certificates that are not pinned is the generator's, not Lean's
 verdict. Parts were elaborated: four whole fixtures, and a selection of units ([below](#checked-certificates)). 662 of the
-15140 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+15495 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 All 199 AIR tags that decode to an operation have an arm in `Sem`; a tag without one would have a reason
@@ -2220,13 +2220,12 @@ On 2026-12-27 (macOS and Linux hosts together): 1273 different certificates for 
 check and 970 are named. That took 11.1 hours of Lean, at most 450 s for one certificate; one process may take
 12000 MiB. So the full run is one of main health or a nightly job, not of a pull request, and no job runs it yet.
 Twenty of the 970 check since then (`opaque_ptrs.optErase` at each version, and 16 functions of `asm-crc32`
-with a long name) and are no longer named.
+with a long name) and are no longer named, and since 2026-12-31 `wide_align.arrayAt` and `structAt` (0.17.1, s390x).
 
 | Cause in `certificate-failures.json` | Functions | Translations |
 |---|---|---|
 | elaboration above 12000 MiB (the kernel evaluation `policies`, or the proofs of loops and concurrent functions) | 934 | 67 |
 | recursion depth of a quoted function | 12 | 4 |
-| the big-endian encoding of an integer with excess alignment stays an unreduced `if` | 2 | 1 |
 | step of a loop body: heartbeat timeout | 2 | 1 |
 
 On 2026-12-28, with the rules of batches 40 and 41 and `PolicyEval`, these fixtures were checked whole:
@@ -2475,9 +2474,9 @@ under each of its reasons; in parentheses: by this reason only): `sched_getaffin
 an access through a `volatile` pointer, which is a device's (`Zig.vload`, `Zig.vstore`), 4 (4), the assembly of a device
 contract 2 (2), a union without a stored tag 1 (1) and a spin hint 1 (1).
 
-Missing certificates, by the first reason of each function: a callee outside the fragment 2410, an operand outside it 1264,
-a certificate that Lean rejects 950 (`certificate-failures.json`), an access through a pointer outside it 984, a local that
-the translator and the semantics place differently 181, a store of a type outside it 555. A block of inline assembly
+Missing certificates, by the first reason of each function: a direct call of a function outside the fragment 1866, an operand outside it 693,
+a certificate that Lean rejects 948 (`certificate-failures.json`), an access through a pointer outside it 1022, a local that
+the translator and the semantics place differently 184, a store of a type outside it 471. A block of inline assembly
 keeps 9 outside: 6 by a memory region, 2 by a device contract and 1 by a spin hint.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
