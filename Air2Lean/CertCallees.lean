@@ -1,4 +1,4 @@
-import Air2Lean.PolicyEval
+import Air2Lean.PolicyNames
 import Air2Lean.Sem
 
 /-!

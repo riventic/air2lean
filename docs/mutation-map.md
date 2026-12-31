@@ -151,7 +151,8 @@ These runners also report kills of mutants that are not edits of a retained tran
   (`tests/roadmap/air-semantics/osrows`): other operands, flags or target, another row, a dropped result or call,
   another error numbering. The certificate must fail at the step theorem of the changed function.
 - `tests/roadmap/air-semantics/chain_mutations.py` (V02): mutants of the chain from the exported function to the
-  canonical one (`Air2Lean/CanonChain.lean`): a link without its condition. The module's own proof must fail.
+  canonical one (`Air2Lean/CanonStep.lean`, `Air2Lean/CanonChain.lean`): a link without its condition. A proof of
+  `CanonChain.lean` must fail.
 - `tests/roadmap/air-semantics/loop_certificates.py` (V02): changes of generated loops (another item of an
   array, another end in a bound check that the AIR does not have, another term of a sum after a `try`), of a
   call through a pointer that no function fits, and of labelled switches (another selector at the entry, at a dispatch
