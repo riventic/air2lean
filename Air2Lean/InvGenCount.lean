@@ -150,15 +150,19 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
     if a.isFVar && !mapped.any (·.1 == a) then mapped := mapped.push (a, x) else given := given.push (x, a)
   let fact (e : Expr) : MetaM String := do
     text (← norm (e.replaceFVars (mapped.map (·.1)) (mapped.map (·.2))))
+  -- (an operand of a connective: in parentheses if it is one that binds less)
+  let operand (e : Expr) : MetaM String := do
+    let loose := e.isForall || #[``Or, ``Iff, ``Exists, ``ite, ``dite].any e.isAppOf || (← matchMatcherApp? e).isSome
+    return if loose then s!"({← fact e})" else ← fact e
   let names ← (xs ++ vars).mapM (·.fvarId!.getUserName)
   let frame ← Retry.openAll names false [P] #[] #[] #[] fun _ as _ _ => pure as
   -- the assertion `e` as text, with its connectives written out and the facts `more`, its lines indented by `ind`
   let assertion (e : Expr) (more : Array String) (ind : String) (f : Expr → Expr := id) : MetaM String :=
     Retry.openConn names e #[] #[] #[] fun facts atoms ys => do
       let exs ← ys.mapM fun y => return s!"FAssn.ex fun {← y.fvarId!.getUserName} : {← fact (← inferType y)} =>\n{ind}"
-      let facts := more ++ (← facts.mapM (fact <| f ·))
+      let facts := more ++ (← facts.mapM (operand <| f ·))
       let facts := if facts.isEmpty then #[] else #[s!"⟪{s!" ∧\n{ind}    ".intercalate facts.toList}⟫"]
-      return String.join exs.toList ++ s!" ⋆\n{ind}  ".intercalate (facts ++ (← atoms.mapM (fact <| f ·))).toList
+      return String.join exs.toList ++ s!" ⋆\n{ind}  ".intercalate (facts ++ (← atoms.mapM (operand <| f ·))).toList
   let atCount (a : Expr) : Expr := if frame.contains a then a else sub a
   let Qn ← atExit v? l s
   let uses ← Retry.openConn names Qn #[] #[] #[] fun facts atoms _ => do
