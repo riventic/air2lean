@@ -8795,10 +8795,13 @@ attribute [air_sem ↓] reduceIte
 -- is an optional or error union (`valOk_ofOpt`), and an unfolded `match` on it would stay stuck.
 -- Not by its last case, whose side conditions `simp` would try at every value: only an undefined
 -- value needs it.
-attribute [air_sem]
-  valOk.eq_1 valOk.eq_2 valOk.eq_3 valOk.eq_4 valOk.eq_5 valOk.eq_6 valOk.eq_7 valOk.eq_8
-  valOk.eq_9 valOk.eq_10 valOk.eq_11 valOk.eq_12 valOk.eq_13 valOk.eq_14 valOk.eq_15 valOk.eq_16
-  valOk.eq_17 valOk.eq_18 valOk.eq_19 valOk.eq_20 valOk_undef
+-- The names are asked for: in a list of numbers, a new case moves the later ones out.
+open Lean Elab Command in
+run_cmd
+  let some eqns ← liftTermElabM (Meta.getEqnsFor? ``valOk) | throwError "valOk has no equations"
+  for eqn in eqns.pop do
+    elabCommand (← `(attribute [air_sem] $(mkIdent eqn)))
+attribute [air_sem] valOk_undef
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit selectorOf Value.selector evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand ptrVal operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
