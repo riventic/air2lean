@@ -62,7 +62,7 @@ declared counts of the pushes. -/
     ranSteps S C (xs ++ ys.take i) (ys.drop i) = 0 := by
   rw [List.drop_eq_nil_of_le hi, ranSteps]
 
-attribute [fsym_arith] List.length_take List.length_drop List.length_append List.take_zero List.drop_zero List.append_nil
+attribute [fsym_arith] List.length_take List.length_drop
 
 /-- The stack need of `pushAll` of `ys` onto the queue `xs` of capacity `C`: the largest declared
 need of a `push` that it runs. A push gives its room back, so the needs do not add up. -/

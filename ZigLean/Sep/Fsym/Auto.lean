@@ -6450,7 +6450,8 @@ law backwards), and `X n` is split off it (the law forwards), `X c ⟶ X n ⋆ X
 the arithmetic solver proves `n ≤ c`. So a call's credits come out of the credits held, and the
 receipts of several calls are one sum. Where the state holds no atom of `X`, an atom `X n` with `n = 0`
 is nothing by the head's zero (`X 0 = emp`, `spent_zero`): the receipts at the entry of a loop, whose
-invariant counts them. -/
+invariant counts them. An unknown in a count is first the number that a fact of the postcondition gives it
+(`assignCounts`). -/
 
 /-- `x` with its count replaced by `n`. -/
 def SumLaw.withCount (law : SumLaw) (x n : Expr) : Expr :=
@@ -6561,15 +6562,41 @@ def joinCounts (law : SumLaw) (st : St) (taken : Array Expr) (a : Expr) : Tactic
     fr := freeCounts law st taken a
   return st
 
+/-- The conjuncts of a fact, through user definitions. -/
+partial def conjuncts (φ : Expr) (fuel : Nat := 16) : MetaM (Array Expr) := do
+  if fuel == 0 then return #[φ]
+  let φ ← instantiateMVars φ
+  let w ← whnfR φ
+  if w.isAppOfArity ``And 2 then
+    return (← conjuncts w.appFn!.appArg! (fuel - 1)) ++ (← conjuncts w.appArg! (fuel - 1))
+  if let .const c _ := φ.getAppFn then
+    unless ← isLibrary c do
+      if let some u ← unfold1 φ then return ← conjuncts u (fuel - 1)
+  return #[φ]
+
+/-- Assign each unknown number that a fact of the postcondition `qats` gives (`⟪?n = e⟫`, the runs left of a
+counted loop): a count that names it (`credits (R - (?n + 1))`) is then determined. -/
+def assignCounts (qats : Array Expr) : MetaM Unit := do
+  for a in qats do
+    unless a.isAppOfArity liftN 1 do continue
+    for φ in ← conjuncts a.appArg! do
+      let some (ty, l, r) := φ.eq? | continue
+      unless ty.isConstOf ``Nat do continue
+      for (x, e) in [(l, r), (r, l)] do
+        let (x, e) := (← instantiateMVars x, ← instantiateMVars e)
+        if x.isMVar && !e.hasExprMVar then discard <| isDefEq x e
+
 /-- **The sum planner**: each determined atom of the postcondition whose head has a sum law, and
 that the state does not hold as stated, is split off the join of the state's atoms of that head
 (with its other arguments) that no such atom takes. -/
 def planSums (st : St) (qats : Array Expr) : TacticM St := do
   let laws := sumLaws (← getEnv)
   -- the determined atoms of the postcondition whose head has a sum law (mostly none)
-  let qats ← qats.filterMapM fun a => do
+  let counts := qats.filter fun a => laws.any (a.isAppOf ·.head)
+  if ← counts.anyM fun a => return (← instantiateMVars a).hasExprMVar then assignCounts qats
+  let qats ← counts.filterMapM fun a => do
     let a ← instantiateMVars a
-    return if !a.hasExprMVar && laws.any (a.isAppOf ·.head) then some a else none
+    return if a.hasExprMVar then none else some a
   if qats.isEmpty then return st
   let mut st := st
   for law in laws do
@@ -7063,18 +7090,6 @@ def planShares (st : St) (qshares0 : Array (Array Expr)) : TacticM St := do
               break
       s0.restore
   return st
-
-/-- The conjuncts of a fact, through user definitions. -/
-partial def conjuncts (φ : Expr) (fuel : Nat := 16) : MetaM (Array Expr) := do
-  if fuel == 0 then return #[φ]
-  let φ ← instantiateMVars φ
-  let w ← whnfR φ
-  if w.isAppOfArity ``And 2 then
-    return (← conjuncts w.appFn!.appArg! (fuel - 1)) ++ (← conjuncts w.appArg! (fuel - 1))
-  if let .const c _ := φ.getAppFn then
-    unless ← isLibrary c do
-      if let some u ← unfold1 φ then return ← conjuncts u (fuel - 1)
-  return #[φ]
 
 /-- The size of `bs` from a postcondition fact, or the required size supplied as matching data
 by a rule. Required sizes never enter the arithmetic context as facts. -/
