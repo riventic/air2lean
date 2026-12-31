@@ -1,4 +1,4 @@
-import Proofs.Shared.Handoff.Ops
+import Proofs.Shared.Handoff.CancelForms
 import ZigLean.Sep.Fsym.AutoWP
 
 /-!
@@ -7,6 +7,9 @@ import ZigLean.Sep.Fsym.AutoWP
 A code structure (`Waits`) whose programs wait for the hand-off's `ready` (`Proofs/Shared/Handoff/`), in place of a
 translation: `Proof.lean` walks `recv`, whose loop `yield` repeats by two paths that end with different steps. The other
 loops are outside the family (`Air2Lean/InvGenProtocol.lean`); the record of `Waits/Inv.lean` says why each one is.
+
+The wait of `Asks` and `Twins` is a parameter, with the hand-off's `WaitStep` for its step: `Proof.lean` walks `runAsk` for
+every such wait. `Asks.lose` and the loops of `Twins` are outside the family.
 -/
 
 namespace Waits
@@ -23,7 +26,7 @@ def readyOf (eb : BoolEnc) (p : Ptr) : CM Tgt σ Bool := do
   (letI := eb.enc; Zig.load Bool 1 q)
 
 /-- The condition's wait. -/
-def waitOf (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (p : Ptr) : CM Tgt σ Unit := do
+def waitOf {ω : Type} (wait : Ptr → Io → Ptr → ConcM Tgt ω) (p : Ptr) : CM Tgt σ ω := do
   let q ← callMC (ptrProject p (·.add 4))
   callC (wait q ⟨⟩ p)
 
@@ -49,22 +52,23 @@ def spinOf (eb : BoolEnc) (rep stop : E) (p : Ptr) : CM Tgt σ E := do
   if !r then pure rep else pure stop
 
 /-- A loop whose wait is out of the mutex from its second iteration on. -/
-def dropOf (eb : BoolEnc) (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (unlock : Ptr → Io → ConcM Tgt Unit)
+def dropOf {ω : Type} (eb : BoolEnc) (wait : Ptr → Io → Ptr → ConcM Tgt ω) (unlock : Ptr → Io → ConcM Tgt Unit)
     (rep stop : E) (p : Ptr) : CM Tgt σ E := do
   callMC tick
   let r ← readyOf eb p
   if !r then do
-    waitOf wait p
+    let _ ← waitOf wait p
     callC (unlock p ⟨⟩)
     pure rep
   else pure stop
 
 /-- A loop that waits as long as `ready` is `false`. -/
-def waitsOf (eb : BoolEnc) (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (rep stop : E) (p : Ptr) : CM Tgt σ E := do
+def waitsOf {ω : Type} (eb : BoolEnc) (wait : Ptr → Io → Ptr → ConcM Tgt ω) (rep stop : E) (p : Ptr) :
+    CM Tgt σ E := do
   callMC tick
   let r ← readyOf eb p
   if !r then do
-    waitOf wait p
+    let _ ← waitOf wait p
     pure rep
   else pure stop
 
@@ -165,5 +169,47 @@ def SwapStep (Lo : Layout) {Tgt : Type} (prodOf : Tgt → Option Ptr) (ei : Even
     (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m →
     (proto Lo prodOf).WP 0 (ei.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       (proto Lo prodOf).inv (upd G' 0 (gH rL rM { ph := .run })) m') G m d
+
+/-- Programs whose wait is a parameter. -/
+structure Asks {Tgt ω : Type} (M : MutexImpl Tgt) (wait : Ptr → Io → Ptr → ConcM Tgt ω) where
+  c_ok : M.c = 1 ∨ M.c = 2 ∨ M.c = 3
+  eb : BoolEnc
+  σ : Type
+  [inh : Inhabited σ]
+  E : Type
+  rep : E
+  stop : E
+  again : E → Bool
+  again_rep : again rep = true
+  again_stop : again stop = false
+  ask : Ptr → CM Tgt σ E
+  ask_eq : ∀ p, ask p = waitsOf eb wait rep stop p
+  runAsk : Ptr → ConcM Tgt Unit
+  runAsk_eq : ∀ p, runAsk p = lockedOf M.lock M.unlock ask again p
+  -- the wait from another place than the one before it ends at
+  lose : Ptr → CM Tgt σ E
+  lose_eq : ∀ p, lose p = dropOf eb wait M.unlock rep stop p
+  runLose : Ptr → ConcM Tgt Unit
+  runLose_eq : ∀ p, runLose p = lockedOf M.lock M.unlock lose again p
+
+attribute [instance] Asks.inh
+
+/-- Programs with two waits of the same type: nothing says which of them a `WaitStep` is about. -/
+structure Twins {Tgt : Type} (M : MutexImpl Tgt) (wait hold : Ptr → Io → Ptr → ConcM Tgt Unit) where
+  eb : BoolEnc
+  σ : Type
+  [inh : Inhabited σ]
+  E : Type
+  rep : E
+  stop : E
+  again : E → Bool
+  again_rep : again rep = true
+  again_stop : again stop = false
+  twin : Ptr → CM Tgt σ E
+  twin_eq : ∀ p, twin p = waitsOf eb hold rep stop p
+  runTwin : Ptr → ConcM Tgt Unit
+  runTwin_eq : ∀ p, runTwin p = lockedOf M.lock M.unlock twin again p
+
+attribute [instance] Twins.inh
 
 end Waits

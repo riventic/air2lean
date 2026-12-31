@@ -21,7 +21,8 @@ The family reads the loop and the code before it:
   number that the local starts with. A counted loop may have no step before it.
 
 A step may be any command: a call, a store that the thread makes under a mutex, an atomic operation, a spawn or a join.
-Its place may be the one of an earlier memory, as between a spawn and the store of the thread's handle.
+Its place may be the one of an earlier memory, as between a spawn and the store of the thread's handle. The command can
+be an operation that is a parameter of the code; its step is the statement that the proof has as a hypothesis.
 
 The variables of the step's theorem that the invariant names are its parameters; the ones that the post quantifies
 are existentials. What the thread learns in its last iteration needs no statement: the loop's rule is
@@ -202,25 +203,46 @@ def openValues (code : Code) (e : Expr) : MetaM Expr := do
     xs := xs.push d.toExpr
   return e.replaceFVars xs ms
 
+/-- The other parts of the code that are operations of the type of its part `x`. -/
+def rivals (code : Code) (x : Expr) : MetaM (Array Expr) := do
+  let ty ← inferType x
+  (code.params ++ code.fields).filterM fun y => do
+    if y == x then return false
+    withoutModifyingState <| withReducible <| isDefEq (← inferType y) ty
+
 /-- The step among `rules` that is about the command `c`: of the same operation, or of an implementation's operation
-that `c` is. Two of them that are is an error. -/
+that `c` is. Two of them that are is an error. The command can also run an **operation that is a part of the code** (a
+parameter of its structure, as the wait of a receiver): then the step is one that a statement gives for an operation
+that is its variable (`Zig.Handoff.WaitStep`), and which the theorem over the structure has as a hypothesis. Such a
+step says nothing of a name, so the code may have no second operation of that type. -/
 def stepFor? (code : Code) (rules : Array Name) (c : Expr) : MetaM (Option Name) := do
-  let some g := c.getAppFn.constName? | return none
+  let head := c.getAppFn
+  let part := head.isFVar && code.has head.fvarId!
+  unless part || head.isConst do return none
   let mut found := #[]
   for r in rules do
     let ok ← withoutModifyingState do
       let (_, _, concl) ← forallMetaTelescope (← statementOf r)
       let some (cmd, _) := stepOf? concl | return false
       let mut e := command cmd
+      let sameArgs (e : Expr) : MetaM Bool := do
+        -- (the arguments in turn: two different stores are not unfolded)
+        let (as, bs) := (e.getAppArgs, (← openValues code c).getAppArgs)
+        return as.size == bs.size && (← (as.zip bs).allM fun (a, b) => isDefEq a b)
+      if part then
+        return e.getAppFn.isMVar && (← isDefEq (← inferType e.getAppFn) (← inferType head)) &&
+          (← isDefEq e.getAppFn head) && (← sameArgs e)
       for _ in [0:32] do
-        if e.getAppFn.isConstOf g then
-          -- (the arguments in turn: two different stores are not unfolded)
-          let (as, bs) := (e.getAppArgs, (← openValues code c).getAppArgs)
-          return as.size == bs.size && (← (as.zip bs).allM fun (a, b) => isDefEq a b)
+        if e.getAppFn.isConstOf head.constName! then return ← sameArgs e
         let some e' ← fieldOf? e | return false
         e := e'
       return false
     if ok then found := found.push r
+  if part && !found.isEmpty then
+    let others ← rivals code head
+    unless others.isEmpty do
+      throwError "the step `{found[0]!}` is about any operation of the type of `{head}`, and the code has another one, \
+        `{others[0]!}`: nothing says which of them the step is about"
   if found.size > 1 then
     throwError "the call `{c.getAppFn}` by more than one of the given steps: {found}"
   return found[0]?
