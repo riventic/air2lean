@@ -75,9 +75,9 @@ private def isBody (e : Expr) : Bool := e.isAppOfArity ``List.toArray 2 && (e.ge
 /-- The functions `funcs` as terms over the definitions of their shared parts. -/
 def quote (funcs : Array Func) : Except String Quoted := do
   let es := funcs.map toExpr
-  let counts := ((es.forM fun e => e.getAppArgs.forM fun a => do
+  let counts := ((es.forM fun e : Expr => e.getAppArgs.forM fun a => do
     unless isBody a do discard <| count a).run {}).2
-  let write : ExceptT String (StateM Write) (Array String) := es.mapM fun e => do
+  let write : ExceptT String (StateM Write) (Array String) := es.mapM fun e : Expr => do
     term (mkAppN e.getAppFn (← e.getAppArgs.mapM fun a => if isBody a then pure a else name counts a))
   let (funcs, s) := write.run.run {}
   return { defs := s.defs, funcs := ← funcs }
