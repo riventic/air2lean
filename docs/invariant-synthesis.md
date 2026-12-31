@@ -1420,6 +1420,16 @@ where the thread is.
 The walk uses `Zig.Conc.Proto.WP.loop_count`: `WP.loop_on` for a loop that ends when the local is a given number, so what
 follows the loop starts at the place of that number.
 
+**A step whose operation is a parameter of the code.** A code structure can take an operation as a parameter, as the
+receiver of a hand-off takes its condition wait (`ReceiverCode`): any wait will do that leads `main` from its place to its
+place. The step is then a **statement** about an operation that is its variable (`Zig.Handoff.WaitStep`), the theorem
+over the structure has the statement as a hypothesis, and each implementation proves it. A command whose head is a part of the
+code takes such a step only. The step says nothing of a name, so a code with a second operation of that type is refused.
+What the post says of the thread's part (`T rM'`) becomes a fact of the invariant:
+
+    ReceiverCode.body.inv Lo prodOf T (_ : σ) G m _ =
+      m.current = 0 ∧ ∃ rM' rL', T rM' ∧ (proto Lo prodOf).inv (upd G 0 (gH rM' rL' { ph := .run })) m
+
 **No exit post, no step theorem.** `Zig.Conc.Proto.WP.loop_on` (`ZigLean/Sep/Inv/Protocol.lean`) is the loop rule with the
 goal's own post: an iteration that ends the loop goes on with what follows it. So one `fsym` walks the function through
 the loop, and what the thread learns in its last iteration (`ready = true`) stays in the context.
@@ -1433,7 +1443,8 @@ the loop, and what the thread learns in its last iteration (`ready = true`) stay
 * a counting local that starts at a value which the code does not tell (`sinceArg`: an argument), or at another number than
   the thread's place (`ahead`);
 * a loop that is entered at another place (`late`), or that no step precedes (`bare`);
-* a loop in the body (`outer`), an exit that the equations do not tell, a call by two of the given steps.
+* a loop in the body (`outer`), an exit that the equations do not tell, a call by two of the given steps;
+* a call of an operation that is a parameter, where the code has two of its type (`twin`).
 
 **The 18 loops** that had a hand-written invariant over a protocol, and where each part of it comes from:
 
@@ -1441,8 +1452,8 @@ the loop, and what the thread learns in its last iteration (`ready = true`) stay
 |---|---|---|---|
 | `Shared/Handoff/ThreadCode`, `IoCode`; `Shared/Late/Code` | `main` holds the mutex at `run` | the wait's post | yes (3) |
 | `Sync/Gate/IoCode` | waiter `t` holds the mutex at `wl` | the wait's post | yes |
-| `Shared/Handoff/CancelCode` | the same place as `ThreadCode`, with a part in `T` | the wait is a parameter of the code, and its step is a hypothesis of the theorem (`hw`), which no module states by itself | no: it needs that hypothesis as a definition. Its proof uses `WP.loop_on` |
-| `cond-timed` `receive`, `receiveUntimed` | the same place, with the clock's state | the wait's post | no: the instances of the sync contracts that the steps are about are a module that `check.sh` writes for each translation, so no committed module can state the steps |
+| `Shared/Handoff/CancelCode` (its clients: `cond-cancel`, `cond-timeout`, `io-threaded`) | the same place as `ThreadCode`, with a part in `T` | the post of the wait's step, a statement (`WaitStep`), since the wait is a parameter of the code | yes |
+| `cond-timed` `receive`, `receiveUntimed` | the same place, with the clock's state | an instance of `CancelHandoffCode`, so the loop above | yes (2) |
 | `Threadsync/EventCode` `waitUntilSet` | the waiter at `w1` with its deadline block, and `d ≤ D` | the wait's post; the bound on the stops left from the function's own post | no: the family states no bound on the stops |
 | `Shared/MutexCounter/ThreadCode` | the place after `k` rounds, where a local is `k` | the steps' posts, and the local that counts | yes |
 | `Iogroup/Counter`, `Threads/CounterCode` (`bump`, the spawns, the joins) | the increments done, the threads spawned or joined so far | the steps' posts, and the local that counts | yes (4) |
@@ -1453,7 +1464,8 @@ the loop, and what the thread learns in its last iteration (`ready = true`) stay
 | `event-reuse` | the round `s.i` of the run, with the states of the clock and of the event | the function's specification | no |
 
 So the statement of the protocol is enough where each iteration ends at the place at which it started, or at one that a local
-counts. 9 of the 18 loops are generated. The next step is a bound on the stops (1).
+counts, also for an operation that is a parameter. 12 of the 18 loops are generated. The next steps are a place that the
+value last read gives (`CondCode`, `EventCode`, `StackCode`) and a bound on the stops (`EventCode`, `CondCode`).
 
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
@@ -2075,21 +2087,21 @@ the translated `allocator`, for every child, and `AllocArena/Admission.lean` its
 
 ### Hand-written loop invariants that remain
 
-Counted on 2026-12-29 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
+Counted on 2026-12-31 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
 files and without the engine's own regressions (`tests/roadmap/sep-auto`, `one-logic`,
 `loop-tactics/PureLoops.lean`), whose loops or invariants are test inputs. No existing family covers
 one of them. "Asked" gives the generator's own reason for the loop.
 
 | Loops | Count | Family | Why |
 |---|---|---|---|
-| `WP.loop` over a protocol: `Proofs/Atomics`, `Shared` (2), `Threads`, `Threadsync` (2); `tests/roadmap/cond-timed` (2), `event-reuse` (1) | 9 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
+| `WP.loop` over a protocol: `Proofs/Atomics`, `Shared`, `Threads`, `Threadsync` (2); `tests/roadmap/event-reuse` | 6 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/dispatch` `countdown` | 2 | none | a labelled `switch` whose next state is computed: the inner selector is the counter, and the invariant relates it to two locals, which no function of a state says |
 | `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 15 loops keep a hand-written invariant: 9 concurrent and 6 sequential.
+So 12 loops keep a hand-written invariant: 6 concurrent and 6 sequential.
 
 The count of 2026-12-26 was 48. It had three loops that are test inputs by the rule above: the machines of
 `dispatch-templates/DispatchTemplate/Template.lean` (2) and `dispatch/Proofs.lean` (1), which test the dispatch-loop rules
@@ -2097,7 +2109,7 @@ themselves. Without them it was 45, and the tokenizer's loop makes it 44. Two en
 its sum did not: `cond-timeout` instantiates the invariants of `Proofs/Shared`, which had 6, and `event-reuse` has 1. The
 waits of the hand-off (2), of `late` and of the gate are generated since, which makes it 40, and so are the 2 outer loops of
 `des_queue_drain` in 8 translations, which makes it 24. The loops over a protocol that a local counts (5) make it 19. The dot products of `fast-math`
-(4) make it 15.
+(4) make it 15, and the receivers whose wait is a parameter (3) make it 12.
 
 ### Engine ledger rows
 

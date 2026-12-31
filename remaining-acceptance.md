@@ -1001,11 +1001,12 @@ Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
 - **Loops over a protocol's shared state** (2026-12-29). Generated from the protocol's steps where each iteration ends at the
   place at which it started (`Air2Lean/InvGenProtocol.lean`): the waits of the hand-off (`std.Thread` and `Io`), of `late` and of
   the gate. Since 2026-12-30 also where a local counts the iterations (fixture loop-tactics/places): the rounds of
-  `mutexCounter`, the spawns of `groupCounter`, and the increments, spawns and joins of `parallelCounter`.
+  `mutexCounter`, the spawns of `groupCounter`, and the increments, spawns and joins of `parallelCounter`. Since 2026-12-31 also where the wait
+  is a parameter of the code: the receivers of `cond-cancel`, `cond-timeout`, `io-threaded` and `cond-timed`.
 - **Values folded by operations that may fail** (2026-12-30). Generated since this change: a checked product, a flagged float
   sum. The step comes from equations with premises (`ZigLean/Sep/Inv/FastFold.lean`), and the client's walk shows the
   premises (`Air2Lean/InvGenDigest.lean`, fixture loop-tactics/partial). Used by the dot product of `fast-math` at four Zig
-  versions. 15 hand-written loop invariants remain, 9 of them over a protocol.
+  versions. 12 hand-written loop invariants remain, 6 of them over a protocol.
 
 ## I01 — Zig build integration and root selection
 

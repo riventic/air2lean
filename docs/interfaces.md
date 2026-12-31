@@ -427,7 +427,7 @@ every such `Io`, and `threadedHandoffTimed` of `tests/roadmap/io-threaded`, on s
 `Thread.Condition.timedWait` of 0.15.2 and 0.14.1, for a range of the timer's clock with `Os.ElapsedFits`,
 which premise OSK-03 gives. There `Expired` is `True`, because the OS may end a timed wait at any time. `Thread.Condition` has
 no cancelable wait; `CondImpl.uncanceled` gives it one in which no request is ever pending. The client
-is `handoff` of `tests/roadmap/cond-timed`.
+is `handoff` of `tests/roadmap/cond-timed`, an instance of `CancelHandoffCode` as well.
 
 **A second use of an event or a wait group.** `EventImpl` has `reset` and `isSet`, and
 `WaitGroupImpl` has `reset` and `isDone`. A reset starts a new round of the event
