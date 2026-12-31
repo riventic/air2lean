@@ -3917,8 +3917,8 @@ def addressChecks : List Check :=
     deviceOutside "address.inside" tU64 (.bitcast false (.inst 0)) false,
     deviceOutside "return.inside" tNoret (.ret (.inst 0)) false] ++
   let same (n : Int) : Value := .ptr ⟨none, n⟩
-  let arm : Dialect := { llvm .v0_17_1 with arch := "aarch64" }
-  let z390 : Dialect := { llvm .v0_17_1 with arch := "s390x" }
+  let at' (arch : String) : Dialect := { llvm .v0_17_1 with arch }
+  let arm := at' "aarch64"
   [ -- `@intFromPtr` of a pointer to a function, to a lane (the vector's address) and of a volatile one.
     good "addr.fn" (adCast (ad 1) tU64) [same 77] (u64 77),
     good "addr.lane" (adCast (ad 12) tU64) [same 77] (u64 77),

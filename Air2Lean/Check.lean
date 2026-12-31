@@ -779,9 +779,9 @@ def packedScalarCast (types : Array Ty) (src dst : TyId) : Bool :=
     (packedBits types src).isSome && packedBits types src == packedBits types dst
 
 /-- The storage type `id` holds an integer with padding bits (`fillsAbiSize` fails) that its
-`Zig.Enc` encoding stores as an integer: itself, an enum's tag, or such an item, payload or
-field (not behind a pointer; packed types are bit-packed, not stored per item), or a vector
-lane (an element-stride vector stores each lane as the integer).
+`Zig.Enc` encoding stores as an integer: itself, an enum's tag, a tagged union's stored tag, or such
+an item, payload or field (not behind a pointer; packed types are bit-packed, not stored per item),
+or a vector lane (an element-stride vector stores each lane as the integer).
 `fuel` bounds the walk (`validateTypeGraph` rejects cycles that are not behind a pointer). -/
 partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : TyId)
     (fuel : Nat := types.size) : Bool :=
@@ -798,7 +798,7 @@ partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : Ty
   | some (.vector _ c) => (layouts[id]?.any (·.stridedLanes)) && go c
   | some (.errorUnion _ p) => go p
   | some (.struct _ layout fields) => layout != "packed" && fields.any (go ·.2)
-  | some (.union _ layout _ fields) => layout != "packed" && fields.any (go ·.2)
+  | some (.union _ layout tag fields) => layout != "packed" && (tag.any go || fields.any (go ·.2))
   | some (.tuple fields) => fields.any go
   | _ => false
 
@@ -2558,6 +2558,14 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         unless castCapability target == some false do
           cx.fail line "recovering a symbolic error pointer from an integer value needs unsupported storage provenance"
       | _, _ => pure ()
+      -- A pointer to a function without `align` asserts the target's function alignment, which the
+      -- emitted cast checks (`FCtx.ptrAlignOf`).
+      let targetPtr := match cx.types[ty]? with | some (.optional c) => c | _ => ty
+      if (fnPtrTyName? cx.types targetPtr).isSome &&
+          (ptrAlign? cx.types cx.layouts cx.targetArch targetPtr).isNone then
+        cx.fail line "a cast to a pointer to a function is outside the subset for a profile whose \
+          function alignment is not known (`fnAlign?`: no architecture in a legacy profile): a \
+          misaligned address is illegal behaviour; export with a schema-12 profile"
     -- Zig 0.17: an array, vector or enum on either side is a logical-bit-order cast
     -- (`Air2Lean/BitCast.lean`); a shape the model lacks is rejected, never translated with the
     -- ≤0.16 memory rules below.
@@ -4441,10 +4449,7 @@ private def abiPtrSide (f : Func) (t : TyId) : Except String AbiPtrSide := do
   let some c := f.types[child]? | throw "has an unknown pointee"
   let fnTy := fnPtrTyName? f.types pid
   if isVectorTy f.types child then throw "points to a vector (no defined byte layout)"
-  let align ← match fnTy, l.ptrAlign with
-    | some _, a => pure (Nat.max (a.getD 1) (minFnAlign f.dialect.arch))
-    | none, some a => pure a
-    | none, none => throw "has no exported alignment"
+  let some align := ptrAlign? f.types f.layouts f.dialect.arch pid | throw "has no exported alignment"
   let nullable := nullablePtrTy f.types f.layouts pid
   if optional && nullable then throw "is an optional C/allowzero pointer"
   let sentinel ← if !l.sentinel then pure none else
@@ -4909,9 +4914,10 @@ private partial def sameSpawnTyCached (source target : Func) (a b : TyId)
     | some (.ptr sz c x), some (.ptr tz d y) => do
       let sl := source.layouts[a]?.getD {}
       let tl := target.layouts[b]?.getD {}
+      let sa := ptrAlign? source.types source.layouts source.dialect.arch a
+      let ta := ptrAlign? target.types target.layouts target.dialect.arch b
       if !(sz == tz && (if allowPtrCoercion then !c || d else c == d) &&
-          (if allowPtrCoercion then decide (sl.ptrAlign.getD 1 ≥ tl.ptrAlign.getD 1)
-           else sl.ptrAlign == tl.ptrAlign) &&
+          (if allowPtrCoercion then decide (sa.getD 1 ≥ ta.getD 1) else sa == ta) &&
           sl.sentinel == tl.sentinel && sl.sameKnownSentinel tl &&
           sl.isVolatile == tl.isVolatile &&
           sl.hostSize == tl.hostSize && sl.bitOffset == tl.bitOffset) then return false

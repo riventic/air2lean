@@ -851,6 +851,14 @@ def fnPtrTyName? (types : Array Ty) (ty : TyId) : Option String := do
   let .other tn := child | none
   pure tn
 
+/-- The alignment that the pointer type `ty` asserts of its address: the exported one, or that of
+the functions of `arch` (`fnAlign?`) for a pointer to a function without `align`, which the export
+gives none. `none` if it is not known. -/
+def ptrAlign? (types : Array Ty) (layouts : Array Layout) (arch : String) (ty : TyId) : Option Nat :=
+  match (layouts[ty]?).bind (·.ptrAlign) with
+  | some a => some a
+  | none => if (fnPtrTyName? types ty).isSome then fnAlign? arch else none
+
 /-- Does a type table have the type `t` whole? If only a signature names it, a container is an entry without its
 fields and a pointer can lack its alignment (docs/air-json.md §Function types). The fuel is the nesting; a pointer
 ends it. -/
