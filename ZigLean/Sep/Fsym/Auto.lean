@@ -1546,6 +1546,12 @@ def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) (reads := false) (p
       seen := fa[i]!.foldl (·.insert ·) seen
   return (facts.zip used).filterMap fun (f, u) => if u then some f else none
 
+/-- The facts about nothing but atoms of `ty` (none for a proposition without atoms). -/
+def ownFacts (facts : Array (Expr × Expr)) (ty : Expr) (powers := false) : Array (Expr × Expr) :=
+  let atoms (t : Expr) := (arithAtoms t (powers := powers)).toArray.map eraseReadProofs
+  let own : Std.HashSet Expr := .ofArray (atoms ty)
+  if own.isEmpty then #[] else facts.filter fun (_, t) => (atoms t).all own.contains
+
 /-- `x` and `y` of a disequality `¬x = y` of natural numbers or integers, which `omega` splits into
 `x < y` and `y < x`, and whether they are integers. -/
 def diseq? (t : Expr) : Option (Bool × Expr × Expr) := do
@@ -1664,7 +1670,9 @@ def withBudget (n : Nat) (x : MetaM (Option α)) : MetaM (Option α) := do
       if !ex.isMaxHeartbeat || (← heartbeatsOut) then throw ex
       s.restore; return none
 
-/-- `omega` proves `ty` from `facts`: the relevant arithmetic facts (`relevantFacts`), first
+/-- `omega` proves `ty` from `facts`: the relevant arithmetic facts (`relevantFacts`), first those about its
+own atoms alone (`ownFacts`: `omega` eliminates every variable of a consistent problem before it looks at the
+sides of a disequality, so an identity costs a search through all facts, unless it is asked without them), then
 without the facts it would split on (`isCaseFact`: each doubles its search, and most goals do
 not need them, ledger #53), then all unless `cases` is off or the plain facts refute `ty`. A
 probe (`budget`) searches the case facts within `probeCaseBudget`: a failing search is
@@ -1680,6 +1688,9 @@ def omegaFacts (facts : Array Expr) (ty : Expr) (cases := true) (budget := false
   let ty ← instantiateMVars ty
   arith := relevantFacts arith ty (powers := powers)
   let plain := arith.filter fun (_, t) => !isCaseFact t
+  let own := ownFacts plain ty (powers := powers)
+  if own.size < plain.size && !ty.hasExprMVar then
+    if let some pf ← omegaFactsOn own ty then return some pf
   if plain.size < arith.size then
     if let some pf ← omegaFactsOn plain ty then return some pf
     -- a goal that the plain facts refute (a planner's probe `p.off + 24 ≤ p.off`) follows only
@@ -1876,17 +1887,26 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
   return out
 
 /-- `t % M = c` from a fact `u % M = c` with `t = u` (by `omega`): `omega` treats a remainder by
-a symbolic `M` as an atom. -/
+a symbolic `M` as an atom. The facts whose `u` has the atoms of `t` come first: that `t` is another term is
+a question that the facts rarely decide, and the search for it is long. -/
 def modCongr (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Option Expr) := do
   let some (_, l, c) := tgt.eq? | return none
   unless l.isAppOfArity ``HMod.hMod 6 && (l.getArg! 0).isConstOf ``Nat do return none
   let M := l.appArg!
   let tt := l.appFn!.appArg!
+  let atoms (e : Expr) : Std.HashSet Expr := .ofArray ((arithAtoms e).toArray.map eraseReadProofs)
+  let own := atoms tt
+  let mut same := #[]
+  let mut others := #[]
   for f in facts do
     let ty ← instantiateMVars (← inferType f)
     let some (_, l2, c2) := ty.eq? | continue
     unless l2.isAppOfArity ``HMod.hMod 6 && l2.appArg! == M && c2 == c do continue
     let u := l2.appFn!.appArg!
+    let as := atoms u
+    if as.size == own.size && as.all own.contains then same := same.push (f, l2, u)
+    else others := others.push (f, l2, u)
+  for (f, l2, u) in same ++ others do
     let some e ← omegaFacts facts (← mkEq tt u) cases | continue
     let fn ← withLocalDeclD `x (mkConst ``Nat) fun x => do mkLambdaFVars #[x] (← mkAppM ``HMod.hMod #[x, M])
     let e1 ← mkExpectedTypeHint (← mkCongrArg fn e) (← mkEq l l2)
