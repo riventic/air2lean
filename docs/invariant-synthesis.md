@@ -1570,7 +1570,18 @@ retry loop) and no relation is guessed. The family (`Air2Lean/InvGenCount.lean`)
 * takes the statement's postcondition at the value for the exit of the loop's test, with the count in the place of the
   bound. Where a hypothesis says that the bound is a list's length (`items.len.toNat = ys.length`), the list's first
   items stand for the list. An assertion that the precondition has word for word is a frame and stays as it is;
-* takes the postcondition at the value returned as the exit post, for each exit, and `bound - count` as the measure.
+* takes the postcondition at the value returned as the exit post, for each exit, and `bound - count` as the measure;
+* reads a fact that gives the number of iterations (the function returns the count, and the statement says `r = N`) as the
+  bound `count ≤ N`, with the count in the place of `N` in the rest.
+
+**A statement that counts its steps** (credits `T` in the precondition and no plain mode, receipts `T` in the
+postcondition) gets the credit mode's definitions, `B.credits.inv` and `B.credits.post`. The exact count is `N - count` (the bound
+for `N` where the loop's test is its only exit), and the counted loop rule pays one credit for each run of the body. When `T` is more than
+`N + 1`, the iterations cost more, and the invariant holds the rest: the credits that the function needs **from the state after `i`
+iterations**, which is `T` with the precondition's variables as the postcondition gives them at the count (`xs` is now
+`xs ++ ys.take i`) and the part of the bound that is left (`ys.drop i`), and the receipts of what is spent. The laws
+that the walk needs are about `T`: how it splits into a credit for each run and the rest, and what one iteration takes
+off the rest (`pushAllSteps_eq`, `ranSteps_at`). The statement may be about every logic `L : FLogic`.
 
 Why the postcondition at the count is an invariant is said by laws of the statement's relations (`@[fsym]`), next to their
 definitions: they hold of no iteration and of one more, and an exit gives what the function promises
@@ -1579,13 +1590,16 @@ function against the statement, with the rules of the calls. A call through a po
 (`Table.callOr`).
 
 Outside the family, each with its reason in the record: a count that does not start at 0, a function that does more after
-the loop than return, a postcondition that does not depend on the number of iterations, and a statement whose
-postcondition at the count is no invariant.
+the loop than return, a postcondition that does not depend on the number of iterations, a statement whose
+postcondition at the count is no invariant, and a statement that counts its steps and does not say how many
+iterations of a loop with two exits run.
 
 Clients: `solveUntil` (`tests/roadmap/deadline-budget`, statement `SolveStmt` in `DeadlineBudget/Spec.lean`), whose
 hand-written invariant is deleted: a solver of any kind, called through a pointer until a clock's deadline or a
 cap; and `tests/roadmap/loop-tactics/upto` (`upto.zig`: a number of steps, a search with a cap, items sent while there is room,
-and four loops outside the family; mutants of the invariants and of the program).
+and four loops outside the family; mutants of the invariants and of the program); and `pushAll`
+(`tests/roadmap/queue-adt`, statement `PushAllStmt` in `QueueAdt/PushSpec.lean`), whose hand-written invariant is deleted: the pushes
+of a slice's items to any queue, in every logic, with the exact steps of a push of any cost, until the queue is full.
 
 ### Implemented: the wait (loops that ask until the answer ends them)
 
