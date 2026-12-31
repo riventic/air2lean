@@ -2229,7 +2229,7 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
       out := out ++ #[
         s!"theorem {x}.got_{i} \{u : {x}} \{r : {sc.lean}} (h : {x}.dec ({x}.enc u) = u)",
         s!"    (hr : ({U}.{hn s!"get_{m}"} u).run = some (.ok r)) : {sc.decT (sc.enc "r")} = r := by",
-        "  cases u <;> first | (cases hr; injection h with h; exact h) | cases hr | cases h"]
+        s!"  cases u <;> first | (cases hr; rw [{x}.enc_{i}, {x}.dec_{i}] at h; injection h) | cases hr | cases h"]
   -- The generated accessors at a constructor: a union that the function makes itself.
   for ((m, _, unit, _, sc), i) in alts.zipIdx do
     let (tagOf, get) := (s!"{U}.{hn "tag"}", s!"{U}.{hn s!"get_{m}"}")
@@ -3568,7 +3568,7 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
-def loadedUnions (f : Func) : Array TyId := (readTys f).filter (definedLoad f)
+def loadedUnions (f : Func) : Array TyId := ((readTys f).filter (definedLoad f)).toList.eraseDups.toArray
 
 /-- The alternatives of `closeAlts` at a load that nothing reads (`Air2Lean/SemDiscard.lean`): the copy is in the state
 of the rest, which reads it nowhere. The sides of an `enumSwitch` are swapped (`flatStep`). -/
@@ -4630,6 +4630,10 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       closeAlts f set rm.simpOpt air rm.conc.isSome rm.unionCalls
   let items (cvs : Array ViewParam) : Array String :=
     if rm.viewCalls then (definedItems cvs air "readAt_range" (s!"r{·.idx}")).map (indent 2) else #[]
+  -- The rewrite at the loop `k`: `simp` proves its hypotheses, but not that the items of a slice are defined.
+  let rewriteAt (k : InstId) : String := s!"{d}_loop{k}" ++ if rm.viewCalls then "" else
+    String.join <| ((ctxs.find? (·.inst.id == k)).map fun info =>
+      ((viewsOf info.caps).filter (·.unions)).toList.map fun v => s!" (ho{v.idx} := ho{v.idx})").getD []
   let mut done : Array (InstId × Nat × String) := #[]
   for info in ctxs do
     let n := info.inst.id
@@ -4657,7 +4661,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     -- Inner loops of this body: their rewrites and exits.
     let bodyIds := (allInsts body).map (·.id)
     let inner := done.filter fun (k, _) => bodyIds.contains k
-    let innerSet := inner.toList.map fun (k, _) => s!"{d}_loop{k}"
+    let innerSet := inner.toList.map fun (k, _) => rewriteAt k
     let bodySet := baseSet ++ viewSet cvs ++ (caps.toList.map fun (k, _) => s!"h{k}") ++
       (cells.toList.map fun a => s!"h{a}") ++ innerSet ++ ["Env.val", "Frame.cell"]
     let ownXs := ownCaps.map fun (k, _) => s!"x{k}"
@@ -4771,7 +4775,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     done := done.push (n, ownCaps.size, exitArg ++ va)
   let top := done.filter fun (k, _) => (ctxs.find? (·.inst.id == k)).any (·.parents.isEmpty)
   -- A loop after another one is rewritten once the first one's exit is known.
-  let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
+  let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => rewriteAt k) ++
     ["Env.val", "Frame.cell"]
   pure (out, startSelectors f sh L oracle (if rm.viewCalls then "(viewGen_cellFree m₀)" else s!"{oracle}_cellFree") air d (!rm.views.isEmpty) ++
     items rm.views ++ #[s!"  simp{stepOpt rm.simpOpt} only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)

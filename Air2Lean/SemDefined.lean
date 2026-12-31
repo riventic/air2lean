@@ -90,17 +90,17 @@ theorem readSlice_range {e : Zig.Enc α} {Q : α → Prop} (h : ∀ bs v, (e.dec
     exact h _ _ (hd j hj)
   unfold Zig.readSlice at hr
   by_cases hL : s.len.toNat = 0
-  · rw [if_pos hL] at hr
+  · rw [ite_eq_left hL] at hr
     cases hr
     intro x hx
     cases hx
     contradiction
-  rw [if_neg hL] at hr
+  rw [ite_eq_right hL] at hr
   by_cases hz : e.size = 0
-  · rw [if_pos hz] at hr
-    simp only [StateT.run_bind, StateT.run_pure, pure_bind] at hr
+  · rw [ite_eq_left hz] at hr
+    rw [pure_bind] at hr
     exact items _ _ hr
-  rw [if_neg hz] at hr
+  rw [ite_eq_right hz] at hr
   simp only [StateT.run_bind] at hr
   obtain ⟨⟨bs, m₁⟩, -, hm⟩ := Result.bind_ok hr
   exact items _ _ hm
