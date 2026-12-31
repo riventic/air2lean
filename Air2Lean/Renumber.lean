@@ -742,6 +742,11 @@ theorem constVal_ren (ρ : InstId → InstId) (f : Func) (v : Val) :
   case agg t elems => cases elems; rfl
   all_goals rfl
 
+theorem soleTag_ren (ρ : InstId → InstId) (f : Func) (t : TyId) (v : Val) :
+    soleTag f t (renVal ρ v) = soleTag f t v := by
+  unfold soleTag
+  rw [constVal_ren]
+
 theorem ptrInit_ren (ρ : InstId → InstId) (f : Func) (b : Nat → Option Nat) (p : Val) :
     ptrInit f b (renVal ρ p) = ptrInit f b p := by
   cases p
@@ -1024,7 +1029,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   case setUnionTag p tag =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
-    simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2, soleTag, constVal_ren]
+    simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2, soleTag_ren]
   case aggregateInit es =>
     simp only [topVals] at h
     simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, evalPure, Array.toList_map, Array.size_map,
@@ -1058,7 +1063,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand, ptrVal, optPtrVal,
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, castOperand, ptrOperand, ptrVal, optPtrVal,
       fieldBaseOperand, sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, overflowOf, laneOf?,
       laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, h]
 
@@ -2820,7 +2825,8 @@ theorem ok_asmStep (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
     Ok (Value.noCell · = true) (asmStep run f env i : StateT Frame M Value) := by
   unfold asmStep
   split
-  · exact ok_liftC (ok_bind fun _ => ok_pure rfl)
+  · letI : SpawnTargets Tgt := BodyMonad.targets M
+    exact ok_liftC (ok_bind fun _ => ok_pure rfl)
   split
   · exact ok_bind fun fr => ok_bind' (Q := fun r : Value × List Value => r.1.noCell = true)
       (ok_liftMem (mok_evalAsm run f env fr.cells i)) fun r hr => ok_bind fun _ => ok_pure hr
