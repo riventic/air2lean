@@ -61,44 +61,57 @@ theorem fnPtrTyBytes?_eq (types : Array Ty) : fnPtrTyBytes? types = fnPtrTyName?
     | _ => rfl
   | _ => rfl
 
-/-- `Program.fnTargets` from the tables; `none` if a type of `f` is not in them. -/
-def targetsBy (tables : List (String × Option (List (Nat × Option String)))) (f : Func) : Option (List String) :=
-  (((List.range f.types.size).filterMap (fnPtrTyBytes? f.types)).mapM fun tn =>
-    (tables.find? fun x => Eval.sameText x.1 tn).map fun x =>
-      (x.2.getD []).filterMap (·.2) ++ if f.openFnTys.contains tn then [tn] else []).map fun l => l.flatten.eraseDups
+/-- What the pointers of the function types `tns` reach, by the tables. `places`: the place of each type in them, so that
+each name is compared once: the names of a program's function types are long and start alike. `none` if a type is not at
+its place. -/
+def targetsAt (tables : List (String × Option (List (Nat × Option String)))) (opens : Array String) :
+    List String → List Nat → Option (List String)
+  | [], _ => some []
+  | tn :: tns, places => match tables[places.headD 0]? with
+    | none => none
+    | some x => if Eval.sameText x.1 tn then
+        (targetsAt tables opens tns places.tail).map fun l =>
+          (x.2.getD []).filterMap (·.2) ++ (if opens.any (Eval.sameText tn ·) then [tn] else []) ++ l
+      else none
 
-theorem Program.fnTargets_of {p : Program} (tables : FnTables p) {f : Func} {names : List String}
-    (h : targetsBy tables.1 f = some names) : p.fnTargets f = names := by
+/-- `Program.fnTargets` from the tables; `none` if a type of `f` is not at its place in them. -/
+def targetsBy (tables : List (String × Option (List (Nat × Option String)))) (places : List Nat) (f : Func) :
+    Option (List String) :=
+  (targetsAt tables f.openFnTys ((List.range f.types.size).filterMap (fnPtrTyBytes? f.types)) places).map (·.eraseDups)
+
+theorem Program.fnTargets_of {p : Program} (tables : FnTables p) (places : List Nat) {f : Func} {names : List String}
+    (h : targetsBy tables.1 places f = some names) : p.fnTargets f = names := by
   rw [targetsBy, fnPtrTyBytes?_eq] at h
   obtain ⟨l, hl, rfl⟩ := Option.map_eq_some_iff.mp h
-  have flat : ∀ (types : List TyId) {l : List (List String)},
-      ((types.filterMap (fnPtrTyName? f.types)).mapM fun tn => (tables.1.find? fun x => Eval.sameText x.1 tn).map fun x =>
-        (x.2.getD []).filterMap (·.2) ++ if f.openFnTys.contains tn then [tn] else []) = some l →
+  have flat : ∀ (types : List TyId) (places : List Nat) {l : List String},
+      targetsAt tables.1 f.openFnTys (types.filterMap (fnPtrTyName? f.types)) places = some l →
       (types.flatMap fun t => match fnPtrTyName? f.types t with
         | some tn => ((p.fnTable tn).getD []).filterMap (·.2) ++ if f.openFnTys.contains tn then [tn] else []
-        | none => []) = l.flatten := by
+        | none => []) = l := by
     intro types
     induction types with
-    | nil => intro l h; cases h; rfl
+    | nil => intro _ l h; cases h; rfl
     | cons t types ih =>
-      intro l h
+      intro places l h
       rw [List.flatMap_cons]
       cases ht : fnPtrTyName? f.types t with
-      | none => rw [List.filterMap_cons_none ht] at h; exact ih h
+      | none => rw [List.filterMap_cons_none ht] at h; exact ih places h
       | some tn =>
-        rw [List.filterMap_cons_some ht, List.mapM_cons] at h
-        cases hx : tables.1.find? fun x => Eval.sameText x.1 tn with
-        | none => simp [hx] at h
-        | some x =>
-          have he := List.find?_some hx
+        rw [List.filterMap_cons_some ht, targetsAt] at h
+        split at h
+        · cases h
+        next x hx =>
+        split at h
+        · next he =>
           rw [← Eval.text_eq, beq_iff_eq] at he
-          have htn := tables.2 x (List.mem_of_find?_eq_some hx)
+          have htn := tables.2 x (List.mem_of_getElem? hx)
           rw [he] at htn
-          simp only [hx, Option.map_some, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff, Option.pure_def,
-            Option.some.injEq] at h
-          obtain ⟨l', hl', rfl⟩ := h
-          rw [List.flatten_cons, ← ih hl', ← htn]
-  exact congrArg List.eraseDups (flat _ hl)
+          obtain ⟨l', hl', rfl⟩ := Option.map_eq_some_iff.mp h
+          simp only [← Eval.text_eq]
+          rw [ih _ hl', ← htn]
+          rfl
+        · cases h
+  exact congrArg List.eraseDups (flat _ _ hl)
 
 /-- The rows of a call through a pointer of the type `tn`. -/
 theorem Program.fnRowsAt_of {p : Program} {f : Func} {ty : TyId} {tn : String} {rows : List (Nat × Option String)}
@@ -194,9 +207,10 @@ def indirectFacts (program : Program) (funcs : Array Func) (f : Func) (air : Str
         then s!"(_root_.Air2Lean.Program.fnLast_open (by decide +kernel) fnOpen_{k})"
         else "(_root_.Air2Lean.Program.fnLast_closed (by decide +kernel))"}) q"]
   let targets := (program.fnTargets f).map String.quote
+  let places := ((List.range f.types.size).filterMap (fnPtrTyName? f.types)).map fun tn => (tys.findIdx? (· == tn)).getD 0
   -- `↓`: before `simp` opens the function (`Certificate.localFacts`).
   return out ++ #[s!"theorem {air}_targets : program.fnTargets {air} = [{", ".intercalate targets}] :=",
-    "  _root_.Air2Lean.Program.fnTargets_of fnTables (by decide +kernel)",
+    s!"  _root_.Air2Lean.Program.fnTargets_of fnTables {places} (by decide +kernel)",
     s!"attribute [local air_sem ↓] {air}_targets", s!"attribute [local air_sem] {" ".intercalate names}", ""]
 
 end Air2Lean.Certificate
