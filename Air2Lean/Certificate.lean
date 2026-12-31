@@ -3919,18 +3919,18 @@ def lanedTy (f : Func) (t : TyId) : Bool := f.types[t]? matches some (.array ..)
 (`FCtx.logicalBitCastExpr?`), and the proof that they are those of the generated instance. -/
 def castBits (f : Func) (t : TyId) : String × String :=
   let det := "Cert.toBits?_det (fun _ => rfl)"
-  let lanes (c : TyId) (x v : String) : String × String := match f.types[c]? with
-    | some (.int ..) => (s!"pure (Zig.BitCast.ofLanes {x})", s!"Cert.bits_{v}lanes")
-    | some .bool => (s!"pure (Zig.BitCast.ofBools {x})", s!"Cert.bits_{v}bools")
+  let lanes (n : Nat) (c : TyId) (x v : String) : String × String := match f.types[c]? with
+    | some (.int _ w) => (s!"pure (Zig.BitCast.ofLanes {x})", s!"Cert.bits_{v}lanes (n := {n}) (w := {w})")
+    | some .bool => (s!"pure (Zig.BitCast.ofBools {x})", s!"Cert.bits_{v}bools (n := {n})")
     | _ => ("Zig.Packed.toBits? x", "fun _ => rfl")
   match f.types[t]? with
   | some .bool => ("pure (if x then 1#1 else 0#1)", det)
-  | some (.float _) => ("Zig.Float.toBits? x", "Cert.bits_float")
+  | some (.float w) => ("Zig.Float.toBits? x", s!"Cert.bits_float (fmt := .f{w})")
   | some (.enum n ..) => (s!"pure ({enumName n}.bits x)", det)
   | some (.struct ..) =>
     if packedHasMask f.types t then ("Zig.Packed.toBits? x", "fun _ => rfl") else ("pure (Zig.Packed.toBits x)", det)
-  | some (.array _ c _) => lanes c "x" ""
-  | some (.vector _ c) => lanes c "x.lanes" "v"
+  | some (.array n c _) => lanes n c "x" ""
+  | some (.vector n c) => lanes n c "x.lanes" "v"
   | _ => ("pure x", det)
 
 /-- The value of the type `t`, `lean` in the generated code, that the bits `b` make in such a cast, and its proof. -/
@@ -4026,8 +4026,9 @@ def packedCastFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
           match f.types[s]?, f.types[t]? with
           | _, some (.int ..) => (g, s!"Cert.cast_bits ({hg}) rfl")
           | some (.int ..), _ => ((castMake f t b.lean "x").1, s!"Cert.cast_make ({hm}) rfl")
-          | _, _ => (s!"(({g} : Zig.Result (BitVec {((Sem.packable? f s).map (·.bits)).getD 0})) >>= fun bits => {m})",
-            s!"Cert.cast_both ({hg}) ({hm}) rfl")
+          | _, _ =>
+            let bits := ((Sem.packable? f s).map (·.bits)).getD 0
+            (s!"(({g} : Zig.Result (BitVec {bits})) >>= fun bits => {m})", s!"Cert.cast_both (n := {bits}) ({hg}) ({hm}) rfl")
         else match f.types[s]?, f.types[t]? with
         | _, some (.int ..) =>
           if det then (s!"pure {bits}", "Cert.cast_toInt_det (fun _ => rfl) rfl") else ("Zig.Packed.toBits? x", "Cert.cast_toInt rfl")
