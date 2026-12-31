@@ -623,12 +623,16 @@ SEM = {
     'copy-use-field-pointer': read_use('.fieldPtr ..', 'fieldPtr'),
     'copy-use-wrap': read_use('.wrapOptional _', 'wrapOptional'),
     'copy-use-branch-value': read_use('.br ..', 'block.result copy.class.loop.result'),
-    'copy-use-asm-in': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf a)',
-                           'outs.toList.all fun o => o.ref.all (clearOf a)', 'copy.class.asm.in reg.class.use.asm.in'),
-    'copy-use-asm-out': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf a)',
-                            'ins.toList.all fun o => o.ref.all (clearOf a)', 'copy.class.asm.out reg.class.use.asm.out'),
-    'copy-asm-is-use': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf a)',
-                           '(outs.toList ++ ins.toList).all fun o => o.ref.isNone', 'copy.class.asm.others reg.class.by.asm.in'),
+    # Of a read-only copy (`readUse`). A register local may be an output (`regUse`; asm_mutations.py's `LOCALS`).
+    'copy-use-asm-in': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)',
+                           'outs.toList.all fun o => o.ref.all (clearOf b)', 'copy.class.asm.in'),
+    'copy-use-asm-out': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)',
+                            'ins.toList.all fun o => o.ref.all (clearOf b)', 'copy.class.asm.out'),
+    # Of both: a block that names other values only.
+    'copy-asm-is-use': both([
+        ('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)', '(outs.toList ++ ins.toList).all fun o => o.ref.isNone'),
+        ('(placeUse a)) && ins.toList.all fun o => o.ref.all (clearOf a)', '(placeUse a)) && ins.toList.all fun o => o.ref.isNone')],
+        'copy.class.asm.others reg.class.by.asm.in'),
     'copy-nav-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n',
                            '  | .retAddr => true\n  | .runtimeNavPtr _ => false\n', 'copy.class.nav'),
     'copy-ret-addr-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n',
