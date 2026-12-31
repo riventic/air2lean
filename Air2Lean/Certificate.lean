@@ -6,6 +6,7 @@ import Air2Lean.SemGlobals
 import Air2Lean.SemUnion
 import Air2Lean.SemArray
 import Air2Lean.CertBounds
+import Air2Lean.CertConst
 import Air2Lean.AsmCert
 import Air2Lean.CertAbi
 import Air2Lean.SemCarry
@@ -837,7 +838,7 @@ def globalPtr (f : Func) : Val → Bool
   | _ => false
 
 /-- An operand the certificate fragment reads: an instruction, an integer, a named tag of an enum, `bool`
-or `void`, a pointer into a global, an optional or error-union constant of one (`Sem.constVal`), or a constant
+or `void`, a pointer into a global, another constant with a value (`constOk`), or a constant
 of a struct or array type of the fragment (`Sem.constAgg`; one with an undefined part has no value). -/
 def simpleVal (f : Func) : Val → Bool
   | .inst _ | .bool _ | .void => true
@@ -848,8 +849,7 @@ def simpleVal (f : Func) : Val → Bool
   | .optNull t => Sem.optTy f t
   | .ptrNull t => f.nullPtr t
   | v@(.ptrConst ..) => globalPtr f v
-  | .optSome t v => Sem.plainOpt f t && (Sem.constVal f v).run.isSome
-  | .errUnionOk t v => Sem.isErrorUnion f t && (Sem.constVal f v).run.isSome
+  | v@(.optSome ..) | v@(.errUnionOk ..) | v@(.sliceConst ..) | v@(.ptrInt ..) => constOk f (scalar? f · |>.isSome) v
   | v@(.agg t _) => (isStruct f t || isArray f t) && (Sem.constAgg f.noBody v).run.isSome
   | v@(.unionVal t ..) => isUnion f t && (Sem.constAgg f.noBody v).run.isSome
   | .float t _ => (Sem.floatTy? f t).isSome
@@ -2762,7 +2762,7 @@ partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
     | some ty@(.struct _ _ fields) =>
       typed t s!"\{ {", ".intercalate ((c.fields ty fields).zipWith (s!"{·} := {·}") parts.toList)} }"
     | _ => none
-  | _ => none
+  | v => ptrTerm? f v
 
 /-- The arrays in the constant `v` that are in no other array. -/
 partial def constArrays (f : Func) (v : Val) : Array Val := match v with
@@ -2775,8 +2775,7 @@ def arrayConsts (f : Func) : List Val :=
   (((allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)).filter
     fun v => (v.constTy?.bind (scalar? f)).isSome).toList.eraseDups
 
-/-- An array constant without a generated term (`constTerm`: one with a pointer in it, whose value is an
-address) is outside the fragment: `arrayFacts` cannot state its value. -/
+/-- An array constant without a generated term (`constTerm`) is outside the fragment: `arrayFacts` cannot state its value. -/
 def arrayConstReason (c : StructCtx) (f : Func) : Except String Unit := do
   if (arrayConsts f).any (constTerm c f · |>.isNone) then
     throw "an operand outside the fragment: an array constant without a generated term"
