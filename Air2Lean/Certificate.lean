@@ -3322,13 +3322,13 @@ def nameLevels (names : Array String) : Nat :=
 state after the entry has the frees of all stack blocks at its returns, so the cost of a normalization grows
 with their number, with the length of the body, and with its branches, as each one has a copy of what follows
 it: Lean's default for each block, for each branch, for each 4 instructions and for the rest. `simp` goes one
-binder deeper for each instruction, so a body of more than 32 also gets a recursion depth for its length, which is
+binder deeper for each instruction, so a body of more than 64 also gets a recursion depth for its length, which is
 at least the depth for the names in it. -/
 def stepBudget (f : Func) (insts : Array Inst := allInsts f.body) : Array String :=
   let branches := insts.filter (·.op matches .condBr .. | .switchBr .. | .loopSwitchBr ..)
   let units := (Sem.slotsOf f).length + branches.size + insts.size / 4
   (if units == 0 then #[] else #[s!"set_option maxHeartbeats {200000 * (units + 1)} in"]) ++
-    if insts.size ≤ 32 then #[] else
+    if insts.size ≤ 64 then #[] else
       #[s!"set_option maxRecDepth {512 + 8 * max (2 * insts.size) (nameLevels ((callsIn f).push f.name))} in"]
 
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» .. | .tryPtr ..)
