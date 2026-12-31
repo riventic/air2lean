@@ -320,6 +320,8 @@ structure Way where
 structure Reading where
   code : Code
   rules : Array Name
+  /-- The parameters of the loop's body, which no iteration changes. -/
+  fixed : Array Expr := #[]
   /-- Read each outcome of a step as a way of its own, and follow the thread's place through them
   (`Air2Lean/InvGenFollow.lean`). -/
   follow : Bool := false
@@ -529,7 +531,7 @@ where
       let a ← instantiateMVars a
       -- (one that the code fixes, as the order of an atomic operation)
       if a.isMVar && !(← instantiateMVars v).hasFVar then discard <| isDefEq a v
-      let value := (collectFVars {} v).fvarIds.any (!r.code.has ·)
+      let value := (collectFVars {} v).fvarIds.any fun x => !r.code.has x && !r.fixed.any (·.fvarId! == x)
       unless a.isMVar && value && !(← isProp (← inferType v)) && !(← inferType a).hasExprMVar do return none
       return some (a, v)
     let own := own.foldl (init := #[]) fun out (a, v) => if out.any (·.1 == a) then out else out.push (a, v)

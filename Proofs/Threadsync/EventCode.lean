@@ -131,39 +131,6 @@ end set
 The sleep is `Proofs/Threadsync/EventSteps.lean`'s, the invariant of `waitUntilSet`'s loop is generated
 (`Proofs/Threadsync/EventInv.lean`). -/
 
-/-- `waitUntilSet`'s loop invariant: `t` is a waiter at `w1` with its deadline block `q`. -/
-def wusInv (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ) (E : FEvent γ)
-    (t : ThreadId) (g : γ) (q : Ptr) (D : Nat) (_ : X.σ) (G : ThreadId → γ) (m : Mem)
-    (d : Nat) : Prop :=
-  d ≤ D ∧ m.current = t ∧ ∃ r, DPart DR q bsD r ∧ P.inv (upd G t (gD L E g .w1 r)) m
-
-/-- The loop ends when `t` reads `is_set`: it is out of the event's code. -/
-def wusPost (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ) (E : FEvent γ)
-    (t : ThreadId) (g : γ) (q : Ptr) (D : Nat) (x : X.E × X.σ) (G : ThreadId → γ) (m : Mem)
-    (d : Nat) : Prop :=
-  x.1 = X.stop ∧ (X.st x.2 == 2) = true ∧ d ≤ D ∧ m.current = t ∧ E.IsSet m ∧ E.Synced t m ∧
-    ∃ r, DPart DR q bsD r ∧ P.inv (upd G t (gD L E g .out r)) m
-
-/-- One repeat of `waitUntilSet`'s loop: `Deadline.wait`, then an acquire load. -/
-theorem wus_body (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
-    (DR : BlockId → FAssn) (hu : ∀ b r, DR b r → 0 < r.gh.ac.frag .unmetered)
-    {t : ThreadId} {g : γ} (hgo : L.ph g = .out)
-    (hlive : E.SleepLive L P t g) (q : Ptr) (hnest : ∀ r, DPart DR q bsD r → stackPre 24 t r) (D : Nat)
-    (s : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (h : X.wusInv DR P L E t g q D s G m d) :
-    P.WP t ((X.body E.W.ptr q).run s) (fun x G' m' d' =>
-      if X.again x.1 then X.wusInv DR P L E t g q D x.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) x.2 < (fun (_ : X.σ) => 0) s)
-      else X.wusPost DR P L E t g q D x G' m' d') G m d := by
-  obtain ⟨kd, hb, hkd, -⟩ := X.body_eq
-  rw [hb, wusBodyOf]
-  fsym [hE.wp_tick_unmetered (g := gD L E g .w1 _) (t := t),
-    DPart.unmetered hu, X.dwait_wp hE hcost hgo hlive hnest,
-    FEvent.wp_load hE (g := gD L E g .w1 _) (.inr (gD_ph hE))
-      (by simpa only [gD_lph hE] using hgo),
-    gD_ph hE, gD_lph hE, gD_set hE, gD_part, gD_setPart, wusInv, wusPost, hkd, X.st_setSt,
-    X.again_rep, X.again_stop]
-
 set_option maxHeartbeats 400000 in
 /-- `waitUntilSet(null)` by a waiter at `p₀` (`w0` or `w1`): it returns when the event is set,
 out of the event's code. -/
@@ -182,6 +149,7 @@ theorem wus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
       x = .ok () ∧ d' ≤ d ∧ m'.current = t ∧ E.IsSet m' ∧ E.Synced t m' ∧
         P.inv (upd G' t g) m') G m d := by
   obtain ⟨kl, fin, hw, hkl, -, hfin⟩ := X.wus_eq
+  obtain ⟨kd, hb, hkd, -⟩ := X.body_eq
   rw [hw, wusOf]
   rw [← gD_self hE] at hi
   fsym [X.wp_dassert,
@@ -197,12 +165,13 @@ theorem wus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     FEvent.wp_cas hE (g := gD L E g .w0 _),
     (WP.liftMem_liftR (P := P) (t := t)
       (hnone := fun _ => (show P.Partial from Or.inr hcost))),
-    (fun (q : Ptr) =>
-      WP.loop _ _ (X.wusInv DR P L E t g q d) (fun _ => 0) (X.wusPost DR P L E t g q d)
-        (X.wus_body hE hcost DR hu hgo hlive q (hnest q bsD) d)),
+    (fun (q : Ptr) => WP.loop_within _ _ (ThreadEventCode.body.inv P t L E g DR q)),
+    hE.wp_tick_unmetered (g := gD L E g .w1 _) (t := t), DPart.unmetered hu,
+    (fun (q : Ptr) => X.dwait_wp hE hcost hgo hlive (hnest q bsD)),
+    FEvent.wp_load hE (g := gD L E g .w1 _), hb, wusBodyOf, hkd, X.again_rep, X.again_stop,
     wusTailOf, wusFinOf, hkl, hfin, X.st_setSt, X.fd_setSt, X.fd_setFd, X.dinit_eq, bsD_size,
     gD_ph hE, gD_lph hE, gD_set hE, gD_part, gD_setPart, gD_self hE, hE.lph, hE.lpart,
-    FEvent.set_of, E.IsSet_of_hist_eq, FEvent.Synced.of_clocks, wusInv, wusPost]
+    FEvent.set_of, E.IsSet_of_hist_eq, FEvent.Synced.of_clocks, ThreadEventCode.body.inv]
 
 /-- `FutexImpl.wait(null)` by a waiter out of the lock's code, at `w0` after its entry: `isSet`,
 then `waitUntilSet`. -/

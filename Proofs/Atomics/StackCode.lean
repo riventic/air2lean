@@ -1,3 +1,4 @@
+import Proofs.Atomics.StackForms
 import Proofs.Atomics.StackLoopInv
 import ZigLean.Sep.Inv.Protocol
 
@@ -7,7 +8,7 @@ import ZigLean.Sep.Inv.Protocol
 `stackPush` as a code structure (`StackCode`): the program's generated functions with their
 unfolding equations over a normal form (`bodyOf`, `pusherOf`, `mainOf`, and `main`'s end, which
 reads `next` through item pointers, `tailPtrOf`, or from the loaded `Stack`, `tailValOf`: Zig
-0.15.2). The walks (`loop_body`, `push_wp`, `main_wp`, and of `main`'s end `tailPtrOf_wp` and
+0.15.2). The walks (`push_wp`, `main_wp`, and of `main`'s end `tailPtrOf_wp` and
 `tailValOf_wp`) and the results (`run_spec`, `run_safe`) are stated once, for every instance:
 `fsym` walks the normal form with the protocol's step rules (`Proofs/Atomics/StackInv.lean`,
 `wp_…`). An instance supplies a translation's names (its spawn target, locals, exits, the head's
@@ -37,41 +38,18 @@ def tailPost (pushOf : Tgt → Option Ptr) (ret : Except ErrName (BitVec 32) →
 
 /-! ## A pusher -/
 
-/-- The loop's invariant: pusher `u` at the start of a repeat, not ended. -/
-def loopInv (u : ThreadId) (_ : K.σp) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  m.current = u ∧ ∃ g, (proto K.pushOf).inv (upd G u g) m ∧ g.pushing u = true
-
-/-- The loop ends when the pusher's `cmpxchg` succeeded. -/
-def loopPost (u : ThreadId) (r : K.Ep × K.σp) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  r.1 = K.pstop ∧ m.current = u ∧ (proto K.pushOf).inv (upd G u .done) m
-
-/-- **A repeat of a pusher's loop**: from the invariant to the next repeat (a failed `cmpxchg`,
-with fewer steps left) or to the loop's end (its node on the stack). The statement is the step
-of `WP.loop` for the measure 0: every repeat passes a stop (the `cmpxchg`), so the steps left
-decrease and no measure is needed. -/
-theorem loop_body (u : ThreadId) (s : K.σp) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (h : K.loopInv u s G m d) :
-    (proto K.pushOf).WP u ((K.pbody (cPtr u)).run s) (fun r G' m' d' =>
-      if K.pagain r.1 then K.loopInv u r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σp) => 0) s)
-      else K.loopPost u r G' m' d') G m d := by
-  obtain ⟨hc, g, hi, hg⟩ := h
-  rw [K.pbody_eq, bodyOf]
-  -- the pusher is thread 1 or 2 (the invariant): the walk is of each, with its literal pointers
-  have hu := (pusher_facts hi hg hc).1
-  fsym [wp_tick (pushOf := K.pushOf), wp_proj (pushOf := K.pushOf), wp_ctxS (pushOf := K.pushOf),
-    wp_ctxN (pushOf := K.pushOf), wp_next (pushOf := K.pushOf), wp_cas (pushOf := K.pushOf),
-    K.pagain_rep, K.pagain_stop, loopInv, loopPost, Gh.pushing]
-
 /-- **A pusher**: from its start to its end, its node on the stack. -/
 theorem push_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (proto K.pushOf).inv (upd G u (.start u)) m) (hc : m.current = u) :
     (proto K.pushOf).WP u (K.push (cPtr u)) (fun _ G' m' _ => m'.current = u ∧
       (proto K.pushOf).inv (upd G' u .done) m') G m d := by
+  -- the pusher is thread 1 or 2 (the invariant): the walk is of each, with its literal pointers
+  have hu := (pusher_facts hi (by simp [Gh.pushing]) hc).1
   rw [K.push_eq, pusherOf]
-  fsym [wp_ctxS (pushOf := K.pushOf), wp_rload (pushOf := K.pushOf),
-    WP.loop _ _ (K.loopInv u) (fun _ => 0) (K.loopPost u) (K.loop_body u),
-    K.pk_stop, K.pfin_ret, loopInv, loopPost, Gh.pushing]
+  fsym [wp_ctxS (pushOf := K.pushOf), wp_rload (pushOf := K.pushOf), wp_tick (pushOf := K.pushOf),
+    wp_proj (pushOf := K.pushOf), wp_ctxN (pushOf := K.pushOf), wp_next (pushOf := K.pushOf),
+    wp_cas (pushOf := K.pushOf), WP.loop_on _ _ (StackCode.pbody.inv K.pushOf u),
+    K.pbody_eq, bodyOf, K.pagain_rep, K.pagain_stop, K.pk_stop, K.pfin_ret, StackCode.pbody.inv, Gh.pushing]
 
 /-- **The spawn targets**: a target the protocol admits is a pusher's on its `PushCtx`, so
 `dispatch` runs the pusher, then its end (`qkid`). -/

@@ -1,4 +1,6 @@
+import Proofs.Threadsync.CondInv
 import Proofs.Threadsync.Deadline
+import ZigLean.Sep.Inv.Protocol
 import ZigLean.Sep.Std.ThreadCondWait
 
 /-!
@@ -52,36 +54,22 @@ variable {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
 
 /-! ## `signal` and `broadcast`: `wake(.one)` and `wake(.all)` -/
 
-/-- `wake`'s loop invariant (locals read by `st`), for the call snapshot `h c`
-(`FCond.Fits.enterSl`): `t` last read the state `(waiters, signals)` in the low and the high 16
-bits (`waiters ≥ signals`); a served value (`waiters ≤ signals`) gave the history post and `t` is
-out, else `t` is still at `sl h c`. -/
-def sigInv {σ : Type} (st : σ → BitVec 32) (P : Proto Tgt γ) (C : FCond γ) (t : ThreadId) (g : γ)
-    (h : Array Word.Entry) (c : VClock) (D : Nat) (s : σ) (G : ThreadId → γ) (m : Mem)
-    (d : Nat) : Prop :=
-  d < D ∧ m.current = t ∧ FCond.SOk (st s) ∧
-    ((st s).toNat % 65536 ≤ (st s).toNat / 65536 → ∀ all, C.SigPost h c all m) ∧
-    P.inv (upd G t (C.set g (FCond.afterSRead h c (st s)))) m
-
-/-- `wake`'s loop ends (at `ret`) with `t` out and the history post for `all`. -/
-def sigPost {σ E : Type} (ret : E) (all : Bool) (P : Proto Tgt γ) (C : FCond γ) (t : ThreadId)
-    (g : γ) (h : Array Word.Entry) (c : VClock) (D : Nat) (r : E × σ) (G : ThreadId → γ)
-    (m : Mem) (d : Nat) : Prop :=
-  r.1 = ret ∧ d < D ∧ m.current = t ∧ P.inv (upd G t g) m ∧ C.SigPost h c all m
-
 /-- **`FutexImpl.wake`'s entry** (`wentryOf`) outside or holding the mutex, preserving its complete
-resource, with the history post of its call for `all`, from its loop body's step (`hbody`). -/
+resource, with the history post of its call for `all`, from its loop body's step (`hbody`). The loop's invariant `inv` for
+the call snapshot `h c` (`FCond.Fits.enterSl`) is the code's, which is generated (`Proofs/Threadsync/CondInv.lean`): the state read
+last says where `t` is (`hinv`). -/
 theorem entry_wp {σ E : Type} [Inhabited σ] {st : σ → BitVec 32} {setSt : σ → BitVec 32 → σ}
     (st_set : ∀ s v, st (setSt s v) = v) {body : Ptr → CM Tgt σ E} {again : E → Bool} {ret : E}
     {fin : E → ConcM Tgt Unit} (hfin : fin ret = pure ()) {all : Bool}
     (hC : L.Fits (C.prim L) P U ok) {p : Ptr} (hp : p = C.S.ptr) (t : ThreadId) (g : γ)
     (hgx : C.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .holds) (hsx : C.sx g)
-    (hbody : ∀ (h : Array Word.Entry) (c : VClock) (D : Nat) (s : σ) (G : ThreadId → γ)
-      (m : Mem) (d : Nat), sigInv st P C t g h c D s G m d →
-      P.WP t ((body C.S.ptr).run s) (fun r G' m' d' =>
-        if again r.1 then sigInv st P C t g h c D r.2 G' m' d' ∧
-          (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : σ) => 0) s)
-        else sigPost ret all P C t g h c D r G' m' d') G m d)
+    {inv : Array Word.Entry → VClock → σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hinv : ∀ {h : Array Word.Entry} {c : VClock} {s : σ} {G : ThreadId → γ} {m : Mem} {d : Nat}, m.current = t →
+      FCond.SOk (st s) → ((st s).toNat % 65536 ≤ (st s).toNat / 65536 → ∀ all, C.SigPost h c all m) →
+      P.inv (upd G t (C.set g (FCond.afterSRead h c (st s)))) m → inv h c s G m d)
+    (hbody : ∀ (h : Array Word.Entry) (c : VClock) (s : σ) (G : ThreadId → γ) (m : Mem) (d : Nat), inv h c s G m d →
+      P.WP t ((body C.S.ptr).run s) (fun r G' m' d' => if again r.1 then inv h c r.2 G' m' d' ∧ d' < d
+        else r.1 = ret ∧ m'.current = t ∧ P.inv (upd G' t g) m' ∧ C.SigPost h c all m') G m d)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
     (hcost : P.cost = none) :
     P.WP t (wentryOf setSt body again fin p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -100,15 +88,19 @@ theorem entry_wp {σ E : Type} [Inhabited σ] {st : σ → BitVec 32} {setSt : �
     fun k₁ hk₁ G₁ m₁ b hc₁ hb hsp hi₁ => ?_)
   rw [C.set_set] at hi₁
   simp only [StateT.run_modify, pure_bind]
-  refine WP.mono ?_ (WP.loop _ _ (sigInv st P C t g h c d) (fun _ => 0)
-    (sigPost ret all P C t g h c d) (hbody h c d) _ G₁ m₁ k₁
-    ⟨by omega, hc₁, by rw [st_set]; exact hb, by rw [st_set]; exact hsp,
-      by rw [st_set]; exact hi₁⟩)
-  rintro ⟨x, s'⟩ G₂ m₂ d₂ ⟨hx, hd₂, hc₂, hi₂, hp₂⟩
-  obtain rfl : x = ret := hx
-  show P.WP t (fin _) _ G₂ m₂ d₂
-  rw [hfin]
-  exact WP.pure' ⟨hd₂, hc₂, hi₂, hp₂⟩
+  refine WP.bind (WP.loop_within _ _ (inv h c) (fun s G₂ m₂ n hs => WP.mono ?_ (hbody h c s G₂ m₂ n hs))
+    (hinv hc₁ (by rw [st_set]; exact hb) (by rw [st_set]; exact hsp) (by rw [st_set]; exact hi₁)))
+  rintro ⟨x, s'⟩ G₃ m₃ d₃ hq
+  cases ha : again x
+  · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hq ⊢
+    obtain ⟨hx, hc₂, hi₂, hp₂⟩ := hq
+    intro hd₂
+    obtain rfl : x = ret := hx
+    refine WP.pure' ?_
+    show P.WP t (fin _) _ G₃ m₃ d₃
+    rw [hfin]
+    exact WP.pure' ⟨by omega, hc₂, hi₂, hp₂⟩
+  · simpa [ha] using hq
 
 section wake
 include hwake
@@ -117,13 +109,12 @@ include hwake
 theorem w1_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .holds) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
-    (h : Array Word.Entry) (c : VClock) (D : Nat)
-    (s : X.σs) (G : ThreadId → γ) (m : Mem) (d : Nat) (hs : sigInv X.sst P C t g h c D s G m d) :
+    (h : Array Word.Entry) (c : VClock) (s : X.σs) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hs : ThreadCondCode.sbody.inv X P t C g h c s G m d) :
     P.WP t ((X.sbody C.S.ptr).run s) (fun r G' m' d' =>
-      if X.sagain r.1 then sigInv X.sst P C t g h c D r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : X.σs) => 0) s)
-      else sigPost X.sret false P C t g h c D r G' m' d') G m d := by
-  obtain ⟨hd, hcur, hok, hsp₀, hi₀⟩ := hs
+      if X.sagain r.1 then ThreadCondCode.sbody.inv X P t C g h c r.2 G' m' d' ∧ d' < d
+      else r.1 = X.sret ∧ m'.current = t ∧ P.inv (upd G' t g) m' ∧ C.SigPost h c false m') G m d := by
+  obtain ⟨hcur, hok, hsp₀, hi₀⟩ := hs
   rw [X.sbody_eq, w1bodyOf, StateT.run_bind]
   refine WP.bind ?_
   -- the loop's tick, paid from the unmetered fragment: the same writes (`m.ticked`)
@@ -144,7 +135,7 @@ theorem w1_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     clear hsp
     fsym [(WP.liftMem_liftR (P := P) (t := t)
         (hnone := fun _ => (show P.Partial from Or.inr hcost))),
-      BitVec.udiv_eq, FCond.SOk, sigPost, X.sagain_ret, hb]
+      BitVec.udiv_eq, FCond.SOk, X.sagain_ret, hb]
   · rw [show FCond.afterSRead h c b = .sl h c by simp [FCond.afterSRead, hsv]] at hi
     clear hsp
     have hgne : L.ph g ≠ .gone := by rcases hgo with hh | hh <;> rw [hh] <;> decide
@@ -153,7 +144,7 @@ theorem w1_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
       (WP.liftMem_liftR (P := P) (t := t)
         (hnone := fun _ => (show P.Partial from Or.inr hcost))),
       C.ph_set, hC.lph, C.set_set, FCond.set_of, (FCond.set_of hgx), FCond.ptr_ep,
-      BitVec.udiv_eq, FCond.SOk, FCond.PostOk, sigInv, sigPost, X.sagain_ret, X.sagain_rep,
+      BitVec.udiv_eq, FCond.SOk, FCond.PostOk, ThreadCondCode.sbody.inv, X.sagain_ret, X.sagain_rep,
       X.sst_set, hb]
 
 /-- `wake(.all)`'s loop body (`wAbodyOf`): the `cmpxchg` posts `waiters - signals` signals (every
@@ -161,13 +152,12 @@ waiter gets its signal: the history post with `all = true`) and wakes as many. -
 theorem wA_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .holds) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
-    (h : Array Word.Entry) (c : VClock) (D : Nat)
-    (s : X.σb) (G : ThreadId → γ) (m : Mem) (d : Nat) (hs : sigInv X.bst P C t g h c D s G m d) :
+    (h : Array Word.Entry) (c : VClock) (s : X.σb) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hs : ThreadCondCode.bbody.inv X P t C g h c s G m d) :
     P.WP t ((X.bbody C.S.ptr).run s) (fun r G' m' d' =>
-      if X.bagain r.1 then sigInv X.bst P C t g h c D r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : X.σb) => 0) s)
-      else sigPost X.bret true P C t g h c D r G' m' d') G m d := by
-  obtain ⟨hd, hcur, hok, hsp₀, hi₀⟩ := hs
+      if X.bagain r.1 then ThreadCondCode.bbody.inv X P t C g h c r.2 G' m' d' ∧ d' < d
+      else r.1 = X.bret ∧ m'.current = t ∧ P.inv (upd G' t g) m' ∧ C.SigPost h c true m') G m d := by
+  obtain ⟨hcur, hok, hsp₀, hi₀⟩ := hs
   rw [X.bbody_eq, wAbodyOf, StateT.run_bind]
   refine WP.bind ?_
   -- the loop's tick, paid from the unmetered fragment: the same writes (`m.ticked`)
@@ -188,7 +178,7 @@ theorem wA_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     clear hsp
     fsym [(WP.liftMem_liftR (P := P) (t := t)
         (hnone := fun _ => (show P.Partial from Or.inr hcost))),
-      BitVec.udiv_eq, condT_lo, condT_hi, FCond.SOk, sigPost, X.bagain_ret, hb]
+      BitVec.udiv_eq, condT_lo, condT_hi, FCond.SOk, X.bagain_ret, hb]
   · rw [show FCond.afterSRead h c b = .sl h c by simp [FCond.afterSRead, hsv]] at hi
     clear hsp
     have hgne : L.ph g ≠ .gone := by rcases hgo with hh | hh <;> rw [hh] <;> decide
@@ -198,7 +188,7 @@ theorem wA_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
         (hnone := fun _ => (show P.Partial from Or.inr hcost))),
       C.ph_set, hC.lph, C.set_set, FCond.set_of, (FCond.set_of hgx), FCond.ptr_ep,
       BitVec.udiv_eq, condT_lo, condT_hi, FCond.SOk, FCond.PostOk,
-      sigInv, sigPost, X.bagain_ret, X.bagain_rep, X.bst_set, hb]
+      ThreadCondCode.bbody.inv, X.bagain_ret, X.bagain_rep, X.bst_set, hb]
 
 /-- **`Condition.signal`** (`wake(.one)`) outside or holding the mutex, preserving its complete
 resource, with the history post of its call (`FCond.SigPost`). -/
@@ -216,7 +206,8 @@ theorem signal_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     fun G m d hi => by
       rw [hw]
       exact entry_wp X.sst_set hfin hC hp t g hgx hgo hsx
-        (fun h c D => X.w1_body hwake hC hcost t g hgx hgo hu h c D) G m d hi hcost
+        (inv := ThreadCondCode.sbody.inv X P t C g)
+        (fun hc hok hsp hi => ⟨hc, hok, hsp, hi⟩) (X.w1_body hwake hC hcost t g hgx hgo hu) G m d hi hcost
   rw [X.signal_eq, ThreadMutexCode.wrapOf]
   fsym [hwk G m d hi, X.FS.fin_ret]
 
@@ -236,7 +227,8 @@ theorem broadcast_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     fun G m d hi => by
       rw [hw]
       exact entry_wp X.bst_set hfin hC hp t g hgx hgo hsx
-        (fun h c D => X.wA_body hwake hC hcost t g hgx hgo hu h c D) G m d hi hcost
+        (inv := ThreadCondCode.bbody.inv X P t C g)
+        (fun hc hok hsp hi => ⟨hc, hok, hsp, hi⟩) (X.wA_body hwake hC hcost t g hgx hgo hu) G m d hi hcost
   rw [X.broadcast_eq, ThreadMutexCode.wrapOf]
   fsym [hwk G m d hi, X.FB.fin_ret]
 

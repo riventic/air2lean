@@ -249,7 +249,7 @@ def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (r
     unless ty.isAppOfArity `Zig.CM 3 do throwError "a loop whose body is not a program over the locals: `{ty}`"
     withLocalDeclD `s (ty.getArg! 1) fun s => do
       if ← rules.anyM continues then
-        let r : Reading := { code, rules, follow := true, same, Tgt? := some (ty.getArg! 0) }
+        let r : Reading := { code, rules, fixed := bs, follow := true, same, Tgt? := some (ty.getArg! 0) }
         let rounds (t : Trail) (k : Way → MetaM Unit) : MetaM Unit := do
           let count ← IO.mkRef 0
           ways r (body.beta bs) { state? := some s, trail := t } fun w => do
