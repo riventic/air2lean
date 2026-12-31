@@ -106,6 +106,7 @@ def mode : Mode → String
 def divOp : DivOp → String
   | .divTrunc => ".divTrunc" | .divFloor => ".divFloor" | .divExact => ".divExact"
   | .rem => ".rem" | .mod => ".mod" | .divCeil => ".divCeil"
+  | .divExactSafe => ".divExactSafe"
 def bitOp : BitOp → String | .and => ".and" | .or => ".or" | .xor => ".xor"
 def shiftOp : ShiftOp → String
   | .shl => ".shl" | .shr => ".shr" | .shlSat => ".shlSat" | .shlExact => ".shlExact" | .shrExact => ".shrExact"

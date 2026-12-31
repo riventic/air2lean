@@ -65,6 +65,7 @@ theorem fastBin (cmp : CmpOp → Zig.Float fmt → Zig.Float fmt → Bool) (op :
   · exact (fastDivExact ..).bind fun _ => .pure _
   · exact (fastRem ..).bind fun _ => .pure _
   · exact (fastMod ..).bind fun _ => .pure _
+  · exact lift _
   · exact (fastCmp ..).bind fun _ => .pure _
 
 theorem fastReduce? {op : ReduceOp} {e : FExpr fmt} {es : List (FExpr fmt)} {x : MemM (FExpr fmt)}

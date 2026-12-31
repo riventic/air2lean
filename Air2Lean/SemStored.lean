@@ -173,7 +173,7 @@ theorem Stored.errUnionOf {α : Type} {b : Nat} {s c : TyId} {o : Option Zig.Err
   have hsz : (errUnionEnc b o dv).size = (Zig.Enc.errorUnionWithW b e).size := by rw [he.size]; cases o <;> rfl
   have hal : (errUnionEnc b o dv).align = (Zig.Enc.errorUnionWithW b e).align := by rw [he.align]; cases o <;> rfl
   refine ⟨errUnionEnc b o dv, ?_, he.size, he.align, fun a ha => he.encode a ?_, he.decode⟩
-  · simp only [encOf, h, errUnionEncOf, hs, hd, hv.size, hz, hsz, hal, hl, Bool.and_self, ↓reduceIte]
+  · simp only [encOf, h, errUnionEncOf, payloadOrNever, hs, hd, hv.size, hz, hsz, hal, hl, Bool.and_self, ↓reduceIte]
   · cases a with
     | ok a => simpa only [Value.ofExcept, valOkIn, h] using ha
     | error _ => trivial

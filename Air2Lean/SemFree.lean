@@ -278,7 +278,7 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
       carriedOperand_off h f hf]
   case bitcast s a =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
-    simp only [evalMem, lanePtrAt_off h f hf (v := .void) rfl, evalPure, optPtrOperand, castPtr, ptrOperand,
+    simp only [evalMem, lanePtrAt_off h f hf (v := .void) rfl, evalPure, optPtrOperand, castPtr, castOperand, ptrOperand,
       operand_off h f hf, operandTy_off h hf]
   case fastBin op a b =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
@@ -315,7 +315,7 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
       | rfl
-      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, castPtr, ptrOperand, ptrVal, optPtrVal,
+      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, castPtr, castOperand, ptrOperand, ptrVal, optPtrVal,
         fieldBaseOperand,
           sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, overflowOf, laneOf?,
           laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, operand_off h f, operandTy_off h, hf]

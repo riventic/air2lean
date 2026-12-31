@@ -1042,7 +1042,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     have hp : placeholder f ty (renVal ρ a) = placeholder f ty a := by cases a <;> rfl
     have hv : indexOperand f E₁ .void = indexOperand f E₂ .void := rfl
     have hu : ∀ b, undefCast f (renVal ρ a) b = undefCast f a b := fun _ => by cases a <;> rfl
-    simp only [renFlat, evalMem, lanePtrAt, evalPure, optPtrOperand, castPtr, ptrOperand, hc, hp, hv, hu, h]
+    simp only [renFlat, evalMem, lanePtrAt, evalPure, optPtrOperand, castPtr, castOperand, ptrOperand, hc, hp, hv, hu, h]
   case elemPtr p idx =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
@@ -1536,6 +1536,9 @@ theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe 
   have hpo : ptrOperand f env (.inst a) = stuck := by
     simp only [ptrOperand, hty, ho, pure_bind]
     rcases hv with rfl | ⟨_, _, rfl⟩ <;> split <;> first | rfl | (rename_i h; cases h)
+  have hco : castOperand f env (.inst a) = stuck := by
+    simp only [castOperand, hty, ho, pure_bind]
+    rcases hv with rfl | ⟨_, _, rfl⟩ <;> split <;> first | rfl | (rename_i h; cases h)
   have hop : optPtrOperand f env (.inst a) = stuck := by
     simp only [optPtrOperand, hty, hpo, ho, pure_bind]
     rcases hv with rfl | ⟨_, _, rfl⟩
@@ -1548,7 +1551,7 @@ theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe 
   rcases hv with rfl | ⟨_, _, rfl⟩
   all_goals
     simp only [evalMem, laneTy_of_ptrTy hp, show placeholder f ty (.inst a) = false from rfl, hop, hp,
-      Bool.false_eq_true, ↓reduceIte, ho, castPtr, undefCast, hpo]
+      Bool.true_or, Bool.false_eq_true, ↓reduceIte, ho, castPtr, undefCast, hco]
     split
     · exact .inl rfl
     · split
