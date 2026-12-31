@@ -240,7 +240,7 @@ BINDING_MUTANTS = {
     'renumber-wrong-function-metadata': 'native-renumber-binding: wrong function metadata rejected',
 }
 
-# The certificate embeds each function's AIR once, as a `source_<i>` term printed with explicit
+# The certificate embeds each function's AIR once, as a `source_<i>` term over its shared parts printed with explicit
 # names (`@_root_.Air2Lean.Op.arith …`); loop lemmas restate a body in the short form above.
 # `explicit` renders a short-form mutation text in the embedded term's syntax: every argument of
 # an application on a line of its own (`Reify.term`; one long line made the `.ilean` writer slow).
@@ -289,11 +289,19 @@ def explicit(short):
     return rendered
 
 
-def source_block(source, fn):
-    """The span of the `source_<i>` definition that `air_<fn>` names."""
-    name = re.search(rf'^def air_{re.escape(fn)} : _root_\.Air2Lean\.Func := (source_\d+)$', source, re.M)[1]
-    start = source.index(f'def {name} : _root_.Air2Lean.Func :=\n')
-    return start, source.index('\n\n', start)
+def source_block(source, fn, text):
+    """The span of the quotation that has `text` for the function `fn`: the `source_<i>` that `air_<fn>` names, or a
+    `shared_<k>` that it names."""
+    todo = re.findall(rf'^def air_{re.escape(fn)} : _root_\.Air2Lean\.Func := (source_\d+)$', source, re.M)
+    blocks = {}
+    while todo:
+        if (name := todo.pop()) not in blocks:
+            start = source.index(f'def {name} : ')
+            blocks[name] = start, source.index('\n\n', start)
+            todo += re.findall(r'\bshared_\d+\b', source[slice(*blocks[name])])
+    found = [span for span in blocks.values() if text in source[slice(*span)]]
+    assert len(found) == 1, (fn, text, len(found))
+    return found[0]
 
 
 LEAN_SLOTS = threading.Semaphore(1)  # `--jobs`: how many Lean processes run at once
@@ -387,10 +395,9 @@ def reject_mutant(name, source, old, new, theorem, scope, tmp):
         assert source.count(old) == 1, (name, theorem, old)
         mutated = source.replace(old, new)
     else:
-        # Mutate the theorem's own function where the certificate embeds its AIR: the
-        # `source_<i>` term that `air_<fn>` names.
+        # Mutate the theorem's own function where the certificate embeds its AIR (`source_block`).
         fn = re.sub(r'_(step|loop\d+_body)$', '', theorem)
-        start_def, end_def = source_block(source, fn)
+        start_def, end_def = source_block(source, fn, explicit(old))
         block = source[start_def:end_def]
         assert block.count(explicit(old)) == 1, (name, fn, old)
         mutated = source[:start_def] + block.replace(explicit(old), explicit(new)) + source[end_def:]
@@ -1557,6 +1564,8 @@ def check_round_trip():
     # RoundTrip's line per table: the complete original program binds the certified names.
     assert len(re.findall(r'original AIR terms and \d+ certified names bound', result.stdout)) == tables, \
         result.stdout
+    assert result.stdout.count('another shared layout rejected') == 1, result.stdout
+    log_kill(SELF, 'shared-layout-other', SELF)
     print(result.stdout, end='')
 
 

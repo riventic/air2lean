@@ -57,13 +57,15 @@ private structure Write where
   names : Std.HashMap Expr Expr := {}
   defs : Array (String × String × String) := #[]
 
-/-- `e` with its shared parts by name. -/
-private partial def name (counts : Count) (e : Expr) : ExceptT String (StateM Write) Expr := do
+/-- `e` with its shared parts by name. `again`: a term around `e` occurs more than once and has no definition (it is
+no `sharedType?`), so `e` does too, where `count` saw one use. -/
+private partial def name (counts : Count) (e : Expr) (again : Bool := false) : ExceptT String (StateM Write) Expr := do
   if e.getAppNumArgs == 0 then return e
   if let some x := (← get).names[e]? then return x
-  let e' := mkAppN e.getAppFn (← e.getAppArgs.mapM (name counts))
-  unless counts.uses.getD e 0 > 1 && counts.lines.getD e 0 ≥ minLines do return e'
-  let some type := sharedType? e | return e'
+  let again := again || counts.uses.getD e 0 > 1
+  let type? := if again && counts.lines.getD e 0 ≥ minLines then sharedType? e else none
+  let e' := mkAppN e.getAppFn (← e.getAppArgs.mapM (name counts · (again && type?.isNone)))
+  let some type := type? | return e'
   let n := s!"shared_{(← get).defs.size}"
   let entry := (n, ← term type, ← term e')
   let x := .fvar ⟨.mkSimple n⟩
