@@ -66,7 +66,8 @@ their panic handler calls back into the program with an argument, which no compi
     for every environment (`Ext`). None of `REGISTRY_MUTANTS`, `MODEL_MUTANTS` and `MODEL_DEFINITIONS` checks.
 (u) casts/casts.zig and casts017.zig: `@bitCast` from and to packed structs, in the same way as (s) (`CAST_MUTANTS`);
     compares/compares.zig and compares016.zig: `==`, `!=` and a `switch` (`COMPARE_MUTANTS`); constants/constants.zig
-    and slices.zig: constants with pointers and slices in them as operands (`CONSTANT_MUTANTS`).
+    and slices.zig: constants with pointers and slices in them as operands (`CONSTANT_MUTANTS`);
+    errstores/errstores.zig: stores in memory of errors of declared sets (`ERR_STORE_MUTANTS`).
 (v) The same as (l) for the functions on parts of a value behind a pointer (`PART_FUNCTIONS`, `PART_MUTANTS`).
 (w) A call with an `Io` argument certifies and checks, and not without the equation of `Sem.valOk` at `Ty.io`
     (`WITHOUT_IO`).
@@ -1231,7 +1232,7 @@ def check_compares(binary, tmp):
 
 
 # The functions of constants/ without a certificate, and why: a word of the reason.
-CONSTANT_EXCLUDED = {'constants': {'storeDeclared': 'an error of a declared set'}, 'slices': {'partly': 'an error constant'}}
+CONSTANT_EXCLUDED = {'slices': {'partly': 'an error constant'}}
 # Mutants as in `CAST_MUTANTS`: another address, offset, block or length in a constant, at each position of an operand.
 CONSTANT_MUTANTS = {
     'constants': {
@@ -1261,6 +1262,20 @@ CONSTANT_MUTANTS = {
 def check_constants(binary, tmp):
     """Constants with pointers and slices in them, at every position of an operand."""
     check_packed(binary, tmp, CONSTANT_EXCLUDED, CONSTANT_MUTANTS)
+
+
+# The functions of errstores/ without a certificate, and why: a word of the reason.
+ERR_STORE_EXCLUDED = {'errstores': dict.fromkeys(('inLoop', 'called', 'copied'), 'an error of a declared set')}
+# Mutants as in `CAST_MUTANTS`: another error, another place, and a store that is left out.
+ERR_STORE_MUTANTS = {
+    'errstores': {
+    },
+}
+
+
+def check_errstores(binary, tmp):
+    """Stores in memory of values with an error of a declared set."""
+    check_packed(binary, tmp, ERR_STORE_EXCLUDED, ERR_STORE_MUTANTS)
 
 
 # Mutants of the generated module, as in `BIT_MUTANTS`: another order of an operation on an enum, another
@@ -1664,7 +1679,7 @@ def main():
                      check_caller, check_runner, check_slices, check_clique_order, check_view_calls, check_null_pointers,
                      check_carried, check_struct_values, check_union_values, check_array_values, check_bit_operations,
                      check_globals, check_atomic_arms, check_spawns, check_sync, check_io_argument, check_modeled_panic_cycle,
-                     check_places, check_registry, check_casts, check_compares, check_constants, check_parts,
+                     check_places, check_registry, check_casts, check_compares, check_constants, check_errstores, check_parts,
                      check_long_quotation)])
     print('AIR semantics Lean checks passed')
 
