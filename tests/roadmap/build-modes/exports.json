@@ -150,6 +150,24 @@
                   "stage2-error-width.constantOptional",
                   "stage2-error-width.runtimeRet",
                   "stage2-error-width.okPlain"]
+    },
+    {
+      "out": "union-tag-air/{version}",
+      "source": "reproducers/union-tag.zig",
+      "filter": "union-tag.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-ofmt=c", "-target", "x86_64-linux-gnu", "-mcpu=baseline"],
+      "cwd": "repo",
+      "command": "build-exe",
+      "closure": ["union-tag.direct",
+                  "union-tag.switched",
+                  "union-tag.inStruct",
+                  "union-tag.inArray",
+                  "union-tag.inOptional",
+                  "union-tag.inErrorUnion",
+                  "union-tag.inLocal",
+                  "union-tag.okFull",
+                  "union-tag.okValue"]
     }
   ]
 }
