@@ -3743,6 +3743,27 @@ def Value.lenAs (f : Func) (c : TyId) : Value → Result Value
     else stuck
   | _ => stuck
 
+/-- The type of the item pointer of the slice that a pointer of the type `t` points to, if `rt` is the type of a
+pointer to it that the slice's place aligns: a `ptr_slice_ptr_ptr` that a read-only copy may have (`copyAlloc`). The
+item pointer has the slice's items, alignment and address zero. -/
+def itemsPart? (f : Func) (t rt : TyId) : Option TyId :=
+  if f.ptrTy t && f.ptrTy rt && alignedAt f t rt 0 then
+    (pointee? f t).bind fun s => (pointee? f rt).filter fun c =>
+      f.sliceTy s && f.ptrTy c && (pointee? f s).isSome && pointee? f c == pointee? f s &&
+        (ptrAlignOf f s).isSome && ptrAlignOf f c == ptrAlignOf f s && f.nullable c == f.nullable s
+  else none
+
+/-- The type of a part of a slice, its length (`len`) or its item pointer: `lenPart?`, `itemsPart?`. -/
+def slicePart? (f : Func) (len : Bool) (t rt : TyId) : Option TyId :=
+  if len then lenPart? f t rt else itemsPart? f t rt
+
+/-- A part of the slice `v` as a value of the type `c` (`slicePart?`): its length, or its item pointer as
+`slice_ptr` gives it. -/
+def Value.slicePart (f : Func) (len : Bool) (c : TyId) (v : Value) : Result Value :=
+  if len then v.lenAs f c else match v with
+    | .slice s => pure (.ptr s.ptr)
+    | _ => stuck
+
 /-- The type of the field `idx` of the struct (`packed` or not), the tuple or the union `t`. -/
 def partTy? (f : Func) (t : TyId) (idx : Nat) : Option TyId :=
   match f.types[t]? with
@@ -4943,9 +4964,9 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   -- A slice in memory: its item pointer at offset 0, its length after it (`Zig.Enc Slice`).
   | .sliceFieldPtr len p => do
     match ← StateT.lift (operand f env p) with
-    -- The length of a read-only copy of a slice is the address of that length.
-    | .ref t v => match (operandTy env p).bind fun u => if len && pointee? f u == some t then lenPart? f u i.ty else none with
-      | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+    -- The pointer to a part of a read-only copy of a slice is the address of that part.
+    | .ref t v => match (operandTy env p).bind fun u => if pointee? f u == some t then slicePart? f len u i.ty else none with
+      | some c => do pure (.ref c (← StateT.lift (v.slicePart f len c)))
       | none => StateT.lift stuck
     | _ => do
       let (q, _) ← StateT.lift (ptrOperand f env p)
@@ -5150,14 +5171,15 @@ def fieldOf (a : InstId) : Op → Option Nat
 def cellStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
   (fieldOf a i.op).any fun idx => (cellField? f t idx i.ty).isSome
 
-/-- `op` is the pointer to the length of the slice at `a` (`ptr_slice_len_ptr`). -/
-def sliceLenOf (a : InstId) : Op → Bool
-  | .sliceFieldPtr true (.inst b) => b == a
-  | _ => false
+/-- The part of the slice at `a` whose pointer `op` makes: the length (`ptr_slice_len_ptr`, `true`) or the item
+pointer (`ptr_slice_ptr_ptr`). -/
+def slicePartOf (a : InstId) : Op → Option Bool
+  | .sliceFieldPtr len (.inst b) => if b == a then some len else none
+  | _ => none
 
-/-- `i` is the pointer to the length of the slice at `a`, whose pointers have the type `t`. -/
-def lenStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  sliceLenOf a i.op && (lenPart? f t i.ty).isSome
+/-- `i` is the pointer to a part of the slice at `a`, whose pointers have the type `t`. -/
+def sliceStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
+  (slicePartOf a i.op).any fun len => (slicePart? f len t i.ty).isSome
 
 /-- `i` is the pointer to a field of the read-only copy at `a`, whose pointers have the type `t`. -/
 def copyStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
@@ -5165,18 +5187,18 @@ def copyStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
 
 /-- The uses that keep an address out of the memory: the operations `use` of the address itself, the
 pointers to the fields of its place (`cellStep`) and, with `copy`, those of a read-only copy: to a field of a
-union or a `packed` struct too (`copyStep`), and to the length of a slice (`lenStep`). -/
+union or a `packed` struct too (`copyStep`), and to the length or the item pointer of a slice (`sliceStep`). -/
 structure Uses where
   use : InstId → Op → Bool
   copy : Bool
 
-/-- The uses of an address of a register local. The length of a slice is no part of a cell (`Value.part`), nor
+/-- The uses of an address of a register local. The length or the item pointer of a slice is no part of a cell (`Value.part`), nor
 is a field of a union or a `packed` struct. -/
 def regUses : Uses := ⟨regUse, false⟩
 
 /-- `i` is the pointer to a part of the place `a`, whose pointers have the type `t`. -/
 def partStep (u : Uses) (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  cellStep f a t i || (u.copy && (copyStep f a t i || lenStep f a t i))
+  cellStep f a t i || (u.copy && (copyStep f a t i || sliceStep f a t i))
 
 mutual
 
@@ -5303,8 +5325,8 @@ def readUse (b : InstId) : Op → Bool
   | .retLoad x => clearOf b x
   | op => regUse b op
 
-/-- The uses of an address of a read-only copy: a `load`, or a pointer to a part of it, the length of a slice
-included. -/
+/-- The uses of an address of a read-only copy: a `load`, or a pointer to a part of it, the length and the item
+pointer of a slice included. -/
 def readUses : Uses := ⟨readUse, true⟩
 
 /-- `op` gives the copy `a` its value: a `store` to it of an instruction's value. -/
@@ -5347,7 +5369,7 @@ def castUsed (f : Func) (a : InstId) (i : Inst) : Bool :=
 /-- The `alloc` `a` of the plain pointer type `pt` of `f` is a read-only copy: one `store` in the whole
 body gives it its value, that of an instruction; every other use casts it to a const pointer of the
 same pointee and no stricter alignment; and such a cast is only the pointer of a `load`, or the base of a
-pointer to a field or to the length that is used as the cast is (`onlyUses`). -/
+pointer to a field or to a part of a slice that is used as the cast is (`onlyUses`). -/
 def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
   let l := f.body.toList
   f.plainPtr pt &&
@@ -8529,7 +8551,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr undefCast Env.hold_none
-  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? bitFieldOffset? fieldVal copyPart lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
+  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? bitFieldOffset? fieldVal copyPart sliceStep slicePartOf slicePart? lenPart? itemsPart? Value.slicePart Value.lenAs alignedAt cellFields? regUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo

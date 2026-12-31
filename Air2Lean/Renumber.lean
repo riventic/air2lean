@@ -611,11 +611,11 @@ theorem readUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
   cases op <;> simp only [renInst, renFlat] at hr ⊢ <;>
     first | exact hr | simp only [readUse, clearOf_ren hρ]
 
-theorem sliceLenOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
-    sliceLenOf (ρ a) (renInst ρ i).op = sliceLenOf a i.op := by
+theorem slicePartOf_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
+    slicePartOf (ρ a) (renInst ρ i).op = slicePartOf a i.op := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [renInst, renFlat, sliceLenOf]
-  case sliceFieldPtr len p => cases len <;> cases p <;> simp only [renVal, sliceLenOf, beq_ren hρ]
+  cases op <;> simp only [renInst, renFlat, slicePartOf]
+  case sliceFieldPtr len p => cases p <;> simp only [renVal, slicePartOf, beq_ren hρ]
 
 /-- The uses of an address are renamed with it. -/
 theorem onlyUses_ren {u : Uses} {ρ : InstId → InstId} (hρ : Inj ρ)
@@ -625,7 +625,7 @@ theorem onlyUses_ren {u : Uses} {ρ : InstId → InstId} (hρ : Inj ρ)
   | n + 1, a, t => by
     simp only [onlyUses, show (renFunc ρ f).body.toList = renBody ρ f.body.toList from rfl]
     rw [cntBody_ren _ (fun i => notUse u f n a t i) fun i => ?_]
-    simp only [notUse, partStep, cellStep, copyStep, lenStep, hu, fieldOf_ren hρ, sliceLenOf_ren hρ, show (renInst ρ i).id = ρ i.id by simp only [renInst],
+    simp only [notUse, partStep, cellStep, copyStep, sliceStep, hu, fieldOf_ren hρ, slicePartOf_ren hρ, show (renInst ρ i).id = ρ i.id by simp only [renInst],
       show (renInst ρ i).ty = i.ty by simp only [renInst], onlyUses_ren hρ hu f n]
     rfl
 
@@ -1507,9 +1507,16 @@ theorem rok_lenAs (f : Func) (c : TyId) (v : Value) : OkR (Value.noCell · = tru
   · exact rok_stuck
   · exact rok_pure rfl
 
-/-- The pointer to the length of a read-only copy of a slice is the address of that length. A register local
-has none. -/
-theorem evalMem_len_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) (len : Bool) {a : InstId}
+theorem rok_slicePart (f : Func) (len : Bool) (c : TyId) (v : Value) :
+    OkR (Value.noCell · = true) (v.slicePart f len c) := by
+  rcases slicePart_cases f len c v with h | ⟨_, h⟩ | ⟨_, _, _, h⟩ <;> rw [h]
+  · exact rok_stuck
+  · exact rok_pure rfl
+  · exact rok_pure rfl
+
+/-- The pointer to a part of a read-only copy of a slice is the address of that part. A register local has
+none. -/
+theorem evalMem_slicePart_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) (len : Bool) {a : InstId}
     {u : TyId} {v : Value} (hv : v.noCell = false) (ha : env a = some (u, v)) :
     ∀ m, OkR (IsRef ∘ Prod.fst) ((evalMem f env ⟨id, ty, .sliceFieldPtr len (.inst a)⟩).run m) := by
   have ho : operand f env (.inst a) = pure v := by simp only [operand, ha]
@@ -1523,7 +1530,7 @@ theorem evalMem_len_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) (len : 
   case ref t w =>
     dsimp only
     split
-    · exact mok_bind_lift (rok_lenAs f _ w) fun w hw => mok_pure hw
+    · exact mok_bind_lift (rok_slicePart f _ _ w) fun w hw => mok_pure hw
     · exact mok_lift rok_stuck
   all_goals first
     | (simp [Value.noCell] at hv; done)
@@ -2043,9 +2050,9 @@ theorem InstOk.switchBr {op : Op} {v : Val} {cs : Array SwitchCase} {e : Array I
 
 end BodyOk
 
-/-- `op` is the pointer to a part of the place `a`, to the length of a slice only for the uses `u` that admit it. -/
+/-- `op` is the pointer to a part of the place `a`, to a part of a slice only for the uses `u` that admit it. -/
 def IsPart (u : Uses) (a : InstId) (op : Op) : Prop :=
-  (∃ idx, op = .fieldPtr (.inst a) idx) ∨ (u.copy = true ∧ op = .sliceFieldPtr true (.inst a))
+  (∃ idx, op = .fieldPtr (.inst a) idx) ∨ (u.copy = true ∧ ∃ len, op = .sliceFieldPtr len (.inst a))
 
 theorem isPart_of_fieldOf {u : Uses} {a : InstId} {op : Op} {P : Nat → Bool} (h : (fieldOf a op).any P = true) :
     IsPart u a op := by
@@ -2060,16 +2067,17 @@ theorem isPart_of_fieldOf {u : Uses} {a : InstId} {op : Op} {P : Nat → Bool} (
 theorem partStep_isPart {u : Uses} {f : Func} {a : InstId} {t : TyId} {i : Inst} (h : partStep u f a t i = true) :
     IsPart u a i.op := by
   obtain ⟨id, ty, op⟩ := i
-  simp only [partStep, cellStep, copyStep, lenStep, Bool.or_eq_true, Bool.and_eq_true] at h
-  rcases h with h | ⟨hl, h | ⟨h, _⟩⟩
+  simp only [partStep, cellStep, copyStep, sliceStep, Bool.or_eq_true, Bool.and_eq_true] at h
+  rcases h with h | ⟨hl, h | h⟩
   · exact isPart_of_fieldOf h
   · exact isPart_of_fieldOf h
-  · cases op <;> try (simp [sliceLenOf] at h; done)
+  · cases op <;> try (simp [slicePartOf] at h; done)
     case sliceFieldPtr len p =>
-      cases len <;> cases p <;> try (simp [sliceLenOf] at h; done)
-      simp only [sliceLenOf, beq_iff_eq] at h
-      subst h
-      exact .inr ⟨hl, rfl⟩
+      cases p <;> try (simp [slicePartOf] at h; done)
+      rename_i b
+      by_cases hb : b = a
+      · subst hb; exact .inr ⟨hl, len, rfl⟩
+      · simp [slicePartOf, hb] at h
 
 /-- An instruction uses an address as `u` admits, or is a pointer to a part that is used alike. -/
 theorem InstOk.only {f : Func} {i : Inst} (h : InstOk f i) {u : Uses} {n : Nat} {a : InstId}
@@ -2226,7 +2234,7 @@ theorem topVals_clear {f : Func} {a : InstId} {i : Inst} (h : InstOk f i) (ha : 
       | simp_all [readUse, topVals]
   · cases op <;> first | exact absurd rfl (hs _ _) | simp [copyStore] at hu
   · cases op <;> first | exact absurd rfl (hb _ _) | simp [copyCast] at hu
-  · rcases hu with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact absurd rfl (hf _)
+  · rcases hu with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> exact absurd rfl (hf _)
 
 /-- No stored value is an address without memory. -/
 theorem InstOk.store {f : Func} {a : InstId} {id : InstId} {ty : TyId} {p v : Val}
@@ -2437,7 +2445,7 @@ theorem part_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
       · refine fun m r hr' => .inl (.inr ⟨h.partRef hb hr, ?_⟩)
         cases op <;> cases hb
         · exact evalMem_field_ref f id ty _ hw ha m r hr'
-        · refine evalMem_len_ref f id ty _ ?_ ha m r hr'
+        · refine evalMem_slicePart_ref f id ty _ ?_ ha m r hr'
           rcases hw.addr with rfl | ⟨_, _, rfl⟩ <;> rfl
       · obtain ⟨hr, idx, rfl⟩ := h.partReg hb hr
         rcases evalMem_field_cell f id ty idx ha with e | e <;> rw [e]
@@ -3237,14 +3245,14 @@ theorem ptrOperand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env :
     · rw [h]; rfl
     · rw [h]; cases w <;> cases ptrAlignOf f t <;> cases f.ptrTy t <;> rfl
 
-theorem lenAs_renV (ρ : InstId → InstId) (f : Func) (c : TyId) (v : Value) :
-    (renV ρ v).lenAs f c = renV ρ <$> v.lenAs f c := by
-  have h : (renV ρ v).lenAs f c = v.lenAs f c := by cases v <;> rfl
+theorem slicePart_renV (ρ : InstId → InstId) (f : Func) (len : Bool) (c : TyId) (v : Value) :
+    (renV ρ v).slicePart f len c = renV ρ <$> v.slicePart f len c := by
+  have h : (renV ρ v).slicePart f len c = v.slicePart f len c := by cases len <;> cases v <;> rfl
   rw [h]
-  rcases lenAs_cases f c v with h | ⟨_, _, _, h⟩ <;> rw [h] <;> rfl
+  rcases slicePart_cases f len c v with h | ⟨_, h⟩ | ⟨_, _, _, h⟩ <;> rw [h] <;> rfl
 
 /-- The pointer to the item pointer or the length of a slice at a renamed local is the renamed address. -/
-theorem evalMem_len_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (id : InstId) (ty : TyId)
+theorem evalMem_slicePart_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (id : InstId) (ty : TyId)
     (len : Bool) (x : Val) :
     evalMem f (renEnv ρ env) ⟨ρ id, ty, .sliceFieldPtr len (renVal ρ x)⟩ =
       renV ρ <$> evalMem f env ⟨id, ty, .sliceFieldPtr len x⟩ := by
@@ -3279,8 +3287,8 @@ theorem evalMem_len_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env 
       simp only [renV]
       split
       · simp only [map_bind, map_pure, renV]
-        rw [lenAs_renV]
-        rcases result_split (v.lenAs f _) with h | ⟨_, h⟩ | ⟨_, h⟩ <;> rw [h] <;> rfl
+        rw [slicePart_renV]
+        rcases result_split (v.slicePart f _ _) with h | ⟨_, h⟩ | ⟨_, h⟩ <;> rw [h] <;> rfl
       · rfl
     all_goals exact hplain _ rfl
 
@@ -3924,7 +3932,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         exact sim_liftMem _ _
       · show Sim ρ (renV ρ) (liftMem (evalMem c.func (renEnv ρ env) ⟨ρ id, ty, .sliceFieldPtr _ (renVal ρ x)⟩))
           (liftMem (evalMem c.func env ⟨id, ty, .sliceFieldPtr _ x⟩))
-        rw [evalMem_len_ren hρ]
+        rw [evalMem_slicePart_ren hρ]
         exact sim_liftMem _ _
     have hf : ∀ x, partBase? op ≠ some x := fun x e => hfp ⟨x, e⟩
     have hid : Ok (fun v => renV ρ v = v) (evalStep c.prog.asm c.func env ⟨id, ty, op⟩ : StateT Frame M Value) :=

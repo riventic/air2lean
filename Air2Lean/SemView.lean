@@ -1373,6 +1373,14 @@ theorem lenAs_cases (f : Func) (c : TyId) (v : Value) :
     · exact .inr ⟨_, _, _, rfl⟩
     · exact .inl rfl
 
+/-- A part of a slice is its item pointer or an integer. -/
+theorem slicePart_cases (f : Func) (len : Bool) (c : TyId) (v : Value) :
+    v.slicePart f len c = stuck ∨ (∃ p, v.slicePart f len c = pure (.ptr p)) ∨
+      ∃ s w n, v.slicePart f len c = pure (.int s w n) := by
+  cases len
+  · cases v <;> first | exact .inl rfl | exact .inr (.inl ⟨_, rfl⟩)
+  · exact (lenAs_cases f c v).imp_right .inr
+
 /-- The field of a copied value is that of the value (`fieldVal`), or stuck. -/
 theorem copyPart_cases (f : Func) (t : TyId) (idx : Nat) (v : Value) :
     copyPart f t idx v = stuck ∨ ∃ w, fieldVal f t idx v = pure w ∧ copyPart f t idx v = pure w := by
@@ -1798,8 +1806,8 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   match i.op with
   | .alloc => regAlloc f i.id i.ty
   | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
-  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ | .runtimeNavPtr _
-  | .retAddr | .libm .. | .asm .. => false
+  | .elemPtr .. | .slicePtr _ | .sliceFieldPtr false _ | .memset .. | .memcpy .. | .tagName _ | .errorName _
+  | .runtimeNavPtr _ | .retAddr | .libm .. | .asm .. => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
@@ -2865,7 +2873,7 @@ pointer points into a read-only global block (`EnvOk`, `GlobalsRo`). -/
 theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
     {env : Env} (hg : GlobalsRo m₀ f) (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
-      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
+      | .elemPtr .. | .slicePtr _ | .sliceFieldPtr false _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
         | .runtimeNavPtr _ | .retAddr | .libm .. | .asm .. => False
       | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
       | _ => True) :
@@ -2997,10 +3005,13 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
         memFree_bind (memFree_checkParentOf _ _ _) fun _ _ => memFree_pure hr
     · exact memFree_lift okR_stuck
   case sliceFieldPtr len p =>
+    cases len
+    · exact hop.elim
     refine memFree_liftBind (operand_ptrsIn h _) fun w hw => ?_
     split
     · split
       · refine memFree_liftBind (P := Value.PtrsIn _) ?_ fun _ hv => memFree_pure hv
+        show OkR _ (Value.lenAs f _ _)
         rcases lenAs_cases f _ _ with e | ⟨_, _, _, e⟩ <;> rw [e]
         · exact okR_stuck
         · exact okR_pure trivial
@@ -3122,13 +3133,15 @@ call, in `evalMem`'s terms. -/
 theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId}
     {S : List ViewCall} {i : Inst} (h : roInst f V VT S i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
-    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _
-        | .runtimeNavPtr _ | .retAddr | .libm .. | .asm .. => False
+    | .elemPtr .. | .slicePtr _ | .sliceFieldPtr false _ | .sliceElemVal .. | .memset .. | .memcpy ..
+        | .tagName _ | .errorName _ | .runtimeNavPtr _ | .retAddr | .libm .. | .asm .. => False
     | .bitcast .. => f.ptrTy i.ty = false ∧ plainOptPtr f i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
   unfold roInst at h
-  cases op <;> simp_all
+  cases op
+  case sliceFieldPtr len p => cases len <;> simp_all
+  all_goals simp_all
 
 theorem part_ptrsIn {R : Zig.Ptr → Prop} : ∀ (path : List Nat) {v w : Value}, v.PtrsIn R →
     v.part path = some w → w.PtrsIn R

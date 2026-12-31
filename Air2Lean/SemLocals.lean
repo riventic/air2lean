@@ -253,8 +253,8 @@ theorem fieldPtrAt_ptr (p : Zig.Ptr) : fieldPtrAt f env base idx ty (.ptr p) = (
 `fieldPtrAt`. -/
 def slicePartAt (len : Bool) (w : Value) : MemM Value :=
   match w with
-  | .ref t v => match (operandTy env base).bind fun u => if len && pointee? f u == some t then lenPart? f u ty else none with
-    | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+  | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then slicePart? f len u ty else none with
+    | some c => do pure (.ref c (← StateT.lift (v.slicePart f len c)))
     | none => StateT.lift stuck
   | _ => do
     let (q, _) ← StateT.lift (ptrOperand f env base)
@@ -270,8 +270,8 @@ theorem evalMem_slicePart (len : Bool) : evalMem f env ⟨id, ty, .sliceFieldPtr
   simp only [evalMem]; rfl
 
 theorem slicePartAt_ref (len : Bool) (t : TyId) (v : Value) : slicePartAt f env ty base len (.ref t v) =
-    match (operandTy env base).bind fun u => if len && pointee? f u == some t then lenPart? f u ty else none with
-    | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+    match (operandTy env base).bind fun u => if pointee? f u == some t then slicePart? f len u ty else none with
+    | some c => do pure (.ref c (← StateT.lift (v.slicePart f len c)))
     | none => StateT.lift stuck := rfl
 
 theorem slicePartAt_ptr (len : Bool) (p : Zig.Ptr) : slicePartAt f env ty base len (.ptr p) = (do

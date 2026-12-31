@@ -1444,6 +1444,13 @@ def registers (f : Func) : Array InstId :=
   ((allInsts f.body).filterMap fun i => if (i.op matches .alloc) && Sem.regAlloc f i.id i.ty then some i.id else none)
     |>.qsort (· < ·)
 
+/-- The read-only copies (`Sem.copyAlloc`) of `f`, by id. The semantics binds such an `alloc` to the value of its one
+`store`, and the generated code keeps that value in a `Locals` field. Without a loop, a certificate runs both and
+reads the same value on both sides. -/
+def readOnlyCopies (f : Func) : Array InstId :=
+  (allInsts f.body).filterMap fun i =>
+    if (i.op matches .alloc) && !Sem.regAlloc f i.id i.ty && Sem.copyAlloc f i.id i.ty then some i.id else none
+
 /-- Is it a loop, plain or of a labelled switch? -/
 def isLoop (op : Op) : Bool := op matches .loop _ | .loopSwitchBr ..
 
@@ -2510,10 +2517,12 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   unless sh.byteLocals.isEmpty do throw "a byte local (`Zig.Bytes`)"
   unless Sem.wfBody [] [] f.body.toList do throw "a `br` or `repeat` that leaves no enclosing block or loop"
   let regs := registers f
-  if let some i := insts.find? fun i => (i.op matches .alloc) && !regs.contains i.id && Sem.copyAlloc f i.id i.ty then
-    throw s!"inst {i.id}: a read-only copy, a value in the semantics and a local of the translator"
+  let copies := readOnlyCopies f
+  -- A loop's lemmas do not say that the field holds the value.
+  if hasLoop then if let some a := copies[0]? then
+    throw s!"inst {a}: a read-only copy, a value in the semantics and a local of the translator, in a function with a loop"
   for a in allocs do
-    if regs.contains a == sh.escaping.contains a then
+    if (regs.contains a || copies.contains a) == sh.escaping.contains a then
       throw s!"inst {a}: {AsmCert.placed f a}"
   let top := f.body
   unless (Sem.slotsOf f).map (·.1) == sh.escaping.toList do
