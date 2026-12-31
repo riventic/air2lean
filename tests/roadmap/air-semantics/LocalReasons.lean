@@ -52,7 +52,9 @@ def branch (id : InstId) (t e : List Inst) : Inst := block id [⟨id + 100, 3, .
 
 /-- A block with a loop: `body`, then the loop is left, or goes on with `again` and repeats. -/
 def loop (body again : List Inst) : Inst :=
-  block 30 [⟨31, 3, .loop (body ++ [⟨36, 3, .condBr (.bool true) #[br 37 30] (again ++ [⟨38, 3, .«repeat» 31⟩]).toArray⟩]).toArray⟩]
+  let again : List Inst := again ++ [⟨38, 3, .«repeat» 31⟩]
+  let exit : Inst := ⟨36, 3, .condBr (.bool true) #[br 37 30] again.toArray⟩
+  block 30 [⟨31, 3, .loop (body ++ [exit]).toArray⟩]
 
 def early' (id : Nat) : Option String := some s!"inst {id}: a register local read before it is set"
 def early : Option String := early' 1
