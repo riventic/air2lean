@@ -94,7 +94,7 @@ theorem whole_race (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracl
     outcome (execFunc prog o wholeBefore wholeArgs) racing = some (.error .illegal) ∧
       outcome (execFunc prog o wholeAfter wholeArgs) racing = some (.ok #[(1, 1), (0, 1)]) := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, wholeBefore, wholeAfter, wholeArgs, fn, argsOk, ht, hf, air_sem, types] <;>
+    simp only [outcome, execFunc, wholeBefore, wholeAfter, wholeArgs, fn, argsOk, ht, hf, air_sem, types, layouts, ptrLayout] <;>
     first | decide +kernel | (simp; clear hf ht o prog; decide +kernel)
 
 /-- Without a race both functions return, with four bytes and with one byte on the race record. -/
@@ -102,7 +102,7 @@ theorem whole_record (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Ora
     outcome (execFunc prog o wholeBefore wholeArgs) (memWith #[]) = some (.ok #[(0, 4)]) ∧
       outcome (execFunc prog o wholeAfter wholeArgs) (memWith #[]) = some (.ok #[(0, 1)]) := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, wholeBefore, wholeAfter, wholeArgs, fn, argsOk, ht, hf, air_sem, types] <;>
+    simp only [outcome, execFunc, wholeBefore, wholeAfter, wholeArgs, fn, argsOk, ht, hf, air_sem, types, layouts, ptrLayout] <;>
     first | decide +kernel | (simp; clear hf ht o prog; decide +kernel)
 
 /-- So the fold is not even `≼`. -/
@@ -125,7 +125,7 @@ theorem later_race (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracl
         some (.ok #[(0, 1), (1, 1)]) := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
     simp only [outcome, writeItem1, execFunc, wholeBefore, wholeAfter, wholeArgs, fn, argsOk, ht, hf, air_sem,
-      types] <;>
+      types, layouts, ptrLayout] <;>
     first | decide +kernel | (simp; clear hf ht o prog; decide +kernel)
 
 /-- `outcome` of a run in `Zig.ConcM` that ends before its first sync op. -/
@@ -141,7 +141,7 @@ theorem whole_recordC (prog : Prog) (hf : prog.framed "canon.f" = false)
     outcomeC (execFunc prog o wholeBefore wholeArgs) (memWith #[]) = some (.ok #[(0, 4)]) ∧
       outcomeC (execFunc prog o wholeAfter wholeArgs) (memWith #[]) = some (.ok #[(0, 1)]) := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcomeC, execFunc, wholeBefore, wholeAfter, wholeArgs, fn, argsOk, ht, hf, air_sem, types] <;>
+    simp only [outcomeC, execFunc, wholeBefore, wholeAfter, wholeArgs, fn, argsOk, ht, hf, air_sem, types, layouts, ptrLayout] <;>
     first | decide +kernel | (simp; clear hf ht o prog; decide +kernel)
 
 /-- `whole_not_ub` for a concurrent body. -/
@@ -242,7 +242,7 @@ theorem sync_resumed (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Ora
       resumed (execFunc prog o syncAfter syncArgs) (memAt 4096) (memAt 16384) = some none := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
     simp only [resumed, execFunc, syncBefore, syncAfter, check, syncArgs, fn, argsOk, ht, hf, air_sem,
-      types, layouts] <;>
+      types, layouts, ptrLayout, layouts] <;>
     first | decide +kernel | (simp; clear hf ht o prog; decide +kernel)
 
 /-- Dropping a duplicate pointer comparison past an atomic op is in no relation. -/
