@@ -3343,17 +3343,20 @@ def unfoldName (f : Func) (gen : String) : String := if enumSwitch f then gen ++
 /-- The first alternatives of the closing of a step of `f` (`closeAlts`) where the generated code checks a bound
 that the AIR does not have (`boundsReason`): each branch and each sum or difference that returns gives its
 inequality, and a check that these decide goes away. `with_reducible`: the result of any other step (a read of a
-slice) is no sum, and unfolding it to find out is slow. -/
-def boundsStep (f : Func) : Array String :=
+slice) is no sum, and unfolding it to find out is slow. `conc`: the step is one of trees (`Air2Lean/SemConc.lean`),
+where a pure step and a check are lifted. -/
+def boundsStep (f : Func) (conc : Bool) : Array String :=
   if !checksBounds f then #[] else
   let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
   let at_ := s!"simp (config := \{ failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, {nums}] at h"
+  let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure", "memcpy_countC", "with_reducible refine bind_congr_pureC")
+    else ("StateT.run_pure", "memcpy_count", "refine bind_congr_result")
   -- The bound is a goal of its own: only the rewrite knows its numbers.
   let drop (rule : String) :=
-    s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [StateT.run_pure, pure_bind])"
+    s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [{done}, pure_bind])"
   #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
-    "    | (refine (memcpy_count (by omega) ..).trans ?_)",
-    s!"    | (refine bind_congr_result fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))",
+    s!"    | (refine ({count} (by omega) ..).trans ?_)",
+    s!"    | ({congr} fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
@@ -3364,10 +3367,11 @@ set): equal binds, equal branches (a loop after an early return is in one), at a
 cases of its error union, a called function's answer, and the cases of an `enumSwitch`. The value and memory
 of a bind are two variables at a `try`: `split` then puts the case of the value into both sides. The first alternative before these is a
 syntactic `rfl`: unfolding two sides that differ is slow, so the unrestricted one is the last. -/
-def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := "") : Array String :=
+def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := "") (conc : Bool := false) :
+    Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   let bind := "    | (refine bind_congr fun _ => ?_)"
-  boundsStep f ++
+  boundsStep f conc ++
   (loadedUnions f).map (fun t => s!"    | (refine bind_congr_result fun _ h => ?_; replace h := {air}_loaded{t} h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [↓h, {set}])") ++
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
     (if hasTry f || enumSwitch f then
@@ -3377,11 +3381,12 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
 
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try` and the cases of an `enumSwitch`. -/
-def flatStep (f : Func) (set : String) (opt : String := "") (air : String := "") : Array String :=
+def flatStep (f : Func) (set : String) (opt : String := "") (air : String := "") (conc : Bool := false) :
+    Array String :=
   #[s!"  simp{stepOpt opt} only [{set}]"] ++
     (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
     if enumSwitch f || hasTry f || checksBounds f || !(loadedUnions f).isEmpty then
-      #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt air
+      #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt air conc
     else #[]
 
 /-- `f`'s `--io-model`, which selects the bound concurrent calls (`Sem.boundFn?`). -/
@@ -4268,7 +4273,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       (if enumSwitch f && !loops.isEmpty then
         #[s!"    | (refine Eq.symm ?_; split <;> refine Eq.symm ?_ <;> simp (config := \{ failIfUnchanged := false }){stepOpt rm.simpOpt} only [*, {set}])"]
       else #[]) ++
-      closeAlts f set rm.simpOpt air
+      closeAlts f set rm.simpOpt air rm.conc.isSome
   let mut done : Array (InstId × Nat × String) := #[]
   for info in ctxs do
     let n := info.inst.id
@@ -6122,7 +6127,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
           (factNames ++ lemmasOf f) { mem := true, conc := some T }
       else do
         pure ((← fieldFacts f (airName f)).push "", flatStep f (", ".intercalate (fieldLemmas f (airName f) ++ switchRules f ++ ["air_sem", s!"policy_{d}",
-          s!"entry_{d}", s!"frame_{d}"] ++ factNames ++ lemmasOf f ++ s.hypRules)) explicitProofs (airName f))
+          s!"entry_{d}", s!"frame_{d}"] ++ factNames ++ lemmasOf f ++ s.hypRules)) explicitProofs (airName f) (conc := true))
     out := out ++ facts ++ loops ++ stmt ++ proof ++ #["",
       s!"theorem {d}_fix (args : List Value)",
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
