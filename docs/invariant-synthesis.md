@@ -2164,7 +2164,7 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | Loops | Count | Family | Why |
 |---|---|---|---|
 | `WP.loop` over a protocol: `Proofs/Atomics`, `Shared`, `Threads`, `Threadsync` (2); `tests/roadmap/event-reuse` | 6 | none | The place is not one that a step of the protocol or a counting local gives. Each loop's reason is in "Loops over a protocol's shared state" |
-| `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
+| `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call. The statement is for every queue and every logic `L` with `L.Pushes`, and it pays for each step. `fsym` has no loop rule for a variable `FLogic` and a counted rule for total and concurrent triples only, so the walk that would check an invariant stops at the loop |
 | `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 
 So 8 loops keep a hand-written invariant: 6 concurrent and 2 sequential.

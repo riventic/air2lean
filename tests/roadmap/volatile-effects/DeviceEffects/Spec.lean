@@ -42,25 +42,33 @@ def Answers (o : DevOracle) : List DevEvent → List (BitVec 32) → BitVec 32 �
 def ended (D : DevState) (vs : List (BitVec 32)) (r : BitVec 32) : DevState :=
   { D with trace := D.trace ++ (vs ++ [r]).map rd }
 
+/-- The wait that starts at `D` with the answers `vs` and `r` ends in the state `E`. (A walk does not see the equation.) -/
+@[irreducible] def Ends (D : DevState) (vs : List (BitVec 32)) (r : BitVec 32) (E : DevState) : Prop := ended D vs r = E
+
+@[fsym] theorem Ends.mk {D : DevState} {vs : List (BitVec 32)} {r : BitVec 32} : Ends D vs r (ended D vs r) := by
+  unfold Ends; rfl
+
 /-- **One read of the status register** under the polling contract. A busy answer leaves one busy answer less and
 the same end of the wait; the ready answer ends it. -/
-theorem status_poll {p : Ptr} (hp : devAddr? p = some STATUS) {D : DevState} {vs : List (BitVec 32)} {r : BitVec 32}
-    (h : Answers D.oracle D.trace vs r) :
+theorem status_poll {p : Ptr} (hp : devAddr? p = some STATUS) {D E : DevState} {vs : List (BitVec 32)} {r : BitVec 32}
+    (h : Answers D.oracle D.trace vs r) (he : Ends D vs r E) :
     FTotalTriple (devOwn D) (Zig.vload air2lean_device 32 4 p) (fun v =>
       if v &&& 1#32 = 0#32 then
         FAssn.ex fun D' : DevState => FAssn.ex fun vs' : List (BitVec 32) =>
-          ⟪vs.length = vs'.length + 1 ∧ Answers D'.oracle D'.trace vs' r ∧ ended D' vs' r = ended D vs r⟫ ⋆ devOwn D'
-      else ⟪vs.length = 0⟫ ⋆ devOwn (ended D vs r)) := by
+          ⟪vs.length = vs'.length + 1 ∧ Answers D'.oracle D'.trace vs' r ∧ Ends D' vs' r E⟫ ⋆ devOwn D'
+      else ⟪vs.length = 0⟫ ⋆ devOwn E) := by
+  unfold Ends at *
+  subst he
   cases vs with
   | nil =>
     refine (FTotalTriple.vload hp (by decide) (by decide) h.1).post fun v _ hv => ?_
     obtain ⟨rfl, hv⟩ := sep_lift.1 hv
-    rw [if_neg h.2]
+    rw [ite_eq_right h.2]
     exact sep_lift.2 ⟨rfl, hv⟩
   | cons w vs =>
     refine (FTotalTriple.vload hp (by decide) (by decide) h.1).post fun v _ hv => ?_
     obtain ⟨rfl, hv⟩ := sep_lift.1 hv
-    rw [if_pos h.2.1]
+    rw [ite_eq_left h.2.1]
     exact ⟨{ D with trace := D.trace ++ [rd v] }, vs,
       sep_lift.2 ⟨⟨rfl, h.2.2, by simp [ended, List.append_assoc]⟩, hv⟩⟩
 
