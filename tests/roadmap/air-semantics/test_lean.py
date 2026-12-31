@@ -96,6 +96,17 @@ DEPS = certificate_check.census.load('lean-deps')
 QUERY = certificate_check.census.load('certificate-query')
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
+SHARED_LAYOUT = '''def shared_2 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit SIZE)
+(@_root_.instOfNatNat
+(nat_lit SIZE))))
+'''
+
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
 # designated mutants of assurance/mutation-map.json (V01; `sum-view-key` V02).
 MUTATIONS = {
@@ -118,6 +129,10 @@ MUTATIONS = {
                             'lookup_digitOrZero', 'once'),
     # The equation of a call's answer (`Sem.answer_at`) at another name's place.
     'gen-equation-place': ('Errors', 'answer_at gen_names 0 rfl args', 'answer_at gen_names 1 rfl args', 'gen_at_0', 'once'),
+    'callgen-equation-place': ('Pointers', 'answer_at callGen_names 0 rfl args', 'answer_at callGen_names 1 rfl args',
+                               'callGen_at_0', 'once'),
+    # The size of a layout that the functions share (`Reify.quote`): of an `i32`, 8 for 4 bytes.
+    'shared-layout-size': ('Pointers', *(SHARED_LAYOUT.replace('SIZE', size) for size in '48'), 'air_bumpOpt_layouts', 'once'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
     'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
     'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
