@@ -291,8 +291,9 @@ switch still differs), and an optional field in the generated code (each read th
 The completeness of a recursive clique with memory or slices is stated below every oracle that its bodies do not leave
 (`CompleteEnv.least`), also one whose answers name cells: `Renumber.least_of_cellFree` reduces it to the others.
 
-A loop over a tagged union stays outside, plain or labelled: the generated type has values with an undefined payload,
-which are no encodings, and a loop's lemmas are over every state.
+A tagged union in the state of a loop, or in what a loop gives to a block outside it, stays outside, plain or labelled:
+the generated type has values with an undefined payload, which are no encodings, and a loop's lemmas are over every
+state. A union that an iteration makes, loads or gets from a call, and uses there, is no part of the state.
 
 ### Locals
 
@@ -499,6 +500,18 @@ The dictionaries agree on the values of the type only: the generated store of `u
 AIR value has these bytes. What a load gives has a defined payload (`load_range`, `Stored.unionRange`), which the
 step after the load uses in place of a hypothesis `u<i>`.
 
+**From a call.** A called function whose result holds a union has the theorem `<g>_defined`: mapping `U.dec ∘ U.enc`
+over its results changes nothing. That is an equation between two runs, as a step is, and the same proof lines give it:
+the function's own unions come from its parameters (`u<i>`), its loads, its calls or a constructor. `<g>_ok` states it of
+one result (`map_ok`, `map_run_ok`), for a concurrent function of every result under every schedule (`Returns`,
+`returns_of_map_eq`). The caller's step uses `<g>_ok` after the call as it uses `load_range` after a load, with a case for
+each optional and error union around the union.
+
+**From another value.** The payload of a defined value is defined: that of an optional or error union by `optPayload_ok`
+and `unwrapPayload_ok_of`, that of another union by the generated `<U>.got_<k>`. An item that a function reads through a
+viewed slice is defined because the caller read it from memory (`readSlice_range`); the view's theorems have this as the
+hypothesis `ho<i>`. All of these rules are in `Air2Lean/SemDefined.lean`.
+
 A `switch` on an enum or a union's tag is a `match` on constructors in the generated code and a comparison
 of tags in the interpreter. The step splits the generated `match`, and each case fixes the tag
 (`Certificate.enumSwitch`).
@@ -509,11 +522,11 @@ the name of an instance, `<member>__anon_<n>`. The interpreter (`Sem.panicOf?`) 
 
 Excluded, each with its reason:
 
-* a union from a call, or from the payload of an optional, an error union or another union: nothing on
-  the interpreter's side says that its payload is defined there, so `u` would have to be a result of the
-  callee's certificate;
-* a load of a value that holds a union without being one (an optional, a struct or a union of unions), an item of
-  a slice, and a register local of a union type in a loop;
+* a union from a called function that has a loop or a slice parameter, that calls itself for a union, or that has no
+  certificate, and one from an indirect call, a registry model or an open interface: no `<g>_defined` is proved there;
+* a parameter that is an optional or an error union of a union;
+* a load of a value that holds a union without being one (an optional, a struct or a union of unions), also as an item
+  of a slice, and a union in the state of a loop ([§Labelled switches](#labelled-switches));
 * a union built in place (`set_union_tag`, then a store through a field pointer): the translator holds it
   in a register, the interpreter in a block;
 * a payload whose kind is no value of the fragment (a `packed` struct).
@@ -560,7 +573,7 @@ slicing with runtime safety off has no comparison and no certificate.
 
 Excluded, each with its reason:
 
-* items that are tagged unions, of a slice or an array;
+* an array of tagged unions, and a slice of values that hold a union without being one;
 * a slicing with a sentinel (`s[a..b :0]`) in a function that calls the generic handler
   `sentinelMismatch__anon_<n>`;
 * a `@memset` to a constant that is no number or `bool` (`@memset(s, .red)`).
@@ -2468,6 +2481,9 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   generated dispatcher fail.
 * `tests/roadmap/air-semantics/discard_certificates.py`: the certificates of loads that nothing reads, of every kind of
   value, at each Zig version and target of the fixture, with mutants of a generated module.
+* `tests/roadmap/air-semantics/union_certificates.py`: the certificates of functions that take a tagged union from a
+  call, a payload or a slice, at each Zig version and target of the fixture, the reasons of those that are refused, and
+  mutants of a generated module.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
@@ -2538,7 +2554,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 1. **Certificates over memory values** (the arms exist, no committed example certifies one):
    error unions, unions, enums and vectors in memory, and pointers into the payload of an optional or
    a union (`pointers.bumpOpt`, `variants.scale`, `variants.totalArea`).
-2. **Remaining value kinds**: a union from a call or a payload ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit target.
+2. **Remaining value kinds**: a union from a callee with a loop, a slice or recursion ([§Tagged unions](#tagged-unions)), `==` and `!=` of optionals with a float, a packed value or a C pointer; pointers in memory at a 32-bit target.
 3. **Wider locals and loops**: registers and escaping locals
    allocated inside or after a loop, nested loops in a function with escaping locals.
 4. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)): what is left are

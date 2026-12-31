@@ -198,3 +198,41 @@ pub noinline fn down(n: u32) Side {
 pub fn useDown(n: u32) bool {
     return down(n) == .left;
 }
+
+comptime {
+    _ = &make;
+    _ = &pick;
+    _ = &maybe;
+    _ = &tried;
+    _ = &both;
+    _ = &event;
+    _ = &outer;
+    _ = &held;
+    _ = &loaded;
+    _ = &stored;
+    _ = &again;
+    _ = &shared;
+    _ = &sharedMaybe;
+    _ = &useMake;
+    _ = &passOn;
+    _ = &useMaybe;
+    _ = &useTried;
+    _ = &caught;
+    _ = &useBoth;
+    _ = &useEvent;
+    _ = &useOuter;
+    _ = &useHeld;
+    _ = &useLoaded;
+    _ = &useAgain;
+    _ = &store;
+    _ = &deep;
+    _ = &looped;
+    _ = &itemAt;
+    _ = &itemOf;
+    _ = &useShared;
+    _ = &useSharedMaybe;
+    _ = &found;
+    _ = &useFound;
+    _ = &down;
+    _ = &useDown;
+}
