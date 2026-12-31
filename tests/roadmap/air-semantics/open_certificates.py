@@ -4,7 +4,7 @@
     python3 -B tests/roadmap/air-semantics/open_certificates.py BINARY [--jobs N]
 
 fixtures/opencalls, a vtable whose functions the environment answers (opencalls/opencalls.zig): at every exported Zig
-version and target, each function but those of `EXCLUDED` has a certificate, for every environment. Lean checks those
+version and target, each function has a certificate, for every environment. Lean checks those
 of `CHECKED`: 64-bit little and big-endian, and 32-bit little-endian (the translator has no 32-bit big-endian
 target). Each mutant of a generated module must fail the certificate at the step theorem of its function, and nowhere
 else; each of the certificate's environment, at the theorem that states what the environment answers. The runner is
@@ -12,7 +12,6 @@ test_lean.py's.
 """
 import argparse
 from pathlib import Path
-import re
 import sys
 import tempfile
 import threading
@@ -24,8 +23,6 @@ import test_lean  # noqa: E402
 HERE = test_lean.ROOT / 'tests/roadmap/air-semantics'
 OPENCALLS = HERE / 'fixtures/opencalls'
 REGISTRY = HERE / 'opencalls/registry.json'
-# The functions without a certificate, and why: a word of the reason.
-EXCLUDED = {}
 CHECKED = ['0.17.1/x86_64-linux', '0.17.1/s390x-linux', '0.17.1/wasm32-freestanding', '0.14.1/x86_64-linux']
 # name -> (function, text of the generated module of the export `MUTATED`, its replacement).
 MUTATED = '0.17.1/x86_64-linux'
@@ -85,9 +82,7 @@ def main():
                                                      '--model-registry', str(REGISTRY))
             text = cert.read_text()
             assert 'variable [OpenCalls.Ext]' in text, export
-            assert set(certified) == names - set(EXCLUDED), (export, certified)
-            for name in names & set(EXCLUDED):
-                assert re.search(rf'^\* `{re.escape(name)}`: .*{EXCLUDED[name]}', text, re.M), (export, name)
+            assert set(certified) == names, (export, certified)
             print(f'open calls {export}: {len(certified)} functions have a certificate')
             if export in CHECKED:
                 checks.append((check, gen, cert, here, export))

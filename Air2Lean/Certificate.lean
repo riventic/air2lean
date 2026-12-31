@@ -5578,6 +5578,10 @@ def CertModel.openWrap (o : CertModel) (run : String) : String :=
 def CertModel.openAnswer (o : CertModel) (ns args : String) : String :=
   o.openWrap s!"{ns}.Ext.call{o.index} {args}"
 
+/-- `openAnswer` of the decoded arguments `args : List Value`. -/
+def CertModel.openDecoded (o : CertModel) (ns : String) : String :=
+  o.openAnswer ns (" ".intercalate ((sig o.func).ps.toList.map fun (i, sc) => sc.dec i))
+
 /-- The proof that the variable `x`, a value of the type `t` of `f` without a tagged union, is the decoding `sc` of its
 encoding. With its statement, as the encoding of a `void` does not name the value. -/
 def inverseOf (c : StructCtx) (f : Func) (t : TyId) (sc : Scalar) (x : String) : String :=
@@ -5643,7 +5647,7 @@ def environmentCert (program : Program) (c : StructCtx) (opens : Array CertModel
     let total := openResult? c f air s!"source_{source}"
     let tested := s!"({ns}.Ext.call{index} {s.argNames} >>= fun {s.ret.binder} =>\n      " ++
       s!"if valOkIn source_{source} (source_{source}.types.size + 1) {f.ret} {s.ret.enc "v"} = true then pure {s.ret.enc "v"} else Zig.ConcM.liftMem (StateT.lift stuck))"
-    let decoded := res (" ".intercalate (s.ps.toList.map fun (i, sc) => sc.dec i))
+    let decoded := o.openDecoded ns
     out := out ++ #[s!"/-- The signature of the open type `{f.name}`, in the types of its first caller: the pointer, then the arguments. -/",
       s!"def {air} : _root_.Air2Lean.Func := \{ source_{source} with name := {str f.name}, params := {arr toString f.params}, ret := {f.ret} }", ""] ++
       packedFacts c { f with body := #[] } air ++ typedArgs
@@ -6095,7 +6099,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
         (f.name, s!"{encMap s} <$> {genName f} {" ".intercalate (s.ps.map fun (i, sc) => sc.dec i).toList}")) ++
       shared.map (fun f => (f.name, s!"Zig.ConcM.liftMem (gen {str f.name} args)")) ++
       called.map (fun m => (m.func.name, s!"Zig.ConcM.shared (models {str m.func.name} args)")) ++
-      opens.map fun o => (o.func.name, o.openAnswer ns (" ".intercalate ((sig o.func).ps.toList.map fun (i, sc) => sc.dec i))))
+      opens.map fun o => (o.func.name, o.openDecoded ns))
   out := out ++ cellFreeCert conc "gen" ++ cellFreeCert conc "genC"
   let mut fixes : Array String := #[]
   for f in conc do
