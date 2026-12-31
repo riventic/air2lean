@@ -61,7 +61,7 @@
       "args": [
         "-OReleaseSafe",
         "-target",
-        "aarch64-linux",
+        "aarch64-linux-gnu",
         "-mcpu=baseline",
         "-fno-error-tracing"
       ]
