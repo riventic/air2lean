@@ -1103,6 +1103,9 @@ structure RunCaches where
   walk drops it (`saveArith`). A persistent set, as `omegaTerms`: an insertion into a hash set would copy
   all of it. -/
   omegaFail : IO.Ref (PersistentHashSet (TransparencyMode × Expr × Array Expr))
+  /-- The questions that `omega` proved (`omegaRaw`), under the same key: the numbers of the facts that the
+  proof uses, and the proof as a function of these. -/
+  omegaProved : IO.Ref (PersistentHashMap (TransparencyMode × Expr × Array Expr) (Array Nat × Expr))
   rewrites : IO.Ref (PersistentHashMap (Array (FVarId × Expr)) SimpTheorems)
   /-- The joins in progress, the innermost last (`joinWalk`), and the number of the next one. -/
   joins : IO.Ref (Array JoinFrame)
@@ -1128,6 +1131,7 @@ def RunCaches.new : IO RunCaches :=
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
            fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {}, matchers := ← IO.mkRef {},
            matcherOf := ← IO.mkRef {}, arithTerms := ← IO.mkRef {}, omegaFail := ← IO.mkRef {},
+           omegaProved := ← IO.mkRef {},
            rewrites := ← IO.mkRef {}, joins := ← IO.mkRef #[], joinCount := ← IO.mkRef 1 }
 
 /-- Restore the existing arithmetic search state with a failed speculative proof choice.
@@ -1369,7 +1373,10 @@ are dropped (`omegaRaw'`).
 A question that failed is not searched again in the run (`RunCaches.omegaFail`): the paths of a walk, and
 its attempts at one step, ask the same questions of the same facts. Not recorded, for they say nothing of
 the question: a failure under a limit (heartbeats, recursion depth), and one with unknowns in the statement,
-the facts or their proofs. -/
+the facts or their proofs.
+
+A question that was proved is not searched again either (`RunCaches.omegaProved`): the paths prove each fact anew,
+so the proof is kept as a function of the facts that it uses, and applied to the proofs at hand. -/
 def omegaRaw (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
   let h0 ← IO.getNumHeartbeats
   let ty' ← instantiateMVars ty
@@ -1377,8 +1384,10 @@ def omegaRaw (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
   let key := (← getTransparency, ty', types)
   let failed := (← caches).omegaFail
   if (← failed.get).contains key then return none
+  if let some (used, cert) := (← (← caches).omegaProved.get).find? key then
+    if ← cachedFits cert then return ← applyCert used cert
   let limited ← IO.mkRef false
-  let r ← omegaRaw' limited facts ty
+  let r ← omegaRaw' limited key facts ty
   -- (nor one with an unknown in a fact's proof: an undeclared one refuses the certificate, not the question)
   if r.isNone && !(← limited.get) && !(← heartbeatsOut) && !ty'.hasMVar && !types.any (·.hasMVar) &&
       !facts.any (·.hasMVar) then
@@ -1388,7 +1397,13 @@ def omegaRaw (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
   if d > 1000 then trace[fsym.prof] "slow omega {ty} from {← facts.mapM inferType}"
   return r
 where
-  omegaRaw' (limited : IO.Ref Bool) (facts : Array Expr) (ty : Expr) : MetaM (Option Expr) := do
+  /-- The certificate `cert` at the facts that it uses; none where the proof of one names an unknown that is
+  gone. -/
+  applyCert (used : Array Nat) (cert : Expr) : MetaM (Option Expr) := do
+    let args := used.map (facts[·]!)
+    return if ← args.allM unknownsDeclared then some (mkAppN cert args) else none
+  omegaRaw' (limited : IO.Ref Bool) (key : TransparencyMode × Expr × Array Expr) (facts : Array Expr)
+      (ty : Expr) : MetaM (Option Expr) := do
   let s ← saveState
   -- `omega` may exhaust the recursion depth on a false goal with many case splits: a failure
   tryCatchRuntimeEx (do
@@ -1405,30 +1420,30 @@ where
             (fun c => { c with maxRecDepth := Nat.max c.maxRecDepth 20000 }) do
             Lean.Elab.Tactic.Omega.omega (neg ++ facts).toList g
       instantiateMVars m
-    -- The facts that are not locals enter `omega` as locals and their proofs are substituted
-    -- back (the term `omega` gives on the facts themselves): `omega`'s own term operations,
-    -- `mkLambdaFVars` at each case split and `instantiateMVars`, then walk the certificate only,
-    -- not the facts' proofs, which contain locals and earlier certificates
-    let proveAbs : MetaM Expr := do
-      let idx := (List.range facts.size).toArray.filter fun i => !facts[i]!.isFVar
-      if idx.isEmpty then return ← prove facts
-      let decls ← idx.mapM fun i => do
-        return (Name.mkSimple s!"fact{i}", ← instantiateMVars (← inferType facts[i]!))
+    -- The facts enter `omega` as locals, and the certificate is a function of those that it uses: `omega`'s
+    -- own term operations, `mkLambdaFVars` at each case split and `instantiateMVars`, then walk the certificate
+    -- only, not the facts' proofs, which contain locals and earlier certificates
+    let proveAbs : MetaM (Array Nat × Expr) := do
+      let decls ← facts.mapIdxM fun i f => do
+        return (Name.mkSimple s!"fact{i}", ← instantiateMVars (← inferType f))
       withLocalDeclsDND decls fun hs => do
-        let mut fs := facts
-        for i in idx, h in hs do fs := fs.set! i h
-        return (← prove fs).replaceFVars hs (idx.map (facts[·]!))
+        let pf ← prove hs
+        let names := (collectFVars {} pf).fvarSet
+        let used := (Array.range hs.size).filter fun i => names.contains hs[i]!.fvarId!
+        return (used, ← mkLambdaFVars (used.map (hs[·]!)) pf)
     -- Without unknowns, one depth deeper: `omega`'s goals (the unshared certificate) and
     -- postponed constraints are dropped with the depth; a proof needing one is no proof
     let proveClosed : MetaM (Option Expr) := do
-      let some pf ← withNewMCtxDepth do
+      let some (used, cert) ← withNewMCtxDepth do
           let pf ← proveAbs
           return if (← getPostponed).isEmpty then some pf else none
         | return none
       let mctx ← getMCtx
-      return if (← unknownsDeclared pf) &&
-        (!pf.hasLevelMVar || (collectLevelMVars {} pf).result.all mctx.lDecls.contains)
-        then some pf else none
+      unless (← unknownsDeclared cert) &&
+          (!cert.hasLevelMVar || (collectLevelMVars {} cert).result.all mctx.lDecls.contains) do return none
+      let cert ← internTerms (← caches).omegaTerms cert
+      unless cert.hasMVar do (← caches).omegaProved.modify (·.insert key (used, cert))
+      applyCert used cert
     let isClosed (t : Expr) : MetaM Bool := return !(← instantiateMVars t).hasMVar
     let closed ← isClosed ty <&&> facts.allM fun f => do isClosed (← inferType f)
     -- with unknowns, at the context's depth, where `omega` may assign them
@@ -1691,6 +1706,9 @@ def omegaFacts (facts : Array Expr) (ty : Expr) (cases := true) (budget := false
   let own := ownFacts plain ty (powers := powers)
   if own.size < plain.size && !ty.hasExprMVar then
     if let some pf ← omegaFactsOn own ty then return some pf
+    -- (refuted by them: it follows only from contradictory facts, one question for all such `ty`)
+    if !ty.isFalse && (← omegaFactsOn own (mkNot ty)).isSome then
+      return ← (← omegaFactsOn plain (mkConst ``False)).mapM (mkFalseElim ty)
   if plain.size < arith.size then
     if let some pf ← omegaFactsOn plain ty then return some pf
     -- a goal that the plain facts refute (a planner's probe `p.off + 24 ≤ p.off`) follows only
