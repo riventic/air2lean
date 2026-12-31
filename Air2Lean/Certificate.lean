@@ -3427,15 +3427,15 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
   if !checksBounds f then #[] else
   let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
   let at_ := s!"simp (config := \{ failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, {nums}] at h"
-  -- The counts of a copy are the widened ones (`memcpyOf_32`).
-  let counts := if narrowPtr f then s!"simp (config := \{ failIfUnchanged := false }) only [toNat_wide32, {nums}] <;> " else ""
   let (done, count, congr) := if conc then ("Zig.CNorm.liftMem_pure", "memcpy_countC", "with_reducible refine bind_congr_pureC")
     else ("StateT.run_pure", "memcpy_count", "refine bind_congr_result")
   -- The bound is a goal of its own: only the rewrite knows its numbers.
   let drop (rule : String) :=
     s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [{done}, pure_bind])"
   #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
-    s!"    | (refine ({count} (by {counts}omega) ..).trans ?_)",
+    -- The counts of a 32-bit target are widened (`memcpyOf_32`), and only the goal has both.
+    if narrowPtr f then s!"    | (refine ({count} ?count ..).trans (bind_congr fun _ => ?_); (case count => simp (config := \{ failIfUnchanged := false }) only [toNat_wide32, {nums}]; omega))"
+      else s!"    | (refine ({count} (by omega) ..).trans ?_)",
     s!"    | ({congr} fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}))",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
