@@ -16,34 +16,31 @@ open Zig Zig.FAssn
 /-! ## The calls -/
 
 /-- A step of the state from `c` to `c'` with the item `x`. (A walk does not see its equation.) -/
-structure Next (c x c' : BitVec 32) : Prop where
-  eq : c' = c * 5 + x
+def Next (c x c' : BitVec 32) : Prop := c' = c * 5 + x
 
-@[fsym] theorem Next.mk' {c x c' : BitVec 32} (h : c' = c * 5 + x) : Next c x c' := ⟨h⟩
+@[fsym] theorem Next.mk {c x c' : BitVec 32} (h : c' = c * 5 + x) : Next c x c' := h
 
 theorem tick_spec (p : Ptr) (c : BitVec 32) :
     FTotalTriple (up (pts p 4 c)) (tick p) (fun _ => FAssn.ex fun c' => ⟪Next c 1 c'⟫ ⋆ up (pts p 4 c')) := by
   fsym [tick]
 
 /-- A step from `c` to `c'` that hits 0 if `b`. -/
-structure Try (c : BitVec 32) (b : Bool) (c' : BitVec 32) : Prop where
-  next : Next c 1 c'
-  hit : b = (c' == 0)
+def Try (c : BitVec 32) (b : Bool) (c' : BitVec 32) : Prop := Next c 1 c' ∧ b = (c' == 0)
 
-@[fsym] theorem Try.mk' {c c' : BitVec 32} {b : Bool} (h : Next c 1 c') (hb : b = (c' == 0)) : Try c b c' := ⟨h, hb⟩
+@[fsym] theorem Try.mk {c c' : BitVec 32} {b : Bool} (h : Next c 1 c') (hb : b = (c' == 0)) : Try c b c' := ⟨h, hb⟩
 
 theorem attempt_spec (p : Ptr) (c : BitVec 32) :
     FTotalTriple (up (pts p 4 c)) (attempt p) (fun b => FAssn.ex fun c' => ⟪Try c b c'⟫ ⋆ up (pts p 4 c')) := by
   fsym [attempt]
 
-/-- The sum at `p` is `c`, and there is room for `k` items at `q`. -/
-@[fsym_atom] def Port (p q : Ptr) (c : BitVec 32) (k : Nat) : FAssn :=
-  up (pts p 4 c) ⋆ FAssn.ex fun w : BitVec 32 => ⟪w.toNat = k⟫ ⋆ up (pts q 4 w)
+/-- The sum at `p` is `c`, and `n` of the `k` places at `q` are taken. -/
+@[fsym_atom] def Port (p q : Ptr) (c : BitVec 32) (n k : Nat) : FAssn :=
+  up (pts p 4 c) ⋆ FAssn.ex fun w : BitVec 32 => ⟪n + w.toNat = k⟫ ⋆ up (pts q 4 w)
 
-theorem send_spec (p q : Ptr) (x c : BitVec 32) (k : Nat) :
-    FTotalTriple (Port p q c k) (send p q x) (fun
-      | true => FAssn.ex fun c' => ⟪0 < k ∧ Next c x c'⟫ ⋆ Port p q c' (k - 1)
-      | false => ⟪k = 0⟫ ⋆ Port p q c k) := by
+theorem send_spec (p q : Ptr) (x c : BitVec 32) (n k : Nat) :
+    FTotalTriple (Port p q c n k) (send p q x) (fun
+      | true => FAssn.ex fun c' => ⟪n < k ∧ Next c x c'⟫ ⋆ Port p q c' (n + 1) k
+      | false => ⟪n = k⟫ ⋆ Port p q c n k) := by
   unfold Port
   fsym [send]
 
@@ -101,8 +98,8 @@ attribute [fsym_arith] List.take_take List.length_take
 /-- `sendAll` sends the items that there is room for, and returns their number. -/
 def SendAllStmt : Prop :=
   ∀ (p q : Ptr) (items : Slice) (ys : List (BitVec 32)) (c : BitVec 32) (k : Nat), items.len.toNat = ys.length →
-    FTotalTriple (Port p q c k ⋆ up (arr items.ptr ys) ⋆ plain) (sendAll p q items) (fun r => FAssn.ex fun c' =>
-      ⟪r.toNat = min ys.length k ∧ Sent c (ys.take r.toNat) c'⟫ ⋆ Port p q c' (k - r.toNat) ⋆
+    FTotalTriple (Port p q c 0 k ⋆ up (arr items.ptr ys) ⋆ plain) (sendAll p q items) (fun r => FAssn.ex fun c' =>
+      ⟪r.toNat = min ys.length k ∧ Sent c (ys.take r.toNat) c'⟫ ⋆ Port p q c' r.toNat k ⋆
         up (arr items.ptr ys) ⋆ plain)
 
 /-! ## The functions outside the family
