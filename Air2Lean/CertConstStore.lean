@@ -12,14 +12,10 @@ the two to the same array.
 
 namespace Air2Lean.Sem.Cert
 
-/-- A store of a constant with an `undefined` part or a NaN is a store of its bytes `bs`. -/
-theorem storeAs_const {f : Func} {v : Val} {t : TyId} {bs : Array Zig.Byte}
-    (hi : (undefIn v || nanIn f.noBody v) = true) (hu : v.isUndef = false) (ht : v.constTy? = some t)
-    (hb : constBytes f.noBody (globalBlock f) true t v = some bs) (env : Env) (p : Zig.Ptr) (al : Nat) :
-    storeAs f env p al v = Zig.storeBytes p al bs := by
-  have ho : operandTy env v = some t := by cases v <;> first | exact ht | cases ht
-  have hs : storeAs f env p al v = storeConst f (operandTy env v) p al v := by
-    cases v <;> first | exact ite_eq_left hi | cases hu
-  rw [hs, storeConst, ho, Option.bind_some, hb]
+/-- A store of the constant `v` of the type `t` by its bytes, which are `bs`. -/
+theorem storeConst_bytes {f : Func} {v : Val} {t : TyId} {bs : Array Zig.Byte}
+    (h : constBytes f.noBody (globalBlock f) true t v = some bs) (p : Zig.Ptr) (al : Nat) :
+    storeConst f (some t) p al v = Zig.storeBytes p al bs := by
+  rw [storeConst, Option.bind_some, h]
 
 end Air2Lean.Sem.Cert

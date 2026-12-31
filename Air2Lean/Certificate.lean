@@ -2912,11 +2912,12 @@ def constStoreFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
   let mut out := #[]
   for i in allInsts f.body do
     let .store _ v := i.op | continue
+    let some t := v.constTy? | continue
     let some (_, text) := stores.find? (·.1 == i.id) | continue
     names := names ++ [s!"{air}_constStore{i.id}"]
-    out := out.push <| s!"theorem {air}_constStore{i.id} (env : Env) (p : Zig.Ptr) (al : Nat) :\n" ++
-      s!"    storeAs {air} env p al {printVal v} = ({text} : Zig.MemM Unit) :=\n" ++
-      "  Cert.storeAs_const (by decide +kernel) rfl rfl (by decide +kernel) env p al"
+    out := out.push <| s!"theorem {air}_constStore{i.id} (p : Zig.Ptr) (al : Nat) :\n" ++
+      s!"    storeConst {air} (some {t}) p al {printVal v} = ({text} : Zig.MemM Unit) :=\n" ++
+      "  Cert.storeConst_bytes (by decide +kernel) p al"
   if names.isEmpty then return #[]
   let all := " ".intercalate names
   return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
