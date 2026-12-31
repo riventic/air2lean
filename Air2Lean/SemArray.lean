@@ -289,22 +289,6 @@ theorem bind_congr_result {α β : Type} {x : Result α} {k₁ k₂ : α → Res
     (h : ∀ r, x.run = some (.ok r) → k₁ r = k₂ r) : x >>= k₁ = x >>= k₂ :=
   bind_congr_ok x _ (fun _ hr => hr) h
 
-/-- `bind_congr_result` in a concurrent body. -/
-theorem bind_congr_liftMem {Tgt α β : Type} {x : Result α} {k₁ k₂ : α → Zig.ConcM Tgt β}
-    (h : ∀ r, x.run = some (.ok r) → k₁ r = k₂ r) :
-    (Zig.ConcM.liftMem (StateT.lift x) : Zig.ConcM Tgt α) >>= k₁ = Zig.ConcM.liftMem (StateT.lift x) >>= k₂ := by
-  suffices ∀ y : Option (Except Zig.Error α), (∀ r, y = some (.ok r) → k₁ r = k₂ r) →
-      (Zig.ConcM.liftMem (StateT.lift (ExceptT.mk y)) : Zig.ConcM Tgt α) >>= k₁ =
-        Zig.ConcM.liftMem (StateT.lift (ExceptT.mk y)) >>= k₂ from this x.run h
-  rintro (_ | _ | r) h <;> funext n m
-  · rfl
-  · rfl
-  · exact congrFun (congrFun (h r rfl) n) m
-
-/-- A check that is gone, in a concurrent body. -/
-theorem liftMem_pure_bind {Tgt α β : Type} (a : α) (k : α → Zig.ConcM Tgt β) :
-    (Zig.ConcM.liftMem (pure a) : Zig.ConcM Tgt α) >>= k = k a := pure_bind a k
-
 theorem add_ok {w : Nat} {safe : Bool} {a b r : BitVec w} (h : (Zig.add false a b safe).run = some (.ok r)) :
     r.toNat = a.toNat + b.toNat := by
   simp only [Zig.add, Bool.false_eq_true, ↓reduceIte] at h
