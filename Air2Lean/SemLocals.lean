@@ -185,6 +185,10 @@ def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
     | _ => env
   | _ => env
 
+/-- What an instruction reads after the store that gave the read-only copy `a` its value `w`. -/
+theorem hold_inst (env : Env) (a : InstId) (w : Value) (j : InstId) :
+    env.hold (.inst a) (some w) j = if j = a then (env a).map fun q => (q.1, w) else env j := rfl
+
 /-- The value of a pointer operand reaches the arm that it selects as soon as it is known. -/
 theorem lift_pure {σ α : Type} {m : Type → Type} [Monad m] [LawfulMonad m] (a : α) :
     (StateT.lift (pure a) : StateT σ m α) = pure a := by
@@ -253,8 +257,8 @@ theorem fieldPtrAt_ptr (p : Zig.Ptr) : fieldPtrAt f env base idx ty (.ptr p) = (
 `fieldPtrAt`. -/
 def slicePartAt (len : Bool) (w : Value) : MemM Value :=
   match w with
-  | .ref t v => match (operandTy env base).bind fun u => if len && pointee? f u == some t then lenPart? f u ty else none with
-    | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+  | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then slicePart? f len u ty else none with
+    | some c => do pure (.ref c (← StateT.lift (v.slicePart f len c)))
     | none => StateT.lift stuck
   | _ => do
     let (q, _) ← StateT.lift (ptrOperand f env base)
@@ -270,8 +274,8 @@ theorem evalMem_slicePart (len : Bool) : evalMem f env ⟨id, ty, .sliceFieldPtr
   simp only [evalMem]; rfl
 
 theorem slicePartAt_ref (len : Bool) (t : TyId) (v : Value) : slicePartAt f env ty base len (.ref t v) =
-    match (operandTy env base).bind fun u => if len && pointee? f u == some t then lenPart? f u ty else none with
-    | some c => do pure (.ref c (← StateT.lift (v.lenAs f c)))
+    match (operandTy env base).bind fun u => if pointee? f u == some t then slicePart? f len u ty else none with
+    | some c => do pure (.ref c (← StateT.lift (v.slicePart f len c)))
     | none => StateT.lift stuck := rfl
 
 theorem slicePartAt_ptr (len : Bool) (p : Zig.Ptr) : slicePartAt f env ty base len (.ptr p) = (do
@@ -353,7 +357,7 @@ theorem ptrProject_elem_lit_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (
 
 attribute [air_sem ↓] evalMem_fieldPtr evalMem_slicePart execInst_load execInst_store
 attribute [air_sem] slicePartAt_ref slicePartAt_ptr fieldPtrAt_cell fieldPtrAt_ref fieldPtrAt_ptr loadAt_cell loadAt_ref loadAt_ptr
-  storeAt_cell storeAt_refNew storeAt_ptr lift_pure ptrProject_elem_lit_zero Env.held run_pure_result
+  storeAt_cell storeAt_refNew storeAt_ptr lift_pure ptrProject_elem_lit_zero Env.held hold_inst run_pure_result
   cellRead_whole cellRead_part cellWrite_whole cellWrite_part Value.part Value.setPart
 
 end Cert

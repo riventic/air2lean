@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "models": [],
+  "interfaces": [
+    {
+      "interface": "opencalls",
+      "struct": "opencalls.VTable",
+      "contract": "Zig.randomFillPre",
+      "premise": "EXT-05"
+    }
+  ]
+}

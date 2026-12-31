@@ -209,7 +209,7 @@ theorem onlyUses_erase {u : Uses} (hu : ∀ a i, u.use a (eraseInst i).op = u.us
     obtain ⟨id, ty, op⟩ := i
     -- A `line` and a `dbg` lose their id: no part of a place.
     cases op <;> simp only [eraseInst, mapDebugInst, h] <;>
-      simp only [partStep, cellStep, copyStep, lenStep, fieldOf, sliceLenOf, Option.any_none, Bool.false_and, Bool.and_false,
+      simp only [partStep, cellStep, copyStep, sliceStep, fieldOf, slicePartOf, Option.any_none, Bool.false_and, Bool.and_false,
         Bool.or_false]) _
 
 /-- Debug definition IDs do not make a local a register local, nor keep it from being one. -/

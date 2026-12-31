@@ -626,14 +626,20 @@ theorem valOkIn_noBody (f : Func) : ∀ n t v, valOkIn f.noBody n t v = valOkIn 
     rw [ih]
     rfl
 
+/-- A store of a value of the type (`hk`) that is the encoding of its decoding is the generated one. -/
+theorem Stored.storeEnc_ok {α : Type} {enc : α → Value} {dec : Value → α} {e : Zig.Enc α}
+    (h : Stored f.noBody (f.types.size + 1) t enc e) (hf : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t)
+    (p : Zig.Ptr) (al : Nat) {w : Value} (hw : enc (dec w) = w) (hk : valOkIn f (f.types.size + 1) t w = true) :
+    Sem.storeEnc f (some t) p al w = @Zig.store α e al p (dec w) := by
+  obtain ⟨d, hd, he⟩ := h
+  have hb : d.encode w = e.encode (dec w) := by rw [← he.encode _ (by rw [hw, valOkIn_noBody, hk]), hw]
+  simp only [Sem.storeEnc, hf, hd, valOkIn_noBody, hk, ↓reduceIte, Zig.store, hb]
+
 theorem Stored.storeEnc {α : Type} {enc : α → Value} {dec : Value → α} {e : Zig.Enc α}
     (h : Stored f.noBody (f.types.size + 1) t enc e) (hf : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t)
     (ht : Typed f (f.types.size + 1) t enc dec) (p : Zig.Ptr) (al : Nat) {w : Value} (hw : enc (dec w) = w) :
-    Sem.storeEnc f (some t) p al w = @Zig.store α e al p (dec w) := by
-  obtain ⟨d, hd, he⟩ := h
-  have hk := ht.ok_of hw
-  have hb : d.encode w = e.encode (dec w) := by rw [← he.encode _ (by rw [hw, valOkIn_noBody, hk]), hw]
-  simp only [Sem.storeEnc, hf, hd, valOkIn_noBody, hk, ↓reduceIte, Zig.store, hb]
+    Sem.storeEnc f (some t) p al w = @Zig.store α e al p (dec w) :=
+  h.storeEnc_ok hf p al hw (ht.ok_of hw)
 
 /-- A store of `undefined` through the dictionary of a type is the generated one. -/
 theorem Stored.storeUndefEnc {α : Type} {enc : α → Value} {e : Zig.Enc α}
@@ -738,6 +744,19 @@ theorem nanIn_agg (f : Func) (t : TyId) (elems : List Val) : nanIn f (.agg t ele
     | .tuple _ | .array .. => nanInAny f elems
     | _ => false := rfl
 
+/-! `ptrInit` and `sliceInit` with the offset and the length as the generated code writes them: integer literals
+(`natCast_ofNat`, `litBV`). -/
+theorem ptrInit_ptrConst (f : Func) (b : Nat → Option Nat) (t : TyId) (g off : Nat) : ptrInit f b (.ptrConst t g off) =
+    if f.ptrTy t || f.placeTy t then (b g).map fun b => ⟨some b, (off : Int)⟩ else none := rfl
+theorem ptrInit_ptrNull (f : Func) (b : Nat → Option Nat) (t : TyId) : ptrInit f b (.ptrNull t) =
+    if f.nullPtr t then some Zig.Ptr.null else none := rfl
+theorem ptrInit_ptrInt (f : Func) (b : Nat → Option Nat) (t : TyId) (addr : Nat) : ptrInit f b (.ptrInt t addr) =
+    if f.ptrTy t then some ⟨none, (addr : Int)⟩ else none := rfl
+theorem sliceInit_int (f : Func) (b : Nat → Option Nat) (t : TyId) (p : Val) (u : TyId) (n : Int) :
+    sliceInit f b t p (.int u n) =
+      if f.sliceTy t then (ptrInit f b p).map fun q => ⟨q, litBV 64 n⟩ else none := by
+  rw [litBV_eq_ofInt]; rfl
+
 theorem noBody_types (f : Func) : f.noBody.types = f.types := rfl
 theorem noBody_layouts (f : Func) : f.noBody.layouts = f.layouts := rfl
 theorem noBody_dialect (f : Func) : f.noBody.dialect = f.dialect := rfl
@@ -752,7 +771,7 @@ attribute [air_sem low] constAgg_agg constAgg.eq_1 constAgg.eq_2 constAgg.eq_3 c
 -- `↓`: before `enc` and `dec` are unfolded in it.
 attribute [air_sem ↓] encodes_eq
 attribute [air_sem] valOk_ofOpt valOk_ofExcept
-attribute [air_sem] undefIn_agg nanIn_agg ptrInit sliceInit globalBlock constOf noBody_globals constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
+attribute [air_sem] undefIn_agg nanIn_agg ptrInit_ptrConst ptrInit_ptrNull ptrInit_ptrInt sliceInit_int globalBlock constOf noBody_globals constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
   toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true storeAs_ofOpt optCast_ofOptPtr optCast_ofOptSlice structTy aggCount? initCount?
   sentinelValue?_record Ty.isRecord Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true

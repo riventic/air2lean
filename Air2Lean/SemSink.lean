@@ -500,7 +500,7 @@ end Reg
 a register local or a part of one (`Sem.regAlloc`). -/
 def SameUse (o o' : Op) : Prop := ∀ a, copyStore a o = copyStore a o' ∧ copyCast a o = copyCast a o' ∧
   otherUse a o = otherUse a o' ∧ readUse a o = readUse a o' ∧ regUse a o = regUse a o' ∧
-  fieldOf a o = fieldOf a o' ∧ sliceLenOf a o = sliceLenOf a o'
+  fieldOf a o = fieldOf a o' ∧ slicePartOf a o = slicePartOf a o'
 
 /-- A test of an instruction by its ID, its type and its uses of locals. -/
 def UseTest (P : Inst → Bool) : Prop :=
@@ -567,7 +567,7 @@ end Count
 theorem useTest_notUse {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)
     (f : Func) (n : Nat) (a : InstId) (t : TyId) : UseTest (notUse u f n a t) :=
   fun i j hid hty hu => by
-    simp only [notUse, partStep, cellStep, copyStep, lenStep, hv hu a, (hu a).2.2.2.2.2.1, (hu a).2.2.2.2.2.2, hid, hty]
+    simp only [notUse, partStep, cellStep, copyStep, sliceStep, hv hu a, (hu a).2.2.2.2.2.1, (hu a).2.2.2.2.2.2, hid, hty]
 
 /-- A rewrite that keeps the count of every test of the uses of locals keeps the uses of an address. -/
 theorem onlyUses_func {u : Uses} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u.use a x = u.use a y)
