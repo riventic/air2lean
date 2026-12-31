@@ -151,6 +151,9 @@ theorem okExcept_ok (okErr : Zig.ErrName → Bool) (ok : α → Bool) (a : α) :
 theorem arrAll_mk (ok : α → Bool) (l : List α) (h : l.toArray.size = n) :
     arrAll ok (⟨l.toArray, h⟩ : Vector α n) = l.all ok := rfl
 
+-- `↓`: a payload is decoded before `simp` unfolds the decoding of its parts under the binder, where the fact of an array
+-- (`<air>_dec<t>`) no longer applies.
+attribute [air_sem ↓] toOpt_some toExcept_ok
 attribute [air_sem] okOpt_none okOpt_some okExcept_error okExcept_ok arrAll_mk
 
 end Air2Lean.Sem

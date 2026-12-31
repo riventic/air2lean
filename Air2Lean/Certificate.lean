@@ -1498,12 +1498,12 @@ def memsetTys (f : Func) : Array TyId :=
     | _ => none
 
 /-- The type ids of the values of `f`: its parameters (the items of a slice parameter, which a view
-holds), its result, its instructions, its aggregate and `undefined` constants (a packed struct can be one that is
+holds), its result, its instructions, its aggregate, payload and `undefined` constants (a packed struct can be one that is
 written as its backing integer) and the items of its `@memset`s. -/
 def valueTypes (f : Func) : Array TyId :=
   f.params ++ f.params.filterMap (fun p => if f.plainSlice p then Sem.pointee? f p else none) ++ #[f.ret] ++
     ((allInsts f.body).flatMap fun i => #[i.ty] ++ (i.op.effects.values ++ i.op.effects.places).filterMap fun
-      | .agg t _ | .unionVal t .. | .undef t => some t
+      | .agg t _ | .unionVal t .. | .undef t | .optSome t _ | .errUnionOk t _ => some t
       | .int t _ => if isPackedStruct f t then some t else none
       | _ => none) ++ memsetTys f
 

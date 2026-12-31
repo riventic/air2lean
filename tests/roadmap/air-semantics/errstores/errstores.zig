@@ -61,24 +61,20 @@ pub fn rowConstant(p: *Row) void {
     p.* = .{ .id = 1, .result = error.Bad, .last = null };
 }
 
-pub fn items(p: *[2]E!u32, e: E, x: u32) void {
-    p.* = .{ e, x };
-}
-
-pub fn itemsConstant(p: *[2]E!u32) void {
-    p.* = .{ error.Other, 7 };
-}
-
-/// The compiler stores a struct or an array field by field and item by item; as a payload it is one value.
+/// The compiler stores a struct field by field (`row`); as a payload it is one value, as an array is.
 pub fn rowPayload(p: *anyerror!Row, e: E, x: u32) void {
     p.* = Row{ .id = x, .result = e, .last = error.Other };
 }
 
-pub fn itemsPayload(p: *anyerror![2]E!u32, e: E, x: u32) void {
+pub fn rowPayloadConstant(p: *anyerror!Row) void {
+    p.* = Row{ .id = 1, .result = error.Bad, .last = error.Other };
+}
+
+pub fn items(p: *anyerror![2]E!u32, e: E, x: u32) void {
     p.* = [2]E!u32{ e, x };
 }
 
-pub fn itemsPayloadConstant(p: *anyerror![2]E!u32) void {
+pub fn itemsConstant(p: *anyerror![2]E!u32) void {
     p.* = [2]E!u32{ error.Other, 7 };
 }
 
@@ -137,11 +133,10 @@ comptime {
     _ = &choose;
     _ = &row;
     _ = &rowConstant;
+    _ = &rowPayload;
+    _ = &rowPayloadConstant;
     _ = &items;
     _ = &itemsConstant;
-    _ = &rowPayload;
-    _ = &itemsPayload;
-    _ = &itemsPayloadConstant;
     _ = &reset;
     _ = &repeated;
     _ = &publish;

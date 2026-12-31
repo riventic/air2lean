@@ -1272,7 +1272,7 @@ ERR_STORE_MUTANTS = {
         'err-store-other-error': ('constant', '2 p0 "Bad")', '2 p0 "Other")'),
         'err-store-other-field-error': ('row', '(some "Other"))', '(some "Bad"))'),
         'err-store-block-error': ('choose', 'let i12 ← pure ((.error p2)', 'let i12 ← pure ((.error "Bad")'),
-        'err-store-other-payload': ('itemsConstant', '4 i3 (.ok (7 ', '4 i3 (.ok (8 '),
+        'err-store-other-payload': ('itemsConstant', '(.ok (7 : BitVec 32)', '(.ok (8 : BitVec 32)'),
         'err-store-other-place': ('rowConstant', '2 i5 none)', '2 i3 none)'),
         'err-store-dropped': ('cleared', 'Zig.store (α := Option (Zig.ErrName)) 2 p0 none', 'pure ()'),
         'err-store-dropped-concurrent': (
