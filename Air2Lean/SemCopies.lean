@@ -915,8 +915,8 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       have hd := envStep?_congr (ren R) c.prog.toProgramEnv c.func env' env id id ty (.load p) (h.agrees c.func hi.2)
       simp only [renFlat] at hm hd
       rw [fwdBody_kept hs]
-      simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, operand_withBody, evalMem_withBody, onEnv_withBody,
-        tyOf_withBody, (h.agree c.func hu).1, hm, onEnv, hd]
+      simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, operand_withBody, evalMem_withBody,
+        tyOf_withBody, (h.agree c.func hu).1, hm, onEnv, envStep?_withBody, hd]
       exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
     | some R' =>
       rw [fwdBody_dropped hs]
@@ -949,8 +949,8 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       have hd := envStep?_congr (ren R) c.prog.toProgramEnv c.func env' env id id ty (.store p v) (h.agrees c.func hi.2)
       simp only [renFlat] at hm hd
       rw [fwdBody_kept hs]
-      simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, operand_withBody, evalMem_withBody, onEnv_withBody,
-        onEnv, hd, cellVal_withBody, cellWrite_withBody, refStore_withBody, hp.1, hm, refStore_agree hp.2 hv,
+      simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, operand_withBody, evalMem_withBody,
+        onEnv, envStep?_withBody, hd, cellVal_withBody, cellWrite_withBody, refStore_withBody, hp.1, hm, refStore_agree hp.2 hv,
         show cellVal c.func env' (renVal (ren R) v) = cellVal c.func env v by
           cases v <;> simp only [Agree, renVal] at hv <;> simp only [renVal, cellVal, hv.1]]
       rcases result_split (operand c.func env p) with hx | ⟨e, hx⟩ | ⟨w, hx⟩
@@ -1189,7 +1189,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
           (evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
           liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
         rcases hop with ⟨_, rfl, -⟩ | ⟨rfl, -⟩
-        · exact evalStep_field_ref (by simp only [operand, h1])
+        · exact evalStep_field_ref (t := t) (v := v) (by simp only [operand, h1])
         · exact .inr rfl
       rcases hst with hst | hst
       · rw [hst]; exact Rl.stuck (by decide) _ _

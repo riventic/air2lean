@@ -84,10 +84,10 @@ def tV24 : TyId := 20
 
 def types : Array Ty := #[
   .void, .noreturn, .int false 8, .int false 32, .int false 64, .int true 32, .bool,
-  .array 2 tU32 none, .struct "Regs" "extern" #[("status", tU32), ("data", tU32), ("bank", tBank)],
+  .array 2 tU32, .struct "Regs" "extern" #[("status", tU32), ("data", tU32), ("bank", tBank)],
   .ptr "one" false tU32, .ptr "one" false tU8, .ptr "many" false tU32, .ptr "one" false tRegs, .ptr "one" false tBank,
   .ptr "one" false tBool, .ptr "one" false tU32,
-  .array 16 tU64 none, .ptr "one" false tSet, .ptr "one" false tU64, .int false 24, .ptr "one" false tU24]
+  .array 16 tU64, .ptr "one" false tSet, .ptr "one" false tU64, .int false 24, .ptr "one" false tU24]
 
 def size (n align : Nat) : Layout := { size := some n, align := some align }
 def ptr (align : Nat) (isVolatile : Bool := false) : Layout :=
