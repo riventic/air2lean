@@ -6,7 +6,8 @@
 Two fixtures: fixtures/takencalls (takencalls/takencalls.zig), five models of other types each at every exported Zig
 version and target, and tests/roadmap/callbacks, sequential and spawned, at every exported version. Every function has a
 certificate, with the equation of each model that it can call, whose types are those of the exported signature. Lean
-checks those of `CHECKED` (64-bit little and big-endian, 32-bit) and of all callbacks. An export whose signature does not
+checks those of `CHECKED` (64-bit and 32-bit) and of all callbacks; the translator has no registry model on a big-endian
+target (docs/profiles.md §Byte order). An export whose signature does not
 have the types has no such certificate (`UNTYPED`). Each mutant of a certificate or of the generated module must fail
 first at the theorem named with it. The runner is test_lean.py's.
 """
@@ -28,7 +29,7 @@ HERE = test_lean.ROOT / 'tests/roadmap/air-semantics'
 TAKEN = HERE / 'fixtures/takencalls'
 FILL = test_lean.ROOT / 'tests/roadmap/models/fill_registry.py'
 MODELS = [f'extern:ext_{name}' for name in ('half', 'note', 'scale', 'span', 'tick')]
-CHECKED = ['0.17.1/x86_64-linux', '0.17.1/s390x-linux', '0.17.1/wasm32-freestanding', '0.16.0/x86_64-linux',
+CHECKED = ['0.17.1/x86_64-linux', '0.17.1/wasm32-freestanding', '0.16.0/x86_64-linux',
            '0.15.2/x86_64-linux', '0.14.1/x86_64-linux']
 CALLBACKS = test_lean.ROOT / 'tests/roadmap/callbacks'
 VERSIONS = ['0.14.1', '0.15.2', '0.16.0', '0.17.1']

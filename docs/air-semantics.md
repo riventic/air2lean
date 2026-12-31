@@ -2411,7 +2411,7 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   the step theorem of its function, and each of the certificate's environment the theorem that states its answer.
 * `tests/roadmap/air-semantics/taken_certificates.py`: the certificates of registry models that a program calls
   through their address alone (`Air2Lean/CertTaken.lean`: the types come from the exported signature, `fn_types`), at
-  every exported version (`takencalls/`: 64-bit little and big-endian and 32-bit; `callbacks/`, also on spawned
+  every exported version (`takencalls/`: 64-bit and 32-bit little-endian; `callbacks/`, also on spawned
   threads); a signature without a type is refused. Mutants of the certificate and of the generated calls fail.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
