@@ -316,9 +316,10 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
   alignment, or debug information; and every use of such a cast is the pointer of a `load`,
   debug information, a `struct_field_ptr` as for a register local, one to a field of a union or a `packed`
   struct too (`Sem.copyField?`: at the same alignments; a bit-pointer in both byte orders, since the value is
-  read and not its bytes), a `ptr_slice_len_ptr` to the length of a slice (`Sem.lenPart?`: the target's `usize`, at an alignment that is at most the base pointer's and divides the
-  length's offset), or a `ptr_slice_ptr_ptr` to its item pointer (`Sem.itemsPart?`: a pointer to the slice's items, with
-  its alignment and its address zero, at an alignment that is at most the base pointer's), and the own uses of these pointers are again only these. (A cast to a stricter alignment is illegal at a misaligned address, which a
+  read and not its bytes), a `ptr_slice_len_ptr` to the length of a slice (`Sem.lenPart?`: the target's `usize`, at an
+  alignment that is at most the base pointer's and divides the length's offset), or a `ptr_slice_ptr_ptr` to its item pointer (`Sem.itemsPart?`: a pointer to the slice's items, with
+  its alignment and its address zero, at an alignment that is at most the base pointer's), and the own
+  uses of these pointers are again only these. (A cast to a stricter alignment is illegal at a misaligned address, which a
   value does not have: [audit](architecture-audit/2026-12-24-canon-copy-cast.md).) It
   is a value: the `alloc` binds an address without a value (`Value.refNew`), the `store` gives it
   the stored value, which must be of the pointee type (`Sem.refStore`, `Value.ref t v`), a cast
@@ -379,8 +380,8 @@ entry, in the order of the `alloc`s in the body (`slotsOf`, `allocSlots`; an `al
 body included); an `alloc` gives the address of its block (`Ctx.slots`). The frees at the return run
 in the opposite order. The generated code allocates in the same order (`Memory.escapingAllocs`), and a
 certificate checks that the two lists of blocks are the same. A register local's field starts at its default, and its cell starts undefined, so a register must be set by the
-instructions after its `alloc`: by one store of the whole, or by stores to all of its fields (`Certificate.setBy`). A read-only copy that
-is still in the canonical AIR (one of a slice whose item pointer is read) is a value in the semantics and a field in
+instructions after its `alloc`: by one store of the whole, or by stores to all of its fields (`Certificate.setBy`).
+A read-only copy that is still in the canonical AIR (one of a slice whose item pointer is read) is a value in the semantics and a field in
 the generated code. Without a loop the certificate runs both, and each `load` reads the stored value on both sides. In
 a function with a loop the copy excludes the function (`Certificate.localsReason`): a loop's lemmas say nothing of the
 field. The loop lemmas map every

@@ -184,8 +184,8 @@ def copyOfAddress (forwarded : Bool) (rest : Array RawInst := #[]) : RawFunc :=
 
 /-- The same for a copy `x` of a slice, whose item pointer the function reads: `const p = &x; p.ptr[0]`, or with
 `part` `const p = &x.ptr; p.*[0]`. The pointer to it stays in the function, and is a use of a read-only copy in the
-semantics too (`Sem.itemsPart?`). The types from 34: `*[]align(2) u8`, `*const` that, `**const` that, `*const` that, `[*]align(2) u8`,
-`*const` that, `**const` that and `*const` that. -/
+semantics too (`Sem.itemsPart?`). The types from 34: `*[]align(2) u8`, `*const` that, `**const` that, `*const` that,
+`[*]align(2) u8`, `*const` that, `**const` that and `*const` that. -/
 def copyOfItems (part : Bool) : RawFunc :=
   let items (id b : InstId) := inst id "ptr_slice_ptr_ptr" 39 #[.inst b]
   let f := fn .v0_16_0 #[tSliceAligned] (#[arg 0 tSliceAligned 0, inst 1 "alloc" 34, inst 2 "store" tVoid #[.inst 1, .inst 0],

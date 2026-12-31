@@ -5192,8 +5192,8 @@ structure Uses where
   use : InstId → Op → Bool
   copy : Bool
 
-/-- The uses of an address of a register local. The length or the item pointer of a slice is no part of a cell (`Value.part`), nor
-is a field of a union or a `packed` struct. -/
+/-- The uses of an address of a register local. The length or the item pointer of a slice is no part of a cell
+(`Value.part`), nor is a field of a union or a `packed` struct. -/
 def regUses : Uses := ⟨regUse, false⟩
 
 /-- `i` is the pointer to a part of the place `a`, whose pointers have the type `t`. -/
