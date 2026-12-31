@@ -130,6 +130,19 @@ pub fn copied(p: *E, q: *const E) void {
     p.* = q.*;
 }
 
+const Choice = union(enum) { number: u32, failure: E };
+const bad: Choice = .{ .failure = error.Bad };
+
+/// Not certified: a tagged union has no test of its errors.
+pub fn unionConstant(p: *Choice) void {
+    p.* = bad;
+}
+
+/// Not certified, as `unionConstant`.
+pub fn unionUndefined(p: *Choice) void {
+    p.* = undefined;
+}
+
 comptime {
     _ = &constant;
     _ = &param;
@@ -155,4 +168,6 @@ comptime {
     _ = &setGlobal;
     _ = &calledGlobal;
     _ = &copied;
+    _ = &unionConstant;
+    _ = &unionUndefined;
 }
