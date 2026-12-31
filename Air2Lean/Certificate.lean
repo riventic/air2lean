@@ -2554,6 +2554,8 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   for a in regs do
     let some t := (tys[a]?).bind (Sem.pointee? f) | throw s!"inst {a}: a register local of no pointer type"
     unless (scalar? f t).isSome do throw s!"inst {a}: a register local of a type outside the fragment"
+  openReason f (regs.toList.filterMap fun a => (tys[a]?.bind (Sem.pointee? f)).map (a, ·)) insts
+  for a in regs do
     -- The step of such a loop (two items swapped, `slices.reverse`) takes `simp` time exponential in the number
     -- of the steps after its first store through a pointer (ledger `cert-late-register`).
     if let some j := top.findIdx? (·.id == a) then
@@ -2564,7 +2566,6 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
       if hasLoop && !conc && !between.all (·.op matches .line _ | .dbg ..) then
         if let some i := top[j + 1 + between.size]? then
           if i.op matches .store (.inst _) _ then throw s!"inst {a}: a register local set late in a function with a loop"
-  openReason f (regs.toList.filterMap fun a => (tys[a]?.bind (Sem.pointee? f)).map (a, ·)) insts
   for (k, t) in sh.blockTys do
     if sh.brT.contains k && !(f.types[t]? matches some .void) && (blockScalar? f t).isNone then
       throw s!"inst {k}: a block value outside the fragment"
