@@ -3028,9 +3028,10 @@ def madeFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run
       text.getD s!"Cert.madeBytes {air} {pieces} {inst}"
     let proof := if text.isSome then "(by decide +kernel)" else "(Cert.bytes?_made (by decide +kernel))"
     let hyps := ks.map fun k => s!" (h{k.id} : env {k.id} = some ({k.ty}, .bytes {air}_madeBytes{k.id}))"
+    let env := ks.foldr (fun k h => s!"⟨h{k.id}, {h}⟩") "trivial"
     out := out.push <| s!"theorem {air}_made{i.id} (env : Env){"".intercalate hyps} :\n" ++
       s!"    evalPure {air} env {inst} = pure (.bytes {air}_madeBytes{i.id}) :=\n" ++
-      s!"  Cert.evalPure_closed {pieces} rfl {proof} ⟨{", ".intercalate (ks.map (s!"h{·.id}") ++ ["trivial"])}⟩"
+      s!"  Cert.evalPure_closed {pieces} rfl {proof} {env}"
     if let some text := text then
       out := out.push s!"theorem {air}_madeText{i.id} : {text} = {air}_madeBytes{i.id} := rfl"
   let names (kind : String) (is : Array (Inst × List Inst)) := " ".intercalate (is.map (s!"{air}_{kind}{·.1.id}")).toList
