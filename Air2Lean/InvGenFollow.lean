@@ -133,6 +133,7 @@ def Places.and (a b : Places) : MetaM Places := do
     let (x, y) := (x.beta #[m], y.beta #[m])
     unless (← isDefEq (x.getArg! 0) (y.getArg! 0)) && (← isDefEq (x.getArg! 1) (y.getArg! 1)) do
       throwError "the ways to the loop and through it are in two protocols, or of two threads"
+    sameNames x y
     Places.close (← mkLambdaFVars #[m] (mkAppN x (y.getAppArgs.extract 2 y.getAppNumArgs)))
 
 /-- `k` with names for the variables `xs` that are neither each other's nor the definition's own. -/
@@ -252,7 +253,8 @@ def read (ns : Name) (name : String) (code : Code) (body again runner : Expr) (r
             if (← count.get) > maxWays then throwError "a loop with more than {maxWays} ways through its body"
             if w.loop then throwError "a loop in the loop's body"
             let some again? ← w.value?.bindM (repeats? code again)
-              | throwError "a path through the body whose exit is not read: nothing says whether it goes round again"
+              | throwError "{(w.trail.lost?.map (· ++ "; ")).getD ""}a path through the body whose exit is not read: nothing \
+                  says whether it goes round again"
             if again? then k w
         return ← defineFollowed ns name { r with target? := body.getAppFn } s runner rounds
       -- the paths that go round again

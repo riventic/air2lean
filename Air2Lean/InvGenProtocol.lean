@@ -402,6 +402,23 @@ def solved (facts vars : Array Expr) (value : Expr) : Array Expr × Array Expr �
     value := value.replaceFVar x v
   return (facts, vars, value)
 
+/-- The variables of the term `e`, open or not, with their names. -/
+def namesIn (e : Expr) : MetaM (Array (Name × Expr)) := do
+  let e ← instantiateMVars e
+  let ms := (← getMVars e).map mkMVar
+  let xs := (collectFVars {} e).fvarIds.map mkFVar
+  (ms ++ xs).mapM fun x => do
+    return ((← if x.isMVar then return (← x.mvarId!.getDecl).userName else x.fvarId!.getUserName).eraseMacroScopes, x)
+
+/-- The open variables of `new` that have the name and the type of a variable of `old` are this one: the steps of a protocol
+name its parts alike, and a step says of some of them in its other premises only. -/
+def sameNames (old new : Expr) : MetaM Unit := do
+  let olds ← namesIn old
+  for (n, x) in ← namesIn new do
+    if x.isMVar && !(← x.mvarId!.isAssigned) then
+      if let some (_, y) := olds.find? fun (n', y) => n' == n && y != x then
+        if ← isDefEq (← inferType x) (← inferType y) then discard <| isDefEq x y
+
 /-- The place `e` by the equations `same` between places, read from left to right. -/
 def normalPlace (same : Array Name) (e : Expr) : MetaM Expr := do
   let mut e ← instantiateMVars e
@@ -534,6 +551,7 @@ where
         let #[(proto, thread, place, _)] := places
           | let why := s!"an outcome of the step `{rule}` gives {places.size} places of the thread, not one"
             return ← k { w with value?, trail := { w.trail with lost? := w.trail.lost? <|> some why } }
+        if let some now := w.trail.at? then sameNames now.place place
         let place ← normalPlace r.same place
         let vs := vs.filter fun v => v != d' && v != G' && v != m'
         let has (e : Expr) (x : Expr) : Bool := (e.find? (· == x)).isSome
@@ -817,7 +835,7 @@ def elaborate (ns : Name) (text : String) : MetaM Unit := do
   let (_, msgs) ← Lean.Elab.process s!"namespace {ns}\n{opens}\n\n{text}\nend {ns}\n" (← getEnv) {}
     (some "<air2lean-invgen check>")
   for m in msgs.toList do
-    if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString}"
+    if m.severity == .error then throwError "the invariant does not elaborate: {← m.data.toString}{text}"
 
 /-- The rules that are steps of a protocol. -/
 def steps (rules : Array Name) : MetaM (Array Name) :=
