@@ -1776,9 +1776,9 @@
       ],
       "correspondence": "model"
     },
-    "WholeProgram::WholeProgram.both_whole": {"semantics": "ieee+compiler-rt", "zig_versions": ["0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
-    "WholeProgram::WholeProgram.dispatch_eq": {"semantics": "ieee+compiler-rt", "zig_versions": ["0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
-    "WholeProgram::WholeProgram.relay_whole": {"semantics": "ieee+compiler-rt", "zig_versions": ["0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
+    "WholeProgram::WholeProgram.both_whole": {"semantics": "ieee+compiler-rt+fast-envelope", "zig_versions": ["0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
+    "WholeProgram::WholeProgram.dispatch_eq": {"semantics": "ieee+compiler-rt+fast-envelope", "zig_versions": ["0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
+    "WholeProgram::WholeProgram.relay_whole": {"semantics": "ieee+compiler-rt+fast-envelope", "zig_versions": ["0.17.1"], "targets": ["x86_64-linux"], "correspondence": "model"},
     "SepAuto.Packed::SepAuto.Packed.fl_bits": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9720,7 +9720,7 @@
   },
   "module_defaults": {
     "Air2Lean.Canon": {
-      "semantics": "ieee+compiler-rt",
+      "semantics": "ieee+compiler-rt+fast-envelope",
       "zig_versions": [
         "0.14.1",
         "0.15.2",
@@ -9733,10 +9733,10 @@
         "x86_64-linux"
       ],
       "correspondence": "model",
-      "reason": "Air2Lean.Canon* modules: generic canonicalization theorems (CanonSem, CanonDupCheck, CanonBoolOps, CanonCertificate) about the independent interpreter Air2Lean.Sem for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches both the IEEE operations and the helper ports (combined label); one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
+      "reason": "Air2Lean.Canon* modules: generic canonicalization theorems (CanonSem, CanonDupCheck, CanonBoolOps, CanonCertificate) about the independent interpreter Air2Lean.Sem for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches the IEEE operations, the helper ports and the flagged operations (this label); one that reaches no flagged operation has ieee+compiler-rt; one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
     },
     "Air2Lean.Renumber": {
-      "semantics": "ieee+compiler-rt",
+      "semantics": "ieee+compiler-rt+fast-envelope",
       "zig_versions": [
         "0.14.1",
         "0.15.2",
@@ -9749,10 +9749,10 @@
         "x86_64-linux"
       ],
       "correspondence": "model",
-      "reason": "Air2Lean.Renumber* modules: generic instruction-ID renaming theorems about the independent interpreter Air2Lean.Sem for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches both the IEEE operations and the helper ports (combined label); one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
+      "reason": "Air2Lean.Renumber* modules: generic instruction-ID renaming theorems about the independent interpreter Air2Lean.Sem for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches the IEEE operations, the helper ports and the flagged operations (this label); one that reaches no flagged operation has ieee+compiler-rt; one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
     },
     "Air2Lean.Sem": {
-      "semantics": "ieee+compiler-rt",
+      "semantics": "ieee+compiler-rt+fast-envelope",
       "zig_versions": [
         "0.14.1",
         "0.15.2",
@@ -9765,7 +9765,7 @@
         "x86_64-linux"
       ],
       "correspondence": "model",
-      "reason": "Air2Lean.Sem* modules: the independent interpreter of canonical AIR and its generic rewrite, refinement and simulation theorems for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches both the IEEE operations and the helper ports (combined label); one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
+      "reason": "Air2Lean.Sem* modules: the independent interpreter of canonical AIR and its generic rewrite, refinement and simulation theorems for every program and dialect, so for both --float-semantics modes at every Zig version and target: Sem imports ZigLean.Float.CompilerRt and selects the compiler_rt helpers per dialect (Sem.floatRt, Sem.lean §Floats). A theorem whose statement or proof reaches evalPure/evalMem reaches the IEEE operations, the helper ports and the flagged operations (this label); one that reaches no flagged operation has ieee+compiler-rt; one that reaches only float values (Value.float, FloatFmt) concerns what both modes share (ieee)"
     }
   },
   "non_numerical": {},

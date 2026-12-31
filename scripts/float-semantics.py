@@ -6,8 +6,9 @@ which semantics it concerns: `ieee` (the model's IEEE 754 operation semantics),
 `compiler-rt@<zig versions>` (the ported compiler_rt helpers of those Zig versions),
 `ieee+compiler-rt@<every supported version>` (a theorem stated for every dialect, so for both
 `--float-semantics` modes, that reaches both), `fast-envelope` (the flagged operations of
-`@setFloatMode(.optimized)`, any permitted result of which a use may see) or `abstract-spec` (format,
-rounding and value facts that select no operation semantics).
+`@setFloatMode(.optimized)`, any permitted result of which a use may see),
+`ieee+compiler-rt+fast-envelope@<every supported version>` (one for every dialect that reaches the flagged
+operations too) or `abstract-spec` (format, rounding and value facts that select no operation semantics).
 Every label also lists the target profiles (`targets`, a subset of `TARGETS`) whose float rules it
 holds for (docs/floats.md §Targets). Labels live in
 `assurance/float-semantics.json`. Every label concerns the Lean model only: a binary, native or
@@ -40,8 +41,11 @@ COMBINED = 'ieee+compiler-rt'
 CONTRACT = 'libm-contract'
 # `fast-envelope`: about the model of the flagged operations (docs/research/F03.md), premise MTH-09.
 FAST = 'fast-envelope'
-SEMANTICS = ('ieee', 'compiler-rt', COMBINED, 'abstract-spec', CONTRACT, FAST)
-VERSIONED = ('compiler-rt', COMBINED)
+# `ieee+compiler-rt+fast-envelope`: stated for every dialect and every float mode of a function, premise MTH-09.
+COMBINED_FAST = COMBINED + '+' + FAST
+SEMANTICS = ('ieee', 'compiler-rt', COMBINED, COMBINED_FAST, 'abstract-spec', CONTRACT, FAST)
+EVERY_DIALECT = (COMBINED, COMBINED_FAST)
+VERSIONED = ('compiler-rt',) + EVERY_DIALECT
 # `open`: every routine that meets the contract. The others assume premise MTH-08: of the libm
 # they name, or (`platform`) of every platform's.
 IMPLEMENTATIONS = ('libsystem', 'musl', 'open', 'platform')
@@ -166,8 +170,8 @@ def label_entry(key, entry, versions, one_program=False):
                semantics + ' label needs sorted unique Zig versions: ' + key)
         demand(set(chosen) <= versions, semantics + ' label names an unsupported Zig version: ' + key)
         # Stated for every dialect: every supported version, not a subset.
-        demand(semantics != COMBINED or one_program or set(chosen) == versions,
-               COMBINED + ' label must list every supported Zig version: ' + key)
+        demand(semantics not in EVERY_DIALECT or one_program or set(chosen) == versions,
+               semantics + ' label must list every supported Zig version: ' + key)
     elif semantics == CONTRACT:
         demand(set(entry) == {'semantics', 'implementation', 'targets', 'correspondence'},
                'invalid label fields: ' + key)
@@ -210,8 +214,8 @@ def subject_default(name, nodes, defaults):
 def certificate_defaults(root):
     """The label of each generated certificate module, read from the module itself.
 
-    A certificate states a run of the interpreter (`Air2Lean.Sem`, so both float modes) on programs
-    of the dialects it records: the combined label, at those versions and targets only. Its
+    A certificate states a run of the interpreter (`Air2Lean.Sem`, so both float modes and the flagged
+    operations) on programs of the dialects it records: its label, at those versions and targets only. Its
     theorem names follow the program (`<fn>_loop7`), so no registry entry could keep up with them.
     A certificate with a dialect that is not readable gets no label, and its theorems fail the audit."""
     defaults = {}
@@ -224,7 +228,7 @@ def certificate_defaults(root):
         if (found and len(found) == text.count('.Dialect.mk\n') and set(targets) <= set(TARGETS)
                 and set(versions) <= supported_versions(root)):
             module = '.'.join(path.relative_to(root).with_suffix('').parts)
-            defaults[module] = {'semantics': COMBINED, 'zig_versions': versions, 'targets': targets,
+            defaults[module] = {'semantics': COMBINED_FAST, 'zig_versions': versions, 'targets': targets,
                                 'correspondence': CORRESPONDENCE}
     return defaults
 
@@ -403,11 +407,15 @@ def label_theorems(nodes, theorems, modules, registry):
                       'numerical theorem lacks a float-semantics label (assurance/float-semantics.json)')
                 continue
             family, entry = default
-            if entry['semantics'] == COMBINED and not bits & RT:
-                # A family stated for every dialect: a theorem that reaches no helper port
-                # concerns only what both modes share, which is `ieee`. The default itself
-                # is used only where it gives its own label.
-                entry = {'semantics': 'ieee', 'targets': entry['targets'], 'correspondence': CORRESPONDENCE}
+            # A family stated for every dialect: a theorem that reaches no helper port concerns only what both
+            # modes share, which is `ieee`, or `fast-envelope` where it reaches a flagged operation; one that
+            # reaches no flagged operation has no part of that. The default itself is used only where it gives
+            # its own label.
+            if entry['semantics'] in EVERY_DIALECT and not bits & RT:
+                shared = FAST if entry['semantics'] == COMBINED_FAST and bits & FLAGGED else 'ieee'
+                entry = {'semantics': shared, 'targets': entry['targets'], 'correspondence': CORRESPONDENCE}
+            elif entry['semantics'] == COMBINED_FAST and not bits & FLAGGED:
+                entry = dict(entry, semantics=COMBINED)
             else:
                 used.add(family)
         semantics = entry['semantics']
@@ -415,16 +423,16 @@ def label_theorems(nodes, theorems, modules, registry):
             issue(name, module, 'float-semantics-mismatch', 'depends on compiler-rt helper ports but is labeled ' + semantics)
         elif semantics in VERSIONED and not bits & RT:
             issue(name, module, 'float-semantics-mismatch', semantics + ' label without a compiler-rt helper dependency')
-        elif semantics == COMBINED and not bits & OPS:
-            issue(name, module, 'float-semantics-mismatch', COMBINED + ' label without an IEEE operation dependency')
+        elif semantics in EVERY_DIALECT and not bits & OPS:
+            issue(name, module, 'float-semantics-mismatch', semantics + ' label without an IEEE operation dependency')
         elif semantics == 'abstract-spec' and bits & (OPS | RT):
             issue(name, module, 'float-semantics-mismatch', 'abstract-spec label but depends on float operation semantics')
         elif bool(bits & (LIBM | PLATFORM)) != (semantics == CONTRACT):
             issue(name, module, 'float-semantics-mismatch', CONTRACT + ' label without a contract dependency'
                   if semantics == CONTRACT else 'depends on the libm contract but is labeled ' + semantics)
-        elif bool((bits | own_flags(module)) & FLAGGED) != (semantics == FAST):
-            issue(name, module, 'float-semantics-mismatch', FAST + ' label without a flagged operation'
-                  if semantics == FAST else 'depends on the flagged operations but is labeled ' + semantics)
+        elif bool((bits | own_flags(module)) & FLAGGED) != (semantics in (FAST, COMBINED_FAST)):
+            issue(name, module, 'float-semantics-mismatch', semantics + ' label without a flagged operation'
+                  if semantics in (FAST, COMBINED_FAST) else 'depends on the flagged operations but is labeled ' + semantics)
         elif semantics == CONTRACT and bool(bits & PLATFORM) != (entry['implementation'] != 'open'):
             issue(name, module, 'float-semantics-mismatch', 'platform premise and implementation '
                   + entry['implementation'] + ' disagree')
@@ -614,8 +622,8 @@ def check_sources(root=ROOT, registry=None):
         mode = modes[module]
         if entry['semantics'] == 'compiler-rt' and mode not in (None, 'compiler-rt'):
             problems.append(f'{key}: compiler-rt label but the translation selects {mode}')
-        if entry['semantics'] == COMBINED and mode is not None:
-            problems.append(f'{key}: {COMBINED} label but the translation selects {mode} only')
+        if entry['semantics'] in EVERY_DIALECT and mode is not None:
+            problems.append(f"{key}: {entry['semantics']} label but the translation selects {mode} only")
     return problems
 
 
