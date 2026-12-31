@@ -1,4 +1,5 @@
-import Air2Lean.Air.Canon
+import Air2Lean.Air.Normalize
+import Air2Lean.Sem
 
 /-!
 The side conditions of the Canon rewrites that have no preservation theorem (V02; the killing
