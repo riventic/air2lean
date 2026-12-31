@@ -1184,12 +1184,13 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       rw [hR] at ha
       obtain ⟨u, t, v, h1, h2, h3⟩ := ha
       have hev := evalMem_proj (id := id) hop h1 h2 h3 hct
+      have ho : operand c.func env (.inst a) = pure (.ref t v) := by simp only [operand, h1]
       -- The address of a copy is no address on a device: there the step before is stuck.
       have hst : (evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ : StateT Frame M Value) = liftR stuck ∨
           (evalStep c.prog.toProgramEnv c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
           liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
         rcases hop with ⟨_, rfl, -⟩ | ⟨rfl, -⟩
-        · exact evalStep_field_ref (t := t) (v := v) (by simp only [operand, h1])
+        · exact evalStep_field_ref ho
         · exact .inr rfl
       rcases hst with hst | hst
       · rw [hst]; exact Rl.stuck (by decide) _ _
