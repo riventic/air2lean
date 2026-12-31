@@ -121,7 +121,9 @@ def code (ns : BitVec 64) : CancelHandoffCode Tgt Zig.Io where
   argOf := argOf
   dispatch := dispatch
   dispatch_eq
-    | .producer (_, _), _, h => by cases h; rfl
+    | .producer (p, all), _, h => by
+      cases h
+      exact (fun x => (rfl : discard x = ConcM.withTls [] ((fun _ => ()) <$> x))) (producer p all)
   β := Box
   z := box
   z_bytes := by decide +kernel
