@@ -609,7 +609,9 @@ which `Sem.undefPtrProgram` writes that read as an instruction, the cast of the 
 constant around the pointer is made of its parts there, so the rules of `aggregate_init`, `wrap_optional`,
 `wrap_errunion_payload` and `union_init` hold for a constant of any depth, and the cast needs one fact, that it is
 such a read (`Func.admitsUndefPtr`, `Certificate.pointerFacts`). The certificate's report lists these functions too: the pass is
-trusted for them. An argument that no function reads (`Zig.undefArg`) has no certificate.
+trusted for them. An argument that no function reads (`Zig.undefArg`) has no certificate, nor has a call through a
+pointer with such a word in an argument: the generated code reads it in the arm of each function
+(`Certificate.indirectReason`).
 
 ### Floats
 

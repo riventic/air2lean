@@ -21,12 +21,12 @@ VERSIONS = test_lean.VERSIONS
 WORD = '(← Zig.callM Zig.undefPtr)'
 # (exports, prefix, certified functions, functions without a certificate, mutants: name -> (function, text of the
 # generated module, its replacement)). `argUnread` passes an `undefined` struct (`Zig.undefArg`), `argCarried` a
-# struct carried as bytes.
+# struct carried as bytes, and `argIndirect` calls through a pointer (it needs `ops`' targets `both` and `swapped`).
 PROGRAMS = [
     (['undef-operands/air-words-wasm32/0.17.1', *(f'undef-operands/air-words/{v}' for v in VERSIONS)], 'words.',
      ['after', 'argAfter', 'argBefore', 'argMade', 'argUnion', 'args', 'argsSwapped', 'before', 'blockStruct',
       'blockValue', 'both', 'held', 'number', 'result', 'resultStruct', 'swapped', 'unread'],
-     ['argCarried', 'argUnread'], {
+     ['argCarried', 'argIndirect', 'argUnread'], {
          'undef-pointer-no-word': ('argUnion', f'(held (Choice.p {WORD}))', '(held (Choice.p Zig.Ptr.null))'),
          'undef-pointers-swapped': (
              'argMade', f'pure {{ a := {WORD}, n := p0, b := {WORD} : Three }}',

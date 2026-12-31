@@ -804,9 +804,11 @@ def atomicOpt (f : Func) (t : TyId) : Bool :=
     | some (.optional c) => f.plainPtr c && (scalar? f t).isSome
     | _ => false
 
-/-- Is `n` a named tag of the enum `t` of the fragment? -/
+/-- Is `n` a value of the enum `t` of the fragment: a named tag, or any if the enum is not exhaustive? -/
 def enumConst (f : Func) (t : TyId) (n : Int) : Bool :=
-  isEnumTy f t && match f.types[t]? with | some (.enum _ _ _ fields) => fields.any (·.2 == n) | _ => false
+  isEnumTy f t && match f.types[t]? with
+    | some (.enum _ _ exhaustive fields) => !exhaustive || fields.any (·.2 == n)
+    | _ => false
 
 /-- Do the bits of the type `t` have a rule that relates their two dictionaries (`packedLaw`)? -/
 def packedTy (f : Func) (t : TyId) : Bool :=
@@ -834,7 +836,7 @@ def globalPtr (f : Func) : Val → Bool
   | .ptrConst t g _ => (f.ptrTy t || f.placeTy t) && ((f.globals[g]?).bind Global.block).isSome
   | _ => false
 
-/-- An operand the certificate fragment reads: an instruction, an integer, a named tag of an enum, `bool`
+/-- An operand the certificate fragment reads: an instruction, an integer, a value of an enum, `bool`
 or `void`, a pointer into a global, another constant with a value (`constOk`), or a constant
 of a struct, array or vector type of the fragment (`Sem.constAgg`; one with an undefined part has no value). -/
 def simpleVal (f : Func) : Val → Bool
@@ -2849,7 +2851,10 @@ partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
   | .errUnionOk t v => typed t s!".ok {← constTerm c f v}"
   | .enumTag t n => do
     let some ty@(.enum name _ _ fields) := f.types[t]? | none
-    return s!"{← named name}.{member ty (← fields.find? (·.2 == n)).1}"
+    let e ← named name
+    match fields.find? (·.2 == n) with
+    | some (tag, _) => some s!"{e}.{member ty tag}"
+    | none => return s!"({e}.{helperLookup ty (c.structNames.map (·.2)) "mk"} (BitVec.ofInt {(← Sem.enumTag? f t).2} ({n})))"
   | .unionVal t k v => do
     let some ty@(.union name _ _ fields) := f.types[t]? | none
     let (m, p) ← fields[k]?
