@@ -43,7 +43,7 @@ pub noinline fn event(v: u64) Event {
 }
 pub noinline fn outer(v: u32) Outer {
     const a = Outer{ .side = make(v) };
-    const b = Outer{ .id = v };
+    const b = Outer{ .id = 3 };
     return if (v > 9) a else b;
 }
 pub noinline fn held(v: u32) Held {
