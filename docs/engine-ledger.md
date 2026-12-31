@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 381 rows, 95 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 382 rows, 96 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -92,7 +92,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [timed-wait-deadline-copies](#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | review of PR #1547 (2026-12-26) | `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean`, `tests/roadmap/io-threaded/IoThreaded/CondTimed.lean`, `tests/roadmap/event-reuse/EventReuse/Timed.lean`, `tests/roadmap/cond-timeout/CondTimeout/Spec.lean` | State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements. |
 | [aircert-payload-pointers](#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [aircert-atomic-value-kinds](#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
-| [p09-budget-loops](#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them. |
+| [p09-budget-loops](#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them. (Done: `solveUntil.loop7.inv/.meas/.post` in Client.lean.) |
+| [p09-logic-variable-loop](#row-p09-logic-variable-loop) | No loop rule for a variable logic, and no counted loop rule for a partial triple | P09 lane p09-contract-loops (PR #1712, 2026-12-31) | `tests/roadmap/queue-adt/QueueAdt/Bounds.lean` | Delete `allInv` and `allPost` in Bounds.lean; `scripts/invgen.py` writes it into QueueAdt/Inv.lean. |
 | [p09-aux-decl-bound](#row-p09-aux-decl-bound) | A walk under a deadline cannot replace a section variable while a loop's bound is open | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean` | State `solveUntil_total` and `solveWithin_total` with the section's variables, as the partial theorems. |
 | [fork-join-tls](#row-fork-join-tls) | `ForkJoin` has no program with `threadlocal` globals | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
 | [threaded-status-word](#row-threaded-status-word) | No rule for the cancelation status word of a thread that `Io.Threaded` started | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
@@ -4034,13 +4035,26 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: STD-10 lane (branch claude/std10-paused, 2026-12-26).
 
-Progress: Open. Two loops have hand-written invariants: `solveUntil.loop7` (tests/roadmap/deadline-budget, a `CTriple` walk) and `solvePaused.loop8` (tests/roadmap/event-reuse, a `WP` walk whose body also waits on an event). Both invariants say only that a run of `Zig.Budget.Run` (Proofs/Shared/Budget.lean) of as many rounds as the counter leads from the states at the loop's entry to the current ones, next to what the thread owns; the measure is `cap - i`.
+Progress: Open for one loop. `solveUntil.loop7` (tests/roadmap/deadline-budget) is generated since the family of the counted statement (`Air2Lean/InvGenCount.lean`): the invariant is the statement of the function (`SolveStmt`) at the number of rounds done. `solvePaused.loop8` (tests/roadmap/event-reuse, a `WP` walk whose body also waits on an event) keeps `LoopInv`/`LoopPost`. They say only that a run of `Zig.Budget.Run` (Proofs/Shared/Budget.lean) of as many rounds as the counter leads from the states at the loop's entry to the current ones, next to what the thread owns; the measure is `cap - i`.
 
 Request: A family next to the retry and the offer family: a counted loop whose body calls functions with contracts over abstract states (`Zig.Budget.Model`) and leaves the loop at an answer. The invariant is the relation that the contracts' steps compose, with the counter as the number of rounds, and the frame of the calls. The same family needs a form for `Proto.WP`, where the body is a protocol step and the states live in the thread's part.
 
-Workaround sites: `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean`
+Workaround sites: `tests/roadmap/event-reuse/EventReuse/Paused.lean`
 
-Deletion plan: Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them.
+Deletion plan: Delete `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them. (Done: `solveUntil.loop7.inv/.meas/.post` in Client.lean.)
+
+<a id="row-p09-logic-variable-loop"></a>
+### #p09-logic-variable-loop No loop rule for a variable logic, and no counted loop rule for a partial triple
+
+Status: **open**. Requester: P09 lane p09-contract-loops (PR #1712, 2026-12-31).
+
+Progress: Open. `pushAll` (tests/roadmap/queue-adt) is proved for every queue and every logic `L` with `L.Pushes`, and pays for each step. The generator can write its invariant, but the walk that checks it stops at the loop: "this logic has no counted loop rule (`loop_exact`: `FTotalTriple`, `CTriple`)". With `FTotalTriple` in the place of `L` the same walk passes. Observed for a partial triple with credits and for a variable `FLogic`.
+
+Request: (1) A counted loop rule for `FTriple`. (2) A loop rule that `fsym` takes at a variable `FLogic`: stated once over what the logic must provide (as `L.Pushes` does for the call), with `FTriple`, `FTotalTriple` and `CTriple` as instances. Test: the generated invariant of `pushAll.loop5` in the statement for every `L`.
+
+Workaround sites: `tests/roadmap/queue-adt/QueueAdt/Bounds.lean`
+
+Deletion plan: Delete `allInv` and `allPost` in Bounds.lean; `scripts/invgen.py` writes it into QueueAdt/Inv.lean.
 
 <a id="row-p09-aux-decl-bound"></a>
 ### #p09-aux-decl-bound A walk under a deadline cannot replace a section variable while a loop's bound is open

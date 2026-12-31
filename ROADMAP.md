@@ -38,7 +38,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(381 rows: 95 open, 286 closed); the open rows are [below](#open-engine-rows).
+(382 rows: 96 open, 286 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -47,7 +47,7 @@ In the order in which it should be finished.
 | ID | What is missing for acceptance | Where it stands |
 |---|---|---|
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
-| [P09](#p09-generated-invariants) | loop families without a generator (7 loops); join states of the patched arena's `alloc` | next families below |
+| [P09](#p09-generated-invariants) | loop families without a generator (5 loops); join states of the patched arena's `alloc` | next families below |
 | [V01](#v01-and-v02-certified-translation) | formal semantics of every operation the translator accepts | all but 138 functions of the census; steps 8 and 9 |
 | [V02](#v01-and-v02-certified-translation) | a certificate that Lean accepts for every accepted translation | `claude/v02-certs-accepted`; steps 7, 10 and 12 below |
 
@@ -75,13 +75,15 @@ In the order in which it should be finished.
   hand-written states where paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths); the joins themselves work since #1612).
   Two attempts at the cost of one walk (#1617, #1655) lose proofs or make the slowest one slower and do not land
-  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 7 hand-written loop
+  ([refuted-target-case-search](docs/engine-ledger.md#row-refuted-target-case-search)). 5 hand-written loop
   invariants remain, listed by family in [invariant synthesis](docs/invariant-synthesis.md).
 - **Done last:** the order of a binary heap in both directions (#1636); loops of a labelled `switch` (#1662), also
   with a computed next state; waits on a protocol's shared state (#1672), also where the wait is a parameter of the code
-  (#1694); loops that move items in and out of a stack or a heap, with the specification as an input (#1668).
-- **Next families:** the other concurrent protocol loops (6), loops that call by a contract over an abstract state (`pushAll`,
-  `solveUntil`), loops that call through a function pointer.
+  (#1694); loops that move items in and out of a stack or a heap, with the specification as an input (#1668);
+  waits whose place is the value read last (#1714); a function that calls by a contract up to a bound, and a wait for a
+  device's answer (#1712).
+- **Next families:** the other concurrent protocol loops (3), a loop over a variable logic (`pushAll`,
+  [p09-logic-variable-loop](docs/engine-ledger.md#row-p09-logic-variable-loop)), loops that call through a function pointer.
 ### V01 and V02: certified translation
 
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
@@ -210,7 +212,8 @@ request, a reproducer and the deletion plan of its workarounds.
 | [timed-wait-deadline-copies](docs/engine-ledger.md#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | 4 |
 | [aircert-payload-pointers](docs/engine-ledger.md#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | - |
 | [aircert-atomic-value-kinds](docs/engine-ledger.md#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | - |
-| [p09-budget-loops](docs/engine-ledger.md#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | 2 |
+| [p09-budget-loops](docs/engine-ledger.md#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | 1 |
+| [p09-logic-variable-loop](docs/engine-ledger.md#row-p09-logic-variable-loop) | No loop rule for a variable logic, and no counted loop rule for a partial triple | 1 |
 | [p09-aux-decl-bound](docs/engine-ledger.md#row-p09-aux-decl-bound) | A walk under a deadline cannot replace a section variable while a loop's bound is open | 1 |
 | [fork-join-tls](docs/engine-ledger.md#row-fork-join-tls) | `ForkJoin` has no program with `threadlocal` globals | - |
 | [threaded-status-word](docs/engine-ledger.md#row-threaded-status-word) | No rule for the cancelation status word of a thread that `Io.Threaded` started | - |
