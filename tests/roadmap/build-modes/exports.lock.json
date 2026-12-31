@@ -267,7 +267,44 @@
     "stage2-air/0.16.0/stage2-x86_64-divergences.setNib.json": "5f3c2a3c26638a6b7b622bb247b2e90290ca38e680f7edb43e28a5db9ffa06d0",
     "stage2-air/0.17.1/export-table.air2lean": "8f15a70932389353de03b3bf313b5554950ac128056fa7fda1e292f54e18c94e",
     "stage2-air/0.17.1/stage2-x86_64-divergences.modF16.json": "67cd00528ef82f7b0c3ed1b2d807bc2f17c4ee322abcb2b9c29a7a2f0768468e",
-    "stage2-air/0.17.1/stage2-x86_64-divergences.setNib.json": "0a4976b9f0e80e7f145f0e3a3a83a3cf50af6d10e261c6e816b5ca0cc2cc774a"
+    "stage2-air/0.17.1/stage2-x86_64-divergences.setNib.json": "0a4976b9f0e80e7f145f0e3a3a83a3cf50af6d10e261c6e816b5ca0cc2cc774a",
+    "union-tag-air/0.14.1/union-tag.direct.json": "242396c09df02b76b444215e89f4409b46c9b7ec409196ba049fd6a2c7103d9c",
+    "union-tag-air/0.14.1/union-tag.inArray.json": "d4bab248b70acef66245f7d7bcfbab4085ddd4913463752fb86c94db80effc66",
+    "union-tag-air/0.14.1/union-tag.inErrorUnion.json": "f363843f86b8ed9596fe37ac3787eaeef6116dc335e5241ef7b075e9dc66e067",
+    "union-tag-air/0.14.1/union-tag.inLocal.json": "ca07c5493fe0f49f977f7dcd006e2ef509355220830d2490a62441f2f0d32402",
+    "union-tag-air/0.14.1/union-tag.inOptional.json": "cc42fe56d8a567597c29f9ec744a8aa4ccc945b8cab3d35bd4da2225b050a41b",
+    "union-tag-air/0.14.1/union-tag.inStruct.json": "b8dc65557d47dd7caae845a774f89f256dcf4625d1344f1656789fa5c9f9f309",
+    "union-tag-air/0.14.1/union-tag.okFull.json": "e75f525c9411d6d22c1d483f1cad24fd259168d9cbf6a5f452ab56ecd795084c",
+    "union-tag-air/0.14.1/union-tag.okValue.json": "d7454cb199ed73d1207a210e15a80f875d9523dff15c1bc233274f66ddaf1296",
+    "union-tag-air/0.14.1/union-tag.switched.json": "689a0336db17a0044c0dea6679ea2ed5638fb0c52c738536e05fa75261e1995e",
+    "union-tag-air/0.15.2/union-tag.direct.json": "9940a8df135e0274be6e6b3f1f255a31214d4e275fcc4697adb78d8281295f1c",
+    "union-tag-air/0.15.2/union-tag.inArray.json": "8f000080ca6718b1e36380481fbb150d590b4b8ca47b0be8bec5e96a7c79cc9d",
+    "union-tag-air/0.15.2/union-tag.inErrorUnion.json": "128f7dea631dea960fafc9103e9cc06a3ca37bf4e163376e18ef4679a0593a64",
+    "union-tag-air/0.15.2/union-tag.inLocal.json": "3b9f2f04ed15001c6f0acff8887cd0f3c4cf845ae375e6264b0f198f8667099a",
+    "union-tag-air/0.15.2/union-tag.inOptional.json": "b7f33c3a763f253eacd91fa2cafd184ba7c32c9d051caaeb8de7a1805020d4fb",
+    "union-tag-air/0.15.2/union-tag.inStruct.json": "eb7d3bf863125f1f5e4339be0c3c5bbcecc035f91f5b6d19a36f279bbdf056e5",
+    "union-tag-air/0.15.2/union-tag.okFull.json": "e73ac6a0627d24291d8e4237e56f674ceb33ae8f02834774ea03715d09b2854a",
+    "union-tag-air/0.15.2/union-tag.okValue.json": "1f8ede14957351f353882b85e1cf7d51ee77450dc732b5fb6f777a96d57a95f7",
+    "union-tag-air/0.15.2/union-tag.switched.json": "4cd5eda6a21f52244225251eb3ed30399ad055168ada1a11ac8b1e7b029157e6",
+    "union-tag-air/0.16.0/union-tag.direct.json": "53a461b760ab531de8f4f7e169fcccee6859970408c2436e222ec27742ed5859",
+    "union-tag-air/0.16.0/union-tag.inArray.json": "c83ed4c765e5fbfa04cdda9e653bfc14d1e748582794ae29e6b923a5092f815c",
+    "union-tag-air/0.16.0/union-tag.inErrorUnion.json": "e53e08d5aa8a0a4e8e54e7d7eaf05769b39e65f797106697826936ce87df1e9f",
+    "union-tag-air/0.16.0/union-tag.inLocal.json": "6df4883226f45f8ceb7f415648c711f13c6064e2630640c56b6a60c347c84455",
+    "union-tag-air/0.16.0/union-tag.inOptional.json": "a43a98b7220715a05d654aacacddf0af232b44909729974a826359eca09f6771",
+    "union-tag-air/0.16.0/union-tag.inStruct.json": "f6d67cd3a72b4fbd84a3fee5fba67a95705741f8a3669009709938fefa5c7eba",
+    "union-tag-air/0.16.0/union-tag.okFull.json": "1766f541e61c1957f79b5a0c342405c194856d25f496bb5bb6f59223a1f775cc",
+    "union-tag-air/0.16.0/union-tag.okValue.json": "72bdd8f98f901aac2bf02f230b15807bc5188273fc281107126adb8127cf9f29",
+    "union-tag-air/0.16.0/union-tag.switched.json": "843a39ad58e22e122efc8471dfd8e0ae86f92062cc59fcb40f87a142d1b5a97e",
+    "union-tag-air/0.17.1/export-table.air2lean": "1051c8fdcca416c7d74bfdc1601c9b6620ba761c0493bcf371fbf4a6769738ed",
+    "union-tag-air/0.17.1/union-tag.direct.json": "8ca07799e33d9c4882530d1a8724f4483dd320d11d9d484eac5e03a798f96c89",
+    "union-tag-air/0.17.1/union-tag.inArray.json": "7587e3edd3793fa39f84dd2f7314880481c322bc33d02b2a2d275b4bc9ba6b0e",
+    "union-tag-air/0.17.1/union-tag.inErrorUnion.json": "9212163ff1cf57c17fa207f9c6bca784c584a979677c4a6f86347d29db14e6bc",
+    "union-tag-air/0.17.1/union-tag.inLocal.json": "e22e8341279ba14167a9d665b103ee2be088486990ddda90535d74a586808a3d",
+    "union-tag-air/0.17.1/union-tag.inOptional.json": "7ba7ed473587e0da44b128a9185d72afd70fa1eb23da9b9f9b131d0d36fdc1ed",
+    "union-tag-air/0.17.1/union-tag.inStruct.json": "7b503f6ffae6aefdda6ed8037639ad5d749b2f1701a16e9634ffbbdfc51a55a2",
+    "union-tag-air/0.17.1/union-tag.okFull.json": "a14f864d94bc90027940eba34733a2ada1f9c792f79c764cfb9702ac71f3e0df",
+    "union-tag-air/0.17.1/union-tag.okValue.json": "16b526624c0769eb5c33ff81fff131e7c5d34f0612370efd816d32a3462fd1f7",
+    "union-tag-air/0.17.1/union-tag.switched.json": "be7aa2c73d11a63e8d7d65684f62d107c43d8952c55d7c0f6116fb0aef81116b"
   },
   "compilers": {
     "0.14.1": "b3c57aff4efa7d5c823fd9964ae1140132008a04a3570b89c529d6cd911cc044",
@@ -275,7 +312,7 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "4d29fde1849195418be713f8e9c40e22d7ef368a53a9eae38f0dd0f9f42957c8",
+  "manifest_sha256": "4e779d42b3a31e26346e89c33f80c5f1de2216b851cc37cfa7a820c2a9c3b479",
   "schema": 1,
   "sources_sha256": {
     "float_mod.zig": "c18877dbdb0d699231528e06c5c456091bbf1f7884bc140194ecccc010c1672d",
@@ -294,6 +331,7 @@
     "reproducers/stage2-0141-wide-mul.zig": "35fde1670cf961e8a7ca395cb10dbddabb908350a2ec7bf0bc67bca9d80c7fe8",
     "reproducers/stage2-error-width.zig": "edaec3f28e554baf22d5e4200f33457a6d0c0daecf69755065917776b3492c1d",
     "reproducers/stage2-padding.zig": "3959dde6a57b39f1a90a362557b733f9cbdb48cbeb8749194ac783fe8eb5fc56",
-    "reproducers/stage2-x86_64-divergences.zig": "4578391af8be4cd9c7c77a1c3c82ac2e8823cbc0caec75440f0670ca5a0f8a20"
+    "reproducers/stage2-x86_64-divergences.zig": "4578391af8be4cd9c7c77a1c3c82ac2e8823cbc0caec75440f0670ca5a0f8a20",
+    "reproducers/union-tag.zig": "a9b3859801208ad546a9579aacea4a1434c3b184f8bf1cb5790b3e9e2078d694"
   }
 }

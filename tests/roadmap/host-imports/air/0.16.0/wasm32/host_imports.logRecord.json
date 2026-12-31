@@ -336,7 +336,7 @@
        "tag": "dbg_stmt",
        "ty": 3,
        "line": 4,
-       "column": 19
+       "column": 17
       },
       {
        "id": 30,
@@ -344,7 +344,7 @@
        "ty": 3,
        "callee": {
         "ty": 10,
-        "extern": "boxhub_log",
+        "extern": "host_log",
         "noreturn": false
        },
        "args": [
@@ -1236,7 +1236,7 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 9,
-   "column": 15
+   "column": 13
   },
   {
    "id": 110,
@@ -1253,7 +1253,7 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 9,
-   "column": 39
+   "column": 37
   },
   {
    "id": 112,
@@ -1273,7 +1273,7 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 9,
-   "column": 15
+   "column": 13
   },
   {
    "id": 114,
@@ -1281,7 +1281,7 @@
    "ty": 3,
    "callee": {
     "ty": 10,
-    "extern": "boxhub_log",
+    "extern": "host_log",
     "noreturn": false
    },
    "args": [
@@ -1310,7 +1310,7 @@
  ],
  "externs": [
   {
-   "name": "boxhub_log",
+   "name": "host_log",
    "library": "env",
    "cc": "wasm_mvp",
    "params": [
