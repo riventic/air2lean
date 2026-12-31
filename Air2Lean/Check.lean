@@ -4204,9 +4204,9 @@ def checkPaddedStorage (f : Func) : Except String Unit := do
     if let .ptr _ _ c := t then
       if (f.layouts[id]?.getD {}).hostSize == 0 && storesPaddedInt f.types f.layouts c then
         throw s!"{f.name}: an integer with padding bits in memory (type {c}: a `uN`/`iN` whose \
-          width is not 8 * its ABI size, or an enum, array, vector, optional, error union, struct \
-          or union holding one) is outside the subset for backend '{f.dialect.backend}': how a store \
-          writes and a load reads its padding bits depends on the backend (LLVM, the self-hosted \
+          width is not 8 * its ABI size, or an enum, a union with such a tag, an array, vector, \
+          optional, error union, struct or union holding one) is outside the subset for backend \
+          '{f.dialect.backend}': how a store writes and a load reads its padding bits depends on the backend (LLVM, the self-hosted \
           x86_64 backend), and this profile does not name one of those; export with a schema-12 \
           profile of the LLVM or self-hosted x86_64 backend, or use a power-of-two-byte integer"
 

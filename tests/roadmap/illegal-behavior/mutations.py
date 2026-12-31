@@ -43,6 +43,10 @@ MUTANTS = {
     'sentinel-unchecked': (r'Zig\.checkSentinelByte \S+ \S+ \(\d+ : BitVec 8\) >>= fun _ => ', ''),
     # The patched Sema's `for` length check.
     'for-length-unchecked': UNCHECKED_IB,
+    # A cast to a pointer to a function without the check of the target's function alignment
+    # (`fnAlign?`), as the translator emitted it before: `check.sh` names it for the translations of
+    # fnalign.zig, where 16 is the exported alignment of another cast.
+    'fn-align-unchecked': (r'\bZig\.check(Align|Addr) [248] ', r'Zig.check\1 1 '),
     'parent-unchecked': (r'Zig\.checkParent \d+ \d+ q >>= fun _ => ', ''),
     # The patched Sema's copy length check (`copy_len`), the model before it: only for the
     # translations of copylen.zig and movelen.zig, `check.sh` names it.
@@ -58,7 +62,7 @@ MUTANTS = {
     'slice-nonnull-fact-unchecked': in_def('cPrefixPtr'),
 }
 # The mutants of other translations than Gen.lean (ib.zig).
-OTHER = ('memmove-length-unchecked', 'copy-length-unchecked', 'slice-end-fact-unchecked',
+OTHER = ('fn-align-unchecked', 'memmove-length-unchecked', 'copy-length-unchecked', 'slice-end-fact-unchecked',
          'slice-sentinel-fact-unchecked', 'slice-nonnull-fact-unchecked')
 GEN = [name for name in MUTANTS if name not in OTHER]
 

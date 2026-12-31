@@ -49,6 +49,78 @@
       ]
     },
     {
+      "out": "fnalign-air/{version}/aarch64-linux",
+      "source": "fnalign.zig",
+      "filter": "fnalign.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "aarch64-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
+    },
+    {
+      "out": "fnalign-air/{version}/mips64-linux",
+      "source": "fnalign.zig",
+      "filter": "fnalign.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "mips64-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
+    },
+    {
+      "out": "fnalign-air/{version}/s390x-linux",
+      "source": "fnalign.zig",
+      "filter": "fnalign.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "s390x-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
+    },
+    {
+      "out": "fnalign-air/{version}/x86_64-linux",
+      "source": "fnalign.zig",
+      "filter": "fnalign.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline",
+        "-fno-error-tracing"
+      ]
+    },
+    {
       "out": "shift-air/{version}",
       "source": "shiftguard.zig",
       "filter": "shiftguard.",

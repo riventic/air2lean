@@ -15,7 +15,9 @@ option set that a check of the repository gives it (`translations`):
   example, Zig version and host, and the fixtures with a retained translation), the example
   certificates (test_cli.py) and the workloads of assurance/perf-budgets.json;
 - the golden overlay that a host without its own files gets (check.sh), as an x86_64-linux or an
-  aarch64-macos export, where a host's own files replace all of it above;
+  aarch64-macos export, where a host's own files replace all of it above; where it mixes the exports of
+  several Zig versions, the files of each with their recorded profile (as one program without a
+  profile only where a call goes from one export to another);
 - another Zig version of a fixture's export with such a case: the case's option sets (the
   fixture's check runs every version with the same arguments);
 - else a row of `OPTIONS`, from the fixture's own check. `EXTRA` adds the option sets that a check
@@ -262,10 +264,20 @@ def translations(air, options=None, extra=None):
         dirs = [d for d in case.dirs if d.name == 'air']
         if files := selected(dirs):
             target = gen.triple_target(json.loads((ROOT / files[-1]).read_text())['profile']['target_triple'])
-            shared.append((gen.host_target(case.host) != target, len(shared), target, files, dirs, case))
-    for _, _, (arch, os), files, dirs, case in sorted(shared, key=lambda entry: entry[:2]):
-        if not seen.issuperset(files):
-            seen.update(files)
+            shared.append((len(by_profile(files)) > 1, gen.host_target(case.host) != target, len(shared),
+                           target, files, dirs, case))
+    for mixed, _, _, (arch, os), files, dirs, case in sorted(shared, key=lambda entry: entry[:3]):
+        fresh = set(files) - seen
+        seen.update(fresh)
+        if not fresh:
+            continue
+        # An overlay of several exports is no build, so it has no profile. Its new files are translated
+        # with the recorded profile, by export, if no call goes from one export to another.
+        parts = [part for part in by_profile(files) if fresh.intersection(part)]
+        if mixed and not any(crossing(part, files) for part in parts):
+            for part in parts:
+                add(part, case.args, functools.partial(stage_files, part))
+        else:
             host = f"{'darwin' if os == 'macos' else os}-{arch}"
             add(files, case.args, functools.partial(gen.stage, dataclasses.replace(case, dirs=dirs, host=host)))
     # The shared slices golden mixes compiler versions: test_lean.py translates the files of one.
@@ -324,6 +336,22 @@ def stage_files(files, air):
 def stage_workload(workload, air):
     load('perf-budgets').stage_air(ROOT, workload['air'], air, workload['air_zig_version'])
     return split_args(workload['translate_args'], {'--profile': 1})[0]
+
+
+def by_profile(files):
+    """The AIR files `files`, one list per recorded profile (one export)."""
+    parts = defaultdict(list)
+    for name in files:
+        parts[json.dumps(json.loads((ROOT / name).read_text()).get('profile'), sort_keys=True)].append(name)
+    return list(parts.values())
+
+
+def crossing(part, files):
+    """Whether a function of `part` reaches one of `files` that is not in `part`."""
+    texts, names = {name: (ROOT / name).read_text() for name in files}, defaultdict(list)
+    for name, text in texts.items():
+        names[json.loads(text)['name']].append(name)
+    return any(closure(name, texts, names) - set(part) for name in part)
 
 
 def closure(path, texts, names):
