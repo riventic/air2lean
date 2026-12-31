@@ -128,8 +128,8 @@ FIRST = [
      'Reads'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
-    ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
-     'QueueAdt'),
+    *((f'tests/roadmap/queue-adt/QueueAdt/{inv}.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen', 'QueueAdt')
+      for inv in ('Inv', 'PushInv')),
     ('tests/roadmap/volatile-effects/DeviceEffects/Inv.lean', 'tests/roadmap/volatile-effects', 'DeviceEffects.Gen',
      'DeviceEffects'),
     ('tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean', 'tests/roadmap/deadline-budget', 'DeadlineBudget.Gen',
@@ -269,6 +269,9 @@ FIRST_CONTRACTS = {
     # (the statement of the function with the loop, and the calls through the two pointers)
     'tests/roadmap/deadline-budget/DeadlineBudget/Inv.lean': (
         'DeadlineBudget.Spec', [f'DeadlineBudget.Client.{c}' for c in ('SolveStmt', 'now_call', 'step_call')]),
+    # (the statement of the function with the loop, the push it calls and what one more pushed item does)
+    'tests/roadmap/queue-adt/QueueAdt/PushInv.lean': (
+        'QueueAdt.PushSpec', [f'QueueAdt.{c}' for c in ('PushAllStmt', 'ring_push', 'pushed_take_upd')]),
     'tests/roadmap/loop-tactics/consume/Consume/Inv.lean': (
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/std-sha2/StdSha2/CallsInv.lean': (
