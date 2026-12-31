@@ -2975,7 +2975,7 @@ theorem slot_allocVal? {f : Func} {slots : List (InstId × Zig.Ptr)} {i : Inst} 
     exact .inl rfl
 
 /-- What a store gives a read-only copy (`Env.hold`) is its address, in its slot. -/
-theorem ok_held {f : Func} {env : Env} (hinv : InvEnv f env) (i : Inst) (pv : Val × Val) :
+theorem ok_held {f : Func} {env : Env} (hinv : InvEnv f env) (x : StateT Frame M Value) (pv : Val × Val) :
     Ok (Held f pv.1) (do
       match ← liftR (operand f env pv.1) with
       | .cell k pt path => do
@@ -2984,7 +2984,7 @@ theorem ok_held {f : Func} {env : Env} (hinv : InvEnv f env) (i : Inst) (pv : Va
         modify (·.setCell k w)
         pure none
       | .refNew => some <$> liftR (refStore f env pv.1 pv.2)
-      | _ => do let _ ← liftMem (evalMem f env i); pure none : StateT Frame M (Option Value)) := by
+      | _ => do let _ ← x; pure none : StateT Frame M (Option Value)) := by
   refine ok_bind' (ok_lift fun w hw => operand_inv hinv pv.1 hw) fun w hw => ?_
   split
   · exact ok_bind fun _ => ok_bind fun _ => ok_bind fun _ => ok_bind fun _ => ok_pure nofun
