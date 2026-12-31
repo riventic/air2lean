@@ -2773,9 +2773,6 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
         | throw s!"calls `{n}`, whose spawned function is unknown"
       unless fields.all fun t => (scalar? g t).isSome do
         throw s!"spawns `{w}` with a captured value outside the fragment"
-      -- A step unfolds the encoding of a struct, and the equation of the target (`target_<fn>`) is over it.
-      unless (structsIn g fields).isEmpty && !fields.any (g.types[·]? matches some (.optional _) | some (.errorUnion ..)) do
-        throw s!"spawns `{w}` with a captured struct, union, optional or error union, which has no certificate rule"
     | .futexWait | .futexWaitU =>
       unless ((futexTy? tys args).bind (futexDict? f)).isSome do
         throw s!"calls `{n}` on a word that is no 32-bit integer or enum"
@@ -6140,6 +6137,13 @@ private def TaskKind.var? : TaskKind → Option String
   | .group => some "g"
   | .future => some "p"
 
+/-- Is a value of the type `t` no scalar: a step then has its parts (`CertTarget.wrapped`)? -/
+private def isWrapped (f : Func) (t : TyId) : Bool :=
+  match f.types[t]? with
+  | some (.struct ..) | some (.union ..) | some (.optional _) | some (.errorUnion ..) | some (.array ..)
+  | some (.vector ..) | some (.future _) => true
+  | _ => isCarried f t
+
 /-- A spawn target that the certificates cover: its function `f` is certified. -/
 private structure CertTarget where
   f : Func
@@ -6148,6 +6152,15 @@ private structure CertTarget where
   rewrite with the target's equation could not find it. -/
   fields : Array Scalar
   kind : TaskKind
+  /-- The fields whose values are aggregates, optionals or error unions. A spawn passes such a value as it is, not as the
+  encoding of a structure, so the target's equation is over any value `w<i>` that is an encoding (`h<i>`), as
+  `typedCert` is. -/
+  wrapped : Array Bool
+  /-- The fields that hold a tagged union. The generated type has values with an undefined payload, which no value
+  captures: the target of one has no task (`Sem.definedTask`), and its child is stuck. -/
+  unions : Array Bool
+
+private def CertTarget.hasUnion (t : CertTarget) : Bool := t.unions.any id
 
 private def CertTarget.binders (t : CertTarget) : String :=
   (t.kind.var?.map (s!" ({·} : Zig.Ptr)")).getD "" ++
@@ -6167,6 +6180,37 @@ private def CertTarget.vars (t : CertTarget) : Array String :=
 private def CertTarget.args (t : CertTarget) : String :=
   s!"[{", ".intercalate (t.fields.mapIdx fun i sc => sc.enc s!"c{i}").toList}]"
 
+/-- That no captured field has a tagged union with an undefined payload. -/
+private def CertTarget.defined (t : CertTarget) : String :=
+  " ∧ ".intercalate ((t.fields.zip t.unions).toList.zipIdx.filterMap fun ((sc, union), i) =>
+    if union then some s!"{sc.decT (sc.enc s!"c{i}")} = c{i}" else none)
+
+/-- The names of the parts of `defined`. -/
+private def CertTarget.definedNames (t : CertTarget) : List String :=
+  t.unions.toList.zipIdx.filterMap fun (union, i) => if union then some s!"u{i}" else none
+
+/-- The name and the encoded arguments of the task, as `SpawnTargets.task` gives them. -/
+private def CertTarget.task (t : CertTarget) : String :=
+  if t.hasUnion then s!"definedTask ({t.defined}) ({str t.f.name}, {t.args})" else s!"some ({str t.f.name}, {t.args})"
+
+/-- The parameters of the target's equation, the arguments of the spawn, the captured fields of the target, and the
+proof that its task is of these arguments. -/
+private def CertTarget.spawned (t : CertTarget) : String × String × Array String × String :=
+  if !t.wrapped.any id then (t.binders, t.args, t.vars, "rfl") else
+  let parts := (t.fields.zip t.wrapped).mapIdx fun i (sc, wrapped) => (i, sc, wrapped)
+  let binders := String.join (parts.toList.map fun (i, sc, wrapped) =>
+    if wrapped then s!" (w{i} : Value) (h{i} : Encodes {sc.encF} {sc.decF} w{i})"
+    else if sc.ignoresValue then "" else s!" (c{i} : {sc.lean})")
+  let args := parts.map fun (i, sc, wrapped) => if wrapped then s!"w{i}" else sc.enc s!"c{i}"
+  let vars := parts.map fun (i, sc, wrapped) => if wrapped then sc.decT s!"w{i}" else if sc.ignoresValue then sc.dec i else s!"c{i}"
+  let same := parts.foldr (fun (i, _, wrapped) rest =>
+    if wrapped then s!"(captured_cons h{i} {rest})" else s!"(congrArg (List.cons _) {rest})") "rfl"
+  let task := s!"(congrArg (fun vs => some ({str t.f.name}, vs)) {same})"
+  ((t.kind.var?.map (s!" ({·} : Zig.Ptr)")).getD "" ++ binders, s!"[{", ".intercalate args.toList}]", vars,
+    if !t.hasUnion then task else
+      let defined := parts.toList.filterMap fun (i, sc, _) => if t.unions[i]! then some s!"congrArg {sc.decF} h{i}" else none
+      s!"((definedTask_of {if defined.length == 1 then s!"({defined[0]!})" else s!"⟨{", ".intercalate defined}⟩"}).trans {task})")
+
 /-- The covered targets of the program and the constructors of the others. -/
 private def certTargets (spawn : CertSpawn) (certified : Array Func) : Array CertTarget × Array String := Id.run do
   let mut covered := #[]
@@ -6174,7 +6218,8 @@ private def certTargets (spawn : CertSpawn) (certified : Array Func) : Array Cer
   for ((w, ctor, g, fields), kind) in spawn.targets.map (·, TaskKind.thread) ++ spawn.groups.map (·, .group) ++
       spawn.futures.map fun (w, ctor, g, fields, _) => ((w, ctor, g, fields), .future) do
     match certified.find? (·.name == w), fields.mapM (scalar? g), spawn.outside with
-    | some f, some fields, none => covered := covered.push { f, ctor, fields, kind }
+    | some f, some scalars, none => covered := covered.push
+        { f, ctor, fields := scalars, kind, wrapped := fields.map (isWrapped g), unions := fields.map (hasUnion g) }
     | _, _, _ => others := others.push ctor
   return (covered, others)
 
@@ -6184,7 +6229,7 @@ private def targetsCert (c : StructCtx) (spawn : CertSpawn) (T : String) (covere
     (others : Array String) (airName declOf : Func → String) (osEnv : Bool) : Array String := Id.run do
   let stuck := others.map fun c => s!"    | .{c} .. => none"
   let task := covered.map fun t =>
-    s!"    | {t.term t.vars (some "_")} => some ({str t.f.name}, {t.args})"
+    s!"    | {t.term t.vars (some "_")} => {t.task}"
   let arms := task ++ stuck
   let of (k : TaskKind) := covered.filter (·.kind == k)
   let (groups, futures) := (of .group, of .future)
@@ -6220,26 +6265,29 @@ private def targetsCert (c : StructCtx) (spawn : CertSpawn) (T : String) (covere
       | .thread => ("target? none", "target_ofTask")
       | .group => ("target? (some g)", "group_ofTask")
       | .future => ("future? p", "future_ofTask")
-    out := out ++ #[s!"theorem target_{t.stem declOf}{t.binders} :",
-      s!"    SpawnTargets.{of} {str t.f.name} {t.args} = some ({t.term t.vars} : {T}) :=",
-      s!"  {rule}{if futures.isEmpty then "" else "s"} (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl" ++
+    let (binders, args, vars, task) := t.spawned
+    out := out ++ #[s!"theorem target_{t.stem declOf}{binders} :",
+      s!"    SpawnTargets.{of} {str t.f.name} {args} = some ({t.term vars} : {T}) :=",
+      s!"  {rule}{if futures.isEmpty then "" else "s"} (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) {task} rfl" ++
         (if futures.isEmpty then "" else " rfl"), ""]
     if t.kind == .group then
-      out := out ++ #[s!"theorem eager_{t.stem declOf} (call : Oracle (Zig.ConcM {T})){t.binders} :",
-        s!"    eagerTask call ({t.term t.vars} : {T}) = discard (call {str t.f.name} {t.args}) := rfl", ""]
+      out := out ++ #[s!"theorem eager_{t.stem declOf} (call : Oracle (Zig.ConcM {T})){t.binders}{if t.hasUnion then s!" (h : {t.defined})" else ""} :",
+        s!"    eagerTask call ({t.term t.vars} : {T}) = discard (call {str t.f.name} {t.args}) := " ++
+          if t.hasUnion then "eagerTask_of (definedTask_of h)" else "rfl", ""]
     if t.kind == .future then
       let g := t.f
       let some sc := fieldScalar? g g.ret | continue
       let (d, w, x) := (declOf g, s!"(Func.resultTy {airName g})", s!"({sc.lean})")
       let D := c.dict g g.ret x
       let tree := if (namedDict? c.structNames g g.ret).isSome then s!"@asyncTree {T} {x} {D}" else "asyncTree"
-      let names := String.join ((t.vars.zip t.fields).toList.map fun (v, sc) => if sc.ignoresValue then "" else " " ++ v)
+      let names := String.join ((t.fields.zip t.wrapped).toList.zipIdx.map fun ((sc, wrapped), i) =>
+        if wrapped then s!" w{i} h{i}" else if sc.ignoresValue then "" else s!" c{i}")
       out := out ++ #[s!"theorem worker_{d} : SpawnTargets.worker {T} {str g.name} = some {w} := rfl",
         s!"theorem result_{d} : Stored {w}.func.noBody ({w}.func.types.size + 1) {w}.ret {sc.encF} {D} :=",
         s!"  (fun n : Nat => {storedTerm c g s!"{w}.func" (typeDepth g g.ret) g.ret}) {argFuel g g.ret}",
-        s!"theorem async_{d}{(t.binders.replace " (p : Zig.Ptr)" "")} (x : Zig.ConcM {T} {x}) :",
-        s!"    futureTask {str g.name} {t.args} ({sc.encF} <$> x) =",
-        s!"      Value.ofFuture {sc.encF} <$> StateT.lift ({tree} (fun p => {t.term t.vars}) x) := by",
+        s!"theorem async_{d}{(binders.replace " (p : Zig.Ptr)" "")} (x : Zig.ConcM {T} {x}) :",
+        s!"    futureTask {str g.name} {args} ({sc.encF} <$> x) =",
+        s!"      Value.ofFuture {sc.encF} <$> StateT.lift ({tree} (fun p => {t.term vars}) x) := by",
         s!"  obtain ⟨d, hd, hs, ha⟩ := result_{d}.resultEnc rfl",
         s!"  exact futureTask_via (by rw [worker_{d}]; exact hd) hs ha (fun p => target_{t.stem declOf} p{names}) x", ""]
   return out
@@ -6253,6 +6301,25 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
     s!"theorem tls_init : tlsOf program = {ns}.tlsInit := rfl", ""] else #[]
   for t in covered do
     let d := t.stem declOf
+    if t.hasUnion then
+      let names := t.definedNames
+      let rules := String.join (names.map (s!"↓{·}, "))
+      let task := s!"(definedTask_of {if names.length == 1 then names[0]! else s!"⟨{", ".intercalate names}⟩"})"
+      let run := match t.kind with | .thread => "runTask_thread" | .group => "runTask_group" | .future => "runTask_future"
+      let enter := if tls then "  rw [tls_init]\n  refine threadStorage_mono _ ?_\n" else ""
+      out := out ++ #[
+        s!"/-- A child that runs `{t.f.name}`: the generated dispatcher runs the same definition. The semantics has no run of a",
+        "captured tagged union whose payload is undefined. -/",
+        s!"theorem dispatch_{d}{t.binders} :",
+        s!"    Lean.Order.PartialOrder.rel ({child s!"({t.term t.vars} : {T})"}) ({ns}.dispatch {t.term t.vars}) := by",
+        s!"{enter}  by_cases h : {t.defined}",
+        s!"  · obtain ⟨{", ".intercalate names}⟩ := h",
+        s!"    rw [{run} (t := ({t.term t.vars} : {T})) {task} rfl rfl]"] ++
+        (if t.kind == .future then #[s!"    rw [worker_{declOf t.f}]", s!"    simp only [{ns}.dispatch, {rules}air_sem]",
+            s!"    exact futureChild_le fun a => completeTask_le result_{declOf t.f} rfl p a"]
+          else #[s!"    refine rel_of_eq ?_", s!"    simp only [{ns}.dispatch, {rules}Cert.discard_map, air_sem]"]) ++
+        #["  · rw [runTask_none (definedTask_not h)]", "    exact liftMem_stuck_le _", ""]
+      continue
     if t.kind == .future then
       out := out ++ #[
         s!"/-- A task of `Io.async` that runs `{t.f.name}`: the generated dispatcher runs the same definition and writes the",
@@ -6276,7 +6343,7 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
         else s!"  show ({run} : Zig.ConcM {T} Unit) = _",
       s!"  simp only [{ns}.dispatch, Cert.discard_map, air_sem]", ""]
   let arms := covered.map (fun t =>
-      s!"  | {t.term t.vars} => exact {if t.kind == .future then "" else "rel_of_eq "}({" ".intercalate
+      s!"  | {t.term t.vars} => exact {if t.kind == .future || t.hasUnion then "" else "rel_of_eq "}({" ".intercalate
         (s!"dispatch_{t.stem declOf}" :: t.kind.var?.toList ++
           (t.vars.zip t.fields).toList.filterMap fun (v, sc) => if sc.ignoresValue then none else some v)})") ++
     others.map fun c => s!"  | .{c} .. => exact " ++
@@ -6515,6 +6582,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (fun f => !(osCalls f).isEmpty) then "\nimport Air2Lean.CertOs" else "") ++
       (if registry then "\nimport Air2Lean.SemModels" else "") ++
       (if models.any (!calledDirectly program ·.func.name) then "\nimport Air2Lean.CertTaken" else "") ++
+      (if (certTargets parts.spawn frag).1.any (·.wrapped.any id) then "\nimport Air2Lean.CertSpawn" else "") ++
       (if frag.any hasFuture || !parts.spawn.futures.isEmpty then "\nimport Air2Lean.CertFuture" else "") ++
       (if frag.any fun f => !(packedTys f).isEmpty then "\nimport Air2Lean.CertPacked" else "") ++
       (if frag.any fun f => !(packedCasts f).isEmpty then "\nimport Air2Lean.CertPackedCast" else "") ++
