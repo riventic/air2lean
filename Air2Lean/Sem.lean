@@ -3483,7 +3483,7 @@ def onLanes₂ (n : Option Nat) (v w : Value) (k : Value → Value → MemM Valu
 def fastBinLane (fmt : FloatFmt) (op : FastBin) (v w : Value) : MemM Value := do
   let a ← StateT.lift (v.asExpr fmt)
   let b ← StateT.lift (w.asExpr fmt)
-  match ← fastBin floatCmp op a b with
+  match ← fastBin (fun op => floatCmp op) op a b with
   | .expr e => pure (.expr fmt e)
   | .bool b => pure (.bool b)
 
