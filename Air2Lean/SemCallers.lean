@@ -395,6 +395,7 @@ theorem asmOld (f : Func) (o : AsmSlot Value) : ReadCongr (Air2Lean.asmOld (asmO
   refine .ite ?_ (.pure _)
   split
   · exact (loadAs f ..).map _
+  · exact (lift _).map _
   · exact asmStuck
 
 theorem asmEnv : ∀ ws, ReadCongr (Air2Lean.asmEnv ws)
@@ -434,7 +435,8 @@ theorem asmFinish (f : Func) (outs : List (AsmSlot Value)) (olds : List (Option 
   .ite ((asmWriteRegions _).bind fun _ => (lift _).bind fun _ => (asmStore ..).bind fun _ => .pure _) asmStuck
 
 /-- So does the step of an assembly block. -/
-theorem evalAsm (run : AsmRun) (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalAsm run f env i) := by
+theorem evalAsm (run : AsmRun) (f : Func) (env : Env) (cells : InstId → Option Value) (i : Inst) :
+    ReadCongr (Sem.evalAsm run f env cells i) := by
   unfold Sem.evalAsm
   split
   · refine (lift _).bind fun _ => (lift _).bind fun _ => ?_
@@ -660,6 +662,24 @@ theorem agreesS_retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) :
     · exact agreesS_pure _
     · exact agreesS_liftR _
 
+/-- An assembly block, with its writes of locals. -/
+theorem agreesS_asmStep (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
+    AgreesS E l r (asmStep run f env i) (asmStep run f env i) := by
+  have hwrites : ∀ vs, AgreesS E l r (asmWrites f vs) (asmWrites f vs) := by
+    intro vs
+    induction vs with
+    | nil => exact agreesS_pure _
+    | cons p vs ih =>
+      obtain ⟨_ | ⟨k, pt, path⟩, v⟩ := p
+      · exact ih
+      · exact agreesS_bind (agreesS_bind agreesS_get fun _ => agreesS_liftR _) fun _ =>
+          agreesS_bind (agreesS_modify _) fun _ => ih
+  unfold asmStep
+  split
+  · exact agreesS_bind agreesS_get fun _ => agreesS_bind (agreesS_liftMem (ReadCongr.evalAsm ..).agrees) fun _ =>
+      agreesS_bind (hwrites _) fun _ => agreesS_pure _
+  · exact agreesS_liftR _
+
 /-- Two rounds of a loop agree when their bodies do: the tick does not read the oracle. -/
 theorem agreesS_iteration (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
     (slots : List (InstId × Zig.Ptr)) {b₁ b₂ : SM α} (h : AgreesS E l r b₁ b₂) :
@@ -751,7 +771,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_retLoadVal ..
       | with_reducible exact agreesS_evalOs ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
-      | with_reducible exact agreesS_liftMem (ReadCongr.ite (.evalAsm ..) (.evalMem ..)).agrees
+      | with_reducible exact agreesS_asmStep ..
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_callFn prog f args slots h _ _ _
       | with_reducible exact agreesS_lift (h _ _)

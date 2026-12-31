@@ -3750,21 +3750,12 @@ def partTy? (f : Func) (t : TyId) (idx : Nat) : Option TyId :=
   | some (.tuple fields) => fields[idx]?
   | _ => none
 
-/-- `packedFieldOffset?` of a bit-pointer type `rt`, in both byte orders: the pointer is the address of the host
-and its bit offset counts from the host's lowest bit, whatever the byte order. `bitPtr?` has the bit-pointers of
-a little-endian target only, since an access through one reads the host's bytes; a field of a copied value reads
-none. -/
-def bitFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
-  let l := { f with dialect := { f.dialect with endian := .little } }
-  if (bitPtr? l rt).isSome then packedFieldOffset? l t idx rt else none
-
 /-- The type of the field `idx` of the struct, `packed` struct, tuple or union that a pointer of the type `t`
 points to, if `rt` is the type of a pointer to it that the field's offset aligns (`alignedAt`): a
 `struct_field_ptr` that a read-only copy may have (`copyAlloc`). A register local has only `cellField?`: its
 parts are places that a `store` writes one by one, which the fields of a union or a `packed` struct are not. -/
 def copyField? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option TyId :=
-  if (cellField? f t idx rt).isSome ||
-      ((fieldPtrOffset? f t idx rt).or (bitFieldOffset? f t idx rt)).any (alignedAt f t rt) then
+  if (cellField? f t idx rt).isSome || (fieldPtrOffset? f t idx rt).any (alignedAt f t rt) then
     ((pointee? f t).bind (partTy? f · idx)).filter (pointee? f rt == some ·)
   else none
 
@@ -5063,8 +5054,13 @@ termination_by structural l => l
 
 end
 
-/-- `op` uses `a` (directly, not in its nested bodies) at most as the pointer of `load`/`store`
-or in debug information. Every operation is listed: a new one needs a row here. -/
+/-- The operand `v` is the address of a place and uses `a` at most as that. -/
+def placeUse (a : InstId) : Val → Bool
+  | .inst _ => true
+  | v => clearOf a v
+
+/-- `op` uses `a` (directly, not in its nested bodies) at most as the pointer of `load`/`store`, as an output of an
+assembly block or in debug information. Every operation is listed: a new one needs a row here. -/
 def regUse (a : InstId) : Op → Bool
   | .arg _ | .alloc | .line _ | .dbg .. | .unreach | .trap | .«repeat» _ | .block _ | .loop _
   | .load _ | .retLoad _ => true
@@ -5104,7 +5100,8 @@ def regUse (a : InstId) : Op → Bool
   | .arrayToSlice x | .sliceFieldPtr _ x => clearOf a x
   | .vectorStoreElem x y z => clearOf a x && clearOf a y && clearOf a z
   | .runtimeNavPtr _ | .retAddr => true
-  | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf a)
+  -- An output of a block is a place that the block writes, as the pointer of a `store`; an input is a value.
+  | .asm _ _ _ outs ins => outs.toList.all (fun o => o.ref.all (placeUse a)) && ins.toList.all fun o => o.ref.all (clearOf a)
 
 mutual
 
@@ -5297,10 +5294,11 @@ either (`Value.ref`). The test is on the decoded AIR alone, like `regAlloc`, and
 use that is not listed leaves the `alloc` a block. -/
 
 /-- `op` uses `b` at most as the pointer of a `load`, or in debug information: as `regUse`, but for a write
-through it and a `ret_load`. -/
+through it, an assembly block's included, and a `ret_load`. -/
 def readUse (b : InstId) : Op → Bool
   | .store x y | .setUnionTag x y => clearOf b x && clearOf b y
   | .retLoad x => clearOf b x
+  | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)
   | op => regUse b op
 
 /-- The uses of an address of a read-only copy: a `load`, or a pointer to a part of it, the length of a slice
@@ -5773,16 +5771,44 @@ def asmOps (f : Func) : AsmOps Value where
   ofPtr := .ptr
   void := .void
 
-/-- An output of a block with the result type `rt`: its pointer, or none for the result. -/
-def asmOutput (f : Func) (env : Env) (rt : TyId) (o : AsmOperand) : Result (AsmSlot Value) :=
+/-- A part of a register local: the local, its pointer type and the path of the part (`Value.cell`). -/
+abbrev AsmCell := InstId × TyId × List Nat
+
+/-- The part of a register local that a pointer names, if it names one. -/
+def cellOf? (r : Result Value) : Option AsmCell :=
+  match r.run with
+  | some (.ok (.cell k pt path)) => some (k, pt, path)
+  | _ => none
+
+/-- The part of a register local that an output writes. -/
+def asmCell? (f : Func) (env : Env) (o : AsmOperand) : Option AsmCell :=
+  o.ref.bind fun r => cellOf? (operand f env r)
+
+/-- Is one of two paths the other's beginning? Then the two parts of a local have a part in common. -/
+def pathsMeet : List Nat → List Nat → Bool
+  | a :: as, b :: bs => a == b && pathsMeet as bs
+  | _, _ => true
+
+/-- Do the outputs of a block write parts of locals that have nothing in common? The order of two writes of a
+block is not fixed, and the translator refuses a block with two outputs in one local. -/
+def asmApart : List AsmCell → Bool
+  | [] => true
+  | c :: cs => cs.all (fun d => c.1 != d.1 || !pathsMeet c.2.2 d.2.2) && asmApart cs
+
+/-- An output of a block with the result type `rt`: the result, a part of a register local with its value in
+`cells` (`cellRead`), or memory. -/
+def asmOutput (f : Func) (env : Env) (cells : InstId → Option Value) (rt : TyId) (o : AsmOperand) :
+    Result (AsmSlot Value) :=
   match o.ref with
   | none => pure { op := { o with ref := none }, ty := rt }
   | some r => match (operandTy env r).bind (pointee? f) with
-    | some t => do
-      let (p, a) ← ptrOperand f env r
-      match layoutOf f t with
-      | some (size, _) => pure { op := { o with ref := none }, ty := t, place := some (p, a, size) }
-      | none => stuck
+    | some t => match asmCell? f env o with
+      | some c => pure { op := { o with ref := none }, ty := t, place := .cell (cellRead f t (cells c.1) c.2.2) }
+      | none => do
+        let (p, a) ← ptrOperand f env r
+        match layoutOf f t with
+        | some (size, _) => pure { op := { o with ref := none }, ty := t, place := .mem p a size }
+        | none => stuck
     | none => stuck
 
 def asmInput (f : Func) (env : Env) (o : AsmOperand) : Result (AsmSlot Value) :=
@@ -5792,17 +5818,43 @@ def asmInput (f : Func) (env : Env) (o : AsmOperand) : Result (AsmSlot Value) :=
     | none => stuck
   | none => stuck
 
-/-- An assembly block of the allowlist (`runAsm`), with the function that `run` gives it. A block without an
-entry is a device event of a device contract, whose meaning is its trace (stuck). -/
-def evalAsm (run : AsmRun) (f : Func) (env : Env) (i : Inst) : MemM Value :=
+/-- An assembly block of the allowlist (`runAsm`), with the function that `run` gives it, and the frame's cells
+before it: its value, and the new value of each output. A block without an entry is a device event of a device
+contract, whose meaning is its trace (stuck). -/
+def evalAsm (run : AsmRun) (f : Func) (env : Env) (cells : InstId → Option Value) (i : Inst) :
+    MemM (Value × List Value) :=
   match i.op with
   | .asm source _ clobbers outputs inputs => do
-    let outs ← StateT.lift (outputs.toList.mapM (asmOutput f env i.ty))
+    let outs ← StateT.lift (outputs.toList.mapM (asmOutput f env cells i.ty))
     let ins ← StateT.lift (inputs.toList.mapM (asmInput f env))
     match i.op.asmAllowEntry? f.dialect.arch with
     | some entry => runAsm (asmOps f) run f.types f.dialect entry source clobbers outs ins
     | none => StateT.lift stuck
   | _ => StateT.lift stuck
+
+/-- Write the outputs of a block that are parts of register locals, in output order, as a `store` does. -/
+def asmWrites [Monad M] [BodyMonad M Tgt] (f : Func) : List (Option AsmCell × Value) → StateT Frame M Unit
+  | [] => pure ()
+  | (none, _) :: rest => asmWrites f rest
+  | (some (k, pt, path), v) :: rest => do
+    let w ← (do liftR (cellWrite f pt ((← get).cells k) (some v) path))
+    modify (·.setCell k w)
+    asmWrites f rest
+
+/-- The parts of register locals that the outputs of a block write, in output order. -/
+def asmCells (f : Func) (env : Env) : Op → List (Option AsmCell)
+  | .asm _ _ _ outputs _ => outputs.toList.map (asmCell? f env)
+  | _ => []
+
+/-- An assembly block in a body: `evalAsm` on the frame, then the writes of its outputs that are locals. -/
+def asmStep [Monad M] [BodyMonad M Tgt] (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
+    StateT Frame M Value :=
+  if asmApart ((asmCells f env i.op).filterMap id) then do
+    let fr ← get
+    let r ← liftMem (evalAsm run f env fr.cells i)
+    asmWrites f ((asmCells f env i.op).zip r.2)
+    pure r.1
+  else liftR stuck
 
 /-- Why a block that a device contract declares has no meaning here. -/
 def deviceAsmReason : String :=
@@ -5813,15 +5865,15 @@ def asmOp : Op → Bool
   | _ => false
 
 /-- The value of an instruction without control flow or a call, in a body: an atomic op
-(`evalAtomic`), an assembly block (`evalAsm`), or `evalMem`'s. -/
+(`evalAtomic`), an assembly block (`asmStep`), or `evalMem`'s. -/
 def evalStep [Monad M] [BodyMonad M Tgt] (run : AsmRun) (f : Func) (env : Env) (i : Inst) : StateT Frame M Value :=
   if atomicOp i.op then liftC (evalAtomic f env i)
-  else if asmOp i.op then liftMem (evalAsm run f env i) else liftMem (evalMem f env i)
+  else if asmOp i.op then asmStep run f env i else liftMem (evalMem f env i)
 
 /-- Over memory only there is no atomic op. -/
 theorem evalStep_memM (run : AsmRun) (f : Func) (env : Env) (i : Inst) :
     (evalStep run f env i : SM Value) =
-      liftMem (if asmOp i.op then evalAsm run f env i else evalMem f env i) := by
+      if asmOp i.op then asmStep run f env i else liftMem (evalMem f env i) := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> first | rfl | (funext fr m; rfl)
 
@@ -6459,7 +6511,7 @@ def outside? : Op → Option String
   -- Atomic ops (stage 6, `evalAtomic`), in a concurrent body (`Zig.ConcM`).
   | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => none
   | .runtimeNavPtr .. => none
-  -- Assembly (`evalAsm`), and `@returnAddress`: a word of the oracle `Zig.returnAddress`.
+  -- Assembly (`asmStep`), and `@returnAddress`: a word of the oracle `Zig.returnAddress`.
   | .asm .. | .retAddr => none
 
 /-! ## Coverage: why an instruction is outside the fragment
@@ -8529,7 +8581,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr undefCast Env.hold_none
-  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? bitFieldOffset? fieldVal copyPart lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
+  onlyUses regUses readUses partStep cellStep fieldOf cellField? copyStep copyField? partTy? fieldVal copyPart lenStep sliceLenOf lenPart? Value.lenAs alignedAt cellFields? regUse placeUse clearOf clearOfs partUndef undefIn undefInAny Val.isUndef
   nanIn nanInAny floatBitsNaN_f16 floatBitsNaN_f32 floatBitsNaN_f64 floatBitsNaN_f80 floatBitsNaN_f128 memsetOp nanItem?
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo

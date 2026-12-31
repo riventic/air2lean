@@ -55,7 +55,7 @@
   "a bitcast outside the fragment":
    {"alloc-fba": 4, "const-bases": 24, "global-init": 9, "opaque-pointers": 4, "pointer-bytes": 24, "pointer-width": 16},
   "a byte local (`Zig.Bytes`)":
-   {"cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/threadsync": 5, "thread-rwlock": 4, "undef-locals": 1, "undef-values": 16},
+   {"cond-timed": 4, "event-reuse": 2, "event-timed": 4, "examples/threadsync": 5, "thread-rwlock": 4, "undef-locals": 6, "undef-values": 16},
   "a call through a pointer of functions of which only some carry a value as bytes":
    {"undef-values": 8},
   "a comparison of values that are no integers, enums, floats, pointers or packed structs of the fragment":
@@ -82,8 +82,6 @@
    {"cond-cancel": 6, "detached-threads": 4, "examples/iogroup": 3, "examples/layout": 4, "examples/sync": 37, "noreturn-variants": 10, "perf-budgets": 10, "pointer-width": 16, "two-locks": 15},
   "a load that nothing reads (`Zig.loadDiscardBytes`), whose undefined bytes only the semantics rejects":
    {"alloc-slots": 2, "error-tracing": 20, "runtime-tags": 8, "try-pointers": 140, "undef-values": 2},
-  "a local that an assembly block writes: `Locals` in the generated code, a stack block in the semantics":
-   {"asm-a64": 12, "asm-effects": 11, "asm-identity": 6, "examples/asm": 4, "perf-budgets": 1},
   "a local that the translator and the semantics place differently":
    {"address-reuse": 1, "alloc-arena": 45, "alloc-budget": 6, "alloc-fba": 12, "alloc-pools": 4, "alloc-slots": 4, "alloc-translated": 64, "alloc-wrappers": 4, "allocation-policy": 13, "architecture-audit": 2, "big-endian": 28, "build-modes": 2, "byte-sentinel": 4, "cond-broadcast": 2, "cond-cancel": 10, "cond-late": 6, "cond-timed": 2, "cond-timeout": 5, "deadline-budget": 2, "emit-large": 9, "enc-exactness": 1, "env-boundaries": 12, "event-reuse": 1, "event-timed": 2, "examples/layout": 10, "examples/lists": 7, "examples/sync": 14, "examples/threadsync": 1, "examples/variants": 5, "global-init": 2, "interfaces": 224, "io-open": 6, "io-threaded": 22, "lang-long-tail": 19, "loop-tactics": 16, "nan-bits": 2, "noalias": 1, "packed-casts": 17, "perf-budgets": 11, "pointer-atomics": 9, "pointer-bytes": 2, "pointer-width": 2, "union-values": 4},
   "a loop in a function with a parameter of a tagged union":
@@ -146,8 +144,6 @@
    {"emit-large": 3, "lang-long-tail": 16, "std-sha2": 8, "vector-layouts": 8},
   "a store of a constant with a NaN":
    {"big-endian": 24, "nan-bits": 4, "pointer-width": 4},
-  "a store of a type outside the fragment":
-   {"extern-abi": 1, "undef-locals": 6},
   "a store of a type outside the fragment: a float of another layout":
    {"pointer-width": 4},
   "a store of a type outside the fragment: a tuple":
@@ -223,7 +219,7 @@
   "an operand outside the fragment: an error constant":
    {"alloc-arena": 10, "alloc-budget": 6, "alloc-fba": 16, "alloc-pools": 1, "alloc-slots": 6, "alloc-translated": 32, "alloc-wrappers": 1, "allocation-policy": 9, "big-endian": 24, "byte-sentinel": 4, "emit-large": 6, "examples/lists": 9, "global-init": 15, "interfaces": 124, "loop-tactics": 6, "perf-budgets": 3, "pointer-atomics": 9, "pointer-width": 16, "try-pointers": 4, "undef-operands": 4},
   "an operand outside the fragment: an optional constant":
-   {"big-endian": 9, "examples/layout": 4, "extern-abi": 68, "global-init": 10, "lang-long-tail": 4, "opaque-pointers": 4, "perf-budgets": 1, "tuple-memory": 8, "undef-operands": 4},
+   {"big-endian": 9, "examples/layout": 4, "extern-abi": 69, "global-init": 10, "lang-long-tail": 4, "opaque-pointers": 4, "perf-budgets": 1, "tuple-memory": 8, "undef-operands": 4},
   "an operand outside the fragment: another constant":
    {"packed-casts": 16},
   "an overflow builtin on vectors":
@@ -261,7 +257,9 @@
   "starts with the owner check of a mutex unlock, which no AIR operation does":
    {"cond-timed": 2, "event-reuse": 2, "examples/threadsync": 4, "thread-rwlock": 4},
   "the address of a pointer to a function, whose type has no alignment in the export (not staged)":
-   {"pointer-bytes": 4}},
+   {"pointer-bytes": 4},
+  "the operand `d` of an assembly block is a pointer to a memory region":
+   {"asm-effects": 6}},
  "trusted-canon": {},
  "rejected": {
   "AIR_DECODE":
