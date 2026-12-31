@@ -6438,7 +6438,8 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
           match t.kind with
           | .thread => [s!"target_{t.stem declOf}"]
           | .group => [s!"target_{t.stem declOf}", s!"eager_{t.stem declOf}"]
-          | .future => [s!"async_{declOf t.f}", "captured"]
+          -- The full name: a function of the program can be called `captured`.
+          | .future => [s!"async_{declOf t.f}", "_root_.Air2Lean.Sem.captured"]
     let rhs := s!"{encMap s} <$> {genName f} {s.argNames}"
     let stmt := stepBudget f ++ #[
       s!"/-- `{f.name}`: the tree of the AIR semantics{if calls then ", with the generated program answering its calls," else " (under any call oracle)"} equals the generated definition's. -/",
@@ -6736,7 +6737,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   if let some f := funcs[0]? then
     for i in [:(plains.size + perList - 1) / perList] do
       let names := (plains.extract (i * perList) ((i + 1) * perList)).map str
-      lines := lines.push s!"theorem plain_{i} : plain {ioModelT f} [{", ".intercalate names.toList}] = true := by decide +kernel"
+      lines := lines.push s!"theorem plain_{i} : _root_.Air2Lean.Sem.plain {ioModelT f} [{", ".intercalate names.toList}] = true := by decide +kernel"
   let mut place := 0
   for (n, k) in callees.toArray.zipIdx do
     let some f := funcs[0]? | break

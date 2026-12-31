@@ -39,7 +39,14 @@ REFUSED = {'futures.awaitError', 'futures.cancelValue', 'futures_env.awaitRead'}
 REASON = 'a store of a type outside the fragment: an error of a declared set'
 # The functions of futureresults, each with why it has no certificate.
 AWAIT = 'calls `{}` on a future whose result has no rule in memory'
-RESULTS = {}
+DIFFERENT = 'calls `futureresults.anyOf` by `Io.async`, whose result has no rule or another one at the call'
+RESULTS = {
+    'awaitUnion': AWAIT.format('Io.Future(futureresults.Shape).await'),
+    'cancelUnion': AWAIT.format('Io.Future(futureresults.Shape).cancel'),
+    'awaitRow': AWAIT.format('Io.Future(futureresults.Row).await'),
+    'cancelMaybe': AWAIT.format('Io.Future(?error{Zero}!u32).cancel'),
+    'dropAny': DIFFERENT,
+}
 MUTATED = ('available', '0.17.1')
 # name -> (text of the certificate of `MUTATED`, its replacement, the theorem that must break first).
 CERT_MUTANTS = {
@@ -107,7 +114,7 @@ def main():
             _, cert, certified = test_lean.certify(args.binary, air, here, 'FutureResults', 'futureresults.')
             for name, reason in RESULTS.items():
                 assert f'futureresults.{name}' not in certified, (version, name)
-                assert re.search(rf'^\* `futureresults\.{name}`: {reason}$', cert.read_text(), re.M), (version, name)
+                assert re.search(rf'^\* `futureresults\.{name}`: {re.escape(reason)}$', cert.read_text(), re.M), (version, name)
             print(f'futures {version}: {len(RESULTS)} refusals by the type of the result')
         test_lean.together(checks)
     print('certificates of Io.async and Io.Future: passed')

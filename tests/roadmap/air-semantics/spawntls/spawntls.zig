@@ -1,5 +1,6 @@
 //! Children of every kind in a program with a `threadlocal` global: each makes its own instance first
-//! (`Sem.threadStorage`). The tasks of `std.Io` do not use it, as the translator demands (docs/generated-code.md). spawn_certificates.py checks the certificates.
+//! (`Sem.threadStorage`). The tasks of `std.Io` do not use it, as the translator demands (docs/generated-code.md).
+//! `plain` and `captured` are also names of the certificates' library, which must not mean the functions here. spawn_certificates.py checks the certificates.
 const std = @import("std");
 const Thread = std.Thread;
 const Io = std.Io;
