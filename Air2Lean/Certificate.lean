@@ -7,6 +7,7 @@ import Air2Lean.SemUnion
 import Air2Lean.SemArray
 import Air2Lean.CertBounds
 import Air2Lean.CertConst
+import Air2Lean.CertCoerce
 import Air2Lean.CertErrStore
 import Air2Lean.AsmCert
 import Air2Lean.CertAbi
@@ -837,6 +838,13 @@ def reprCastOk (f : Func) (s t : TyId) : Bool :=
     -- Of one Lean type the generated cast has one dictionary for both sides.
     ((scalar? f s).map (·.lean) != (scalar? f t).map (·.lean) || namedDict? #[] f s == namedDict? #[] f t)
 
+/-- Is a `bitcast` from the type `s` to the type `t` a coercion in memory (`Sem.coerces`) that the generated code writes
+as the operand: of one Lean type, with one encoding? -/
+def coerceOk (f : Func) (s t : TyId) : Bool :=
+  Sem.coerces f s t && Sem.Cert.coercesBy f s t && match scalar? f s, scalar? f t with
+    | some a, some b => a.lean == b.lean && a.encF == b.encF && a.decF == b.decF
+    | _, _ => false
+
 /-- Why an access of type `c` through a pointer of the type `t` that names a place (`Sem.place?`) is outside the
 fragment, or `none`. -/
 def placeReason? (f : Func) (t c : TyId) : Option String :=
@@ -937,7 +945,8 @@ partial def castWord (f : Func) (t : TyId) : String := match f.types[t]? with
   | some (.union _ layout _ _) => s!"a union ({layout})"
   | some (.tuple _) => "a tuple"
   | some (.optional c) => s!"an optional ({castWord f c})"
-  | some (.errorUnion ..) | some (.errorSet _) => "an error"
+  | some (.errorSet _) => "an error"
+  | some (.errorUnion _ c) => s!"an error union ({castWord f c})"
   | some (.ptr size ..) => if size == "slice" then "a slice" else if f.ptrTy t then "a pointer" else "a pointer of another kind"
   | _ => "another type"
 
@@ -1267,7 +1276,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     if f.laneTy i.ty then return ← laneVal a .void
     -- `@bitCast` of a packed struct, from one or to one: through the bits (`Sem.packedBitCast`).
     if let some s := a.constTy? <|> (match a with | .inst x => tyOfInst x | _ => none) then
-      if packedCast f s i.ty || reprCastOk f s i.ty then return ← vals [a]
+      if packedCast f s i.ty || reprCastOk f s i.ty || coerceOk f s i.ty then return ← vals [a]
       if packedStructTy f s || packedStructTy f i.ty then
         throw s!"inst {i.id}: a `@bitCast` between a packed struct and a type whose bits have no rule"
     -- A pointer `bitcast`, or `@bitCast` between integers of one width (`Sem.evalPure`).
@@ -1700,6 +1709,13 @@ def partReads (f : Func) : Array (Inst × TyId) :=
     | some (.inst a) => (tys[a]?.filter (isCarried f)).map (i, ·)
     | _ => none
 
+/-- The two types of each coercion in memory of `f` (`coerceOk`). -/
+def coercions (f : Func) : Array (TyId × TyId) :=
+  let tys := instTys f
+  ((allInsts f.body).filterMap fun i => match i.op with
+    | .bitcast _ a => ((valTy? tys a).filter (coerceOk f · i.ty)).map (·, i.ty)
+    | _ => none).toList.eraseDups.toArray
+
 /-- The two types of each `@bitCast` of `f` through the bits (`packedCast`). -/
 def packedCasts (f : Func) : Array (TyId × TyId) :=
   let tys := instTys f
@@ -1779,7 +1795,7 @@ floats' operations and a capped target's integers read from its dialect, the fun
 (`indirectFacts`), the conversions of its calls (`abiFacts`), the target and the flags of its calls of OS rows (`osFacts`), and the classes of its `alloc`s (`localFacts`), which `simp` would not find once the
 function is open. -/
 def folded (f : Func) : Bool := !(factTys f).isEmpty || !(partReads f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f || !(payloadPtrs f).isEmpty ||
-  !(pointerFacts f).isEmpty || !(laneCasts f).isEmpty ||
+  !(pointerFacts f).isEmpty || !(laneCasts f).isEmpty || !(coercions f).isEmpty ||
   !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome || callsIndirect f || !f.abiCalls.isEmpty ||
   !(osCalls f).isEmpty || (allInsts f.body).any (·.op matches .alloc) || AsmCert.hasBlocks f
 
@@ -3951,6 +3967,13 @@ def castMake (f : Func) (t : TyId) (lean b : String) : String × String :=
     | _, _ => other
   | _ => other
 
+/-- That each coercion in memory of `f` is one (`Air2Lean/CertCoerce.lean`), which its step then takes for the operand. -/
+def coerceFacts (f : Func) (air : String) : Array String :=
+  (coercions f).flatMap fun (s, t) => #[
+    s!"theorem {air}_coerces{s}_{t} (x : TyId) (hx : x = {s}) : Sem.coerces {air} x {t} = true :=",
+    s!"  Cert.coerces_of (s := {s}) (by decide +kernel) hx",
+    s!"attribute [local air_sem ↓] {air}_coerces{s}_{t}", ""]
+
 /-- What a `bitcast` of `f` from the type `s` to the type `t` asks before its rule: `Sem.coerces` of an array. `simp`
 opens that before a fact about it applies, so the fact is about what is left of it. -/
 def noCoercion (f : Func) (air : String) (s t : TyId) : Array String :=
@@ -4212,7 +4235,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   unless folded f do return packed
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air ++
-    bitPlaceFacts c f air ++ castMeaning f air ++ packedCastFacts c f air ++ reprCastFacts c f air ++ laneDecFacts f air ++ packedEqFacts f air ++
+    bitPlaceFacts c f air ++ coerceFacts f air ++ castMeaning f air ++ packedCastFacts c f air ++ reprCastFacts c f air ++ laneDecFacts f air ++ packedEqFacts f air ++
     osFacts c f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
@@ -6503,6 +6526,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => !(packedCasts f).isEmpty then "\nimport Air2Lean.CertPackedCast" else "") ++
       (if frag.any fun f => (packedCasts f).any fun (s, t) => lanedTy f s || lanedTy f t then "\nimport Air2Lean.CertLogicalCast" else "") ++
       (if frag.any fun f => !(reprCasts f).isEmpty then "\nimport Air2Lean.CertReprCast" else "") ++
+      (if frag.any fun f => !(coercions f).isEmpty then "\nimport Air2Lean.CertCoerce" else "") ++
       (if frag.any fun f => !(packedEqTys f).isEmpty then "\nimport Air2Lean.CertPackedEq" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
