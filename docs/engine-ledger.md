@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 380 rows, 98 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 380 rows, 97 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -80,7 +80,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [v01-lane-pointers](#row-v01-lane-pointers) | The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
 | [air-certificate-registries](#row-air-certificate-registries) | A translation with a model registry gets no certificate | V02, claude/v02-census (2026-12-26) | - | None: nothing works around it. |
 | [sem-os-rows](#row-sem-os-rows) | The interpreter has no arm for the OS rows | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
-| [sem-external-ops](#row-sem-external-ops) | The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
 | [whole-program-groups](#row-whole-program-groups) | Whole-program equality is not proved for a program with an `Io.Group` | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
 | [sem-io-in-memory](#row-sem-io-in-memory) | `std.Io` and `Io.Group` values have no bytes in the interpreter | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
 | [sem-modules-default-build](#row-sem-modules-default-build) | `lake build Air2Lean` does not build every `Air2Lean.Sem*` module | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
@@ -391,6 +390,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [zl-lane-store-nan](#row-zl-lane-store-nan) | A lane store wrote a NaN's payload as defined bytes |
 | [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets |
 | [sem-io-future](#row-sem-io-future) | The interpreter has no arm for `Io.async` and `Io.Future` |
+| [sem-external-ops](#row-sem-external-ops) | The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs |
 | [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it |
 | [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
@@ -3785,9 +3785,9 @@ Deletion plan: None: nothing works around it.
 <a id="row-sem-external-ops"></a>
 ### #sem-external-ops The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs
 
-Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
+Status: **closed**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632), inline assembly (PR #1667). Open: the flagged fast-math operations (MTH-09), which need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).
+Historical note: Done: registry models (PR #1624), `@returnAddress` and libm (PR #1632), inline assembly (PR #1667), and the flagged fast-math operations: the interpreter runs the lowered program, and `FastMath.lower` is a part of the trusted semantics (PR #1686, docs/air-semantics.md §Flagged floats).
 
 Request: Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).
 

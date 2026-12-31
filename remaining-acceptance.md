@@ -1135,7 +1135,9 @@ and the dispatcher writes the task's result into its record; no certificate rule
 A call through a pointer runs a registry model at its address, with the result type of a direct call or of the exported
 signature ([PR1676](https://github.com/riventic/air2lean/pull/1676)); refused with a reason: ledger
 `sem-model-auto-result`, `sem-model-beside-bytes`, `sem-translated-model-cut`.
-Open by function count: flagged float operations.
+Flagged float operations ([PR1686](https://github.com/riventic/air2lean/pull/1686)): the interpreter runs the program that
+`FastMath.lower` makes, on expressions (`Sem.Value.expr`), so that pass is a part of the trusted semantics of a program with
+them ([§Flagged floats](docs/air-semantics.md#flagged-floats)). Certificates over them are open (V02).
 
 ## V02 — Normalization and emission preservation
 
