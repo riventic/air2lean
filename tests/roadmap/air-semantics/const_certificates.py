@@ -32,7 +32,8 @@ PROGRAMS = [
              'argMade', f'pure {{ a := {WORD}, n := p0, b := {WORD} : Three }}',
              'do let b ← Zig.callM Zig.undefPtr; let a ← Zig.callM Zig.undefPtr; pure { a := a, n := p0, b := b : Three }'),
      }),
-    ([*(f'global-init/air-parts/{v}/x86_64-linux' for v in VERSIONS), 'global-init/air-parts/0.17.1/wasm32-freestanding',
+    # At Zig 0.14.1 the pointers of these stores are outside the fragment.
+    ([*(f'global-init/air-parts/{v}/x86_64-linux' for v in VERSIONS[1:]), 'global-init/air-parts/0.17.1/wasm32-freestanding',
       'global-init/air-parts/0.17.1/s390x-linux'], 'parts.',
      ['choiceA', 'choiceBytes', 'maybeA', 'resultB', 'storeChoice', 'storeChoiceBytes', 'storeMaybe', 'storeResult',
       'storeResultBytes', 'storeWords', 'uStoreMaybe', 'wordsLane'], [], {
