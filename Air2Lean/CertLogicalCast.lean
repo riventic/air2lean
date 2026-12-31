@@ -64,7 +64,7 @@ theorem foldParts_replicate {N : Nat} (d : PackedDict) (part : (d : PackedDict) 
       List.foldl_cons] at ih ⊢
     rw [ih, BitVec.or_assoc, packNat, ofNat_lane _ _ _ _ _ (part d v).isLt]
     congr 2
-    exact congrArg (· <<< o) (BitVec.ofNat_toNat ..).symm
+    exact congrArg (fun y : BitVec N => y <<< o) (BitVec.ofNat_toNat N (part d v)).symm
 
 /-- The bits of a field of `n` equal ones are the lane's. -/
 theorem lane_extract {n w N : Nat} (hN : N = n * w) (b : BitVec N) (i : Nat) (hi : i < n) :
@@ -293,9 +293,9 @@ theorem make_vbools (b : BitVec n) :
   (ofBits?_valid (E := Vec Bool n) (valid_arr (E := Bool) fun _ => rfl) _).trans (congrArg (pure <| Vec.mk ·) (toLanes_bools b))
 
 theorem bits_float {fmt : Zig.FloatFmt} (x : Zig.Float fmt) : Packed.toBits? x = Zig.Float.toBits? x := by
-  have hne : ¬ (0 : BitVec fmt.width) = BitVec.allOnes fmt.width := by cases fmt <;> decide
+  have hw : fmt.width ≠ 0 := by cases fmt <;> decide
   simp only [Packed.toBits?, Packed.defBits?, Packed.mask, Packed.toBits, Zig.Float.detMask, Zig.Float.toBits?]
-  by_cases h : x.isNaN = true <;> simp [h, hne]
+  by_cases h : x.isNaN = true <;> simp [h, hw]
 
 /-- A cast by the text of its two sides. -/
 theorem cast_both {A B : Type} [Packed A n] [Packed B n] {G : A → Result (BitVec n)} {F : BitVec n → Result B}
