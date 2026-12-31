@@ -1225,10 +1225,11 @@ CONSTANT_MUTANTS = {
         'constant-empty-length': (
             'none', '(⟨none, 16⟩ : Zig.Ptr), (0 : BitVec 64)', '(⟨none, 16⟩ : Zig.Ptr), (1 : BitVec 64)'),
         'constant-slice-length': (
-            'name', '.ret (.ok (⟨(⟨some 2, 0⟩ : Zig.Ptr), (4 ', '.ret (.ok (⟨(⟨some 2, 0⟩ : Zig.Ptr), (3 '),
-        'constant-slice-block': ('storeUnion', '8 p0 (.ok (⟨(⟨some 5, 0⟩', '8 p0 (.ok (⟨(⟨some 4, 0⟩'),
+            'name', '.ret (.ok (⟨(⟨some 3, 0⟩ : Zig.Ptr), (4 ', '.ret (.ok (⟨(⟨some 3, 0⟩ : Zig.Ptr), (3 '),
+        'constant-slice-block': ('storeUnion', '8 p0 (.ok (⟨(⟨some 6, 0⟩', '8 p0 (.ok (⟨(⟨some 5, 0⟩'),
         'constant-slice-argument': (
-            'pass', 'slices_size (.ok (⟨(⟨some 4, 0⟩ : Zig.Ptr), (4 ', 'slices_size (.ok (⟨(⟨some 4, 0⟩ : Zig.Ptr), (5 '),
+            'pass', 'slices_size (.ok (⟨(⟨some 5, 0⟩ : Zig.Ptr), (4 ', 'slices_size (.ok (⟨(⟨some 5, 0⟩ : Zig.Ptr), (5 '),
+        'constant-item-offset': ('pointers', '8 i1 (⟨some 0, 4⟩', '8 i1 (⟨some 0, 0⟩'),
     },
 }
 

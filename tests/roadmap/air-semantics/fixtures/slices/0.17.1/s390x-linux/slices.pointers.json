@@ -1,7 +1,7 @@
 {
  "schema": 12,
- "zig_version": "0.15.2",
- "target_endian": "little",
+ "zig_version": "0.17.1",
+ "target_endian": "big",
  "unchecked_ib": [
   "for_len",
   "copy_len",
@@ -10,22 +10,37 @@
   "slice_nonnull"
  ],
  "profile": {
-  "name": "abi64-le-v1",
-  "target_triple": "wasm32-freestanding-none",
-  "pointer_bits": 32,
-  "endian": "little",
-  "abi": "none",
-  "zig_version": "0.15.2",
+  "name": "abi64-be-v1",
+  "target_triple": "s390x-linux.5.10...7.2-musl",
+  "pointer_bits": 64,
+  "endian": "big",
+  "abi": "musl",
+  "zig_version": "0.17.1",
   "backend": "stage2_llvm",
-  "cpu": "lime1",
+  "cpu": "arch11",
   "features": [
-   "bulk_memory_opt",
-   "call_indirect_overlong",
-   "extended_const",
-   "multivalue",
-   "mutable_globals",
-   "nontrapping_fptoint",
-   "sign_ext"
+   "dfp_packed_conversion",
+   "dfp_zoned_conversion",
+   "distinct_ops",
+   "enhanced_dat_2",
+   "execution_hint",
+   "fast_serialization",
+   "fp_extension",
+   "high_word",
+   "interlocked_access1",
+   "load_and_trap",
+   "load_and_zero_rightmost_byte",
+   "load_store_on_cond",
+   "load_store_on_cond_2",
+   "message_security_assist_extension3",
+   "message_security_assist_extension4",
+   "message_security_assist_extension5",
+   "miscellaneous_extensions",
+   "population_count",
+   "processor_assist",
+   "reset_reference_bits_multiple",
+   "transactional_execution",
+   "vector"
   ],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
@@ -36,12 +51,12 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "constants.both",
+ "name": "slices.pointers",
  "module": "root",
  "src": {
-  "file": "constants.zig",
-  "module": "constants",
-  "decl_line": 71
+  "file": "slices.zig",
+  "module": "slices",
+  "decl_line": 48
  },
  "params": [],
  "noalias": [],
@@ -78,7 +93,7 @@
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 2,
-   "column": 21
+   "column": 23
   },
   {
    "id": 4,
@@ -92,7 +107,7 @@
      "ty": 5,
      "ptr": {
       "global": 0,
-      "off": 0
+      "off": 4
      }
     }
    ]
@@ -113,6 +128,13 @@
   },
   {
    "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 36
+  },
+  {
+   "id": 7,
    "tag": "store_safe",
    "ty": 1,
    "args": [
@@ -122,21 +144,21 @@
     {
      "ty": 5,
      "ptr": {
-      "global": 1,
+      "global": 0,
       "off": 0
      }
     }
    ]
   },
   {
-   "id": 7,
+   "id": 8,
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 2,
    "column": 5
   },
   {
-   "id": 8,
+   "id": 9,
    "tag": "ret_load",
    "ty": 6,
    "args": [
@@ -148,7 +170,7 @@
  ],
  "globals": [
   {
-   "name": "constants.table",
+   "name": "slices.numbers",
    "module": "root",
    "ty": 7,
    "const": true,
@@ -164,24 +186,8 @@
      {
       "ty": 8,
       "val": "8"
-     },
-     {
-      "ty": 8,
-      "val": "9"
      }
     ]
-   }
-  },
-  {
-   "name": "constants.other",
-   "module": "root",
-   "ty": 8,
-   "const": true,
-   "threadlocal": false,
-   "extern": false,
-   "init": {
-    "ty": 8,
-    "val": "11"
    }
   }
  ],
@@ -191,8 +197,8 @@
    "len": 2,
    "child": 5,
    "sentinel": false,
-   "abi_size": 8,
-   "abi_align": 4
+   "abi_size": 16,
+   "abi_align": 8
   },
   {
    "k": "void",
@@ -204,35 +210,35 @@
    "size": "one",
    "const": false,
    "child": 0,
-   "ptr_align": 4,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
-   "abi_size": 4,
-   "abi_align": 4
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "ptr",
    "size": "one",
    "const": false,
    "child": 5,
-   "ptr_align": 4,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
-   "abi_size": 4,
-   "abi_align": 4
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "int",
    "signed": false,
-   "bits": 32,
-   "abi_size": 4,
-   "abi_align": 4
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "ptr",
@@ -245,18 +251,18 @@
    "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
-   "abi_size": 4,
-   "abi_align": 4
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "noreturn"
   },
   {
    "k": "array",
-   "len": 3,
+   "len": 2,
    "child": 8,
    "sentinel": false,
-   "abi_size": 12,
+   "abi_size": 8,
    "abi_align": 4
   },
   {
@@ -265,6 +271,14 @@
    "bits": 32,
    "abi_size": 4,
    "abi_align": 4
+  }
+ ],
+ "projections": [
+  {
+   "global": 0,
+   "off": 4,
+   "path": [],
+   "tail": 4
   }
  ]
 }

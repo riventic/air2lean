@@ -48,7 +48,7 @@
  "src": {
   "file": "slices.zig",
   "module": "slices",
-  "decl_line": 25
+  "decl_line": 26
  },
  "params": [
   0
