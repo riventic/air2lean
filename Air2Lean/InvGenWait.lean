@@ -28,7 +28,7 @@ namespace Air2Lean.InvGen
 
 namespace Wait
 
-open Offer (Run norm show' mentions)
+open Offer (Run norm show' mentions conjuncts)
 
 /-- A case of a rule's postcondition: the answer, if the case is about one, and its operands. -/
 structure Case where
@@ -52,7 +52,7 @@ where
           else enumeration? (← inferType v)
         if let some vals := vals then
           return ← go ((← vals.mapM fun c => return (some c, ← whnfR (e.replaceFVar v c))).toList ++ todo) out
-    Retry.openConn taken e #[] #[] #[] fun facts atoms vars => go todo (out.push { ans?, facts, atoms, vars })
+    Retry.openConn taken e #[] #[] #[] fun facts atoms vars => go todo (out.push { ans?, facts := facts.flatMap conjuncts, atoms, vars })
 
 /-- What an iteration that goes round again does: the values that it changes with the new ones, the count and the terms
 that it keeps. -/
@@ -123,10 +123,10 @@ def define (ns body again f rule : Name) : MetaM (Option LoopOut) := do
   let vs := vars.filter (!props.contains ·)
   let over (e : Expr) : Bool := vs.any fun v => e.containsFVar v.fvarId!
   let prem ← props.mapM fun h => do norm (← inferType h)
-  let hyps := prem.filter over
+  let hyps := (prem.filter over).flatMap conjuncts
   Retry.openConn names P #[] #[] #[] fun preFacts atoms preVars => do
   unless preVars.isEmpty do return none
-  let hyps := hyps ++ preFacts
+  let hyps := hyps ++ preFacts.flatMap conjuncts
   withLocalDeclD `v (← inferType call.res) fun v => do
   cases names v (← norm (.app Q v)) fun cs => do
   let found ← cs.filterMapM fun c => return (← again? vs hyps atoms c).map (·, c)
