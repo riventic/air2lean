@@ -85,7 +85,7 @@ Counts from `coverage/<version>.json` (`scripts/coverage.py`). This is a source 
 
 ## Requirement register
 
-From [ROADMAP.md](../ROADMAP.md): 90 requirements, 85 complete, 2 partial, 1 open, 2 research. Only `complete` rows are finished; every other ID is current open work (acceptance in [remaining-acceptance.md](../remaining-acceptance.md)). A bounded merged slice does not complete a requirement.
+From [ROADMAP.md](../ROADMAP.md): 90 requirements, 86 complete, 1 partial, 1 open, 2 research. Only `complete` rows are finished; every other ID is current open work (acceptance in [remaining-acceptance.md](../remaining-acceptance.md)). A bounded merged slice does not complete a requirement.
 
 | Area | Complete | Partial | Open | Research |
 |---|---|---|---|---|
@@ -95,7 +95,7 @@ From [ROADMAP.md](../ROADMAP.md): 90 requirements, 85 complete, 2 partial, 1 ope
 | M: Memory and allocation | M01, M02, M03, M04, M05, M06 | — | — | — |
 | F: Floats | F01, F02, F03, F04, F05, F06 | — | — | — |
 | A: Inline assembly | A01, A02, A03 | — | — | — |
-| E: External boundaries | E01, E02, E04 | E03 | — | — |
+| E: External boundaries | E01, E02, E03, E04 | — | — | — |
 | P: Proof support | P01, P02, P03, P04, P05, P06, P07, P08 | — | P09 | — |
 | I: Integration and tooling | I01, I02, I03, I04, I05, I06, I07, I08, I09 | — | — | — |
 | V: Validation and trust | V03, V04, V05, V06 | — | — | V01, V02 |

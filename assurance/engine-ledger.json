@@ -3323,7 +3323,7 @@
    "title": "The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes",
    "status": "open",
    "requester": "V01, claude/v01-memdict (2026-12-26)",
-   "progress": "`Sem` reads and writes through pointers to a comptime-known lane and through bit-pointers at both byte orders (`Sem.place?`, `Air2Lean/SemPlace.lean`), stores a lane at a runtime index (`vector_store_elem`) and slices an optional many-pointer ([PR1627](https://github.com/riventic/air2lean/pull/1627)). Open: volatile pointers (a device's access: `layout.asVolatile` in 5 translations, 5 functions of `device_effects`) and the certificate rules for places (1075 functions with an access through a pointer outside the certificate fragment).",
+   "progress": "`Sem` reads and writes through pointers to a comptime-known lane and through bit-pointers at both byte orders (`Sem.place?`, `Air2Lean/SemPlace.lean`), stores a lane at a runtime index (`vector_store_elem`) and slices an optional many-pointer ([PR1627](https://github.com/riventic/air2lean/pull/1627)). PR #1704: accesses through a `volatile` pointer are events of the program's device (`ProgramEnv.device`). Open: the certificate rules for places (1006 functions with an access through a pointer outside the certificate fragment, 4 of them through a `volatile` one).",
    "request": "`bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3363,8 +3363,8 @@
    "title": "The interpreter has no arm for the OS rows",
    "status": "open",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). PR #1673: one certificate rule for all of these rows (`Cert.osRun_pure`), also in spawned functions that read the OS environment. Open: `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).",
-   "request": "A call that `FCtx.osCall` emits was outside `Sem`, so no function over a futex, clock or lock row of the OS had a certificate. What is left: `sched_getaffinity`.",
+   "progress": "PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). PR #1673: one certificate rule for all of these rows (`Cert.osRun_pure`), also in spawned functions that read the OS environment. PR #1704: `sched_getaffinity` too, in every function, from the answers of the program's environment (`ProgramEnv.os`). Open: its certificate in a sequential function.",
+   "request": "A call that `FCtx.osCall` emits was outside `Sem`, so no function over a futex, clock or lock row of the OS had a certificate. What is left: the certificate of `sched_getaffinity` in a sequential function.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
   },
@@ -3461,9 +3461,9 @@
   {
    "id": "premise-index-committed-fixtures",
    "title": "The compiled premises of the committed fixtures are not compared with the index",
-   "status": "open",
+   "status": "closed",
    "requester": "E03, claude/e03-compiled-premises (2026-12-26)",
-   "progress": "#1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. All 45 parts passed at d2f285b7fc and at ceede42c5b, both commits of main, with kernel replay and `theorem_universe.py combine` (2026-12-30). Closes together with E03.",
+   "progress": "DONE. #1613 and #1638: `audit` compares the compiled premises of the committed fixtures with the index, sees Lean reject the negative controls, bounds its memory and splits into parts. All 45 parts passed at d2f285b7fc and at ceede42c5b, both commits of main, with kernel replay and `theorem_universe.py combine` (2026-12-30). Passes again at 57ce7b71d7 (2026-12-31), which closes E03.",
    "request": "`premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600) gate-time translations. Every other indexed theorem file was audited by `theorem_universe.py audit`, whose report was not compared before #1613, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
