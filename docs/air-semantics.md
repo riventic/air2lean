@@ -115,6 +115,10 @@ The file first quotes every original function and validated model input with con
 terms (`Reify`), including bodies outside the proof fragment. The complete `program` owns
 lookup and derived classification. For each selected function `f`, `air_f` names that original
 function; native round-trip checks compare the complete program to the decoded golden AIR.
+A term that occurs more than once in the functions outside their bodies (a type, a layout, the target, the error
+table) is a definition of the certificate, `shared_<k>`, that the functions name (`Reify.quote`,
+`Air2Lean/ReifyShared.lean`): by unfolding, `source_<i>` is still the whole constructor term. Whole type tables are
+seldom equal, as a type names its parts by their places in the table of its function.
 One theorem `policies` states the step-policy table `program.tickPolicies` (every function's
 loop and entry ticks, the call groups and classifications computed once); each function's
 `tick_f` reads its entry (`Program.tickPolicy_of_tickPolicies`), and `policy_f`/`entry_f`/`frame_f` are
@@ -2233,6 +2237,25 @@ application, so it reached its recursion depth on the definition of a long quote
 `program` and every theorem depend. A certificate reduces its quoted functions and never runs them, so they are
 `noncomputable` now and nothing compiles them; `RoundTrip.lean`, which runs the committed ones, compiles copies of its
 own. The largest certificate of the two takes 9063 MiB and 442 s.
+
+On 2026-12-31 the equal parts of the quoted functions became definitions (`shared_<k>`), `callGen` a list, and the
+heartbeats of a step grow with every 4 instructions. The same ten certificates before and after, on one Linux host:
+
+| Certificate | Functions | Lean accepts | MiB | Seconds |
+|---|---|---|---|---|
+| `io-threaded/air-linux/0.17.1` | 21 | 21, 21 | 9008, 6497 | 418, 327 |
+| `global-init/air-threaded/0.17.1` | 17 | 17, 17 | 6918, 6201 | 270, 254 |
+| `std-sha2/air/linux/0.17.1` | 3 | 3, 3 | 7567, 7484 | 298, 286 |
+| `emit-large/air/fuzz_e108` | 16 | 16, 16 | 6308, 6125 | 117, 117 |
+| `undef-values/air/0.17.1` | 41 | 41, 41 | 4102, 3628 | 238, 197 |
+| `thread-rwlock/air/0.15.2` | 29 | 29, 29 | 3652, 3344 | 219, 199 |
+| `event-timed/air/0.15.2` | 25 | 25, 25 | 3065, 2911 | 148, 138 |
+| `alloc-translated/air/0.17.1/page-linux` | 12 | 12, 12 | 2812, 2618 | 110, 96 |
+| `struct-values/air/0.17.1` | 29 | 29, 29 | 2698, 2649 | 88, 82 |
+| `vector-layouts/air-strided-lanes/0.17.1` | 84 | 81, 84 | 6826, 8369 | 1152, 1067 |
+
+The strided lanes failed on heartbeats and recursion depth, not on memory; the proof that now finishes is their peak.
+What is left of `io-threaded` is the kernel evaluation of `policies` (ledger `kernel-long-type-names`).
 
 Samples of other fixtures found 2 more that Lean rejects: `kernels.int_mix` (ledger `cert-late-register`).
 

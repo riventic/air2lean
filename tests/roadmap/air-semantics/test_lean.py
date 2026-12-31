@@ -97,6 +97,17 @@ DEPS = certificate_check.census.load('lean-deps')
 QUERY = certificate_check.census.load('certificate-query')
 BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
 
+SHARED_LAYOUT = '''def shared_2 : @_root_.Air2Lean.Layout :=
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit SIZE)
+(@_root_.instOfNatNat
+(nat_lit SIZE))))
+'''
+
 # name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
 # designated mutants of assurance/mutation-map.json (V01; `sum-view-key` V02).
 MUTATIONS = {
@@ -119,6 +130,10 @@ MUTATIONS = {
                             'lookup_digitOrZero', 'once'),
     # The equation of a call's answer (`Sem.answer_at`) at another name's place.
     'gen-equation-place': ('Errors', 'answer_at gen_names 0 rfl args', 'answer_at gen_names 1 rfl args', 'gen_at_0', 'once'),
+    'callgen-equation-place': ('Pointers', 'answer_at callGen_names 0 rfl args', 'answer_at callGen_names 1 rfl args',
+                               'callGen_at_0', 'once'),
+    # The size of a layout that the functions share (`Reify.quote`): of an `i32`, 8 for 4 bytes.
+    'shared-layout-size': ('Pointers', *(SHARED_LAYOUT.replace('SIZE', size) for size in '48'), 'air_bumpOpt_layouts', 'once'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
     'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
     'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
@@ -241,7 +256,7 @@ BINDING_MUTANTS = {
     'renumber-wrong-function-metadata': 'native-renumber-binding: wrong function metadata rejected',
 }
 
-# The certificate embeds each function's AIR once, as a `source_<i>` term printed with explicit
+# The certificate embeds each function's AIR once, as a `source_<i>` term over its shared parts printed with explicit
 # names (`@_root_.Air2Lean.Op.arith …`); loop lemmas restate a body in the short form above.
 # `explicit` renders a short-form mutation text in the embedded term's syntax: every argument of
 # an application on a line of its own (`Reify.term`; one long line made the `.ilean` writer slow).
@@ -290,11 +305,19 @@ def explicit(short):
     return rendered
 
 
-def source_block(source, fn):
-    """The span of the `source_<i>` definition that `air_<fn>` names."""
-    name = re.search(rf'^def air_{re.escape(fn)} : _root_\.Air2Lean\.Func := (source_\d+)$', source, re.M)[1]
-    start = source.index(f'def {name} : _root_.Air2Lean.Func :=\n')
-    return start, source.index('\n\n', start)
+def source_block(source, fn, text):
+    """The span of the quotation that has `text` for the function `fn`: the `source_<i>` that `air_<fn>` names, or a
+    `shared_<k>` that it names."""
+    todo = re.findall(rf'^def air_{re.escape(fn)} : _root_\.Air2Lean\.Func := (source_\d+)$', source, re.M)
+    blocks = {}
+    while todo:
+        if (name := todo.pop()) not in blocks:
+            start = source.index(f'def {name} : ')
+            blocks[name] = start, source.index('\n\n', start)
+            todo += re.findall(r'\bshared_\d+\b', source[slice(*blocks[name])])
+    found = [span for span in blocks.values() if text in source[slice(*span)]]
+    assert len(found) == 1, (fn, text, len(found))
+    return found[0]
 
 
 LEAN_SLOTS = threading.Semaphore(1)  # `--jobs`: how many Lean processes run at once
@@ -388,10 +411,9 @@ def reject_mutant(name, source, old, new, theorem, scope, tmp):
         assert source.count(old) == 1, (name, theorem, old)
         mutated = source.replace(old, new)
     else:
-        # Mutate the theorem's own function where the certificate embeds its AIR: the
-        # `source_<i>` term that `air_<fn>` names.
+        # Mutate the theorem's own function where the certificate embeds its AIR (`source_block`).
         fn = re.sub(r'_(step|loop\d+_body)$', '', theorem)
-        start_def, end_def = source_block(source, fn)
+        start_def, end_def = source_block(source, fn, explicit(old))
         block = source[start_def:end_def]
         assert block.count(explicit(old)) == 1, (name, fn, old)
         mutated = source[:start_def] + block.replace(explicit(old), explicit(new)) + source[end_def:]
@@ -1591,6 +1613,8 @@ def check_round_trip():
     # RoundTrip's line per table: the complete original program binds the certified names.
     assert len(re.findall(r'original AIR terms and \d+ certified names bound', result.stdout)) == tables, \
         result.stdout
+    assert result.stdout.count('another shared layout rejected') == 1, result.stdout
+    log_kill(SELF, 'shared-layout-other', SELF)
     print(result.stdout, end='')
 
 

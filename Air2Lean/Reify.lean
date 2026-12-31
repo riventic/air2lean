@@ -108,10 +108,11 @@ parser). On one line a function's term was up to 324 000 characters long, and Le
 writer, which Lake runs for every module, converts each identifier's position by scanning its
 line from the start: `Proofs/Iogroup/AirCert.lean` took 31 s to elaborate and 420 s with
 `-i` (2026-11-24, x86_64-linux), 34 s with the same term one argument per line. -/
-private partial def term (e : Expr) (inApp : Bool := false) : Except String String :=
+partial def term (e : Expr) (inApp : Bool := false) : Except String String :=
   if let some split := splitList e then term split inApp else
   match e with
   | .const n _ => pure ("@_root_." ++ n.toString)
+  | .fvar x => pure x.name.toString  -- a definition of the certificate itself (`Reify.quote`)
   | .app f a => do
     let application := (← term f true) ++ "\n" ++ (← term a)
     pure (if inApp then application else "(" ++ application ++ ")")
@@ -123,6 +124,9 @@ private partial def term (e : Expr) (inApp : Bool := false) : Except String Stri
 /-- Every field and instruction of an original function, including outside the semantic
 certificate fragment. -/
 def func (f : Func) : Except String String := term (toExpr f)
+
+/-- Every instruction of a body, as `func` quotes it. -/
+def body (insts : Array Inst) : Except String String := term (toExpr insts)
 
 /-- Complete validated model bindings from the same translation invocation. Their symbol
 projection participates in the canonical memory analysis, rather than a separate list of
