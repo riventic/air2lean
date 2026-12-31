@@ -2912,7 +2912,7 @@ def constStoreReason (f : Func) (sh : CertShape) : Except String Unit := do
     throw "a store of a constant that the translator and the semantics write differently"
 
 /-- What a step of `f` rewrites its stores of constants by (`storesConst`): the store of the bytes, as the translator
-writes it. -/
+writes it, and that a constant has a NaN (`Sem.storeAs` asks). -/
 def constStoreFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
   let stores := ((c.constStores.find? (·.1 == f.name)).map (·.2)).getD #[]
   let tys := instTys f
@@ -2931,6 +2931,9 @@ def constStoreFacts (c : StructCtx) (f : Func) (air : String) : Array String := 
           "Cert.memsetOp_bytes (by decide +kernel) (by decide +kernel) (by decide +kernel) env t p n al")
       | _ => none) | continue
     names := names ++ [s!"{air}_constStore{i.id}"]
+    if let .store _ v := i.op then if Sem.nanIn f.noBody v then
+      names := names ++ [s!"{air}_nanIn{i.id}"]
+      out := out.push s!"theorem {air}_nanIn{i.id} : nanIn {air}.noBody {printVal v} = true := by decide +kernel"
     out := out.push s!"theorem {air}_constStore{i.id} {args} :\n    {stmt} :=\n  {proof}"
   if names.isEmpty then return #[]
   let all := " ".intercalate names
