@@ -592,9 +592,15 @@ Excluded, each with its reason:
 * a load of a type with one of these in it: a slice, a vector, a tagged union, a struct without fields, a declared
   error set that is no error union's;
 * a local that the generated code holds as bytes in a register (`Func.raw.locals`);
-* a call through a pointer of functions of which only some take or return bytes;
-* an `undefined` pointer in an operand: the interpreter reads its word (`Sem.undefPtrProgram`), but no certificate is
-  over that AIR yet.
+* a call through a pointer of functions of which only some take or return bytes.
+
+An `undefined` single- or many-item pointer in an operand (`page_allocator.ptr`) is an arbitrary pointer on both sides:
+the generated code reads a word for it (`(← Zig.undefPtr)`), in operand order, and the certificate is over the AIR in
+which `Sem.undefPtrProgram` writes that read as an instruction, the cast of the `undefined` pointer to its own type. The
+constant around the pointer is made of its parts there, so the rules of `aggregate_init`, `wrap_optional`,
+`wrap_errunion_payload` and `union_init` hold for a constant of any depth, and the cast needs one fact, that it is
+such a read (`undefCast`, `Certificate.pointerFacts`). The certificate's report lists these functions too: the pass is
+trusted for them. An argument that no function reads (`Zig.undefArg`) has no certificate.
 
 ### Floats
 
@@ -1184,7 +1190,8 @@ is no earlier function that `Sem` could run; it is `partial` as well, so that th
 
 A function has no `_raw` theorem, and the section says why, where a rewrite of it or of a callee has no
 binding (its `trusted-Canon` line), or where the rewrites changed a step policy. Neither has one whose values with
-undefined parts are carried as bytes: `Sem.carryProgram` has no theorem, so `rawProgram` holds that function after the
+undefined parts are carried as bytes, or which reads a word for an `undefined` pointer: `Sem.carryProgram` and
+`Sem.undefPtrProgram` have no theorem, so `rawProgram` holds that function after the
 pass. Nor has a function outside `Zig.ConcM` that can call the environment through a pointer. A program where
 `rawAlike` does not hold has that reason for each function. The section never costs a certificate its other theorems
 (`tests/roadmap/air-semantics/RawReasons.lean`, `lake env lean --run`). The theorems over all schedules
@@ -2457,7 +2464,8 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
   (SEM-06, and the premises of `docs/premises.md` for the primitives);
 * `Sem.panicOf?`, the literal panic-handler table (the translator's `panicErrorFor?` for the
   same names);
-* `Sem.carryProgram`, for the functions that the report lists as carrying a value with undefined parts
+* `Sem.carryProgram`, for the functions that the report lists as carrying a value with undefined parts, and
+  `Sem.undefPtrProgram`, for those it lists as reading a word for an `undefined` pointer
   ([§Values with undefined parts](#values-with-undefined-parts));
 * `FastMath.lower`, for a program with flagged float operations ([§Flagged floats](#flagged-floats)).
 
