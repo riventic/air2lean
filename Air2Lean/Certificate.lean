@@ -6244,10 +6244,13 @@ private def targetsCert (c : StructCtx) (spawn : CertSpawn) (T : String) (covere
         s!"  exact futureTask_via (by rw [worker_{d}]; exact hd) hs ha (fun p => target_{t.stem declOf} p{names}) x", ""]
   return out
 
-/-- The dispatch equations and the statement about whole runs, after `runConc_le_gen`. -/
+/-- The dispatch equations and the statement about whole runs, after `runConc_le_gen`. `tls`: the program has
+`threadlocal` globals, and a child makes its own instances around its function (`Sem.threadStorage`). -/
 private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : Array String)
-    (declOf : Func → String) : Array String := Id.run do
-  let mut out := #[]
+    (declOf : Func → String) (tls : Bool) : Array String := Id.run do
+  let child (t : String) := if tls then s!"threadStorage (tlsOf program) (runTask genC {t})" else s!"runTask genC {t}"
+  let mut out := if tls then #["/-- The `threadlocal` globals of the program, with their initial bytes, are those of the generated dispatcher. -/",
+    s!"theorem tls_init : tlsOf program = {ns}.tlsInit := rfl", ""] else #[]
   for t in covered do
     let d := t.stem declOf
     if t.kind == .future then
@@ -6263,22 +6266,25 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
         s!"  exact futureChild_le fun a => completeTask_le result_{declOf t.f} rfl p a", ""]
       continue
     let run := s!"discard (genC {str t.f.name} {t.args})"
+    let run := if t.kind == .group then s!"Zig.ConcM.groupTask g ({run})" else run
     out := out ++ #[
       s!"/-- A {if t.kind == .group then "task" else "thread"} spawned for `{t.f.name}` runs it on the captured arguments: the generated dispatcher runs",
       "the same definition. -/",
       s!"theorem dispatch_{d}{t.binders} :",
-      s!"    runTask genC ({t.term t.vars} : {T}) = {ns}.dispatch {t.term t.vars} := by",
-      s!"  show ({if t.kind == .group then s!"Zig.ConcM.groupTask g ({run})" else run} : Zig.ConcM {T} Unit) = _",
+      s!"    {child s!"({t.term t.vars} : {T})"} = {ns}.dispatch {t.term t.vars} := by",
+      if tls then s!"  rw [tls_init]\n  show Zig.ConcM.tlsThread {ns}.tlsInit ({run} : Zig.ConcM {T} Unit) = _"
+        else s!"  show ({run} : Zig.ConcM {T} Unit) = _",
       s!"  simp only [{ns}.dispatch, Cert.discard_map, air_sem]", ""]
   let arms := covered.map (fun t =>
       s!"  | {t.term t.vars} => exact {if t.kind == .future then "" else "rel_of_eq "}({" ".intercalate
         (s!"dispatch_{t.stem declOf}" :: t.kind.var?.toList ++
           (t.vars.zip t.fields).toList.filterMap fun (v, sc) => if sc.ignoresValue then none else some v)})") ++
-    others.map fun c => s!"  | .{c} .. => exact liftMem_stuck_le _"
-  out := out ++ #[s!"theorem dispatch_le (t : {T}) : Lean.Order.PartialOrder.rel (runTask genC t) ({ns}.dispatch t) := by"] ++
-    (if arms.isEmpty then #["  cases t"] else #["  match t with"] ++ arms) ++ #["",
-    "/-- No global is `threadlocal`: a child starts with its function. -/",
-    "theorem tls_none : tlsOf program = [] := rfl", "",
+    others.map fun c => s!"  | .{c} .. => exact " ++
+      if tls then "(by rw [tls_init]; exact threadStorage_mono _ (liftMem_stuck_le _))" else "liftMem_stuck_le _"
+  out := out ++ #[s!"theorem dispatch_le (t : {T}) : Lean.Order.PartialOrder.rel ({child "t"}) ({ns}.dispatch t) := by"] ++
+    (if arms.isEmpty then #["  cases t"] else #["  match t with"] ++ arms) ++ #[""] ++
+    (if tls then #[] else #["/-- No global is `threadlocal`: a child starts with its function. -/",
+      "theorem tls_none : tlsOf program = [] := rfl", ""]) ++ #[
     "/-- Whole runs, children included: each run of the AIR semantics of the certified functions that has a",
     "result, with every child run by the semantics too, has that result in the generated program. -/",
     "theorem whole_sound (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Zig.Mem) (name : String)",
@@ -6286,7 +6292,7 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
     "    (h : (Zig.Sched.run env (Sem.dispatch program table concTable) fuel o",
     s!"      (runConc {T} program table concTable name args) m₀).run = some r) :",
     s!"    (Zig.Sched.run env {ns}.dispatch fuel o (genC name args) m₀).run = some r :=",
-    "  program_le runConc_le_gen (fun t => by rw [tls_none]; exact dispatch_le t) env fuel o m₀ name args h", ""]
+    s!"  program_le runConc_le_gen {if tls then "dispatch_le" else "(fun t => by rw [tls_none]; exact dispatch_le t)"} env fuel o m₀ name args h", ""]
   return out
 
 /-- The registry models that `gen` names. -/
@@ -6407,7 +6413,7 @@ def concCert (program : Program) (c : StructCtx) (conc frag : Array Func) (model
     -- A proof for each item of `genCArms`, in their order.
     s!"    ⟨{",\n      ".intercalate armProofs.toList}⟩",
     s!"    fun _ _ => {if open_ then "rfl" else if registry then "others_of_empty (by decide +kernel)" else "others_of_plain rfl (by decide +kernel)"})", ""]
-  if spawn.outside.isNone then out := out ++ dispatchCert T ns covered others declOf
+  if spawn.outside.isNone then out := out ++ dispatchCert T ns covered others declOf (program.funcs.any (·.globals.any (·.threadlocal)))
   for f in conc do
     let d := declOf f
     let s := sig f

@@ -6334,7 +6334,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
       groups := groupTasks.map fun (nm, f, fields) => (nm, groupCtorName (leanOf nm), f, fields)
       futures := futures.map fun (nm, f, fields, r) => (nm, futureCtorName (leanOf nm), f, fields, r)
       outside :=
-        if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
+        if globals.any (·.tls) && !futures.isEmpty then
+          some "a task of `Io.async` makes no `threadlocal` globals of its own"
         else if !openTys.isEmpty then some "the program has an open interface"
         else none }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, device, groupLimits, asmDefs, globalIds := ids,
