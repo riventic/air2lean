@@ -6276,6 +6276,27 @@ theorem evalStep_memM (w : ProgramEnv) (f : Func) (env : Env) (i : Inst) :
   obtain ⟨id, ty, op⟩ := i
   cases op <;> first | rfl | (funext fr m; rfl)
 
+/-- Is `i` no step on a device in any program: neither an operation on a `volatile` pointer nor an assembly block? -/
+def plainStep (f : Func) (env : Env) (i : Inst) : Bool :=
+  match i.op with
+  | .load p | .store p _ | .ptrElemVal p _ | .fieldPtr p _ | .ptrAdd _ p _ | .elemPtr p _ =>
+    !(operandTy env p).any f.volatileTy
+  | .asm .. => false
+  | _ => true
+
+/-- `onEnv_closed` without its hypothesis on the program, for the statements about every program. -/
+theorem onEnv_plain [Monad M] [BodyMonad M Tgt] {w : ProgramEnv} {f : Func} {env : Env} {i : Inst}
+    (h : plainStep f env i = true) (other : StateT Frame M Value) : onEnv w f env i other = other := by
+  have hp : ∀ {p : Val} {mk : MemM Value → EnvStep} {step}, (!(operandTy env p).any f.volatileTy) = true →
+      deviceStep? w f env p mk step = none := fun h => deviceStep?_plain fun t ht => by simpa [ht] using h
+  obtain ⟨id, ty, op⟩ := i
+  have hn : envStep? w f env ⟨id, ty, op⟩ = none := by
+    cases op <;> first
+      | rfl
+      | exact Bool.noConfusion h
+      | (simp only [plainStep] at h; simp only [envStep?, hp h, ite_self])
+  rw [onEnv, hn]
+
 /-! ## Bound concurrent calls
 
 A call of a `std` function that the translator replaces by an operation of the thread model
@@ -9047,7 +9068,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   Frame.setCell_setCell Frame.setCell_comm id_eq Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
-  mem_memM mem_concM conc_concM targets_concM run_liftC evalStep onEnv_closed atomicOp asmOp
+  mem_memM mem_concM conc_concM targets_concM run_liftC evalStep onEnv_closed plainStep atomicOp asmOp
   callValue_call callFn_plain abiCall_empty callValue_bound threadRow callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
   place? laneAt? bitRule Func.placeTy Func.volatileTy Layout.laneBitPtr Layout.laneStridePtr bitPtr? fieldBaseOperand fieldPtrOffset? undefField packedStruct? Option.isSome_none
   packedVal? packedUnion? Option.orElse
@@ -9059,6 +9080,9 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOkIn errIn errUni
   errCast? errCast errSubset errInt? Zig.errorIn List.all_toArray'
   coerces reprApplies reprSide Bool.false_and
   tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some
+
+-- After `onEnv_closed`, which needs no look at the operands: a certificate's program is closed.
+attribute [air_sem low] onEnv_plain
 
 /-- Does `v` hold a pointer? -/
 def _root_.Air2Lean.Sem.Value.isPtr : Value → Bool
