@@ -10,7 +10,7 @@ import Air2Lean.AsmCert
 import Air2Lean.CertAbi
 import Air2Lean.SemCarry
 import Air2Lean.SemCarried
-import Air2Lean.Reify
+import Air2Lean.ReifyShared
 import Air2Lean.PolicyCert
 
 /-!
@@ -3286,6 +3286,12 @@ def nesting (text : String) : Nat :=
   (text.foldl (init := (0, 0)) fun (depth, deepest) c =>
     if c == '(' then (depth + 1, max deepest (depth + 1)) else (if c == ')' then depth - 1 else depth, deepest)).2
 
+/-- The recursion depth of the definition of the quoted `term`: one level per list element, so the constant of a vector
+of 300 lanes is past the default depth. -/
+def deepOption (term : String) : String :=
+  let depth := nesting term
+  if depth ≤ 100 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
+
 /-- The levels, in units of 8, that a comparison of names takes: some for each character. A name of up to 100 stays
 within the default depth. -/
 def nameLevels (names : Array String) : Nat :=
@@ -6286,12 +6292,14 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     return "\n".intercalate lines.toList ++ "\n"
   -- Reify the complete original input, including unsupported functions. Its graph and
   -- effects are never recomputed from the smaller certificate fragment.
-  for f in funcs, index in [:funcs.size] do
-    let source ← (Reify.func f).mapError (s!"source-program quotation for {f.name}: " ++ ·)
-    -- One level per list element: the constant of a vector of 300 lanes is past the default depth.
-    let depth := nesting source
-    let deep := if depth ≤ 100 then "" else s!"set_option maxRecDepth {512 + 8 * depth} in\n"
-    lines := lines.push s!"{deep}noncomputable def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
+  let quoted ← (Reify.quote funcs).mapError ("source-program quotation: " ++ ·)
+  for (name, type, term) in quoted.defs do
+    lines := lines.push s!"{deepOption term}noncomputable def {name} : {type} :=\n{term}\n"
+  -- The proof about a function that is not `folded` has its AIR open.
+  unless quoted.defs.isEmpty || frag.all folded do
+    lines := lines.push s!"attribute [local air_sem] {" ".intercalate quoted.names.toList}\n"
+  for source in quoted.funcs, index in [:funcs.size] do
+    lines := lines.push s!"{deepOption source}noncomputable def source_{index} : _root_.Air2Lean.Func :=\n{source}\n"
   let bindings ← Reify.models program.models
   let sources := (Array.range funcs.size).map fun index => s!"source_{index}"
   let blocks := frag.filter AsmCert.hasBlocks
