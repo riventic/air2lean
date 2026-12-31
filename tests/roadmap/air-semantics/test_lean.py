@@ -896,7 +896,8 @@ def certify_some(binary, air, prefix, names, tmp, namespace):
 
 def reject_together(mutants, gen, cert, tmp):
     """Every function of `mutants` (name -> (function, text, mutated text)) is changed at once in the generated
-    module `gen`: its certificate `cert` fails at exactly their theorems."""
+    module `gen`: its certificate `cert` fails at exactly their step theorems. In place of a function, a tuple names
+    the theorems."""
     text = gen.read_text()
     for name, (_, old, _) in mutants.items():
         assert text.count(old) == 1, (name, old)
@@ -904,10 +905,11 @@ def reject_together(mutants, gen, cert, tmp):
     gen.write_text(re.sub('|'.join(map(re.escape, changed)), lambda m: changed[m[0]], text))
     compile_module(gen, tmp)
     failed = failed_theorems(cert, run_certificate(cert, tmp))
-    assert failed == {f'{fn}_step' for fn, _, _ in mutants.values()}, failed
-    for name, (fn, _, _) in mutants.items():
+    theorems = {name: (f'{fn}_step',) if isinstance(fn, str) else fn for name, (fn, _, _) in mutants.items()}
+    assert failed == set(sum(theorems.values(), ())), failed
+    for name, at in theorems.items():
         log_kill(SELF, name, SELF)
-        print(f'generated mutant {name}: {fn}_step rejected')
+        print(f'generated mutant {name}: {", ".join(at)} rejected')
 
 
 def check_union_values(binary, tmp):

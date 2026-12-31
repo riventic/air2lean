@@ -20,11 +20,61 @@ import test_lean  # noqa: E402
 
 UNIONS = test_lean.ROOT / 'tests/roadmap/air-semantics/fixtures/union_results'
 EXPORTS = 12  # 4 Zig versions, 3 targets
-# The functions without a certificate, and a word of the reason.
+# The functions without a certificate, and the reason.
+FOR_UNION = 'calls `union_results.%s` for a tagged union, which %s'
 EXCLUDED = {
-    'useFound': 'calls `union_results.found` for a tagged union, which has a loop',
-    'useDown': 'calls `union_results.down` for a tagged union, which calls itself for one',
-    'down': 'calls `union_results.down` for a tagged union, which calls itself for one',
+    'placed': 'a local that the translator and the semantics place differently',
+    'turned': 'a tagged union in the state of a loop, or in its result',
+    'useFound': FOR_UNION % ('found', 'has a loop'),
+    'useSized': FOR_UNION % ('sized', 'has a slice parameter'),
+    'useDown': FOR_UNION % ('down', 'calls itself for one'),
+    'down': FOR_UNION % ('down', 'calls itself for one'),
+}
+# name -> (function or theorems, text of the generated module of the export `MUTATED`, its replacement).
+MUTATED = '0.17.1/x86_64-linux'
+MUTANTS = {
+    # The result is no defined value, so a caller may not use that it is one.
+    'union-result-undefined': (('stored_defined', 'stored_step'), 'pure (Side.right p1)', 'pure (Side.undef_right p1 [])'),
+    'union-results-swapped': ('again', 'pick i2 i3 i4', 'pick i3 i2 i4'),
+    'union-result-other-field': ('useMaybe', '(Side.get_right v1)', '(Side.get_left v1)'),
+    'union-payload-other-error': ('useTried', '(.error i3)', '(.error "Other")'),
+    'union-item-other-place': ('itemAt', '(p0.elem 8 p1)', '(p0.elem 4 p1)'),
+    'union-result-concurrent': ('useShared', '(Side.get_left i1)', '(Side.get_right i1)'),
 }
 
 test_lean.SELF = 'tests/roadmap/air-semantics/union_certificates.py'
+
+
+def check(gen, cert, here, export):
+    test_lean.check_module(gen, cert, here)
+    print(f'results with a tagged union {export}: the certificates check')
+    if export == MUTATED:
+        test_lean.reject_together(MUTANTS, gen, cert, here)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('binary', type=Path)
+    parser.add_argument('--jobs', type=int, default=1, help='Lean processes at once')
+    args = parser.parse_args()
+    test_lean.LEAN_SLOTS = threading.Semaphore(args.jobs)
+    with tempfile.TemporaryDirectory() as tmp:
+        checks = []
+        for air in sorted(p for p in UNIONS.glob('*/*') if p.is_dir()):
+            export = f'{air.parent.name}/{air.name}'
+            here = Path(tmp) / export
+            here.mkdir(parents=True)
+            gen, cert, certified = test_lean.certify(args.binary, air, here, 'UnionResults', 'union_results.')
+            names = {p.stem.removeprefix('union_results.') for p in air.glob('*.json')}
+            text = cert.read_text()
+            assert {n.removeprefix('union_results.') for n in certified} == names - EXCLUDED.keys(), (export, certified)
+            for name, reason in EXCLUDED.items():
+                assert re.search(rf'^\* `union_results\.{name}`: .*{re.escape(reason)}', text, re.M), (export, name)
+            checks.append((check, gen, cert, here, export))
+        assert len(checks) == EXPORTS, 'an export is gone'
+        test_lean.together(checks)
+    print('certificates of functions that take a tagged union from a call, a payload or a slice: passed')
+
+
+if __name__ == '__main__':
+    main()
