@@ -29,7 +29,7 @@
  {
   "name": "wait-other-answer",
   "def": "answer.loop1.credits.post",
-  "old": "v = (7 : BitVec 32)",
+  "old": "v = (7 : BitVec (32 : Nat))",
   "new": "v = (0 : BitVec 32)",
   "in": [
    "answer_spec"
