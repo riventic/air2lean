@@ -84,10 +84,36 @@ pub fn repeated(p: *const [4]u32, n: usize) usize {
 pub fn payload(p: *E!u32) E!*u32 {
     return &(try p.*);
 }
+/// The load is after another step and is the last one.
+pub fn unwrapped(p: ?*const Row) void {
+    _ = p.?.*;
+}
+/// Its bytes are in the state at a `try`, whose cases the proof splits.
+pub fn tried(p: *const Row, q: *E!u32) E!u32 {
+    _ = p.*;
+    const v = &(try q.*);
+    v.* = 3;
+    return v.*;
+}
+/// The cases of a switch are the generated function's.
+pub fn switched(p: *const Row, m: Mode) u32 {
+    _ = p.*;
+    return switch (m) {
+        .off => 1,
+        .on => 5,
+        .auto => 7,
+    };
+}
 /// Concurrent, by its atomic operation.
-pub fn published(p: *const Row, done: *u32) void {
+pub fn published(done: *u32, p: *const Row) void {
     _ = p.*;
     @atomicStore(u32, done, 1, .release);
+}
+pub fn announced(p: ?*const Row, q: *E!u32, done: *u32) E!u32 {
+    _ = p.?.*;
+    const v = &(try q.*);
+    @atomicStore(u32, done, 1, .release);
+    return v.*;
 }
 comptime {
     _ = &word;
@@ -110,5 +136,9 @@ comptime {
     _ = &caller;
     _ = &repeated;
     _ = &payload;
+    _ = &unwrapped;
+    _ = &tried;
+    _ = &switched;
     _ = &published;
+    _ = &announced;
 }

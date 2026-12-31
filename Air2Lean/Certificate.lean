@@ -3410,6 +3410,15 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
 def loadedUnions (f : Func) : Array TyId := (readTys f).filter (definedLoad f)
 
+/-- The alternatives of `closeAlts` at a load that nothing reads (`Air2Lean/SemDiscard.lean`): the copy is in the state
+of the rest, which reads it nowhere. The sides of an `enumSwitch` are swapped (`flatStep`). -/
+def discardAlts (f : Func) (conc : Bool) : Array String :=
+  if !hasCarried f then #[] else
+  let rule (name vars : String) :=
+    let term := if enumSwitch f then s!"({name} fun {vars} => Eq.symm ?_).symm" else s!"{name} fun {vars} => ?_"
+    s!"    | (with_reducible refine {term}; try dsimp only)"
+  if conc then #[rule "discard_congrC" "_"] else #[rule "discard_congr" "_ _", rule "discard_congr_map" "_ _"]
+
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), at a `try` the two
 cases of its error union, a called function's answer, and the cases of an `enumSwitch`. The value and memory
@@ -3419,7 +3428,7 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
     Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   let bind := "    | (refine bind_congr fun _ => ?_)"
-  boundsStep f conc ++
+  boundsStep f conc ++ discardAlts f conc ++
   (loadedUnions f).map (fun t => s!"    | (refine bind_congr_result fun _ h => ?_; replace h := {air}_loaded{t} h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [↓h, {set}])") ++
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
     (if hasTry f || enumSwitch f then
@@ -3433,7 +3442,7 @@ def flatStep (f : Func) (set : String) (opt : String := "") (air : String := "")
     Array String :=
   #[s!"  simp{stepOpt opt} only [{set}]"] ++
     (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
-    if enumSwitch f || hasTry f || checksBounds f || !(loadedUnions f).isEmpty then
+    if enumSwitch f || hasTry f || checksBounds f || hasCarried f || !(loadedUnions f).isEmpty then
       #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt air conc
     else #[]
 

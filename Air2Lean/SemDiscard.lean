@@ -8,7 +8,8 @@ import Air2Lean.SemConc
 The generated code of a load that nothing reads checks the access and decodes no value (`Zig.loadDiscardBytes`).
 `Sem.carryProgram` gives such a load the type of plain bytes, an array of `u8`, so the interpreter copies the bytes
 and drops the copy. The copy of a `u8` never fails: an undefined byte stays undefined (`Zig.DecodesOrUndef`). So the
-two do the same, for every size and both byte orders (`copyAt_discard`, `liftMem_copyAt_discard`).
+two do the same, for every size and both byte orders (`copyAt_discard`, `liftMem_copyAt_discard`). Where a proof has
+opened the step before the copy is dropped, the two rests are compared for every copy (`discard_congr`).
 -/
 
 namespace Air2Lean.Sem
@@ -18,11 +19,12 @@ open Zig
 variable {Tgt α β : Type}
 
 /-- The copy gives bytes from every memory. -/
-def CopyGives (c : Bytes.Copy) : Prop := ∀ blocks bs, ∃ cs, c blocks bs = pure cs
+class CopyGives (c : Bytes.Copy) : Prop where
+  gives : ∀ blocks bs, ∃ cs, c blocks bs = pure cs
 
 /-- A copy as one value, of a type whose decode fails on undefined bytes only. -/
-theorem CopyGives.leaf [Enc α] [DecodesOrUndef α] : CopyGives (Bytes.Copy.leaf α) := by
-  intro blocks bs
+instance CopyGives.leaf [Enc α] [DecodesOrUndef α] : CopyGives (Bytes.Copy.leaf α) := by
+  refine ⟨fun blocks bs => ?_⟩
   have h : (∃ v : α, decodeLoad blocks bs = pure v) ∨ (decodeLoad blocks bs : Result α) = throw .unspecified := by
     rcases DecodesOrUndef.decode (T := α) bs with ⟨v, h⟩ | h
     · exact .inl ⟨v, by unfold decodeLoad; rw [h]; rfl⟩
@@ -39,67 +41,61 @@ theorem CopyGives.leaf [Enc α] [DecodesOrUndef α] : CopyGives (Bytes.Copy.leaf
   unfold Bytes.Copy.leaf
   rcases h with ⟨v, h⟩ | h <;> rw [h] <;> exact ⟨_, rfl⟩
 
-theorem CopyGives.items {c : Bytes.Copy} (h : CopyGives c) (n size : Nat) : CopyGives (Bytes.Copy.items n size c) := by
-  intro blocks bs
-  refine ⟨((Array.range n).map fun i => (h blocks (bs.extract (i * size) (i * size + size))).choose).flatten, ?_⟩
+instance CopyGives.items {c : Bytes.Copy} [h : CopyGives c] (n size : Nat) : CopyGives (Bytes.Copy.items n size c) := by
+  refine ⟨fun blocks bs =>
+    ⟨((Array.range n).map fun i => (h.gives blocks (bs.extract (i * size) (i * size + size))).choose).flatten, ?_⟩⟩
   unfold Bytes.Copy.items
   rw [show (fun i => c blocks (bs.extract (i * size) (i * size + size))) =
-    fun i => pure (h blocks (bs.extract (i * size) (i * size + size))).choose from funext fun i => (h _ _).choose_spec]
+    fun i => pure (h.gives blocks (bs.extract (i * size) (i * size + size))).choose from
+      funext fun i => (h.gives _ _).choose_spec]
   simp
 
-/-- A load whose copy is dropped checks the access and no more. -/
-theorem CopyGives.discard {c : Bytes.Copy} (h : CopyGives c) (size al : Nat) (p : Zig.Ptr) (k : MemM β) :
-    (copyAt size al p c >>= fun _ => k) = Zig.loadDiscardBytes size al p >>= fun _ => k := by
-  rw [Zig.loadDiscardBytes_eq]
-  simp only [copyAt, Zig.loadCopy, bind_assoc, pure_bind]
-  refine bind_congr fun bs => ?_
-  apply StateT.ext; intro m
-  obtain ⟨cs, hc⟩ := h m.blocks bs
-  simp only [StateT.run_bind, StateT.run_get, pure_bind, hc]
-  rfl
+/-- A big-endian integer decodes, or it has an undefined byte. -/
+instance decodesOrUndef_big (n : Nat) : @DecodesOrUndef (BitVec n) Zig.BigEndian.encBitVec :=
+  @DecodesOrUndef.mk _ Zig.BigEndian.encBitVec fun bs =>
+    DecodesOrUndef.decode (T := BitVec n) (bs.extract 0 ((n + 7) / 8)).reverse
 
-/-- `CopyGives.discard` in a concurrent function. -/
-theorem CopyGives.discardC {c : Bytes.Copy} (h : CopyGives c) (size al : Nat) (p : Zig.Ptr) (k : ConcM Tgt β) :
+variable {c : Bytes.Copy} [h : CopyGives c]
+
+/-- The rests of a run after a load that nothing reads, equal for every copy of its bytes. -/
+theorem discard_congr {size al : Nat} {p : Zig.Ptr} {m : Mem} {f : Array Byte × Mem → Result β} {g : Unit × Mem → Result β}
+    (hk : ∀ cs m', f (cs, m') = g ((), m')) :
+    (copyAt size al p c).run m >>= f = (Zig.loadDiscardBytes size al p).run m >>= g := by
+  rw [Zig.loadDiscardBytes_eq]
+  simp only [copyAt, Zig.loadCopy, StateT.run_bind, bind_assoc]
+  refine bind_congr fun r => ?_
+  obtain ⟨cs, hc⟩ := h.gives r.2.blocks r.1
+  simp only [StateT.run_get, pure_bind, hc]
+  exact hk cs r.2
+
+/-- `discard_congr` where the load is the last step. -/
+theorem discard_congr_map {size al : Nat} {p : Zig.Ptr} {m : Mem} {f : Array Byte × Mem → β} {g : Unit × Mem → β}
+    (hk : ∀ cs m', f (cs, m') = g ((), m')) :
+    f <$> (copyAt size al p c).run m = g <$> (Zig.loadDiscardBytes size al p).run m := by
+  rw [map_eq_pure_bind, map_eq_pure_bind]
+  exact discard_congr fun cs m' => congrArg pure (hk cs m')
+
+/-- A load whose copy is dropped checks the access and no more. -/
+@[air_sem] theorem copyAt_discard (size al : Nat) (p : Zig.Ptr) (k : MemM β) :
+    (copyAt size al p c >>= fun _ => k) = Zig.loadDiscardBytes size al p >>= fun _ => k := by
+  apply StateT.ext; intro m
+  rw [StateT.run_bind, StateT.run_bind]
+  exact discard_congr fun _ _ => rfl
+
+/-- `copyAt_discard` in a concurrent function. -/
+@[air_sem] theorem liftMem_copyAt_discard (size al : Nat) (p : Zig.Ptr) (k : ConcM Tgt β) :
     (ConcM.liftMem (copyAt size al p c) >>= fun _ => k) = ConcM.liftMem (Zig.loadDiscardBytes size al p) >>= fun _ => k := by
-  have h := congrArg (ConcM.liftMem (Tgt := Tgt)) (h.discard size al p (pure ()))
+  have h := congrArg (ConcM.liftMem (Tgt := Tgt)) (copyAt_discard (c := c) size al p (pure ()))
   rw [bind_pure_unit, Zig.Auto.liftMem_bind] at h
   rw [← h, bind_assoc]
   refine bind_congr fun _ => ?_
   rw [Zig.CNorm.liftMem_pure, pure_bind]
 
-/-! ## Plain bytes
-
-The dictionary of `u8` is the registered instance of the profile's byte order. -/
-
-/-- A big-endian integer decodes, or it has an undefined byte. -/
-theorem decodesOrUndef_big (n : Nat) : @DecodesOrUndef (BitVec n) Zig.BigEndian.encBitVec :=
-  @DecodesOrUndef.mk _ Zig.BigEndian.encBitVec fun bs =>
-    DecodesOrUndef.decode (T := BitVec n) (bs.extract 0 ((n + 7) / 8)).reverse
-
-theorem copyGives_bytes (n : Nat) : CopyGives (Bytes.Copy.items n 1 (Bytes.Copy.leaf (BitVec 8))) :=
-  CopyGives.leaf.items n 1
-
-theorem copyGives_bytesBig (n : Nat) :
-    CopyGives (Bytes.Copy.items n 1 (@Bytes.Copy.leaf (BitVec 8) Zig.BigEndian.encBitVec)) :=
-  (@CopyGives.leaf _ Zig.BigEndian.encBitVec (decodesOrUndef_big 8)).items n 1
-
-theorem copyAt_discard (n size al : Nat) (p : Zig.Ptr) (k : MemM β) :
-    (copyAt size al p (Bytes.Copy.items n 1 (Bytes.Copy.leaf (BitVec 8))) >>= fun _ => k) =
-      Zig.loadDiscardBytes size al p >>= fun _ => k := (copyGives_bytes n).discard size al p k
-
-theorem copyAt_discardBig (n size al : Nat) (p : Zig.Ptr) (k : MemM β) :
-    (copyAt size al p (Bytes.Copy.items n 1 (@Bytes.Copy.leaf (BitVec 8) Zig.BigEndian.encBitVec)) >>= fun _ => k) =
-      Zig.loadDiscardBytes size al p >>= fun _ => k := (copyGives_bytesBig n).discard size al p k
-
-theorem liftMem_copyAt_discard (n size al : Nat) (p : Zig.Ptr) (k : ConcM Tgt β) :
-    (ConcM.liftMem (copyAt size al p (Bytes.Copy.items n 1 (Bytes.Copy.leaf (BitVec 8)))) >>= fun _ => k) =
-      ConcM.liftMem (Zig.loadDiscardBytes size al p) >>= fun _ => k := (copyGives_bytes n).discardC size al p k
-
-theorem liftMem_copyAt_discardBig (n size al : Nat) (p : Zig.Ptr) (k : ConcM Tgt β) :
-    (ConcM.liftMem (copyAt size al p (Bytes.Copy.items n 1 (@Bytes.Copy.leaf (BitVec 8) Zig.BigEndian.encBitVec))) >>=
-      fun _ => k) = ConcM.liftMem (Zig.loadDiscardBytes size al p) >>= fun _ => k :=
-  (copyGives_bytesBig n).discardC size al p k
-
-attribute [air_sem] copyAt_discard copyAt_discardBig liftMem_copyAt_discard liftMem_copyAt_discardBig
+/-- `discard_congr` in a concurrent function. -/
+theorem discard_congrC {size al : Nat} {p : Zig.Ptr} {f : Array Byte → ConcM Tgt β} {g : Unit → ConcM Tgt β}
+    (hk : ∀ cs, f cs = g ()) :
+    ConcM.liftMem (copyAt size al p c) >>= f = ConcM.liftMem (Zig.loadDiscardBytes size al p) >>= g := by
+  rw [show f = fun _ => g () from funext hk]
+  exact liftMem_copyAt_discard size al p (g ())
 
 end Air2Lean.Sem
