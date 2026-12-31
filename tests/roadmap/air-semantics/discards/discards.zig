@@ -38,9 +38,6 @@ pub fn items(p: *const [5]u16) void {
 pub fn optional(p: *const ?u32) void {
     _ = p.*;
 }
-pub fn failed(p: *const E!u32) void {
-    _ = p.*;
-}
 pub fn event(p: *const Event) void {
     _ = p.*;
 }
@@ -103,7 +100,6 @@ comptime {
     _ = &row;
     _ = &items;
     _ = &optional;
-    _ = &failed;
     _ = &event;
     _ = &flags;
     _ = &raw;

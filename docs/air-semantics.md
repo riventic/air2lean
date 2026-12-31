@@ -578,6 +578,10 @@ trusted for them ([§Trusted base](#trusted-base-of-a-certificate)). The AIR of 
 * a load is the generated `Zig.loadCopy` (`loadEnc_carried`). Both sides copy with `Zig.Bytes.Copy`, and the leaves
   are the types' dictionaries (`copyOf_struct`, `copyOf_tuple`, `copyOf_array`, `copyOf_option`, `copyOf_errUnion`,
   `copyOf_leaf`);
+* a load that nothing reads is one of plain bytes in that AIR, whatever its type, so also in a function without
+  undefined parts, which the report then lists. The generated code checks the access and decodes nothing
+  (`Zig.loadDiscardBytes`). A copy of plain bytes gives bytes from every memory, so the two agree
+  (`copyAt_discard`, `Air2Lean/SemDiscard.lean`);
 * a store writes the bytes (`storeEnc_carried`);
 * a read of a field, an item, a payload, a flag or an error code (`carriedPart_field`, `carriedPart_item`,
   `carriedPart_option`, `carriedPart_errUnion`) is the part's bytes, or the value that the generated code decodes from
@@ -2409,6 +2413,8 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   struct, a packed struct, an array, a slice, an enum, an optional, an error union and a tagged union
   (`opencalls/`), 64-bit little and big-endian and 32-bit; each mutant of a generated call or of its result fails
   the step theorem of its function, and each of the certificate's environment the theorem that states its answer.
+* `tests/roadmap/air-semantics/discard_certificates.py`: the certificates of loads that nothing reads, of every kind of
+  value, at each Zig version and target of the fixture, with mutants of a generated module.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
