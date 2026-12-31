@@ -200,7 +200,7 @@ theorem solvePaused_wp {cap : BitVec 32} {G : ThreadId → γ} {m : Mem} {d : Na
       ∃ c' x' r', Answer C M (nanos dl) c x cap.toNat a c' x' ∧ timed (owned C M io f c' x') r' ∧
         P.inv (upd G' t (L.setPart g r')) m') G m d := by
   unfold solvePaused
-  fsym [WP.loop_within _ _ (solvePaused.loop8.inv C M P L t g io f dl cap c x), tick_wp hE hcost hgo,
+  fsym [WP.loop_within _ _ (solvePaused.loop8.inv io dl cap C M P L t g f c x), tick_wp hE hcost hgo,
     solvePaused.loop8, solvePaused.loop8.inv,
     wp_part hE hcost (now_ct hv hnow _ _) hgo, wp_part hE hcost (step_ct hstep _ _) hgo,
     withClock_eq, pause_wp hv hnow hV hFt hE hcost hgx hgo hwx henv hone hrdy hdl]
