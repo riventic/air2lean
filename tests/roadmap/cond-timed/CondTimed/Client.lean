@@ -101,11 +101,11 @@ abbrev box : Box :=
     done := { impl := { state := { raw := 0#32 } } }, v := 0#32, ready := false }
 
 /-- A producer's target and its argument. -/
-def argOf : Tgt → Option (Ptr × Conc.Io × Bool)
+def argOf : Tgt → Option (Ptr × Zig.Io × Bool)
   | .producer (p, all) => some (p, ⟨⟩, all)
 
 /-- `handoff`'s generated code (`CancelHandoffCode`), with the timeout `ns`. -/
-def code (ns : BitVec 64) : CancelHandoffCode Tgt Conc.Io where
+def code (ns : BitVec 64) : CancelHandoffCode Tgt Zig.Io where
   M := mutex
   C := Spec.cond
   Ev := event
@@ -128,7 +128,7 @@ def code (ns : BitVec 64) : CancelHandoffCode Tgt Conc.Io where
   main _ all := handoff all ns
   main_eq := ⟨handoffLocals, handoffExit, .ret, .br11,
     fun p io t e => match e with
-      | .br11 v => tailOf (fun p _ => Thread_ResetEvent_wait p) .ret p io t v
+      | .br11 v => tailOf event.wait .ret p io t v
       | e => pure e,
     fun e => match e with
       | .ret v => pure v
