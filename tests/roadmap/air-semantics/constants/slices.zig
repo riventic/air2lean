@@ -1,5 +1,6 @@
-//! Slice constants as operands, alone and in an error union, an optional or a struct (`Air2Lean/CertConst.lean`), at
-//! 64-bit pointers: a slice of a 32-bit target has no rule. `test_lean.py`'s `check_constants` elaborates the certificates.
+//! Slice constants as operands, alone and in an error union, an optional or a struct, and arrays of pointers and of
+//! slices (`Air2Lean/CertConst.lean`), at 64-bit pointers: a slice and an item of an array in memory have no rule at a
+//! 32-bit target. `test_lean.py`'s `check_constants` elaborates the certificates.
 
 const E = error{ Bad, Other };
 const Name = struct { text: []const u8, id: u32 };
@@ -39,8 +40,13 @@ pub fn store(p: *[]const u8) void {
 pub fn storeUnion(p: *anyerror![]const u8) void {
     p.* = "stored";
 }
+/// The items of an array.
 pub fn both() [2][]const u8 {
     return .{ "one", "three" };
+}
+const numbers = [_]u32{ 7, 8 };
+pub fn pointers() [2]*const u32 {
+    return .{ &numbers[1], &numbers[0] };
 }
 
 /// Not certified: the payload is partly `undefined`, which is no value.
@@ -58,5 +64,6 @@ comptime {
     _ = &store;
     _ = &storeUnion;
     _ = &both;
+    _ = &pointers;
     _ = &partly;
 }

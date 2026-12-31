@@ -64,12 +64,9 @@ pub fn store(p: *anyerror!*const u32) void {
 pub fn storeOptional(p: *?*const u32) void {
     p.* = &table[2];
 }
-/// A field, and the items of an array.
+/// A field.
 pub fn row(next: *const u32) Row {
     return .{ .name = next, .next = &table[1], .result = &other };
-}
-pub fn both() [2]*const u32 {
-    return .{ &table[0], &other };
 }
 
 /// Not certified: a store of an error of a declared set.
@@ -89,6 +86,5 @@ comptime {
     _ = &store;
     _ = &storeOptional;
     _ = &row;
-    _ = &both;
     _ = &storeDeclared;
 }
