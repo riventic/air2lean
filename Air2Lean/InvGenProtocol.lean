@@ -155,12 +155,13 @@ def rewrite? (code : Code) (e : Expr) : MetaM (Option Expr) := do
     s.restore
   return none
 
-/-- `e` with the definition of the code's own module at its head unfolded. -/
+/-- `e` with the definition of the code's own module at its head unfolded. The function of a `match` stays: the ways go
+through its arms. -/
 def unfold? (code : Code) (e : Expr) : MetaM (Option Expr) := do
   let some c := e.getAppFn.constName? | return none
   let env ← getEnv
   let some i := env.getModuleIdxFor? c | return none
-  if env.header.moduleNames[i.toNat]! != code.module || env.isProjectionFn c then return none
+  if env.header.moduleNames[i.toNat]! != code.module || env.isProjectionFn c || isMatcherCore env c then return none
   let some (.defnInfo d) := env.find? c | return none
   return some ((d.value.instantiateLevelParams d.levelParams e.getAppFn.constLevels!).beta e.getAppArgs)
 

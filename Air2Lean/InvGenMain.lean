@@ -37,10 +37,9 @@ it, the contract of a function that a loop calls or of an inner loop that it run
 (`Air2Lean/InvGenSwept.lean`), or a definition: a list node's assertion, a condition on a loop's
 parameters or a sum over a list's items (`Air2Lean/InvGenKeep.lean`), the specification of a loop's items (`Zig.ItemSpec`),
 what is left to compute from a state of a `switch` (`Air2Lean/InvGenSwitch.lean`) or from the contents of a structure
-(`Air2Lean/InvGenContents.lean`), the
-statement of a function that runs a loop (`Air2Lean/InvGenRetry.lean`), a step of a protocol
-(`Air2Lean/InvGenProtocol.lean`), or an equation between places of a thread (`Air2Lean/InvGenFollow.lean`). `MODULE` may also be a module of code structures, which stand for the
-generated code of several translations: the output is about their loops then. With contracts, the output holds the loops that
+(`Air2Lean/InvGenContents.lean`), the statement of a function that runs a loop (`Air2Lean/InvGenRetry.lean`), a step of a
+protocol (`Air2Lean/InvGenProtocol.lean`), or an equation between places of a thread (`Air2Lean/InvGenFollow.lean`).
+`MODULE` may also be a module of code structures, which stand for the generated code of several translations: the output is about their loops then. With contracts, the output holds the loops that
 use one of them (the others are in the module's file generated without contracts). It reads the module's loops and
 allocator states (`Air2Lean.InvGen.statesOf`), and writes the generated
 invariants and measures (`Air2Lean.InvGen.generate`) to `-o FILE` (default: stdout). The first line records the generator's revision (`translator_revision%`: this
