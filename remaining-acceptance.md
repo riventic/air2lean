@@ -1123,20 +1123,20 @@ Constants and external functions: every kind of constant part has a value ([PR16
 model runs the oracle that a certificate gives from the generated definitions (`Sem.Models`,
 [PR1624](https://github.com/riventic/air2lean/pull/1624)); a call of any other function outside the program is stuck.
 Accesses to a lane of a vector and to bits of a host integer have a meaning at every byte order
-([PR1627](https://github.com/riventic/air2lean/pull/1627)); volatile accesses have none yet.
+([PR1627](https://github.com/riventic/air2lean/pull/1627)).
 Calls through a function pointer run the function at that address (`Sem.callPtr`, [PR1634](https://github.com/riventic/air2lean/pull/1634)); `@returnAddress` and the
 transcendental functions read the oracle as the generated code does ([PR1632](https://github.com/riventic/air2lean/pull/1632)); operands, arguments and results
 with undefined parts are carried as bytes, and only the use of an undefined part is `.unspecified` ([PR1640](https://github.com/riventic/air2lean/pull/1640)).
 Casts that reinterpret the bytes of an aggregate or a vector up to Zig 0.16, at either byte order, and coercions in memory have a
 meaning, and an `unreachable` without a safety check is illegal behaviour ([PR1621](https://github.com/riventic/air2lean/pull/1621)). A call that a row of the OS model binds runs
-the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637); open: `sched_getaffinity`). A call
+the row's definition ([PR1637](https://github.com/riventic/air2lean/pull/1637)). A call
 of an open interface asks the environment, for every environment (`Sem.Environment`), and a call with C-ABI conversions converts
 its pointers as the generated code does (`Sem.callFn`, [PR1649](https://github.com/riventic/air2lean/pull/1649)). The
 interpreter covers 21,728 of 21,886 accepted functions (2026-12-30). An `undefined` pointer in an operand reads the oracle word that
 the generated code reads (`Sem.undefPtrProgram`, [PR1661](https://github.com/riventic/air2lean/pull/1661)); no certificate is over that AIR yet.
 `Io.Group.init` is a value, in memory by ZigLean's dictionary ([PR1664](https://github.com/riventic/air2lean/pull/1664)). Inline assembly ([PR1667](https://github.com/riventic/air2lean/pull/1667)): `Sem.evalAsm` runs an allowlisted
 block (x86_64 and aarch64) through the wrapper of `ZigLean/Asm.lean` and the translator's decoded block; 102 of the 105
-functions with a block are covered, a spin hint and two device blocks stay outside with a reason. Certificates
+functions with a block were covered then, not the two device blocks (covered since PR1704) and a spin hint. Certificates
 over assembly are open (V02).
 `std.Io.Future` values, `Io.async`, `await` and `cancel` run ZigLean's operations ([PR1671](https://github.com/riventic/air2lean/pull/1671); `callValue_futureAsync`),
 and the dispatcher writes the task's result into its record; no certificate rule yet (V02).
@@ -1146,6 +1146,17 @@ signature ([PR1676](https://github.com/riventic/air2lean/pull/1676)); refused wi
 Flagged float operations ([PR1686](https://github.com/riventic/air2lean/pull/1686)): the interpreter runs the program that
 `FastMath.lower` makes, on expressions (`Sem.Value.expr`), so that pass is a part of the trusted semantics of a program with
 them ([§Flagged floats](docs/air-semantics.md#flagged-floats)). Certificates over them are open (V02).
+The environment of a program ([PR1704](https://github.com/riventic/air2lean/pull/1704)): a `Program` carries its assembly
+blocks, its declared device and the operating system's answers (`ProgramEnv`), and the interpreter runs ZigLean's
+operations on them, whatever they are. Loads and stores of 8 to 64 bit integers through `volatile` pointers and declared
+`asm volatile` are events of the device (DEV-01), and `sched_getaffinity` has a meaning in a sequential function too. What
+a program is not given has no meaning and counts as not covered. No certificate is made for a function with a device's
+step or with `sched_getaffinity` yet (V02).
+A cast to a pointer to a function (PR **[BLANK: number of the stack's PR]**) checks the target's function alignment (`ptrAlign?`,
+`fnAlign?`), in the generated code and in the interpreter; the checker rejects such a cast where the profile does not give
+the alignment.
+The interpreter covers **[BLANK: covered]** of **[BLANK: accepted]** accepted functions (**[BLANK: date of the census]**). Left:
+**[BLANK: functions without semantics, by reason; before the stack a union without a stored tag 1, a spin hint 1]**.
 
 ## V02 — Normalization and emission preservation
 
