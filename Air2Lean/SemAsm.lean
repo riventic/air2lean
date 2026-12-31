@@ -56,15 +56,30 @@ structure AsmOps (V : Type) where
   ofPtr : Zig.Ptr → V
   void : V
 
+/-- Where a block's output goes: it is the block's result, memory at a pointer (with its alignment and the size of
+the pointee), or a local without an address (`Locals` of the emitted code), whose value before the block is `old`. -/
+inductive AsmPlace (V : Type) where
+  | result
+  | mem (p : Zig.Ptr) (align size : Nat)
+  | cell (old : Zig.Result V)
+
+/-- The memory location of an output, for the aliasing guard. -/
+def AsmPlace.loc? {V : Type} : AsmPlace V → Option (Zig.Ptr × Nat)
+  | .mem p _ size => some (p, size)
+  | _ => none
+
+def AsmPlace.isResult {V : Type} : AsmPlace V → Bool
+  | .result => true
+  | _ => false
+
 /-- An operand whose reference is evaluated. -/
 structure AsmSlot (V : Type) where
   /-- The operand without its reference. -/
   op : AsmOperand
   /-- The type of the value: of an output behind a pointer, its pointee. -/
   ty : TyId
-  /-- The pointer of an output, its alignment and the size of its pointee; `none` for the block's result
-  and for an input. -/
-  place : Option (Zig.Ptr × Nat × Nat) := none
+  /-- The place of an output (an input has the default). -/
+  place : AsmPlace V := .result
   /-- The value of an input. -/
   value : Option V := none
 
@@ -83,8 +98,9 @@ def asmRegionAt (arg : Nat → Option V) (rg : AsmRegion) : Zig.Result (Zig.Ptr 
 /-- The old value of a read-write output. -/
 def asmOld (o : AsmSlot V) : Zig.MemM (Option V) :=
   if o.op.isReadWrite then match o.place with
-    | some (p, a, _) => some <$> O.load o.ty p a
-    | none => asmStuck
+    | .mem p a _ => some <$> O.load o.ty p a
+    | .cell old => some <$> StateT.lift old
+    | .result => asmStuck
   else pure none
 
 /-- The new value of an output: a pointer is its old value moved by the block's offset. -/
@@ -100,12 +116,12 @@ def asmEnv : List Nat → Zig.MemM (List (BitVec 128))
     let x ← Zig.Asm.envWord w
     pure (x.setWidth 128 :: (← asmEnv ws))
 
-/-- Store the outputs behind pointers, in output order. -/
+/-- Store the outputs behind pointers, in output order. A local is the frame's: `runAsm` gives its value back. -/
 def asmStore : List (AsmSlot V × V) → Zig.MemM Unit
   | [] => pure ()
   | (o, v) :: rest => (match o.place with
-    | some (p, a, _) => O.store o.ty p a v
-    | none => pure ()) >>= fun _ => asmStore rest
+    | .mem p a _ => O.store o.ty p a v
+    | _ => pure ()) >>= fun _ => asmStore rest
 
 def asmWriteRegions : List ((Zig.Ptr × Nat) × Array Zig.Byte) → Zig.MemM Unit
   | [] => pure ()
@@ -136,23 +152,26 @@ def asmBlock (run : AsmRun) (types : Array Ty) (dialect : Dialect) (entry : AsmA
         outBits := outBits.toArray, inBits := (ins.map fun i => asmTyBits types i.ty).toArray } vals bytes
   | .opaque | .spinHint => asmStuck
 
-/-- After the block: the written regions, then the outputs behind pointers. The value is that of the output
-without a pointer. A result that has not a component for each output and region is stuck. -/
+/-- After the block: the written regions, then the outputs behind pointers. It gives the block's value, that of the
+output without a pointer, and the new value of every output, in output order. A result that has not a component for
+each output and region is stuck. -/
 def asmFinish (outs : List (AsmSlot V)) (olds : List (Option V)) (writes : List (Zig.Ptr × Nat)) (r : AsmResult) :
-    Zig.MemM V :=
+    Zig.MemM (V × List V) :=
   if r.outs.length == outs.length && r.written.length == writes.length then do
     asmWriteRegions (writes.zip r.written)
     let news ← StateT.lift ((outs.zip (olds.zip r.outs)).mapM fun (o, old, x) => asmNew O o old x)
     asmStore O (outs.zip news)
-    pure (((outs.zip news).find? (·.1.place.isNone)).elim O.void (·.2))
+    pure (((outs.zip news).find? (·.1.place.isResult)).elim O.void (·.2), news)
   else asmStuck
 
 /-- Run a block of the entry `entry`: the aliasing guard over the written locations, the old values of the
 read-write outputs, the read regions, the block, the written regions and the outputs. With regions the guard is
-after the old values, which have their lengths, and covers the read regions too. -/
+after the old values, which have their lengths, and covers the read regions too. The caller writes the outputs that
+are locals, from the values given back: the emitted code writes a local between the stores of the outputs, which do not
+read it. -/
 def runAsm (run : AsmRun) (types : Array Ty) (dialect : Dialect) (entry : AsmAllowEntry) (source : String)
-    (clobbers : Array String) (outs ins : List (AsmSlot V)) : Zig.MemM V := do
-  let locs := outs.filterMap fun o => o.place.map fun (p, _, size) => (p, size)
+    (clobbers : Array String) (outs ins : List (AsmSlot V)) : Zig.MemM (V × List V) := do
+  let locs := outs.filterMap (·.place.loc?)
   asmGuard entry.regions.isEmpty locs
   let olds ← outs.mapM (asmOld O)
   let arg (k : Nat) : Option V := ((olds ++ ins.map (·.value))[k]?).join

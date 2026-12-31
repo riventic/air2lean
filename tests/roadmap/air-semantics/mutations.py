@@ -579,7 +579,7 @@ SEM = {
     # A part without bits, to which Sema emits no store (`Value.withUnits`): the part itself, then one inside another.
     'cell-unit-unset': one('.undef => (unitVal? f (n + 1) t).getD .undef', '.undef => .undef',
                            'unit.field.load.cell unit.field.ret.cell unit.deep.load.cell unit.deep.ret.cell'),
-    'cell-unit-unspecified': one('.undef => (layoutOf f t).any fun (size, _) => size != 0', '.undef => true',
+    'cell-unit-unspecified': one('|| (layoutOf f t).any fun (size, _) => size != 0', '|| true',
                                  'unit.packed.load.cell unit.packed.ret.cell'),
     'cell-unit-top-only': one('(List.zipWith (Value.withUnits f n) cs.toList vs)', '(List.zipWith (fun _ v => v) cs.toList vs)',
                               'unit.field.load.cell unit.deep.load.cell'),
@@ -686,12 +686,10 @@ SEM = {
     'reg-field-in-class': one('  cellStep f a t i || (u.copy &&', '  cellStep f a t i || copyStep f a t i || (u.copy &&',
                               'reg.class.field.union'),
     'copy-field-type-any': one('.filter (pointee? f rt == some ·)', '.filter fun _ => true', 'copy.class.field.type'),
-    'copy-field-offset-unchecked': one('(bitFieldOffset? f t idx rt)).any (alignedAt f t rt)', '(bitFieldOffset? f t idx rt)).isSome',
+    'copy-field-offset-unchecked': one('(fieldPtrOffset? f t idx rt).any (alignedAt f t rt)', '(fieldPtrOffset? f t idx rt).isSome',
                                        'copy.class.field.align.base copy.class.field.align.offset'),
-    'copy-field-plain-big': one('if (bitPtr? l rt).isSome then', 'if true then', 'copy.class.field.byte.big'),
-    'copy-field-bits-little-only': both([
-        ('if hostOk && off == bit &&', 'if !f.dialect.bigEndian && hostOk && off == bit &&'),
-        ('then packedFieldOffset? l t idx rt else none', 'then packedFieldOffset? f t idx rt else none')],
+    'copy-field-bits-little-only': one(
+        'if hostOk && off == bit &&', 'if !f.dialect.bigEndian && hostOk && off == bit &&',
         'copy.field.packed.bits.big copy.field.packed.nested.big'),
     'copy-field-errors': one('  match (fieldVal f t idx v).run with\n  | some (.ok w) => pure w\n  | _ => stuck\n',
                              '  fieldVal f t idx v\n', 'copy.field.inactive copy.field.undef'),
@@ -1007,7 +1005,8 @@ SEM = {
     'packed-byte-field-offset-zero': one('    then some (bit / 8) else none', '    then some 0 else none',
                                          'packed.byteptr'),
     'packed-byte-field-endian-ignored': one('    if f.ptrTy rt && !f.dialect.bigEndian && bit % 8 == 0 &&',
-                                            '    if f.ptrTy rt && bit % 8 == 0 &&', 'packed.byteptr.bigendian'),
+                                            '    if f.ptrTy rt && bit % 8 == 0 &&',
+                                            'packed.byteptr.bigendian copy.class.field.byte.big'),
     'bitptr-lane-unknown-accepted': one(
         'else l.hostSize != 0 && l.vectorIndexExported\n', 'else l.hostSize != 0\n', 'packed.bitptr.lane.unknown'),
     'bitptr-base-offset-dropped': one('  let bit := (base.map (·.2)).getD 0 + o\n', '  let bit := o\n',

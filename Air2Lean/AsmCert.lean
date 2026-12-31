@@ -85,14 +85,6 @@ def reason (device : Option DeviceContract) (f : Func) : Except String Unit := d
     if i.op matches .asm .. then
       discard <| (block device f i).mapError (s!"inst {i.id}: " ++ ·)
 
-/-- Why `f` has no certificate for its local `a`, which the generated code and the semantics keep in different places. -/
-def placed (f : Func) (a : InstId) : String :=
-  let written := f.allInsts.any fun i => match i.op with
-    | .asm _ _ _ outputs _ => outputs.any fun o => o.ref.any (!Sem.clearOf a ·)
-    | _ => false
-  if written then "a local that an assembly block writes: `Locals` in the generated code, a stack block in the semantics"
-  else "a local that the translator and the semantics place differently"
-
 /-- The blocks of `f`, which has a certificate. -/
 def blocks (f : Func) : Array Block :=
   f.allInsts.filterMap fun i => (block none f i).toOption
@@ -181,11 +173,11 @@ def entryFacts (val : Val → String) (f : Func) (air : String) : Array String :
     let regions := list region b.entry.regions
     let os := list String.quote b.entry.os
     let ref : Option Val → String | some v => s!"(some {val v})" | none => "none"
-    lines := lines.push (s!"theorem {air}_asm{b.inst.id} (run : AsmRun) (env : Env) :\n" ++
-      s!"    evalAsm run {air} env ⟨{b.inst.id}, {b.inst.ty}, {op}⟩ =\n" ++
-      s!"      evalAsmAs run {air} env {b.inst.ty} {sem} {regions} {os} {b.source.quote} {arr String.quote b.clobbers}\n" ++
+    lines := lines.push (s!"theorem {air}_asm{b.inst.id} (run : AsmRun) (env : Env) (cells : InstId → Option Value) :\n" ++
+      s!"    evalAsm run {air} env cells ⟨{b.inst.id}, {b.inst.ty}, {op}⟩ =\n" ++
+      s!"      evalAsmAs run {air} env cells {b.inst.ty} {sem} {regions} {os} {b.source.quote} {arr String.quote b.clobbers}\n" ++
       s!"        {arr (operand ref) b.outputs} {arr (operand ref) b.inputs} :=\n" ++
-      s!"  evalAsm_entry {sem} {regions} {os} (by decide +kernel) run env {b.inst.id}")
+      s!"  evalAsm_entry {sem} {regions} {os} (by decide +kernel) run env cells {b.inst.id}")
   if bs.isEmpty then return #[]
   return lines ++ #[s!"attribute [local air_sem] {" ".intercalate (bs.toList.map fun b => s!"{air}_asm{b.inst.id}")}", ""]
 

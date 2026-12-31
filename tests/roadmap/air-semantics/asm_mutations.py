@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mutants of the assembly blocks of the interpreter (`Air2Lean/SemAsm.lean`, `Air2Lean/SemAsmIsa.lean`,
-`Sem.asmOps`; V01);
+`Sem.asmOps`, `Sem.asmStep`; V01) and of the certificates' rule for a local that a block writes
+(`Air2Lean/Certificate.lean`; V02);
 Q02, docs/mutation-map.md.
 
     python3 -B tests/roadmap/air-semantics/asm_mutations.py [--list] [--only NAME]... [--jobs N]
@@ -26,7 +27,7 @@ WRAPPER = {
                                 'asm.a64.readwrite'),
     # An output that is not stored.
     'asm-output-not-stored': one('asmStore O (outs.zip news)', 'asmStore O []',
-                                 'asm.outputs.stored asm.a64.outputs.high asm.mem.output asm.mem.readwrite asm.region.count'),
+                                 'asm.mem.output asm.mem.readwrite asm.local.memory.low'),
     # Without the locations behind pointers, two memory operands may be one place.
     'asm-alias-unchecked': one('asmGuard entry.regions.isEmpty locs', 'asmGuard entry.regions.isEmpty []', 'asm.mem.alias'),
     'asm-region-alias-unchecked': one('(locs ++ writes ++ reads)', '(locs ++ writes)', 'asm.region.overlap'),
@@ -57,14 +58,47 @@ VALUES = {
     'asm-wide-integer': one(' || asmTyBits f.types t > 64 && (asmVecLanes? f.types t).isNone', '', 'asm.wide'),
 }
 
+# Outputs that are locals without an address (`Sem.asmStep`), and which locals those are.
+LOCALS = {
+    'asm-local-not-written': one('    modify (·.setCell k w)\n    asmWrites f rest', '    asmWrites f rest',
+                                 'asm.local asm.outputs.stored asm.region.count'),
+    'asm-local-write-whole': one('cellWrite f pt ((← get).cells k) (some v) path)', 'cellWrite f pt ((← get).cells k) (some v) [])',
+                                 'asm.local.field asm.local.fields'),
+    'asm-local-read-whole': one('.cell (cellRead f t (cells c.1) c.2.2)', '.cell (cellRead f t (cells c.1) [])',
+                                'asm.local.field.readwrite'),
+    'asm-local-outputs-swapped': one('((asmCells f env i.op).zip r.2)', '((asmCells f env i.op).zip r.2.reverse)',
+                                     'asm.local.fields asm.a64.outputs.high asm.local.memory.high'),
+    # The order of two writes of a block to one place is not fixed.
+    'asm-local-alias-unchecked': one('if asmApart ((asmCells f env i.op).filterMap id) then', 'if true then', 'asm.local.alias'),
+    # A written local that becomes a block, and one whose address the block gets that does not.
+    'asm-local-block': one('outs.toList.all (fun o => o.ref.all (placeUse a))', 'outs.toList.all (fun o => o.ref.all (clearOf a))',
+                           'reg.class.asm.out reg.class.asm.out.field asm.local'),
+    'asm-local-input-ignored': one('(placeUse a)) && ins.toList.all fun o => o.ref.all (clearOf a)', '(placeUse a))',
+                                   'reg.class.asm.in reg.class.asm.out.in'),
+    # A read-only copy that a block writes.
+    'asm-copy-written': one('  | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)\n', '',
+                            'copy.class.asm.out'),
+}
+
+# What sets a register local for a certificate (`Certificate.setBy`, `Certificate.localsReason`).
+RULES = {
+    'asm-readwrite-sets': one('if o.isReadWrite then none else part r', 'part r', 'asm.readwrite asm.readwrite.undef'),
+    'asm-output-sets-nothing': one('if o.isReadWrite then none else part r', '(none : Option (List Nat))', 'asm undef.asm fields.asm'),
+    'undef-keeps-set': one('set := set.filter (!path.isPrefixOf ·)', 'set := set', 'fields.undef.one fields.undef.whole'),
+    'undef-after-set': one('| .store (.inst p) (.undef _) => parts.contains p', '| .store (.inst p) (.undef _) => parts.contains p && false',
+                           'undef.after undef.after.nested fields.undef.after'),
+}
+
 # mutations.py's runner over this family alone.
 mutations.SELF = 'tests/roadmap/air-semantics/asm_mutations.py'
 mutations.GROUPS = {'wrapper': ('Air2Lean/SemAsm.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
                     'block': ('Air2Lean/SemAsmIsa.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
-                    'values': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean')}
-mutations.COMPILED = [source for source, _ in mutations.GROUPS.values()]
-mutations.MUTANTS = {name: (group, mutant) for group, family in (('wrapper', WRAPPER), ('block', BLOCK), ('values', VALUES))
-                     for name, mutant in family.items()}
+                    'values': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
+                    'locals': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
+                    'rules': ('Air2Lean/Certificate.lean', 'tests/roadmap/air-semantics/LocalReasons.lean')}
+mutations.COMPILED = list(dict.fromkeys(source for source, _ in mutations.GROUPS.values()))
+mutations.MUTANTS = {name: (group, mutant) for group, family in (('wrapper', WRAPPER), ('block', BLOCK), ('values', VALUES),
+                                                      ('locals', LOCALS), ('rules', RULES)) for name, mutant in family.items()}
 
 
 if __name__ == '__main__':
