@@ -3718,7 +3718,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
 
-Progress: `Sem` reads and writes through pointers to a comptime-known lane and through bit-pointers at both byte orders (`Sem.place?`, `Air2Lean/SemPlace.lean`), stores a lane at a runtime index (`vector_store_elem`) and slices an optional many-pointer ([PR1627](https://github.com/riventic/air2lean/pull/1627)). Open: volatile pointers (a device's access: `layout.asVolatile` in 5 translations, 5 functions of `device_effects`) and the certificate rules for places (1075 functions with an access through a pointer outside the certificate fragment).
+Progress: `Sem` reads and writes through pointers to a comptime-known lane and through bit-pointers at both byte orders (`Sem.place?`, `Air2Lean/SemPlace.lean`), stores a lane at a runtime index (`vector_store_elem`) and slices an optional many-pointer ([PR1627](https://github.com/riventic/air2lean/pull/1627)). PR #1704: accesses through a `volatile` pointer are events of the program's device (`ProgramEnv.device`). Open: the certificate rules for places (1006 functions with an access through a pointer outside the certificate fragment, 4 of them through a `volatile` one).
 
 Request: `bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.
 
@@ -3762,9 +3762,9 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). PR #1673: one certificate rule for all of these rows (`Cert.osRun_pure`), also in spawned functions that read the OS environment. Open: `sched_getaffinity`, since a sequential function gets no OS environment (`Sem.osReason`).
+Progress: PR #1637: `Sem.evalOs` runs the definition of ZigLean/Os/ that the generated code calls, on the same operands (mappings, `sched_yield`, the `errno` cell, clocks, futex and ulock calls, `os_unfair_lock`). PR #1673: one certificate rule for all of these rows (`Cert.osRun_pure`), also in spawned functions that read the OS environment. PR #1704: `sched_getaffinity` too, in every function, from the answers of the program's environment (`ProgramEnv.os`). Open: its certificate in a sequential function.
 
-Request: A call that `FCtx.osCall` emits was outside `Sem`, so no function over a futex, clock or lock row of the OS had a certificate. What is left: `sched_getaffinity`.
+Request: A call that `FCtx.osCall` emits was outside `Sem`, so no function over a futex, clock or lock row of the OS had a certificate. What is left: the certificate of `sched_getaffinity` in a sequential function.
 
 Deletion plan: None: nothing works around it.
 

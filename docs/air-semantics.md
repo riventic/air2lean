@@ -2197,12 +2197,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-31: 23640 functions in 1597 translations, 734 of them rejected and 22906 accepted. `Sem` covers
-22894 of the accepted ones. The generator writes a certificate for 15495. That is an upper bound, not the number that
-Lean accepts: 948 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
+On 2026-12-31: 23931 functions in 1622 translations, 734 of them rejected and 23197 accepted. `Sem` covers
+23147 of the accepted ones. The generator writes a certificate for 16094. That is an upper bound, not the number that
+Lean accepts: 943 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. The count of the certificates that are not pinned is the generator's, not Lean's
 verdict. Parts were elaborated: four whole fixtures, and a selection of units ([below](#checked-certificates)). 662 of the
-15495 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+16094 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 All 199 AIR tags that decode to an operation have an arm in `Sem`; a tag without one would have a reason
@@ -2519,12 +2519,13 @@ row comes from the certificate's own fact (`callee_<k>`), not from the table of 
 ## Next fragments
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-31 (a function counts
-under each of its reasons; in parentheses: by this reason only): a union without a stored tag 1 (1) and a spin hint
-1 (1).
+under each of its reasons; in parentheses: by this reason only): a cast that involves an optional pointer to a
+function without a stated alignment 48 (48, all in `illegal-behavior/fnalign.zig`), a union without a stored tag 1 (1) and a
+spin hint 1 (1).
 
-Missing certificates, by the first reason of each function: a direct call of a function outside the fragment 1866, an operand outside it 693,
-a certificate that Lean rejects 948 (`certificate-failures.json`), an access through a pointer outside it 1022, a local that
-the translator and the semantics place differently 184, a store of a type outside it 471. A block of inline assembly
+Missing certificates, by the first reason of each function: a direct call of a function outside the fragment 1823, an operand outside it 701,
+a certificate that Lean rejects 943 (`certificate-failures.json`), an access through a pointer outside it 1006, a local that
+the translator and the semantics place differently 186, a store of a type outside it 483. A block of inline assembly
 keeps 9 outside: 6 by a memory region, 2 by a device contract and 1 by a spin hint.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
