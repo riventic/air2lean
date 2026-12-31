@@ -7280,6 +7280,13 @@
       },
       "entry_sha256": "b2a446786ab89865b2d2a9799a82ec8302834dc74026c9bffcc0707c4cf418ac"
     },
+    "tests/roadmap/air-semantics/taken_certificates.py#taken-model-void-argument": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/taken_certificates.py"
+      },
+      "entry_sha256": "170ee47e3f90ead09d0c86e043a6fd0287aaf25057cc7fcc38218666dff7063b"
+    },
     "tests/roadmap/air-semantics/taken_certificates.py#taken-other-function-type": {
       "killed_by": {
         "kind": "check",
