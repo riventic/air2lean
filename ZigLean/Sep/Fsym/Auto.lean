@@ -6294,6 +6294,10 @@ partial def matchArgs (q p : Expr) : MetaM Bool := do
   if let some q' ← closedFormNorm? q then return ← matchArgs q' p
   if q.hasExprMVar && isItemRead q then
     if let some p' ← headNorm? p then return ← matchArgs q p'.expr
+  -- (an unknown inside a value that the normal form takes away: `?xs ++ ys.take 0`, the items at a loop's
+  -- entry, is `?xs`)
+  if q.hasExprMVar then
+    if let some q' ← headNorm? q then return ← matchArgs q'.expr p
   return !q.hasExprMVar && !(← inferType q).isSort
 
 /-- The planner's state: the atoms of the resource and `EUpd P₀ (sepOf ats)`. -/
@@ -6509,22 +6513,27 @@ def splitCount (law : SumLaw) (st : St) (i : Nat) (n : Expr) : TacticM (Option S
   let x := st.ats[i]!
   let some c := law.count? x | return none
   let c ← instantiateMVars c
-  let equal : TacticM (Option St) := do
-    let some e ← proveArith (← mkEq c n) (quick := true) | return none
+  let equal (quick : Bool) : TacticM (Option St) := do
+    let some e ← proveArith (← mkEq c n) (quick := quick) | return none
     return some (← st.recount law i n e)
-  let split (r : Expr) : TacticM (Option St) := do
+  -- (`e : c = n + r`)
+  let split (r e : Expr) : TacticM (Option St) := do
     let some (whole, h) ← law.inst x n r | return none
     let some sum := law.count? whole | return none
-    let some e ← proveArith (← mkEq c sum) (quick := true) | return none
-    let st ← st.recount law i sum e
+    unless ← withReducible (isDefEq sum (mkNatAdd n r)) do return none
+    let st ← st.recount law i sum (← mkExpectedTypeHint e (← mkEq c sum))
     return some (← st.step #[0] #[law.withCount x n, law.withCount x r] (← mkAppM ``atom_eq #[h]))
-  -- the rest by the addends, else by the facts
-  match natRest? c n with
-  | some r => if r.nat? == some 0 then equal else split r
-  | none =>
-    if let some st ← equal then return some st
-    let some _ ← proveArith (mkNatLE n c) (quick := true) | return none
-    split (mkNatSub c n)
+  -- the rest by the addends, else by the facts: a quick proof, then the whole solver (a count that a function
+  -- of the items gives, at the next item: `atomCongr`)
+  if let some r := natRest? c n then
+    if r.nat? == some 0 then return ← equal true
+    let some e ← proveArith (← mkEq c (mkNatAdd n r)) (quick := true) | return none
+    return ← split r e
+  for quick in [true, false] do
+    if let some st ← equal quick then return some st
+    if let some le ← proveArith (mkNatLE n c) (quick := quick) then
+      return ← split (mkNatSub c n) (← mkEqSymm (← mkAppM ``Nat.add_sub_of_le #[le]))
+  return none
 
 /-- The state with the atom `a`, `X n`, where the head has a zero and the solver proves `n = 0`. -/
 def zeroCount (law : SumLaw) (st : St) (a n : Expr) : TacticM St := do

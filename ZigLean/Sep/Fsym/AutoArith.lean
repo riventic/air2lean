@@ -325,10 +325,10 @@ attribute [fsym_arith] BitVec.toNat_ofNat BitVec.toNat_ofInt BitVec.toNat_add Bi
 
 -- The ghost lists of a list family (a list walk's visited and remaining items, ledger
 -- #list-walk-step) in a normal form: appends to the right, reversals of variables, sums and
--- lengths of the parts, the first and the rest at no item (a count that starts at 0).
+-- lengths of the parts, the first items at none (a count that starts at 0).
 attribute [fsym_arith] List.append_nil List.nil_append List.cons_append List.append_assoc
   List.singleton_append List.reverse_nil List.reverse_cons List.reverse_append List.reverse_reverse
-  List.length_append List.length_reverse List.take_zero List.drop_zero List.map_nil List.map_cons List.map_append List.sum_nil
+  List.length_append List.length_reverse List.take_zero List.map_nil List.map_cons List.map_append List.sum_nil
   List.sum_cons List.sum_append
 
 -- The items of an array as a list (a loop over a slice: the length, the items not yet read
