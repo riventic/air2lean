@@ -316,23 +316,24 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
   alignment, or debug information; and every use of such a cast is the pointer of a `load`,
   debug information, a `struct_field_ptr` as for a register local, one to a field of a union or a `packed`
   struct too (`Sem.copyField?`: at the same alignments; a bit-pointer in both byte orders, since the value is
-  read and not its bytes), or a `ptr_slice_len_ptr` to the length of a slice (`Sem.lenPart?`: the target's `usize`, at an alignment that is at most the base pointer's and divides the
-  length's offset), and the own uses of these pointers are again only these. (A cast to a stricter alignment is illegal at a misaligned address, which a
+  read and not its bytes), a `ptr_slice_len_ptr` to the length of a slice (`Sem.lenPart?`: the target's `usize`, at an alignment that is at most the base pointer's and divides the
+  length's offset), or a `ptr_slice_ptr_ptr` to its item pointer (`Sem.itemsPart?`: a pointer to the slice's items, with
+  its alignment and its address zero, at an alignment that is at most the base pointer's), and the own uses of these pointers are again only these. (A cast to a stricter alignment is illegal at a misaligned address, which a
   value does not have: [audit](architecture-audit/2026-12-24-canon-copy-cast.md).) It
   is a value: the `alloc` binds an address without a value (`Value.refNew`), the `store` gives it
   the stored value, which must be of the pointee type (`Sem.refStore`, `Value.ref t v`), a cast
   keeps it (`Sem.castPtr`), a field pointer is the address of that field of `v` as `struct_field_val` reads it
   (`Sem.copyPart`; stuck for the inactive field of a tagged union and for undefined bytes of another union,
-  which Zig may point to but not read), the pointer to the length is
-  the address of that length (`Value.lenAs`), and a `load` at the type `t` is `v`. A `load` at another type or
+  which Zig may point to but not read), the pointer to the length or to the item
+  pointer is the address of that part (`Value.slicePart`), and a `load` at the type `t` is `v`. A `load` at another type or
   before the `store` is stuck. Every use that the test does not list (pass, return, compare,
-  `@intFromPtr`, a store of the address or through it, an atomic or volatile access, an item pointer or the
-  pointer to a slice's item pointer (`ptr_slice_ptr_ptr`), a block's result, an operand of inline assembly) leaves the `alloc` a block;
+  `@intFromPtr`, a store of the address or through it, an atomic or volatile access, a pointer to an
+  item, a block's result, an operand of inline assembly) leaves the `alloc` a block;
 * otherwise an **addressable local**: a `Zig.Mem` stack block (`Zig.allocStack`), freed at
   `ret`.
 
 The emitter keeps a non-escaping local in a `Locals` field and allocates an escaping one at
-function entry. A function certifies only if the two agree: every register local is a field and
+function entry. A function certifies only if the two agree: every register local and every read-only copy is a field and
 every escaping local a block (`Certificate.localsReason`, from the emitter's own `CertShape`);
 otherwise it is excluded with the reason.
 
@@ -378,8 +379,11 @@ entry, in the order of the `alloc`s in the body (`slotsOf`, `allocSlots`; an `al
 body included); an `alloc` gives the address of its block (`Ctx.slots`). The frees at the return run
 in the opposite order. The generated code allocates in the same order (`Memory.escapingAllocs`), and a
 certificate checks that the two lists of blocks are the same. A register local's field starts at its default, and its cell starts undefined, so a register must be set by the
-instructions after its `alloc`: by one store of the whole, or by stores to all of its fields (`Certificate.setBy`). A function whose canonical AIR still has a read-only copy is excluded
-(`Certificate.localsReason`): the generated code has a local for it. The loop lemmas map every
+instructions after its `alloc`: by one store of the whole, or by stores to all of its fields (`Certificate.setBy`). A read-only copy that
+is still in the canonical AIR (one of a slice whose item pointer is read) is a value in the semantics and a field in
+the generated code. Without a loop the certificate runs both, and each `load` reads the stored value on both sides. In
+a function with a loop the copy excludes the function (`Certificate.localsReason`): a loop's lemmas say nothing of the
+field. The loop lemmas map every
 register into the frame and read every block's address from the environment, so both kinds of local
 must also be allocated before every loop.
 
