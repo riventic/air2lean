@@ -533,7 +533,7 @@ theorem elemPtr_device {w : ProgramEnv} {f : Func} {env : Env} {x : InstId} {tx 
   unfold deviceStep? at h
   split at h
   · split at h
-    · rename_i t _ _
+    · rename_i t _ _ _
       cases h
       refine ⟨StateT.lift (volatileOperand f env t p) >>= fun _ => StateT.lift (indexOperand f env idx) >>= fun k =>
         checkCount f.unvolatile t k, Silent.bind (Silent.lift (volatileOperand_run _ _ _ _)) fun _ =>
@@ -570,7 +570,10 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       (execBody (dctx c b) (⟨u, tu, foldOp slice (.elemPtr p idx)⟩ :: post) env) := by
   cases ht : operandTy env p with
   | none =>
-    simp only [execInst, evalStep, onEnv, envStep?, deviceStep?_plain (p := p) (fun t h => by rw [ht] at h; cases h), ite_self,
+    have hno : envStep? c.prog.toProgramEnv c.func env ⟨x, tx, .elemPtr p idx⟩ = none := by
+      simp only [envStep?]
+      rw [deviceStep?_plain fun t h => by rw [ht] at h; cases h, ite_self]
+    simp only [execInst, evalStep, onEnv, hno,
       atomicOp, asmOp, Bool.false_eq_true, ↓reduceIte, elemPtr_untyped c.func x tx idx ht]
     exact Ub.of_le (stuck_le _ _)
   | some t =>
@@ -594,7 +597,9 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
         fun q => deviceStep?_plain fun t h => by
           simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.some.injEq] at h
           rw [← h]; exact volatileTy_of_ptrTy hp
-      simp only [execInst, evalStep, onEnv, hd, envStep?, hl, atomicOp, asmOp, Bool.false_eq_true, execBody, evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), liftMem_bind,
+      have hu : ∀ q, envStep? c.prog.toProgramEnv c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩ = none :=
+        fun q => hl q
+      simp only [execInst, evalStep, onEnv, hd, hu, atomicOp, asmOp, Bool.false_eq_true, execBody, evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), liftMem_bind,
         liftMem_pure, bind_assoc, pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
     have hK : ∀ q w, Ub (execBody c rest ((env.set x tx (.ptr q)).set u tu w))
@@ -610,8 +615,10 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp false (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .ptrElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
-        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep, onEnv_withBody, onEnv, envStep?, hplain,
-          atomicOp, asmOp, dctx, evalMem_withBody]
+        have hi : envStep? c.prog.toProgramEnv c.func env ⟨u, tu, .ptrElemVal p idx⟩ = none := hplain
+        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep, onEnv_withBody, atomicOp, asmOp, dctx,
+          evalMem_withBody]
+        simp only [onEnv, hi]
       rw [ha']
       exact Ub.bind_pair hstep hK
     | true =>
