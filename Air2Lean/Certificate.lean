@@ -344,6 +344,9 @@ def plainSliceTy (f : Func) (t : TyId) : Bool := f.sliceTy t && (Sem.ptrWidth? f
 /-- A slice of a target with 32-bit pointers. -/
 def slice32 (f : Func) (t : TyId) : Bool := f.sliceTy t && narrowPtr f
 
+/-- The interpreter's value of a `Zig.Slice32`, as a function. -/
+def encSlice32 : String := "(fun s => Value.slice (wideSlice s))"
+
 /-- A Lean identifier for the Zig name `n`, distinct for each name (a `'` for a dot, any other character of
 no identifier by its code between two `!`). -/
 def nameText (n : String) : String := String.join (n.toList.map fun c =>
@@ -448,7 +451,7 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       lean := "Zig.Slice32", enc := fun v => s!"(Value.slice (wideSlice {v}))",
       dec := fun i => s!"((args.getD {i} .void).toSlice32)",
       decVar := fun i => s!"v{i}.toSlice32",
-      decT := fun t => s!"(Value.toSlice32 {t})", encF := "(fun s => Value.slice (wideSlice s))", decF := "Value.toSlice32",
+      decT := fun t => s!"(Value.toSlice32 {t})", encF := encSlice32, decF := "Value.toSlice32",
       -- The length is a `usize` of the target (`Sem.sliceFits`), which `valOk` does not say.
       ok := fun air v => argTest air t v, inv := fun _ h => s!"valOk_slice32 {h} rfl rfl" }
     else if plainSliceTy f t then some <| valOk "valOk_slice" {
@@ -1749,7 +1752,8 @@ def hasPlaces (f : Func) : Bool :=
     | _ => false
 
 /-- Does `f` stay folded in its proofs? They then rewrite by facts about it (`openFacts`): the laws of its
-structs, unions, arrays and vectors, the test of its slice parameters at 32-bit pointers, the places that its pointers name, the parts of values behind them, the conversions to its enums, what its
+structs, unions, arrays and vectors, the test of its slice parameters at 32-bit pointers, the places that its pointers
+name, the parts of values behind them, the conversions to its enums, what its
 floats' operations and a capped target's integers read from its dialect, the functions behind its pointers
 (`indirectFacts`), the conversions of its calls (`abiFacts`), the target and the flags of its calls of OS rows (`osFacts`), and the classes of its `alloc`s (`localFacts`), which `simp` would not find once the
 function is open. -/
@@ -1850,7 +1854,7 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
       -- `isNamed` is `true` for every value of an exhaustive enum.
       if exhaustive then s!" {E}.{hn "isNamed"}" else "", ""]
   if let some (_, first) := f.nameBlocks.tags.find? (·.1 == n) then
-    let (enc, tree) := if narrowPtr f then ("(fun s => Value.slice (wideSlice s))", "tagNameIn_tree32")
+    let (enc, tree) := if narrowPtr f then (encSlice32, "tagNameIn_tree32")
       else ("Value.slice", "tagNameIn_tree")
     out := out ++ #[
       s!"theorem {e}.tagName (v : {e}) :",
@@ -2425,7 +2429,7 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
 code finds a name by the error's position in the error table when there is one (`errorTable`). -/
 def errorNameDecls (f : Func) (ns : String) : Array String :=
   let errors := f.nameBlocks.errors
-  let enc := if narrowPtr f then "(fun s => Value.slice (wideSlice s))" else "Value.slice"
+  let enc := if narrowPtr f then encSlice32 else "Value.slice"
   let first := ((errors[0]?).map (·.2)).getD 0
   #["theorem errorName (e : Zig.ErrName) :",
     s!"    errorNameIn {list (fun (a, b) => s!"({str a}, {b})") errors} e = {enc} <$> {ns}.errorNameOf e := " ++
@@ -5296,8 +5300,8 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
   else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
 
 /-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
-for a vector or a slice of a 32-bit target, nor for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
-unfolds the encoding), after the tactics `first`. -/
+for a vector or a slice of a 32-bit target, nor for an argument that is an encoding by a hypothesis of `hyps`
+(`typedCert`; `↓`: before the simp set unfolds the encoding), after the tactics `first`. -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) (first : String := "") : String :=
   if (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains && !f.params.any (slice32 f) then "rfl"
   else s!"by{first}\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
