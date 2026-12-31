@@ -2557,7 +2557,7 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   openReason f (regs.toList.filterMap fun a => (tys[a]?.bind (Sem.pointee? f)).map (a, ·)) insts
   -- The step of such a loop (two items swapped, `slices.reverse`) takes `simp` time exponential in the number
   -- of the steps after its first store through a pointer (ledger `cert-late-register`).
-  let early := match firstLoop with | some l => (top.extract 0 l).map (·.id) | none => top.map (·.id)
+  let early : Array InstId := (match firstLoop with | some l => top.extract 0 l | none => top).map (·.id)
   let parts := insts.foldl (init := regs) fun ps i => match i.op with
     | .fieldPtr (.inst b) _ => if ps.contains b then ps.push i.id else ps
     | _ => ps
@@ -4248,7 +4248,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   -- That decoding an array of optionals undoes its encoding (`toArr_ofArr`, `toOpt_ofOpt`) is a hypothesis of a
   -- hypothesis of the lemma of a loop that captures one: one more than `simp`'s default depth.
   let nested := ctxs.any fun info => info.caps.any fun (k, _) => match tys[k]?.bind (f.types[·]?) with
-    | some (.array _ c _) => f.types[c]? matches some (.optional _) | some (.errorUnion ..)
+    | some (.array _ c _) => (f.types[c]? matches some (.optional _) | some (.errorUnion ..))
     | _ => false
   let simpOpt := rm.simpOpt ++ if nested then " (maxDischargeDepth := 3)" else ""
   -- The frame of a generated state `t`: `st` with the cell of every register and selector, written in increasing
