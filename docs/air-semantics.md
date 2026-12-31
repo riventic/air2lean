@@ -2150,12 +2150,12 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-31: 22901 functions in 1549 translations, 716 of them rejected and 22185 accepted. `Sem` covers
-22167 of the accepted ones. The generator writes a certificate for 13983. That is an upper bound, not the number that
+On 2026-12-31: 23313 functions in 1581 translations, 716 of them rejected and 22597 accepted. `Sem` covers
+22579 of the accepted ones. The generator writes a certificate for 15140. That is an upper bound, not the number that
 Lean accepts: 950 of them are pinned as rejected (`certificate-failures.json`), and no complete run has followed #1618,
 since which the rules have grown. Four fixtures have been checked whole
-with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 656 of the
-13983 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
+with these rules, 657 of those functions, and Lean accepts 402 of them ([below](#checked-certificates)). 662 of the
+15140 are in modules with a recursive declaration group, whose proofs need Lean's metadata of the module: the census
 takes the generator's choice there, and no run elaborates them.
 
 All 199 AIR tags that decode to an operation have an arm in `Sem`; a tag without one would have a reason

@@ -61,7 +61,7 @@
   "a load that nothing reads (`Zig.loadDiscardBytes`), whose undefined bytes only the semantics rejects":
    {"alloc-slots": 2, "error-tracing": 20, "runtime-tags": 8, "try-pointers": 140, "undef-values": 2},
   "a local that the translator and the semantics place differently":
-   {"address-reuse": 1, "alloc-arena": 45, "alloc-budget": 6, "alloc-fba": 15, "alloc-pools": 4, "alloc-slots": 4, "alloc-translated": 72, "alloc-wrappers": 4, "allocation-policy": 13, "architecture-audit": 2, "big-endian": 28, "build-modes": 2, "byte-sentinel": 4, "cond-broadcast": 2, "cond-cancel": 10, "cond-late": 6, "cond-timed": 2, "cond-timeout": 5, "deadline-budget": 2, "emit-large": 9, "enc-exactness": 1, "env-boundaries": 12, "event-reuse": 1, "event-timed": 2, "examples/layout": 10, "examples/lists": 7, "examples/sync": 14, "examples/threadsync": 1, "examples/variants": 5, "global-init": 2, "interfaces": 224, "io-open": 6, "io-threaded": 22, "lang-long-tail": 19, "loop-tactics": 16, "nan-bits": 2, "noalias": 1, "packed-casts": 17, "perf-budgets": 11, "pointer-atomics": 9, "pointer-bytes": 2, "pointer-width": 2, "union-values": 4},
+   {"alloc-arena": 10, "alloc-pools": 1, "alloc-translated": 8, "alloc-wrappers": 1, "architecture-audit": 2, "big-endian": 10, "build-modes": 2, "cond-broadcast": 2, "cond-cancel": 10, "cond-late": 6, "cond-timed": 2, "cond-timeout": 5, "deadline-budget": 2, "enc-exactness": 1, "event-reuse": 1, "event-timed": 2, "examples/layout": 6, "examples/sync": 14, "examples/threadsync": 1, "examples/variants": 5, "global-init": 2, "io-open": 6, "io-threaded": 22, "lang-long-tail": 19, "loop-tactics": 10, "nan-bits": 2, "packed-casts": 17, "perf-budgets": 6, "pointer-bytes": 2, "union-values": 4},
   "a loop in a function with a parameter of a tagged union":
    {"cond-timeout": 1, "io-threaded": 2},
   "a loop over a tagged union":
@@ -88,10 +88,10 @@
    {"global-init": 16},
   "a payload behind a pointer to a type outside the fragment: an optional of another kind":
    {"const-bases": 6},
-  "a read-only copy, a value in the semantics and a local of the translator":
-   {"big-endian": 24, "pointer-width": 4},
+  "a read-only copy, a value in the semantics and a local of the translator, in a function with a loop":
+   {"alloc-translated": 8, "env-boundaries": 4},
   "a register local inside a nested body":
-   {"alloc-arena": 5, "alloc-translated": 8, "c-libc": 1, "c-ptr-arith": 90, "emit-large": 1, "extern-abi": 2, "loop-tactics": 24},
+   {"alloc-arena": 5, "alloc-translated": 12, "c-libc": 1, "c-ptr-arith": 90, "emit-large": 1, "extern-abi": 2, "loop-tactics": 24},
   "a register local set after a loop":
    {"allocation-policy": 3, "c-libc": 1, "examples/lists": 3, "extern-abi": 1, "loop-tactics": 2, "perf-budgets": 1},
   "a register local set late in a function with a loop":
@@ -203,19 +203,15 @@
   "calls `…` on a word that is no 32-bit integer or enum":
    {"sync-arms": 2},
   "calls `…`, which is outside the fragment":
-   {"address-reuse": 4, "alloc-arena": 94, "alloc-budget": 26, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 18, "alloc-translated": 168, "alloc-wrappers": 6, "allocation-policy": 62, "big-endian": 78, "byte-sentinel": 24, "c-libc": 12, "callbacks": 23, "cond-cancel": 12, "cond-late": 9, "cond-timed": 51, "cond-timeout": 8, "deadline-budget": 2, "detached-threads": 4, "emit-large": 18, "env-boundaries": 16, "event-reuse": 32, "event-timed": 31, "examples/lists": 51, "examples/sync": 26, "examples/threadsync": 66, "extern-abi": 27, "global-init": 50, "interfaces": 528, "io-clock": 42, "io-open": 31, "io-threaded": 92, "lang-long-tail": 96, "loop-tactics": 29, "noalias": 6, "perf-budgets": 19, "pointer-atomics": 27, "pointer-bytes": 4, "pointer-width": 38, "std-sha2": 40, "thread-rwlock": 128, "try-pointers": 15, "tuple-memory": 12, "two-locks": 5, "undef-locals": 2, "undef-operands": 4, "undef-values": 78, "union-field-write": 2, "volatile-effects": 1},
+   {"address-reuse": 4, "alloc-arena": 125, "alloc-budget": 25, "alloc-fba": 81, "alloc-pools": 3, "alloc-slots": 13, "alloc-translated": 168, "alloc-wrappers": 4, "allocation-policy": 63, "big-endian": 42, "c-libc": 12, "callbacks": 23, "cond-cancel": 6, "cond-late": 3, "cond-timed": 51, "cond-timeout": 2, "deadline-budget": 2, "detached-threads": 4, "emit-large": 9, "env-boundaries": 16, "event-reuse": 15, "event-timed": 31, "examples/lists": 24, "examples/sync": 26, "examples/threadsync": 66, "extern-abi": 19, "global-init": 50, "interfaces": 356, "io-clock": 42, "io-open": 19, "io-threaded": 92, "lang-long-tail": 100, "loop-tactics": 20, "noalias": 7, "perf-budgets": 14, "pointer-atomics": 12, "pointer-bytes": 4, "pointer-width": 26, "std-sha2": 40, "thread-rwlock": 128, "try-pointers": 12, "tuple-memory": 12, "two-locks": 5, "undef-locals": 2, "undef-values": 78, "union-field-write": 2, "volatile-effects": 1},
   "calls `…`: `Io.async` and `Io.Future` have no certificate rule (V02)":
    {"futures": 26, "opaque-pointers": 16},
   "calls `…`: the CPU mask (`sched_getaffinity`): a sequential function gets no OS environment (not staged)":
    {"air-semantics": 4},
   "can call `…` through a pointer, a registry model without a direct call":
    {"callbacks": 19},
-  "can call `…` through a pointer, an open function type with a parameter of a tagged union":
-   {"cond-cancel": 7, "cond-late": 7, "cond-timeout": 7, "event-reuse": 10, "io-open": 9},
-  "can call `…` through a pointer, an open function type with an aggregate, optional or error union":
-   {"cond-cancel": 2, "cond-timeout": 2, "deadline-budget": 2, "event-reuse": 2, "io-clock": 12, "io-open": 4},
   "can call `…` through a pointer, which is outside the fragment":
-   {"alloc-arena": 22, "alloc-budget": 18, "alloc-fba": 13, "alloc-pools": 2, "alloc-slots": 2, "alloc-translated": 68, "alloc-wrappers": 15, "allocation-policy": 12, "big-endian": 12, "deadline-budget": 2, "emit-large": 5, "env-boundaries": 8, "extern-abi": 22, "global-init": 8, "io-open": 2, "io-threaded": 38, "pointer-atomics": 3},
+   {"alloc-arena": 32, "alloc-budget": 23, "alloc-fba": 28, "alloc-translated": 100, "alloc-wrappers": 16, "allocation-policy": 23, "big-endian": 24, "deadline-budget": 4, "emit-large": 11, "env-boundaries": 8, "extern-abi": 10, "global-init": 8, "interfaces": 4, "io-clock": 12, "io-open": 6, "io-threaded": 38, "pointer-atomics": 6},
   "memory accesses in the scope of `noalias` parameters (`Zig.naMark`), which the semantics does not have":
    {"noalias": 7},
   "pointer arithmetic outside the fragment (32-bit pointers)":
