@@ -104,6 +104,11 @@ abbrev box : Box :=
 def argOf : Tgt → Option (Ptr × Zig.Io × Bool)
   | .producer (p, all) => some (p, ⟨⟩, all)
 
+/-- The producer's spawn target. The producer is a variable in the proof, so that nothing unfolds it. -/
+theorem dispatch_producer (p : Ptr) (all : Bool) :
+    dispatch (.producer (p, all)) = (fun _ => ()) <$> producer p all :=
+  (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producer p all)
+
 /-- `handoff`'s generated code (`CancelHandoffCode`), with the timeout `ns`. -/
 def code (ns : BitVec 64) : CancelHandoffCode Tgt Zig.Io where
   M := mutex
@@ -123,7 +128,7 @@ def code (ns : BitVec 64) : CancelHandoffCode Tgt Zig.Io where
   dispatch_eq
     | .producer (p, all), _, h => by
       cases h
-      exact (fun x => (rfl : discard x = ConcM.withTls [] ((fun _ => ()) <$> x))) (producer p all)
+      exact (dispatch_producer p all).trans ((fun x => (rfl : x = ConcM.withTls [] x)) _)
   β := Box
   z := box
   z_bytes := by decide +kernel
