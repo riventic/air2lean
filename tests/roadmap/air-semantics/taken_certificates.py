@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Certificates of registry models that a program calls through their address alone (`Air2Lean/CertTaken.lean`, V02).
 
-    python3 -B tests/roadmap/air-semantics/taken_certificates.py BINARY [--jobs N]
+    python3 -B tests/roadmap/air-semantics/taken_certificates.py BINARY [--jobs N] [--takencalls]
 
 Two fixtures: fixtures/takencalls (takencalls/takencalls.zig), five models of other types each at every exported Zig
 version and target, and tests/roadmap/callbacks, sequential and spawned, at every exported version. Every function has a
@@ -54,6 +54,10 @@ MUTANTS = {
     'taken-model-other-address': ('evaluate', '⟨some 1, 0⟩', '⟨some 2, 0⟩', 'evaluate_step'),
     'taken-model-dropped': ('evaluate', 'Zig.callM (air2lean_model_0 p1 p2)', 'pure true', 'evaluate_step'),
 }
+# The same for `takencalls` at `CHECKED[0]`: `ext_note` has no result, only its store shows its argument.
+TAKEN_MUTANTS = {
+    'taken-model-void-argument': ('note', 'air2lean_model_4 p1 p2', 'air2lean_model_4 p1 (p2 + 1)', 'note_step'),
+}
 
 test_lean.SELF = 'tests/roadmap/air-semantics/taken_certificates.py'
 
@@ -77,6 +81,11 @@ def check_mutated(gen, cert, here, what):
         assert text.count(old) == 1, (name, old)
         test_lean.reject_first(name, text.replace(old, new), theorem, here)
     test_lean.reject_definitions(gen, cert, MUTANTS, here, ['CallbackModel.olean'])
+
+
+def check_void(gen, cert, here, what, model):
+    check(gen, cert, here, what, model)
+    test_lean.reject_definitions(gen, cert, TAKEN_MUTANTS, here, [f'{model}.olean'])
 
 
 def refuse_untyped(binary, tmp):
@@ -104,11 +113,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('binary', type=Path)
     parser.add_argument('--jobs', type=int, default=1, help='Lean processes at once')
+    parser.add_argument('--takencalls', action='store_true', help='the takencalls exports alone')
     args = parser.parse_args()
+    parts = {} if args.takencalls else PARTS
     test_lean.LEAN_SLOTS = threading.Semaphore(args.jobs)
     with tempfile.TemporaryDirectory() as tmp:
         tmp, checks = Path(tmp), []
-        for part, (prefix, registry) in PARTS.items():
+        for part, (prefix, registry) in parts.items():
             for version in VERSIONS:
                 air = CALLBACKS / part / version
                 here = tmp / part / version
@@ -135,9 +146,10 @@ def main():
             assert cert.read_text().count('callRet?_of_taken ') == len(MODELS), export
             print(f'models called by address {export}: {len(certified)} functions have a certificate')
             if export in CHECKED:
-                checks.append((check, gen, cert, here, export, 'TakenModel'))
-        assert len(checks) == len(CHECKED) + len(PARTS) * len(VERSIONS), 'an export of CHECKED is gone'
-        refuse_untyped(args.binary, tmp)
+                checks.append((check_void if export == CHECKED[0] else check, gen, cert, here, export, 'TakenModel'))
+        assert len(checks) == len(CHECKED) + len(parts) * len(VERSIONS), 'an export of CHECKED is gone'
+        if parts:
+            refuse_untyped(args.binary, tmp)
         test_lean.together(checks)
     print('certificates of models called by their address alone: passed')
 

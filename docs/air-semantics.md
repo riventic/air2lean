@@ -1019,7 +1019,16 @@ The bound calls of `tests/roadmap/sync-arms` certify, one function per shape: wa
 an enum, with and without a cancelation, wakes, tasks of a group (two, one per turn of a loop, by
 `Io.Group.concurrent`, one function both as a thread and as a task), await and cancel and `Io.checkCancel`.
 
-Outside, with the reason in the certificate: `Io.async` and `Io.Future` (the interpreter has them), a futex wait on a word that is no 32-bit
+`Io.async` and the `await` and `cancel` of an `Io.Future` certify too (`Air2Lean/CertFuture.lean`), at both spawn
+policies. The interpreter runs the three rows on values and the generated code on typed results, so each row has one
+theorem: the two runs are the same tree if the two dictionaries of the result type agree on every encoding
+(`StoredAll`; `await` stores what it read from the task's record). The certificate gives the law per result type
+(`result_<fn>` for a task), and `dispatch_<fn>_future` says that the generated child is the interpreter's, with
+its last step, the store of the result in the record.
+
+Outside, with the reason in the certificate: an `Io.async` whose result has an error of a declared set (a task that
+the caller runs itself has its result stored in the future, and `Sem` does not say that an error that a call
+returns is one of the declared set), a futex wait on a word that is no 32-bit
 integer or enum (a packed struct), a spawn in a program with `threadlocal`
 globals or open interfaces (its generated dispatcher is no function of the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
 encoding of the struct, over which the equation of its target is).
@@ -2435,6 +2444,10 @@ The functions of a module with a recursive declaration group (`metadata`) are ne
   through their address alone (`Air2Lean/CertTaken.lean`: the types come from the exported signature, `fn_types`), at
   every exported version (`takencalls/`: 64-bit and 32-bit little-endian; `callbacks/`, also on spawned
   threads); a signature without a type is refused. Mutants of the certificate and of the generated calls fail.
+* `tests/roadmap/air-semantics/future_certificates.py`: the certificates of `Io.async` and `Io.Future` (the futures of
+  `tests/roadmap/futures` at both spawn policies and of `tests/roadmap/opaque-pointers`, 0.16.0 and 0.17.1), and the
+  refusal of a result with an error of a declared set. Mutants of the certificate, of the generated calls and of the
+  generated dispatcher fail.
 * `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
   start, and the results of the root functions, with the generated `mem0` and functions of the
   same export.
@@ -2513,7 +2526,8 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    all schedules ([raw-theorem-gaps](engine-ledger.md#row-raw-theorem-gaps)).
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
-6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, and
-   `Io.Group` and `Io.Future` values, which the interpreter has and the certificates do not.
+6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on a packed struct, `Io.Group`
+   values, which the interpreter has and the certificates do not, and an `Io.async` whose result has an error of a
+   declared set.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

@@ -3773,7 +3773,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **closed**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Historical note: Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates have no rule for it yet (V02).
+Historical note: Done (PR #1671): `SpawnTargets.slot`, `future?` and `worker` hold the task's record and the worker's result type, and `Sem.dispatch` checks that type against the program. Certificates cover it (PR #1708), but for a result with an error of a declared set.
 
 Request: The task writes a result record, which `SpawnTargets` does not hold (`boundReason`, Air2Lean/Sem.lean).
 
