@@ -1212,7 +1212,7 @@ CONSTANT_EXCLUDED = {'constants': {'storeDeclared': 'an error of a declared set'
 CONSTANT_MUTANTS = {
     'constants': {
         'constant-address': ('noBytes', '(.ok (⟨none, 16⟩ : Zig.Ptr)', '(.ok (⟨none, 8⟩ : Zig.Ptr)'),
-        'constant-argument-offset': ('pass', 'constants_use (.ok (⟨some 0, 4⟩', 'constants_use (.ok (⟨some 0, 0⟩'),
+        'constant-argument-offset': ('pass', 'use (.ok (⟨some 0, 4⟩', 'use (.ok (⟨some 0, 0⟩'),
         'constant-stored-offset': (
             'store', '_i1 ← Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 p0 (.ok (⟨some 0, 8⟩',
             '_i1 ← Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 p0 (.ok (⟨some 0, 4⟩'),
@@ -1228,7 +1228,7 @@ CONSTANT_MUTANTS = {
             'name', '.ret (.ok (⟨(⟨some 3, 0⟩ : Zig.Ptr), (4 ', '.ret (.ok (⟨(⟨some 3, 0⟩ : Zig.Ptr), (3 '),
         'constant-slice-block': ('storeUnion', '8 p0 (.ok (⟨(⟨some 6, 0⟩', '8 p0 (.ok (⟨(⟨some 5, 0⟩'),
         'constant-slice-argument': (
-            'pass', 'slices_size (.ok (⟨(⟨some 5, 0⟩ : Zig.Ptr), (4 ', 'slices_size (.ok (⟨(⟨some 5, 0⟩ : Zig.Ptr), (5 '),
+            'pass', 'size (.ok (⟨(⟨some 5, 0⟩ : Zig.Ptr), (4 ', 'size (.ok (⟨(⟨some 5, 0⟩ : Zig.Ptr), (5 '),
         'constant-item-offset': ('pointers', '8 i1 (⟨some 0, 4⟩', '8 i1 (⟨some 0, 0⟩'),
     },
 }
