@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# E03: the WASM host imports boxhub_log and boxhub_panic under premise ENV-04 (README.md,
+# E03: the WASM host imports host_log and host_panic under premise ENV-04 (README.md,
 # docs/env-boundaries.md §Host imports of a wasm module). The committed wasm32 AIR of host_imports.zig,
-# every Zig version, is bound to the models of ZigLean/Env/Boxhub.lean; one proof text (HostProofs.lean,
+# every Zig version, is bound to the models of ZigLean/Env/HostLog.lean; one proof text (HostProofs.lean,
 # Neg.lean) holds over each translation. Every other import and every CPython call is rejected.
 # Runs no Zig compiler. Run under scripts/build-guard.py. Build first: lake build air2lean
 set -euo pipefail

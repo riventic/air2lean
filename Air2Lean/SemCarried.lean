@@ -425,17 +425,21 @@ theorem opened_option {c : TyId} {size : Nat} (h : f.types[t]? = some (.optional
         simp only [hq, hr, hty, Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte] at hs
         first
         | cases hs; done
-        | obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 hs
+        | obtain ⟨e', he', hs⟩ := Option.bind_eq_some_iff.1 hs
+          cases hs
           obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 he'
           rw [optEnc_held, dictSize_eq he]
     · simp only [hq, hr, hty, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hs
-      obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 hs
+      obtain ⟨e', he', hs⟩ := Option.bind_eq_some_iff.1 hs
+      cases hs
       obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 he'
       rw [optEnc_held, dictSize_eq he]
   · rcases hty : f.types[c]? with _ | ty
     rotate_left
-    · cases ty <;> (simp only [hq, hr, hty, Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte] at hs; cases hs)
-    · simp only [hq, hr, hty, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hs; cases hs
+    · cases ty <;> (simp only [hq, hr, hty, Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte,
+        Option.bind_eq_some_iff, reduceCtorEq, and_false, exists_false] at hs)
+    · simp only [hq, hr, hty, Bool.or_false, Bool.false_eq_true, ↓reduceIte, Option.bind_eq_some_iff, reduceCtorEq,
+        and_false, exists_false] at hs
 
 theorem carriedPart_option {ct c : TyId} {size : Nat} (hu : carriedTy? f ct = some t)
     (h : f.types[t]? = some (.optional c)) (hp : (f.plainPtr c || f.plainSlice c) = false) (ha : ptrOpt f t = false)
@@ -503,7 +507,7 @@ theorem opened_errUnion {s c : TyId} {b size align : Nat} {d : Option Zig.ErrorD
   simp only [opened, hs]
   obtain ⟨e, he, hn⟩ := Option.map_eq_some_iff.1 hn
   cases hn
-  simp only [shell?, h, errUnionEncOf, hd, he, Option.map_some] at hs
+  simp only [shell?, h, errUnionEncOf, payloadOrNever, hd, he, Option.map_some] at hs
   split at hs
   · cases hs; exact errUnionEnc_held bs
   · cases hs

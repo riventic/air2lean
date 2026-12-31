@@ -36,7 +36,7 @@ def semReasons (p : Program) (device : Option DeviceContract) (f : Func) : List 
   f.params.toList.filterMap (kind "parameter") ++ (kind "result" f.ret).toList ++
     all.toList.flatMap fun i =>
       (if i.op.isDeclaredAsm device then [Sem.deviceAsmReason] else
-        Sem.unsupported f (Sem.cellPtr f (byId[·]?) (all.size + 1)) (types[·]?) (Sem.callOk p)
+        Sem.unsupported f (Sem.noMemPtr f (byId[·]?) (all.size + 1)) (types[·]?) (Sem.callOk p)
           (p.fnTypeReason f) i).map
         (s!"{i.op.ctorName}: {·}")
 

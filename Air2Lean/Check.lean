@@ -5,6 +5,7 @@ import Air2Lean.Noalias
 import Air2Lean.BitCast
 import Air2Lean.Diagnostic
 import Air2Lean.Air.Compat
+import Air2Lean.Air.ExactDiv
 import Air2Lean.ModelRegistry
 import Air2Lean.AsmContract
 import ZigLean.Mem.Enc
@@ -1069,52 +1070,6 @@ def sentinelCheckedSlices (insts : Array Inst) : Array InstId :=
     | some (.cmp .eq a b) => #[itemOf a, itemOf b].filterMap id
     | _ => #[]
 
-/-- What the condition of an `exactDivisionRemainder` safety check compares
-(`Sema.zirDivExact`). -/
-inductive ExactDivisionCheck where
-  /-- `r == floor(r)` of the `div_trunc` `r`: a float `@divExact`. Only a `floor` of a float
-  reaches this shape, so `r` is a float division. -/
-  | float (quotient : InstId)
-  /-- Any other `cmp_eq`, of `a` with something. An integer `@divExact` compares its `rem` with
-  zero, and its check is all there is to it. -/
-  | compare (a : Val)
-  /-- Not a comparison for equality. -/
-  | unknown
-
-/-- The `exactDivisionRemainder` safety checks of a function (`Inst.safetyCheck?`), each as
-its handler call and what its condition compares: `ok = cmp_eq(…)`, for a vector the
-`reduce(And)` of a `cmp_vector` `eq`. -/
-def exactDivisionChecks (insts : Array Inst) : Array (InstId × ExactDivisionCheck) :=
-  let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
-  let opOf (v : Val) : Option Op := match v with
-    | .inst id => byId[id]?.map (·.op)
-    | _ => none
-  let isFloorOf (f : Val) (r : InstId) : Bool := match opOf f with
-    | some (.floatRound .floor (.inst r')) => r' == r
-    | _ => false
-  -- A flagged comparison too: the program is then rejected for its strict operands (`FastMath`).
-  let kind (cmp : Val) : ExactDivisionCheck := match (opOf cmp).map Op.strictTwin with
-    | some (.cmp .eq a f) => match a, opOf a with
-      -- The truncated quotient compared with its own floor.
-      | .inst r, some (.div .divTrunc ..) => if isFloorOf f r then .float r else .compare a
-      | _, _ => .compare a
-    | _ => .unknown
-  (safetyChecks "exactDivisionRemainder" insts).map fun check =>
-    (check.call, kind <| match opOf check.ok with
-      | some (.reduce .and v) => v
-      | _ => check.ok)
-
-/-- The `div_trunc`s that lower a float `@divExact` with safety on (`exactDivisionChecks`).
-Their check only catches a NaN quotient, so the emitter lowers each with
-`Zig.Float.divExactTrunc`, which makes every other inexact quotient `.illegal`
-(`docs/illegal-behavior.md`). The checker rejects a call of the handler that is not a check
-of a known kind (`CheckCtx.checkExactDivisionCall`), so no float `@divExact` is translated
-without it. -/
-def exactFloatDivs (insts : Array Inst) : Array InstId :=
-  (exactDivisionChecks insts).filterMap fun
-    | (_, .float r) => some r
-    | _ => none
-
 structure CheckCtx where
   fnName : String
   types : Array Ty
@@ -2151,7 +2106,7 @@ def checkNanSentinel (f : Func) (insts : Array Inst) : Except String Unit := do
 /-- A call of the `exactDivisionRemainder` panic handler must be the false branch of a safety
 check (`Inst.safetyCheck?`) of a known kind (`exactDivisionChecks`): the float one, or a
 comparison of integers. The emitter finds a float `@divExact` by its check and makes its
-inexact quotients `.illegal` (`exactFloatDivs`); with the call in any other shape, or under
+inexact quotients `.illegal` (`markExactDivs`); with the call in any other shape, or under
 another comparison of floats, it would translate the division as an ordinary `div_trunc`, so
 the function is rejected. -/
 def CheckCtx.checkExactDivisionCall (cx : CheckCtx) (line : Nat) (inst : Inst) :
@@ -4456,14 +4411,6 @@ function block: only null can break the target type's assertions. Where the two 
 differ (`qsort`'s comparator), the conversion of the values they pass is due at each call through
 the converted pointer (`convertCallbacks`). Both types must have the C calling convention and a
 fixed parameter list (`Func.fnTyNotC?`, from the exported signatures). -/
-
-/-- The alignment that every function's address has on `arch` (the compiler's
-`minFunctionAlignment`): what a function pointer type without `align` asserts. -/
-private def minFnAlign (arch : String) : Nat :=
-  match arch with
-  | "aarch64" | "mips64" => 4
-  | "s390x" => 2
-  | _ => 1
 
 /-- One side of a C-ABI pointer conversion. -/
 private structure AbiPtrSide where

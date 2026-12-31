@@ -192,7 +192,7 @@ theorem errUnionAt?_of {s : TyId} {b : Nat} {dom : Option ErrorDomain} (hu : f.t
     ∃ d, errUnionAt? f u = some (b, dom, d) ∧ d.size = e.size ∧ d.align = e.align := by
   obtain ⟨d, hd', he⟩ := h
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hd
-  exact ⟨d, by simp only [errUnionAt?, hx, hu, hs, hd'], he.size, he.align⟩
+  exact ⟨d, by simp only [errUnionAt?, payloadOrNever, hx, hu, hs, hd'], he.size, he.align⟩
 
 section
 variable {b : Nat} {dom : Option ErrorDomain}

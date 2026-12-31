@@ -177,7 +177,7 @@ class EnvBoundaryTests(unittest.TestCase):
         self.assertEqual({f"extern:{name}" for name in rows}, bound)
         for name, row in rows.items():
             self.assertIn("ENV-04", row, name)
-        self.assertEqual(self.config["runtime_modules"]["ZigLean.Env.Boxhub"], ["ENV-04"])
+        self.assertEqual(self.config["runtime_modules"]["ZigLean.Env.HostLog"], ["ENV-04"])
 
     def test_missing_not_claimed_section_fails(self):
         doc = self.doc.replace("## Not claimed", "## Claimed")

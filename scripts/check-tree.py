@@ -40,7 +40,7 @@ Prints the examples whose translation on this host is another one in build mode 
 (`mode_translations` in assurance/build-modes.json), space-separated. A MODE run builds their own
 translations (scripts/run-translations.py).
 
-  check-tree.py check-models [--mode MODE] VERSION EXAMPLE...
+  check-tree.py check-models [--mode MODE] [--mutant PATH=ORIGINAL] VERSION EXAMPLE...
 
 Fails unless each example's `Proofs/<Ex>/Gen.lean` in this tree (the checkout or a check tree)
 is this host's translation for Zig VERSION, the stock Zig that scripts/diff.sh runs natively
@@ -50,6 +50,9 @@ else the checkout's `Proofs/<Ex>/Gen.lean`). A model of another Zig version is n
 with this Zig's native code (docs/architecture-audit/soft-float-darwin.md). With --mode, the build
 mode of the native code, an example that `mode-translations` lists needs a fresh translation whose
 profile record names MODE, and no fresh translation may name a mode other than MODE and ReleaseSafe.
+With --mutant, the run is of a deliberate mutation of the module PATH (scripts/mutate.sh): the file
+ORIGINAL, PATH before the mutation, must be the translation described above, and PATH must differ
+from it. Every other module is checked as without --mutant, and so is a profile record of PATH.
 """
 import argparse
 import fcntl
@@ -177,26 +180,42 @@ def split_generated(data):
     return normalize_generated().split_generated(data)
 
 
-def check_models(version, examples, root=ROOT, system=None, machine=None, mode=None):
+def check_models(version, examples, root=ROOT, system=None, machine=None, mode=None, mutant=None):
     """Raise ValueError unless each example's module in tree `root` is this host's translation
-    for Zig `version` and native build mode `mode` (see the module docstring)."""
+    for Zig `version` and native build mode `mode`; `mutant` is a 'PATH=ORIGINAL' (see the module
+    docstring)."""
     root = Path(root)
-    own = mode_translations(version, mode, root, system, machine) if mode not in (None, 'ReleaseSafe') else []
+    mutated, sep, original = (mutant or '').partition('=')
+    if mutant is not None and (not sep or mutated not in map(module_of, examples)):
+        raise ValueError(f'bad --mutant {mutant!r}: want PATH=ORIGINAL, PATH the module of a checked example')
+    own = ([module_of(ex) for ex in mode_translations(version, mode, root, system, machine)]
+           if mode not in (None, 'ReleaseSafe') else [])
     marker = root / MARKER
     checkout = Path(json.loads(marker.read_text())['checkout']) if marker.is_file() else root
-    for ex in examples:
-        module = module_of(ex)
-        metadata, body = split_generated((root / module).read_bytes())
+
+    def check_record(module, metadata):
         if metadata is not None:
             found = metadata['profile']['zig_version']
             if found != version:
                 raise ValueError(f'{module} is the translation of Zig {found}, the native harness is '
                                  f'built with Zig {version}: set AIR2LEAN_ZIG to a Zig {found}')
         found = metadata['profile']['build_mode'] if metadata is not None else 'ReleaseSafe'
-        if mode and found not in ([mode] if ex in own else [mode, 'ReleaseSafe']):
+        if mode and found not in ([mode] if module in own else [mode, 'ReleaseSafe']):
             raise ValueError(f'{module} is a {found} translation, the native harness is built in mode '
                              f'{mode}: scripts/run-translations.py makes the {mode} translation '
                              f'(scripts/build-mode-native.sh)')
+
+    for ex in examples:
+        module = module_of(ex)
+        data = (root / module).read_bytes()
+        metadata, body = split_generated(data)
+        check_record(module, metadata)
+        if mutant is not None and module == mutated:
+            before = Path(original).read_bytes()
+            if before == data:
+                raise ValueError(f'{module} is declared a mutant and does not differ from {original}')
+            metadata, body = split_generated(before)
+            check_record(module, metadata)
         if metadata is not None:
             continue
         expected = host_golden(version, ex, root, system, machine)
@@ -297,12 +316,13 @@ def main(argv=None):
     modes.add_argument('mode')
     models = sub.add_parser('check-models')
     models.add_argument('--mode', help='build mode of the native code')
+    models.add_argument('--mutant', metavar='PATH=ORIGINAL', help='a deliberately mutated module')
     models.add_argument('version')
     models.add_argument('examples', nargs='+')
     args = parser.parse_args(argv)
     try:
         if args.command == 'check-models':
-            check_models(args.version, args.examples, mode=args.mode)
+            check_models(args.version, args.examples, mode=args.mode, mutant=args.mutant)
         elif args.command == 'mode-translations':
             print(' '.join(mode_translations(args.version, args.mode)))
         elif args.command == 'host-goldens':
