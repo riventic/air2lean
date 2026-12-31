@@ -442,6 +442,16 @@ instance has no certificate. The exclusions, each with the reason in the report:
 * a local, or a result written through `ret_ptr`, that some store or load reads through a pointer to its field
   before the function has set all its fields (`Certificate.localsReason`, [§Locals](#locals)).
 
+### Constant operands
+
+One rule admits the constants with parts, pointers and slices (`Certificate.constOk`, `Air2Lean/CertConst.lean`): the
+constant's type has values in the fragment, and `Sem.constAgg` gives it one. So the payload of an error union or an
+optional can be any value, also a pointer into a global, a comptime address (what `std.mem.Allocator` returns for an
+allocation without bytes) or a slice of either, in a return, a call, a block's value, a store, a field or an item.
+Outside is a constant without a value: one with an `undefined` part, and a pointer into a global without a block. A
+store in memory of an error of a declared set stays outside (`Certificate.hasDeclaredErr`), a
+constant one too.
+
 ### Tagged unions
 
 A tagged union of the interpreter is the pair of its tag and its active field's payload,

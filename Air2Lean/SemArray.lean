@@ -84,6 +84,10 @@ theorem toArr_ofArr (h : ∀ a, dec (enc a) = a) (v : Vector α n) : (Value.ofAr
   ext i hi
   simp [List.getD, h]
 
+/-- The number of parts of an array's value (`Value.hasCount`). -/
+theorem count_ofArr (v : Vector α n) : (Value.ofArr enc v).items?.map (·.length) = some n := by
+  simp only [items?_ofArr, Option.map_some, List.length_map, Vector.length_toList]
+
 /-- `p` of every item. The predicates of an array's value are stated as one of its items (as for an
 optional, `noCell_ofOpt`), not under a hypothesis about each item: `simp` proves one that holds by
 unfolding alone and then rejects its own proof (`Encodes`). -/
@@ -256,7 +260,7 @@ theorem storeAs_ofArr {motive : Type} (v : Vector α n)
   unfold Value.ofArr
   cases v.toList.map enc <;> rfl
 
-attribute [air_sem] toArr_ofArr item_ofArr noCell_ofArr noPtr_ofArr arrAll_true arrOf_eq storeAs_ofArr arrayTy itemsOperand itemsTy? countedTy
+attribute [air_sem] toArr_ofArr count_ofArr item_ofArr noCell_ofArr noPtr_ofArr arrAll_true arrOf_eq storeAs_ofArr arrayTy itemsOperand itemsTy? countedTy
   List.map_cons List.map_nil Option.or_some Option.or_none Option.none_or
 
 /-! ## Slicing
@@ -284,6 +288,22 @@ theorem memcpy_count {β : Type} {k l : BitVec 64} (h : k.toNat = l.toNat) (size
 theorem bind_congr_result {α β : Type} {x : Result α} {k₁ k₂ : α → Result β}
     (h : ∀ r, x.run = some (.ok r) → k₁ r = k₂ r) : x >>= k₁ = x >>= k₂ :=
   bind_congr_ok x _ (fun _ hr => hr) h
+
+/-- `bind_congr_result` in a concurrent body. -/
+theorem bind_congr_liftMem {Tgt α β : Type} {x : Result α} {k₁ k₂ : α → Zig.ConcM Tgt β}
+    (h : ∀ r, x.run = some (.ok r) → k₁ r = k₂ r) :
+    (Zig.ConcM.liftMem (StateT.lift x) : Zig.ConcM Tgt α) >>= k₁ = Zig.ConcM.liftMem (StateT.lift x) >>= k₂ := by
+  suffices ∀ y : Option (Except Zig.Error α), (∀ r, y = some (.ok r) → k₁ r = k₂ r) →
+      (Zig.ConcM.liftMem (StateT.lift (ExceptT.mk y)) : Zig.ConcM Tgt α) >>= k₁ =
+        Zig.ConcM.liftMem (StateT.lift (ExceptT.mk y)) >>= k₂ from this x.run h
+  rintro (_ | _ | r) h <;> funext n m
+  · rfl
+  · rfl
+  · exact congrFun (congrFun (h r rfl) n) m
+
+/-- A check that is gone, in a concurrent body. -/
+theorem liftMem_pure_bind {Tgt α β : Type} (a : α) (k : α → Zig.ConcM Tgt β) :
+    (Zig.ConcM.liftMem (pure a) : Zig.ConcM Tgt α) >>= k = k a := pure_bind a k
 
 theorem add_ok {w : Nat} {safe : Bool} {a b r : BitVec w} (h : (Zig.add false a b safe).run = some (.ok r)) :
     r.toNat = a.toNat + b.toNat := by

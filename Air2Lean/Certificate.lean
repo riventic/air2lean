@@ -6,6 +6,7 @@ import Air2Lean.SemGlobals
 import Air2Lean.SemUnion
 import Air2Lean.SemArray
 import Air2Lean.CertBounds
+import Air2Lean.CertConst
 import Air2Lean.AsmCert
 import Air2Lean.CertAbi
 import Air2Lean.SemCarry
@@ -838,7 +839,7 @@ def globalPtr (f : Func) : Val → Bool
   | _ => false
 
 /-- An operand the certificate fragment reads: an instruction, an integer, a named tag of an enum, `bool`
-or `void`, a pointer into a global, an optional or error-union constant of one (`Sem.constVal`), or a constant
+or `void`, a pointer into a global, another constant with a value (`constOk`), or a constant
 of a struct or array type of the fragment (`Sem.constAgg`; one with an undefined part has no value). -/
 def simpleVal (f : Func) : Val → Bool
   | .inst _ | .bool _ | .void => true
@@ -849,8 +850,7 @@ def simpleVal (f : Func) : Val → Bool
   | .optNull t => Sem.optTy f t
   | .ptrNull t => f.nullPtr t
   | v@(.ptrConst ..) => globalPtr f v
-  | .optSome t v => Sem.plainOpt f t && (Sem.constVal f v).run.isSome
-  | .errUnionOk t v => Sem.isErrorUnion f t && (Sem.constVal f v).run.isSome
+  | v@(.optSome ..) | v@(.errUnionOk ..) | v@(.sliceConst ..) | v@(.ptrInt ..) => constOk f (scalar? f · |>.isSome) v
   | v@(.agg t _) => (isStruct f t || isArray f t) && (Sem.constAgg f.noBody v).run.isSome
   | v@(.unionVal t ..) => isUnion f t && (Sem.constAgg f.noBody v).run.isSome
   | .float t _ => (Sem.floatTy? f t).isSome
@@ -1535,8 +1535,11 @@ def payloadOf? (f : Func) (t : TyId) : Option TyId := match f.types[t]? with
   | some (.optional p) | some (.errorUnion _ p) => some p
   | _ => none
 
-/-- The struct and tagged union types of `f`'s values, and of the payloads behind its pointers (`payloadPtrs`). -/
-def structTys (f : Func) : Array TyId := structsIn f (valueTypes f ++ (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u)
+/-- The types of the payloads behind `f`'s pointers (`payloadPtrs`). -/
+def payloadTys (f : Func) : Array TyId := (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u
+
+/-- The struct and tagged union types of `f`'s values, and of the payloads behind its pointers (`payloadTys`). -/
+def structTys (f : Func) : Array TyId := structsIn f (valueTypes f ++ payloadTys f)
 
 /-- The array types among the values of the types `ts` of `f`, through every other type: a type after those
 of its items. -/
@@ -1636,10 +1639,10 @@ def factTys (f : Func) : Array TyId :=
 def hasAggregates (f : Func) : Bool :=
   !(factTys f).isEmpty || (valueTypes f).any fun t => (Sem.overflowTy? f t).isSome
 
-/-- Has `f` a value, a type with facts (`factTys`) or an instruction with rules in `SemArray`: an array, a
-`@memset`, `@memcpy` or `@memmove`, or a slicing? -/
+/-- Has `f` a value, a type with facts (`factTys`), a payload behind a pointer or an instruction with rules in
+`SemArray`: an array, a `@memset`, `@memcpy` or `@memmove`, or a slicing? -/
 def hasArrays (f : Func) : Bool :=
-  !(arraysIn f (factTys f)).isEmpty ||
+  !(arraysIn f (factTys f ++ payloadTys f)).isEmpty ||
     (allInsts f.body).any (·.op matches .memset .. | .memcpy .. | .slice ..)
 
 /-- The formats of the floats among `f`'s values: of its parameters, its result, its instructions and its
@@ -1767,7 +1770,7 @@ def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
     let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) ++ (selectorTys f).map (·.2) ++ storedTys f ++
-      bitsTys f ++ atomicTys f ++ (osFlagVals f).filterMap (·.constTy?) ++ (payloadPtrs f).filterMap fun (_, u) => payloadOf? f u
+      bitsTys f ++ atomicTys f ++ (osFlagVals f).filterMap (·.constTy?) ++ payloadTys f
     for t in ts.map (payloadTy f) ++ (structTys f ++ arrayTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
         if isEnumTy f t && !out.any (·.1 == n) then out := out.push (n, f, t)
@@ -2792,7 +2795,7 @@ partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
     | some ty@(.struct _ _ fields) =>
       typed t s!"\{ {", ".intercalate ((c.fields ty fields).zipWith (s!"{·} := {·}") parts.toList)} }"
     | _ => none
-  | _ => none
+  | v => ptrTerm? f v
 
 /-- The arrays in the constant `v` that are in no other array. -/
 partial def constArrays (f : Func) (v : Val) : Array Val := match v with
@@ -2805,8 +2808,7 @@ def arrayConsts (f : Func) : List Val :=
   (((allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)).filter
     fun v => (v.constTy?.bind (scalar? f)).isSome).toList.eraseDups
 
-/-- An array constant without a generated term (`constTerm`: one with a pointer in it, whose value is an
-address) is outside the fragment: `arrayFacts` cannot state its value. -/
+/-- An array constant without a generated term (`constTerm`) is outside the fragment: `arrayFacts` cannot state its value. -/
 def arrayConstReason (c : StructCtx) (f : Func) : Except String Unit := do
   if (arrayConsts f).any (constTerm c f · |>.isNone) then
     throw "an operand outside the fragment: an array constant without a generated term"
@@ -5206,23 +5208,26 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
 
 /-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
 for a vector, nor for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
-unfolds the encoding). -/
-def byDecode (f : Func) (hyps : List String) (defs : List String) : String :=
+unfolds the encoding), after the tactics `first`. -/
+def byDecode (f : Func) (hyps : List String) (defs : List String) (first : String := "") : String :=
   if (lawTys f).isEmpty && !(f.params.push f.ret).any (vecTys f).contains then "rfl"
-  else s!"by\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
+  else s!"by{first}\n  simp only [{", ".intercalate (defs ++ (sig f).hypRules ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
 /-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a type of `lawTys` is any value `w<i>`
-that is an encoding (`h<i>`): a call passes an aggregate of values, not `enc` of a structure. -/
+that is an encoding (`h<i>`, as `Encodes`, whose reason for a definition is a pointer in the argument): a call passes
+an aggregate of values, not `enc` of a structure. -/
 def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
   let s := sig f
   let val (i : Nat) := (f.params[i]?).any (lawTys f).contains
+  let encodes (i : Nat) (sc : Scalar) := s!"{sc.enc (sc.decT s!"w{i}")} = w{i}"
   let params := if !f.params.any (lawTys f).contains then vs.params else
     " ".intercalate (s.ps.toList.map fun (i, sc) =>
-      if val i then s!"(w{i} : Value) (h{i} : {sc.enc (sc.decT s!"w{i}")} = w{i})" else s!"(p{i} : {sc.lean})") ++ s.errBinders
+      if val i then s!"(w{i} : Value) (h{i} : Encodes {sc.encF} {sc.decF} w{i})" else s!"(p{i} : {sc.lean})") ++ s.errBinders
   let args := ", ".intercalate (s.ps.toList.map fun (i, sc) => if val i then s!"w{i}" else sc.enc s!"p{i}")
-  let hyps := s.ps.toList.filterMap fun (i, _) => if val i then some s!"h{i}" else none
+  let hyps := s.ps.toList.filter fun (i, _) => val i
+  let asEqs := String.join (hyps.map fun (i, sc) => s!"\n  replace h{i} : {encodes i sc} := h{i}")
   #[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
-    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {byDecode f hyps [s!"typed_{d}"]}", ""]
+    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {byDecode f (hyps.map fun (i, _) => s!"h{i}") [s!"typed_{d}"] asEqs}", ""]
 
 /-- `closed`: the functions of `table` call only each other. -/
 def closedCert (table : Array Func) (models : Array CertModel) (air stem : Func → String)
