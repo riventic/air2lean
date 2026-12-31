@@ -1295,6 +1295,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       | .inst x => (tyOfInst x).any fun t => (slice64 f t && slice64 f i.ty && Sem.optCastOk f i.ty t) ||
           (Sem.errCast? f t i.ty).isSome
       | _ => false
+    -- A slice or optional slice to one of a stricter alignment, which both sides check (`Sem.sliceCast`).
+    let sliceAlign := match a with
+      | .inst x => (tyOfInst x).any fun t => (Sem.sliceCast? f t i.ty).isSome && (scalar? f t).isSome && (scalar? f i.ty).isSome
+      | _ => false
     -- `@intFromBool` and its inverse, over one bit.
     let boolCast := match a with
       | .inst x => (tyOfInst x).any fun t =>
@@ -1321,7 +1325,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       | _ => false
     if lanes && !itemCast f i.op ((match a with | .inst x => tyOfInst x | _ => none).getD 0) i.ty then
       throw s!"inst {i.id}: a `@bitCast` between an array and a vector through their logical bits"
-    unless intCast || floatBits || boolCast || valueCast || addrCast || enumCast || optCast || ofOpt || lanes do
+    unless intCast || floatBits || boolCast || valueCast || sliceAlign || addrCast || enumCast || optCast || ofOpt || lanes do
       let some t := ptrOf a | throw s!"inst {i.id}: a bitcast of {castWord f ((a.constTy? <|> (match a with | .inst x => tyOfInst x | _ => none)).getD 0)} to {castWord f i.ty}"
       unless f.ptrTy i.ty || (f.nullPtr t && (Sem.nullCast? f t i.ty).isSome) do throw s!"inst {i.id}: a bitcast outside the fragment"
   | .ptrAdd _ p n | .elemPtr p n => do
