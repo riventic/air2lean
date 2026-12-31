@@ -6404,7 +6404,7 @@ private def errsCert (c : StructCtx) (g : Func) (T gen d : String) (memFuncs con
     "  repeat (first", "    | with_reducible exact returns_throw _",
     "    | exact returns_test rfl", "    | exact returns_test (by decide +kernel)",
     "    | exact returns_test (contains_sub (by assumption) (by decide +kernel))",
-    "    | (with_reducible refine returns_map fun _ => ?_; rfl)"] ++
+    "    | (refine returns_map fun _ => ?_; rfl)"] ++
   (rules.toArray.flatMap fun rule => #[
     s!"    | with_reducible exact returns_mono {rule} (okExcept_sub (by decide +kernel))",
     s!"    | (with_reducible refine returns_bind_err {rule} (fun _ _ => ?_) (fun _ => ?_) <;> {norm})"]) ++

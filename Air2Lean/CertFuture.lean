@@ -380,8 +380,8 @@ theorem returns_checkCancel : Returns (fun r => okExcept (fun e => List.contains
   rw [RowCall.tree, map_eq_pure_bind]
   exact LoopMonad.returns_bind (h ()) fun _ hr => LoopMonad.returns_pure hr
 
-theorem returns_async {ok : α → Bool} [Zig.Enc α] {mk : Zig.Ptr → Tgt} {x : ConcM Tgt α}
-    (h : Returns (fun r => ok r = true) x) : Returns (fun r => okFuture ok r = true) (asyncTree mk x) := by
+theorem returns_async {ok : α → Bool} {e : Zig.Enc α} {mk : Zig.Ptr → Tgt} {x : ConcM Tgt α}
+    (h : Returns (fun r => ok r = true) x) : Returns (fun r => okFuture ok r = true) (@asyncTree Tgt α e mk x) := by
   have once : Ok (M := ConcM Tgt) (σ := Unit) (fun r => okFuture ok r = true) (Zig.asyncEagerC x) :=
     ok_bind' (Q := fun r => ok r = true) (fun _ => LoopMonad.returns_bind h fun _ hr => LoopMonad.returns_pure hr)
       fun _ hr => ok_pure hr
