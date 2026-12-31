@@ -9,7 +9,7 @@ state, which keeps its last value. Before its `alloc` runs nobody reads the cell
 default of the field (`Renumber.execFunc_selectors`). In between, from the `alloc` until all of the local is set,
 the local is *open*: the cell has no value, or one with undefined parts, and the field has another one.
 
-`openAtExits` follows the open locals through a body, nested bodies included. The one invariant, for a local at any
+`LocalFlow.walk` follows the open locals through a body, nested bodies included. The one invariant, for a local at any
 place: nothing reads an open local, and none is open where a loop is entered, repeated or left, since the lemmas of
 a loop relate every cell to its field there. Two branches that join leave open what one of them does.
 -/
