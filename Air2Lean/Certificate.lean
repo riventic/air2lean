@@ -14,6 +14,7 @@ import Air2Lean.CertAbi
 import Air2Lean.CertTaken
 import Air2Lean.SemCarry
 import Air2Lean.SemCarried
+import Air2Lean.SemDiscard
 import Air2Lean.ReifyShared
 import Air2Lean.PolicyCert
 
@@ -2581,8 +2582,9 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
   let hasLoop := hasLoop f
   if sh.marked then throw "memory accesses in the scope of `noalias` parameters (`Zig.naMark`), which the semantics does not have"
-  if let some i := sh.discarded[0]? then
-    throw s!"inst {i}: a load that nothing reads (`Zig.loadDiscardBytes`), whose undefined bytes only the semantics rejects"
+  -- `Sem.carryProgram` gives such a load the type of plain bytes (`Sem.copyAt_discard`).
+  if let some i := sh.discarded.find? fun i => !(tys[i]?).any (isCarried f) then
+    throw s!"inst {i}: a load that nothing reads (`Zig.loadDiscardBytes`) and that is no load of plain bytes in the semantics"
   if allocs.isEmpty && !hasLoop then return
   -- The loop lemmas do not have the hypotheses of `Sig`.
   if hasLoop then if let some why := restricted? f then throw s!"a loop in a function with a parameter of {why}"
@@ -3472,6 +3474,15 @@ def boundsStep (f : Func) (conc : Bool) : Array String :=
 /-- The tagged unions that `f` loads from memory: the step after such a load knows that the payload is defined. -/
 def loadedUnions (f : Func) : Array TyId := (readTys f).filter (definedLoad f)
 
+/-- The alternatives of `closeAlts` at a load that nothing reads (`Air2Lean/SemDiscard.lean`): the copy is in the state
+of the rest, which reads it nowhere. The sides of an `enumSwitch` are swapped (`flatStep`). -/
+def discardAlts (f : Func) (conc : Bool) : Array String :=
+  if !hasCarried f then #[] else
+  let rule (name vars : String) :=
+    let term := if enumSwitch f then s!"({name} fun {vars} => Eq.symm ?_).symm" else s!"{name} fun {vars} => ?_"
+    s!"    | (with_reducible refine {term}; try dsimp only)"
+  if conc then #[rule "discard_congrC" "_"] else #[rule "discard_congr" "_ _", rule "discard_congr_map" "_ _"]
+
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
 set): equal binds, equal branches (a loop after an early return is in one), at a `try` the two
 cases of its error union, a called function's answer, and the cases of an `enumSwitch`. The value and memory
@@ -3481,7 +3492,7 @@ def closeAlts (f : Func) (set : String) (opt : String := "") (air : String := ""
     Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   let bind := "    | (refine bind_congr fun _ => ?_)"
-  boundsStep f conc ++
+  boundsStep f conc ++ discardAlts f conc ++
   (loadedUnions f).map (fun t => s!"    | (refine bind_congr_result fun _ h => ?_; replace h := {air}_loaded{t} h; simp (config := \{ failIfUnchanged := false }){stepOpt opt} only [↓h, {set}])") ++
   (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
     (if hasTry f || enumSwitch f then
@@ -3495,7 +3506,7 @@ def flatStep (f : Func) (set : String) (opt : String := "") (air : String := "")
     Array String :=
   #[s!"  simp{stepOpt opt} only [{set}]"] ++
     (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
-    if enumSwitch f || hasTry f || checksBounds f || !(loadedUnions f).isEmpty then
+    if enumSwitch f || hasTry f || checksBounds f || hasCarried f || !(loadedUnions f).isEmpty then
       #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt air conc
     else #[]
 
@@ -6532,7 +6543,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (Sem.ptrWidth? · != some .w64) then "\nimport Air2Lean.SemWidth" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
       (if frag.any fun f => (writtenTys f).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
-      (if frag.any hasCarried then "\nimport Air2Lean.SemCarried" else "") ++
+      (if frag.any hasCarried then "\nimport Air2Lean.SemCarried\nimport Air2Lean.SemDiscard" else "") ++
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
       (if frag.any (fun f => !(payloadPtrs f).isEmpty || !(pointerFacts f).isEmpty) then "\nimport Air2Lean.SemPayloadPtr" else "") ++
       (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
