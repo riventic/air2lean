@@ -11,6 +11,8 @@ import Proofs.Floats.Gen
 
 set_option linter.unusedSimpArgs false
 
+noncomputable section
+
 namespace Floats.AirCert
 
 open Air2Lean Air2Lean.Sem
@@ -38,7 +40,7 @@ stays trusted:
 * `floats.lerp` trusted-Canon: none
 -/
 
-def source_0 : _root_.Air2Lean.Func :=
+noncomputable def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -869,7 +871,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_1 : _root_.Air2Lean.Func :=
+noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -1747,7 +1749,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_2 : _root_.Air2Lean.Func :=
+noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -3718,7 +3720,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_3 : _root_.Air2Lean.Func :=
+noncomputable def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -5954,7 +5956,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_4 : _root_.Air2Lean.Func :=
+noncomputable def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -6615,7 +6617,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_5 : _root_.Air2Lean.Func :=
+noncomputable def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -7203,7 +7205,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_6 : _root_.Air2Lean.Func :=
+noncomputable def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -8960,7 +8962,7 @@ def views : Table := [
 -/
 
 /-- `floats.celsius` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
+noncomputable def raw_0 : Func :=
   { source_0 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 1)⟩,
@@ -8973,7 +8975,7 @@ def raw_0 : Func :=
     ⟨11, 4, (.ret (.inst 2))⟩] }
 
 /-- `floats.clamp` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
+noncomputable def raw_1 : Func :=
   { source_1 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -8988,7 +8990,7 @@ def raw_1 : Func :=
     ⟨16, 3, (.ret (.inst 4))⟩] }
 
 /-- `floats.dot` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
+noncomputable def raw_2 : Func :=
   { source_2 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -9031,7 +9033,7 @@ def raw_2 : Func :=
     ⟨46, 7, (.ret (.inst 44))⟩] }
 
 /-- `floats.fitness` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
+noncomputable def raw_3 : Func :=
   { source_3 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -9085,7 +9087,7 @@ def raw_3 : Func :=
     ⟨57, 7, (.ret (.inst 55))⟩] }
 
 /-- `floats.hypot2` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
+noncomputable def raw_4 : Func :=
   { source_4 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,
@@ -9100,7 +9102,7 @@ def raw_4 : Func :=
     ⟨10, 2, (.ret (.inst 8))⟩] }
 
 /-- `floats.isNan` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
+noncomputable def raw_5 : Func :=
   { source_5 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 1)⟩,
@@ -9109,7 +9111,7 @@ def raw_5 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floats.lerp` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
+noncomputable def raw_6 : Func :=
   { source_6 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 0, (.arg 1)⟩,

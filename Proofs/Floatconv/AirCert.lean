@@ -10,6 +10,8 @@ import Proofs.Floatconv.Gen
 
 set_option linter.unusedSimpArgs false
 
+noncomputable section
+
 namespace Floatconv.AirCert
 
 open Air2Lean Air2Lean.Sem
@@ -40,7 +42,7 @@ stays trusted:
 * `floatconv.toU64` trusted-Canon: none
 -/
 
-def source_0 : _root_.Air2Lean.Func :=
+noncomputable def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -625,7 +627,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_1 : _root_.Air2Lean.Func :=
+noncomputable def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -1208,7 +1210,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_2 : _root_.Air2Lean.Func :=
+noncomputable def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -1791,7 +1793,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_3 : _root_.Air2Lean.Func :=
+noncomputable def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -2374,7 +2376,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_4 : _root_.Air2Lean.Func :=
+noncomputable def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -2958,7 +2960,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_5 : _root_.Air2Lean.Func :=
+noncomputable def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -3542,7 +3544,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_6 : _root_.Air2Lean.Func :=
+noncomputable def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -4127,7 +4129,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_7 : _root_.Air2Lean.Func :=
+noncomputable def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -4712,7 +4714,7 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_8 : _root_.Air2Lean.Func :=
+noncomputable def source_8 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -5297,7 +5299,7 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.String
 @_root_.Nat)))))
 
-def source_9 : _root_.Air2Lean.Func :=
+noncomputable def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
@@ -6759,7 +6761,7 @@ theorem toU64_complete (p0 : Zig.F32) (m : Zig.Mem) :
 -/
 
 /-- `floatconv.bits32` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_0 : Func :=
+noncomputable def raw_0 : Func :=
   { source_0 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -6768,7 +6770,7 @@ def raw_0 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floatconv.f16ToF128` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_1 : Func :=
+noncomputable def raw_1 : Func :=
   { source_1 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -6777,7 +6779,7 @@ def raw_1 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floatconv.f64ToF16` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_2 : Func :=
+noncomputable def raw_2 : Func :=
   { source_2 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -6786,7 +6788,7 @@ def raw_2 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floatconv.f80ToF64` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_3 : Func :=
+noncomputable def raw_3 : Func :=
   { source_3 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -6795,7 +6797,7 @@ def raw_3 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floatconv.fromI64` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_4 : Func :=
+noncomputable def raw_4 : Func :=
   { source_4 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -6804,7 +6806,7 @@ def raw_4 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floatconv.fromU128` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_5 : Func :=
+noncomputable def raw_5 : Func :=
   { source_5 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -6813,7 +6815,7 @@ def raw_5 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floatconv.ofBits64` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_6 : Func :=
+noncomputable def raw_6 : Func :=
   { source_6 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -6822,7 +6824,7 @@ def raw_6 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floatconv.toByte` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_7 : Func :=
+noncomputable def raw_7 : Func :=
   { source_7 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -6831,7 +6833,7 @@ def raw_7 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floatconv.toI32` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_8 : Func :=
+noncomputable def raw_8 : Func :=
   { source_8 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,
@@ -6840,7 +6842,7 @@ def raw_8 : Func :=
     ⟨4, 3, (.ret (.inst 2))⟩] }
 
 /-- `floatconv.toU64` as exported, decoded (`normalizeCanonical`), before every rewrite. -/
-def raw_9 : Func :=
+noncomputable def raw_9 : Func :=
   { source_9 with body :=
     #[⟨0, 0, (.arg 0)⟩,
     ⟨1, 2, (.line 2)⟩,

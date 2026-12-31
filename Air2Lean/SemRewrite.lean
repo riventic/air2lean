@@ -117,10 +117,26 @@ theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b raw) env
   obtain ⟨id, ty, op⟩ := i
   cases op <;> rfl
 
+theorem asmWrites_withBody [Monad M] [BodyMonad M Tgt] : ∀ l : List (Option AsmCell × Value),
+    (asmWrites (f.withBody b raw) l : StateT Frame M Unit) = asmWrites f l
+  | [] => rfl
+  | (none, _) :: l => asmWrites_withBody l
+  | (some _, _) :: l => by simp only [asmWrites, cellWrite_withBody, asmWrites_withBody l]
+
+theorem evalAsm_withBody (run : AsmRun) (env : Env) (cells : InstId → Option Value) (i : Inst) :
+    evalAsm run (f.withBody b raw) env cells i = evalAsm run f env cells i := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> rfl
+
+theorem asmStep_withBody [Monad M] [BodyMonad M Tgt] (run : AsmRun) (env : Env) (i : Inst) :
+    (asmStep run (f.withBody b raw) env i : StateT Frame M Value) = asmStep run f env i := by
+  have hc : asmCells (f.withBody b raw) env i.op = asmCells f env i.op := by cases i.op <;> rfl
+  simp only [asmStep, hc, evalAsm_withBody, asmWrites_withBody]
+
 theorem evalStep_withBody [Monad M] [BodyMonad M Tgt] (run : AsmRun) (env : Env) (i : Inst) :
     (evalStep run (f.withBody b raw) env i : StateT Frame M Value) = evalStep run f env i := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> rfl
+  cases op <;> first | rfl | exact asmStep_withBody ..
 
 theorem retLoadVal_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (id : InstId) (p : Val) :
     (retLoadVal (f.withBody b raw) env id p : StateT Frame M Value) = retLoadVal f env id p := rfl

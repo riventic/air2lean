@@ -297,8 +297,9 @@ there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/A
 
 **The oracle.** A program with a function that reads an arbitrary word of the oracle
 `Mem.arbitrary` (`@returnAddress()` and an `undefined` pointer,
-an environment read of inline assembly, ASM-05, and a transcendental call,
-[floats.md](floats.md#transcendental-functions)) gets the words as `mem0`'s last parameter:
+an environment read of inline assembly, ASM-05, a transcendental call,
+[floats.md](floats.md#transcendental-functions), and a flagged float operation, whose result is one of many,
+MTH-09) gets the words as `mem0`'s last parameter:
 `def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem`. The parameter has no
 default: with the empty array every query answers 0, so a theorem about the program start
 quantifies over the words, and only one concrete run names them (`mem0 .fresh #[]`).
