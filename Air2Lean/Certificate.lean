@@ -669,6 +669,10 @@ def unionTag? (f : Func) (u : TyId) : Option TyId := match f.types[u]? with
   | some (.union _ _ tag _) => tag
   | _ => none
 
+/-- A vector of the fragment (`scalar?`). -/
+def isVector (f : Func) (t : TyId) : Bool :=
+  f.types[t]? matches some (.vector ..) && (scalar? f t).isSome
+
 /-- An array of the fragment (`scalar?`). -/
 def isArray (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.array ..) && (scalar? f t).isSome
@@ -831,7 +835,7 @@ def globalPtr (f : Func) : Val → Bool
 
 /-- An operand the certificate fragment reads: an instruction, an integer, a named tag of an enum, `bool`
 or `void`, a pointer into a global, another constant with a value (`constOk`), or a constant
-of a struct or array type of the fragment (`Sem.constAgg`; one with an undefined part has no value). -/
+of a struct, array or vector type of the fragment (`Sem.constAgg`; one with an undefined part has no value). -/
 def simpleVal (f : Func) : Val → Bool
   | .inst _ | .bool _ | .void => true
   | .err t n => Sem.errIn f t n
@@ -842,7 +846,7 @@ def simpleVal (f : Func) : Val → Bool
   | .ptrNull t => f.nullPtr t
   | v@(.ptrConst ..) => globalPtr f v
   | v@(.optSome ..) | v@(.errUnionOk ..) | v@(.sliceConst ..) | v@(.ptrInt ..) => constOk f (scalar? f · |>.isSome) v
-  | v@(.agg t _) => (isStruct f t || isArray f t) && (Sem.constAgg f.noBody v).run.isSome
+  | v@(.agg t _) => (isStruct f t || isArray f t || isVector f t) && (Sem.constAgg f.noBody v).run.isSome
   | v@(.unionVal t ..) => isUnion f t && (Sem.constAgg f.noBody v).run.isSome
   | .float t _ => (Sem.floatTy? f t).isSome
   | _ => false
@@ -1174,6 +1178,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
         | throw s!"inst {i.id}: a store of a value of unknown type"
       placeVal t c
       unless v matches .undef _ do
+        if (Sem.place? f t matches some (.cell ..)) && constStored f v then return
         vals [v]
         -- The bits of a NaN are undefined on both sides (`Zig.writeLane`); a cell gets the constant's own.
         if Sem.place? f t matches some (.cell ..) then nanFree v
@@ -1184,9 +1189,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     -- `undefined`: a register's cell then has no value (`localsReason` asks for one before any read).
     | .undef t => unless cellTy p t do throw (outside t)
     | v => do
+      if !isReg p && constStored f v then return
       vals [v]
       unless typed (cellTy p) v do throw (outside ((v.constTy? <|> (match v with | .inst x => tyOfInst x | _ => none)).getD i.ty))
-      nanFree v
+      unless isReg p do nanFree v
   | .fieldPtr b idx => do
     -- From or to a pointer to bits: the offset that the two types give (`bitPlaceFacts`).
     if let some t := (placeOf b).or (if f.placeTy i.ty then ptrOf b else none) then
@@ -1608,7 +1614,7 @@ def writtenTys (f : Func) : Array TyId :=
   let mem := inMemory f
   let inMem (p : Val) : Bool := mem p && !toBits f tys p
   let written := (allInsts f.body).filterMap fun i => match i.op with
-    | .store p v => if inMem p then valTy? tys v else none
+    | .store p v => if inMem p && !constStored f v then valTy? tys v else none
     | _ => none
   (written ++ (tagUnions f).filterMap (unionTag? f)).filter (memDict f)
 
@@ -1647,6 +1653,11 @@ def floatFmts (f : Func) : Array Zig.FloatFmt :=
   (valueTypes f ++ consts).foldl (init := #[]) fun out t => match Sem.floatTy? f t with
     | some fmt => if out.contains fmt then out else out.push fmt
     | none => out
+
+/-- Is `i` a store to memory of a constant by its bytes (`Air2Lean/CertConstStore.lean`)? -/
+def storesConst (f : Func) (i : Inst) : Bool := match i.op with
+  | .store p v => constStored f v && inMemory f p && !toBits f (instTys f) p
+  | _ => false
 
 /-- The enum types that `f` converts integers to (`Sem.enumCast`). -/
 def enumCasts (f : Func) : Array TyId :=
@@ -1739,7 +1750,7 @@ function is open. -/
 def folded (f : Func) : Bool := !(factTys f).isEmpty || !(partReads f).isEmpty || !(enumCasts f).isEmpty || hasPlaces f || !(payloadPtrs f).isEmpty ||
   !(pointerFacts f).isEmpty || !(laneCasts f).isEmpty ||
   !(floatFmts f).isEmpty || !(vecTys f).isEmpty || f.dialect.intAlignCap.isSome || callsIndirect f || !f.abiCalls.isEmpty ||
-  !(osCalls f).isEmpty || (allInsts f.body).any (·.op matches .alloc) || AsmCert.hasBlocks f
+  !(osCalls f).isEmpty || (allInsts f.body).any (·.op matches .alloc) || AsmCert.hasBlocks f || (allInsts f.body).any (storesConst f)
 
 /-- The type `t` below its optionals and error unions. -/
 partial def payloadTy (f : Func) (t : TyId) : TyId := match f.types[t]? with
@@ -1855,6 +1866,12 @@ Its AIR then stays opaque: a step rewrites its fields (`fieldFacts`) and these f
 structure StructCtx where
   ns : String
   structNames : Array (String × String)
+  /-- For each function, its stores of a constant by its bytes (`CertShape.constStores`). -/
+  constStores : Array (String × Array (InstId × String)) := #[]
+
+/-- The context of the program with the emitter's shapes `shapes`. -/
+def StructCtx.of (ns : String) (structNames : Array (String × String)) (shapes : Array (String × CertShape)) : StructCtx :=
+  { ns, structNames, constStores := shapes.map fun (n, sh) => (n, sh.constStores) }
 
 /-- The Lean names of the fields of a struct type, in the generated structure. -/
 def StructCtx.fields (c : StructCtx) (ty : Ty) (fields : Array (String × TyId)) : List String :=
@@ -2479,7 +2496,7 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
     instReason f tyOfInst cells i
     -- What the interpreter itself does not cover has no certificate either.
     if let r :: _ := (Sem.carriedReasons f tyOfInst i).getD (Sem.shapeReasons f cells.contains tyOfInst i) then throw s!"inst {i.id}: {r}"
-    if let .store p _ := i.op then if errs.contains i.id && !(match p with | .inst x => cells.contains x | _ => false) then
+    if let .store p v := i.op then if errs.contains i.id && !constStored f v && !(match p with | .inst x => cells.contains x | _ => false) then
       throw s!"inst {i.id}: a store of a type outside the fragment: an error of a declared set"
   boundsReason f
   -- The body printer that the certificate's statements use (`Reify` quotes every operation).
@@ -2843,20 +2860,22 @@ partial def constTerm (c : StructCtx) (f : Func) (v : Val) : Option String := do
     let parts ← elems.mapM (constTerm c f)
     match f.types[t]? with
     | some (.array ..) => typed t (vectorLit parts)
+    | some (.vector ..) => typed t s!"⟨{vectorLit parts}⟩"
     | some ty@(.struct _ _ fields) =>
       typed t s!"\{ {", ".intercalate ((c.fields ty fields).zipWith (s!"{·} := {·}") parts.toList)} }"
     | _ => none
   | v => ptrTerm? f v
 
-/-- The arrays in the constant `v` that are in no other array. -/
+/-- The arrays and vectors in the constant `v` that are in no other one. -/
 partial def constArrays (f : Func) (v : Val) : Array Val := match v with
-  | .agg t elems => if isArray f t then #[v] else elems.flatMap (constArrays f)
+  | .agg t elems => if isArray f t || isVector f t then #[v] else elems.flatMap (constArrays f)
   | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => constArrays f v
   | _ => #[]
 
-/-- The array constants of `f` that `arrayFacts` states. -/
+/-- The array and vector constants of `f` that `arrayFacts` states. -/
 def arrayConsts (f : Func) : List Val :=
-  (((allInsts f.body).flatMap fun i => (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)).filter
+  (((allInsts f.body).flatMap fun i => if storesConst f i then #[] else
+      (i.op.effects.values ++ i.op.effects.places).flatMap (constArrays f)).filter
     fun v => (v.constTy?.bind (scalar? f)).isSome).toList.eraseDups
 
 /-- An array constant without a generated term (`constTerm`) is outside the fragment: `arrayFacts` cannot state its value. -/
@@ -2877,6 +2896,29 @@ def osBitsTerm (c : StructCtx) (f : Func) (t : TyId) (own : Bool) (x : String) :
     let bits := if own then s!"{enumName n}.bits" else s!"{c.ns}.{lean}.{helperLookup ty (c.structNames.map (·.2)) "toBits"}"
     some s!"({bits} {x})"
   | _ => some s!"(Zig.Packed.toBits {x})"
+
+/-- The generated code must store by its bytes each constant that the semantics does (`storesConst`), and no other. -/
+def constStoreReason (f : Func) (sh : CertShape) : Except String Unit := do
+  let own := ((allInsts f.body).filter (storesConst f)).map (·.id)
+  unless own == sh.constStores.map (·.1) do
+    throw "a store of a constant that the translator and the semantics write differently"
+
+/-- What a step of `f` rewrites its stores of constants by (`storesConst`): the store of the bytes, as the translator
+writes it. -/
+def constStoreFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
+  let stores := ((c.constStores.find? (·.1 == f.name)).map (·.2)).getD #[]
+  let mut names := []
+  let mut out := #[]
+  for i in allInsts f.body do
+    let .store _ v := i.op | continue
+    let some (_, text) := stores.find? (·.1 == i.id) | continue
+    names := names ++ [s!"{air}_constStore{i.id}"]
+    out := out.push <| s!"theorem {air}_constStore{i.id} (env : Env) (p : Zig.Ptr) (al : Nat) :\n" ++
+      s!"    storeAs {air} env p al {printVal v} = ({text} : Zig.MemM Unit) :=\n" ++
+      "  Cert.storeAs_const (by decide +kernel) rfl rfl (by decide +kernel) env p al"
+  if names.isEmpty then return #[]
+  let all := " ".intercalate names
+  return out ++ #[s!"attribute [local air_sem ↓] {all}", s!"attribute [local air_sem high] {all}", ""]
 
 /-- The bits of the constant `v` as the flags of an OS row (`osBitsTerm`). -/
 def osConstBits (c : StructCtx) (f : Func) (v : Val) : Option String := do
@@ -2922,6 +2964,7 @@ def fragment (program : Program) (structs : StructCtx) (spawn : CertSpawn) (devi
             arrayConstReason structs f
             AsmCert.reason device f
             osConstReason structs f
+            constStoreReason f sh
             indirectReason program f
             pure (cs ++ indirectTargets program f)
     match reason with
@@ -4076,7 +4119,7 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
   return packed ++ (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas f air)}", ""] ++
     structFacts c f air ++ payloadFacts c f air ++ (← unionFacts c f air) ++ (← arrayFacts c f air) ++ capFacts f air ++ floatFacts f air ++ vecFacts f air ++
     bitPlaceFacts c f air ++ packedCastFacts c f air ++ packedEqFacts f air ++
-    osFacts c f air
+    osFacts c f air ++ constStoreFacts c f air
 
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
@@ -6303,7 +6346,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let concFuncs := program.concFuncs
   let memFuncs := program.memFuncs ++ concFuncs
   let declNames := parts.declNames
-  let structs : StructCtx := { ns, structNames := parts.structNames }
+  let structs := StructCtx.of ns parts.structNames shapes
   let (frag, out) := fragment program structs parts.spawn parts.device shapes canonFired
   let leanDecl (n : String) : String := (declNames.find? (·.1 == n)).map (·.2) |>.getD n
   -- The stem of every certificate name derived from a function (`air_<d>`, `<d>_step`, …): the
@@ -6370,6 +6413,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any fun f => (structTys f).any (isUnion f) then "\nimport Air2Lean.SemUnion" else "") ++
       (if frag.any (fun f => hasArrays f || !(loadedUnions f).isEmpty) then "\nimport Air2Lean.SemArray" else "") ++
       (if frag.any hasStored then "\nimport Air2Lean.SemStored" else "") ++
+      (if frag.any fun f => (allInsts f.body).any (storesConst f) then "\nimport Air2Lean.CertConstStore" else "") ++
       (if frag.any fun f => (writtenTys f).any (hasDeclaredErr f) then "\nimport Air2Lean.SemErrStore" else "") ++
       (if frag.any hasCarried then "\nimport Air2Lean.SemCarried" else "") ++
       (if frag.any (fun f => !(laneCasts f).isEmpty) then "\nimport Air2Lean.SemLaneCast" else "") ++
@@ -6474,7 +6518,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"theorem frame_{d} : program.framed {str f.name} = {bool policy.frame} := congrArg _root_.Air2Lean.TickPolicy.frame tick_{d}\n"]
   for (_, f, t) in enums do lines := lines ++ (← enumDecls f t ns parts.structNames)
   lines := lines ++ tableFacts program frag
-  let structs : StructCtx := { ns, structNames := parts.structNames }
+  let structs := StructCtx.of ns parts.structNames shapes
   let mut declared : Array String := #[]
   let mut instances : Array String := #[]
   for f in frag do

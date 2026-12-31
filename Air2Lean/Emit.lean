@@ -2450,6 +2450,19 @@ def FCtx.rawBytes (fc : FCtx) (env : Array (InstId × String)) (tid : TyId) (v :
   | some bytes => fc.storageExpr tid <| raw.foldl (init := bytes) fun acc (x, t, off) =>
     s!"(Zig.Bytes.copy (β := {fc.emitTyOf t}) {acc} {off} {fc.resolveVal env (.inst x)})"
 
+/-- The store through `ptr` of the constant `v` by its bytes, at the pointer and alignment `p` and `align`: with each
+`undefined` part undefined (`undefPartBytes?`; `Check.lean` rejects a part without a known place) and the NaN
+constants' exact bits. `none` without either. -/
+def FCtx.constStore? (fc : FCtx) (env : Array (InstId × String)) (ptr v : Val) (p align : String) : Option String := do
+  let ty := fc.pointeeTy ptr
+  let undef := v.hasNestedUndef
+  let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := undef)} : {ty})"
+  let exact := fc.nanConstBytes? v enc
+  let bytes ← if undef then
+      ((fc.valTyId? ptr).bind (ptrChild fc.types)).bind (fc.undefPartBytes? · v (exact.getD enc))
+    else exact
+  some (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {p} {align} {bytes}")
+
 /-- The value of `inst` that `term`, a `Zig.Result` of its bytes, gives: the bytes, or the value
 decoded from them. -/
 def FCtx.rawPart (fc : FCtx) (inst : Inst) (term : String) : Rhs :=
@@ -4005,26 +4018,19 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         else
         -- `undefined`: every byte of the value becomes undefined.
         (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeUndef ({ty}) {align} {p}"))
-      -- Partly `undefined`: one store of the value's bytes, with each `undefined` part undefined
-      -- (`undefPartBytes?`; `Check.lean` rejects a part without a known place).
       | v =>
+        let const := fc.constStore? env ptr v p (toString align)
+        -- Partly `undefined`: one store of the value's bytes.
         if v.hasNestedUndef then
-          let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := true)} : {ty})"
-          match (ptrTy?.bind (ptrChild fc.types)).bind
-              (fc.undefPartBytes? · v ((fc.nanConstBytes? v enc).getD enc)) with
-          | some bytes =>
-            (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {p} {align} {bytes}"))
-          | none => (env, some <| .unit inst.id (placeholder "a store of a partly undefined value"))
+          (env, some <| .unit inst.id (const.getD (placeholder "a store of a partly undefined value")))
         else
         if host != 0 then
           let f := hostAccess (if ptrTy?.any fc.laneBitPtr then "storeLane" else "storeBits")
           (env, some <| .unit inst.id s!"{f.1} (α := {ty}) {host} {align} {bitOff} {p} {rv v}")
         else
           -- A constant with a NaN: its bytes, with the NaN constants' exact bits.
-          let store := match fc.nanConstBytes? v s!"Zig.Enc.encode ({rv v} : {ty})" with
-            | some bytes => s!"Zig.storeBytes {p} {align} {bytes}"
-            | none => s!"Zig.store (α := {ty}) {align} {p} {rv v}"
-          (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr store))
+          let store := const.getD (fc.pointeeStorageExpr ptr s!"Zig.store (α := {ty}) {align} {p} {rv v}")
+          (env, some <| .unit inst.id store)
     -- A wholly `undefined` value reaches a place only as a store no read observes
     -- (`deadUndefStores`; any other is a stack block or a byte local): filler.
     else (env, some <| .unit inst.id (fc.storePlace ptr (fc.resolveVal env v (undefFill := v matches .undef _))))
@@ -6032,6 +6038,8 @@ structure CertShape where
   marked : Bool := false
   /-- The memory loads that nothing reads: `Zig.loadDiscardBytes`, which decodes no value. -/
   discarded : Array InstId := #[]
+  /-- The stores to memory of a constant by its bytes (`FCtx.constStore?`), at a pointer `p` of alignment `al`. -/
+  constStores : Array (InstId × String) := #[]
   deriving Inhabited
 
 /-- The certificate shape of a function's emission context. -/
@@ -6046,6 +6054,14 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
     dispatches := fc.dispatchTys.map (·.1), marked := fc.noalias.isSome,
     discarded := fc.allInsts.filterMap fun i => match i.op with
       | .load p => if fc.isMemPtr p && !fc.isVolatileVal p && !fc.isReferenced i.id then some i.id else none
+      | _ => none,
+    constStores := fc.allInsts.filterMap fun i => match i.op with
+      | .store _ (.inst _) | .store _ (.undef _) => none
+      | .store p v =>
+        let bits := (fc.valTyId? p).any (fc.hostSize · != 0)
+        if fc.isMemPtr p && !fc.isVolatileVal p && !bits && (fc.bytePlace? p).isNone && !fc.isRaw v then
+          (fc.constStore? #[] p v "p" "al").map (i.id, ·)
+        else none
       | _ => none }
 
 /-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/

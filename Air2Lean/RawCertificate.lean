@@ -466,7 +466,7 @@ def extend (text : String) (program : Program) (exported : Except String (Array 
     (parts : EmitParts) (canonFired : Array (String × Array String × Array String)) : String :=
   let canonical := Certificate.withBlocks program parts.globalIds
   let (program, shapes) := Certificate.carriedInput canonical parts.shapes
-  let frag := (Certificate.fragment program { ns, structNames := parts.structNames } parts.spawn parts.device shapes canonFired).1
+  let frag := (Certificate.fragment program (.of ns parts.structNames shapes) parts.spawn parts.device shapes canonFired).1
   if frag.isEmpty then text else
   match exported >>= (withSection text canonical program frag · ns parts) with
   | .ok text => text
