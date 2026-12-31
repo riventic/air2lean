@@ -241,6 +241,20 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "wait/air",
+      "source": "wait/wait.zig",
+      "filter": "wait.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "wait/variants/{version}/air",
+      "source": "wait/wait.zig",
+      "filter": "wait.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "fold/air",
       "source": "fold/fold.zig",
       "filter": "fold.",

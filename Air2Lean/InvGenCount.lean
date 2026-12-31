@@ -153,7 +153,8 @@ def define (ns body again rule F : Name) (rules : Array Name) : MetaM (Option Lo
   -- (an operand of a connective: in parentheses if it is one that binds less)
   let operand (e : Expr) : MetaM String := do
     let loose := e.isForall || #[``Or, ``Iff, ``Exists, ``ite, ``dite].any e.isAppOf || (← matchMatcherApp? e).isSome
-    return if loose then s!"({← fact e})" else ← fact e
+    let t ← fact e
+    return if loose then s!"({t})" else t
   let names ← (xs ++ vars).mapM (·.fvarId!.getUserName)
   let frame ← Retry.openAll names false [P] #[] #[] #[] fun _ as _ _ => pure as
   -- the assertion `e` as text, with its connectives written out and the facts `more`, its lines indented by `ind`
